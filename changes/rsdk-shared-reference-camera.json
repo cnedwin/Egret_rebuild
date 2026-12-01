@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Match shared browser camera projection to native",
+    "body": "The shared browser reference sets the current World3D camera aspect from the fixed logical project buffer before each draw. Switching cameras and CSS scaling no longer change the intended native comparison projection."
+  },
+  "zh": {
+    "title": "共享浏览器相机投影与原生保持一致",
+    "body": "共享浏览器参考呈现在每次绘制前按固定逻辑缓冲区设置当前 World3D 相机宽高比，切换相机及 CSS 缩放不再改变原生对照预期的投影。"
+  }
+}

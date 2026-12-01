@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native shared confirmations",
+    "body": "Adds explicitly admitted ui.confirm, sharing Play’s measured layout with a bounded modal queue, reflow and disposal. Source-derived Nezha market sale and Peach inspector rule actions were verified on both Windows GPU backends."
+  },
+  "zh": {
+    "title": "原生共享确认框",
+    "body": "新增显式准入 ui.confirm，复用 Play 测量布局、模态队列、重排及关闭；哪吒原集市出售与桃溪原详情营建操作在 Windows 双 GPU 后端实测验证。"
+  }
+}

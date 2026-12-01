@@ -826,6 +826,61 @@ public final class ProjectReplayTapeTest {
         bil.putFloat(bilAt+52,0).putFloat(bilAt+32,-1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         bil.putFloat(bilAt+32,1).putFloat(bilAt+92,65537);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         bil.putFloat(bilAt+92,.25f).putInt(bilAt+96,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        // FOG2 and SKY1 reuse LIT1 and IBL1; old compositor profiles cannot
+        // admit the independently versioned lanes by forging the envelope.
+        int lightBytes=132,fogBytes=20,skyBytes=16,fogSkyFx=16+4*8+lightBytes+iblBytes+fogBytes+skyBytes;
+        ByteBuffer fogSky=ByteBuffer.allocate(composable.limit()+fogSkyFx).order(ByteOrder.LITTLE_ENDIAN);
+        fogSky.put(composable.array(),0,overlay).position(overlay+fogSkyFx);
+        fogSky.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        fogSky.putInt(20,255).putInt(16,(fogSkyFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,fogSkyFx).putInt(overlay+8,4);
+        int lightAt=overlay+24,sharedAt=lightAt+lightBytes+8,fogAt=sharedAt+iblBytes+8,skyAt=fogAt+fogBytes+8;
+        for(int[] section:new int[][]{{lightAt,0x3154494c,lightBytes},{sharedAt,0x314c4249,iblBytes},{fogAt,0x32474f46,fogBytes},{skyAt,0x31594b53,skyBytes}})
+            fogSky.putInt(section[0]-8,section[1]).putInt(section[0]-4,section[2]).putInt(section[0],section[1]);
+        fogSky.put(lightAt+128,(byte)4).putInt(sharedAt+4,iblBytes).putInt(sharedAt+8,1).putInt(sharedAt+12,1)
+            .putInt(sharedAt+16,4).putInt(sharedAt+20,15).putFloat(sharedAt+24,.8f).putInt(sharedAt+52,2);
+        for(int i=0;i<6;i++)fogSky.putInt(sharedAt+28+4*i,21+i);
+        fogSky.putFloat(sharedAt+60,1).putFloat(sharedAt+68,2).putInt(fogAt+4,20).putFloat(fogAt+8,220).putFloat(fogAt+12,1320)
+            .putInt(skyAt+4,16).putFloat(skyAt+8,.5f);
+        WorldProjectPacket.visitTexturePages(fogSky,p->{});invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(fogSky,16));
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(fogSky,17));WorldProjectPacket.requireAdvancedTransparency(fogSky,18);
+        fogSky.putInt(20,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putInt(20,255).putFloat(lightAt+12,.01f);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putFloat(lightAt+12,0).putFloat(fogAt+12,220);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putFloat(fogAt+12,1320).putInt(fogAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putInt(fogAt+16,0).putFloat(skyAt+8,17);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        // TRN1 borrows only the immutable scene color and ordered final draws.
+        int thinBytes=40,thinFx=16+8+thinBytes,thinAt=overlay+24;
+        ByteBuffer thin=ByteBuffer.allocate(composable.limit()+thinFx).order(ByteOrder.LITTLE_ENDIAN);
+        thin.put(composable.array(),0,overlay).position(overlay+thinFx);
+        thin.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        thin.putInt(16,(thinFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,thinFx).putInt(overlay+8,1);
+        thin.putInt(overlay+16,0x314e5254).putInt(overlay+20,thinBytes);
+        thin.putInt(thinAt,0x314e5254).putInt(thinAt+4,thinBytes).putInt(thinAt+8,1).putInt(thinAt+16,1)
+            .putInt(thinAt+24,1).putFloat(thinAt+32,1f).putFloat(thinAt+36,1.5f);
+        WorldProjectPacket.visitTexturePages(thin,p->{});invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(thin,19));WorldProjectPacket.requireAdvancedTransparency(thin,20);
+        thin.putInt(thinAt+12,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putInt(thinAt+12,0).putInt(thinAt+28,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putInt(thinAt+28,0).putFloat(thinAt+32,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putFloat(thinAt+32,1).putFloat(thinAt+36,3.1f);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        // WAT1 is a typed camera/scene-copy contract, never a page reference.
+        int waterBytes=264,waterFx=16+8+waterBytes,waterAt=overlay+24;
+        ByteBuffer water=ByteBuffer.allocate(composable.limit()+waterFx).order(ByteOrder.LITTLE_ENDIAN);
+        water.put(composable.array(),0,overlay).position(overlay+waterFx);
+        water.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        water.putInt(16,(waterFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,waterFx).putInt(overlay+8,1);
+        water.putInt(overlay+16,0x31544157).putInt(overlay+20,waterBytes);
+        water.putInt(waterAt,0x31544157).putInt(waterAt+4,waterBytes).putInt(waterAt+8,1)
+            .putInt(waterAt+12,1).putFloat(waterAt+24,1).putInt(waterAt+160,1);
+        for(int diag=0;diag<4;diag++){water.putFloat(waterAt+32+20*diag,1);water.putFloat(waterAt+96+20*diag,1);}
+        float[] waterRow={.7f,1.33f,.5f,6f,1f,.1f,.2f,.3f,2.25f,.06f,7f,1f,1f,0f,.5f,.12f,.9f,.03f,0f,0f,.5f,1f,.35f,3f};
+        for(int i=0;i<waterRow.length;i++)water.putFloat(waterAt+164+i*4,waterRow[i]);
+        Arrays.fill(surfacePages,0);WorldProjectPacket.visitTexturePages(water,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(water,18));
+        WorldProjectPacket.requireAdvancedTransparency(water,19);
+        water.putInt(waterAt+160,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
+        water.putInt(waterAt+160,1).putFloat(waterAt+164,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
+        water.putFloat(waterAt+164,.7f).putInt(waterAt+260,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;

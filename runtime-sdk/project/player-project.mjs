@@ -10,7 +10,8 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld)} = {}) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255} = {}) {
+  if(!Number.isInteger(maxPageSlot)||maxPageSlot<32||maxPageSlot>255)throw RangeError("Invalid project page partition");
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
   const maskVersion = typeof native.projectMaskVersion === 'function' ? native.projectMaskVersion() : 0;
@@ -62,7 +63,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   }
 
   function reserveTextPage(minimum = 1) {
-    let id = 255;
+    let id = maxPageSlot;
     while (id >= minimum && (resident.has(id) || textPageIds.has(id))) id--;
     if (id < minimum) throw new Error('No free dynamic texture page');
     textPageIds.add(id);
@@ -77,7 +78,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
 
   function publish(id, image) {
     if (stopped) throw new Error('Project closed');
-    if (!Number.isInteger(id) || id < 1 || id > 255) throw new RangeError('Texture page ID');
+    if (!Number.isInteger(id) || id < 1 || id > maxPageSlot) throw new RangeError('Texture page ID');
     const old = resident.get(id);
     if (old && old.image === image) return old.handle;
     if (pageIds.has(image)) throw new Error('Texture already bound to another page');
@@ -181,7 +182,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
             engine, scope, assets, host, capabilities, publishPage, signal: lifetime.signal,
             publishTransientPage(image) {
               // App-declared classic image pages occupy 1..223. Dynamic PNG and text share the remaining slots.
-              const reservation = reserveTextPage(224);
+              const reservation = reserveTextPage(Math.min(224,maxPageSlot-31));
               try { reservation.publish(image); return reservation; }
               catch (error) { reservation.release(); throw error; }
             },

@@ -16,6 +16,7 @@ const common = new Set([
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
   'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
   'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
+  'runtime-sdk/native/src/world_water_vertex.glsl', 'runtime-sdk/native/src/world_water_normal.glsl', 'runtime-sdk/native/src/world_water_fragment.glsl',
   'runtime-sdk/android/player/v8/project-bootstrap.js', 'runtime-sdk/preview/verify.mjs'
 ]);
 for (const pkg of ['contracts', 'runtime', 'engine', 'project', 'spine']) {
@@ -31,19 +32,22 @@ for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
 common.add('runtime-sdk/examples/rally/source.json');
 for (const file of ['prepare.mjs','game.mjs','main.mjs']) common.add('runtime-sdk/examples/instanced-rally/' + file);
 // The mixed-material fixture also requires the exact caller-owned FPS model and placement source.
-for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs','composable-maps.mjs','composable-maps-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
+for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs','composable-maps.mjs','composable-maps-main.mjs','performance.mjs','performance-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
 // Original procedural particles: no developer-owned assets are required.
 for (const file of ['game.mjs','main.mjs','project.json','index.html'])
   common.add('runtime-sdk/examples/additive-particles/' + file);
 // The alpha mask panel generates original textures at runtime; no external assets.
 for (const file of ['game.mjs','main.mjs','project.json','index.html'])
   common.add('runtime-sdk/examples/alpha-mask-ui/' + file);
+// The same declarative market source is bundled for all native platforms and both browser backends.
+for (const file of ['game.mjs','main.mjs','project.json','index.html','assets/icon.png'])
+  common.add('runtime-sdk/examples/native-market-views/' + file);
 // Deliver the compact browser reference adapter and its preparation instructions with
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
-for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-ibl.md','rsdk-native-shadow-atlas-contract.md','rsdk-native-uv-billboard-contract.md','rsdk-native-composable-particles.md','rsdk-native-composable-reflection.md','rsdk-native-composable-samplers.md','rsdk-native-advanced-transparency.md','rsdk-native-glsl-hooks.md','rsdk-native-composable-tiled-lights.md','rsdk-native-depth-post.md','rsdk-native-large-instances.md','rsdk-native-compressed-etc2.md','rsdk-native-segmented-geometry.md','rsdk-native-ui-host.md','runtime-sdk-android-portable-audio.md','rsdk-native-alpha-mask.md','rsdk-native-affine-clip.md','rsdk-native-spine-tint.md','rsdk-shared-game-entry.md',
-  'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md', 'native-network-production.md','rsdk-native-static-layers.md','rsdk-native-coded-ui.md'])
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-ibl.md','rsdk-native-shadow-atlas-contract.md','rsdk-native-uv-billboard-contract.md','rsdk-native-fog-sky.md','rsdk-native-composable-particles.md','rsdk-native-composable-reflection.md','rsdk-native-composable-samplers.md','rsdk-native-advanced-transparency.md','rsdk-native-glsl-hooks.md','rsdk-native-metal-hooks.md','rsdk-native-composable-tiled-lights.md','rsdk-native-depth-post.md','rsdk-native-large-instances.md','rsdk-native-compressed-etc2.md','rsdk-native-segmented-geometry.md','rsdk-native-ui-host.md','rsdk-native-declarative-views.md','rsdk-native-performance-baseline.md','runtime-sdk-android-portable-audio.md','rsdk-native-alpha-mask.md','rsdk-native-affine-clip.md','rsdk-native-spine-tint.md','rsdk-shared-game-entry.md',
+  'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md', 'native-network-production.md','rsdk-native-static-layers.md','rsdk-native-coded-ui.md','rsdk-native-composable-water.md','rsdk-native-thin-transmission.md'])
   common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.
 for (const file of [
@@ -60,7 +64,7 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-clips', 'project-effects', 'project-frame', 'project-affine-clip-probe', 'project-affine-clip-fixtures', 'project-spine-tint-probe','project-static-layers','project-static-layer-fixtures','project-layer-worldhud-fixtures','coded-color-frame','coded-color-fixtures', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format','portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-depth-post','world3d-scene-scale','world3d-ibl','world3d-advanced-shadows','world3d-uv-transform','world3d-billboard','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host',
+  'portable-model-format','portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-metal-source','world3d-depth-post','world3d-scene-scale','world3d-ibl','world3d-advanced-shadows','world3d-uv-transform','world3d-billboard','world3d-fog-sky','world3d-fog-sky-probe','world3d-fog-sky-fixtures','world3d-water','world3d-water-probe','world3d-water-fixtures','world3d-thin-transmission','world3d-thin-transmission-probe','world3d-thin-transmission-fixtures','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host','native-game-views','native-view-confirm','native-paragraph-provider',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
   'portable-engine-project', 'native-asset-reader', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network', 'network-profile', 'network-mailbox'])
   common.add('runtime-sdk/project/' + file + '.mjs');
@@ -112,7 +116,16 @@ for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base
   'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);
 for (const file of ['AndroidManifest.xml', 'app-resources.mjs', 'build-aar.mjs', 'bundle-v8.mjs', 'channel-libraries.mjs',
   'compare-release-apks.mjs', 'create-app.mjs', 'export-project.mjs', 'proguard.txt', 'stage-revision.mjs',
-  'sync-debug.mjs', 'v8-profile.mjs']) android.add('runtime-sdk/android/player/' + file);
+  'sync-debug.mjs', 'v8-profile.mjs', 'pack-build-kit.mjs', 'build-kit-dependencies.mjs',
+  'verify-build-kit.mjs', 'handoff.mjs', 'prepare-original5.mjs', 'original5-abi.mjs']) android.add('runtime-sdk/android/player/' + file);
+// The Android source kit can itself assemble a detached offline receiver kit.
+// Build-only Unicode adapters belong to the Android exporter, not game.js.
+android.add('runtime-sdk/project/trimmed-unicode-regex.mjs');
+android.add('tools/egret-migrate/package.json');
+for (const language of ['en','Cns']) {
+  android.add('knowledge-base/'+language+'/docs/android-migration-build-kit.md');
+  android.add('knowledge-base/'+language+'/docs/rsdk-trimmed-unicode.md');
+}
 for (const file of ['legacy-web.mjs', 'legacy-eui.mjs', 'legacy-bones.mjs'])
   android.add('tools/egret-migrate/' + file);
 

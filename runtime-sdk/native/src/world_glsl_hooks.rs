@@ -51,10 +51,11 @@ fn valid_stage(source:&str,stage:usize)->bool{
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub(crate) struct HookProgram {pub id:u32,pub variants:u32,pub fragment:String,pub normal:String,pub vertex:String}
 #[derive(Clone,Debug,PartialEq,Eq)]
-pub(crate) struct HookCatalog {pub programs:Vec<HookProgram>}
+pub(crate) struct HookCatalog {pub dialect:u32,pub programs:Vec<HookProgram>}
 impl HookCatalog{
     pub fn parse(bytes:&[u8])->Option<Self>{
-        if !(HEADER..=MAX_BYTES).contains(&bytes.len())||bytes.get(..4)!=Some(b"HKS1")||word(bytes,8)? as usize!=bytes.len()||word(bytes,12)?!=0{return None;}
+        if !(HEADER..=MAX_BYTES).contains(&bytes.len())||bytes.get(..4)!=Some(b"HKS1")||word(bytes,8)? as usize!=bytes.len()||word(bytes,12)?>1{return None;}
+        let dialect=word(bytes,12)?;
         let count=word(bytes,4)? as usize;if !(1..=MAX_SOURCES).contains(&count){return None;}
         let mut programs:Vec<HookProgram>=Vec::with_capacity(count);let mut variants=0;let mut at=HEADER;
         for index in 1..=count{
@@ -65,14 +66,14 @@ impl HookCatalog{
             for (i,&length) in lengths.iter().enumerate(){
                 let end=at.checked_add(length)?;let next=at.checked_add(length.checked_add(3)?&!3)?;
                 let source=std::str::from_utf8(bytes.get(at..end)?).ok()?;
-                if (length!=0&&!valid_stage(source,i))||bytes.get(end..next)?.iter().any(|&c|c!=0){return None;}
+                if (length!=0&&!(if dialect==0{valid_stage(source,i)}else{crate::world_metal_source::valid_stage(source,i)}))||bytes.get(end..next)?.iter().any(|&c|c!=0){return None;}
                 stages[i]=source.to_owned();at=next;
             }
             let [fragment,normal,vertex]=stages;
             if programs.iter().any(|p|p.fragment==fragment&&p.normal==normal&&p.vertex==vertex){return None;}
             programs.push(HookProgram{id,variants:mask,fragment,normal,vertex});
         }
-        (at==bytes.len()).then_some(Self{programs})
+        (at==bytes.len()).then_some(Self{dialect,programs})
     }
     pub fn program(&self,id:u32)->Option<&HookProgram>{self.programs.get(id.checked_sub(1)? as usize)}
 }

@@ -998,38 +998,30 @@ Object.assign(m15DeepClauses, {
     { 'operation': 'import', 'kind': 'type', 'members': ['BrowserTextInput'], 'target': '@egret/engine/web/text-input' }
   ]
 });
-// Gestures are made of the engine's root entry: its timer and its types.
+// Gestures reuse the timer and the one shared drag/drop owner from the Engine root.
 Object.assign(m15DeepClauses, {
   'packages/engine/web/gestures.ts': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' },
-    { 'operation': 'import', 'kind': 'type', 'members': ['Delayed', 'Engine'], 'target': '@egret/engine' }
+    { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' },
+    { operation: 'import', kind: 'type', members: ['Delayed', 'Engine'], target: '@egret/engine' },
+    {
+      operation: 'export',
+      kind: 'type',
+      members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'],
+      target: '@egret/engine'
+    }
   ],
   'packages/engine/dist/web/gestures.js': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' }
+    { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' }
   ],
   'packages/engine/dist/web/gestures.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
-  ]
-});
-// Views of play draw with the game's own sprites: the type of one is all they take from the root entry.
-Object.assign(m15DeepClauses, {
-  'packages/engine/web/play/playView.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/dist/web/play/playView.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/web/play/playViewParts.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/dist/web/play/playViewParts.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/web/play/playViewScroll.ts': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
-  ],
-  'packages/engine/dist/web/play/playViewScroll.js': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
+    { operation: 'import', kind: 'value', members: ['gameDragRuntime'], target: '@egret/engine' },
+    { operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' },
+    {
+      operation: 'export',
+      kind: 'type',
+      members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'],
+      target: '@egret/engine'
+    }
   ]
 });
 for (const [file, clauses] of Object.entries({
@@ -1090,18 +1082,6 @@ Object.assign(m32ParagraphDeepClauses, {
   ]
 });
 Object.assign(m32ParagraphDeepClauses, {
-  'packages/engine/web/play/playView.ts': [
-    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/dist/web/play/playView.d.ts': [
-    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/web/play/playViewParts.ts': [
-    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/dist/web/play/playViewParts.d.ts': [
-    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
   ...Object.fromEntries(
     ['web/play/playViewParagraph.ts', 'dist/web/play/playViewParagraph.js', 'dist/web/play/playViewParagraph.d.ts'].map(
       file => [
@@ -1144,4 +1124,24 @@ Object.assign(m32ParagraphDeepClauses, {
   ]
 });
 
+// Existing raw browser import maps know this single UI entry. The portable
+// view adapters may import only its grouped compatibility seam.
+for (const stem of [
+  'view',
+  'play/playView',
+  'play/playConfirm',
+  'play/playActivation',
+  'play/playViewScroll',
+  'play/viewParts',
+  'screen/screenClipGeometry'
+]) {
+  for (const relative of ['web/' + stem + '.ts', 'dist/web/' + stem + '.js'])
+    m15DeepClauses['packages/engine/' + relative] = [
+      { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
+    ];
+}
+// The old browser confirmation submodule preserves exact inferred function types through the same existing UI alias.
+m15DeepClauses['packages/engine/dist/web/play/playConfirm.d.ts'] = [
+  { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
+];
 export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses };

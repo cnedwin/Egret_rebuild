@@ -4,7 +4,28 @@ import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { exportProject } from './export-project.mjs';
+
+test('Android export lowers Unicode property literals for trimmed V8, not standard V8', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
+}, async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'egret-unicode-export-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const manifest = { width: 64, height: 64, entry: 'index.html', pages: [] };
+  await writeFile(path.join(project, 'index.html'), '<script src="game.js"></script>');
+  await writeFile(path.join(project, 'main.mjs'), String.raw`globalThis.words = '青山 A 𠀀'.match(/[\p{Script=Han}]|[^\s\p{Script=Han}]+|\s+/gu);`);
+  for (const [profile, patch] of [['trimmed', {}], ['standard', { requiredV8Features: ['Intl'] }]]) {
+    await writeFile(path.join(project, 'project.json'), JSON.stringify({ ...manifest, ...patch }));
+    const output = path.join(project, profile);
+    await exportProject(project, output, process.env.EGRET_PLAYER_ESBUILD);
+    const code = await readFile(path.join(output, 'game.js'), 'utf8');
+    assert.equal(code.includes(String.raw`\p{Script=Han}`), profile === 'standard');
+    const context = {};
+    vm.runInNewContext(code, context);
+    assert.deepEqual(Array.from(context.words), ['青', '山', ' ', 'A', ' ', '𠀀']);
+  }
+});
 
 test('standalone window controls require an explicit boolean opt-in before export',async t=>{
   const source=await mkdtemp(path.join(os.tmpdir(),'egret-native-window-'));

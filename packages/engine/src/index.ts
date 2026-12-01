@@ -54,6 +54,8 @@ export type { AssetProvider, AssetAcquireOptions, AssetLoadContext, AssetType, A
 export { Sprite, Graphics, Shape, Point, Rectangle, Matrix } from '@egret/runtime';
 export type { RectangleLike, MatrixLike } from '@egret/runtime';
 export { createTimer, after } from './time/timer.js';
+export { gameDragRuntime } from './input/gameDragDrop.js';
+export type { DropTarget, DragSource, DragAndDropOptions, DragAndDrop } from './input/gameDragDrop.js';
 export type { Timer, Delayed } from './time/timer.js';
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from '@egret/contracts';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from '@egret/contracts';

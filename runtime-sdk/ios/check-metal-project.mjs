@@ -28,12 +28,16 @@ import {writeLargeInstanceFixtures} from './large-instance-metal-fixtures.mjs';
 import {writeSegmentedFixtures} from './segmented-metal-fixtures.mjs';
 import {writeAffineClipFixtures} from '../scene/project-affine-clip-fixtures.mjs';
 import {writeIblFixtures} from '../project/world3d-ibl-fixtures.mjs';
+import {writeWorldFogSkyFixtures} from '../project/world3d-fog-sky-fixtures.mjs';
 import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fixtures.mjs';
 import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
 import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
 import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
 import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
+import {writeMetalHookFixtures} from '../project/world3d-metal-hook-fixtures.mjs';
+import {writeMetalWaterFixtures} from './water-metal-fixtures.mjs';
+import {writeMetalThinFixtures} from './thin-metal-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -187,6 +191,21 @@ export async function writeIndependentLayerCorpora(dir) {
   }
 }
 
+// The original reflection corpus and the fog/sky corpus also deliberately
+// use "mirror-reuse". Keep all new native world corpora independent.
+export function writeIndependentAdvancedCorpora(dir) {
+  for (const [name,write] of [
+    ['fog-sky',writeWorldFogSkyFixtures],
+    ['metal-hooks',writeMetalHookFixtures],
+    ['metal-water',writeMetalWaterFixtures],
+    ['metal-thin',writeMetalThinFixtures],
+  ]) {
+    const corpus=join(dir,name);
+    mkdirSync(corpus);
+    write(corpus);
+  }
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dirname,'../..');
   const dir = mkdtempSync(join(tmpdir(),'egret-metal-project-'));
@@ -214,6 +233,7 @@ if (import.meta.main) {
     writeIblFixtures(dir);
     writeAdvancedShadowFixtures(dir);
     writeWorldSurfaceFixtures(dir);
+    writeIndependentAdvancedCorpora(dir);
     // EGR7 and EGR8 each have effect/world-hud case names. Keep their
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');

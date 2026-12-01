@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/gameView.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewActivation.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewGeometry.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewHost.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewPainter.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewParts.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewRuntime.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewScroll.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewSession.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/ui/viewSession.ts",
+      "originRole": "First-party DOM-free view planning/session code extracted from the existing Egret Play view, with new narrow host seam; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-game-views.mjs",
+      "originRole": "First-party native host adapter to shared declaration/painting/focus and bounded native raster; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/native-market-views/game.mjs",
+      "originRole": "First-party shared market/inspector procedural project, no commercial game code or assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/native-market-views/main.mjs",
+      "originRole": "First-party shared market/inspector procedural project, no commercial game code or assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/native-market-views/index.html",
+      "originRole": "First-party shared market/inspector procedural project, no commercial game code or assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/native-market-views/project.json",
+      "originRole": "First-party shared market/inspector procedural project, no commercial game code or assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/native-market-views/assets/icon.png",
+      "originRole": "First-party procedural test icon, no third-party or game artwork; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-declarative-views.md",
+      "originRole": "First-party English native declarative view specification; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-declarative-views.md",
+      "originRole": "First-party Chinese native declarative view specification; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-declarative-views-20261130.json",
+      "originRole": "Sanitized actual earlier direct Fold7 and public shared Fold7/Windows GPU receipts, preserving failed attempts and distinct platform boundaries; no private source paths."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-declarative-views.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-declarative-views.md"
+    }
+  ]
+}

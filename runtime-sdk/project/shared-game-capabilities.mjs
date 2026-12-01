@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared vocabulary for packaging diagnostics and the negotiated game entry.
 export const SHARED_GAME_CAPABILITIES = Object.freeze([
-  'assets', 'input.touch', 'storage', 'audio','audio.nativeDynamics', 'ui', 'ui.text', 'ui.glyphs', 'ui.alphaMask', 'ui.affineClip', 'ui.spineTintScreen','ui.staticLayers','ui.staticLayersWorldHud','ui.srgbBlend', 'images', 'network',
+  'assets', 'input.touch', 'storage', 'audio','audio.nativeDynamics', 'ui', 'ui.text', 'ui.views', 'ui.confirm', 'ui.dragAndDrop', 'ui.glyphs', 'ui.alphaMask', 'ui.affineClip', 'ui.spineTintScreen','ui.staticLayers','ui.staticLayersWorldHud','ui.srgbBlend', 'images', 'network',
   'world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry',
-  'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows', 'world3d.composablePbrMaps', 'world3d.composableParticles', 'world3d.composableReflection', 'world3d.composablePost', 'world3d.composableSamplers', 'world3d.composableAdvancedTransparency', 'world3d.composableGlslHooks','world3d.composableTiledLights','world3d.composableSsao','world3d.composableCustomPost','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.composableSceneScale','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards',
+  'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows', 'world3d.composablePbrMaps', 'world3d.composableParticles', 'world3d.composableReflection', 'world3d.composablePost', 'world3d.composableSamplers', 'world3d.composableAdvancedTransparency', 'world3d.composableGlslHooks','world3d.composableMetalHooks','world3d.composableMetalPost','world3d.composableTiledLights','world3d.composableSsao','world3d.composableCustomPost','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.composableSceneScale','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater','world3d.composableThinTransmission',
   'host.textEditor','world3d.nativeProgramPrewarm','host.windowControls','input.keyboard'
 ]);
 const known = new Set(SHARED_GAME_CAPABILITIES);
@@ -31,6 +31,10 @@ export function usableSharedGameCapabilities(host, declared, raster = host.raste
       case 'audio': return methods(host.audio,audioMethods);
       case 'audio.nativeDynamics': return methods(host.audio,[...audioMethods,'limiter','subscribe','onTick']);
       case 'ui.text': return hasRunRaster(raster);
+      case 'ui.dragAndDrop':
+      case 'ui.confirm':
+      case 'ui.views': return hasRunRaster(raster)&&methods(host.assets,assetMethods)&&
+        (typeof host.decodeViewImage==='function'||typeof host.images?.decode==='function');
       case 'ui.staticLayers': case 'ui.staticLayersWorldHud': return methods(host,['createStaticLayers']);
       case 'ui.glyphs': return methods(host.text,['rasterizeGlyphs']);
       case 'images': return methods(host.images,['decode','page','updateRegion']);
@@ -59,5 +63,6 @@ export function withSharedGameMedia(host, media = {}, {runRasterAvailable = true
   if (runRasterAvailable && hasRunRaster(media.raster)) capabilities.add('ui.text');
   if (methods(media.text,['rasterizeGlyphs'])) capabilities.add('ui.glyphs');
   if (methods(media.images,['decode','page','updateRegion'])) capabilities.add('images');
+  if(capabilities.has('assets')&&capabilities.has('ui.text')&&capabilities.has('images')){capabilities.add('ui.views');capabilities.add('ui.confirm');capabilities.add('ui.dragAndDrop');}
   return Object.freeze({...host,...media,sharedGameCapabilities:Object.freeze([...capabilities])});
 }

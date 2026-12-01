@@ -255,3 +255,18 @@ test('iOS PBR map admission requires the independent composable revision four',a
     await scene.close();
   }
 });
+
+test('iOS linear fog and shared cube sky require independent composable revisions 17 and 18',async()=>{
+  for(const [version,instanced,mixed,fog,sky] of [[16,1,1,false,false],[17,1,1,true,false],[18,1,1,true,true],[18.5,1,1,false,false],[18,0,1,false,false],[18,1,0,false,false]]) {
+    let caps;
+    const scene=createIosScene({worldInstancingVersion:()=>instanced,
+      worldMixedMaterialsVersion:()=>mixed,worldComposableVersion:()=>version},async host=>{
+      caps=host.sharedGameCapabilities;
+      return {width:80,height:60,pages:[],capture(){},close(){}};
+    });
+    await scene.start();
+    assert.equal(caps.includes('world3d.composableLinearFog'),fog);
+    assert.equal(caps.includes('world3d.composableSkyCube'),sky);
+    await scene.close();
+  }
+});

@@ -58,6 +58,13 @@ pub(crate) fn capacity_with_scene_scale_extra(
     physical:[u32;2],scene:[u32;2],world_depth:bool,shadow_size:u32,reflection:Option<[u32;2]>,
     post:Option<&crate::world_post::WorldPost>,ssao:bool,effects:&[ProjectEffect],batches:&[Batch],extra_planes:usize,
 )->Option<(usize,usize)>{
+    capacity_with_scene_readback(physical,scene,world_depth,shadow_size,reflection,post,ssao,effects,batches,extra_planes,0)
+}
+/// The water profile adds immutable physical scene color and depth copies, not free scratch planes.
+pub(crate) fn capacity_with_scene_readback(
+    physical:[u32;2],scene:[u32;2],world_depth:bool,shadow_size:u32,reflection:Option<[u32;2]>,
+    post:Option<&crate::world_post::WorldPost>,ssao:bool,effects:&[ProjectEffect],batches:&[Batch],extra_planes:usize,readback_bytes:u64,
+)->Option<(usize,usize)>{
     if post.is_some()&&!world_depth || ssao&&post.is_none() || scene!=physical&&post.is_none(){return None;}
     if scene[0]==0||scene[1]==0||scene[0]>physical[0]||scene[1]>physical[1]{return None;}
     let depth_bytes = u64::from(shadow_size).checked_mul(u64::from(shadow_size))?.checked_mul(4)?;
@@ -71,7 +78,7 @@ pub(crate) fn capacity_with_scene_scale_extra(
     let post_bytes=match post {Some(value)=>value.target_bytes(scene)?,None=>0};
     let ao_bytes=if ssao {u64::from(scene[0]).checked_mul(u64::from(scene[1]))?.checked_mul(4)?}else{0};
     let scale_bytes=if scene!=physical{u64::from(scene[0]).checked_mul(u64::from(scene[1]))?.checked_mul(4)?}else{0};
-    let reserved = depth_bytes.checked_add(mirror_bytes)?.checked_add(post_bytes)?.checked_add(ao_bytes)?.checked_add(scale_bytes)?;
+    let reserved = depth_bytes.checked_add(mirror_bytes)?.checked_add(post_bytes)?.checked_add(ao_bytes)?.checked_add(scale_bytes)?.checked_add(readback_bytes)?;
     let plane_bytes = u64::from(physical[0])
         .checked_mul(u64::from(physical[1]))?
         .checked_mul(4)?;
@@ -102,6 +109,13 @@ pub(crate) fn capacity_with_scene_scale_extra(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn water_readback_is_charged_against_the_same_64_mib_limit(){
+        let size=[2200,2200];
+        assert!(capacity_with_scene_scale_extra(size,size,true,0,None,None,false,&[],&[],0).is_some());
+        assert!(capacity_with_scene_readback(size,size,true,0,None,None,false,&[],&[],0,8*2200*2200).is_none());
+        let small=[144,96];assert!(capacity_with_scene_readback(small,small,true,0,None,None,false,&[],&[],0,8*144*96).is_some());
+    }
 
     #[test]
     fn coded_planes_charge_the_actual_physical_working_set() {

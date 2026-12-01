@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+/// <reference path="./native-exact-host.d.ts" />
 // Include with the existing player and portable declarations. The native
 // exporter resolves this host-independent game entry during bundling.
 declare module '@egret/native-game' {
   import type { PlayerGame, PlayerServices } from '@egret/android-player-project';
   import type { PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
   import type { createPlayerNetwork } from '@egret/native-player-network';
+  import type { createNativeUiHost } from '@egret/native-ui-host';
+  import type { ImageData2D } from '@egret/engine';
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
   export type SharedGameCapability =
-    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.spineTintScreen' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
+    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.views' | 'ui.confirm' | 'ui.dragAndDrop' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.spineTintScreen' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
-    | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry' | 'world3d.composableIbl' | 'world3d.composableAdvancedShadows' | 'world3d.composableUvTransform' | 'world3d.composableBillboards'
+    | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableMetalHooks' | 'world3d.composableMetalPost' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry' | 'world3d.composableIbl' | 'world3d.composableAdvancedShadows' | 'world3d.composableUvTransform' | 'world3d.composableBillboards' | 'world3d.composableLinearFog' | 'world3d.composableSkyCube' | 'world3d.composableWater' | 'world3d.composableThinTransmission'
     | 'host.textEditor' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
   export const SHARED_GAME_CAPABILITIES: readonly SharedGameCapability[];
 
@@ -21,6 +24,7 @@ declare module '@egret/native-game' {
     /** Native hosts expose an admitted bridge/renderer profile here. */
     readonly sharedGameCapabilities?: readonly string[];
     readonly network?: ReturnType<typeof createPlayerNetwork>;
+    readonly decodeViewImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
   };
 
   /** Native standalone 2D retained GPU layer. Updates resolve on actual owner acceptance. */
@@ -41,6 +45,7 @@ declare module '@egret/native-game' {
   export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
     Pick<PortableHost,'images'|'text'|'audio'> & {
       readonly sharedGameCapabilities: readonly SharedGameCapability[];
+      readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;
     };

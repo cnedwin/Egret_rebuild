@@ -1,0 +1,32 @@
+{
+  "files": [
+    {
+      "originRole": "First-party bounded continuous native and browser comparison fixture reusing pinned authorized FPS input.",
+      "criticalComment": true,
+      "path": "runtime-sdk/examples/mixed-fps/performance.mjs"
+    },
+    {
+      "originRole": "First-party portable Android benchmark entry. Apache-2.0.",
+      "path": "runtime-sdk/examples/mixed-fps/performance-main.mjs"
+    },
+    {
+      "originRole": "First-party English timing scope and reproduction contract.",
+      "path": "knowledge-base/en/docs/rsdk-native-performance-baseline.md"
+    },
+    {
+      "originRole": "First-party Chinese timing scope and reproduction contract.",
+      "path": "knowledge-base/Cns/docs/rsdk-native-performance-baseline.md"
+    },
+    {
+      "originRole": "First-party physical Fold7 and Windows RTX device evidence and unavailable presentation boundary.",
+      "path": "verification/devices/rsdk-native-performance-baseline-20261130.json"
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-performance-baseline.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-performance-baseline.md"
+    }
+  ],
+  "schemaVersion": 1
+}

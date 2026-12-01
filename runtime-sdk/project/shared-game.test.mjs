@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Sprite, createImageData2D,createEngine} from '@egret/engine';
+import {Bitmap,Sprite, createImageData2D,createEngine} from '@egret/engine';
 import {Scene3D, CubeTexture3D, Texture3D, Mesh3D, createPlaneGeometry3D, createUnlitMaterial3D, createSprite3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
 import {defineSharedGame, openSharedGame} from './shared-game.mjs';
 import {createPortableScene} from './portable-scene.mjs';
@@ -458,22 +458,44 @@ test('actual UVT1/BIL1 packets cannot bypass independent host gates, including s
     try{assert.throws(()=>forged.frame(0,1,-1),message);assert.throws(()=>forged.recoverWorldFrame(1,0),message);}finally{await forged.close();registry.dispose();}
   }
 });
+test('linear fog and shared cube sky packets require exact independent capabilities and refuse forged recovery',async()=>{
+  const common=['world3d','world3d.composable','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing'];
+  const cfg={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,composableLighting:true,composableIbl:true};
+  for(const [flag,dependency,required,pattern] of [['composableLinearFog','composableLighting','world3d.composableLighting',/linear fog/i],['composableSkyCube','composableIbl','world3d.composableIbl',/sky cube/i]]){
+    const cap='world3d.'+flag,scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1}).setPosition(0,0,5);
+    scene.addChild(new Mesh3D(createPlaneGeometry3D(),createUnlitMaterial3D()));
+    if(flag==='composableLinearFog')scene.fog={kind:'linear',near:1,far:10,color:[.1,.2,.3]};
+    else {const face={width:1,height:1,data:new Uint8Array([100,120,140,255])};scene.background=scene.environment=new CubeTexture3D(Array(6).fill(face));}
+    assert.throws(()=>defineSharedGame({width:8,height:8,requires:[...common,cap],create(){return {world3D:()=>({scene,camera})};}}),/requires/);
+    assert.doesNotThrow(()=>defineSharedGame({width:8,height:8,requires:[...common,required,cap],create(){return {world3D:()=>({scene,camera})};}}));
+    const registry=createNativeWorldPageRegistry(),pages=registry.capture(scene);
+    const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,[dependency]:true,[flag]:true});
+    let current=world;
+    const open=async host=>{const engine=await createEngine({host});return {width:8,height:8,pages,world3D:current,capture:()=>engine.captureSharedFrame({width:8,height:8,clearAlpha:0}),close:()=>engine.dispose()};};
+    const old=createPortableScene({},open,'old',cfg);await assert.rejects(old.start(),pattern);await old.close().catch(()=>{});
+    const modern=createPortableScene({},open,'modern',{...cfg,[flag]:true});await modern.start();
+    let packet;try{packet=new Uint8Array(modern.frame(0,1,-1));assert(packet.byteLength>0);}finally{await modern.close();}
+    current={...world,[flag]:undefined,encode:()=>packet,recover:()=>packet};
+    const forged=createPortableScene({},open,'forged',cfg);await forged.start();
+    try{assert.throws(()=>forged.frame(0,1,-1),pattern);assert.throws(()=>forged.recoverWorldFrame(1,0),pattern);}finally{await forged.close();registry.dispose();}
+  }
+});
 test('all three native hosts gate composable lighting by their renderer version, not legacy capability claims',async()=>{
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
+  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14,composableUvTransform:version>=15,composableBillboards:version>=16});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14,composableUvTransform:version>=15,composableBillboards:version>=16,composableLinearFog:version>=17,composableSkyCube:version>=18,composableWater:version>=19,composableThinTransmission:version>=20});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
@@ -491,11 +513,59 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableAdvancedShadows'),version>=14,name+version);
       assert.equal(capabilities.includes('world3d.composableUvTransform'),version>=15,name+version);
       assert.equal(capabilities.includes('world3d.composableBillboards'),version>=16,name+version);
+      assert.equal(capabilities.includes('world3d.composableLinearFog'),version>=17,name+version);
+      assert.equal(capabilities.includes('world3d.composableSkyCube'),version>=18,name+version);
+      assert.equal(capabilities.includes('world3d.composableWater'),version>=19,name+version);
+      assert.equal(capabilities.includes('world3d.composableThinTransmission'),version>=20,name+version);
       assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
       assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}
+});
+
+test('opt-in shared view services use one definition and page owner in native and browser adapters',async()=>{
+  const required=['ui','ui.text','assets','input.touch','ui.views'];
+  const words='营建 Build';
+  let activations=0,closings=0,opened=0,now=10;const raw=[];
+  const definition=defineSharedGame({width:320,height:180,requires:required,async create({views,engine,scope,raster,publishTransientPage,publishPage}){
+    opened++;
+    const ordinary=scope.use(await raster.acquireText(12,12,[{text:"A",size:12,x:0,y:0,maxWidth:12,color:"#ffffff"}]));
+    engine.stage.addChild(scope.use(new Bitmap(ordinary)));
+    const transient=publishTransientPage(createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)}));scope.use({dispose:()=>transient.release()});
+    assert.throws(()=>publishPage(192,createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)})),/Texture page ID/);
+    const view=views.show({root:{type:'panel',name:'sheet',width:280,height:150,children:[
+      {type:'button',name:'buy',x:10,y:10,width:140,height:40,text:words},
+      {type:'image',name:'icon',x:180,y:10,width:32,height:32,src:'icon.png'}
+    ]}},{bind:{buy:{tap(){activations++;}}}});
+    await view.textReady('buy');
+    return {input(event){raw.push(event.type);},close(){view.close();closings++;}};
+  }});
+  const raster={
+    loadPng(){throw Error('unused');},
+    measureText(runs){return runs.map(run=>run.text.length*run.size/2);},
+    graphemes(text){return Array.from(text);},
+    measureTextInk(runs){return runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2}));},
+    drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}
+  };
+  const assets={readText(){},readBytes(){},async *readChunks(){yield Uint8Array.of(1,2,3);}};
+  const bitmap=()=>createImageData2D({width:2,height:2,pixels:new Uint8Array(16).fill(255)});
+  await assert.rejects(openSharedGame(definition,host(undefined,{assets,raster,sharedGameCapabilities:required})),error=>error.missing?.includes('ui.views'));
+  for(const mode of ['native','browser']){
+    const extras=mode==='native'?{sharedGameCapabilities:required,images:{decode:bitmap}}:{decodeViewImage:async()=>bitmap()};
+    const session=await openSharedGame(definition,host(undefined,{...extras,assets,raster}),{clock:()=>now,capabilities:required});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    let frame=session.capture(0),pages=session.currentPages();assert(frame.pages.some(page=>pages.some(native=>native.source===page.source)));
+    assert(pages.length>=4);assert(pages.some(page=>page.slot<=191));assert(pages.some(page=>page.slot>=192));assert.equal(new Set(pages.map(page=>page.slot)).size,pages.length);
+    assert.equal(session.capture(0),frame);assert.equal(session.currentPages(),pages);
+    session.input({type:'down',id:1,x:30,y:30,dx:0,dy:0});
+    session.input({type:'up',id:1,x:30,y:30,dx:0,dy:0});
+    session.input({type:'down',id:2,x:30,y:30,dx:0,dy:0});session.input({type:'move',id:2,x:310,y:170,dx:280,dy:140});session.input({type:'up',id:2,x:310,y:170,dx:0,dy:0});
+    session.input({type:'down',id:3,x:310,y:170,dx:0,dy:0});session.input({type:'up',id:3,x:310,y:170,dx:0,dy:0});
+    now+=20;frame=session.capture(1);session.pause();session.resume();
+    await session.close();
+  }
+  assert.equal(activations,2);assert.equal(closings,2);assert.equal(opened,2);assert.deepEqual(raw,["down","up","down","up"]);
 });
 
 test('native affine clips require both renderer version seven and the independent clip capability',async()=>{
@@ -586,4 +656,50 @@ test('adapter-supplied EGR8 HUD must obey both actual tint and any used clip cap
       }
     }finally{await probe.close();}
   }
+});
+
+test('native confirm requires explicit views and actual host measurement admission',async()=>{
+  assert.throws(()=>defineSharedGame({width:1,height:1,requires:['ui.confirm'],create(){return {};}}),/ui.confirm requires ui.views/);
+  const required=['ui','ui.text','ui.views','ui.confirm','assets','input.touch'];let opened=0;
+  const definition=defineSharedGame({width:1,height:1,requires:required,create({views}){opened++;assert.equal(typeof views.confirm,'function');return {};}});
+  const common={assets:{readText(){},readBytes(){},async *readChunks(){}},images:{decode(){}}};
+  const raster={loadPng(){},measureText(){return[];},measureTextInk(){return[];},graphemes(){return[];},drawText(){}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.confirm')})),e=>e.missing?.includes('ui.confirm'));assert.equal(opened,0);
+  const live=await openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
+});
+
+test('native drag/drop explicitly requires ui.views plus actual host raster/media',async()=>{
+ assert.throws(()=>defineSharedGame({width:1,height:1,requires:['ui.dragAndDrop'],create(){return {};}}),/ui.dragAndDrop requires ui.views/);
+ const required=['ui','ui.text','ui.views','ui.dragAndDrop','assets','input.touch'];let opened=0;const def=defineSharedGame({width:1,height:1,requires:required,create({views}){opened++;assert.equal(typeof views.dragAndDrop,'function');return {};}});
+ const common={assets:{readText(){},readBytes(){},async *readChunks(){}},images:{decode(){}}},raster={loadPng(){},measureText(){return[];},measureTextInk(){return[];},graphemes(){return[];},drawText(){}};
+ await assert.rejects(openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.dragAndDrop')})),e=>e.missing?.includes('ui.dragAndDrop'));assert.equal(opened,0);
+ const live=await openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
+});
+test('retained project pages coexist with the opt-in view partition and capability admission',async()=>{
+  const required=['ui','ui.text','assets','input.touch','ui.views','ui.confirm','ui.dragAndDrop','ui.staticLayers'];
+  let layerPages,received=0;
+  const staticLayers={};
+  const raster={loadPng(){throw Error('unused');},measureText:runs=>runs.map(run=>run.text.length*run.size/2),
+    measureTextInk:runs=>runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2})),graphemes:text=>Array.from(text),
+    drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}};
+  const assets={readText(){},readBytes(){},async *readChunks(){}};
+  const definition=defineSharedGame({width:320,height:180,requires:required,async create({views,scope,publishPage,staticLayers:layers}){
+    assert.equal(layers,staticLayers);assert.equal(typeof views.confirm,'function');assert.equal(typeof views.dragAndDrop,'function');
+    const image=createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)});
+    publishPage(191,image);assert.throws(()=>publishPage(192,image),/Texture page ID/);
+    assert.deepEqual(layerPages().map(page=>page.slot),[191]);
+    const view=views.show({root:{type:'button',name:'buy',width:150,height:40,text:'购买 Buy'}},{bind:{buy:{tap(){received++;}}}});
+    await view.textReady('buy');return {close(){view.close();}};
+  }});
+  const adapter=host(undefined,{sharedGameCapabilities:required,raster,assets,images:{decode(){}},
+    createStaticLayers(owner){assert.equal(typeof owner,'function');layerPages=owner;return staticLayers;}});
+  const game=await openSharedGame(definition,adapter);
+  try{
+    const frame=game.capture(0),pages=game.currentPages();
+    assert(frame.pages.some(page=>pages.some(native=>native.source===page.source)));
+    assert(pages.some(page=>page.slot===191));assert(pages.some(page=>page.slot>=224));
+    assert.equal(new Set(pages.map(page=>page.slot)).size,pages.length);
+    assert.deepEqual(layerPages().map(page=>page.slot),[191]);
+    game.input({type:'down',id:1,x:20,y:20,dx:0,dy:0});game.input({type:'up',id:1,x:20,y:20,dx:0,dy:0});assert.equal(received,1);
+  }finally{await game.close();}
 });

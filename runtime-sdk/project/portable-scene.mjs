@@ -57,7 +57,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
@@ -77,14 +77,20 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const composablePostAdmitted=composableAdmitted && composablePost===true;
   const ssaoAdmitted=composablePostAdmitted && composableSsao===true;
   const customPostAdmitted=composablePostAdmitted && composableCustomPost===true;
+  const metalPostAdmitted=composablePostAdmitted&&composableMetalPost===true;
   const advancedShadowsAdmitted=composableShadowsAdmitted&&composableAdvancedShadows===true;
   const iblAdmitted=composableAdmitted&&composableIbl===true;
   const uvTransformAdmitted=composableAdmitted&&composableUvTransform===true;
   const billboardsAdmitted=composableAdmitted&&composableBillboards===true;
+  const linearFogAdmitted=composableLightingAdmitted&&composableLinearFog===true;
+  const skyCubeAdmitted=iblAdmitted&&composableSkyCube===true;
+  const waterAdmitted=composableAdmitted&&composableWater===true;
+  const thinTransmissionAdmitted=composableAdmitted&&composableThinTransmission===true;
   const sceneScaleAdmitted=composablePostAdmitted&&composableSceneScale===true;
   const samplersAdmitted = composableAdmitted && composableSamplers === true;
   const advancedTransparencyAdmitted = composableAdmitted && composableAdvancedTransparency === true;
   const composableGlslHooksAdmitted=composableAdmitted&&composableGlslHooks===true;
+  const metalHooksAdmitted=composableAdmitted&&composableMetalHooks===true;
   const hdrInstancesAdmitted=composableAdmitted&&composableHdrInstances===true;
   const segmentedAdmitted=composableAdmitted&&segmentedGeometry===true;
   const largeInstancesAdmitted=composableAdmitted&&composableLargeInstances===true;
@@ -107,7 +113,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
@@ -126,18 +132,24 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       ...(samplersAdmitted ? ['world3d.composableSamplers'] : []),
       ...(advancedTransparencyAdmitted ? ['world3d.composableAdvancedTransparency'] : []),
       ...(composableGlslHooksAdmitted ? ['world3d.composableGlslHooks'] : []),
+      ...(metalHooksAdmitted?['world3d.composableMetalHooks']:[]),
       ...(tiledLightsAdmitted ? ['world3d.composableTiledLights'] : []),
       ...(largeInstancesAdmitted ? ['world3d.composableLargeInstances'] : []),
       ...(hdrInstancesAdmitted ? ['world3d.composableHdrInstances'] : []),
       ...(segmentedAdmitted ? ['world3d.segmentedGeometry'] : []),
       ...(ssaoAdmitted ? ['world3d.composableSsao'] : []),
       ...(customPostAdmitted ? ['world3d.composableCustomPost'] : []),
+      ...(metalPostAdmitted?['world3d.composableMetalPost']:[]),
       ...(compressedEtc2Admitted ? ['world3d.compressedEtc2'] : []),
       ...(sceneScaleAdmitted ? ['world3d.composableSceneScale'] : []),
       ...(iblAdmitted ? ['world3d.composableIbl'] : []),
       ...(advancedShadowsAdmitted ? ['world3d.composableAdvancedShadows'] : []),
       ...(uvTransformAdmitted ? ['world3d.composableUvTransform'] : []),
-      ...(billboardsAdmitted ? ['world3d.composableBillboards'] : [])
+      ...(billboardsAdmitted ? ['world3d.composableBillboards'] : []),
+      ...(linearFogAdmitted ? ['world3d.composableLinearFog'] : []),
+      ...(skyCubeAdmitted ? ['world3d.composableSkyCube'] : []),
+      ...(waterAdmitted ? ['world3d.composableWater'] : []),
+      ...(thinTransmissionAdmitted ? ['world3d.composableThinTransmission'] : [])
     ]),
     ...(['audioPlay','audioGain','audioStop','audioAlive','audioMaster'].every(key=>typeof bridge[key]==='function') && {audio:Object.freeze({
       get state() {return audioRetiring||lifetime.signal.aborted?'closed':paused?'suspended':'running';},
@@ -342,6 +354,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     if(world?.composableSsao!==undefined && (world.composableSsao!==true||world.composablePost!==true||!ssaoAdmitted))throw Error(platform+' World3D SSAO post profile is not enabled');
     if(world?.composableAdvancedShadows!==undefined&&(world.composableAdvancedShadows!==true||world.composableShadows!==true||!advancedShadowsAdmitted))throw Error(platform+' World3D advanced shadow atlas profile is not enabled');
     if(world?.composableUvTransform!==undefined&&(world.composableUvTransform!==true||!composable||!uvTransformAdmitted))throw Error(platform+' World3D UV transform profile is not enabled');
+    if(world?.composableLinearFog!==undefined&&(world.composableLinearFog!==true||world.composableLighting!==true||!linearFogAdmitted))throw Error(platform+' World3D linear fog profile is not enabled');
+    if(world?.composableSkyCube!==undefined&&(world.composableSkyCube!==true||world.composableIbl!==true||!skyCubeAdmitted))throw Error(platform+' World3D sky cube profile is not enabled');
+    if(world?.composableThinTransmission!==undefined&&(world.composableThinTransmission!==true||!composable||!thinTransmissionAdmitted))throw Error(platform+' World3D thin transmission profile is not enabled');
+    if(world?.composableWater!==undefined&&(world.composableWater!==true||!composable||!waterAdmitted))throw Error(platform+' World3D water profile is not enabled');
     if(world?.composableBillboards!==undefined&&(world.composableBillboards!==true||!composable||!billboardsAdmitted))throw Error(platform+' World3D billboard profile is not enabled');
     if(world?.composableIbl!==undefined&&(world.composableIbl!==true||!composable||!iblAdmitted))throw Error(platform+' World3D IBL profile is not enabled');
     if(world?.composableSceneScale!==undefined && (world.composableSceneScale!==true||world.composablePost!==true||!sceneScaleAdmitted))throw Error(platform+' World3D scene scale profile is not enabled');
@@ -361,6 +377,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     if(world?.composableLargeInstances!==undefined&&(world.composableLargeInstances!==true||!composable||!largeInstancesAdmitted))throw Error(platform+' World3D composable large instance profile is not enabled');
     if (world?.composableAdvancedTransparency !== undefined && (world.composableAdvancedTransparency !== true || !composable || !advancedTransparencyAdmitted))
       throw Error(platform+' World3D composable advanced transparency profile is not enabled');
+    if(world?.composableMetalPost!==undefined&&(world.composableMetalPost!==true||world.composableCustomPost===true||world.composablePost!==true||!metalPostAdmitted))throw Error(platform+' World3D Metal custom post profile is not enabled');
+    if(world?.composableMetalHooks!==undefined&&(world.composableMetalHooks!==true||world.composableGlslHooks===true||!composable||!metalHooksAdmitted))throw Error(platform+' World3D authored Metal hooks profile is not enabled');
     if(world?.composableGlslHooks!==undefined&&(world.composableGlslHooks!==true||!composable||!composableGlslHooksAdmitted))
       throw Error(platform+' World3D composable GLSL hooks profile is not enabled');
     if(world?.composableTiledLights!==undefined && (world.composableTiledLights!==true || world.composableLighting!==true || !tiledLightsAdmitted))
@@ -474,37 +492,41 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(view.getUint32(start,true)===0x3154494c)light(start,auxBytes);
         else {
           if(view.getUint32(start,true)!==0x31584657 || auxBytes<16 || view.getUint32(start+4,true)!==auxBytes || view.getUint32(start+12,true)!==0)invalid();
-          const count=view.getUint32(start+8,true);if(count<1 || count>14)invalid();
-          let cursor=start+16,last=0,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,reflected=false;
+          const count=view.getUint32(start+8,true);if(count<1 || count>20)invalid();
+          let cursor=start+16,last=0,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,reflected=false,litDensity,iblSeen=false,mainVisible=view.getUint32(16,true)&0xffff;
           for(let i=0;i<count;i++) {
             if(end-cursor<8)invalid();
-            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x31464552?4:kind===0x3154414d?5:kind===0x31545350?6:kind===0x31504d53?7:kind===0x31534b48?8:kind===0x31444b48?9:kind===0x314c4954?10:kind===0x31545044?11:kind===0x314c5352?12:kind===0x314c4249?13:kind===0x32444853?14:kind===0x31545655?15:kind===0x314c4942?16:0;
+            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x31464552?4:kind===0x3154414d?5:kind===0x31545350?6:kind===0x31504d53?7:kind===0x31534b48?8:kind===0x31444b48?9:kind===0x314c4954?10:kind===0x31545044?11:kind===0x314c5352?12:kind===0x314c4249?13:kind===0x32444853?14:kind===0x31545655?15:kind===0x314c4942?16:kind===0x32474f46?17:kind===0x31594b53?18:kind===0x31544157?19:kind===0x314e5254?20:0;
             cursor+=8;if(order<=last || n<4 || (n&3)!==0 || n>end-cursor || view.getUint32(cursor,true)!==kind)invalid();
-            if(order===1)light(cursor,n);
+            if(order===1){light(cursor,n);litDensity=view.getFloat32(cursor+12,true);}
             else if(order===4){
               if(!composableReflectionAdmitted||world.composableReflection!==true)throw Error(platform+' World3D composable reflection packet is not enabled');
               if(n<128)invalid();
-              reflected=true;
+              reflected=true;mainVisible=view.getUint32(cursor+32,true);
               if((view.getUint32(cursor+28,true)&2)!==0 && (!composableShadowsAdmitted||world.composableShadows!==true))
                 throw Error(platform+' World3D composable reflection shadow packet is not enabled');
             }else if(order===5 && (!composablePbrMapsAdmitted || world.composablePbrMaps!==true))throw Error(platform+' World3D composable PBR maps packet is not enabled');
             else if(order===6){if(!composablePostAdmitted||world.composablePost!==true||n!==48)throw Error(platform+' World3D composable post packet is not enabled');postSeen=true;}
             else if(order===7 && (!samplersAdmitted || world.composableSamplers!==true))throw Error(platform+' World3D composable sampler packet is not enabled');
-            else if((order===8||order===9)&&(!composableGlslHooksAdmitted||world.composableGlslHooks!==true))throw Error(platform+' World3D composable GLSL hooks packet is not enabled');
+            else if(order===8||order===9){
+              const metal=world.composableMetalHooks===true;
+              if(metal? !metalHooksAdmitted : !composableGlslHooksAdmitted||world.composableGlslHooks!==true)throw Error(platform+' World3D composable '+(metal?'Metal':'GLSL')+' hooks packet is not enabled');
+              if(order===8&&(n<16||view.getUint32(cursor+12,true)!==Number(metal)))invalid();
+            }
             else if(order===10 && (!tiledLightsAdmitted || world.composableTiledLights!==true || world.composableLighting!==true))throw Error(platform+' World3D composable tiled light packet is not enabled');
             else if(order===11){
               if(!postSeen||n<160||view.getUint32(cursor+4,true)!==n)invalid();
               const flags=view.getUint32(cursor+8,true),sourceLength=view.getUint32(cursor+12,true);
-              if(flags===0||flags>3||sourceLength>8192||n!==160+((sourceLength+3)&~3)||Boolean(flags&2)!==Boolean(sourceLength))invalid();
+              if(flags===0||flags>7||((flags&4)&&!(flags&2))||sourceLength>8192||n!==160+((sourceLength+3)&~3)||Boolean(flags&2)!==Boolean(sourceLength))invalid();
               if((flags&1)&&(!ssaoAdmitted||world.composableSsao!==true))throw Error(platform+' World3D SSAO post packet is not enabled');
-              if((flags&2)&&(!customPostAdmitted||world.composableCustomPost!==true))throw Error(platform+' World3D custom depth post packet is not enabled');
+              if((flags&2)&&((flags&4)?!metalPostAdmitted||world.composableMetalPost!==true:!customPostAdmitted||world.composableCustomPost!==true))throw Error(platform+' World3D '+((flags&4)?'Metal ':'')+'custom depth post packet is not enabled');
             }else if(order===12){
               if(!postSeen||n!==24||view.getUint32(cursor+20,true)!==0)invalid();
               if(!sceneScaleAdmitted||world.composableSceneScale!==true)throw Error(platform+' World3D scene scale packet is not enabled');
               const w=view.getUint32(cursor+4,true),h=view.getUint32(cursor+8,true),pw=view.getUint32(cursor+12,true),ph=view.getUint32(cursor+16,true);
               if(![w,h,pw,ph].every(x=>x>0&&x<=4096)||w>pw||h>ph||Math.abs(w*ph-h*pw)>pw+ph)invalid();
             }else if(order===13){
-              if(!iblAdmitted||world.composableIbl!==true)throw Error(platform+' World3D IBL packet is not enabled');
+              iblSeen=true;if(!iblAdmitted||world.composableIbl!==true)throw Error(platform+' World3D IBL packet is not enabled');
               if(n<60||view.getUint32(cursor+4,true)!==n||view.getUint32(cursor+56,true)!==0||view.getUint32(cursor+52,true)!==(view.getUint32(16,true)&0xffff)||n!==60+8*view.getUint32(cursor+52,true))invalid();
             }else if(order===14){
               if(!advancedShadowsAdmitted||world.composableAdvancedShadows!==true||world.composableShadows!==true)throw Error(platform+' World3D advanced shadow atlas packet is not enabled');
@@ -521,6 +543,32 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
               if(!uv&&view.getUint32(cursor+12,true)!==Number(reflected))invalid();
               // Native decoding validates the finite coefficients, basis and draw relationships.
               let previous=-1;for(let k=0;k<rows;k++){const draw=view.getUint32(cursor+header+k*stride,true);if(draw<=previous||draw>=draws)invalid();previous=draw;}
+            }else if(order===19){
+              if(!waterAdmitted||world.composableWater!==true)throw Error(platform+' World3D water packet is not enabled');
+              const draws=view.getUint32(16,true)&0xffff;
+              if(n<160||view.getUint32(cursor+4,true)!==n||view.getUint32(cursor+20,true)||view.getUint32(cursor+28,true))invalid();
+              const prefix=view.getUint32(cursor+8,true),rows=view.getUint32(cursor+12,true),tone=view.getUint32(cursor+16,true);
+              if(prefix>draws||rows>8||tone>2||(!rows&&!tone)||tone&&!reflected||n!==160+104*rows)invalid();
+              if(waterRequiresPost===true&&rows>0&&!postSeen)throw Error(platform+" World3D water requires a post target");
+              let previous=prefix-1;for(let k=0;k<rows;k++){const row=cursor+160+k*104,draw=view.getUint32(row,true);if(draw<=previous||draw>=draws||view.getUint32(row+100,true))invalid();previous=draw;}
+            }
+            else if(order===17){
+              if(!linearFogAdmitted||world.composableLinearFog!==true||world.composableLighting!==true)throw Error(platform+' World3D linear fog packet is not enabled');
+              if(n!==20||view.getUint32(cursor+4,true)!==20||view.getUint32(cursor+16,true)!==0||litDensity!==0)invalid();
+              const near=view.getFloat32(cursor+8,true),far=view.getFloat32(cursor+12,true);if(!Number.isFinite(near)||!Number.isFinite(far)||near<0||far<=near)invalid();
+            }else if(order===18){
+              if(!skyCubeAdmitted||world.composableSkyCube!==true||world.composableIbl!==true)throw Error(platform+' World3D sky cube packet is not enabled');
+              if(!iblSeen||n!==16||view.getUint32(cursor+4,true)!==16||view.getUint32(cursor+12,true)!==0||(view.getUint32(20,true)&255)!==255)invalid();
+              const intensity=view.getFloat32(cursor+8,true);if(!Number.isFinite(intensity)||intensity<0||intensity>16)invalid();
+            }
+            if(order===20){
+              if(!thinTransmissionAdmitted||world.composableThinTransmission!==true)throw Error(platform+' World3D thin transmission packet is not enabled');
+              const draws=view.getUint32(16,true)&0xffff;
+              if(n<40||view.getUint32(cursor+4,true)!==n||view.getUint32(cursor+20,true)!==0)invalid();
+              const main=view.getUint32(cursor+8,true),mirror=view.getUint32(cursor+12,true),rows=view.getUint32(cursor+16,true);
+              if(main>draws||mirror>draws||(!reflected&&mirror!==0)||rows<1||rows>Math.min(draws,256)||n!==24+16*rows)invalid();
+              let preceding=-1;for(let k=0;k<rows;k++){const at=cursor+24+16*k,draw=view.getUint32(at,true),value=view.getFloat32(at+8,true),ior=view.getFloat32(at+12,true);
+                if(draw<=preceding||draw>=draws||view.getUint32(at+4,true)!==0||!Number.isFinite(value)||value<Math.fround(0.0001)||value>1||!Number.isFinite(ior)||ior<1||ior>3)invalid();if(thinTransmissionRequiresPost===true&&draw<mainVisible&&!postSeen)throw Error(platform+" World3D main thin transmission requires a post target");preceding=draw;}
             }
             hookCatalogSeen ||= order===8;hookDrawsSeen ||= order===9;
             cursor+=n;last=order;

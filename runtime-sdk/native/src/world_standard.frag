@@ -12,6 +12,7 @@ uniform float blendOpacity;
 uniform vec2 materialMode; // alpha cutoff (-1 disables), unlit (0 or 1)
 uniform mat4 viewProjection;
 uniform bool egretMirrorPass;
+uniform vec2 egretMirrorTone; // 0=none, 1=ACES, 2=Reinhard; exposure
 uniform bool egretLinearScene;
 uniform vec2 egretReflection;
 uniform highp sampler2D egretReflectionMap;
@@ -47,6 +48,7 @@ out vec4 pixel;
 #ifdef EGRET_LIT_FRAME
 uniform vec3 fillDirection, fillColor, fogColor;
 uniform float fogDensity;
+uniform vec2 fogRange; // FOG2 near/far, zero means legacy/disabled.
 uniform int pointCount;
 uniform vec4 pointAt[8];
 uniform vec3 pointColor[8];
@@ -154,6 +156,17 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
 #if defined(EGRET_CUSTOM_FRAGMENT) || defined(EGRET_CUSTOM_NORMAL)
 uniform vec4 uCustom[4];
 #endif
+#ifdef EGRET_THIN_TRANSMISSION
+uniform float thinTransmission;
+uniform highp sampler2D thinSceneColor;
+#endif
+#ifdef EGRET_WATER
+uniform mat4 waterView,waterInverseProjection;
+uniform vec4 waterRefraction; // transmission, ior, thickness, attenuation distance
+uniform vec3 waterAttenuation;
+uniform highp sampler2D waterSceneColor,waterSceneDepth;
+float sceneDistance,surfaceDistance;
+#endif
 #ifdef EGRET_CUSTOM_FRAGMENT
 /*EGRET_FRAGMENT_HOOK*/
 #endif
@@ -183,6 +196,44 @@ void main() {
     vec3 v = normalize(eye - worldPosition);
     float roughness = clamp(factors.x, 0.045, 1.0);
     float metallic = factors.y;
+    #ifdef EGRET_WATER
+    // The copied depth belongs to the completed opaque prefix, not the current writable target.
+    vec2 pixelUV=gl_FragCoord.xy/vec2(textureSize(waterSceneColor,0));
+    float ndcDepth=texelFetch(waterSceneDepth,ivec2(gl_FragCoord.xy),0).r*2.0-1.0;
+    vec4 viewPoint=waterInverseProjection*vec4(pixelUV*2.0-1.0,ndcDepth,1.0);
+    sceneDistance=abs(viewPoint.w)>1e-20?-viewPoint.z/viewPoint.w:1e9;
+    surfaceDistance=-(waterView*vec4(worldPosition,1.0)).z;
+    float through=waterRefraction.x*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-max(dot(n,v),0.0),5.0)));
+    vec3 bent=refract(-v,n,1.0/max(waterRefraction.y,1.0));
+    vec4 here=viewProjection*vec4(worldPosition,1.0),there=viewProjection*vec4(worldPosition+bent*waterRefraction.z,1.0);
+    vec2 at=pixelUV+(there.xy/max(there.w,0.0001)-here.xy/here.w)*0.5;
+    float spread=roughness*roughness*0.25/max(here.w,1.0);
+    vec3 passed=vec3(0.0);
+    for(int i=0;i<12;i++){
+      float turn=float(i)*2.399963,reach=sqrt((float(i)+0.5)/12.0)*spread;
+      passed+=texture(waterSceneColor,clamp(at+vec2(cos(turn),sin(turn))*reach,vec2(0.0),vec2(1.0))).rgb;
+    }
+    passed/=12.0;
+    vec3 waterTint=base*pow(max(waterAttenuation,vec3(0.0001)),vec3(max(sceneDistance-surfaceDistance,0.0)/waterRefraction.w));
+    base*=1.0-through;
+    #endif
+    #ifdef EGRET_THIN_TRANSMISSION
+    // Thin Standard glass owns no volume or scene depth. Its zero thickness
+    // leaves the origin at the current pixel, while roughness spreads the same
+    // spiral of twelve source taps used by Egret's browser Standard shader.
+    float thinThrough=thinTransmission*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-max(dot(n,v),0.0),5.0)));
+    vec2 pixelUV=gl_FragCoord.xy/vec2(textureSize(thinSceneColor,0));
+    vec4 here=viewProjection*vec4(worldPosition,1.0);
+    float spread=roughness*roughness*0.25/max(here.w,1.0);
+    vec3 thinPassed=vec3(0.0);
+    for(int i=0;i<12;i++){
+      float turn=float(i)*2.399963,reach=sqrt((float(i)+0.5)/12.0)*spread;
+      thinPassed+=texture(thinSceneColor,clamp(pixelUV+vec2(cos(turn),sin(turn))*reach,vec2(0.0),vec2(1.0))).rgb;
+    }
+    thinPassed/=12.0;
+    vec3 thinTint=base;
+    base*=1.0-thinThrough;
+    #endif
     vec3 diffuse = base * (1.0 - metallic);
     float occlusion=1.0;
 #ifdef EGRET_SKIN_FRAME
@@ -261,19 +312,33 @@ void main() {
                                     worldPosition, normalize(worldNormal), uv);
     result = customized.rgb;
     alpha = clamp(customized.a, 0.0, 1.0);
+    #ifdef EGRET_WATER
+    through*=alpha; // Foam is opacity of transmission, not alpha of the rendered surface.
+    #endif
 #endif
 #ifdef EGRET_LIT_FRAME
-    if (fogDensity > 0.0) {
+    if (fogDensity > 0.0 || fogRange.y > fogRange.x) {
         vec3 delta = eye-worldPosition;
-        float visibility = exp(-fogDensity*fogDensity*dot(delta,delta));
+        float visibility = fogRange.y > fogRange.x ? 1.0 - smoothstep(fogRange.x,fogRange.y,length(delta)) : exp(-fogDensity*fogDensity*dot(delta,delta));
         result = mix(fogColor, result, visibility);
         mirrorVisibility = visibility;
     }
 #endif
-    // Mobile low uses ACES at unit exposure. The shared sRGB attachment encodes
-    // this linear result exactly once before compositing the existing 2D HUD.
-    vec3 mapped = (egretMirrorPass || egretLinearScene) ? result :
-        (result * (2.51 * result + 0.03)) / (result * (2.43 * result + 0.59) + 0.14);
+    // Mirror output is explicitly display-ready; its admitted inherited ACES/Reinhard
+    // policy must remain independent of the main scene's linear HDR resolve.
+    vec3 mapped=result;
+    if (!egretLinearScene && (!egretMirrorPass || egretMirrorTone.x>0.5)){
+        vec3 exposed=result*(egretMirrorPass?egretMirrorTone.y:1.0);
+        if(egretMirrorPass&&egretMirrorTone.x>1.5)mapped=exposed/(1.0+exposed);
+        else mapped=(exposed*(2.51*exposed+0.03))/(exposed*(2.43*exposed+0.59)+0.14);
+    }
+#ifdef EGRET_WATER
+    // The copied source is already in the main pass' current output domain.
+    mapped+=passed*waterTint*through*mirrorVisibility;
+#endif
+#ifdef EGRET_THIN_TRANSMISSION
+    mapped+=thinPassed*thinTint*thinThrough*mirrorVisibility;
+#endif
 #ifdef EGRET_CUSTOM_FRAGMENT
     pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, egretLinearScene ? 65504.0 : 1.0), blendOpacity < 0.0 ? 1.0 : alpha);
 #else

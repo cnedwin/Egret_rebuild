@@ -26,8 +26,9 @@ typedef struct {
     vector_float4 environment;
     vector_float4 uvRow0,uvRow1;
     vector_float4 billboardRight,billboardUp,billboardBack,billboardState;
+    vector_float4 mirrorTone;
 } WorldParams;
-_Static_assert(sizeof(WorldParams)==464,"Metal world uniform layout");
+_Static_assert(sizeof(WorldParams)==480,"Metal world uniform layout");
 
 // Sparse surface descriptors are borrowed only for this decode. Set every
 // draw's state explicitly so ordinary draws cannot inherit a transformed UV
@@ -56,7 +57,11 @@ typedef struct {
     vector_float4 pointAt[8], pointColor[8];
     uint32_t pointCount;
     vector_uint4 tiledGrid;
+    vector_float4 linearFog; // near, far, admitted mode, reserved.
 } WorldLighting;
+_Static_assert(sizeof(WorldLighting)==352,"Metal world lighting uniform layout");
+typedef struct { matrix_float4x4 inverseViewProjection; vector_float4 output; } WorldSkyParams;
+_Static_assert(sizeof(WorldSkyParams)==80,"Metal sky uniform layout");
 typedef struct {
     matrix_float4x4 matrices[4];
     vector_float4 factors[4], rects[4];
@@ -66,6 +71,10 @@ typedef struct {
 _Static_assert(sizeof(WorldShadowParams)==448,"Metal shadow uniform block layout");
 typedef struct { vector_float4 bloom; uint32_t extract; } PostDownParams;
 typedef struct { matrix_float4x4 inverseProjection; vector_float4 ao; vector_float2 texel; } PostAoParams;
+typedef struct {matrix_float4x4 view,inverseProjection;vector_float4 refraction,attenuation,uniforms[4];} WorldWaterParams;
+_Static_assert(sizeof(WorldWaterParams)==224&&sizeof(EgretWaterDraw3D)==96,"Metal water uniform layout");
+typedef struct {matrix_float4x4 inverseProjection;vector_float4 uniforms[4];} PostHookParams;
+_Static_assert(sizeof(PostHookParams)==128,"Metal custom depth post uniform layout");
 typedef struct { vector_float4 grading; vector_float2 finish; uint32_t levels,encodeDisplay; vector_float2 texel; uint32_t aoEnabled,padding; } PostParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -91,10 +100,17 @@ static vector_float4 direction(const float value[3]) {
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLLibrary> _shaderLibrary;
+    NSString *_worldShaderSource,*_metalPostSource,*_pendingMetalPostSource;
+    NSDictionary<NSNumber *,NSArray<id<MTLRenderPipelineState>> *> *_metalHookPrograms,*_pendingMetalHookPrograms;
+    NSArray<id<MTLRenderPipelineState>> *_metalPostPipelines,*_pendingMetalPostPipelines;
     NSDictionary<NSNumber *,id<MTLSamplerState>> *_samplers;
     id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLRenderPipelineState> _hdrPipeline, _hdrBlendPipeline, _hdrAdditivePipeline, _postDownPipeline, _postUpPipeline, _postComposePipeline;
     id<MTLRenderPipelineState> _postComposeLdrPipeline, _postFxaaPipeline;
+    id<MTLRenderPipelineState> _skyPipeline, _skyHdrPipeline, _waterPipeline,_thinHdrPipeline,_thinDirectPipeline;
+    id<MTLLibrary> _thinLibrary;
+    id<MTLTexture> _waterColor,_waterDepth,_mirrorSceneCopy;
+    id<MTLDepthStencilState> _skyDepthState;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
     id<MTLBuffer> _tiledMain,_tiledMirror;
@@ -112,6 +128,7 @@ static vector_float4 direction(const float value[3]) {
     NSUInteger _postTargetAllocations;
     NSUInteger _shadowAtlasAllocations,_shadowTileCount,_shadowDrawCalls;
     NSUInteger _pendingShadowTileCount,_pendingShadowDrawCalls;
+    NSUInteger _skyDrawCalls,_pendingSkyDrawCalls;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
@@ -156,7 +173,7 @@ static vector_float4 direction(const float value[3]) {
     }
     id<MTLLibrary> shaders = [device newLibraryWithSource:source options:nil error:error];
     if (!shaders) return nil;
-    _shaderLibrary = shaders;
+    _shaderLibrary = shaders;_worldShaderSource=[source copy];
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
     descriptor.vertexFunction = [shaders newFunctionWithName:@"worldVertex"];
     descriptor.fragmentFunction = [shaders newFunctionWithName:@"worldFragment"];
@@ -173,6 +190,88 @@ static vector_float4 direction(const float value[3]) {
         return nil;
     }
     return self;
+}
+
+// Compile only trusted declared source, never a generated substitute for GLSL.
+// A complete candidate (all six color output modes and depth variant) belongs
+// to the same acceptance transaction as its first source-bearing world frame.
+- (id<MTLRenderPipelineState>)metalColorPipeline:(id<MTLLibrary>)library blend:(int)blend sceneLinear:(BOOL)linear shadow:(BOOL)shadow error:(NSError **)error {
+    MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+    desc.vertexFunction=[library newFunctionWithName:@"worldVertex"];
+    desc.fragmentFunction=[library newFunctionWithName:shadow?@"worldShadowFragment":@"worldFragment"];
+    desc.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+    if(!desc.vertexFunction||!desc.fragmentFunction)return nil;
+    if(!shadow){
+        MTLRenderPipelineColorAttachmentDescriptor *color=desc.colorAttachments[0];
+        color.pixelFormat=linear?MTLPixelFormatRGBA16Float:MTLPixelFormatBGRA8Unorm_sRGB;
+        color.blendingEnabled=blend!=0;
+        if(blend){
+            color.sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;
+            color.destinationRGBBlendFactor=blend==2?MTLBlendFactorOne:MTLBlendFactorOneMinusSourceAlpha;
+            color.sourceAlphaBlendFactor=blend==2?MTLBlendFactorZero:MTLBlendFactorOne;
+            color.destinationAlphaBlendFactor=blend==2?MTLBlendFactorOne:MTLBlendFactorOneMinusSourceAlpha;
+        }
+    }
+    return [_device newRenderPipelineStateWithDescriptor:desc error:error];
+}
+- (BOOL)prepareMetalSources:(const EgretWorld3D *)decoder error:(NSError **)error {
+    size_t count=egret_world3d_get_metal_hook_count(decoder);
+    if(count && !_metalHookPrograms){
+        NSMutableDictionary *candidate=[NSMutableDictionary dictionaryWithCapacity:count];
+        for(uint32_t programId=1;programId<=count;programId++){
+            NSMutableString *definitions=[NSMutableString string],*custom=[NSMutableString string];
+            NSString * const flags[] = {@"EGRET_METAL_FRAGMENT_HOOK",@"EGRET_METAL_NORMAL_HOOK",@"EGRET_METAL_VERTEX_HOOK"};
+            for(uint32_t stage=0;stage<3;stage++){
+                size_t length=0;uint32_t variants=0;
+                const uint8_t *source=egret_world3d_get_metal_hook_source(decoder,programId,stage,&length,&variants);
+                if(!variants||variants>15){if(error)*error=worldError(@"Missing Metal declared hook variants");return NO;}
+                if(!length)continue;
+                NSString *text=[[NSString alloc] initWithBytes:source length:length encoding:NSASCIIStringEncoding];
+                if(!text){if(error)*error=worldError(@"Invalid Metal hook source encoding");return NO;}
+                [definitions appendFormat:@"#define %@ 1\n",flags[stage]];[custom appendFormat:@"%@\n",text];
+            }
+            NSString *body=[_worldShaderSource stringByReplacingOccurrencesOfString:@"/* EGRET_METAL_MATERIAL_SOURCE */" withString:custom];
+            NSError *compileError=nil;
+            id<MTLLibrary> library=[_device newLibraryWithSource:[definitions stringByAppendingString:body] options:nil error:&compileError];
+            if(!library){if(error)*error=worldError([NSString stringWithFormat:@"Cannot compile declared Metal hook program %u",programId]);return NO;}
+            NSMutableArray *programs=[NSMutableArray arrayWithCapacity:7];
+            for(int index=0;index<7;index++){
+                id<MTLRenderPipelineState> pipeline=[self metalColorPipeline:library blend:index%3 sceneLinear:index>=3 shadow:index==6 error:&compileError];
+                if(!pipeline){if(error)*error=worldError([NSString stringWithFormat:@"Cannot prepare Metal hook program %u pipeline %d",programId,index]);return NO;}
+                [programs addObject:pipeline];
+            }
+            candidate[@(programId)]=[programs copy];
+        }
+        _pendingMetalHookPrograms=[candidate copy];
+    }else if(count&&_metalHookPrograms.count!=count){if(error)*error=worldError(@"Metal hook catalog changed in one renderer generation");return NO;}
+    size_t postLength=0;const uint8_t *postBytes=egret_world3d_get_metal_post_source(decoder,&postLength);
+    if(postLength){
+        NSString *source=[[NSString alloc] initWithBytes:postBytes length:postLength encoding:NSASCIIStringEncoding];
+        if(!source){if(error)*error=worldError(@"Invalid Metal post source encoding");return NO;}
+        if(![_metalPostSource isEqual:source]){
+            NSString *body=[_worldShaderSource stringByReplacingOccurrencesOfString:@"/* EGRET_METAL_POST_SOURCE */" withString:source];
+            NSError *compileError=nil;
+            id<MTLLibrary> library=[_device newLibraryWithSource:[@"#define EGRET_METAL_POST_HOOK 1\n" stringByAppendingString:body] options:nil error:&compileError];
+            if(!library){if(error)*error=worldError(@"Cannot compile declared Metal custom depth post");return NO;}
+            NSMutableArray *programs=[NSMutableArray arrayWithCapacity:2];
+            for(int ldr=0;ldr<2;ldr++){
+                MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+                desc.vertexFunction=[library newFunctionWithName:@"worldPostVertex"];
+                desc.fragmentFunction=[library newFunctionWithName:@"worldPostCompose"];
+                desc.colorAttachments[0].pixelFormat=ldr?MTLPixelFormatRGBA8Unorm:MTLPixelFormatBGRA8Unorm_sRGB;
+                id<MTLRenderPipelineState> p=[_device newRenderPipelineStateWithDescriptor:desc error:&compileError];
+                if(!p){if(error)*error=worldError(@"Cannot prepare declared Metal custom post target variant");return NO;}
+                [programs addObject:p];
+            }
+            _pendingMetalPostSource=source;_pendingMetalPostPipelines=[programs copy];
+        }
+    }
+    return YES;
+}
+- (id<MTLRenderPipelineState>)metalHookPipeline:(const EgretMetalHookDraw3D *)hook index:(NSUInteger)index {
+    if(!hook)return nil;
+    NSArray *programs=(_pendingMetalHookPrograms?:_metalHookPrograms)[@(hook->program)];
+    return index<programs.count?programs[index]:nil;
 }
 
 // Only opted-in blended frames need these pipelines. The fragment color uses
@@ -208,6 +307,115 @@ static vector_float4 direction(const float value[3]) {
     else if (additive) _additivePipeline = pipeline;
     else _blendPipeline = pipeline;
     return YES;
+}
+
+// SKY1 owns no new texture. It samples the same already-admitted IBL cube after
+// opaque depth writes and before transparent draws, without changing the depth plane.
+- (BOOL)prepareSky:(BOOL)linear error:(NSError **)error {
+    id<MTLRenderPipelineState> current=linear?_skyHdrPipeline:_skyPipeline;
+    if(current&&_skyDepthState)return YES;
+    if(!current){
+        MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+        desc.vertexFunction=[_shaderLibrary newFunctionWithName:@"worldSkyVertex"];
+        desc.fragmentFunction=[_shaderLibrary newFunctionWithName:@"worldSkyFragment"];
+        desc.colorAttachments[0].pixelFormat=linear?MTLPixelFormatRGBA16Float:MTLPixelFormatBGRA8Unorm_sRGB;
+        desc.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+        current=[_device newRenderPipelineStateWithDescriptor:desc error:error];
+        if(!current)return NO;
+    }
+    if(!_skyDepthState){
+        MTLDepthStencilDescriptor *depth=[MTLDepthStencilDescriptor new];
+        depth.depthCompareFunction=MTLCompareFunctionLessEqual;depth.depthWriteEnabled=NO;
+        _skyDepthState=[_device newDepthStencilStateWithDescriptor:depth];
+        if(!_skyDepthState){if(error)*error=worldError(@"Cannot allocate sky depth state");return NO;}
+    }
+    if(linear)_skyHdrPipeline=current;else _skyPipeline=current;
+    return YES;
+}
+- (void)encodeSky:(const EgretSky3D *)sky mirror:(BOOL)mirror linear:(BOOL)linear
+            water:(const EgretWater3D *)water encoder:(id<MTLRenderCommandEncoder>)encoder {
+    WorldSkyParams params={0};
+    memcpy(&params.inverseViewProjection,mirror?sky->mirror_inverse:sky->main_inverse,sizeof(params.inverseViewProjection));
+    // Native direct World3D uses ACES at exposure 1; HDR and the original
+    // explicit-none mirror path leave linear color for their target policy.
+    float tone=!mirror&&!linear?2.0f:0.0f,exposure=1.0f;
+    if(mirror&&water&&water->mirror_tone){tone=water->mirror_tone==1?2.0f:1.0f;exposure=water->mirror_exposure;}
+    params.output=(vector_float4){sky->intensity,tone,exposure,0};
+    [encoder setRenderPipelineState:linear?_skyHdrPipeline:_skyPipeline];
+    [encoder setCullMode:MTLCullModeNone];[encoder setDepthStencilState:_skyDepthState];
+    [encoder setVertexBytes:&params length:sizeof(params) atIndex:0];
+    [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
+    // The pass has already bound the shared cube and sampler at slot 7.
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    ++_pendingSkyDrawCalls;
+}
+
+// The real opaque and sky prefix is immutable for every scene-sampling
+// draw. Water owns the depth copy; thin Standard glass needs only color.
+// The shared decoder conservatively budgets the full color/depth pair.
+- (BOOL)prepareMainSceneCopy:(id<MTLTexture>)target water:(BOOL)water error:(NSError **)error {
+    if(water&&!_waterPipeline){
+        NSError *compileError=nil;
+        id<MTLLibrary> library=[_device newLibraryWithSource:[@"#define EGRET_METAL_WATER 1\n" stringByAppendingString:_worldShaderSource] options:nil error:&compileError];
+        if(library)_waterPipeline=[self metalColorPipeline:library blend:0 sceneLinear:YES shadow:NO error:&compileError];
+        if(!_waterPipeline){if(error)*error=worldError(@"Cannot prepare built-in Metal Water3D pipeline");return NO;}
+    }
+    id<MTLTexture> nextColor=_waterColor,nextDepth=water?_waterDepth:nil;
+    if(!nextColor){
+        MTLTextureDescriptor *color=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
+            width:target.width height:target.height mipmapped:NO];
+        color.storageMode=MTLStorageModePrivate;color.usage=MTLTextureUsageShaderRead;
+        nextColor=[_device newTextureWithDescriptor:color];
+    }
+    if(water&&!nextDepth){
+        MTLTextureDescriptor *depth=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+            width:target.width height:target.height mipmapped:NO];
+        depth.storageMode=MTLStorageModePrivate;depth.usage=MTLTextureUsageShaderRead;
+        nextDepth=[_device newTextureWithDescriptor:depth];
+    }
+    if(!nextColor||(water&&!nextDepth)){if(error)*error=worldError(@"Cannot allocate admitted Metal opaque scene copies");return NO;}
+    _waterColor=nextColor;_waterDepth=nextDepth;return YES;
+}
+- (BOOL)prepareThinMain:(BOOL)main mirror:(BOOL)mirror error:(NSError **)error{
+    NSError *compileError=nil;
+    if(!_thinLibrary)_thinLibrary=[_device newLibraryWithSource:[@"#define EGRET_METAL_THIN_TRANSMISSION 1\n" stringByAppendingString:_worldShaderSource] options:nil error:&compileError];
+    if(_thinLibrary&&main&&!_thinHdrPipeline)_thinHdrPipeline=[self metalColorPipeline:_thinLibrary blend:1 sceneLinear:YES shadow:NO error:&compileError];
+    if(_thinLibrary&&mirror&&!_thinDirectPipeline)_thinDirectPipeline=[self metalColorPipeline:_thinLibrary blend:1 sceneLinear:NO shadow:NO error:&compileError];
+    if(!_thinLibrary||(main&&!_thinHdrPipeline)||(mirror&&!_thinDirectPipeline)){
+        if(error)*error=worldError(@"Cannot prepare admitted Metal thin transmission pipeline");return NO;
+    }
+    return YES;
+}
+- (BOOL)prepareMirrorSceneCopy:(const EgretReflection3D *)reflection error:(NSError **)error{
+    if(!reflection||!reflection->width||!reflection->height)return NO;
+    if(!_mirrorSceneCopy){
+        MTLTextureDescriptor *copy=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+            width:reflection->width height:reflection->height mipmapped:NO];
+        copy.storageMode=MTLStorageModePrivate;copy.usage=MTLTextureUsageShaderRead;
+        _mirrorSceneCopy=[_device newTextureWithDescriptor:copy];
+    }
+    if(!_mirrorSceneCopy){if(error)*error=worldError(@"Cannot allocate admitted mirror scene copy");return NO;}
+    return YES;
+}
+- (BOOL)snapshotScene:(id<MTLCommandBuffer>)command mirror:(BOOL)mirror water:(BOOL)water error:(NSError **)error {
+    id<MTLTexture> source=mirror?_reflectionColor:_postScene,copyColor=mirror?_mirrorSceneCopy:_waterColor;
+    if(!source||!copyColor||source.width!=copyColor.width||source.height!=copyColor.height||
+        (water&&(!_depth||!_waterDepth||_depth.width!=_waterDepth.width||_depth.height!=_waterDepth.height))){
+        if(error)*error=worldError(@"Scene-copy sources do not match the admitted physical view");return NO;
+    }
+    id<MTLBlitCommandEncoder> copy=[command blitCommandEncoder];
+    if(!copy){if(error)*error=worldError(@"Cannot encode opaque scene copy");return NO;}
+    MTLSize extent=MTLSizeMake(copyColor.width,copyColor.height,1);MTLOrigin origin=MTLOriginMake(0,0,0);
+    [copy copyFromTexture:source sourceSlice:0 sourceLevel:0 sourceOrigin:origin sourceSize:extent
+        toTexture:copyColor destinationSlice:0 destinationLevel:0 destinationOrigin:origin];
+    if(water)[copy copyFromTexture:_depth sourceSlice:0 sourceLevel:0 sourceOrigin:origin sourceSize:extent
+        toTexture:_waterDepth destinationSlice:0 destinationLevel:0 destinationOrigin:origin];
+    [copy endEncoding];return YES;
+}
+- (NSUInteger)waterTargetBytes{return _waterColor&&_waterDepth?_waterColor.width*_waterColor.height*12:0;}
+- (NSUInteger)sceneCopyTargetBytes{
+    return (_waterColor?_waterColor.width*_waterColor.height*8:0)+(_waterDepth?_waterDepth.width*_waterDepth.height*4:0)+
+           (_mirrorSceneCopy?_mirrorSceneCopy.width*_mirrorSceneCopy.height*4:0);
 }
 
 - (NSUInteger)postTargetCount { return _postScene ? 1+_postPyramid.count+(_postLdr?1:0)+(_postAo?1:0) : 0; }
@@ -298,7 +506,7 @@ static vector_float4 direction(const float value[3]) {
     pass.colorAttachments[0].storeAction=MTLStoreActionStore;
     return [command renderCommandEncoderWithDescriptor:pass];
 }
-- (BOOL)resolvePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
+- (BOOL)resolvePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
     if(_postAo && depthPost){
         id<MTLRenderCommandEncoder> aoEncoder=[self postEncoder:_postAo load:NO command:command];
         if(!aoEncoder){if(error)*error=worldError(@"Cannot encode World3D ambient occlusion");return NO;}
@@ -333,7 +541,16 @@ static vector_float4 direction(const float value[3]) {
     PostParams params={.grading={post->exposure,post->vignette,post->brightness,post->contrast},
         .finish={post->saturation,post->intensity},.levels=(uint32_t)_postPyramid.count,.encodeDisplay=_postLdr!=nil,
         .texel={1.f/target.width,1.f/target.height},.aoEnabled=_postAo!=nil};
-    [encoder setRenderPipelineState:_postLdr?_postComposeLdrPipeline:_postComposePipeline];
+    if(depthPost&&(depthPost->flags&4)){
+        NSArray *programs=_pendingMetalPostPipelines?:_metalPostPipelines;
+        const float *uniforms=egret_world3d_get_metal_post_uniforms(decoder);
+        if(programs.count!=2||!uniforms||!_depth){[encoder endEncoding];if(error)*error=worldError(@"Missing admitted Metal post source");return NO;}
+        PostHookParams custom={0};memcpy(&custom.inverseProjection,depthPost->inverse_projection,sizeof(custom.inverseProjection));
+        memcpy(custom.uniforms,uniforms,sizeof(custom.uniforms));
+        [encoder setRenderPipelineState:programs[_postLdr?1:0]];
+        [encoder setFragmentTexture:_depth atIndex:3];
+        [encoder setFragmentBytes:&custom length:sizeof(custom) atIndex:1];
+    }else [encoder setRenderPipelineState:_postLdr?_postComposeLdrPipeline:_postComposePipeline];
     [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
     [encoder setFragmentTexture:_postScene atIndex:0];
     [encoder setFragmentTexture:_postPyramid.firstObject?:_postScene atIndex:1];
@@ -383,6 +600,7 @@ static vector_float4 direction(const float value[3]) {
 - (NSUInteger)shadowAtlasAllocations { return _shadowAtlasAllocations; }
 - (NSUInteger)shadowTileCount { return _shadowTileCount; }
 - (NSUInteger)shadowDrawCalls { return _shadowDrawCalls; }
+- (NSUInteger)skyDrawCalls { return _skyDrawCalls; }
 
 // Shadow maps are a transient pass of the current candidate, not another
 // resource owner. Reuse the tile allocation when size stays unchanged.
@@ -429,6 +647,7 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
     if(!encoder){if(error)*error=worldError(@"Cannot encode shadow depth atlas");return NO;}
     [encoder setRenderPipelineState:_shadowPipeline];[encoder setDepthStencilState:_depthState];
+    id<MTLRenderPipelineState> shadowPipeline=_shadowPipeline;
     [encoder setCullMode:MTLCullModeNone];
     // Float depth uses a small constant offset plus slope scaling; the
     // material receiver's authored normal/constant biases are applied in the main pass.
@@ -454,6 +673,11 @@ static vector_float4 direction(const float value[3]) {
             if(mask<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow caster policy");return NO;}
             if(!(mask&(1u<<tile)))continue;
             const EgretDraw3D *draw=&world->draws[i];
+            const EgretMetalHookDraw3D *hook=egret_world3d_get_metal_hook_draw(decoder,i);
+            id<MTLRenderPipelineState> selected=hook?[self metalHookPipeline:hook index:6]:_shadowPipeline;
+            if(!selected){[encoder endEncoding];if(error)*error=worldError(@"Missing authored Metal shadow hook");return NO;}
+            if(selected!=shadowPipeline){[encoder setRenderPipelineState:selected];shadowPipeline=selected;}
+            if(hook)[encoder setVertexBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];
             EgretMetalMesh *mesh=meshes[@(draw->geometry)];
             const EgretMaterial3D *material=egret_world3d_get_material(decoder,i);
             if(!mesh || !material){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow mesh/material");return NO;}
@@ -601,6 +825,9 @@ static vector_float4 direction(const float value[3]) {
 - (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
 #endif
 - (void)finishSubmission:(BOOL)accepted {
+    if(accepted&&_pendingMetalHookPrograms)_metalHookPrograms=_pendingMetalHookPrograms;
+    if(accepted&&_pendingMetalPostPipelines){_metalPostPipelines=_pendingMetalPostPipelines;_metalPostSource=_pendingMetalPostSource;}
+    _pendingMetalHookPrograms=nil;_pendingMetalPostSource=nil;_pendingMetalPostPipelines=nil;
     if(_pendingEnvironmentRemoval&&accepted)[self clearEnvironment];
     _pendingEnvironmentRemoval=NO;
     if(_pendingEnvironmentCube){
@@ -628,11 +855,13 @@ static vector_float4 direction(const float value[3]) {
         _copiedInstanceBytes = _pendingInstanceCopyBytes;
         _instancedDrawCalls = _pendingInstancedDrawCalls;
         _shadowTileCount=_pendingShadowTileCount;_shadowDrawCalls=_pendingShadowDrawCalls;
+        _skyDrawCalls=_pendingSkyDrawCalls;
     }
     _pendingMeshes = nil;
     _pendingInstances = nil;
     _pendingInstanceUploadBytes = _pendingInstanceCopyBytes = _pendingInstancedDrawCalls = 0;
     _pendingShadowTileCount=_pendingShadowDrawCalls=0;
+    _pendingSkyDrawCalls=0;
     [self discardBatches];
 }
 - (void)discardBatches {
@@ -714,11 +943,23 @@ static vector_float4 direction(const float value[3]) {
     const EgretWorldPost *post=egret_world3d_get_post(decoder);
     BOOL sceneLinear=post!=NULL;
     const EgretDepthPost3D *depthPost=egret_world3d_get_depth_post(decoder);
-    // Native Metal shares the depth and SSAO equation, not arbitrary GLSL hooks.
-    if(depthPost&&(depthPost->flags&2)){if(error)*error=worldError(@"Custom GLSL depth post is not supported by Metal");return NO;}
-    BOOL sampleDepth=depthPost&&(depthPost->flags&1)&&depthPost->ao[1]>0;
+    if(depthPost&&(depthPost->flags&2)&&!(depthPost->flags&4)){if(error)*error=worldError(@"Custom GLSL depth post is not supported by Metal");return NO;}
+    if(![self prepareMetalSources:decoder error:error])return NO;
+    const EgretWater3D *water=egret_world3d_get_water(decoder);
+    BOOL waterActive=water&&water->row_count>0;
+    const EgretThinTransmission3D *thin=egret_world3d_get_thin_transmission(decoder);
+    BOOL thinMain=thin&&thin->main_samples,thinMirror=thin&&thin->mirror_samples,mainCopy=waterActive||thinMain;
+    if(mainCopy&&!sceneLinear){if(error)*error=worldError(@"Metal main scene transmission requires a readable HDR scene");return NO;}
+    if(waterActive&&thinMain&&water->opaque_count!=thin->main_opaque_count){if(error)*error=worldError(@"Scene-copy opaque boundaries differ");return NO;}
+    if(_waterColor&&(!mainCopy||_waterColor.width!=target.width||_waterColor.height!=target.height)){
+        _waterColor=nil;_waterDepth=nil;
+    }
+    if(!waterActive)_waterDepth=nil;
+    BOOL sampleDepth=waterActive||(depthPost&&((depthPost->flags&4)||((depthPost->flags&1)&&depthPost->ao[1]>0)));
     const EgretReflection3D *reflection = egret_world3d_get_reflection(decoder);
     if(!reflection || !egret_world3d_get_tiled_lights(decoder,1))_tiledMirror=nil;
+    if(_mirrorSceneCopy&&(!thinMirror||!reflection||_mirrorSceneCopy.width!=reflection->width||_mirrorSceneCopy.height!=reflection->height))_mirrorSceneCopy=nil;
+    if(thinMirror&&!reflection){if(error)*error=worldError(@"Missing thin transmission mirror owner");return NO;}
     // Trim all mismatched owners before allocating the newly admitted combined layout.
     if (_reflectionColor && (!reflection || _reflectionId!=reflection->target_id || _reflectionVersion!=reflection->target_version || _reflectionColor.width!=reflection->width || _reflectionColor.height!=reflection->height)) {
         _reflectionColor=nil; _reflectionDepth=nil; _reflectionValid=NO;
@@ -729,10 +970,21 @@ static vector_float4 direction(const float value[3]) {
     uint32_t desiredShadowSize=advancedShadow?advancedShadow->atlas_size:desiredShadow?desiredShadow->map_size:0;
     if(_shadowDepth&&_shadowDepth.width!=desiredShadowSize)_shadowDepth=nil;
     const EgretIbl3D *ibl=egret_world3d_get_ibl(decoder);
+    float fogRange[2]={0,0};EgretSky3D sky={0};
+    const int32_t fogMode=egret_world3d_get_linear_fog(decoder,fogRange),skyMode=egret_world3d_get_sky(decoder,&sky);
+    _pendingSkyDrawCalls=0;
+    if(fogMode<0||skyMode<0||(skyMode&&!ibl)||
+       (skyMode&&reflection&&reflection->update&&!sky.has_mirror)){
+        if(error)*error=worldError(@"Invalid native fog/sky descriptor");return NO;
+    }
     if(![self preparePost:post depthPost:depthPost target:target error:error])return NO;
+    if(mainCopy&&![self prepareMainSceneCopy:target water:waterActive error:error])return NO;
+    if((thinMain||thinMirror)&&![self prepareThinMain:thinMain mirror:thinMirror error:error])return NO;
+    if(thinMirror&&reflection->update&&![self prepareMirrorSceneCopy:reflection error:error])return NO;
     if(![self prepareEnvironment:ibl pages:pages dataPages:dataPages command:command error:error])return NO;
     if ((mixed || composable) && ![self prepareBlendPipeline:NO sceneLinear:sceneLinear error:error]) return NO;
     BOOL mirrorRefresh = reflection && reflection->update;
+    if(skyMode&&(![self prepareSky:sceneLinear error:error]||(mirrorRefresh&&![self prepareSky:NO error:error])))return NO;
     if(mirrorRefresh && ![self prepareBlendPipeline:NO sceneLinear:NO error:error])return NO;
     if (composable && (!(sceneLinear ? _hdrAdditivePipeline : _additivePipeline) || (mirrorRefresh && !_additivePipeline))) {
         // Lazily prepare this additional pipeline before starting a render pass.
@@ -842,24 +1094,33 @@ static vector_float4 direction(const float value[3]) {
     const NSUInteger passes = reflection && reflection->update ? 2 : 1;
     for (NSUInteger passIndex=0; passIndex<passes; ++passIndex) {
     BOOL mirror = passes == 2 && passIndex == 0;
+    // WAT1 partitions the main draw order, even though water's wire policy
+    // is opaque. Keep a real store/copy/load boundary before that suffix.
+    BOOL copyPass=mirror?thinMirror:mainCopy;
+    const NSUInteger phaseCount=copyPass?2:1;
+    const size_t opaqueEnd=copyPass?(mirror?thin->mirror_opaque_count:(waterActive?water->opaque_count:thin->main_opaque_count)):0;
+    for(NSUInteger phaseIndex=0;phaseIndex<phaseCount;phaseIndex++){
+    BOOL suffix=phaseIndex>0;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     BOOL linearPass = sceneLinear && !mirror;
     pass.colorAttachments[0].texture = mirror ? _reflectionColor : (linearPass ? _postScene : target);
-    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].loadAction = suffix?MTLLoadActionLoad:MTLLoadActionClear;
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.colorAttachments[0].clearColor = clear;
     pass.depthAttachment.texture = mirror ? _reflectionDepth : _depth;
-    pass.depthAttachment.loadAction = MTLLoadActionClear;
-    pass.depthAttachment.storeAction = linearPass && sampleDepth ? MTLStoreActionStore : MTLStoreActionDontCare;
+    pass.depthAttachment.loadAction = suffix?MTLLoadActionLoad:MTLLoadActionClear;
+    pass.depthAttachment.storeAction = (copyPass&&!suffix)||(linearPass&&sampleDepth) ? MTLStoreActionStore : MTLStoreActionDontCare;
     pass.depthAttachment.clearDepth = 1;
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder) { if (error) *error = worldError(@"Cannot encode World3D pass"); return NO; }
-    [encoder setRenderPipelineState:linearPass ? _hdrPipeline : _pipeline];
+    id<MTLRenderPipelineState> activePipeline=linearPass ? _hdrPipeline : _pipeline;
+    [encoder setRenderPipelineState:activePipeline];
     [encoder setDepthStencilState:_depthState];
     WorldParams params = {0};
     memcpy(&params.viewProjection,mirror ? reflection->view_projection : world->view_projection,sizeof(params.viewProjection));
     params.eye = direction(mirror ? reflection->eye : world->eye);
     params.mirrorPass = mirror;
+    params.mirrorTone=(vector_float4){water?(float)water->mirror_tone:0,water?water->mirror_exposure:1,0,0};
     const float *billboardAxes=egret_world3d_get_billboard_basis(decoder,mirror?1:0);
     params.sceneLinear=linearPass;
     params.toSun = direction(world->to_sun);
@@ -873,6 +1134,7 @@ static vector_float4 direction(const float value[3]) {
     if (light) {
         lights.fogColorDensity = direction(light->fog_color);
         lights.fogColorDensity.w = light->fog_density;
+        if(fogMode)lights.linearFog=(vector_float4){fogRange[0],fogRange[1],1,0};
         lights.fillDirection = direction(light->fill_direction);
         lights.fillColor = direction(light->fill_color);
         lights.pointCount = tiled?tiled->direct_count:light->point_count;
@@ -937,8 +1199,11 @@ static vector_float4 direction(const float value[3]) {
     const float *lastPose = NULL;
     size_t lastCount = 0;
     size_t receiverOrdinal = 0;
+    BOOL skyDrawn=suffix;
     const size_t drawCount = mirror ? reflection->mirror_count : reflection ? reflection->main_count : world->draw_count;
-    for (size_t ordinal = 0; ordinal < drawCount; ++ordinal) {
+    if(copyPass&&opaqueEnd>drawCount){[encoder endEncoding];if(error)*error=worldError(@"Invalid opaque scene-copy boundary");return NO;}
+    size_t firstDraw=suffix?opaqueEnd:0,lastDraw=copyPass&&!suffix?opaqueEnd:drawCount;
+    for (size_t ordinal = firstDraw; ordinal < lastDraw; ++ordinal) {
         size_t i = mirror ? egret_world3d_get_reflection_draw(decoder,ordinal) : ordinal;
         if (i >= world->draw_count) { [encoder endEncoding]; if (error) *error = worldError(@"Invalid mirror draw index"); return NO; }
         const EgretDraw3D *draw = &world->draws[i];
@@ -963,6 +1228,11 @@ static vector_float4 direction(const float value[3]) {
             if (error) *error = worldError(@"Missing World3D blend descriptor");
             return NO;
         }
+        if(skyMode&&!skyDrawn&&blend){
+            [self encodeSky:&sky mirror:mirror linear:linearPass water:water encoder:encoder];skyDrawn=YES;
+            activePipeline=linearPass?_hdrPipeline:_pipeline;[encoder setRenderPipelineState:activePipeline];
+            [encoder setDepthStencilState:depthWrite?_depthState:_blendDepthState];
+        }
         params.alphaCutoff = 0;
         int32_t modes = composable ? egret_world3d_get_material_modes(decoder,i,&params.alphaCutoff) : 0;
         if (modes < 0) {
@@ -982,14 +1252,40 @@ static vector_float4 direction(const float value[3]) {
         }
         params.fogEnabled = light && egret_world3d_get_draw_fog(decoder,i) == 1;
         int nextBlend = blend ? ((modes & 4) ? 2 : 1) : 0;
-        if (nextBlend != blendMode) {
-            // Preserve painter order, including switches between the two
-            // transparent modes. Surviving cutout fragments still write depth.
-            blendMode = nextBlend;
-            [encoder setRenderPipelineState:linearPass ?
-                (blendMode==2?_hdrAdditivePipeline:blendMode==1?_hdrBlendPipeline:_hdrPipeline) :
-                (blendMode==2?_additivePipeline:blendMode==1?_blendPipeline:_pipeline)];
-            }
+        // Painter order is unchanged; authored source and blend mode both
+        // participate in selecting the already prepared native pipeline.
+        const EgretMetalHookDraw3D *hook=egret_world3d_get_metal_hook_draw(decoder,i);
+        const EgretWaterDraw3D *waterRow=egret_world3d_get_water_draw(decoder,i);
+        const EgretThinTransmissionDraw3D *thinRow=egret_world3d_get_thin_transmission_draw(decoder,i);
+        if(waterRow&&(!waterActive||mirror||!suffix||!linearPass||hook||nextBlend)){
+            [encoder endEncoding];if(error)*error=worldError(@"Invalid Metal built-in water draw policy");return NO;
+        }
+        if(thinRow&&(!copyPass||!suffix||hook||waterRow||nextBlend!=1||(mirror?!thinMirror:!thinMain))){
+            [encoder endEncoding];if(error)*error=worldError(@"Invalid Metal thin glass draw policy");return NO;
+        }
+        id<MTLRenderPipelineState> selected=waterRow?_waterPipeline:thinRow?(mirror?_thinDirectPipeline:_thinHdrPipeline):hook?[self metalHookPipeline:hook index:(linearPass?3:0)+nextBlend]:
+            (linearPass?(nextBlend==2?_hdrAdditivePipeline:nextBlend==1?_hdrBlendPipeline:_hdrPipeline):
+                (nextBlend==2?_additivePipeline:nextBlend==1?_blendPipeline:_pipeline));
+        if(!selected){[encoder endEncoding];if(error)*error=worldError(@"Missing authored Metal color hook");return NO;}
+        if(selected!=activePipeline){[encoder setRenderPipelineState:selected];activePipeline=selected;}
+        blendMode=nextBlend;
+        if(hook){[encoder setVertexBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];
+            [encoder setFragmentBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];}
+        if(waterRow){
+            WorldWaterParams wp={0};
+            memcpy(&wp.view,water->view,sizeof(wp.view));memcpy(&wp.inverseProjection,water->inverse_projection,sizeof(wp.inverseProjection));
+            wp.refraction=(vector_float4){waterRow->transmission,waterRow->ior,waterRow->thickness,waterRow->attenuation_distance};
+            wp.attenuation=(vector_float4){waterRow->attenuation[0],waterRow->attenuation[1],waterRow->attenuation[2],waterRow->softness};
+            memcpy(wp.uniforms,waterRow->uniforms,sizeof(wp.uniforms));
+            [encoder setVertexBytes:&wp length:sizeof(wp) atIndex:5];[encoder setFragmentBytes:&wp length:sizeof(wp) atIndex:5];
+            [encoder setFragmentTexture:_waterColor atIndex:8];[encoder setFragmentTexture:_waterDepth atIndex:9];
+        }
+        if(thinRow){
+            id<MTLTexture> color=mirror?_mirrorSceneCopy:_waterColor;
+            if(!color){[encoder endEncoding];if(error)*error=worldError(@"Missing exact physical thin scene copy");return NO;}
+            vector_float4 thinParams={thinRow->transmission,(float)color.width,(float)color.height,0};
+            [encoder setFragmentBytes:&thinParams length:sizeof(thinParams) atIndex:6];[encoder setFragmentTexture:color atIndex:8];
+        }
         int32_t nextDepthWrite=egret_world3d_get_depth_write(decoder,i);
         if(nextDepthWrite<0){[encoder endEncoding];if(error)*error=worldError(@"Missing World3D depth-write descriptor");return NO;}
         if(nextDepthWrite!=depthWrite){
@@ -1070,9 +1366,12 @@ static vector_float4 direction(const float value[3]) {
                                  indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
         }
     }
+    if(skyMode&&!skyDrawn)[self encodeSky:&sky mirror:mirror linear:linearPass water:water encoder:encoder];
     [encoder endEncoding];
+    if(copyPass&&!suffix&&![self snapshotScene:command mirror:mirror water:!mirror&&waterActive error:error])return NO;
     }
-    if(post && ![self resolvePost:post depthPost:depthPost target:target command:command error:error])return NO;
+    }
+    if(post && ![self resolvePost:post depthPost:depthPost decoder:decoder target:target command:command error:error])return NO;
     _pendingMeshes = next;
     _pendingInstances = nextInstances;
     _pendingInstanceUploadBytes = instanceUpload;

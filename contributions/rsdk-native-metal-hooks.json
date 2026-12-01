@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-metal-source.mjs",
+      "originRole": "First-party bounded authored Metal shader stage admission; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-metal-hooks.test.mjs",
+      "originRole": "First-party native source and capability-gating regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-metal-hook-fixtures.mjs",
+      "originRole": "First-party real Egret packet and independently authored Metal pixel/recovery fixtures; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_metal_source.rs",
+      "originRole": "First-party native authored Metal stage validation, independent of the JavaScript producer; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-metal-hooks.md",
+      "originRole": "First-party English contract and evidence boundary; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-metal-hooks.md",
+      "originRole": "First-party Chinese contract and evidence boundary; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-metal-hooks.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-metal-hooks.md"
+    }
+  ]
+}

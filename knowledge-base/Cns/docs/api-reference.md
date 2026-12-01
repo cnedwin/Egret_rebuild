@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 48 个入口、1579 个导出，其中 25 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1645 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -62,6 +62,10 @@
 | `DisplayObjectContainer` | 类 | Ordered display children with atomic reparenting and ownership-aware cleanup. |
 | `DisplaySubtreeTicket` | 接口 | Borrows all nodes/resources; disposal only revokes this candidate publication. |
 | `Disposable` | 接口 | Synchronous terminal cleanup. |
+| `DragAndDrop` | 接口 | Sources and targets of drag and drop. |
+| `DragAndDropOptions` | 接口 | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
+| `DragSource` | 接口 | Something that can be dragged: what it carries, and the picture that follows the finger. |
+| `DropTarget` | 接口 | A place something can be dropped, and what it does with what is dropped on it. |
 | `EgretError` | 类 | Stable machine-readable code, original cause, and associated cleanup failures. |
 | `EgretErrorOptions` | 接口 | What an EgretError can carry besides its code: the error or value that caused it. |
 | `Engine` | 类 | One headless run. |
@@ -79,6 +83,7 @@
 | `GameClockState` | 类型 | Whether the game clock is running, paused or closed. |
 | `GameClockSubscription` | 接口 | A handler's place on the game clock; disposing it stops the calls. |
 | `GameClockTick` | 接口 | One tick of the game clock: its number, the seconds so far and the seconds since the last tick. |
+| `gameDragRuntime` | 值 | Existing browser gestures resolve the same owner through the already required Engine root import. |
 | `getErrorLanguage` | 函数 | The language error messages are written in. |
 | `Graphics` | 类 | Drawing state belongs to one node; every shape snapshots its fill and its line. |
 | `HitTestOptions` | 接口 | Receiver-inclusive whole-tree admission precedes all hit arithmetic. |
@@ -497,6 +502,7 @@
 | `InstanceBlendOptions3D` | 接口 | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | 接口 | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
 | `InstancedMesh3D` | 类 | Draw one geometry many times in a single call with per-instance transforms and colors. |
+| `isBuiltinWaterMaterial3D` | 函数 | True only for the unmodified first-party water shader source. |
 | `isCompressedPixels3D` | 函数 | Whether a value holds compressed pixels. |
 | `isKtx23D` | 函数 | True when `bytes` starts with the KTX 2.0 file identifier. |
 | `isTexturePixels3D` | 函数 | Whether a value holds plain pixels. |
@@ -1067,7 +1073,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `createDragAndDrop` | 函数 | Drag and drop as games do it: the dragged object stays where it is, a picture of it follows the finger in `layer`, and letting go over a target that accepts what is carried calls its `drop`. |
+| `createDragAndDrop` | 值 |  |
 | `createGestures` | 函数 | Recognizes gestures on an object. |
 | `DragAndDrop` | 接口 | Sources and targets of drag and drop. |
 | `DragAndDropOptions` | 接口 | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
@@ -1080,7 +1086,42 @@
 | `Gestures` | 接口 | Recognized gestures of an object; ended with `dispose` or with its scope. |
 | `GestureSwipe` | 接口 | A swipe: its main direction, its speed in stage units a second, and how far it went. |
 
-## `@egret/engine/web/view`
+## `@egret/engine/ui/view-session`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `clippedDisplayRect` | 函数 | Screen is an additional clip for semantic projection only, not native diagnostics. |
+| `ClipPoint` | 接口 |  |
+| `createPlayViewScrolls` | 函数 | Owns one touch stream for the viewports in a game. |
+| `createPlayViewSession` | 函数 | Shared declaration, painting, scroll, focus and binding owner for browser and native host adapters. |
+| `directViewActivation` | 函数 |  |
+| `GameViewDialogsLifecycle` | 接口 |  |
+| `GameViewEditor` | 接口 |  |
+| `GameViewHost` | 接口 |  |
+| `GameViewImageOptions` | 接口 |  |
+| `GameViewKeySample` | 接口 |  |
+| `GameViewSession` | 接口 |  |
+| `GameViewSessionHooks` | 接口 |  |
+| `GameViewText` | 接口 |  |
+| `GameViewTextInputRequest` | 接口 | Native editing adapters own platform projection and cancellation. |
+| `GameViewTextOptions` | 接口 |  |
+| `intersectClipPolygons` | 函数 | Intersect two convex shapes before enclosing the actual remaining polygon. |
+| `PlayActivationSource` | 类型 | Where an activation came from. |
+| `PlayScrollViewport` | 接口 |  |
+| `PlayTapActivation` | 类型 | The information supplied to game.onTap. |
+| `PlayView` | 接口 | A view on the screen. |
+| `PlayViewActivation` | 类型 | The second argument of a view's tap binding; target and currentTarget are part names, if named. |
+| `PlayViewBinding` | 接口 | How one named part follows the game's state. |
+| `PlayViewEditOptions` | 类型 | Native text input over the current clipped rectangle of a named view part. |
+| `PlayViewOptions` | 接口 | A view to make: where its state comes from, its bindings, and who is told when its parts are made. |
+| `PlayViewScroll` | 接口 | The scroll position of a named viewport, in its own logical units. |
+| `pointerTapActivation` | 函数 | A snapshot of the current visit to a pointer event, never a retained mutable dispatcher. |
+| `polygonBounds` | 函数 |  |
+| `rectanglePolygon` | 函数 |  |
+| `semanticTapActivation` | 函数 |  |
+| `viewTapActivation` | 函数 |  |
+
+## `@egret/engine/ui/view`
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
@@ -1095,6 +1136,40 @@
 | `planView` | 函数 | Plans where each part of a view goes on a screen: the parts for its shape, each rectangle in the game's units. |
 | `Request` | 接口 | A request a button sends: whether it is out, what it came back with, and the failure if it failed. |
 | `TABLET_SHORT_SIDE` | 值 | The shorter side, in CSS pixels, from which a screen is a tablet's for the `tablet` parts of a view. |
+| `ViewAnchor` | 类型 | Where in its panel a part is placed when the panel lays its parts out freely: an edge, a corner or the middle. |
+| `ViewBar` | 接口 | How full something is: a value from 0 to 1. |
+| `ViewButton` | 接口 | A button with words on it. |
+| `ViewDescription` | 接口 | A screen as data: its parts, the parts while the screen is taller than wide, and how it sits. |
+| `ViewFrame` | 接口 | Where a view goes: the screen the game shows and the part of it that is safe, in the game's units. |
+| `ViewImage` | 接口 | A picture contained in its layout box and centred with its original aspect ratio. |
+| `ViewPanel` | 接口 | A panel: a card that is drawn, or only a place that holds parts. |
+| `ViewParagraphStyle` | 接口 | Width-wrapped text in an explicitly sized view part. |
+| `ViewPart` | 类型 | Any part of a view. |
+| `ViewPlan` | 接口 | Where every part of a view goes on one screen. |
+| `ViewPlannedPart` | 接口 | A part where it goes: its place in the tree, what it is, and its rectangle in the game's units. |
+| `ViewRect` | 接口 | A rectangle in the game's units. |
+| `ViewSize` | 类型 | A width or height: units of the game, a share of the panel such as `'50%'`, or all that is left (`'fill'`). |
+| `ViewSkin` | 接口 | The colours and sizes a view is drawn with, where its parts do not give their own. |
+| `ViewSpace` | 接口 | Empty space: in a row or a column, `'fill'` pushes what follows to the end. |
+| `ViewText` | 接口 | A line of words. |
+| `ViewToggle` | 接口 | A switch that is on or off, with words before it. |
+| `ViewVariant` | 类型 | Which parts of a view are used: `root` (`'landscape'`), `portrait`, `tablet` or `tabletPortrait`. |
+
+## `@egret/engine/web/view`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `Badges` | 接口 | Red dots that add up: a dot on `mail/system` shows on `mail` too. |
+| `checkView` | 值 | Validate a view description and its named parts. |
+| `CompactOptions` | 接口 | How a number is written short: in Chinese with 万 and 亿, or in English with K, M, B and T. |
+| `createBadges` | 值 | Make a tree of red dots and aggregate badge counts. |
+| `createRequest` | 值 | Wrap an asynchronous request with one-in-flight behavior. |
+| `DEFAULT_VIEW_SKIN` | 值 | A dark skin shared by all view hosts. |
+| `formatCompact` | 值 | Format a number compactly for the selected locale. |
+| `keyCap` | 值 | Give the label for a keyboard or gamepad key. |
+| `planView` | 值 | Plan the rectangles of a view's selected layout. |
+| `Request` | 接口 | A request a button sends: whether it is out, what it came back with, and the failure if it failed. |
+| `TABLET_SHORT_SIDE` | 值 | Shorter screen side in CSS pixels that selects a tablet view variant. |
 | `ViewAnchor` | 类型 | Where in its panel a part is placed when the panel lays its parts out freely: an edge, a corner or the middle. |
 | `ViewBar` | 接口 | How full something is: a value from 0 to 1. |
 | `ViewButton` | 接口 | A button with words on it. |
@@ -1145,6 +1220,7 @@
 | `createUiRoot` | 函数 | One owned transaction domain over the genuine display and input authorities. |
 | `createUiScreenStack` | 函数 | Makes a screen stack. |
 | `createUiTheme` | 函数 | Checks and freezes a theme from its description. |
+| `gameViewRuntime` | 值 | Stable grouped runtime seam for browser adapters using the existing UI entry. |
 | `HoverControl` | 接口 | Whether a pointer hovers over a target; dispose of it to stop. |
 | `HoverControlOptions` | 接口 | Hover, toggle and single-selection state for controls an application draws itself. |
 | `LayoutNode` | 类型 | A node of a UI layout tree: a leaf, a stack of children, or a virtual list. |

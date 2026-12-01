@@ -32,10 +32,14 @@ export interface CustomShader3D {
   /** Identifies the source; materials with the same key share compiled programs. */
   readonly key: string;
   readonly glsl?: string;
+  /** Optional native Metal source; GLSL/WGSL are not implicitly translated. */
+  readonly msl?: string;
   readonly wgsl?: string;
   readonly glslVertex?: string;
+  readonly mslVertex?: string;
   readonly wgslVertex?: string;
   readonly glslNormal?: string;
+  readonly mslNormal?: string;
   readonly wgslNormal?: string;
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
   readonly uniforms: Float32Array;
@@ -44,16 +48,23 @@ export interface CustomShader3D {
 export function createCustomShader3D(input: {
   readonly key: string;
   readonly glsl?: string;
+  /** Optional native Metal source; GLSL/WGSL are not implicitly translated. */
+  readonly msl?: string;
   readonly wgsl?: string;
   readonly glslVertex?: string;
+  readonly mslVertex?: string;
   readonly wgslVertex?: string;
   readonly glslNormal?: string;
+  readonly mslNormal?: string;
   readonly wgslNormal?: string;
   readonly uniforms?: ArrayLike<number>;
 }): CustomShader3D {
   if (!input || typeof input.key !== 'string' || input.key.length === 0 || /[\s|/]/.test(input.key))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader key');
   if (
+    input.msl === undefined &&
+    input.mslVertex === undefined &&
+    input.mslNormal === undefined &&
     input.glsl === undefined &&
     input.wgsl === undefined &&
     input.glslVertex === undefined &&
@@ -67,6 +78,9 @@ export function createCustomShader3D(input: {
   return Object.freeze({
     key: input.key,
     ...(input.glsl === undefined ? {} : { glsl: input.glsl }),
+    ...(input.msl === undefined ? {} : { msl: input.msl }),
+    ...(input.mslVertex === undefined ? {} : { mslVertex: input.mslVertex }),
+    ...(input.mslNormal === undefined ? {} : { mslNormal: input.mslNormal }),
     ...(input.wgsl === undefined ? {} : { wgsl: input.wgsl }),
     ...(input.glslVertex === undefined ? {} : { glslVertex: input.glslVertex }),
     ...(input.wgslVertex === undefined ? {} : { wgslVertex: input.wgslVertex }),

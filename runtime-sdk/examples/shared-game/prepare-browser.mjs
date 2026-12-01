@@ -44,8 +44,8 @@ try {
     }}]});
   // Preserve the upstream Spine license beside every reference browser bundle that may use it.
   await copyFile(path.join(root,'third-party/spine-core-4.3.13.LICENSE'),path.join(temp,'spine-core.LICENSE'));
-  await writeFile(path.join(temp,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Egret shared game</title>
-<style>body{margin:0;background:#101018;color:#eee;display:grid;place-items:center;height:100vh;font:16px sans-serif}#stage{position:relative;width:auto;max-width:100vw;max-height:100vh;touch-action:none;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}canvas[hidden]{display:none}aside{position:fixed;top:4px;right:4px;z-index:3}button{padding:8px}</style>
+  await writeFile(path.join(temp,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Egret shared game</title><link rel="icon" href="data:,">
+<style>body{margin:0;background:#101018;color:#eee;display:grid;place-items:center;height:100dvh;overflow:hidden;font:16px sans-serif}#stage{position:relative;width:auto;max-width:100vw;max-height:100vh;touch-action:none;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}canvas[hidden]{display:none}aside{position:fixed;top:4px;right:4px;z-index:3}button{padding:8px}</style>
 <div id="stage"><canvas id="world" width="${project.width}" height="${project.height}"></canvas><canvas id="hud" width="${project.width}" height="${project.height}"></canvas></div><aside><button id="start">Open</button><button id="stop" disabled>Close</button><span id="status">Ready</span></aside><script type="module" src="./game.js"></script></html>\n`);
   await rename(temp,output);
 }finally{await rm(temp,{recursive:true,force:true});}

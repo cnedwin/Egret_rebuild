@@ -20,9 +20,11 @@
 
 ## R1–R6 整合交付范围
 
-R1–R6 的 Android 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD（v1–v13）、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、独立受信 GLSL 钩子、原始几何分段、原生 ETC2、程序预准备、宿主存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
+R1–R6 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD 至 v20、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、分别手写的 GLES GLSL 和 Metal MSL 钩子，以及其所声明宿主上的原始几何分段、原生 ETC2、程序预准备、存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
 
-前一批大型整合 [PR #652](https://github.com/cnedwin/Egret_rebuild/pull/652) 已通过包括 Apple 原生硬件／模拟器在内的必要门禁并合入主干。R4 现新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)，RTX/Fold7 实测通过；有界的定向级联与点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)、独立协商的[UV0 变换与原生广告牌](rsdk-native-uv-billboard-contract.md)已实现原生 GLES 和 Metal。更广泛 IBL 输入与天空盒、屏幕空间／GPU 粒子广告牌以及独立次级贴图 UV 变换仍为独立边界。源码和 Windows 实体 GPU 验证限于所列契约，移动及 Apple 真机结果另行记录。Android 组合真机及选定原游戏实际 GPU 证据在下文单独记录。鸿蒙源码／构建与 iOS Metal／模拟器支持依具体能力而定：Metal 明确不支持任意 GLES GLSL 钩子、自定义深度 GLSL、GLES 仅世界场景缩放及 GLES 程序预准备；iOS 不声明独立 Android 窗口／键盘及 PCM 动态处理；Apple ETC2 依设备条件。已签名实体 iPhone／鸿蒙完整验收、持续移动端成对性能仍待完成。本次为重要整合，并非 R1–R6 全部收口。R3 尚需更完整滤镜／离屏／缓存覆盖及哪吒闹海、桃溪县令原生代表 UI 路线；R6 尚需持续运行与同机画质／性能控制成对验证。以上有界实现不代表完全浏览器 API 一致性、原游戏最终 APK 已交付或真人通关。
+至 [PR #655](https://github.com/cnedwin/Egret_rebuild/pull/655) 的保护式整合已新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)、定向级联和点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)，以及独立协商的[UV0 与广告牌](rsdk-native-uv-billboard-contract.md)，均有 GLES 和 Metal 实现。R3 新增[驻留静态图层及 World3D HUD](rsdk-native-static-layers.md)、独立编码 sRGB UI 和[原生声明式视图](rsdk-native-declarative-views.md)。固定原源码的哪吒闹海集市（确认、出售、缓存拖影复用和法宝合成）及桃溪县令空地详情，使用同一来源模块，在 Windows 实体 GPU 双后端和 Fold7 裁剪 V8 实测；取消、资源退休和重开独立记录。这是真实代表性界面，不等于全部玩法或真人输入法验收。此前缺失的 Unicode 属性正则字面量经[有界构建期转换](rsdk-trimmed-unicode.md)解决，不代表完整 Intl 或浏览器模拟。
+
+R6 已记录[同输出受控性能与生命周期](rsdk-native-performance-baseline.md)：Fold7 四段 45 秒 A/B/B/A 对照、九个固定色彩探针（最大通道差 3），以及先前 direct 路径各 600 秒的持续运行及恢复。浏览器回调、原生 CPU 提交、实体屏幕呈现、GPU 时间和能耗为不同指标；后三项本轮未能测得，不据此宣称普遍性能优势。完整原版《风雪山神庙》APK 另行验收。鸿蒙源码／构建和 iOS Metal／模拟器结果依具体能力而定，不能替代签名实体设备及 Top20 机型验收。任意 GLSL 到 Metal 的自动翻译、尚未支持的浏览器 API、独立次级 UV 布局及更广泛场景／特效配置仍明确拒绝，而非静默降级。
 
 ## R1：可组合驻留帧
 
@@ -147,3 +149,15 @@ Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.
 独立协商的原生曲面数据扩展现覆盖 E3DB v16：v15 UV 变换、v16 世界空间广告牌。有界共享编码、解码将拒绝不支持的流、采样器及广告牌组合，而不是丢掉作者的材质信息。[原生 UV 与广告牌契约](rsdk-native-uv-billboard-contract.md)。
 
 项目帧独立配置现包含精确仿射矩形裁剪（v7、`ui.affineClip`）及双色材质加 Screen 混合（v8、`ui.spineTintScreen`）。均以公开显示树捕获为准；含非空裁剪表的 EGR8 必须同时通过两种能力探针。原生 GLES3 与 Metal 保留旧帧格式和绘制次序，不建立另一套资源页所有者。[仿射裁剪](rsdk-native-affine-clip.md) · [双色及 Screen](rsdk-native-spine-tint.md)。这些是明确边界的渲染能力，不等于完整商业 Spine、任意路径、静态图层或实体 iOS／鸿蒙验收。
+
+### 原生线性雾与共享立方体背景
+
+v17／v18 独立协商的环境通道保留浏览器原距离曲线与单个 IBL／背景立方体所有者。实际 Windows GLES3 透明、反射复用、HDR 与恢复证据独立于完整游戏和手机资格。[原生环境契约](rsdk-native-fog-sky.md)。
+
+### 薄层 Standard 透射与手写着色器契约
+
+v20 有界薄层电介质通道复用 WAT 主视图不透明及天空快照，按需持有独立反射快照。Fold7 实体雾／天空／水面及薄层透射、Windows 原生 GPU 及真实 Rally 高画质 Windows 浏览器路线分别记录范围。[水面](rsdk-native-composable-water.md)、[薄层透射及代表性证据](rsdk-native-thin-transmission.md)、[手写 Metal 钩子](rsdk-native-metal-hooks.md)。Metal 主视图可见水面或玻璃需显式 HDR／post，独立反射薄层可用直出镜面目标；这是明确创作约束而非静默减画质。仅含 GLSL 的游戏钩子须有作者提供等价 MSL 后才准入 Metal。
+
+## R6 受控画质与性能
+
+[原生受控基线](rsdk-native-performance-baseline.md)记录同源 Fold7 真机、分别定义的宿主计时、保留的画质不一致反例，以及不可测的实际呈现/GPU/能耗指标。该记录不认证完整原游戏或全部平台。

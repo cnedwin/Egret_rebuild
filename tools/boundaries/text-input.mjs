@@ -58,12 +58,9 @@ const textInputAllowed = {
   ]
 };
 const playTextInputClauses = {
-  'web/play/playView.ts': [
-    { kind: 'value', members: ['createBrowserTextInput'] },
-    { kind: 'type', members: ['BrowserTextInput', 'BrowserTextInputRequest'] }
-  ],
+  'web/play/playView.ts': [{ kind: 'value', members: ['createBrowserTextInput'] }],
   'dist/web/play/playView.js': [{ kind: 'value', members: ['createBrowserTextInput'] }],
-  'dist/web/play/playView.d.ts': [{ kind: 'type', members: ['BrowserTextInputRequest'] }]
+  'dist/web/play/playView.d.ts': []
 };
 for (const [file, expected] of Object.entries(playTextInputClauses)) {
   const body = uiRead('packages/engine/' + file),

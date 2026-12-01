@@ -5,18 +5,21 @@ import {createWebGL2Renderer3D} from '@egret/engine/webgl2/world3d';
 import {createWebGPURenderer3D} from '@egret/engine/webgpu/world3d';
 import {openGame} from 'egret-shared:game';
 import project from 'egret-shared:manifest';
-import {createReferenceBrowserHost} from './browser-host.mjs';
+import {createReferenceBrowserHost,drawReferenceWorld,referenceShadowAtlasSize,referenceStageHeight,referenceWorldOutput,createReferenceLinearWorldOutput} from './browser-host.mjs';
 
 const stage=document.querySelector('#stage'),hud=document.querySelector('#hud'),world=document.querySelector('#world');
 const status=document.querySelector('#status'),start=document.querySelector('#start'),stop=document.querySelector('#stop');
-const backend=new URLSearchParams(location.search).get('backend')??'webgl2';
+const query=new URLSearchParams(location.search);
+const backend=query.get('backend')??'webgl2';
+const shadowAtlasSize=referenceShadowAtlasSize(query.get('shadowAtlasSize'));
 if(!['webgl2','webgpu'].includes(backend))throw Error('Choose webgl2 or webgpu');
 const worldMode=project.nativeCapabilities.required.includes('world3d');
+const worldOutput=referenceWorldOutput(query.get('worldOutput'),backend,worldMode);
 stage.style.aspectRatio=project.width+' / '+project.height;
-stage.style.height='min(100vh, calc(100vw * '+project.height/project.width+'))';
+stage.style.height=referenceStageHeight(project);
 world.hidden=!worldMode;
 let current,closing;
-const observe={phase:'idle',frames:0,state:null,backend};
+const observe={phase:'idle',frames:0,state:null,backend,...(worldOutput!=='direct'&&{worldOutput})};
 globalThis.sharedGameExample=observe;
 function report(error) {observe.phase='failed';status.textContent=String(error);console.error(error);}
 async function launch() {
@@ -38,6 +41,7 @@ async function launch() {
       life.abort();
       try {await run.adapter?.close();}catch(error){failures.push(error);}
       try {await run.hud?.close();}catch(error){failures.push(error);}
+      try {run.output?.dispose();}catch(error){failures.push(error);}
       try {await run.renderer?.dispose();}catch(error){failures.push(error);}
       current=undefined;closing=undefined;stop.disabled=true;start.disabled=false;
       if(failures.length)throw new AggregateError(failures,'Shared browser example cleanup failed');
@@ -60,10 +64,11 @@ async function launch() {
     life.signal.throwIfAborted();
     if(worldMode) {
       const view=run.game.currentWorld3D();
-      const opts={canvas:world,shadows:Boolean(view.shadows),antialias:false,toneMapping:'aces'};
+      const opts={canvas:world,shadows:Boolean(view.shadows),antialias:false,toneMapping:'aces',...(shadowAtlasSize!==undefined&&{shadowAtlasSize})};
       run.renderer=backend==='webgpu'?await createWebGPURenderer3D(opts):createWebGL2Renderer3D(opts);
       life.signal.throwIfAborted();
       run.renderer.setSize(project.width,project.height);
+      if(worldOutput==='linear-srgb')run.output=createReferenceLinearWorldOutput(project);
       // Comparison scenes explicitly contrast authored instancing with ordinary draws.
       if(project.nativeCapabilities.required.includes('world3d.instancing'))run.renderer.autoInstancing=false;
     }
@@ -93,11 +98,17 @@ async function launch() {
       if(document.hidden||run.hud.getStatus().pendingFrames!==0)return;
       try {
         const captured=run.game.capture(frameId++);
+        let worldAccepted=true;
         if(run.renderer) {
-          const view=run.game.currentWorld3D();run.renderer.render(view.scene,view.camera);
-          observe.renderer={drawCalls:run.renderer.info.drawCalls,triangles:run.renderer.info.triangles,geometries:run.renderer.info.geometries,textures:run.renderer.info.textures};
+          const drawn=drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project,run.output);
+          // A transient unavailable world renderer must not inflate benchmark counts.
+          // Keep the prior HUD submission behavior; this counter is not presentation FPS.
+          worldAccepted=drawn!==undefined;
+          if(drawn){const {world,resolve}=drawn;
+            observe.renderer={drawCalls:world.drawCalls,triangles:world.triangles,geometries:world.geometries,textures:world.textures,
+              ...(resolve&&{resolveDrawCalls:resolve.drawCalls,resolveTriangles:resolve.triangles})};}
         }
-        run.hud.renderSharedFrame(captured);observe.frames++;
+        run.hud.renderSharedFrame(captured);if(worldAccepted)observe.frames++;
       } catch(error) {void close().finally(()=>report(error));}
     }
     observe.phase='ready';status.textContent=backend;stop.disabled=false;

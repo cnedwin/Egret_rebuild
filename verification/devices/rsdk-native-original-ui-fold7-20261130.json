@@ -1,0 +1,921 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Actual source-derived original Nezha and Peach UI routes on physical Galaxy Z Fold7, native Android trimmed V8 GLES3, not full games.",
+  "testedEngine": "489e8b120a75e69ebb49f8b7e6eb5f539442bf95",
+  "unicodeBuildSource": "a485be74cada3535a6d8c4eb73b979913f5b1603",
+  "dragDropSource": "86d38a757255d12fce5d1f7a3d7d6717079a9e76",
+  "unchangedNativeAar": {
+    "source": "20a9c4f5f99e65f8ac825fb6c98d7c7683dee8ad",
+    "sha256": "7f75de0478cda0d65b01191690dac0287f7e75aa993296ea87fefee1111c3dc3",
+    "bytes": 17776450,
+    "qualification": "None on Rust, Android Java/C++ and AAR build inputs"
+  },
+  "deviceVisualReview": "Parent independently viewed actual on-device captures; visible Chinese labels and original route UI; no general visual parity claim.",
+  "representatives": [
+    {
+      "name": "Nezha",
+      "fixture": "nezha-market-dnd",
+      "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+      "originalModule": {
+        "path": "ui-market.mjs",
+        "sha256": "5e2f8ee8ff630b2b460ccaed95c7a98047f088fa507b633c69fb3394dbbe3325",
+        "bytes": 28124
+      },
+      "sourceInputFiles": [
+        {
+          "path": "game.mjs",
+          "bytes": 3715,
+          "sha256": "b709aac9875413d9d724acec3af8cfd97b132a208ecdea5fca5633cf97d8ce55"
+        },
+        {
+          "path": "i18n.mjs",
+          "bytes": 15718,
+          "sha256": "55fea973a60f234db802be0a6fd733afd5e2f978b5a56506361e0d2c899e2717"
+        },
+        {
+          "path": "index.html",
+          "bytes": 90,
+          "sha256": "36b09a3acc0464070c86fa35aeedbce7424fd04473aa255a665e28ab171866f5"
+        },
+        {
+          "path": "main.mjs",
+          "bytes": 273,
+          "sha256": "1af33e26abdf03f8e084e5b29f28ad09af85a0cae2635fe56f53b739273b87c4"
+        },
+        {
+          "path": "project.json",
+          "bytes": 408,
+          "sha256": "15a949b6d58c4a23fffd259442b1f48c58f470f4ef2542ebc3ac8f7b9fc294b8"
+        },
+        {
+          "path": "sim/data.mjs",
+          "bytes": 7897,
+          "sha256": "191acdb7671393e686741ef94641d98b899f8776aca79a098841c068e9b5ffc2"
+        },
+        {
+          "path": "sim/world.mjs",
+          "bytes": 30513,
+          "sha256": "476cf4f178b5461c17fce00bb0ac8b6ddafbaf5573664fda82f818b9e5a2ea1c"
+        },
+        {
+          "path": "ui-layout.mjs",
+          "bytes": 2605,
+          "sha256": "cdee3e5c74ed854152d8e88c31cc3fd1cc379dd309504439077fb70a9b362aab"
+        },
+        {
+          "path": "ui-market.mjs",
+          "bytes": 28124,
+          "sha256": "5e2f8ee8ff630b2b460ccaed95c7a98047f088fa507b633c69fb3394dbbe3325"
+        }
+      ],
+      "artifact": {
+        "bytes": 64718319,
+        "sha256": "6401215d53544eeb0cf485eb3372f029974611460de72dcbcbc4ecfb603b72b9"
+      },
+      "generatedScript": {
+        "bytes": 586405,
+        "sha256": "4772c08b1b63bcd9e8c95d142fa1591f04fc2d555d56eccc589c5c0ccdac99fb",
+        "regexLiterals": 33,
+        "unicodePropertyLiterals": 0
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true,
+        "input": "ADB injected taps/swipes, not human"
+      },
+      "qualification": "Actual source-derived original UI on physical trimmed-V8 native GLES3; injected Android input; scoped original market drag-to-merge and sale confirmation; no full game or human input.",
+      "status": "passed",
+      "rawResultSHA256": "c4052ca4d2dff2f0d5de35b650ea07e3d64cb5556f28ba1e74c233abf212d9a9",
+      "states": [
+        {
+          "name": "opened",
+          "frames": 136,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 38,
+          "textAtlasPages": 1,
+          "residentPages": 1,
+          "uploads": 1,
+          "releases": 0,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "313c5fea66e70498e8b3e9bc0f9d209084f1912addc371ab79efd3375721dc56",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 120,
+          "merges": 0,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": 0
+        },
+        {
+          "name": "buy-weapon",
+          "frames": 625,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 38,
+          "textAtlasPages": 3,
+          "residentPages": 3,
+          "uploads": 13,
+          "releases": 10,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "afb3f36c5ad382ed8dc7f6138d9cf6faf6853aab941f72cbf3a13aa6451f1d02",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": 0
+        },
+        {
+          "name": "gear-for-drag",
+          "frames": 857,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 18,
+          "textAtlasPages": 4,
+          "residentPages": 4,
+          "uploads": 14,
+          "releases": 10,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "ef447d7f7d761a50cffb471a0b0d14e2093d6e2d6c27da3702bb4570e84d9240",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "drag-merged",
+          "frames": 1168,
+          "contexts": 1,
+          "labels": 68,
+          "semanticObjects": 18,
+          "textAtlasPages": 5,
+          "residentPages": 5,
+          "uploads": 17,
+          "releases": 11,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "69f80653c3ae94b95f9c6c7acde259970a31f74ab7c1f6169608bd3025f66fde",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 1,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "drag-merge-recovery",
+          "frames": 1353,
+          "contexts": 2,
+          "labels": 68,
+          "semanticObjects": 18,
+          "textAtlasPages": 5,
+          "residentPages": 5,
+          "uploads": 22,
+          "releases": 16,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "69f80653c3ae94b95f9c6c7acde259970a31f74ab7c1f6169608bd3025f66fde",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 1,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "reopen-for-confirm",
+          "frames": 138,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 38,
+          "textAtlasPages": 1,
+          "residentPages": 1,
+          "uploads": 1,
+          "releases": 0,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "313c5fea66e70498e8b3e9bc0f9d209084f1912addc371ab79efd3375721dc56",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 120,
+          "merges": 0,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": 0
+        },
+        {
+          "name": "buy-for-confirm",
+          "frames": 612,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 38,
+          "textAtlasPages": 3,
+          "residentPages": 3,
+          "uploads": 9,
+          "releases": 6,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "afb3f36c5ad382ed8dc7f6138d9cf6faf6853aab941f72cbf3a13aa6451f1d02",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": 0
+        },
+        {
+          "name": "gear-for-confirm",
+          "frames": 841,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 18,
+          "textAtlasPages": 4,
+          "residentPages": 4,
+          "uploads": 10,
+          "releases": 6,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "ef447d7f7d761a50cffb471a0b0d14e2093d6e2d6c27da3702bb4570e84d9240",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "pick",
+          "frames": 1076,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 20,
+          "textAtlasPages": 6,
+          "residentPages": 6,
+          "uploads": 12,
+          "releases": 6,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "cb87ace700380376acf66270d6fd53740567994f6fbd1a81fbb3da7e6fc64125",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": 1,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "confirm-open",
+          "frames": 1310,
+          "contexts": 1,
+          "labels": 70,
+          "semanticObjects": 24,
+          "textAtlasPages": 7,
+          "residentPages": 7,
+          "uploads": 13,
+          "releases": 6,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "5e46a57b60d9d70aa0f1ccf7404639bd2da36f54114730b5c6abad52718931cf",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": 1,
+          "modalOpen": true,
+          "modalFocus": "取消",
+          "scrollOffset": null
+        },
+        {
+          "name": "confirm-recovery",
+          "frames": 1505,
+          "contexts": 2,
+          "labels": 70,
+          "semanticObjects": 24,
+          "textAtlasPages": 7,
+          "residentPages": 7,
+          "uploads": 20,
+          "releases": 13,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "5e46a57b60d9d70aa0f1ccf7404639bd2da36f54114730b5c6abad52718931cf",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": 1,
+          "modalOpen": true,
+          "modalFocus": "取消",
+          "scrollOffset": null
+        },
+        {
+          "name": "cancel",
+          "frames": 1992,
+          "contexts": 2,
+          "labels": 67,
+          "semanticObjects": 20,
+          "textAtlasPages": 6,
+          "residentPages": 6,
+          "uploads": 20,
+          "releases": 14,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "05c768a1ea8e48ad080964be5a728dcd4d0f19ceaec2e678c49fcc22b1842dbe",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": 1,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "confirm-reopened",
+          "frames": 2227,
+          "contexts": 2,
+          "labels": 70,
+          "semanticObjects": 24,
+          "textAtlasPages": 7,
+          "residentPages": 7,
+          "uploads": 21,
+          "releases": 14,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "5e46a57b60d9d70aa0f1ccf7404639bd2da36f54114730b5c6abad52718931cf",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 105,
+          "merges": 0,
+          "weaponCount": 2,
+          "selected": 1,
+          "modalOpen": true,
+          "modalFocus": "取消",
+          "scrollOffset": null
+        },
+        {
+          "name": "sold",
+          "frames": 2462,
+          "contexts": 2,
+          "labels": 67,
+          "semanticObjects": 18,
+          "textAtlasPages": 5,
+          "residentPages": 5,
+          "uploads": 28,
+          "releases": 22,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "c20eeec8c918d9e700283d25bf563f61670cc7458eb3ad6e7c710340b57f1bfd",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 111,
+          "merges": 0,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": null
+        },
+        {
+          "name": "process-reopen",
+          "frames": 129,
+          "contexts": 1,
+          "labels": 67,
+          "semanticObjects": 38,
+          "textAtlasPages": 1,
+          "residentPages": 1,
+          "uploads": 1,
+          "releases": 0,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "313c5fea66e70498e8b3e9bc0f9d209084f1912addc371ab79efd3375721dc56",
+          "screenBounds": [
+            497,
+            79,
+            1999,
+            1080
+          ],
+          "phase": "shop",
+          "wave": 1,
+          "pearls": 120,
+          "merges": 0,
+          "weaponCount": 1,
+          "selected": null,
+          "modalOpen": false,
+          "modalFocus": null,
+          "scrollOffset": 0
+        }
+      ],
+      "exactSurfaceComparisons": [
+        {
+          "states": [
+            "drag-merged",
+            "drag-merge-recovery"
+          ],
+          "exact": true
+        },
+        {
+          "states": [
+            "confirm-open",
+            "confirm-recovery"
+          ],
+          "exact": true
+        },
+        {
+          "states": [
+            "opened",
+            "process-reopen"
+          ],
+          "exact": true
+        }
+      ],
+      "deviceHealth": {
+        "checks": [
+          {
+            "awake": true,
+            "keyguard": false,
+            "stayOn": "15"
+          },
+          {
+            "awake": true,
+            "keyguard": false,
+            "stayOn": "15"
+          },
+          {
+            "awake": true,
+            "keyguard": false,
+            "stayOn": "15"
+          }
+        ],
+        "allAwakeUnlocked": true,
+        "controllerRestoration": {
+          "priorIdsPreserved": true,
+          "ownedAbsent": true,
+          "leaseReleased": true
+        },
+        "controllerFailures": 0,
+        "controllerAfterSnapshot": true,
+        "restorationBoundary": "Prior owned-state inventory preserved; newly owned target removed and lease released."
+      },
+      "retainedInitialFailure": {
+        "engineRevision": "20a9c4f5f99e65f8ac825fb6c98d7c7683dee8ad",
+        "artifact": {
+          "bytes": 64710691,
+          "sha256": "c94cf3d0d4e4f6a51f2d3445f14a14fdc7bde9d481181bb1d28fd19791a40b34"
+        },
+        "states": 0,
+        "status": "failed",
+        "error": "Invalid property name in character class before first game frame",
+        "rawResultSHA256": "862bd2378c924c9d7be4390b3bf814784b54cfd709ceb33f62f2a70d6d062a2e"
+      }
+    },
+    {
+      "name": "Peach",
+      "fixture": "peach-inspector",
+      "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+      "originalModule": {
+        "path": "inspector.mjs",
+        "sha256": "b2bb889f4aa932c025e6c10e69de2bceded6cdfaf61a58bd374f00a0bf3faa1f",
+        "bytes": 16058
+      },
+      "sourceInputFiles": [
+        {
+          "path": "game.mjs",
+          "bytes": 3660,
+          "sha256": "2c45c8eeeccb9e05eb896a89b91416100509961fb608749e17c4103164983b96"
+        },
+        {
+          "path": "i18n.mjs",
+          "bytes": 34463,
+          "sha256": "6dbd7323b0fa3c557871e32e606eb0763f416bd2a5a16ecc072863351f5e2d94"
+        },
+        {
+          "path": "index.html",
+          "bytes": 90,
+          "sha256": "36b09a3acc0464070c86fa35aeedbce7424fd04473aa255a665e28ab171866f5"
+        },
+        {
+          "path": "inspector.mjs",
+          "bytes": 16058,
+          "sha256": "b2bb889f4aa932c025e6c10e69de2bceded6cdfaf61a58bd374f00a0bf3faa1f"
+        },
+        {
+          "path": "main.mjs",
+          "bytes": 273,
+          "sha256": "17ab5bcfb2a9a5bc21513948b5ddd1f2a1137164391ea27297776fd588cf3cda"
+        },
+        {
+          "path": "original-plot.mjs",
+          "bytes": 4799,
+          "sha256": "e454a87ae74d40d19bdad00964f5b39b7997b68946fb52794f8fa488c0828781"
+        },
+        {
+          "path": "project.json",
+          "bytes": 356,
+          "sha256": "6c3ebbb9fd741f6f904d09943c8e7b00a6c3eb8f3811196b4fd9266c8b21d1a2"
+        },
+        {
+          "path": "sim/data.mjs",
+          "bytes": 13143,
+          "sha256": "1d4d6655770f225c66a3170d30ae71978c27768e273b1e0ced6a697cbb94d3e7"
+        },
+        {
+          "path": "sim/world.mjs",
+          "bytes": 41415,
+          "sha256": "ee687f6022ffa2c134793421701ca0ed82d7d141f3b60fda1c414be5515b6ca2"
+        },
+        {
+          "path": "ui.mjs",
+          "bytes": 17245,
+          "sha256": "96972ab67851f85fb4b7128a2ee8d2d22dafdaed168e662d270f72630a1ab5f5"
+        }
+      ],
+      "artifact": {
+        "bytes": 64730255,
+        "sha256": "237f30639e8e7592b23ae3719bfcc1a8be554e59c851fcf912d83414574b3504"
+      },
+      "generatedScript": {
+        "bytes": 620107,
+        "sha256": "0f7a24924c901507c36c76f5da3d8810ee93ebeff3dd752bad4c73b2362ae0a6",
+        "regexLiterals": 33,
+        "unicodePropertyLiterals": 0
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true,
+        "input": "ADB injected taps/swipes, not human"
+      },
+      "qualification": "Actual source-derived original UI on physical trimmed-V8 native GLES3; injected Android input; scoped market/empty-lot not full game or unsupported drag/sell/occupied artwork.",
+      "status": "passed",
+      "rawResultSHA256": "f29d7fb22903d6cf15efac7669260a8f1b6790e588ca6337aa7673fcd579dbd5",
+      "states": [
+        {
+          "name": "opened",
+          "frames": 120,
+          "contexts": 1,
+          "labels": 107,
+          "semanticObjects": 14,
+          "textAtlasPages": 1,
+          "residentPages": 1,
+          "uploads": 1,
+          "releases": 0,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "9b1f5aefb6048c31ffab9b4bc74cd480f7b2fee8ced0942e251d412009ebb1b7",
+          "screenBounds": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "phase": "inspector",
+          "plot": 1,
+          "house": null,
+          "coin": 720,
+          "wood": 200,
+          "changes": 0,
+          "scrollOffset": 0,
+          "visibleBuildHouse": true
+        },
+        {
+          "name": "scrolled",
+          "frames": 601,
+          "contexts": 1,
+          "labels": 107,
+          "semanticObjects": 14,
+          "textAtlasPages": 2,
+          "residentPages": 2,
+          "uploads": 18,
+          "releases": 16,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "e43ad31da276e13678f3f020c8b13b9edb6a7592d4dca5103601e43bec56b454",
+          "screenBounds": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "phase": "inspector",
+          "plot": 1,
+          "house": null,
+          "coin": 720,
+          "wood": 200,
+          "changes": 0,
+          "scrollOffset": 415.74424235026044,
+          "visibleBuildHouse": false
+        },
+        {
+          "name": "returned",
+          "frames": 856,
+          "contexts": 1,
+          "labels": 107,
+          "semanticObjects": 14,
+          "textAtlasPages": 2,
+          "residentPages": 2,
+          "uploads": 35,
+          "releases": 33,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "d4d9afd8577f8b63b188e1b09e620ce6f658b43342eeca53095660be0673287f",
+          "screenBounds": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "phase": "inspector",
+          "plot": 1,
+          "house": null,
+          "coin": 720,
+          "wood": 200,
+          "changes": 0,
+          "scrollOffset": 0,
+          "visibleBuildHouse": true
+        },
+        {
+          "name": "placement",
+          "frames": 1087,
+          "contexts": 1,
+          "labels": 0,
+          "semanticObjects": 0,
+          "textAtlasPages": 0,
+          "residentPages": 0,
+          "uploads": 35,
+          "releases": 35,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "6fc33b0e23f36abb73d7fe507e6794f57134790837df18791768408f5244160c",
+          "screenBounds": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "phase": "built",
+          "plot": 1,
+          "house": "house",
+          "coin": 660,
+          "wood": 188,
+          "changes": 1,
+          "scrollOffset": 0,
+          "visibleBuildHouse": false
+        },
+        {
+          "name": "process-reopen",
+          "frames": 115,
+          "contexts": 1,
+          "labels": 107,
+          "semanticObjects": 14,
+          "textAtlasPages": 1,
+          "residentPages": 1,
+          "uploads": 1,
+          "releases": 0,
+          "profile": {
+            "scriptHost": "trimmed",
+            "version": "15.8.62.52"
+          },
+          "screenSha256": "d4d9afd8577f8b63b188e1b09e620ce6f658b43342eeca53095660be0673287f",
+          "screenBounds": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "phase": "inspector",
+          "plot": 1,
+          "house": null,
+          "coin": 720,
+          "wood": 200,
+          "changes": 0,
+          "scrollOffset": 0,
+          "visibleBuildHouse": true
+        }
+      ],
+      "exactSurfaceComparisons": [
+        {
+          "states": [
+            "returned",
+            "process-reopen"
+          ],
+          "exact": true
+        }
+      ],
+      "deviceHealth": {
+        "checks": [
+          {
+            "awake": true,
+            "keyguard": false,
+            "stayOn": "15"
+          }
+        ],
+        "allAwakeUnlocked": true,
+        "controllerRestoration": {
+          "leaseReleased": true
+        },
+        "controllerFailures": 1,
+        "controllerAfterSnapshot": false,
+        "restorationBoundary": "Controller close had a local ADB timeout; lease release recorded, restoration not established by that receipt. Subsequent independent health/launcher/lease readback succeeded without replaying the UI route.",
+        "followUp": {
+          "controllerSha256": "24bbb5be3ea5f7f0bc476a8306168c36f8dcea2a6d8c851b322c11fd4f6ca692",
+          "uiRerun": false,
+          "before": {
+            "awake": true,
+            "keyguard": false,
+            "inputReady": true,
+            "stayOn": "15",
+            "foregroundLauncher": true
+          },
+          "after": {
+            "awake": true,
+            "keyguard": false,
+            "inputReady": true,
+            "stayOn": "15",
+            "foregroundLauncher": true
+          },
+          "restoration": {
+            "priorIdsPreserved": true,
+            "ownedAbsent": true,
+            "leaseReleased": true
+          },
+          "failures": 0
+        }
+      },
+      "retainedInitialFailure": {
+        "engineRevision": "20a9c4f5f99e65f8ac825fb6c98d7c7683dee8ad",
+        "artifact": {
+          "bytes": 64722927,
+          "sha256": "19bd682319376cee057fac47f9e21f9db87ca7a18d053683e40853bf161c626c"
+        },
+        "states": 0,
+        "status": "failed",
+        "error": "Invalid property name in character class before first game frame",
+        "rawResultSHA256": "3c6c10b2be230aa39097c112f14736f0a6a7432f29744dbc9fdc83fca14e799a"
+      }
+    }
+  ],
+  "limitations": [
+    "Injected physical-device touch is not human input, screen-reader, physical keyboard or gamepad acceptance.",
+    "Peach visible text count 107 reflects platform font/layout compared with Windows 112; original labels were visually reviewed; not an assertion of pixel-identical fonts across hosts. The occupied building architectural preview and original game art remain outside this representative.",
+    "Raw screenshots and third-party game modules remain private; only derived states and byte fingerprints are recorded.",
+    "No iOS or HarmonyOS physical acceptance is inferred."
+  ]
+}

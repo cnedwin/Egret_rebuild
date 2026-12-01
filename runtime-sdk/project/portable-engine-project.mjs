@@ -7,7 +7,7 @@ import {createPlayerProject} from './player-project.mjs';
  * The player still owns the engine, Scope, frame clock and texture bindings.
  */
 export async function openEngineProject(definition, host, {
-  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false, alphaMask = host.sharedGameCapabilities?.includes('ui.alphaMask') === true, affineClip = host.sharedGameCapabilities?.includes('ui.affineClip') === true, spineTintScreen = host.sharedGameCapabilities?.includes('ui.spineTintScreen') === true, transparentStage = false
+  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false, alphaMask = host.sharedGameCapabilities?.includes('ui.alphaMask') === true, affineClip = host.sharedGameCapabilities?.includes('ui.affineClip') === true, spineTintScreen = host.sharedGameCapabilities?.includes('ui.spineTintScreen') === true, transparentStage = false,projectPageLimit=255
 } = {}) {
   // An option narrows a native host's advertised mask capability; it never expands it.
   const maskAdmitted=alphaMask===true && (host.sharedGameCapabilities===undefined || host.sharedGameCapabilities.includes('ui.alphaMask'));
@@ -29,7 +29,7 @@ export async function openEngineProject(definition, host, {
     ...(host.audio && {audio: host.audio}),
     ...(host.network && {network: host.network}),
     ...(wantsLayers&&{staticLayers:host.createStaticLayers(project.layerPages)})
-  }), true, raster, {transparentStage});
+  }), true, raster, {transparentStage,maxPageSlot:projectPageLimit});
   let opened = false;
   // Before open returns, the outer host has not yet acquired the game object.
   // Afterwards it owns contact cancellation and invokes close itself.

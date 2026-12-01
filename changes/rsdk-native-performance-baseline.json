@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "body": "Adds a reproducible fixed-aspect, equal shadow texel continuous FPS comparison, a visible mobile reference viewport and a documented distinction between measured CPU/application throughput and unavailable physical presentation.",
+    "title": "Native controlled performance baseline"
+  },
+  "zh": {
+    "body": "补充可复跑的固定投影与相同阴影精度 FPS 连续对照、移动端真实可视区域，并区分实测 CPU/应用吞吐和不可测真实呈现。",
+    "title": "原生受控性能基线"
+  }
+}

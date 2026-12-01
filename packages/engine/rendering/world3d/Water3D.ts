@@ -452,6 +452,22 @@ fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) 
 }
 `;
 
+/** True only for the unmodified first-party water shader source. The native
+ * renderer uses a separate typed path; a matching key by itself has no authority. */
+export function isBuiltinWaterMaterial3D(material: Material3D): boolean {
+  const shader = material.shader;
+  return (
+    shader !== undefined &&
+    shader.key === 'world3d-water' &&
+    shader.glslVertex === GLSL_VERTEX &&
+    shader.wgslVertex === WGSL_VERTEX &&
+    shader.glslNormal === GLSL_NORMAL &&
+    shader.wgslNormal === WGSL_NORMAL &&
+    shader.glsl === GLSL_FRAGMENT &&
+    shader.wgsl === WGSL_FRAGMENT
+  );
+}
+
 /** Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. */
 export interface WaterOptions3D {
   /** Size of the surface along X and Z. Defaults: 100 each. */

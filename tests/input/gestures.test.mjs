@@ -4,7 +4,7 @@
 // No page is used; a finger on a real screen is not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEngine, DisplayObjectContainer, Sprite } from '@egret/engine';
+import { createEngine, DisplayObjectContainer, Sprite, gameDragRuntime } from '@egret/engine';
 import { createPointerInput } from '@egret/engine/input';
 import { createDragAndDrop, createGestures } from '@egret/engine/web/gestures';
 import { host } from '../helpers/engine.mjs';
@@ -304,4 +304,58 @@ test('GE07 only the primary mouse button makes gestures; a still right press is 
       () => createGestures({ engine, scope, input, target: pad, onSecondaryTap: 'erase' }),
       error => error?.code === 'GESTURE_OPTIONS_INVALID'
     );
+  }));
+
+test('drag owner cannot be ended by a second source contact and retires a removed source ghost', () =>
+  fixture(({ engine, scope, input, finger }) => {
+    assert.equal(createDragAndDrop, gameDragRuntime.createDragAndDrop);
+    const make = (x, y) => {
+      const s = scope.use(new Sprite());
+      s.x = x;
+      s.y = y;
+      s.graphics.beginFill(0xffffff).drawRect(0, 0, 40, 40).endFill();
+      s.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+      s.touchEnabled = true;
+      engine.stage.addChild(s);
+      return s;
+    };
+    const a = make(10, 10),
+      b = make(60, 10),
+      target = make(130, 10),
+      glass = scope.use(new DisplayObjectContainer());
+    engine.stage.addChild(glass);
+    const dnd = createDragAndDrop({ engine, scope, input, layer: glass }),
+      dropped = [],
+      hover = [];
+    let ghost;
+    const remove = dnd.source({ node: a, data: () => 'a', ghost: () => (ghost = make(0, 0)) });
+    dnd.source({ node: b, data: () => 'b' });
+    dnd.target({ node: target, drop: data => dropped.push(data), hover: (data, over) => hover.push([data, over]) });
+    const first = finger(1, 20, 20, 0);
+    first.move(145, 25, 60);
+    assert.equal(dnd.dragging, 'a');
+    assert.equal(ghost.parent, glass);
+    const second = finger(2, 75, 20, 80);
+    second.move(145, 25, 100);
+    second.up(145, 25, 120);
+    assert.deepEqual(dropped, []);
+    assert.equal(dnd.dragging, 'a');
+    first.up(145, 25, 140);
+    assert.deepEqual(dropped, ['a']);
+    assert.equal(dnd.dragging, undefined);
+    assert.equal(ghost.parent, undefined);
+    const held = finger(1, 20, 20, 200);
+    held.move(145, 25, 260);
+    assert.equal(dnd.dragging, 'a');
+    remove();
+    assert.equal(dnd.dragging, undefined);
+    assert.equal(ghost.parent, undefined);
+    held.up(145, 25, 300);
+    assert.deepEqual(dropped, ['a']);
+    assert.deepEqual(hover, [
+      ['a', true],
+      ['a', false],
+      ['a', true],
+      ['a', false]
+    ]);
   }));

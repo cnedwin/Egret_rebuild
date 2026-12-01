@@ -1,0 +1,1194 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Native declarative view source, bounded self-authored dense labels/market/inspector, not full commercial game or all platform parity.",
+  "sourceBase": "5f474c3c109d35d7b3401124af0e71bd0d476b3e",
+  "directNativeFixture": {
+    "status": "passed",
+    "sourceRelationship": "Earlier direct createNativeUiHost fixture; not the later public openSharedGame entry and not evidence of exact new JS bundle.",
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true,
+      "input": "Android shell injected taps, not human input"
+    },
+    "apk": {
+      "bytes": 64614912,
+      "sha256": "1da9586b393c64548f1e37dd8e7fa06f1411c798171f86421873da29ba959042"
+    },
+    "aar": {
+      "bytes": 17748484,
+      "sha256": "b162e802b7cb7c7cea1dab9c579e880a106db8429540dfed6a9b84d400b7187d"
+    },
+    "fixtureProject": {
+      "bytes": 396,
+      "sha256": "8aa70f1250b571b25bfcfaa94c75697092eeeaa710b7f15422f1e67f7884a72c"
+    },
+    "bundle": {
+      "bytes": 477465,
+      "sha256": "91aea21a2556460852b82005fd496303bb8aa2f939fe174061c71f1fa07c72a8"
+    },
+    "receiptSha256": "5aa6069309465c85a04d360d4a034c6a7194a297950b9bf99c7d5972d73e4a99",
+    "recordedAt": "2026-11-30T13:16:40.949Z",
+    "cases": [
+      {
+        "name": "dense",
+        "state": {
+          "phase": "dense",
+          "price": 5,
+          "buys": 0,
+          "tab": "offers",
+          "labels": 49,
+          "textPages": 1,
+          "paragraphPages": 1,
+          "imagePages": 1,
+          "semanticCount": 53,
+          "offset": 0,
+          "scrollSaved": 0,
+          "marketButton": {
+            "x": 480,
+            "y": 390,
+            "width": 210,
+            "height": 60
+          }
+        },
+        "frames": 166,
+        "contexts": 1,
+        "residentPages": 3,
+        "uploads": 3,
+        "releases": 0,
+        "screenSha256": "a5815d5afa1dee5c191714adbc07f7e2a5d62a239297848b363def2fa2eea7b4"
+      },
+      {
+        "name": "market",
+        "state": {
+          "phase": "market",
+          "price": 5,
+          "buys": 0,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 1,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "buy0",
+          "offset": 0,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          },
+          "first": {
+            "x": 22,
+            "y": 102,
+            "width": 150,
+            "height": 42
+          }
+        },
+        "frames": 900,
+        "contexts": 1,
+        "residentPages": 1,
+        "uploads": 4,
+        "releases": 2,
+        "screenSha256": "b6a3d40df9ddf968f1fb14ad66535f5fca4692ada925808232a656830d248494"
+      },
+      {
+        "name": "buy",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 2,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "buy0",
+          "offset": 0,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          },
+          "first": {
+            "x": 22,
+            "y": 102,
+            "width": 150,
+            "height": 42
+          }
+        },
+        "frames": 1630,
+        "contexts": 1,
+        "residentPages": 2,
+        "uploads": 5,
+        "releases": 2,
+        "screenSha256": "c4d5d307a56864e497c5a9191caf6182720b0f5e817e6bcd42f8406aa32eb8a3"
+      },
+      {
+        "name": "scroll",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 7,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "offset": 250.0029754638672,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 2642,
+        "contexts": 1,
+        "residentPages": 7,
+        "uploads": 10,
+        "releases": 2,
+        "screenSha256": "edb9610409d065806b97d1250dfaeed2f94d870cdcc5af66dd9d07f14f7ab3f1"
+      },
+      {
+        "name": "tab",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "gearTab",
+          "offset": 250.0029754638672,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 3416,
+        "contexts": 1,
+        "residentPages": 8,
+        "uploads": 11,
+        "releases": 2,
+        "screenSha256": "788464d3eae5cd011095425b358fc9eff6fb0760e7e894b8108a64a99dfe6b28"
+      },
+      {
+        "name": "inspector",
+        "state": {
+          "phase": "inspector",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 79,
+          "textPages": 9,
+          "paragraphPages": 4,
+          "imagePages": 0,
+          "semanticCount": 66,
+          "focus": "close",
+          "offset": 0,
+          "scrollSaved": 250.0029754638672
+        },
+        "frames": 4143,
+        "contexts": 1,
+        "residentPages": 13,
+        "uploads": 16,
+        "releases": 2,
+        "screenSha256": "6b6a83d9b7243cbfb56279bacab9b2912c74b9f09aaa0a0600484083e158da18"
+      },
+      {
+        "name": "modal-close",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "next",
+          "offset": 250.0029754638672,
+          "scrollSaved": 250.0029754638672,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 4894,
+        "contexts": 1,
+        "residentPages": 8,
+        "uploads": 16,
+        "releases": 7,
+        "screenSha256": "0143711f9b25a5bfefbc2a17db07106c44fefcf83193b7c032ba2109c407dd5c"
+      },
+      {
+        "name": "recovery",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "next",
+          "offset": 250.0029754638672,
+          "scrollSaved": 250.0029754638672,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 5347,
+        "contexts": 2,
+        "residentPages": 8,
+        "uploads": 24,
+        "releases": 15,
+        "screenSha256": "0143711f9b25a5bfefbc2a17db07106c44fefcf83193b7c032ba2109c407dd5c"
+      }
+    ],
+    "health": [
+      {
+        "at": "2026-11-30T13:16:41.776Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:17:03.084Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:17:24.384Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      }
+    ]
+  },
+  "publicSampleBrowser": {
+    "status": "passed",
+    "mode": "Installed Windows Edge headless, actual hardware GPU, injected pointer gestures; no physical mouse/gamepad/reader speech.",
+    "browser": "158.0.4370.45",
+    "bundle": {
+      "bytes": 1077537,
+      "sha256": "389cc5dabbe41819b4cfd5a93183d27bc1ed88f81370625a84bf44b870c0e5b7"
+    },
+    "receiptSha256": "466f51a8abad0d1b8d7ed8571263275d33e5749ceb7594e22e4c7bca51b3d189",
+    "source": {
+      "runtime-sdk/examples/native-market-views/game.mjs": {
+        "bytes": 5028,
+        "sha256": "3cb12be7bc89491e78f95e358245b4130d9dab895db73e4194a245bfdd8fc73c"
+      },
+      "runtime-sdk/examples/native-market-views/main.mjs": {
+        "bytes": 312,
+        "sha256": "b3b322677468ddafaee19d6c588c48f424bd932feaf85bf91fcbc2422b84a060"
+      },
+      "runtime-sdk/examples/native-market-views/index.html": {
+        "bytes": 102,
+        "sha256": "c9186252e245b046c3eabfd7b6a297ff365a0b0ce817c18f1f94a239a3513f7b"
+      },
+      "runtime-sdk/examples/native-market-views/project.json": {
+        "bytes": 380,
+        "sha256": "001d03eadf6b56362a66b390ae78a71dcf560b1e82c5cdb648eafe553947b804"
+      },
+      "runtime-sdk/examples/native-market-views/assets/icon.png": {
+        "bytes": 168,
+        "sha256": "db13d078e95b99bca8c7a34c8e50eaa704b40728ec7c4cfcbf4e63964aa9c5f3"
+      },
+      "runtime-sdk/examples/shared-game/browser-host.mjs": {
+        "bytes": 9271,
+        "sha256": "61ea0cdf31f8c1238dda170045ba583083e1cecf336dce814fffce0c3ec0eeb1"
+      },
+      "runtime-sdk/examples/shared-game/browser-assets.mjs": {
+        "bytes": 3122,
+        "sha256": "c2d1e00e0edb8a8e1ee972c701ac368fd56c05b14e5337100d76a774ab62c7e4"
+      },
+      "runtime-sdk/examples/shared-game/prepare-browser.mjs": {
+        "bytes": 4609,
+        "sha256": "b61ecb186937bdc4decba8fe3421c92c81874891e6b7bfc4cba0e27024f33b58"
+      },
+      "runtime-sdk/examples/shared-game/browser.mjs": {
+        "bytes": 6395,
+        "sha256": "fe05cc11ff90cb963e769e48f487de29d1e4198528a4bbe7deeeb51113dc2038"
+      },
+      "runtime-sdk/project/native-game-views.mjs": {
+        "bytes": 7162,
+        "sha256": "f730a003ecdb79d48ca3f0d044b41b5f914057d1e408372f2d06b1029565dd76"
+      },
+      "runtime-sdk/project/native-ui-host.mjs": {
+        "bytes": 14680,
+        "sha256": "dfa7b6a7e6e1f004474a42f923167b0d130e5894ae4d1893368ac231b7cd6e13"
+      },
+      "runtime-sdk/project/native-paragraph-provider.mjs": {
+        "bytes": 14590,
+        "sha256": "07b702d81e25321129148a8711d177428a371451f413ce22d7972af3913aca9c"
+      },
+      "runtime-sdk/project/shared-game.mjs": {
+        "bytes": 25543,
+        "sha256": "55fae23d5d324a336175ad2e7ef039387b6b677731a8054eb95855732c7e737c"
+      },
+      "runtime-sdk/project/player-project.mjs": {
+        "bytes": 13132,
+        "sha256": "68ea263ca9cb0ab67ac7fb1bb580c6876793d850ce32d04aa64bf160e41183e1"
+      },
+      "runtime-sdk/project/portable-engine-project.mjs": {
+        "bytes": 2732,
+        "sha256": "e400804a5c45e1e304fcd3292f24ccce2bdc872a2bcafd7b7d823ed87bd901ce"
+      },
+      "runtime-sdk/project/shared-game-capabilities.mjs": {
+        "bytes": 4873,
+        "sha256": "24da3efa42c484cfb2b0bc86d7d426331be16848b1467b257361d7b453981534"
+      },
+      "packages/engine/src/ui/gameViewRuntime.ts": {
+        "bytes": 1115,
+        "sha256": "a6ef13d8abddea5243a33abe5e09021487c3cea36bd8a0a1d8c3db710d33a956"
+      },
+      "packages/engine/src/ui/gameViewSession.ts": {
+        "bytes": 51913,
+        "sha256": "da17caae8a40c131bdfdb77189e19e3d5eacafcb678c084a821bd95ccf36fb25"
+      },
+      "packages/engine/src/ui/gameViewPainter.ts": {
+        "bytes": 38643,
+        "sha256": "aaad54066af2e1c71ae929c54fde56ccd25f37d08e8f984084878c23d98ec86a"
+      }
+    },
+    "cases": [
+      {
+        "backend": "webgl2",
+        "status": "passed",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "errors": [],
+        "observations": [
+          {
+            "name": "dense",
+            "state": {
+              "phase": "dense",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 49,
+              "textPages": 1,
+              "paragraphPages": 1,
+              "imagePages": 1,
+              "semanticCount": 53,
+              "offset": 0,
+              "scrollSaved": 0,
+              "marketButton": {
+                "x": 480,
+                "y": 390,
+                "width": 210,
+                "height": 60
+              }
+            },
+            "frames": 16,
+            "screenshotSha256": "1bbd4af8283abae531b714575f5970d1d1934c9bd86433dc27bff50d6120e4de"
+          },
+          {
+            "name": "market",
+            "state": {
+              "phase": "market",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 1,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "buy0",
+              "offset": 0,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              },
+              "first": {
+                "x": 22,
+                "y": 102,
+                "width": 150,
+                "height": 42
+              }
+            },
+            "frames": 31,
+            "screenshotSha256": "7120f684ec6c67c7695aa98b31d10bab961407291a8f63cd3f0562e7fb413f2a"
+          },
+          {
+            "name": "buy",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 2,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "buy0",
+              "offset": 0,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              },
+              "first": {
+                "x": 22,
+                "y": 102,
+                "width": 150,
+                "height": 42
+              }
+            },
+            "frames": 46,
+            "screenshotSha256": "6a3743caf177e5be3b310508f3e7f12c84f74144587cb69c99f93cd64e5b7a39"
+          },
+          {
+            "name": "scroll",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 7,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "offset": 223.12500998764193,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 80,
+            "screenshotSha256": "a7c7e4c811450e0a61e6c51eb6f7dc58188734a39de9cf375a9d06a0c465b496"
+          },
+          {
+            "name": "tab",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 77,
+              "textPages": 8,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "gearTab",
+              "offset": 255.00000998764193,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 91,
+            "screenshotSha256": "b587b0ec11033018a5f976377250289e98c11c20e2b10c16682c76c66fe3b96c"
+          },
+          {
+            "name": "inspector",
+            "state": {
+              "phase": "inspector",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 79,
+              "textPages": 9,
+              "paragraphPages": 4,
+              "imagePages": 0,
+              "semanticCount": 66,
+              "focus": "close",
+              "offset": 0,
+              "scrollSaved": 255.00000998764193
+            },
+            "frames": 106,
+            "screenshotSha256": "193f617fea17885a7a0b403bdaf94928df1ca38fccd207b505b7970e821cdba5"
+          },
+          {
+            "name": "modal-close",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 77,
+              "textPages": 8,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "next",
+              "offset": 255.00000998764193,
+              "scrollSaved": 255.00000998764193,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 121,
+            "screenshotSha256": "e7dc29620d68ab93d6c11f0a772d7f09106486607a99635489b4a9698c98691f"
+          },
+          {
+            "name": "reopen",
+            "state": {
+              "phase": "dense",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 49,
+              "textPages": 1,
+              "paragraphPages": 1,
+              "imagePages": 1,
+              "semanticCount": 53,
+              "offset": 0,
+              "scrollSaved": 0,
+              "marketButton": {
+                "x": 480,
+                "y": 390,
+                "width": 210,
+                "height": 60
+              }
+            },
+            "frames": 16,
+            "screenshotSha256": "4dbf1e5623e7cab9a3e775062f4c0121638e205627f34052106fa48dab160833"
+          }
+        ]
+      },
+      {
+        "backend": "webgpu",
+        "status": "passed",
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "errors": [],
+        "observations": [
+          {
+            "name": "dense",
+            "state": {
+              "phase": "dense",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 49,
+              "textPages": 1,
+              "paragraphPages": 1,
+              "imagePages": 1,
+              "semanticCount": 53,
+              "offset": 0,
+              "scrollSaved": 0,
+              "marketButton": {
+                "x": 480,
+                "y": 390,
+                "width": 210,
+                "height": 60
+              }
+            },
+            "frames": 16,
+            "screenshotSha256": "fb35b554836d96289070e83f391b515c2b938f30c9ee966d6ea9562886b7d4e4"
+          },
+          {
+            "name": "market",
+            "state": {
+              "phase": "market",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 1,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "buy0",
+              "offset": 0,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              },
+              "first": {
+                "x": 22,
+                "y": 102,
+                "width": 150,
+                "height": 42
+              }
+            },
+            "frames": 31,
+            "screenshotSha256": "b77a43c0443b0c1eab04b80388172a6d5e39c9480997e7034167499a523a8c90"
+          },
+          {
+            "name": "buy",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 2,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "buy0",
+              "offset": 0,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              },
+              "first": {
+                "x": 22,
+                "y": 102,
+                "width": 150,
+                "height": 42
+              }
+            },
+            "frames": 46,
+            "screenshotSha256": "5d3ec88ea31732a114818851ff4a02403039d7a63d45474753d635d920fd1355"
+          },
+          {
+            "name": "scroll",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "offers",
+              "labels": 77,
+              "textPages": 7,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "offset": 255.00000998764193,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 78,
+            "screenshotSha256": "7a82b876206d8ae2543ee665ecf2f1efb7336845212405cc3d8301adc52acbc2"
+          },
+          {
+            "name": "tab",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 77,
+              "textPages": 8,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "gearTab",
+              "offset": 255.00000998764193,
+              "scrollSaved": 0,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 91,
+            "screenshotSha256": "558f69fb6d57cc865c169c482441c8c55dea37b6f83e0f9382b3cc54b9b2fc9c"
+          },
+          {
+            "name": "inspector",
+            "state": {
+              "phase": "inspector",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 79,
+              "textPages": 9,
+              "paragraphPages": 4,
+              "imagePages": 0,
+              "semanticCount": 66,
+              "focus": "close",
+              "offset": 0,
+              "scrollSaved": 255.00000998764193
+            },
+            "frames": 106,
+            "screenshotSha256": "f22a1309c5f21cd2bdda2cd820893ccd657b47bfb7be24fde7a5a03bd0057b03"
+          },
+          {
+            "name": "modal-close",
+            "state": {
+              "phase": "market",
+              "price": 6,
+              "buys": 1,
+              "tab": "gear",
+              "labels": 77,
+              "textPages": 8,
+              "paragraphPages": 0,
+              "imagePages": 0,
+              "semanticCount": 57,
+              "focus": "next",
+              "offset": 255.00000998764193,
+              "scrollSaved": 255.00000998764193,
+              "next": {
+                "x": 480,
+                "y": 410,
+                "width": 224,
+                "height": 58
+              }
+            },
+            "frames": 121,
+            "screenshotSha256": "1e3f1ca198a39b5a4f8e4e65bb28d0bfea705c8e577faf1b9435fc7593d6013a"
+          },
+          {
+            "name": "reopen",
+            "state": {
+              "phase": "dense",
+              "price": 5,
+              "buys": 0,
+              "tab": "offers",
+              "labels": 49,
+              "textPages": 1,
+              "paragraphPages": 1,
+              "imagePages": 1,
+              "semanticCount": 53,
+              "offset": 0,
+              "scrollSaved": 0,
+              "marketButton": {
+                "x": 480,
+                "y": 390,
+                "width": 210,
+                "height": 60
+              }
+            },
+            "frames": 17,
+            "screenshotSha256": "6ee5aa6dd522a07f8f262ef70b81c0f27b90f13da7f8e6856bd0d18f2bdc13c6"
+          }
+        ]
+      }
+    ],
+    "retainedFailedAttempts": [
+      {
+        "status": "failed",
+        "receiptSha256": "d6361618c6c1933b6878f7ddc999814a5eca6bf5040c0b5cb5480654c4fbe275",
+        "observation": "Initial dense launch did not reach ready; no completed stages."
+      },
+      {
+        "status": "failed",
+        "receiptSha256": "aeed3b432598f93fc457408ca152d6076d65f874b809ed483fffa0ea605e868a",
+        "observation": "Image provider called missing throwIfAborted on structural engine CancellationSignal; unrelated favicon 404."
+      },
+      {
+        "status": "behavior-passed-visual-refused",
+        "receiptSha256": "db193b31befb584c2b8583799266ada66051b6c6923494afa52c38878debac65",
+        "observation": "Both backend interaction routes passed but top glyph stroke/paragraph clipping observed with em-box top baseline; raster baseline was corrected before final run."
+      }
+    ]
+  },
+  "publicSampleAndroid": {
+    "status": "physical-eight-states-and-process-reopen-pass-separate-batches",
+    "source": {
+      "runtime-sdk/examples/native-market-views/game.mjs": {
+        "bytes": 5028,
+        "sha256": "3cb12be7bc89491e78f95e358245b4130d9dab895db73e4194a245bfdd8fc73c"
+      },
+      "runtime-sdk/examples/native-market-views/main.mjs": {
+        "bytes": 312,
+        "sha256": "b3b322677468ddafaee19d6c588c48f424bd932feaf85bf91fcbc2422b84a060"
+      },
+      "runtime-sdk/examples/native-market-views/index.html": {
+        "bytes": 102,
+        "sha256": "c9186252e245b046c3eabfd7b6a297ff365a0b0ce817c18f1f94a239a3513f7b"
+      },
+      "runtime-sdk/examples/native-market-views/project.json": {
+        "bytes": 380,
+        "sha256": "001d03eadf6b56362a66b390ae78a71dcf560b1e82c5cdb648eafe553947b804"
+      },
+      "runtime-sdk/examples/native-market-views/assets/icon.png": {
+        "bytes": 168,
+        "sha256": "db13d078e95b99bca8c7a34c8e50eaa704b40728ec7c4cfcbf4e63964aa9c5f3"
+      }
+    },
+    "aar": {
+      "bytes": 17748484,
+      "sha256": "b162e802b7cb7c7cea1dab9c579e880a106db8429540dfed6a9b84d400b7187d"
+    },
+    "apk": {
+      "bytes": 64623236,
+      "sha256": "09d7ef2b60c6c82ad19d786fcf921ff2725cbd7be48e099392c711b99fbdf84a"
+    },
+    "bundle": {
+      "bytes": 506493,
+      "sha256": "cc1c8b5c11ad4b759af245258514b95c1c7da6615b1b315c8161f9e01475c2f8"
+    },
+    "sameAarAsDirectFixture": true,
+    "limits": "The eight original interaction/background-recovery states and separate fresh-process reopen completed on the same signed APK. Original batch ETIMEDOUT retained. Fresh process reopen is not in-process view recreation; no released product.",
+    "recordedAt": "2026-11-30T13:49:24.379Z",
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true,
+      "input": "Android shell injected taps, not human input"
+    },
+    "receiptSha256": "45ebd9c93081efdeca550c8a4a71474da9234a14dc246d497ce46b12b293c576",
+    "batchStatus": "failed",
+    "batchFailure": "Fresh process reopen driver ADB dumpsys timed out (ETIMEDOUT); no reopen verdict in this batch.",
+    "cases": [
+      {
+        "name": "dense",
+        "state": {
+          "phase": "dense",
+          "price": 5,
+          "buys": 0,
+          "tab": "offers",
+          "labels": 49,
+          "textPages": 1,
+          "paragraphPages": 1,
+          "imagePages": 1,
+          "semanticCount": 53,
+          "offset": 0,
+          "scrollSaved": 0,
+          "marketButton": {
+            "x": 480,
+            "y": 390,
+            "width": 210,
+            "height": 60
+          }
+        },
+        "frames": 178,
+        "contexts": 1,
+        "residentPages": 3,
+        "uploads": 3,
+        "releases": 0,
+        "screenSha256": "d3586c1832c5a67d121d577368796201808a59693f9b437f15c26b9e055d7959"
+      },
+      {
+        "name": "market",
+        "state": {
+          "phase": "market",
+          "price": 5,
+          "buys": 0,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 1,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "buy0",
+          "offset": 0,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          },
+          "first": {
+            "x": 22,
+            "y": 102,
+            "width": 150,
+            "height": 42
+          }
+        },
+        "frames": 955,
+        "contexts": 1,
+        "residentPages": 1,
+        "uploads": 4,
+        "releases": 2,
+        "screenSha256": "e08f6c320f874c2ff27343861c39be3b9a5763ed48f1f80415b1ef713202a3f3"
+      },
+      {
+        "name": "buy",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 2,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "buy0",
+          "offset": 0,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          },
+          "first": {
+            "x": 22,
+            "y": 102,
+            "width": 150,
+            "height": 42
+          }
+        },
+        "frames": 1712,
+        "contexts": 1,
+        "residentPages": 2,
+        "uploads": 5,
+        "releases": 2,
+        "screenSha256": "1cf8228de9c29bda71bc333c2c79d1bd26a25d520f92029825a50150ca0c5c10"
+      },
+      {
+        "name": "scroll",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "offers",
+          "labels": 77,
+          "textPages": 7,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "offset": 255.1049041748047,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 2748,
+        "contexts": 1,
+        "residentPages": 7,
+        "uploads": 10,
+        "releases": 2,
+        "screenSha256": "e06f59b05b05914c0e13da2e8309404dbeadb1f82f8119eb81c2eff04ba71671"
+      },
+      {
+        "name": "tab",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "gearTab",
+          "offset": 255.1049041748047,
+          "scrollSaved": 0,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 3494,
+        "contexts": 1,
+        "residentPages": 8,
+        "uploads": 11,
+        "releases": 2,
+        "screenSha256": "9df8b5ad87e6c3141351226c1f1f670fb9e7931208ea213b9af26b264d6a94d3"
+      },
+      {
+        "name": "inspector",
+        "state": {
+          "phase": "inspector",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 79,
+          "textPages": 9,
+          "paragraphPages": 4,
+          "imagePages": 0,
+          "semanticCount": 66,
+          "focus": "close",
+          "offset": 0,
+          "scrollSaved": 255.1049041748047
+        },
+        "frames": 4198,
+        "contexts": 1,
+        "residentPages": 13,
+        "uploads": 16,
+        "releases": 2,
+        "screenSha256": "0070f84103d5a162f2983c6e5b9df7c0da2fcea1a9ad02de97a9589e88f903b5"
+      },
+      {
+        "name": "modal-close",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "next",
+          "offset": 255.1049041748047,
+          "scrollSaved": 255.1049041748047,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 4937,
+        "contexts": 1,
+        "residentPages": 8,
+        "uploads": 16,
+        "releases": 7,
+        "screenSha256": "457433c385e045dd6ac6549194194412f82c328552f4b550e00969e3a6ac5364"
+      },
+      {
+        "name": "recovery",
+        "state": {
+          "phase": "market",
+          "price": 6,
+          "buys": 1,
+          "tab": "gear",
+          "labels": 77,
+          "textPages": 8,
+          "paragraphPages": 0,
+          "imagePages": 0,
+          "semanticCount": 57,
+          "focus": "next",
+          "offset": 255.1049041748047,
+          "scrollSaved": 255.1049041748047,
+          "next": {
+            "x": 480,
+            "y": 410,
+            "width": 224,
+            "height": 58
+          }
+        },
+        "frames": 5388,
+        "contexts": 2,
+        "residentPages": 8,
+        "uploads": 24,
+        "releases": 15,
+        "screenSha256": "457433c385e045dd6ac6549194194412f82c328552f4b550e00969e3a6ac5364"
+      }
+    ],
+    "health": [
+      {
+        "at": "2026-11-30T13:49:25.336Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:49:44.697Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:50:04.701Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      }
+    ],
+    "reopen": {
+      "status": "passed",
+      "recordedAt": "2026-11-30T13:51:40.521Z",
+      "receiptSha256": "1c3f6d4f979d9bac94d07f508399e3ee0683178c9d589b85ae77376d8a42617d",
+      "case": {
+        "name": "process-reopen",
+        "state": {
+          "phase": "dense",
+          "price": 5,
+          "buys": 0,
+          "tab": "offers",
+          "labels": 49,
+          "textPages": 1,
+          "paragraphPages": 1,
+          "imagePages": 1,
+          "semanticCount": 53,
+          "offset": 0,
+          "scrollSaved": 0,
+          "marketButton": {
+            "x": 480,
+            "y": 390,
+            "width": 210,
+            "height": 60
+          }
+        },
+        "frames": 162,
+        "contexts": 1,
+        "residentPages": 3,
+        "uploads": 3,
+        "releases": 0,
+        "screenSha256": "ded75052a187bb9f6a0ec1bfd4353daa08299470063661657d120625b1474511",
+        "screenBounds": [
+          497,
+          79,
+          1999,
+          1080
+        ]
+      },
+      "health": [
+        {
+          "at": "2026-11-30T13:51:41.359Z",
+          "awake": true,
+          "keyguard": false,
+          "stayOn": "15"
+        }
+      ]
+    }
+  },
+  "harmony": {
+    "status": "unsigned-hap-built-earlier-direct-fixture-only",
+    "hap": {
+      "bytes": 3527571,
+      "sha256": "fcc292440a1358aa5a028aaaa8d32b5570cfaa433a3a0cdaf3a1a3b6b5c821f1"
+    },
+    "receiptSha256": "1ff654d2dc31d595ff5b501f6ceefbc9f852e02d35468b794a902e9616f971b1",
+    "limits": "No device installation, physical input or GPU evidence."
+  },
+  "limits": [
+    "Apple physical and HarmonyOS physical acceptance not established by these records.",
+    "Browser and Android input is injected; no human accessibility speech, physical keyboard/gamepad or IME result.",
+    "No measured same-device performance advantage or game-level production acceptance."
+  ]
+}

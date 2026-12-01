@@ -64,6 +64,14 @@
       "types": "./dist/web/gestures.d.ts",
       "import": "./dist/web/gestures.js"
     },
+    "./ui/view-session": {
+      "types": "./dist/ui/viewSession.d.ts",
+      "import": "./dist/ui/viewSession.js"
+    },
+    "./ui/view": {
+      "types": "./dist/ui/gameView.d.ts",
+      "import": "./dist/ui/gameView.js"
+    },
     "./web/view": {
       "types": "./dist/web/view.d.ts",
       "import": "./dist/web/view.js"
