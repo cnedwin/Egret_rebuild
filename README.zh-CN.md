@@ -6,9 +6,9 @@
 
 [试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
 
-[GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [npm](https://www.npmjs.com/package/@egret/engine) · [egret.com](https://egret.com/)（7.0 官网更新待完成）
+[GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [公共 npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-> **发行动态 · 2026 年 11 月 30 日：** [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)及独立版本 [RSDK 1.0.1 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)已从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642)在 GitHub 发布。注册表版本及标签独立，请在 npm 包页面确认可用性。主干可能包含已发布产物之外的工作。
+> **最新稳定发行 · 2026 年 11 月 30 日：** [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 和独立版本 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 已从同一 [源码提交 `d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c) 发布。公共 npm 的七个引擎包及两个 RSDK 包均已发布，`latest` 分别指向 7.0.4 和 1.0.1，空工程按包名安装已验证。主干包含后续开发，不等同于已发行产物。
 
 ## 创始人寄语
 
@@ -65,13 +65,22 @@ pnpm example:browser
 
 RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
 
+安装独立打包工具（会安装匹配版本的 SDK 源码包）：
+
+```sh
+npm install --save-exact @egret/rsdk-build-tools@1.0.1
+npx --no-install egret-rsdk list
+```
+
+按[构建指南](knowledge-base/Cns/docs/rsdk-developer-preview.md)校验、解包平台套件，再使用对应厂商工具构建和签名。
+
 | 平台 | 主干目前实现 | 开始使用 |
 | --- | --- | --- |
 | Android | Rust／GLES3 与裁剪 V8；arm64 APK/AAB、原生资源、音频、文本编辑、存档及有界 HTTPS/WSS。Fold7 已运行真实 2D、3D 游戏流程，另有可选透明材质、自定义片元及平面反射真机证据。 | [Android 播放器](knowledge-base/Cns/docs/android-project-player.md) · [构建工具包](knowledge-base/Cns/docs/android-migration-build-kit.md) |
 | iOS | JavaScriptCore、Rust 与 Metal；Xcode 导出及开发签名 App。已有适配版《风雪山神庙》和高级 2D 控件实体 iPhone 证据。 | [iOS 构建指南](runtime-sdk/ios/README.zh-CN.md) |
 | HarmonyOS | 原生 JSVM、Rust／GLES3 与 DevEco HAP 导出。已签名 HAP 在 Pura 70 Ultra 运行适配版《风雪山神庙》及《灯影·闹天宫》三幕开场。 | [鸿蒙构建指南](runtime-sdk/harmonyos/README.zh-CN.md) |
 
-浏览器目前的能力覆盖仍比各原生配置更广。统一原生高级游戏 API（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）、实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）、多项高级材质及特效、跨平台能力和设备覆盖仍是后续规划，并非 7.0.4 的发行前置条件。构建和真机测试并不代表应用商店上架或所有游戏兼容。[原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [实测与进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
+主干在 7.0.4 之后继续扩展了共享游戏入口、驻留实例化、PBR 与阴影、环境光照、反射、原生复杂 UI、图层缓存和后处理；Android 还新增了有界离屏绘图及独立的游戏音频暂停。部分路径已在 Windows、Fold7 实测，iOS 模拟器、Apple Metal 验证及其他平台构建与实体设备验收分别记录。浏览器仍覆盖更广的 API，不承诺任意 Web 游戏无需调整即可原生打包。统一游戏入口（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）与实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）已交付有界实现，完整设备和游戏范围的验收仍开放；应用商店发布与覆盖所有机型也未获得证明。[原生核心能力与证据](knowledge-base/Cns/docs/rsdk-native-full-runtime.md) · [原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [核心进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
 
 ## 文档与社区
 
@@ -90,12 +99,13 @@ RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在
 
 | PR | Main change | 主要变化 |
 | --- | --- | --- |
-| [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) · [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) | Android native transparent materials, bounded custom fragment programs, planar reflection and strict network lifecycle | Android 原生透明材质、自定义片元、平面反射及有界网络生命周期 |
-| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) | Android real-game qualification; human Chinese text entry and listening | Android 真实游戏、真人中文输入及听感验收 |
-| [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) · [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) | Commercial HarmonyOS device path and native game profiles | 鸿蒙商业系统真机路径与原生游戏配置 |
-| [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) · [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) | Adapted SnowTemple iOS game and advanced native 2D | iOS 适配版风雪山神庙及高级原生 2D |
-| [#626](https://github.com/cnedwin/Egret_rebuild/pull/626) | Portable Runtime SDK developer build kits | RSDK 开发者构建工具包 |
-| [#612](https://github.com/cnedwin/Egret_rebuild/pull/612) · [#613](https://github.com/cnedwin/Egret_rebuild/pull/613) | UI root commit and list control improvements | UI 根提交与列表控件改进 |
+| [#658](https://github.com/cnedwin/Egret_rebuild/pull/658) | Android native bounded offscreen artwork and independent game audio pause | Android 原生有界离屏绘图及独立游戏音频暂停 |
+| [#655](https://github.com/cnedwin/Egret_rebuild/pull/655) · [#656](https://github.com/cnedwin/Egret_rebuild/pull/656) · [#657](https://github.com/cnedwin/Egret_rebuild/pull/657) | Expand native rendering and UI profiles: shadow/sky, retained layers, shared views, scoped effects and lifecycle evidence | 扩充原生渲染与 UI：阴影、天空、驻留图层、共享视图、限定特效及生命周期证据 |
+| [#649](https://github.com/cnedwin/Egret_rebuild/pull/649) · [#650](https://github.com/cnedwin/Egret_rebuild/pull/650) · [#651](https://github.com/cnedwin/Egret_rebuild/pull/651) · [#652](https://github.com/cnedwin/Egret_rebuild/pull/652) · [#653](https://github.com/cnedwin/Egret_rebuild/pull/653) · [#654](https://github.com/cnedwin/Egret_rebuild/pull/654) | Composable native PBR, shadows, lighting, reflection, post and resource profiles | 可组合原生 PBR、阴影、灯光、反射、后处理和资源配置 |
+| [#644](https://github.com/cnedwin/Egret_rebuild/pull/644) · [#645](https://github.com/cnedwin/Egret_rebuild/pull/645) · [#646](https://github.com/cnedwin/Egret_rebuild/pull/646) | Shared native game entry, rigid instancing and composable material lanes | 共享原生游戏入口、刚体实例化及可组合材质通道 |
+| [#642](https://github.com/cnedwin/Egret_rebuild/pull/642) | Engine 7.0.4 and RSDK 1.0.1 releases | 白鹭引擎 7.0.4 与 RSDK 1.0.1 独立发行 |
+| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) · [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) | Android native gameplay, advanced effects, networking and human interaction evidence | Android 原生玩法、高级特效、网络及真人交互证据 |
+| [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) · [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) · [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) · [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) | iOS and HarmonyOS native game profiles and device evidence | iOS 与鸿蒙原生游戏配置及真机证据 |
 
 [完整更新日志](knowledge-base/Cns/CHANGELOG.md) · [English changelog](knowledge-base/en/CHANGELOG.md) · [早期预览里程碑](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.zh-CN.md)
 

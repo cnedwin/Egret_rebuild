@@ -6,7 +6,7 @@ RSDK **1.0.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 ## 获取工具包
 
-GitHub 发行 `rsdk-v1.0.1` 已提供三平台 ZIP 与校验清单。11 月 30 日首次公共 npm 读回时尚未公开这两个 RSDK 包；下文注册表与 GitHub Packages 命令以渠道确实上线指定版本为准。若注册表版本尚未可用，可直接使用 GitHub 发行归档。
+[GitHub 发行 `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)已提供三个平台 ZIP 与校验清单。11 月 30 日最终公共读回确认 `@egret/rsdk` 和 `@egret/rsdk-build-tools` 均为 `latest=1.0.1`，空工程安装、三个套件校验和 Android 套件解包／源码校验通过。GitHub Packages 的两个对应 1.0.1 包也已安装验证。这些是发布产物的验证，不是新一轮签名应用真机或商店验收；主干的新能力可能尚未发行。
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)：下载三个平台归档及 SHA256SUMS。
 - 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.1` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.1` 安装启动工具。
 - GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` 安装启动工具。
