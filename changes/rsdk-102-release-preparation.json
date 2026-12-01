@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Prepare RSDK 1.0.2 source-kit release",
+    "body": "Independently version the Android, iOS and HarmonyOS source kits and matching verifier/extractor at 1.0.2, including the accepted native runtime, Android procedural art and audio host services, and adaptive rendering work through #660. Retain the immutable 1.0.1 distribution and verified history. New registry availability is checked separately; no pre-signed apps, proprietary toolchains or new physical-device claims are bundled."
+  },
+  "zh": {
+    "title": "准备 RSDK 1.0.2 源码套件发行",
+    "body": "将 Android、iOS 和鸿蒙源码套件及匹配的校验解包工具独立版本化为 1.0.2，收录截至 #660 已合入的原生运行时、Android 程序化美术及音频宿主服务、自适应渲染工作。保留 1.0.1 不可变归档和已核验历史，新注册表可用性另行核对；分发不含预签名应用或专有工具链，不新增真机验收结论。"
+  }
+}
