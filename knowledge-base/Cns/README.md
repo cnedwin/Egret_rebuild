@@ -62,3 +62,5 @@
 [更新日志](CHANGELOG.md)、有日期的研究归档和子系统证据保留原始测量、失败、修复和来源。[旧知识库首页](https://github.com/cnedwin/Egret_rebuild/blob/f869b3733366d1fea0c71adba2cdc3ea03fe7ba1/knowledge-base/Cns/README.md)保留早期预览叙述及计数；当前索引不重跑或扩张其范围。
 
 第一方代码／文档仍采用 Apache-2.0，第三方依赖、字体和动画内容保留各自告知与条件。[鸣谢](https://github.com/cnedwin/Egret_rebuild/blob/main/ACKNOWLEDGEMENTS.md)和[来源账本](https://github.com/cnedwin/Egret_rebuild/blob/main/source-origin.json)区分独立实现、依赖整合、参考及 AI 协助。
+
+- [Android Runtime 自适应渲染、资源与画质契约](docs/rsdk-native-adaptive-rendering.md)

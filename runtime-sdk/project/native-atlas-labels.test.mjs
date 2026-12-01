@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createEngine,createImageData2D} from '@egret/engine';
+import {createEngine,createImageData2D,createSharedMaterial2D,Sprite} from '@egret/engine';
 import {createNativeAtlasLabels} from './native-atlas-labels.mjs';
 import {captureHost} from '../scene/scene.mjs';
+import {encodeProjectFrame} from '../scene/project-frame.mjs';
 
 function raster() {
   let paints=0;
@@ -76,4 +77,48 @@ test('packing compacts generations without losing live labels, supports hidden a
     for(const item of labels)item.dispose();
     assert.equal(atlas.pages.length,0);
   } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});
+
+
+test('native atlas labels opt in to region-clamped linear sampling without changing logical bounds',async()=>{
+  const outcomes=[];
+  for(const [sampling,parentSampling,expected] of [
+    [undefined,undefined,'nearest'],[undefined,'linear','linear'],
+    ['nearest','linear','nearest'],['linear','nearest','linear']]) {
+    const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),provider=raster();
+    try {
+      assert.throws(()=>createNativeAtlasLabels({engine,scope,raster:provider,sampling:'invalid'}),/sampling|options/i);
+      const atlas=createNativeAtlasLabels({engine,scope,raster:provider,pixelRatio:2,
+        ...(sampling!==undefined&&{sampling})});
+      const group=scope.use(new Sprite());
+      if(parentSampling)group.sharedMaterial=createSharedMaterial2D({filter:parentSampling});
+      engine.stage.addChild(group);
+      try {
+        const label=await atlas.createAtlasLabel({text:'中文 Latin',fontSize:13,color:0xffdd88});
+        await label.ready;
+        label.display.x=7;label.display.y=9;label.display.scaleX=1.25;label.display.scaleY=1.25;
+        group.addChild(label.display);
+        const capture=()=>{
+          const frame=engine.captureSharedFrame({width:220,height:80,clearColor:0,clearAlpha:0,outputAlpha:'premultiplied'});
+          const image=frame.commands.find(command=>command.kind==='image');
+          assert(image);
+          const material=frame.materials[image.materialIndex];
+          assert.equal(material.filter,expected);assert.equal(material.minFilter,expected);assert.equal(material.magFilter,expected);
+          assert.equal(material.samplingDomain,'region');assert.equal(material.addressU,'clamp-to-edge');assert.equal(material.addressV,'clamp-to-edge');
+          const bytes=encodeProjectFrame(frame,1,new Map(atlas.pages.map(page=>[page.source,page.slot])));
+          const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+          assert.equal(view.getUint32(0,true),expected==='linear'?0x35524745:0x32524745);
+          if(expected==='linear')assert.equal(view.getUint32(24,true)&16,16);
+          return {bounds:{...label.bounds},display:[label.display.x,label.display.y,label.display.scaleX,label.display.scaleY],
+            page:atlas.pages.map(page=>[page.width,page.height])};
+        };
+        outcomes.push(capture());
+        // Rerasterization/new packed Bitmap must inherit the same root material.
+        label.setRasterActive(false);assert.equal(atlas.pages.length,0);
+        label.setRasterActive(true);await label.ready;assert.deepEqual(capture(),outcomes.at(-1));
+        label.dispose();assert.equal(atlas.pages.length,0);assert.equal(atlas.snapshot().labels,0);
+      } finally {atlas.dispose();group.dispose();}
+    } finally {scope.dispose();await engine.dispose();}
+  }
+  for(const outcome of outcomes.slice(1))assert.deepEqual(outcome,outcomes[0]);
 });

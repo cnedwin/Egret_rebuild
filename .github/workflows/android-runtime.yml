@@ -69,7 +69,7 @@ jobs:
           (cd "$replay_test" && "$JAVA_HOME/bin/jar" xf "$RUNNER_TEMP/apk/egret-player-webview.aar" classes.jar)
           player_cp="$replay_test/classes.jar:$ANDROID_HOME/platforms/android-36/android.jar"
           "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -cp "$player_cp" -d "$replay_test" \
-            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest,ProjectAudioClipTest,PlayerPcmAudioLazyTest,PlayerFramePacerTest,ProjectViewportTest}.java
+            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest,ProjectAudioClipTest,PlayerPcmAudioLazyTest,PlayerFramePacerTest,PlayerStaticFrameTest,ProjectViewportTest}.java
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectReplayTapeTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.WebViewFrameTransportTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectHostServicesTest
@@ -84,6 +84,7 @@ jobs:
             "$replay_test/native-host/release/libegret_runtime_native.a" -ldl -lpthread -lm -o "$replay_test/libegret_player.so"
           "$JAVA_HOME/bin/java" -Djava.library.path="$replay_test" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectAssetReadsTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerFramePacerTest
+          "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerStaticFrameTest
           # The hosted runner can miss Central artifacts which are present on Google's Central mirror.
           cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
           settingsEvaluated { settings ->

@@ -55,3 +55,7 @@ A Galaxy Z Fold7 (Android 17, cropped V8 15.7.112.19, GLES3) displayed two signs
 The shared Rust library encodes the player's 64 KiB asset chunks into padded Base64. JNI controls borrowing of the source array and creates the Java result. The arm64 encoder processes sixteen triples per NEON group and handles the remaining bytes in scalar code.
 
 On a Galaxy Z Fold7 running Android 17, the original C and Rust outputs both matched Android’s Base64 implementation at 323 lengths. Existing asset tests passed using the production AAR’s classes and native library on Android ART. Across 24 alternating pairs on one CPU core, median time per 64 KiB for encoding alone was 2.379 µs with C and 2.360 µs with Rust. Including JNI array handling, medians were 51.26 and 50.54 µs. The measured difference is small relative to JNI variation. The capture excludes Java string creation and the JS bridge. [Protocol, raw pairs and release-library identity](../measurements/fold7-rust-chunk-base64.json)
+
+## Adaptive Android presentation and quality
+
+An elapsed-time project may opt into `"androidAdaptiveFrames": true` in project.json instead of a numeric nativeFrameRate. See the [runtime contract](../../knowledge-base/en/docs/rsdk-native-adaptive-rendering.md) for viewport ownership, refresh hints, static captures, binary transfers, geometry and glyph sampling.

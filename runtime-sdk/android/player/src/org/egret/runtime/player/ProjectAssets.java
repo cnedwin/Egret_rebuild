@@ -32,6 +32,7 @@ final class ProjectAssets {
     final boolean strictScripts;
     final boolean requiresWasm;
     final boolean dynamicViewport;
+    final boolean adaptiveFrames;
     final boolean nativeWindowControls;
 
     ProjectAssets(Context context, String root) throws Exception {
@@ -44,6 +45,10 @@ final class ProjectAssets {
         else if (requestedRate instanceof Number && ((Number)requestedRate).doubleValue()==((Number)requestedRate).intValue()
                 && PlayerFramePacer.supports(((Number)requestedRate).intValue())) nativeFrameRate=((Number)requestedRate).intValue();
         else throw new IOException("Invalid nativeFrameRate");
+        Object adaptive=manifest.opt("androidAdaptiveFrames");
+        if(manifest.has("androidAdaptiveFrames")&&!(adaptive instanceof Boolean))throw new IOException("Expected androidAdaptiveFrames boolean");
+        adaptiveFrames=Boolean.TRUE.equals(adaptive);
+        if(adaptiveFrames&&nativeFrameRate!=0)throw new IOException("androidAdaptiveFrames and nativeFrameRate are mutually exclusive");
         Set<String> required = new HashSet<>();
         if (manifest.has("requiredV8Features")) {
             JSONArray features = manifest.getJSONArray("requiredV8Features");

@@ -42,6 +42,16 @@ final class ProjectViewport {
             width, height, density, left, top, right, bottom);
     }
 
+    /** UI measurement and the owner GL surface must describe the same target. */
+    static boolean ready(ProjectViewport measured, int surfaceWidth, int surfaceHeight) {
+        return measured != null && surfaceWidth > 0 && surfaceHeight > 0
+            && measured.width == surfaceWidth && measured.height == surfaceHeight;
+    }
+
+    static boolean accepts(ProjectViewport captured, ProjectViewport measured, int surfaceWidth, int surfaceHeight) {
+        return captured == measured && ready(captured, surfaceWidth, surfaceHeight);
+    }
+
     static boolean validStage(boolean dynamic, int fixedWidth, int fixedHeight, int width, int height) {
         return dynamic ? width > 0 && height > 0 && width <= 4096 && height <= 4096
             : width == fixedWidth && height == fixedHeight;

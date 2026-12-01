@@ -67,6 +67,11 @@ final class PlayerGpu {
     static native int prepareWorldPrograms(long handle,ByteBuffer catalog);
     static native long create();
     static native long worldGeometryBytes(long handle);
+    private static native long[] worldResourceStatsNative(long handle);
+    static long[] worldResourceStats(long handle) {
+        try { return worldResourceStatsNative(handle); }
+        catch (UnsatisfiedLinkError ignored) { return null; }
+    }
     private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);
     static long[] worldInstanceStats(long handle, int wireBytes, long frameId) {
         try { return worldInstanceStatsNative(handle, wireBytes, frameId); }

@@ -44,13 +44,22 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   let viewport;
   const viewportService=Object.freeze({get current(){return viewport;}});
   const resident = new Set();
+  const binaryPage=native.pageBinaryVersion?.()===1;
+  if(binaryPage&&typeof native.pageBinary!=='function')throw new Error('Incomplete native binary page bridge');
   const bridge = {
     upload(slot,w,h,data) {
-      const bytes = new Uint8Array(data);
-      const encoded = typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes);
       // The Android renderer snapshots the page table and reuploads those pages
       // after an EGL generation changes; the JS game must not republish every frame.
-      native.page(slot,w,h,encoded);
+      if(binaryPage){
+        // portable-scene supplies the exact ArrayBuffer, never a subarray's
+        // backing store. Android takes a detached direct staging copy before
+        // admitting the page into already queued immutable snapshots.
+        if(native.pageBinary(slot,w,h,data)!==true)return false;
+      }else{
+        const bytes = new Uint8Array(data);
+        const encoded = typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes);
+        native.page(slot,w,h,encoded);
+      }
       resident.add(slot);
       return true;
     },
@@ -218,6 +227,10 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     takeDeferredLayerFrame(){const value=deferredLayerFrame;deferredLayerFrame=false;return value;},
     confirmFrame(frameId,epoch) {return (dynamicViewport||scene.hasStaticLayers()) && ready && !stopped &&
       (epoch===undefined||epoch===captureEpoch) && scene.confirmFrame(frameId);},
+    retireViewportFrame(frameId,epoch) {
+      return dynamicViewport&&ready&&!stopped&&epoch===captureEpoch&&Number.isInteger(frameId)&&
+        frameId>=0&&frameId<=0xffffffff&&scene.retireFrame(frameId);
+    },
     recoverWorldFrame(epoch, frameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       return scene.recoverWorldFrame(epoch,frameId);

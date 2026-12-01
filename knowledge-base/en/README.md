@@ -62,3 +62,5 @@ Confirmed requirements and original evidence/decision/delivery registries retain
 Use the [changelog](CHANGELOG.md), dated research archives and linked subsystem evidence for original measurements, failures, repairs and sources. The [previous knowledge-base home](https://github.com/cnedwin/Egret_rebuild/blob/f869b3733366d1fea0c71adba2cdc3ea03fe7ba1/knowledge-base/en/README.md) preserves earlier preview prose and counts; this current index does not rerun or widen them.
 
 First-party code/documentation remains Apache-2.0. Third-party dependencies, fonts and animation content retain their notices and conditions. [Acknowledgements](https://github.com/cnedwin/Egret_rebuild/blob/main/ACKNOWLEDGEMENTS.md) and the [source ledger](https://github.com/cnedwin/Egret_rebuild/blob/main/source-origin.json) distinguish independent implementation, dependency integration, references and AI assistance.
+
+- [Android Runtime adaptive rendering, resource and quality contract](docs/rsdk-native-adaptive-rendering.md)

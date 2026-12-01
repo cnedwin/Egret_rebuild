@@ -5,7 +5,7 @@ use crate::gl::*;
 use crate::gles::link_program_diagnostic;
 use crate::world_shader::hooks::{HookCatalog,HookProgram};
 use crate::world_shader::{FragmentCatalog, has_required_locations};
-use crate::world_frame::{Geometry, InstanceRows, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
+use crate::world_frame::{Geometry, GeometryRetention, InstanceRows, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
 use std::{collections::BTreeMap, ptr};
 #[path = "world_instance_upload.rs"]
 mod instance_upload;
@@ -64,10 +64,7 @@ pub(super) struct Mesh {
     vao: u32,
     vertex_buffer: u32,
     index_buffer: u32,
-    stride: usize,
-    required_joints: usize,
-    vertices: Vec<u8>,
-    indices: Vec<u8>,
+    geometry: GeometryRetention,
 }
 
 // Temporary names are used only on the current EGL thread. Failed uploads or a
@@ -87,11 +84,11 @@ impl WorldUploads {
     pub unsafe fn clear(&mut self) { self.clear_with(|mesh| mesh.destroy()); }
 
     pub fn mesh_bytes(&self, id: u32) -> Option<usize> {
-        self.meshes.get(&id).map(|m| m.vertices.len() + m.indices.len())
+        self.meshes.get(&id).map(|m| m.geometry.gpu_bytes())
     }
 
     pub fn mesh_joints(&self, id: u32) -> Option<usize> {
-        self.meshes.get(&id).map(|m| m.required_joints)
+        self.meshes.get(&id).map(|m| m.geometry.required_joints)
     }
 
     pub fn take(&mut self) -> PendingMeshes {
@@ -100,10 +97,10 @@ impl WorldUploads {
 }
 
 impl Mesh {
-    pub(super) unsafe fn upload(data: &Geometry<'_>) -> Option<Self> {
+    pub(super) unsafe fn upload(data: &Geometry<'_>, streamed: bool) -> Option<Self> {
         let mut mesh = Self {
             vao: 0, vertex_buffer: 0, index_buffer: 0,
-            stride: data.stride, required_joints: data.required_joints, vertices: data.vertices.to_vec(), indices: data.indices.to_vec(),
+            geometry: if streamed { GeometryRetention::streamed(data) } else { GeometryRetention::inline(data) },
         };
         glGenVertexArrays(1, &mut mesh.vao);
         glGenBuffers(1, &mut mesh.vertex_buffer);
@@ -166,7 +163,7 @@ impl GpuInstanceGroup {
     pub(super) unsafe fn draw(&self, mesh: &Mesh) {
         glBindVertexArray(self.vao);
         if self.colors.is_none() { glVertexAttrib4f(12,1.,1.,1.,1.); }
-        glDrawElementsInstanced(TRIANGLES,(mesh.indices.len()/4) as i32,UNSIGNED_INT,ptr::null(),self.count as i32);
+        glDrawElementsInstanced(TRIANGLES,mesh.geometry.index_count() as i32,UNSIGNED_INT,ptr::null(),self.count as i32);
     }
 }
 
@@ -197,7 +194,7 @@ impl PendingInstances {
     pub(super) fn record_sky(&mut self){self.stats.all_calls+=1;self.stats.all_triangles+=1;}
 
     pub(super) fn record_draw(&mut self, mesh:&Mesh, group:Option<GpuInstanceGroup>) {
-        let triangles=(mesh.indices.len()/12) as u64 * group.map_or(1,|g|g.count) as u64;
+        let triangles=(mesh.geometry.index_count()/3) as u64 * group.map_or(1,|g|g.count) as u64;
         self.stats.all_calls+=1;
         self.stats.all_triangles+=triangles;
         if group.is_some() {
@@ -242,16 +239,16 @@ impl PendingInstances {
         self.vaos.push(vao);
         glBindVertexArray(vao);
         glBindBuffer(ARRAY_BUFFER,mesh.vertex_buffer);
-        let stride=mesh.stride as i32;
+        let stride=mesh.geometry.stride as i32;
         for (slot,lanes,offset,ty) in [(0,3,0usize,FLOAT),(1,3,12,FLOAT)] {
             glEnableVertexAttribArray(slot);
             glVertexAttribPointer(slot,lanes,ty,FALSE,stride,offset as *const _);
         }
-        if mesh.stride>=32 {
+        if mesh.geometry.stride>=32 {
             glEnableVertexAttribArray(2);
             glVertexAttribPointer(2,2,FLOAT,FALSE,stride,24usize as *const _);
         }
-        if mesh.stride==SKIN_STRIDE {
+        if mesh.geometry.stride==SKIN_STRIDE {
             for (slot,ty,offset) in [(3,UNSIGNED_BYTE,32usize),(4,FLOAT,36),(5,FLOAT,52)] {
                 glEnableVertexAttribArray(slot);
                 glVertexAttribPointer(slot,4,ty,FALSE,stride,offset as *const _);
@@ -673,19 +670,23 @@ impl WorldPipeline {
     pub(super) unsafe fn trim_water(&mut self,key:Option<([u32;2],bool)>,mirror:Option<[u32;2]>){self.water.trim(key);self.mirror_transmission.trim(mirror.map(|size|(size,false)));}
 
     pub(super) fn mesh_joints(&self, id: u32) -> Option<usize> {
-        self.meshes.get(&id).map(|m| m.required_joints)
+        self.meshes.get(&id).map(|m| m.geometry.required_joints)
     }
 
     pub(super) fn mesh_bytes(&self, id: u32) -> Option<usize> {
-        self.meshes.get(&id).map(|m| m.vertices.len() + m.indices.len())
+        self.meshes.get(&id).map(|m| m.geometry.gpu_bytes())
     }
 
     pub(super) fn mesh_sizes(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
-        self.meshes.iter().map(|(&id, mesh)| (id, mesh.vertices.len() + mesh.indices.len()))
+        self.meshes.iter().map(|(&id, mesh)| (id, mesh.geometry.gpu_bytes()))
     }
 
     pub(super) fn resident_bytes(&self) -> usize {
-        self.meshes.values().map(|m| m.vertices.len() + m.indices.len()).sum()
+        self.meshes.values().map(|m| m.geometry.gpu_bytes()).sum()
+    }
+
+    pub(super) fn resident_cpu_geometry_bytes(&self) -> usize {
+        self.meshes.values().map(|mesh| mesh.geometry.cpu_bytes()).sum()
     }
 
     pub(super) fn instance_rows(&self) -> &BTreeMap<u32,InstanceRows> { &self.instance_rows }
@@ -748,8 +749,8 @@ impl WorldPipeline {
             if slot.is_none(){return false;}
         }
         for g in &frame.geometry {
-            if self.meshes.get(&g.id).is_some_and(|m| m.stride == g.stride && m.vertices == g.vertices && m.indices == g.indices) { continue; }
-            let Some(uploaded) = Mesh::upload(g) else { return false; };
+            if self.meshes.get(&g.id).is_some_and(|m| m.geometry.matches_inline(g)) { continue; }
+            let Some(uploaded) = Mesh::upload(g, false) else { return false; };
             pending.0.insert(g.id, uploaded);
         }
         for (&id,row) in rows {
@@ -1047,7 +1048,7 @@ impl WorldPipeline {
                 instances.record_draw(mesh,Some(group));
             } else {
                 glBindVertexArray(mesh.vao);
-                glDrawElements(TRIANGLES, (mesh.indices.len() / 4) as i32, UNSIGNED_INT, ptr::null());
+                glDrawElements(TRIANGLES, mesh.geometry.index_count() as i32, UNSIGNED_INT, ptr::null());
                 instances.record_draw(mesh,None);
             }
         }

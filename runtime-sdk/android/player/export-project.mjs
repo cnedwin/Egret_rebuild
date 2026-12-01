@@ -83,6 +83,8 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
   readNativeFrameRate(desc.nativeFrameRate);
+  if(desc.androidAdaptiveFrames!==undefined&&typeof desc.androidAdaptiveFrames!=='boolean')throw Error('Expected androidAdaptiveFrames boolean');
+  if(desc.androidAdaptiveFrames===true&&desc.nativeFrameRate!==undefined)throw Error('androidAdaptiveFrames and nativeFrameRate are mutually exclusive');
   const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
   if(desc.nativeWindowControls!==undefined&&typeof desc.nativeWindowControls!=='boolean')throw Error('Expected nativeWindowControls boolean');
   if(requirements?.some(id=>id==='host.windowControls'||id==='input.keyboard')&&desc.nativeWindowControls!==true)

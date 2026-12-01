@@ -159,6 +159,7 @@ pub(crate) struct ProjectPipeline {
     depth: u32,
     pub(super) world: Option<WorldPipeline>,
     physical: [u32; 2],
+    accepted_world_size: [u32; 2],
     effects: Effects,
     post: PostPipeline,
 }
@@ -172,7 +173,7 @@ impl ProjectPipeline {
         };
         let mut p = Self {
             draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,resolve,
-            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
+            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
         glUseProgram(resolve);
@@ -255,6 +256,7 @@ impl ProjectPipeline {
         self.world.as_mut()?.prewarm_programs(catalog)
     }
     pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
+    pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
@@ -444,6 +446,7 @@ impl ProjectPipeline {
         if let (Some(scene), Some(pipeline)) = (world, self.world.as_mut()) {
             pipeline.commit(scene, &mut pending, instance_rows, &mut pending_instances);
         }
+        self.accepted_world_size = if world.is_some() { world_size } else { [0;2] };
         true
     }
 }

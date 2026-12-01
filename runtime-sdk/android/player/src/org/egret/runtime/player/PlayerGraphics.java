@@ -33,6 +33,23 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareWorldView = id -> prepareWorldView(id, false);
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
+    // Publish one immutable physical size across the GL/UI boundary, not a
+    // torn pair of dimensions. Zero means no measured live GL surface.
+    // Object identity also changes when a same-size buffer is replaced or Android redraws
+    // without a game packet. A logically equal frame cannot then retain that old buffer.
+    static final class SurfaceStamp {
+        final long dimensions;
+        SurfaceStamp(long dimensions){this.dimensions=dimensions;}
+    }
+    private volatile SurfaceStamp surfaceStamp=new SurfaceStamp(0);
+    SurfaceStamp surfaceStamp(){return surfaceStamp;}
+    long surfaceDimensions() { return surfaceStamp.dimensions; }
+    static int surfaceWidth(long packed) { return (int)(packed >>> 32); }
+    static int surfaceHeight(long packed) { return (int)packed; }
+    boolean viewportReady(ProjectViewport viewport) {
+        long packed = surfaceDimensions();
+        return ProjectViewport.ready(viewport, surfaceWidth(packed), surfaceHeight(packed));
+    }
     private boolean worldInstanceStatsSupported;
     private int projectFrameVersion,projectClipVersion,projectTintVersion;
     private int worldComposableVersion;
@@ -42,6 +59,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
     volatile long[] sampledWorldInstanceStats;
+    volatile long[] sampledWorldResourceStats;
+    private int resourceSamplingCountdown;
     // Last explicitly sampled vertex/index payload, excluding driver and texture allocations.
     volatile long sampledWorldGeometryBytes = -1;
     volatile int contexts, uploads, releases, abandoned, replacedPages, residentPages;
@@ -95,6 +114,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         private Map<Integer, Page> current = Collections.emptyMap();
         private int size;
         private boolean retired;
+        private volatile long legacyRgbaPublications,legacyRgbaBytes,legacyRgbaNanos,
+            binaryRgbaPublications,binaryRgbaBytes,binaryRgbaNanos;
 
         synchronized void publish(int id, int width, int height, String encoded) {
             if (retired) return;
@@ -105,12 +126,40 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             Page old = current.get(id);
             long nextSize = size + length - (old == null ? 0 : old.chargedBytes);
             if (nextSize > MAX_RESIDENT_BYTES) throw new IllegalArgumentException("Page memory budget exceeded");
+            long start=System.nanoTime();
             byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
             if (bytes.length != length) throw new IllegalArgumentException("RGBA length mismatch");
             Map<Integer, Page> copy = new HashMap<>(current);
             copy.put(id, new Page(width, height, bytes));
             current = Collections.unmodifiableMap(copy);
             size = (int) nextSize;
+            legacyRgbaPublications++;legacyRgbaBytes+=length;legacyRgbaNanos+=System.nanoTime()-start;
+        }
+
+        synchronized boolean publishBinary(int id,int width,int height,ByteBuffer source){
+            if(retired)return false;
+            long length=(long)width*height*4;
+            if(id<1||id>255||width<1||width>16384||height<1||height>16384||
+                length>MAX_PAGE_BYTES||source==null||!source.isDirect()||source.remaining()!=length)
+                throw new IllegalArgumentException("Invalid binary RGBA page "+id);
+            Page old=current.get(id);
+            long nextSize=size+length-(old==null?0:old.chargedBytes);
+            if(nextSize>MAX_RESIDENT_BYTES)throw new IllegalArgumentException("Page memory budget exceeded");
+            long start=System.nanoTime();
+            // Copy directly into detached native staging storage. Queued frame
+            // snapshots still own their previous immutable Page version, and
+            // the synchronous callback never retains the borrowed V8 buffer.
+            Page replacement=new Page(width,height,source);
+            Map<Integer,Page> copy=new HashMap<>(current);copy.put(id,replacement);
+            current=Collections.unmodifiableMap(copy);size=(int)nextSize;
+            binaryRgbaPublications++;binaryRgbaBytes+=length;binaryRgbaNanos+=System.nanoTime()-start;
+            return true;
+        }
+
+        String publicationDiagnostics(){
+            return "{\"legacyRgbaPublications\":"+legacyRgbaPublications+",\"legacyRgbaBytes\":"+legacyRgbaBytes+
+                ",\"legacyRgbaNanos\":"+legacyRgbaNanos+",\"binaryRgbaPublications\":"+binaryRgbaPublications+
+                ",\"binaryRgbaBytes\":"+binaryRgbaBytes+",\"binaryRgbaNanos\":"+binaryRgbaNanos+"}";
         }
 
         synchronized boolean publishEtc2(int id,String encoded) {
@@ -146,6 +195,10 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             data = ByteBuffer.allocateDirect(bytes.length);
             data.put(bytes).flip();
         }
+        Page(int width,int height,ByteBuffer source){
+            this.width=width;this.height=height;etc2Roles=0;chargedBytes=width*height*4;
+            data=ByteBuffer.allocateDirect(source.remaining());data.put(source.duplicate()).flip();
+        }
     }
 
     static final class Frame {
@@ -153,11 +206,16 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         final byte[] bytes;
         final Map<Integer, Page> pages;
         final byte[][] geometryBatches;
+        final ProjectViewport viewport;
         Frame(int epoch, byte[] bytes, Map<Integer, Page> pages) {
             this(epoch, bytes, pages, WorldProjectPacket.Batches.EMPTY);
         }
         Frame(int epoch, byte[] bytes, Map<Integer, Page> pages, byte[][] geometryBatches) {
+            this(epoch, bytes, pages, geometryBatches, null);
+        }
+        Frame(int epoch, byte[] bytes, Map<Integer, Page> pages, byte[][] geometryBatches, ProjectViewport viewport) {
             this.geometryBatches = geometryBatches;
+            this.viewport = viewport;
             this.epoch = epoch;
             this.bytes = bytes;
             this.pages = pages;
@@ -182,6 +240,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+        surfaceStamp = new SurfaceStamp(0);
         if (handle != 0) abandon();
         if (owner.ending) return;
         try {
@@ -194,6 +253,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             projectSrgbBlendVersion=PlayerGpu.projectSrgbBlendVersion();
             projectLayerVersion=PlayerGpu.projectLayerVersion();projectLayerSupported=projectLayerVersion>=1;
             Arrays.fill(worldInstanceTotals, 0);
+            resourceSamplingCountdown=0;
+            sampledWorldResourceStats=null;
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
@@ -201,13 +262,32 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     @Override public void onSurfaceChanged(GL10 unused, int width, int height) {
         this.width = width;
         this.height = height;
+        surfaceStamp = new SurfaceStamp(handle == 0 ? 0 : ((long)width << 32) | (height & 0xffffffffL));
         int epoch = owner.epoch;
         if (handle != 0) owner.ui.post(() -> owner.surfaceReady(epoch));
     }
 
     @Override public void onDrawFrame(GL10 unused) {
         Frame frame = pending.getAndSet(null);
-        if (frame == null || frame.epoch != owner.epoch || owner.ending || handle == 0) return;
+        if (frame == null || frame.epoch != owner.epoch || owner.ending || handle == 0) {
+            if(owner.adaptiveResourceSampling()&&!owner.ending&&handle!=0){
+                // GLSurfaceView can swap after a lifecycle redraw with no queued packet.
+                // Invalidate the retained image and ask for a genuine game submission.
+                surfaceStamp=new SurfaceStamp(surfaceDimensions());
+                int token=owner.epoch;
+                owner.ui.post(()->owner.surfaceBufferInvalidated(token));
+            }
+            return;
+        }
+        final SurfaceStamp drawnStamp=surfaceStamp;
+        // onSurfaceChanged and UI layout publication are independently queued.
+        // Refuse an obsolete capture before any page, geometry, or target mutation.
+        ProjectViewport measured = owner.measuredViewport();
+        if (owner.usesDynamicViewport() && !ProjectViewport.accepts(frame.viewport, measured, width, height)) {
+            int drawWidth = width, drawHeight = height;
+            owner.ui.post(() -> owner.staleViewportFrame(frame, measured, drawWidth, drawHeight));
+            return;
+        }
         try {
             // An older native library must refuse a newer replay or live HUD
             // before changing the resident page or geometry generation.
@@ -229,7 +309,24 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 owner.ui.post(() -> owner.missingWorldBase(frame));
                 return;
             }
-            check(status,status==PlayerGpu.HOOK_COMPILE_FAILED?"compile trusted GLSL hook catalog (see renderer diagnostics)":"draw",frame.id());
+            if (status != 0) {
+                String operation = status == PlayerGpu.HOOK_COMPILE_FAILED
+                    ? "compile trusted GLSL hook catalog (see renderer diagnostics)" : "draw";
+                String viewportDetails = frame.viewport == null ? "" : " [viewport revision " + frame.viewport.revision
+                    + ", captured " + frame.viewport.width + "x" + frame.viewport.height + ", GL " + width + "x" + height + "]";
+                throw new IllegalStateException("GLES " + operation + " failed (" + frame.id() + ", status " + status + ")" + viewportDetails);
+            }
+            // In an opted-in game sample bounded metadata once per 120 accepted frames.
+            // The timing path keeps its existing diagnostic cadence. Neither issues a GL query.
+            if(owner.timing.isEnabled()||(owner.adaptiveResourceSampling()&&resourceSamplingCountdown--<=0)){
+                long[] resources=PlayerGpu.worldResourceStats(handle);
+                if(resources!=null&&resources.length==8){
+                    long[] receipt=Arrays.copyOf(resources,9);
+                    receipt[8]=Integer.toUnsignedLong(frame.id());
+                    sampledWorldResourceStats=receipt;
+                }
+                resourceSamplingCountdown=119;
+            }
             if (owner.timing.isEnabled()) {
                 sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
                 if (worldInstanceStatsSupported) {
@@ -250,7 +347,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                     else worldInstanceStatsSupported = false; // An older mismatched library does not block gameplay.
                 }
             }
-            owner.ui.post(() -> owner.drawn(frame.epoch, frame.id()));
+            owner.ui.post(() -> owner.drawn(frame.epoch, frame.id(), drawnStamp));
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
 
@@ -280,9 +377,11 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     private void abandon() {
+        surfaceStamp = new SurfaceStamp(0);
         PlayerGpu.destroy(handle, false);
         handle = 0;
         abandoned++;
+        sampledWorldResourceStats=null;resourceSamplingCountdown=0;
         residentPages = 0;
         sampledWorldGeometryBytes = 0;
         sampledWorldInstanceStats = RETIRED_INSTANCE_STATS;
@@ -294,8 +393,10 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     void closeCurrent() {
+        surfaceStamp = new SurfaceStamp(0);
         pending.set(null);
         commands = null;
+        sampledWorldResourceStats=null;resourceSamplingCountdown=0;
         sampledWorldGeometryBytes = 0;
         sampledWorldInstanceStats = RETIRED_INSTANCE_STATS;
         Arrays.fill(worldInstanceTotals, 0);

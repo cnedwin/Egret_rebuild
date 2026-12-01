@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {Bitmap,Sprite,createAssetRef,createAssetType,createImageData2D,copyImageData2DPixels,createTexture,isTexture} from '@egret/engine';
+import {Bitmap,Sprite,createAssetRef,createAssetType,createImageData2D,copyImageData2DPixels,createTexture,isTexture,createSharedMaterial2D} from '@egret/engine';
 import {createTextRasterCache} from '@egret/engine/text';
 
 let registryId=0;
@@ -94,7 +94,7 @@ const byteSize=pages=>pages.reduce((total,page)=>total+page.width*page.height*4,
  * engine texture lease; individual labels have cropped Bitmap views. Native
  * page publication and GPU recovery consume the exposed snapshot as usual.
  */
-export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,firstSlot=224,lastSlot=255,
+export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampling,firstSlot=224,lastSlot=255,
   maxPages=16,pageEdge=1024,maxLabels=512,maxLabelBytes=16*1024*1024,maxPageBytes=24*1024*1024}={}) {
   if(!engine?.assets||!scope?.signal||!Number.isFinite(pixelRatio)||pixelRatio<=0||pixelRatio>4||
     !Number.isInteger(firstSlot)||!Number.isInteger(lastSlot)||firstSlot<1||lastSlot>255||
@@ -104,7 +104,12 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,firstS
     !Number.isSafeInteger(maxLabelBytes)||maxLabelBytes<4||maxLabelBytes>32*1024*1024||
     !Number.isSafeInteger(maxPageBytes)||maxPageBytes<4||maxPageBytes>48*1024*1024)
     throw TypeError('Invalid native text atlas options');
+  if(sampling!==undefined&&sampling!=='nearest'&&sampling!=='linear')throw TypeError('Invalid native atlas label sampling');
   cancel(scope.signal);
+  // Opt-in installs a neutral, region-clamped material on each label Sprite.
+  // Its generated Bitmap inherits this through packing/repacking; callers may
+  // replace the Sprite material. Omission never overrides an ancestor material.
+  const labelMaterial=sampling===undefined?null:createSharedMaterial2D({filter:sampling});
   const cache=createTextRasterCache(engine.assets,{provider:createNativeTextRasterProvider(raster)});
   const type=createAssetType('egret.native.atlas.label.'+(++registryId),isTexture);
   const awaiting=new Map(),resident=new Set(),labels=new Set(),queued=new Set();
@@ -307,6 +312,7 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,firstS
     const {scope:owner=scope,...style}=options;cancel(owner.signal);
     const row={owner,style:{...DEFAULTS,...style},display:owner.use(new Sprite()),
       revision:1,active:true,disposed:false,bounds:emptyBounds(),ready:Promise.resolve()};
+    if(labelMaterial)row.display.sharedMaterial=labelMaterial;
     row.end=()=>disposeLabel(row);owner.signal.addEventListener('abort',row.end,{once:true});labels.add(row);
     function set(next) {
       if(!next||typeof next!=='object'||Array.isArray(next))throw TypeError('Invalid native label options');
