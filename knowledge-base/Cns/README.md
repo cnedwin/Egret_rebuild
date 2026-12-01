@@ -2,7 +2,7 @@
 
 [English](../en/README.md) | 简体中文
 
-从这里查阅白鹭社区重建的产品与工程文档。[当前能力](docs/core-progress.md)记录最近一次源码复盘的基线及实际验收范围。 GitHub 已发布 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)及独立的 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)；实现状态仍对应明确源码基线。[发行安装](docs/release-archives.md)严格按版本，[原生平台范围](docs/runtime-sdk.md)说明当前源码。
+从这里查阅白鹭社区重建的产品与工程文档。[当前能力](docs/core-progress.md)记录最近一次源码复盘的基线及实际验收范围。 GitHub 已发布 [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)（历史 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 仍可获取）及独立的 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2)（历史 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 仍可获取）；实现状态仍对应明确源码基线。[发行安装](docs/release-archives.md)严格按版本，[原生平台范围](docs/runtime-sdk.md)说明当前源码。
 
 ## 写一个游戏
 

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/runtime-sdk.md) | 简体中文
 
-2026 年 11 月 30 日在 7.0.4 发行时核对主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)。下列为源码及限定真机结果，不代表每种引擎归档包含所有配置或与浏览器完全等价。[RSDK 1.0.1 源码工具包](rsdk-developer-preview.md)独立版本化。见[当前能力](core-progress.md)及[发行指南](release-archives.md)。发行后的源码新增[统一游戏入口](rsdk-shared-game-entry.md)、[有界原生实例化](rsdk-native-instancing.md)及[原生混合材质](rsdk-native-mixed-materials.md)以及[完整原生运行时](rsdk-native-full-runtime.md)，不会改变已发行工具包的内容。
+2026 年 11 月 30 日在 7.0.4 发行时核对主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)。下列为源码及限定真机结果，不代表每种引擎归档包含所有配置或与浏览器完全等价。[RSDK 1.0.2 源码工具包](rsdk-developer-preview.md)独立版本化，历史 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 保持不可变。见[当前能力](core-progress.md)及[发行指南](release-archives.md)。发行后的源码新增[统一游戏入口](rsdk-shared-game-entry.md)、[有界原生实例化](rsdk-native-instancing.md)及[原生混合材质](rsdk-native-mixed-materials.md)以及[完整原生运行时](rsdk-native-full-runtime.md)；这些已整合配置纳入从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 构建的独立 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 源码套件，不追溯修改旧版归档，编译和真机验收仍分别核对。
 
 便携 EGR2 和完整 E3D1/E3D2、可选 E3D5 蒙皮及 E3D7 分批几何配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
 

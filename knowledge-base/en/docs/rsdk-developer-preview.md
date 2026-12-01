@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.0.2** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of Egret Engine 7.0.4. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.0.2** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
 
 ## What is included in 1.0.2
 
@@ -18,7 +18,7 @@ The kits remain source distributions; they do not include a signed APK, IPA or H
 
 The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) provides its own three immutable platform ZIPs and checksums. The November 30 public readback verified `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.1`, both corresponding GitHub Packages, all three kit checks and Android extraction/source verification.
 
-The following commands target **1.0.2**. Use them after the corresponding release or registry package is available; until that channel is published, use the previous 1.0.1 release or assemble the local committed source as described below. The public release manifest identifies the exact source commit and hashes independently of the tag. Release artifact checks do not constitute new signed-app device or store acceptance.
+[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) is published from [source commit `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1). All ten GitHub release attachments and the source-bound ZIP/archive identities were verified. Public npm `@egret/rsdk` and `@egret/rsdk-build-tools` were verified at `latest=1.0.2` by unauthenticated empty-project installation on 1 December 2026 (UTC), including verification, extraction and source validation of all three kits. Matching GitHub Packages passed the official empty-consumer install. Release artifact checks do not constitute new signed-app device or store acceptance.
 
 - [GitHub Release rsdk-v1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2): download the three platform archives and SHA256SUMS.
 - Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.2`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.2`.

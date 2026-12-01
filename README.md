@@ -4,11 +4,11 @@ English | [简体中文](README.zh-CN.md)
 
 **Egret Engine is an open-source TypeScript game engine for 2D, complex UI, animation and real-time 3D, built for developers and AI coding agents.** Create games for the browser with WebGPU or WebGL2, and use Egret Runtime SDK (RSDK) to bring supported game projects to native mobile applications.
 
-[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [RSDK 1.0.1 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
+[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [RSDK 1.0.2 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
 
 [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Public npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-> **Latest stable releases — 30 November 2026:** [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and separately versioned [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) were released from the same [source commit `d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c). Seven engine packages and two RSDK packages are public on npm, with `latest` at 7.0.4 and 1.0.1 respectively; clean-project installs by package name passed. Main includes subsequent development and is not identical to the releases.
+> **Latest stable releases:** [Egret Engine 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) is published from [source commit `53938274`](https://github.com/cnedwin/Egret_rebuild/commit/539382742202f4dabbf30e9400e1a7e5d63469eb). All seven public npm packages were verified at `latest=7.0.5` on 1 December 2026 (UTC) by unauthenticated clean installs, including real imports and a Sprite smoke test; all four installed browser scripts matched the release bytes. The same five existing `next` tags and all previous versions were preserved. `@cnedwin/egret-browser@7.0.5` passed the official GitHub Packages empty-consumer install. Previous [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) were both released on 30 November 2026 from [`d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c) and remain available; the prior seven engine npm installs were verified. The independent [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) is released from [source commit `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1). Public npm `@egret/rsdk` and `@egret/rsdk-build-tools` were verified at `latest=1.0.2` by unauthenticated empty-project installation on 1 December 2026 (UTC), including verification, extraction and source validation of all three kits. Matching GitHub Packages passed the official empty-consumer install. Main may include subsequent work and is not identical to these fixed releases.
 
 ## A note from Edwin / 创始人寄语
 
@@ -67,12 +67,12 @@ Copy the [starter](examples/starter/README.md), browse [examples](examples/READM
 
 ## Egret Runtime SDK (RSDK)
 
-RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities. The independently versioned [RSDK 1.0.1 toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) distributes three source/build kits and a verification/extraction launcher; vendor tools and signing are external.
+RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities. The independently versioned [RSDK 1.0.2 toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) distributes three source/build kits and a verification/extraction launcher; vendor tools and signing are external.
 
 Install the native packaging tools (this pulls the matching SDK source package):
 
 ```sh
-npm install --save-exact @egret/rsdk-build-tools@1.0.1
+npm install --save-exact @egret/rsdk-build-tools@1.0.2
 npx --no-install egret-rsdk list
 ```
 
@@ -84,7 +84,7 @@ Follow the [build guide](knowledge-base/en/docs/rsdk-developer-preview.md) to ve
 | iOS | JavaScriptCore, Rust and Metal; Xcode export and development-signed apps. Physical iPhone evidence includes an adapted SnowTemple game and advanced 2D controls. | [iOS build guide](runtime-sdk/ios/README.md) |
 | HarmonyOS | Native JSVM, Rust/GLES3 and DevEco HAP export. Signed HAPs ran the adapted SnowTemple campaign and three Lantern Shadows act openings on Pura 70 Ultra. | [HarmonyOS build guide](runtime-sdk/harmonyos/README.md) |
 
-After 7.0.4, main adds bounded shared game entry points, resident instancing, PBR and shadows, environment lighting, reflections, complex native UI, cached layers and post-processing. Android also adds bounded offscreen artwork and independent game audio pause. Selected routes have Windows and Fold7 device evidence; iOS simulator, Apple Metal checks and other platform builds are recorded separately from physical-device acceptance. Browser API coverage remains broader; arbitrary Web games are not guaranteed to export unchanged. Shared game entry ([#640](https://github.com/cnedwin/Egret_rebuild/issues/640)) and instancing ([#641](https://github.com/cnedwin/Egret_rebuild/issues/641)) have bounded implementations with broader game/device qualification still open. Store publication and full device coverage are not established. [Native core capabilities and evidence](knowledge-base/en/docs/rsdk-native-full-runtime.md) · [Portable game contract](knowledge-base/en/docs/native-portable-project.md) · [Core progress](knowledge-base/en/docs/core-progress.md) · [Mini-game export](knowledge-base/en/docs/wechat-minigame.md)
+RSDK 1.0.2 source includes bounded shared game entry points, resident instancing, PBR and shadows, environment lighting, reflections, complex native UI, cached layers and post-processing. Android also includes bounded offscreen artwork, independent game audio pause and opt-in adaptive native rendering. Selected routes have Windows and Fold7 device evidence; iOS simulator, Apple Metal checks and other platform builds are recorded separately from physical-device acceptance. Browser API coverage remains broader; arbitrary Web games are not guaranteed to export unchanged. Shared game entry ([#640](https://github.com/cnedwin/Egret_rebuild/issues/640)) and instancing ([#641](https://github.com/cnedwin/Egret_rebuild/issues/641)) have bounded implementations with broader game/device qualification still open. Store publication and full device coverage are not established. [Native core capabilities and evidence](knowledge-base/en/docs/rsdk-native-full-runtime.md) · [Portable game contract](knowledge-base/en/docs/native-portable-project.md) · [Core progress](knowledge-base/en/docs/core-progress.md) · [Mini-game export](knowledge-base/en/docs/wechat-minigame.md)
 
 ## Documentation and community
 
@@ -103,6 +103,8 @@ We welcome focused implementations, reproducible bug reports, translations, exam
 
 | PR | Main change | 主要变化 |
 | --- | --- | --- |
+| [#661](https://github.com/cnedwin/Egret_rebuild/pull/661) · [#662](https://github.com/cnedwin/Egret_rebuild/pull/662) | RSDK 1.0.2 and Engine 7.0.5 release preparation | RSDK 1.0.2 与白鹭引擎 7.0.5 发行准备 |
+| [#660](https://github.com/cnedwin/Egret_rebuild/pull/660) | Adaptive native Android rendering, direct resource transfer and diagnostics | Android 原生自适应渲染、直接资源传输与诊断 |
 | [#658](https://github.com/cnedwin/Egret_rebuild/pull/658) | Android native bounded offscreen artwork and independent game audio pause | Android 原生有界离屏绘图及独立游戏音频暂停 |
 | [#655](https://github.com/cnedwin/Egret_rebuild/pull/655) · [#656](https://github.com/cnedwin/Egret_rebuild/pull/656) · [#657](https://github.com/cnedwin/Egret_rebuild/pull/657) | Expand native rendering and UI profiles: shadow/sky, retained layers, shared views, scoped effects and lifecycle evidence | 扩充原生渲染与 UI：阴影、天空、驻留图层、共享视图、限定特效及生命周期证据 |
 | [#649](https://github.com/cnedwin/Egret_rebuild/pull/649) · [#650](https://github.com/cnedwin/Egret_rebuild/pull/650) · [#651](https://github.com/cnedwin/Egret_rebuild/pull/651) · [#652](https://github.com/cnedwin/Egret_rebuild/pull/652) · [#653](https://github.com/cnedwin/Egret_rebuild/pull/653) · [#654](https://github.com/cnedwin/Egret_rebuild/pull/654) | Composable native PBR, shadows, lighting, reflection, post and resource profiles | 可组合原生 PBR、阴影、灯光、反射、后处理和资源配置 |

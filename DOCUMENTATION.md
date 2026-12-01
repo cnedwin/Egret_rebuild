@@ -6,7 +6,7 @@ Choose a starting point below, or browse the full [English knowledge base](knowl
 
 ## Current project entry
 
-The latest public engine release on GitHub is [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4), with separately versioned [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) source kits. Registry versions are verified independently; source documentation may cover newer work. The [project website](https://egret.com/) will be refreshed separately. Use the release page and the links below for the current rebuild.
+The latest public engine release on GitHub is [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) (previous [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) remains available), with separately versioned [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) source kits; the previous [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) remains available. Registry versions are verified independently; source documentation may cover newer work. The [project website](https://egret.com/) will be refreshed separately. Use the release page and the links below for the current rebuild.
 
 - **Try the engine in a game.** [Play the community showcase](https://cnedwin.github.io/PortedGamesEgret/) · [Browse the game sources](https://github.com/cnedwin/PortedGamesEgret)
 - **Build a game.** [Get started](knowledge-base/en/docs/getting-started.md) · [Public imports](knowledge-base/en/docs/entry-points.md)
