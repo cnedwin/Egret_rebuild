@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "zh": {
+    "title": "将知识库校验迁移为纯 Node 脚本并放宽本地工具链小版本兼容",
+    "body": "新增纯 Node 知识库结构校验器 tools/validate-knowledge-base.mjs 并替换门禁中的 pwsh 调用，解除本地开发对 PowerShell 7.6.5 的硬锁；同时放宽本地开发态 doctor.mjs 与 setup-dev.mjs 对 Node 26.x 和 pnpm 11.x 小版本号的兼容要求，仅在 CI 或严格模式下强制精确版本锁定。"
+  },
+  "en": {
+    "title": "Migrate knowledge-base validation to pure Node and allow local minor/patch toolchain versions",
+    "body": "Add the pure-Node structural validator tools/validate-knowledge-base.mjs and switch check runners off pwsh to remove the local PowerShell 7.6.5 requirement, while relaxing local doctor.mjs and setup-dev.mjs checks to accept compatible Node 26.x and pnpm 11.x minor/patch releases and keeping exact pins enforced in CI."
+  }
+}

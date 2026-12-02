@@ -11,11 +11,9 @@ for (const command of [
   ['tools/check-repository-hygiene.mjs', ...args],
   ['tools/check-test-baselines.mjs'],
   ['tools/check-publication.mjs', '--contribution'],
-  ['pwsh', '-NoProfile', '-File', 'knowledge-base/tools/Validate-KnowledgeBase.ps1', '-CheckOnly']
+  ['tools/validate-knowledge-base.mjs', '--check-only']
 ]) {
-  const executable = command[0] === 'pwsh' ? 'pwsh' : process.execPath;
-  const arguments_ = command[0] === 'pwsh' ? command.slice(1) : command;
-  const result = spawnSync(executable, arguments_, { cwd: root, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, command, { cwd: root, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

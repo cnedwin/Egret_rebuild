@@ -14,9 +14,15 @@ function withPushFixture(body) {
   try {
     fs.mkdirSync(path.join(root, 'tools'));
     fs.copyFileSync(new URL('../../tools/check-push.mjs', import.meta.url), path.join(root, 'tools/check-push.mjs'));
-    for (const gate of ['doctor', 'check-repository-hygiene', 'check-test-baselines', 'check-publication']) {
+    for (const [gate, file] of [
+      ['doctor', 'doctor'],
+      ['check-repository-hygiene', 'check-repository-hygiene'],
+      ['check-test-baselines', 'check-test-baselines'],
+      ['check-publication', 'check-publication'],
+      ['knowledge-base', 'validate-knowledge-base']
+    ]) {
       fs.writeFileSync(
-        path.join(root, 'tools', gate + '.mjs'),
+        path.join(root, 'tools', file + '.mjs'),
         "import fs from 'node:fs'; fs.appendFileSync('calls.jsonl',JSON.stringify({gate:" +
           JSON.stringify(gate) +
           ',args:process.argv.slice(2)})+String.fromCharCode(10)); if(process.env.EGRET_FIXTURE_FAILURE===' +
@@ -24,11 +30,6 @@ function withPushFixture(body) {
           ')process.exit(23);\n'
       );
     }
-    fs.mkdirSync(path.join(root, 'knowledge-base/tools'), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, 'knowledge-base/tools/Validate-KnowledgeBase.ps1'),
-      "param([switch]$CheckOnly)\n$arguments = @()\nif ($CheckOnly) { $arguments += '-CheckOnly' }\n@{ gate = 'knowledge-base'; args = $arguments } | ConvertTo-Json -Compress | Add-Content -LiteralPath 'calls.jsonl' -Encoding utf8\nif ($env:EGRET_FIXTURE_FAILURE -eq 'knowledge-base') { exit 23 }\n"
-    );
     const run = (args = [], failure) =>
       spawnSync(process.execPath, ['tools/check-push.mjs', ...args], {
         cwd: root,
@@ -53,7 +54,7 @@ test('push checks qualify shared prerequisites before committed publication', ()
       { gate: 'check-repository-hygiene', args: ['--committed'] },
       { gate: 'check-test-baselines', args: [] },
       { gate: 'check-publication', args: ['--contribution'] },
-      { gate: 'knowledge-base', args: ['-CheckOnly'] }
+      { gate: 'knowledge-base', args: ['--check-only'] }
     ]);
     assert.match(r.stdout, /not.*merge|merge.*required/i);
   }));
@@ -82,13 +83,13 @@ test('push feedback rejects unknown and repeated flags before running checks', (
 
 // Execute the actual setup orchestration with controlled prerequisite and child
 // process ports. Installation, SDK compilation and Git configuration do not run.
-function setupControl(args) {
+function setupControl(args, { pnpmVersion = '11.25.0', envOverrides = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'egret setup feedback '));
   const calls = [];
   try {
     const cli = path.join(root, 'pnpm/bin/pnpm.cjs');
     fs.mkdirSync(path.dirname(cli), { recursive: true });
-    fs.writeFileSync(path.join(root, 'pnpm/package.json'), JSON.stringify({ name: 'pnpm', version: '11.25.0' }));
+    fs.writeFileSync(path.join(root, 'pnpm/package.json'), JSON.stringify({ name: 'pnpm', version: pnpmVersion }));
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@11.25.0' }));
     const dependency = path.join(root, 'node_modules/robust-predicates');
     fs.mkdirSync(dependency, { recursive: true });
@@ -121,7 +122,7 @@ function setupControl(args) {
         execPath: process.execPath,
         platform: 'linux',
         arch: 'x64',
-        env: { npm_execpath: cli },
+        env: { npm_execpath: cli, ...envOverrides },
         exit(code) {
           throw Error('exit ' + code);
         }
@@ -137,6 +138,16 @@ function setupControl(args) {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
+test('setup accepts compatible pnpm minor/patch locally while requiring exact pin in CI', () => {
+  assert.ok(setupControl(['--no-build'], { pnpmVersion: '11.20.1' }).length > 0);
+  assert.ok(setupControl(['--no-build'], { pnpmVersion: '11.26.3' }).length > 0);
+  assert.throws(() => setupControl(['--no-build'], { pnpmVersion: '10.9.0' }), /Compatible pnpm CLI required/);
+  assert.throws(
+    () => setupControl(['--no-build'], { pnpmVersion: '11.26.3', envOverrides: { CI: 'true' } }),
+    /Pinned pnpm CLI required/
+  );
+  assert.ok(setupControl(['--no-build'], { pnpmVersion: '11.25.0', envOverrides: { CI: 'true' } }).length > 0);
+});
 test('setup skips only its build when CI explicitly requests no-build', () => {
   const normal = setupControl([]),
     setupOnly = setupControl(['--no-build']);
@@ -210,8 +221,8 @@ function withMergeRunner(body) {
     assert.ok(publication.length > 0, 'the actual merge runner must execute publication regressions');
     for (const name of publication) put(name, child('publication-test'));
     put(
-      'knowledge-base/tools/Validate-KnowledgeBase.ps1',
-      "param([switch]$CheckOnly)\nif (-not $CheckOnly) { exit 29 }\nif (-not (Test-Path -LiteralPath 'dist/ready')) { exit 29 }\n@{ gate = 'knowledge-base'; args = @('-CheckOnly') } | ConvertTo-Json -Compress | Add-Content -LiteralPath 'calls.jsonl' -Encoding utf8\n"
+      'tools/validate-knowledge-base.mjs',
+      "import fs from 'node:fs';const args=process.argv.slice(2);if(args.join(',')!=='--check-only'||!fs.existsSync('dist/ready'))process.exit(29);fs.appendFileSync('calls.jsonl',JSON.stringify({gate:'knowledge-base',args})+String.fromCharCode(10));if(process.env.EGRET_FIXTURE_FAILURE==='knowledge-base')process.exit(23);\n"
     );
     // Start the nested publication runner as a separate test session.
     const environment = { ...process.env, EGRET_METADATA_BASE: '' };

@@ -106,15 +106,13 @@ export function runIncremental(args) {
   const before = plan.profile === 'dependency' ? bindFeedback(repository, plan) : null;
   const commands = feedbackCommands(plan);
   for (const argv of commands) {
-    const command = argv[0] === 'pwsh' ? 'pwsh' : process.execPath,
-      args = argv[0] === 'pwsh' ? argv.slice(1) : argv;
-    const r = spawnSync(command, args, {
+    const r = spawnSync(process.execPath, argv, {
       cwd: repository,
       stdio: 'inherit',
       env: { ...process.env, EGRET_METADATA_BASE: plan.base }
     });
     if (r.error) throw r.error;
-    if (r.status !== 0) throw Error('Selected check failed: ' + command + ' ' + args.join(' '));
+    if (r.status !== 0) throw Error('Selected check failed: ' + process.execPath + ' ' + argv.join(' '));
   }
   if (before !== null && before !== feedbackIdentity(repository))
     throw Error('Inputs changed during local feedback; prepare a new selection');
@@ -130,7 +128,7 @@ export function feedbackCommands(plan) {
     return [
       ...common,
       ['tools/check-publication.mjs', '--contribution'],
-      ['pwsh', '-NoProfile', '-File', 'knowledge-base/tools/Validate-KnowledgeBase.ps1', '-CheckOnly']
+      ['tools/validate-knowledge-base.mjs', '--check-only']
     ];
   if (
     plan.profile !== 'full' &&

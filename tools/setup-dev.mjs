@@ -13,10 +13,15 @@ const build=!options.includes('--no-build');
 const prerequisites=inspectEnvironment(repository,{preinstall:true});
 if(!prerequisites.ok){console.error(JSON.stringify(prerequisites,null,2));process.exit(1);}
 const cli=process.env.npm_execpath;
-if(!cli||!path.isAbsolute(cli))throw Error('Invoke using pnpm setup:dev (pnpm 11.25.0).');
+if(!cli||!path.isAbsolute(cli))throw Error('Invoke using pnpm setup:dev (pnpm 11.x locally; exact 11.25.0 in CI).');
 const metadata=JSON.parse(fs.readFileSync(path.resolve(path.dirname(cli),'../package.json'),'utf8'));
 const pkg=JSON.parse(fs.readFileSync(path.join(repository,'package.json'),'utf8'));
-if(metadata.name!=='pnpm'||'pnpm@'+metadata.version!==pkg.packageManager)throw Error('Pinned pnpm CLI required: '+pkg.packageManager);
+const pinnedPnpm=typeof pkg.packageManager==='string'&&pkg.packageManager.startsWith('pnpm@')?pkg.packageManager.slice(5):null;
+const isTruthyCi=v=>typeof v==='string'&&v.length>0&&v!=='0'&&v.toLowerCase()!=='false';
+const strictCi=isTruthyCi(process.env.CI)||isTruthyCi(process.env.GITHUB_ACTIONS);
+const validSemver=v=>typeof v==='string'&&/^\d+\.\d+\.\d+$/.test(v);
+const compatiblePnpm=Boolean(pinnedPnpm&&validSemver(pinnedPnpm)&&validSemver(metadata.version)&&(strictCi?metadata.version===pinnedPnpm:metadata.version.split('.')[0]===pinnedPnpm.split('.')[0]));
+if(metadata.name!=='pnpm'||!compatiblePnpm)throw Error((strictCi?'Pinned pnpm CLI required: ':'Compatible pnpm CLI required: ')+pkg.packageManager);
 function run(command,args){const result=spawnSync(command,args,{cwd:repository,stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)process.exit(result.status??1);}
 run(process.execPath,[cli,'install','--frozen-lockfile','--ignore-scripts']);
 // Git hooks are versioned repository policy; setup never changes global config.

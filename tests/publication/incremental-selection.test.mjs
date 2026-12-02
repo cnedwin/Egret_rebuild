@@ -259,10 +259,6 @@ test('conservative fallback runs all behavior without recursively invoking merge
 test('documentation feedback keeps publication and read-only knowledge-base checks without compilation', () => {
   const commands = selector.feedbackCommands({ profile: 'documentation' });
   assert.ok(commands.some(args => args.includes('tools/check-publication.mjs') && args.includes('--contribution')));
-  assert.ok(
-    commands.some(
-      args => args.includes('knowledge-base/tools/Validate-KnowledgeBase.ps1') && args.includes('-CheckOnly')
-    )
-  );
+  assert.ok(commands.some(args => args.includes('tools/validate-knowledge-base.mjs') && args.includes('--check-only')));
   assert.ok(!commands.some(args => args.includes('tools/build.mjs') || args.includes('tools/test.mjs')));
 });

@@ -7,7 +7,35 @@ import { fileURLToPath } from 'node:url';
 import { localPackage } from './lib/local-package.mjs';
 import { samePhysicalPath } from './lib/file-identity.mjs';
 export const repository = fileURLToPath(new URL('..', import.meta.url));
-export function inspectEnvironment(root = repository, { preinstall = false } = {}) {
+
+function isTruthyEnvFlag(value) {
+  return typeof value === 'string' && value.length > 0 && value !== '0' && value.toLowerCase() !== 'false';
+}
+
+export function isStrictCiEnvironment(env = process.env) {
+  return isTruthyEnvFlag(env.CI) || isTruthyEnvFlag(env.GITHUB_ACTIONS);
+}
+
+// Local contributors may use any minor/patch release within the pinned major line,
+// whereas CI keeps exact version pinning for reproducible release and gate runs.
+export function isCompatibleToolchainVersion(actual, pinned, strict = false) {
+  if (typeof actual !== 'string' || typeof pinned !== 'string') return false;
+  const parse = value => {
+    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim());
+    return match ? { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) } : null;
+  };
+  const actualSemver = parse(actual);
+  const pinnedSemver = parse(pinned);
+  if (!actualSemver || !pinnedSemver) return false;
+  if (strict) return actual.trim() === pinned.trim();
+  return actualSemver.major === pinnedSemver.major;
+}
+
+export function inspectEnvironment(
+  root = repository,
+  { preinstall = false, strict, env = process.env, runtimeNodeVersion = process.versions.node, runtimePnpmVersion } = {}
+) {
+  const strictMode = strict ?? isStrictCiEnvironment(env);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const checks = [];
   const add = (name, ok, actual, repair) => checks.push({ name, ok, actual, repair: ok ? null : repair });
@@ -18,50 +46,57 @@ export function inspectEnvironment(root = repository, { preinstall = false } = {
       return null;
     }
   };
-  const child = spawnSync(process.execPath, ['-p', 'process.versions.node'], { encoding: 'utf8' });
+  const child =
+    runtimeNodeVersion === process.versions.node
+      ? spawnSync(process.execPath, ['-p', 'process.versions.node'], { encoding: 'utf8' })
+      : { status: 0, stdout: runtimeNodeVersion + '\n' };
+  const pinnedNode = pkg.engines?.node;
+  const nodeMajor = typeof pinnedNode === 'string' ? pinnedNode.split('.')[0] : '?';
   add(
     'node',
-    process.versions.node === pkg.engines.node,
-    process.versions.node,
-    'Select Node ' + pkg.engines.node + ' before running pnpm; check wrappers that hardcode another Node.'
+    isCompatibleToolchainVersion(runtimeNodeVersion, pinnedNode, strictMode),
+    runtimeNodeVersion,
+    strictMode
+      ? 'Select exact Node ' + pinnedNode + ' in CI; check wrappers that hardcode another Node.'
+      : 'Select Node ' +
+          nodeMajor +
+          '.x (CI pin: ' +
+          pinnedNode +
+          ') before running pnpm; check wrappers that hardcode another Node.'
   );
   add(
     'child-node',
-    child.status === 0 && child.stdout.trim() === process.versions.node,
+    child.status === 0 && child.stdout.trim() === runtimeNodeVersion,
     child.stdout?.trim(),
     'Ensure child processes use the selected Node.'
   );
   for (const file of ['.node-version', '.nvmrc'])
-    add(file, read(file) === pkg.engines.node, read(file), 'Synchronize version files with package.json.');
-  let manager = 'missing';
-  try {
-    if (process.env.npm_execpath) {
-      const metadata = JSON.parse(
-        fs.readFileSync(path.resolve(path.dirname(process.env.npm_execpath), '../package.json'), 'utf8')
-      );
-      if (metadata.name === 'pnpm') manager = metadata.version;
-    } else {
-      const result =
-        process.platform === 'win32'
-          ? spawnSync('cmd.exe', ['/d', '/c', 'pnpm --version'], { encoding: 'utf8' })
-          : spawnSync('pnpm', ['--version'], { encoding: 'utf8' });
-      if (result.status === 0) manager = result.stdout.trim();
-    }
-  } catch {}
+    add(file, read(file) === pinnedNode, read(file), 'Synchronize version files with package.json.');
+  let manager = runtimePnpmVersion ?? 'missing';
+  if (runtimePnpmVersion === undefined) {
+    try {
+      if (env.npm_execpath) {
+        const metadata = JSON.parse(
+          fs.readFileSync(path.resolve(path.dirname(env.npm_execpath), '../package.json'), 'utf8')
+        );
+        if (metadata.name === 'pnpm') manager = metadata.version;
+      } else {
+        const result =
+          process.platform === 'win32'
+            ? spawnSync('cmd.exe', ['/d', '/c', 'pnpm --version'], { encoding: 'utf8' })
+            : spawnSync('pnpm', ['--version'], { encoding: 'utf8' });
+        if (result.status === 0) manager = result.stdout.trim();
+      }
+    } catch {}
+  }
+  const pinnedPnpm = '11.25.0';
   add(
     'pnpm',
-    pkg.packageManager === 'pnpm@11.25.0' && manager === '11.25.0',
+    pkg.packageManager === 'pnpm@' + pinnedPnpm && isCompatibleToolchainVersion(manager, pinnedPnpm, strictMode),
     manager,
-    'Select pnpm 11.25.0 under Node 26.7.0; keep packageManager pinned.'
-  );
-  const pwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], {
-    encoding: 'utf8'
-  });
-  add(
-    'powershell',
-    pwsh.status === 0 && pwsh.stdout.trim() === '7.6.5',
-    pwsh.stdout?.trim() || 'missing',
-    'Install PowerShell 7.6.5 and expose pwsh in this terminal.'
+    strictMode
+      ? 'Select exact pnpm ' + pinnedPnpm + ' under Node ' + pinnedNode + ' in CI; keep packageManager pinned.'
+      : 'Select pnpm 11.x (CI pin: ' + pinnedPnpm + ') under Node ' + nodeMajor + '.x; keep packageManager pinned.'
   );
   const git = spawnSync('git', ['--version'], { cwd: root, encoding: 'utf8' });
   add('git', git.status === 0, git.stdout?.trim() || 'missing', 'Install Git and open a new terminal.');
@@ -108,12 +143,7 @@ export function inspectEnvironment(root = repository, { preinstall = false } = {
         );
         owned = true;
       } catch {}
-      add(
-        file,
-        owned && actual === version,
-        actual ?? 'missing',
-        'Run pnpm setup:dev with the pinned package manager.'
-      );
+      add(file, owned && actual === version, actual ?? 'missing', 'Run pnpm setup:dev with a compatible pnpm CLI.');
     }
     for (const name of ['contracts', 'runtime', 'engine', 'project']) {
       let ok = false;
@@ -133,16 +163,20 @@ export function inspectEnvironment(root = repository, { preinstall = false } = {
   }
   return {
     ok: checks.every(c => c.ok),
+    mode: strictMode ? 'ci-strict' : 'local-compatible',
     scope: preinstall ? 'prerequisites' : 'installed development environment',
-    node: { parent: process.versions.node, child: child.stdout?.trim() },
+    node: { parent: runtimeNodeVersion, child: child.stdout?.trim() },
     checks
   };
 }
+
 if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
-  if (args.some(a => a !== '--preinstall') || args.length > 1)
-    throw Error('Usage: node tools/doctor.mjs [--preinstall]');
-  const result = inspectEnvironment(repository, { preinstall: args.includes('--preinstall') });
+  if (new Set(args).size !== args.length || args.some(a => a !== '--preinstall' && a !== '--strict'))
+    throw Error('Usage: node tools/doctor.mjs [--preinstall] [--strict]');
+  const options = { preinstall: args.includes('--preinstall') };
+  if (args.includes('--strict')) options.strict = true;
+  const result = inspectEnvironment(repository, options);
   console.log(JSON.stringify(result, null, 2));
   process.exitCode = result.ok ? 0 : 1;
 }

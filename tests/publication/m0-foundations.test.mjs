@@ -8,8 +8,99 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { localPackage } from '../../tools/lib/local-package.mjs';
-import { inspectEnvironment } from '../../tools/doctor.mjs';
+import { inspectEnvironment, isCompatibleToolchainVersion, isStrictCiEnvironment } from '../../tools/doctor.mjs';
 import { createExampleServer } from '../../tools/serve-example.mjs';
+
+test('doctor accepts compatible Node and pnpm minor/patch locally without pwsh and enforces exact pins in CI', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'egret doctor flexible '));
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        engines: { node: '26.7.0' },
+        packageManager: 'pnpm@11.25.0',
+        devDependencies: { typescript: '7.0.2' }
+      })
+    );
+    fs.writeFileSync(path.join(root, '.node-version'), '26.7.0\n');
+    fs.writeFileSync(path.join(root, '.nvmrc'), '26.7.0\n');
+
+    // Local development mode: compatible 26.x and 11.x minor/patch versions pass without powershell check.
+    for (const [nodeVer, pnpmVer] of [
+      ['26.0.0', '11.0.0'],
+      ['26.4.2', '11.18.1'],
+      ['26.7.0', '11.25.0'],
+      ['26.11.3', '11.29.0']
+    ]) {
+      const localResult = inspectEnvironment(root, {
+        preinstall: true,
+        env: {},
+        runtimeNodeVersion: nodeVer,
+        runtimePnpmVersion: pnpmVer
+      });
+      assert.equal(localResult.ok, true, JSON.stringify(localResult.checks));
+      assert.equal(localResult.mode, 'local-compatible');
+      assert.equal(
+        localResult.checks.some(c => c.name === 'powershell'),
+        false
+      );
+    }
+
+    // Local development mode still rejects wrong major versions.
+    assert.equal(
+      inspectEnvironment(root, {
+        preinstall: true,
+        env: {},
+        runtimeNodeVersion: '24.12.0',
+        runtimePnpmVersion: '11.25.0'
+      }).ok,
+      false
+    );
+    assert.equal(
+      inspectEnvironment(root, {
+        preinstall: true,
+        env: {},
+        runtimeNodeVersion: '26.7.0',
+        runtimePnpmVersion: '10.9.0'
+      }).ok,
+      false
+    );
+
+    // CI / strict mode requires exact 26.7.0 and 11.25.0 pins.
+    for (const ciEnv of [{ CI: 'true' }, { GITHUB_ACTIONS: 'true' }]) {
+      assert.equal(isStrictCiEnvironment(ciEnv), true);
+      assert.equal(
+        inspectEnvironment(root, {
+          preinstall: true,
+          env: ciEnv,
+          runtimeNodeVersion: '26.8.0',
+          runtimePnpmVersion: '11.25.0'
+        }).ok,
+        false
+      );
+      assert.equal(
+        inspectEnvironment(root, {
+          preinstall: true,
+          env: ciEnv,
+          runtimeNodeVersion: '26.7.0',
+          runtimePnpmVersion: '11.26.0'
+        }).ok,
+        false
+      );
+      const exactCi = inspectEnvironment(root, {
+        preinstall: true,
+        env: ciEnv,
+        runtimeNodeVersion: '26.7.0',
+        runtimePnpmVersion: '11.25.0'
+      });
+      assert.equal(exactCi.ok, true);
+      assert.equal(exactCi.mode, 'ci-strict');
+    }
+    assert.equal(isCompatibleToolchainVersion('26.7.0-rc.1', '26.7.0', false), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('doctor rejects contradictory pins and leaves fixture bytes unchanged', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'egret M0 中文 '));

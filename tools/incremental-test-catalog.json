@@ -1924,8 +1924,8 @@
   "policy": [
     {
       "path": "tools/prepush.mjs",
-      "bytes": 2150,
-      "sha256": "3361ad25ffb8eaefe1e2fb649a4527f596a04c4cd0fb0915991d277515dac5ab"
+      "bytes": 2745,
+      "sha256": "018beb1646ba0cda900e89c0d3c7e52e0269936b779f99d6e9682c044183b758"
     },
     {
       "path": "tools/test.mjs",
