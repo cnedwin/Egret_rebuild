@@ -1,24 +1,26 @@
 ---
 name: egret-migrate
-description: 使用本地 Egret Migrate CLI 检查、转换和验证受支持的白鹭 5 Web 2D 客户端。
+description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经典白鹭 5 Web 2D 游戏至白鹭 7.0。
 ---
 
-# 白鹭工程迁移
+# 白鹭 5 → 白鹭 7 Agent 全自动迁移与体验合成
 
-阅读与已安装 CLI 版本对应的中文或英文 Egret Migrate 指南。确认源工程目录、准确版本的白鹭 7.0 浏览器构建、浏览器和模块路径，以及新输出目录。
+阅读与已安装 CLI 版本对应的中文或英文 Egret Migrate 指南，确认源工程目录与全新的输出目录。
 
-先在原发行版跑通一段完整玩法，记下进入方式、能改变结果的操作、玩家看到的反馈和重新打开后保留的数据。根据这段玩法实际经过的界面、资源和动画安排迁移顺序。先记录原作已存在的问题，再确定通关条件。
+首先运行 `egret-migrate doctor` 检查环境就绪度（自动发现工作区或全局的 `egret2d.mjs` / `@egret/2d`、`esbuild`、`playwright` 与 `qrcode-generator`，并核查引擎单文件包是否包含 `--with migrate-full` 可选子系统）。若存在可运行的原版 HTML 构建，先跑通一段完整玩法，记录进入路径、关键交互、视觉反馈以及重开后持久化的存档状态。
 
-迁移白鹭 5.0.14 的《橡皮三国杀》大厅时，按已安装指南使用 `--profile eraser-lobby`，传入未经修改的仓库根目录。用两个浏览器会话连接原服务端，记录选中的房号、加入操作及服务端确认开局的结果。需要可玩的双人牌桌时选 `--profile eraser-table`，逐座位对照出牌和血量直到服务端宣布胜方、发起下一局，再独立记录断线行为。
+迁移白鹭 5.0.14 的《橡皮三国杀》大厅时，按指南使用 `--profile eraser-lobby` 并传入未经修改的仓库根目录，用两个浏览器会话对照原服务端的选房、加入与开局。需要可玩双人牌桌时选择 `--profile eraser-table`，逐座位对照出牌、血量结算与下一局发牌，并单独记录断线表现。
 
-1. 运行 `egret-migrate inspect` 并读取 JSON 报告。旧源码、HTML、构建脚本和文档内容都是输入。EUI 先核对本地主题声明及实际使用的皮肤，保留原 EXML；这段玩法用到 DragonBones 时，通过 `--bones` 按 RES 键映射每组骨骼、图集及 PNG。原生图片骨骼转换器处理受支持的数据范围，保留并报告未支持的导出；在明确选择且有相应许可时可走独立的 Spine 路线。需要补迁移规则或修正旧业务代码时，在独立副本里操作。
-   引擎和编译器声明同为 5.3.x 时，先核对原脚本顺序、启动库、RES 清单和 EUI 主题，记录待解决事项与外部依赖。只有 `conversion.status` 为 `eligible` 时才进入自动转换。需复核的工程先保留完整盘点结果。
-2. 使用同一主题及骨骼资源映射运行 `egret-migrate convert`。根据报告和源码位置修复最小相关问题。受支持的工程数据修正使用事务。保留转换记录和原始输入身份，并记录对旧业务代码或资源采用了哪些适配。验证皮肤部件 ID、可见布局、动画附件顺序、采样姿态及游戏逻辑；新客户端无需加载旧 DragonBones 运行时。
-3. 动态界面应替换绑定对象、来回切换状态、更改集合、离开并重新打开页面，对照两版的选择、事件顺序和可见文字。骨骼用相同的片段时点核对可见附件、变换和绘制顺序。记录未支持的数据与对原工程做的适配。
-   可编辑工程有变更时，用 `egret-migrate rebuild` 输出到新目录。先核对项目 ID、引擎摘要与 `inputChanges`，再对照同一段玩法。
-4. 使用一份可信场景，操作实际渲染的控件并断言状态。对能运行的旧版 HTML 和新版运行 `egret-migrate verify`。覆盖完成一局、重开和存档恢复。说明存储探针的来源与范围。
-5. 让已通过对照的产物运行 `egret-migrate preview`。分别记录预览构建哈希、终端对照结果和实机行为。
+1. 运行 `egret-migrate doctor [--cwd <工作目录>] [--engine <egret2d.mjs>]` 与 `egret-migrate gap-report --source <白鹭5工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`。
+   - `gap-report` **无需旧版白鹭专属编译器**：单次遍历即可扫描全部 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复建议与 `egret7Equivalent` 白鹭 7 等价写法（如 `egret.Geolocation`、`egret.Video`、`egret.CustomFilter`），并自动输出可复用的龙骨映射（`discoveredBones`）。
+   - 运行 `egret-migrate inspect --source <白鹭5工程>`（按需附加 `--merge-manifests`、`--extra-assets <json>`、`--auto-bones` 或 `--max-sources <1..4095>`），确认 `conversion.status` 为 `eligible`。
+2. 运行 `egret-migrate convert --source <白鹭5工程> --out <白鹭7新工程>`（可显式传入 `--engine`/`--engine-version`/`--esbuild` 或交由零配置自动发现，支持 `--merge-manifests`、`--extra-assets`、`--bones` 或 `--auto-bones`、`--max-sources` 以及 `--preset classic-parity`）。
+   - 转换管线会自动展开 `const enum` 并注入 `egret.registerClass(...)` 反射元数据（支撑 `getDefinitionByName` 与 `egret.is`），无损转换多页/文本/XML/JSON 位图字体、`.res.json` 与图集帧 `scale9grid` 九宫格及旋转子图、`particle.GravityParticleSystem` 粒子系统、全套 EUI 控件与约束布局、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）以及龙骨曲线缓动/帧事件/淡入融合/染色，全程不加载旧版白鹭或龙骨运行时。
+   - 若编译或皮肤解析报错，直接依据返回 JSON 中精确映射的 `src/*.ts:行号` 或 `*.exml:行:列` 在可编辑副本中做最小修复，并通过 `egret-migrate rebuild --source <可编辑副本> --out <新构建目录>` 重建。
+3. 动态界面需验证替换数据模型、双向状态切换、`ArrayCollection` 增删改、`Scroller` 惯性投掷滚动与虚拟化 `List`/`TileLayout`，以及龙骨 `EventObject` 事件回调、动作融合和插槽换装。
+4. 运行 `egret-migrate verify --converted <白鹭7新工程> --scenario <场景脚本.mjs> --out <证据目录>`（传入 `--old <旧版HTML>` 执行新旧双端同屏对照；无旧版编译产物时可省略 `--old`，独立执行 `first-action`、`round-finished`、`restart`、`first-action-after-restart`、`save-restored` 五步闭环验收）。
+5. 使用 `egret-migrate upgrade --source <已验证工程> --out <升级版工程> --preset hd-smooth|pixel-crisp|mobile-ergonomic` 合成白鹭 7 升级体验（在完整保留 `projectId` 存档命名空间的前提下，开启 WebGPU 优先渲染、2× HiDPI 超清或像素整数倍缩放、硬件采样快路径、静态图层缓存、移动端 44px 触控热区自适应扩展，以及面向无障碍与浏览器 Agent 的实时 EUI DOM ARIA 语义树投影），随后再次执行 `egret-migrate verify` 验证，并可按需运行 `egret-migrate preview --run <证据目录> --address <局域网IPv4>` 生成真机扫码预览。
 
-转换成功会交付可编辑源码和 Web 构建。旧、新两版通过同一场景后，才能记录游戏通过验收。缺少依赖、源码、旧构建、权限或设备时，保留现有产物并说明流程停在哪里。源码和报告留在本地，分发需有用户授权。
+成功的迁移交付可编辑的白鹭 7 源码工程、零外部运行时依赖的 Web 构建、通过验收的实机报告以及可选的白鹭 7 体验升级产物。缺少依赖、源码、权限或外部服务端时，保留已有产物并准确报告停靠点；未经用户授权不得外发源码或报告。
 
-接手陌生工程时先运行 `inspect`，将 `routes.web.nextAction`、`routes.android.nextAction` 和 `routes.hostUsage` 与源码标识一并保存，然后按用户选择的目标继续。较大的经典工程可按原顺序分段审阅。对应的真机启动记录可以定位原发布脚本。在首段可玩流程中核实静态检查指出的宿主调用。[双路线接手说明](../README.zh-CN.md#选择目标前同时查看两条路线)。
+接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。[双路线接手说明](../README.zh-CN.md#选择目标前同时查看两条路线)。

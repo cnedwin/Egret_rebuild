@@ -198,8 +198,12 @@ export function inspectClassicInventory(owner, properties, options, readJson, su
   if (!resourceKeys.includes(resources) || (modules.some(item => item?.name === 'eui') && !themeKeys.includes(theme))) {
     issues.add('MIGRATE_INPUT_FILE');
   }
-  if (resourceKeys.some(key => key !== resources)) issues.add('MIGRATE_MULTIPLE_RES_MANIFESTS');
-  if (themeKeys.some(key => key !== theme) || (themeKeys.length && !modules.some(item => item?.name === 'eui'))) {
+  if (!options.mergeManifests && resourceKeys.some(key => key !== resources))
+    issues.add('MIGRATE_MULTIPLE_RES_MANIFESTS');
+  if (
+    (!options.mergeManifests && themeKeys.some(key => key !== theme)) ||
+    (themeKeys.length && !modules.some(item => item?.name === 'eui'))
+  ) {
     issues.add('MIGRATE_THEME_SELECTION');
   }
   if (properties.target?.current !== undefined && properties.target.current !== 'web')

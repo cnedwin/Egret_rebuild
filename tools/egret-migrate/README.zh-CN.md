@@ -95,10 +95,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从公共 npm（`@egret/migrate@1.0.1`）或 GitHub Packages（`@cnedwin/egret-migrate@1.0.1`）直接安装统一 CLI 与 AI 编码 Agent 技能包，并按需一键导出至 Codex、Claude Code 或 WorkBuddy 的技能目录：
+可从公共 npm（`@egret/migrate@1.0.2`）或 GitHub Packages（`@cnedwin/egret-migrate@1.0.2`）直接安装统一 CLI 与 AI 编码 Agent 技能包，并按需一键导出至 Codex、Claude Code 或 WorkBuddy 的技能目录：
 
 ```text
-npm install --save-exact @egret/migrate@1.0.1
+npm install --save-exact @egret/migrate@1.0.2
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,7 +106,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.1.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.2.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7.0 系列 `egret2d.mjs`、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
@@ -191,7 +191,15 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 ## 在 Agent 中使用
 
-三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.0，保留玩法和存档，验证一局能完整玩完。”
+三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.0，保留玩法和存档，验证一局能完整玩完，并升级为超清丝滑体验。”
+
+### Agent 自动化诊断与体验合成闭环
+
+- `egret-migrate doctor [--cwd <目录>] [--engine <egret2d.mjs>]`：零配置环境体检，自动发现工作区或全局安装的 `egret2d.mjs` / `@egret/2d`、`esbuild`、`playwright` 与 `qrcode-generator`，并检测单文件引擎包是否已集成 `--with migrate-full` 子系统（`bitmapfont`、`textInput`、`particles`、`gestures`、`semantics`）。
+- `egret-migrate gap-report --source <旧工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`：**无需旧版白鹭专属编译器**的全工程单次遍历扫描器，一次性汇总 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复指引与 `egret7Equivalent` 白鹭 7 等价写法，以及自动配对的龙骨映射（`discoveredBones`）。
+- `egret-migrate convert` 与 `rebuild`：自动完成 `const enum` 展开与 `egret.registerClass` 反射元数据注入、编译报错精确回溯至 `src/*.ts:行号`、`.res.json` 与图集子帧 `scale9grid` 九宫格及旋转子图、文本/XML/JSON/多页位图字体、`particle.GravityParticleSystem` 粒子系统、全套 EUI 表单控件/边缘约束/虚拟化 `List` 与 `TileLayout` / `Scroller` 惯性投掷滚动、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）、多路并发音效池与背景音乐、`URLLoader` 以及龙骨 `EventObject` 事件/曲线缓动/淡入融合/插槽染色。
+- `egret-migrate verify [--old <旧版HTML>] --converted <新工程> --scenario <场景脚本.mjs> --out <证据目录>`：提供 `--old` 时执行新旧双端同屏对照；缺少旧版编译产物时可省略 `--old`，独立完成五步闭环验收。
+- `egret-migrate upgrade --source <已转换工程> --out <升级工程> --preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic`：在完整保留 `projectId` 存档命名空间的前提下，一键开启 WebGPU 优先渲染、2× HiDPI 超清或像素整数倍缩放、硬件采样快路径、静态图层缓存、移动端 44px 触控热区自适应扩展，以及面向读屏软件与浏览器 Agent 的实时 EUI DOM ARIA 语义树投影。
 
 ## 首次验收
 

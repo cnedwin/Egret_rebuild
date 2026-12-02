@@ -209,13 +209,17 @@ test('button skins own their part IDs and tile groups accept row gaps', () => {
 });
 
 test('unsupported alignments, wrap modes, tile orientations and root attributes are rejected before execution', () => {
+  assert.equal(compileExml(skin('<e:Label wordWrap="true"/>')).root.children[0].properties.wordWrap, true);
+  assert.equal(
+    compileExml(skin('<e:Group><e:layout><e:VerticalLayout horizontalAlign="justify"/></e:layout></e:Group>')).root
+      .children[0].layout.properties.horizontalAlign,
+    'justify'
+  );
   for (const source of [
     skin('<e:Label textAlign="justify"/>'),
-    skin('<e:Label wordWrap="true"/>'),
     skin('<e:Label multiline="automatic"/>'),
     skin('<e:Label stroke="-1"/>'),
     skin('<e:Group><e:layout><e:TileLayout orientation="columns"/></e:layout></e:Group>'),
-    skin('<e:Group><e:layout><e:VerticalLayout horizontalAlign="justify"/></e:layout></e:Group>'),
     skin('<e:Group><e:layout><e:BasicLayout gap="1"/></e:layout></e:Group>'),
     skin('<e:Rect minWidth="20" maxWidth="10"/>'),
     '<e:Skin xmlns:e="' + namespace + '" alpha="0.5"/>'

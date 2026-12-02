@@ -10,6 +10,7 @@ import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
 import { normalizeLegacyPng } from './legacy-assets.mjs';
 import { socketOrigin } from './lobby-session.mjs';
+import { buildMappedSources, mapGeneratedLine } from './ts-transform.mjs';
 
 const schema = '1.0';
 const versions = { resourceFormatVersion: schema, toolProtocolVersion: schema };
@@ -29,6 +30,34 @@ const entryHtml = `<!doctype html>
 `;
 
 const lobbyFiles = ['lobby-session.mjs', 'socket.io.js'];
+
+const extraAssetMimes = Object.freeze({
+  '.fnt': 'application/json',
+  '.txt': 'text/plain',
+  '.csv': 'text/plain',
+  '.cfg': 'text/plain',
+  '.ini': 'text/plain',
+  '.xml': 'text/plain',
+  '.plist': 'text/plain',
+  '.tmx': 'text/plain',
+  '.tsx': 'text/plain',
+  '.md': 'text/plain',
+  '.glsl': 'text/plain',
+  '.vert': 'text/plain',
+  '.frag': 'text/plain',
+  '.bin': 'application/octet-stream',
+  '.dat': 'application/octet-stream',
+  '.bytes': 'application/octet-stream',
+  '.pb': 'application/octet-stream',
+  '.proto': 'application/octet-stream',
+  '.dbbin': 'application/octet-stream',
+  '.skel': 'application/octet-stream',
+  '.atlas': 'application/octet-stream',
+  '.zip': 'application/octet-stream',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/mp4',
+  '.webm': 'audio/webm'
+});
 
 function lobbyHtml(vendorSha256) {
   const integrity = Buffer.from(vendorSha256, 'hex').toString('base64');
@@ -74,8 +103,9 @@ function outputOwner(original, output) {
   refuse('MIGRATE_OUTPUT_OWNER', 'Choose a new output directory outside the original project.');
 }
 
-function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedProjectId, network, moviePages) {
+function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedProjectId, network, moviePages, upgrade) {
   const boneBindings = selection.bones?.map(({ descriptor: _descriptor, ...binding }) => binding);
+  const hasParticles = Array.isArray(selection.modules) && selection.modules.includes('particle');
   const projectId = rememberedProjectId ?? 'p_migrated_' + selection.inputSha256.slice(0, 24);
   const store = take(
     createProjectStore({
@@ -101,11 +131,14 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
       stage: selection.stage,
       ...(network ? { profile: selection.profile, network } : {}),
       manifest: selection.manifest,
+      ...(selection.admittedConfigs ? { admittedConfigs: selection.admittedConfigs } : {}),
       resources: selection.resources,
       ...(moviePages.length ? { moviePages } : {}),
       ...(selection.theme ? { theme: selection.theme } : {}),
       ...(selection.sheets ? { sheets: selection.sheets } : {}),
-      ...(boneBindings ? { bones: boneBindings } : {})
+      ...(boneBindings ? { bones: boneBindings } : {}),
+      ...(hasParticles ? { particles: true } : {}),
+      ...(upgrade ? { upgrade } : {})
     }
   };
   const importResult = store.commit({
@@ -119,7 +152,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
       actorKind: 'legacy-converter',
       intent: 'Import the admitted stage and resource records',
       toolId: 'egret-migrate',
-      toolVersion: '0.6.0'
+      toolVersion: '1.0.2'
     },
     scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
     operations: [
@@ -132,7 +165,6 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
     refuse('MIGRATE_PROJECT_REFUSED', 'The import did not commit.', importResult.diagnostics);
   if (editText === undefined) return { store, receipt: importResult.receipt, repair: null };
 
-  // An Agent may tune imported data in an explicit transaction. Changing resource records needs fresh file admission.
   const edited = store.commit(take(parseProjectTransaction(editText)));
   if (edited.status !== 'committed')
     refuse('MIGRATE_PROJECT_REFUSED', 'The repair did not commit.', edited.diagnostics);
@@ -169,8 +201,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
   return { store, receipt: importResult.receipt, repair: edited.receipt };
 }
 
-function gameSource(sources, entry, theme, network) {
-  // EXML names are resolved in the imported project's lexical scope, including its TS namespaces.
+export function buildGameModuleSource(sources, entry, theme, network) {
   const registrations = (theme?.customComponents ?? [])
     .map(name => {
       if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(name))
@@ -206,29 +237,40 @@ function gameSource(sources, entry, theme, network) {
       group: resources.groups[0].name, theme: theme.themePath, status: document.getElementById('room-status')
     });`
       : 'egret.registerClass(' + entry + ', ' + JSON.stringify(entry) + '); return new ' + entry + '();';
-  return `import * as sdk from './egret2d.mjs';
+
+  const prefix = `import * as sdk from './egret2d.mjs';
 import { launchLegacyWeb } from './legacy-web.mjs';
 ${lobbyImport}${tableImport}const response = await fetch('./project.json');
 if (!response.ok) throw new Error('Could not open the migrated project');
 const project = await response.json();
-const { stage, manifest, resources, theme, sheets, bones, moviePages } = project.entities.find(item => item.id === 'e_client').data;
+const { stage, manifest, admittedConfigs, resources, theme, sheets, bones, particles, moviePages, upgrade } = project.entities.find(item => item.id === 'e_client').data;
 ${socketSetup}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
   canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId,
-  theme, sheets, moviePages, nativeBones: bones !== undefined,
+  theme, sheets, moviePages, nativeBones: bones !== undefined, particles: particles === true, upgrade,
   resources: {
     configUrl: manifest,
+    ...(admittedConfigs ? { admittedConfigs } : {}),
     root: resources.resourceRoot + '/',
-    resources: resources.resources.map(item => ({ name: item.name, type: item.type, url: resources.files[item.fileIndex].destinationPath })),
+    resources: resources.resources.map(item => ({
+      name: item.name,
+      type: item.type,
+      url: resources.files[item.fileIndex].destinationPath,
+      ...(item.scale9Grid ? { scale9Grid: item.scale9Grid } : {}),
+      ...(item.soundType ? { soundType: item.soundType } : {}),
+      ...(item.pages ? { pages: item.pages } : {})
+    })),
     groups: resources.groups.map(item => ({ name: item.name, keys: item.resourceIndices.map(index => resources.resources[index].name) }))
   },
-  createMain({egret, RES, eui, dragonBones}) {
-${sources.map(({ key, bytes }) => '// ' + key + '\n' + bytes.toString('utf8')).join('\n')}
-${registrations}
-    ${main}
-  }
-})${network ? ')' : ''};
-export { host };
-`;
+  createMain({egret, RES, eui, dragonBones, particle}) {`;
+
+  const prefixLines = prefix.split('\n').length;
+  const { concatenated, lineRanges } = buildMappedSources(sources);
+  const entryAlreadyRegistered =
+    !network &&
+    new RegExp(`\\bregisterClass\\s*\\(\\s*${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(concatenated);
+  const effectiveMain = !network && entryAlreadyRegistered ? `return new ${entry}();` : main;
+  const code = `${prefix}\n${concatenated}\n${registrations}\n    ${effectiveMain}\n  }\n})${network ? ')' : ''};\nexport { host };\n`;
+  return { code, lineRanges, prefixLines };
 }
 
 function changedInputs(before, after) {
@@ -249,7 +291,7 @@ export async function convertProject(options) {
   if (selection.conversion?.status === 'review-required') {
     refuse(
       'MIGRATE_REVIEW_REQUIRED',
-      'Run inspect to review the unresolved conversion requirements.',
+      'Run inspect or gap-report to review the unresolved conversion requirements.',
       selection.conversion
     );
   }
@@ -306,14 +348,7 @@ export async function convertProject(options) {
   assets.push(...movie.assets);
   const assetFiles = assets.map(({ key, bytes }, index) => {
     const extension = path.posix.extname(key).toLowerCase();
-    const mime =
-      extension === '.fnt'
-        ? 'application/json'
-        : ['.txt', '.csv'].includes(extension)
-          ? 'text/plain'
-          : ['.bin', '.dat'].includes(extension)
-            ? 'application/octet-stream'
-            : browserBuildTypes[extension]?.split(';')[0];
+    const mime = extraAssetMimes[extension] ?? browserBuildTypes[extension]?.split(';')[0];
     if (
       !mime ||
       !(
@@ -353,11 +388,17 @@ export async function convertProject(options) {
     options.transaction,
     options.projectId,
     network,
-    movie.plans
+    movie.plans,
+    options.upgrade
   );
+  const {
+    code: generatedTs,
+    lineRanges,
+    prefixLines
+  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network);
   let bundled;
   try {
-    bundled = await options.esbuild.transform(gameSource(sources, selection.stage.entry, selection.theme, network), {
+    bundled = await options.esbuild.transform(generatedTs, {
       loader: 'ts',
       format: 'esm',
       sourcefile: 'generated-legacy-client.ts',
@@ -368,11 +409,14 @@ export async function convertProject(options) {
     refuse(
       'MIGRATE_COMPILE',
       'Fix the indicated source and run conversion again from a new copy.',
-      error.errors?.map(item => ({
-        message: item.text,
-        line: item.location?.line,
-        column: item.location?.column
-      })) ?? error.message
+      error.errors?.map(item => {
+        const mapped = mapGeneratedLine(lineRanges, prefixLines, item.location?.line);
+        return {
+          message: item.text,
+          ...(mapped ? { file: mapped.file, line: mapped.line } : { line: item.location?.line }),
+          column: item.location?.column
+        };
+      }) ?? error.message
     );
   }
   const snapshot = take(serializeProjectSnapshot(store.getSnapshot()));
@@ -384,9 +428,14 @@ export async function convertProject(options) {
     rebuildInputs: {
       sourceOrder: options.sources !== undefined,
       bonesMap: selection.bones !== undefined,
-      movieAtlases: options.movieAtlases !== undefined
+      movieAtlases: options.movieAtlases !== undefined,
+      ...(options.maxSources !== undefined ? { maxSources: options.maxSources } : {}),
+      ...(options.mergeManifests ? { mergeManifests: true } : {}),
+      ...(Array.isArray(options.extraAssets) && options.extraAssets.length ? { extraAssets: options.extraAssets } : {}),
+      ...(options.upgrade ? { upgrade: options.upgrade } : {})
     },
     ...(options.previousInputs ? { inputChanges: changedInputs(options.previousInputs, selection.inputs) } : {}),
+    ...(options.upgrade ? { upgrade: options.upgrade } : {}),
     projectId: store.getSnapshot().projectId,
     revision: store.getSnapshot().revision,
     receipt,
@@ -407,7 +456,18 @@ export async function convertProject(options) {
   if (options.transaction !== undefined) write(out, 'project-transaction.json', options.transaction);
   if (options.movieAtlases) write(out, 'movie-atlases.json', json(options.movieAtlases));
   if (options.sources) write(out, 'source-order.json', json(options.sources));
-  if (selection.bones) write(out, 'bones-map.json', json(options.bones));
+  if (selection.bones) {
+    const minimalBones =
+      options.bones ??
+      selection.bones.map(({ skeleton, atlas, texture, allowRenamedPage }) => ({
+        skeleton,
+        atlas,
+        texture,
+        ...(allowRenamedPage ? { allowRenamedPage: true } : {})
+      }));
+    write(out, 'bones-map.json', json(minimalBones));
+  }
+  if (options.upgrade) write(out, 'upgrade.json', json(options.upgrade));
   for (const { key, bytes } of assets) write(out, 'web/' + key, bytes);
   if (network) {
     write(out, 'web/' + network.browserPath, read(network.vendorPath));

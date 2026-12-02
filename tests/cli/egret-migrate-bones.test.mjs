@@ -251,16 +251,16 @@ test('native region conversion refuses unsupported DragonBones features rather t
     [rig => (rig.skeleton.armature[0].bone[0].inheritScale = 'false'), /inheritScale/],
     [rig => (rig.skeleton.armature[0].bone[1].parent = 'hand'), /cyclic/],
     [rig => (rig.skeleton.armature[0].bone[0].inheritRotation = false), /inheritRotation/],
-    [rig => (rig.skeleton.armature[0].slot[0].blendMode = 'multiply'), /blending/],
-    [rig => (rig.skeleton.armature[0].animation[0].fadeInTime = 0.3), /fade/],
+    [rig => (rig.skeleton.armature[0].slot[0].blendMode = 'invert'), /blending/],
+    [rig => (rig.skeleton.armature[0].animation[0].scale = 2), /scaling/],
     [rig => (rig.skeleton.armature[0].animation[0].ffd = [{}]), /ffd/],
     [rig => (rig.skeleton.armature[0].ik = [{}]), /ik/],
     [rig => (rig.skeleton.armature[0].skin[0].slot[0].display[0].type = 'mesh'), /image-region/],
-    [rig => (rig.atlas.SubTexture[0].rotated = true), /rotated/],
+    [rig => (rig.atlas.SubTexture[0].rotated = 'yes'), /boolean/],
     [rig => (rig.atlas.SubTexture[0].x = 7), /finite number/],
-    [rig => (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[0].curve = [0, 1, 0, 1]), /Bezier/],
+    [rig => (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[0].curve = [99]), /Bezier/],
     [rig => (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[0].duration = 9), /after the clip/],
-    [rig => (rig.skeleton.armature[0].animation[0].slot[1].colorFrame[0].value.rM = 1), /tint/]
+    [rig => (rig.skeleton.armature[0].animation[0].slot[1].colorFrame[0].value.aO = 10), /alpha offset/]
   ];
   for (const [change, message] of changes) {
     const rig = fixture();

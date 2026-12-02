@@ -74,11 +74,19 @@ function transform(raw, path) {
   ];
 }
 
-function colorAlpha(raw, path) {
+function parseColor(raw, path) {
   const value = record(raw ?? {}, path, ['aM', 'rM', 'gM', 'bM', 'aO', 'rO', 'gO', 'bO']);
-  for (const key of ['rM', 'gM', 'bM']) if ((value[key] ?? 100) !== 100) failure(path, 'RGB tint is unsupported');
-  for (const key of ['aO', 'rO', 'gO', 'bO']) if ((value[key] ?? 0) !== 0) failure(path, 'color offset is unsupported');
-  return number(value.aM ?? 100, path + '.aM', 0, 100) / 100;
+  const aM = number(value.aM ?? 100, path + '.aM', 0, 100) / 100;
+  const rM = number(value.rM ?? 100, path + '.rM', 0, 100) / 100;
+  const gM = number(value.gM ?? 100, path + '.gM', 0, 100) / 100;
+  const bM = number(value.bM ?? 100, path + '.bM', 0, 100) / 100;
+  const aO = number(value.aO ?? 0, path + '.aO', -255, 255);
+  if (aO !== 0) failure(path + '.aO', 'alpha offset is unsupported');
+  const rO = number(value.rO ?? 0, path + '.rO', 0, 255) / 255;
+  const gO = number(value.gO ?? 0, path + '.gO', 0, 255) / 255;
+  const bO = number(value.bO ?? 0, path + '.bO', 0, 255) / 255;
+  const hasTint = rM !== 1 || gM !== 1 || bM !== 1 || rO !== 0 || gO !== 0 || bO !== 0;
+  return { alpha: aM, tint: hasTint ? [rM, gM, bM, rO, gO, bO] : undefined };
 }
 
 function convertAtlas(raw) {
@@ -101,17 +109,20 @@ function convertAtlas(raw) {
       'frameHeight',
       'rotated'
     ]);
-    if (region.rotated !== undefined && region.rotated !== false)
-      failure(key, 'rotated atlas regions require an Agent conversion');
+    if (region.rotated !== undefined && typeof region.rotated !== 'boolean')
+      failure(key + '.rotated', 'expected a boolean');
+    const rotated = region.rotated === true;
     const x = integer(region.x, key + '.x', 0, width - 1);
     const y = integer(region.y, key + '.y', 0, height - 1);
-    const w = integer(region.width, key + '.width', 1, width - x);
-    const h = integer(region.height, key + '.height', 1, height - y);
+    // In DragonBones atlas JSON, width/height are unrotated trim dimensions; rotated regions swap page axes.
+    const w = integer(region.width, key + '.width', 1, rotated ? height - y : width - x);
+    const h = integer(region.height, key + '.height', 1, rotated ? width - x : height - y);
     const frameWidth = integer(region.frameWidth ?? w, key + '.frameWidth', w, 8192);
     const frameHeight = integer(region.frameHeight ?? h, key + '.frameHeight', h, 8192);
     return {
       name: name(region.name, key + '.name'),
       rect: { x, y, width: w, height: h },
+      ...(rotated ? { rotated: true } : {}),
       frameWidth,
       frameHeight,
       frameX: integer(region.frameX ?? 0, key + '.frameX', w - frameWidth, 0),
@@ -197,13 +208,25 @@ function convertSlots(armature, path, indices, regions) {
       'actions'
     ]);
     empty(slot.actions, key + '.actions');
-    // Older 5.0 exports may repeat the authored slot order as static zero-based z values.
+    const blendMap = {
+      0: 'normal',
+      normal: 'normal',
+      1: 'add',
+      add: 'add',
+      2: 'erase',
+      erase: 'erase',
+      10: 'multiply',
+      multiply: 'multiply',
+      12: 'screen',
+      screen: 'screen'
+    };
     if (
-      ![undefined, 0, 'normal', 1, 'add'].includes(slot.blendMode) ||
+      (slot.blendMode !== undefined && !Object.hasOwn(blendMap, slot.blendMode)) ||
       (slot.zIndex ?? 0) !== 0 ||
       (slot.z !== undefined && slot.z !== i)
     )
       failure(key, 'nonstandard blending or sort order');
+    const resolvedBlend = slot.blendMode === undefined ? 'normal' : blendMap[slot.blendMode];
     const slotName = name(slot.name, key + '.name');
     const bone = indices.get(slot.parent);
     if (bone === undefined) failure(key, 'unknown parent bone');
@@ -220,6 +243,7 @@ function convertSlots(armature, path, indices, regions) {
       return {
         name: name(display.name, displayPath + '.name'),
         rect: region.rect,
+        ...(region.rotated ? { rotated: true } : {}),
         bind: transform(display.transform, displayPath + '.transform'),
         anchor: [
           number(pivot.x ?? defaultPivot, displayPath + '.pivot.x', -10, 10) * region.frameWidth + region.frameX,
@@ -228,12 +252,14 @@ function convertSlots(armature, path, indices, regions) {
       };
     });
     displays.delete(slotName);
+    const parsedColor = parseColor(slot.color, key + '.color');
     return {
       name: slotName,
       bone,
-      ...([1, 'add'].includes(slot.blendMode) ? { blendMode: 'add' } : {}),
+      ...(resolvedBlend !== 'normal' ? { blendMode: resolvedBlend } : {}),
       alpha: number(slot.alpha ?? 1, key + '.alpha', 0, 1),
-      colorAlpha: colorAlpha(slot.color, key + '.color'),
+      colorAlpha: parsedColor.alpha,
+      ...(parsedColor.tint ? { colorTint: parsedColor.tint } : {}),
       displayIndex: integer(
         slot.displayIndex ?? (attachments.length ? 0 : -1),
         key + '.displayIndex',
@@ -249,13 +275,25 @@ function convertSlots(armature, path, indices, regions) {
 }
 
 function interpolation(raw, path) {
-  if (raw.curve !== undefined) failure(path + '.curve', 'Bezier easing requires Agent conversion');
   if ((raw.tweenRotate !== undefined && raw.tweenRotate !== 0) || (raw.clockwise !== undefined && raw.clockwise !== 0))
     failure(path, 'explicit extra rotations are unsupported');
-  const easing = raw.tweenEasing ?? -2;
-  if (easing === 0) return 'linear';
-  if (easing === -2) return 'step';
-  failure(path + '.tweenEasing', 'only linear and stepped keys are admitted');
+  if (raw.curve !== undefined) {
+    if (
+      !Array.isArray(raw.curve) ||
+      raw.curve.length < 4 ||
+      raw.curve.length > 64 ||
+      raw.curve.length % 2 !== 0 ||
+      raw.curve.some(n => typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 10)
+    )
+      failure(path + '.curve', 'expected bounded cubic Bezier control coordinates');
+    return { mode: 'bezier', curve: raw.curve.slice(0, 4) };
+  }
+  const easing = raw.tweenEasing;
+  if (easing === undefined || easing === null || easing === -2) return { mode: 'step' };
+  if (easing === 0) return { mode: 'linear' };
+  if (typeof easing === 'number' && Number.isFinite(easing) && easing >= -1 && easing <= 2)
+    return { mode: 'ease', ease: easing };
+  failure(path + '.tweenEasing', 'unsupported tweenEasing value');
 }
 
 function timeline(raw, path, duration, budget, keys, valueOf, stepped = false) {
@@ -268,8 +306,14 @@ function timeline(raw, path, duration, budget, keys, valueOf, stepped = false) {
     const key = path + '[' + i + ']';
     const frame = record(raw, key, ['duration', 'tweenEasing', 'curve', 'tweenRotate', 'clockwise', ...keys]);
     if (start > duration) failure(key, 'key lies after the clip');
-    const mode = interpolation(frame, key);
-    const result = { frame: start, mode: stepped ? 'step' : mode, value: valueOf(frame, key) };
+    const interp = stepped ? { mode: 'step' } : interpolation(frame, key);
+    const result = {
+      frame: start,
+      mode: interp.mode,
+      ...(interp.curve ? { curve: interp.curve } : {}),
+      ...(interp.ease !== undefined ? { ease: interp.ease } : {}),
+      value: valueOf(frame, key)
+    };
     const remaining = duration - start;
     const last = i === frames.length - 1;
     const count = integer(frame.duration ?? 1, key + '.duration', last ? 0 : 1, MAX_DURATION);
@@ -278,6 +322,48 @@ function timeline(raw, path, duration, budget, keys, valueOf, stepped = false) {
     start += last ? remaining : count;
     return result;
   });
+}
+
+function convertFrameEvents(raw, path, duration) {
+  if (raw === undefined) return undefined;
+  const frames = list(raw, path, Math.min(duration + 1, 1024));
+  if (!frames.length) return undefined;
+  let start = 0;
+  const out = [];
+  for (let i = 0; i < frames.length; i++) {
+    const key = path + '[' + i + ']';
+    const item = record(frames[i], key, ['duration', 'event', 'sound', 'events', 'actions']);
+    empty(item.actions, key + '.actions');
+    if (start > duration) failure(key, 'event frame lies after the clip');
+    if (item.event !== undefined) out.push({ frame: start, name: name(item.event, key + '.event') });
+    if (item.sound !== undefined) out.push({ frame: start, name: name(item.sound, key + '.sound'), sound: true });
+    for (const [eIdx, ev] of list(item.events ?? [], key + '.events', 32).entries()) {
+      const evPath = key + '.events[' + eIdx + ']';
+      const parsed = record(ev, evPath, ['name', 'ints', 'floats', 'strings']);
+      out.push({
+        frame: start,
+        name: name(parsed.name, evPath + '.name'),
+        ...(parsed.ints
+          ? {
+              ints: list(parsed.ints, evPath + '.ints', 16).map(n =>
+                integer(n, evPath + '.ints', -2147483648, 2147483647)
+              )
+            }
+          : {}),
+        ...(parsed.floats
+          ? { floats: list(parsed.floats, evPath + '.floats', 16).map(n => number(n, evPath + '.floats')) }
+          : {}),
+        ...(parsed.strings
+          ? { strings: list(parsed.strings, evPath + '.strings', 16).map(s => String(s).slice(0, 256)) }
+          : {})
+      });
+    }
+    const last = i === frames.length - 1;
+    const count = integer(item.duration ?? 1, key + '.duration', last ? 0 : 1, MAX_DURATION);
+    if (!last && count > duration - start) failure(key, 'event key lies after the clip');
+    start += last ? duration - start : count;
+  }
+  return out.length ? out : undefined;
 }
 
 function clipOf(raw, path, indices, slots, budget) {
@@ -295,13 +381,14 @@ function clipOf(raw, path, indices, slots, budget) {
     'scale',
     'fadeInTime'
   ]);
-  for (const key of ['frame', 'ffd', 'ik', 'deform']) empty(clip[key], path + '.' + key);
+  for (const key of ['ffd', 'ik', 'deform']) empty(clip[key], path + '.' + key);
   if (clip.zOrder !== undefined && JSON.stringify(clip.zOrder) !== JSON.stringify({ frame: [] }))
     failure(path + '.zOrder', 'animated slot order is unsupported');
-  if ((clip.scale ?? 1) !== 1 || (clip.fadeInTime ?? 0) !== 0)
-    failure(path, 'clip time scaling or automatic fade is unsupported');
+  if ((clip.scale ?? 1) !== 1) failure(path + '.scale', 'clip time scaling is unsupported');
+  const fadeInTime = number(clip.fadeInTime ?? 0, path + '.fadeInTime', 0, 60);
   // The 5.x exporter writes a zero duration for a single held pose. It occupies one source frame.
   const duration = Math.max(1, integer(clip.duration ?? 1, path + '.duration', 0, MAX_DURATION));
+  const events = convertFrameEvents(clip.frame, path + '.frame', duration);
   const boneTracks = [];
   const usedBones = new Set();
   for (const raw of list(clip.bone ?? [], path + '.bone', MAX_BONES)) {
@@ -365,12 +452,20 @@ function clipOf(raw, path, indices, slots, budget) {
     const index = (value, k) => [
       integer(value.value ?? value.displayIndex ?? 0, k + '.displayIndex', -1, slots[slot].attachments.length - 1)
     ];
-    const alpha = (value, k) => [colorAlpha(value.value ?? value.color, k + '.color')];
+    const alphaOnly = (value, k) => [parseColor(value.value ?? value.color, k + '.color').alpha];
+    const colorVector = (value, k) => {
+      const c = parseColor(value.value ?? value.color, k + '.color');
+      return c.tint ?? [1, 1, 1, 0, 0, 0];
+    };
+    const hasTintInFrames = frames =>
+      Array.isArray(frames) && frames.some(f => parseColor(f?.value ?? f?.color, key + '.color').tint !== undefined);
     const result = { slot };
     if (track.frame !== undefined) {
       if (track.displayFrame !== undefined || track.colorFrame !== undefined) failure(key, 'mixed slot timelines');
       result.display = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], index, true);
-      result.alpha = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], alpha);
+      result.alpha = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], alphaOnly);
+      if (hasTintInFrames(track.frame))
+        result.color = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], colorVector);
     }
     if (track.displayFrame !== undefined)
       result.display = timeline(
@@ -382,8 +477,18 @@ function clipOf(raw, path, indices, slots, budget) {
         index,
         true
       );
-    if (track.colorFrame !== undefined)
-      result.alpha = timeline(track.colorFrame, key + '.colorFrame', duration, budget, ['value', 'color'], alpha);
+    if (track.colorFrame !== undefined) {
+      result.alpha = timeline(track.colorFrame, key + '.colorFrame', duration, budget, ['value', 'color'], alphaOnly);
+      if (hasTintInFrames(track.colorFrame))
+        result.color = timeline(
+          track.colorFrame,
+          key + '.colorFrame',
+          duration,
+          budget,
+          ['value', 'color'],
+          colorVector
+        );
+    }
     if (Object.keys(result).length === 1) failure(key, 'missing slot keys');
     slotTracks.push(result);
   }
@@ -391,12 +496,14 @@ function clipOf(raw, path, indices, slots, budget) {
     name: name(clip.name, path + '.name'),
     duration,
     playTimes: integer(clip.playTimes ?? 1, path + '.playTimes', 0, 10000),
+    ...(fadeInTime > 0 ? { fadeInTime } : {}),
+    ...(events ? { events } : {}),
     boneTracks,
     slotTracks
   };
 }
 
-/** Convert bounded DragonBones 5.x JSON + one nonrotated atlas to editable Egret 7 region-skeleton data. */
+/** Convert bounded DragonBones 5.x JSON + atlas to editable Egret 7 region-skeleton data. */
 export function convertDragonBones(skeleton, textureAtlas) {
   const raw = record(skeleton, 'skeleton', [
     'name',

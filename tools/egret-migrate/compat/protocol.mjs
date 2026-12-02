@@ -231,6 +231,9 @@ export class ByteArray {
   writeByte(value) {
     this.#write(1, 'setInt8', value);
   }
+  writeUnsignedByte(value) {
+    this.#write(1, 'setUint8', value);
+  }
   writeShort(value) {
     this.#write(2, 'setInt16', value);
   }

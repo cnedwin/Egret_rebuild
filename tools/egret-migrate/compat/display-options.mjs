@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-export const BlendMode = Object.freeze({ ADD: 'add', NORMAL: 'normal' });
+export const BlendMode = Object.freeze({
+  ADD: 'add',
+  NORMAL: 'normal',
+  MULTIPLY: 'multiply',
+  SCREEN: 'screen',
+  ERASE: 'erase'
+});
+export const GradientType = Object.freeze({ LINEAR: 'linear', RADIAL: 'radial' });
+export const CapsStyle = Object.freeze({ NONE: 'none', ROUND: 'round', SQUARE: 'square' });
+export const JointStyle = Object.freeze({ BEVEL: 'bevel', MITER: 'miter', ROUND: 'round' });
 export const EventPhase = Object.freeze({ CAPTURING_PHASE: 1, AT_TARGET: 2, BUBBLING_PHASE: 3 });
 export const HorizontalAlign = Object.freeze({ LEFT: 'left', CENTER: 'center', RIGHT: 'right' });
 export const VerticalAlign = Object.freeze({ TOP: 'top', MIDDLE: 'middle', BOTTOM: 'bottom' });

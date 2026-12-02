@@ -15,7 +15,7 @@ function localJson(owner, key) {
 }
 
 /** Rebuild the edited source beside its previous conversion, retaining the save namespace and pinned SDK. */
-export async function rebuildProject({ source, out, esbuild, transaction }) {
+export async function rebuildProject({ source, out, esbuild, transaction, upgrade }) {
   const owner = path.resolve(source);
   const previous = localJson(owner, 'conversion.json');
   if (
@@ -37,6 +37,7 @@ export async function rebuildProject({ source, out, esbuild, transaction }) {
       ? known.sourceOrder
       : exists('source-order.json') || !previous.original.inputs.some(item => item.path === 'manifest.json'));
   const hasBones = !lobby && (known ? known.bonesMap : previous.original.bones !== undefined);
+  const savedUpgrade = upgrade ?? (exists('upgrade.json') ? localJson(owner, 'upgrade.json') : known?.upgrade);
   let edit = transaction;
   if (edit === undefined && previous.repair) {
     if (!exists('project-transaction.json')) {
@@ -59,6 +60,7 @@ export async function rebuildProject({ source, out, esbuild, transaction }) {
     esbuild,
     transaction: edit,
     previousInputs: previous.original.inputs,
+    ...(savedUpgrade ? { upgrade: savedUpgrade } : {}),
     ...(lobby
       ? { profile: previous.original.profile, socketUrl: previous.network?.origin ?? undefined }
       : {
@@ -66,7 +68,10 @@ export async function rebuildProject({ source, out, esbuild, transaction }) {
           theme: previous.original.theme?.themePath,
           sources: explicitOrder ? localJson(owner, 'source-order.json') : undefined,
           movieAtlases: known?.movieAtlases ? localJson(owner, 'movie-atlases.json') : undefined,
-          bones: hasBones ? localJson(owner, 'bones-map.json') : undefined
+          bones: hasBones ? localJson(owner, 'bones-map.json') : undefined,
+          ...(known?.maxSources !== undefined ? { maxSources: known.maxSources } : {}),
+          ...(known?.mergeManifests ? { mergeManifests: true } : {}),
+          ...(Array.isArray(known?.extraAssets) ? { extraAssets: known.extraAssets } : {})
         })
   });
 }

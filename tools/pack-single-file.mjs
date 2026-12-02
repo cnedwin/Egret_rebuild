@@ -222,13 +222,29 @@ async function main(args) {
   }
   if (!options.esbuild || !options.out) throw new TypeError('--esbuild and --out are required');
   const optional = new Map([
-    ['bitmapfont', '@egret/engine/bitmapfont'],
-    ['text-input', '@egret/engine/web/text-input']
+    ['bitmapfont', ['@egret/engine/bitmapfont']],
+    ['text-input', ['@egret/engine/web/text-input']],
+    ['particles', ['@egret/engine/particles']],
+    ['gestures', ['@egret/engine/web/gestures']],
+    ['semantics', ['@egret/engine/ui/semantics', '@egret/engine/web/semantics']],
+    [
+      'migrate-full',
+      [
+        '@egret/engine/bitmapfont',
+        '@egret/engine/web/text-input',
+        '@egret/engine/particles',
+        '@egret/engine/web/gestures',
+        '@egret/engine/ui/semantics',
+        '@egret/engine/web/semantics'
+      ]
+    ]
   ]);
   const selected = options.with === undefined ? [] : options.with.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
-    throw new TypeError('--with accepts a comma-separated selection of bitmapfont and text-input.');
-  const extraEntries = selected.map(name => optional.get(name));
+    throw new TypeError(
+      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, gestures, semantics, or migrate-full.'
+    );
+  const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
   const out = path.resolve(options.out);
   if (fs.existsSync(out)) throw refuse('SINGLE_FILE_OUT', 'The output directory must not exist yet: ' + out);
   const version = options.version ?? '0.0.0';

@@ -169,6 +169,7 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
           else IOErrorEvent.dispatchIOErrorEvent(this);
         }
       };
+      const payload = body instanceof ByteArray ? body.buffer : body;
       try {
         token.stop = port.request(
           {
@@ -178,7 +179,7 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
             timeout: this.timeout,
             credentials: this.withCredentials,
             headers: new Map(this.#headers),
-            body
+            body: payload
           },
           events
         );
@@ -375,10 +376,117 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
       }
     }
   });
+  const URLRequestMethod = Object.freeze({ GET: 'GET', POST: 'POST' });
+  const URLLoaderDataFormat = Object.freeze({
+    BINARY: 'binary',
+    TEXT: 'text',
+    VARIABLES: 'variables',
+    SOUND: 'sound',
+    TEXTURE: 'texture'
+  });
+  class URLRequestHeader {
+    constructor(name = '', value = '') {
+      this.name = String(name);
+      this.value = String(value);
+    }
+  }
+  class URLVariables {
+    variables = null;
+    constructor(source = null) {
+      if (source != null) this.decode(source);
+    }
+    decode(source) {
+      const text = String(source);
+      const map = {};
+      for (const [k, v] of new URLSearchParams(text)) map[k] = v;
+      this.variables = map;
+    }
+    toString() {
+      if (!this.variables || typeof this.variables !== 'object') return '';
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(this.variables)) params.set(k, String(v ?? ''));
+      return params.toString();
+    }
+  }
+  class URLRequest {
+    url;
+    method = URLRequestMethod.GET;
+    data = null;
+    requestHeaders = [];
+    constructor(url = null) {
+      this.url = url;
+    }
+  }
+  class URLLoader extends EventDispatcher {
+    data = null;
+    dataFormat = URLLoaderDataFormat.TEXT;
+    #xhr;
+    constructor(request = null) {
+      super();
+      if (request) this.load(request);
+    }
+    load(request) {
+      ensure();
+      if (!(request instanceof URLRequest) || typeof request.url !== 'string' || !request.url)
+        throw unsupported('Expected a URLRequest with a nonempty URL.');
+      if (!['binary', 'text', 'variables'].includes(this.dataFormat))
+        throw unsupported(
+          'URLLoader supports text, binary and variables dataFormat; use RES or ImageLoader for media.'
+        );
+      this.#xhr?.abort();
+      const xhr = new HttpRequest();
+      this.#xhr = xhr;
+      let url = request.url;
+      const method = request.method === URLRequestMethod.POST ? 'POST' : 'GET';
+      let body = null;
+      if (request.data != null) {
+        if (method === 'GET') {
+          const query = request.data instanceof URLVariables ? request.data.toString() : String(request.data);
+          if (query) url += (url.includes('?') ? '&' : '?') + query;
+        } else if (request.data instanceof URLVariables) {
+          body = request.data.toString();
+          xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        } else {
+          body = request.data;
+        }
+      }
+      xhr.open(url, method);
+      xhr.responseType = this.dataFormat === URLLoaderDataFormat.BINARY ? 'arraybuffer' : 'text';
+      if (Array.isArray(request.requestHeaders)) {
+        for (const h of request.requestHeaders) if (h?.name) xhr.setRequestHeader(h.name, h.value ?? '');
+      }
+      xhr.addEventListener('progress', e => {
+        if (this.#xhr === xhr) ProgressEvent.dispatchProgressEvent(this, 'progress', e.bytesLoaded, e.bytesTotal);
+      });
+      xhr.addEventListener('complete', () => {
+        if (this.#xhr !== xhr) return;
+        this.#xhr = undefined;
+        const raw = xhr.response;
+        if (this.dataFormat === URLLoaderDataFormat.BINARY)
+          this.data = raw instanceof ArrayBuffer ? new ByteArray(raw) : new ByteArray();
+        else if (this.dataFormat === URLLoaderDataFormat.VARIABLES) this.data = new URLVariables(raw ?? '');
+        else this.data = raw;
+        this.dispatchEventWith('complete');
+      });
+      xhr.addEventListener('ioError', () => {
+        if (this.#xhr !== xhr) return;
+        this.#xhr = undefined;
+        IOErrorEvent.dispatchIOErrorEvent(this);
+      });
+      xhr.send(body);
+    }
+  }
+
   return {
     HttpRequest,
     HttpMethod: Object.freeze({ GET: 'GET', POST: 'POST' }),
     HttpResponseType: Object.freeze({ TEXT: 'text', ARRAY_BUFFER: 'arraybuffer' }),
+    URLLoader,
+    URLRequest,
+    URLVariables,
+    URLLoaderDataFormat,
+    URLRequestMethod,
+    URLRequestHeader,
     WebSocket,
     ProgressEvent,
     IOErrorEvent,

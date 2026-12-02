@@ -9,8 +9,18 @@ const controls = new Set([
   'Image',
   'Label',
   'EditableText',
+  'TextInput',
   'Rect',
   'Button',
+  'ToggleButton',
+  'CheckBox',
+  'ToggleSwitch',
+  'RadioButton',
+  'Range',
+  'HSlider',
+  'VSlider',
+  'HScrollBar',
+  'VScrollBar',
   'Component',
   'List',
   'DataGroup',
@@ -18,10 +28,42 @@ const controls = new Set([
   'ProgressBar',
   'BitmapLabel',
   'ItemRenderer',
-  'Scroller'
+  'Scroller',
+  'ViewStack',
+  'Panel'
 ]);
 const layouts = new Set(['BasicLayout', 'HorizontalLayout', 'VerticalLayout', 'TileLayout']);
-const containers = new Set(['Skin', 'Group', 'Component', 'ItemRenderer', 'List', 'TabBar', 'DataGroup', 'Scroller']);
+const containers = new Set([
+  'Skin',
+  'Group',
+  'Component',
+  'ItemRenderer',
+  'List',
+  'TabBar',
+  'DataGroup',
+  'Scroller',
+  'ViewStack',
+  'Panel'
+]);
+const skinHostControls = new Set([
+  'Button',
+  'ToggleButton',
+  'CheckBox',
+  'ToggleSwitch',
+  'RadioButton',
+  'Range',
+  'HSlider',
+  'VSlider',
+  'HScrollBar',
+  'VScrollBar',
+  'ProgressBar',
+  'TextInput',
+  'Component',
+  'Panel',
+  'Scroller',
+  'List',
+  'TabBar'
+]);
 const fields = source => new Set(source.split(' '));
 const commonNumbers = fields(
   'x y width height minWidth minHeight maxWidth maxHeight left right top bottom horizontalCenter verticalCenter percentWidth percentHeight anchorOffsetX anchorOffsetY scaleX scaleY rotation alpha'
@@ -35,50 +77,89 @@ const nonnegativeNumbers = fields(
 const controlNumbers = {
   TabBar: fields('selectedIndex scrollV'),
   ProgressBar: fields('minimum maximum value snapInterval slideDuration'),
+  Range: fields('minimum maximum value snapInterval'),
+  HSlider: fields('minimum maximum value snapInterval pendingValue'),
+  VSlider: fields('minimum maximum value snapInterval pendingValue'),
+  HScrollBar: fields('minimum maximum value snapInterval pendingValue'),
+  VScrollBar: fields('minimum maximum value snapInterval pendingValue'),
   BitmapLabel: fields('lineSpacing letterSpacing'),
   List: fields('selectedIndex scrollV'),
   DataGroup: fields('scrollV'),
-  Group: fields('scrollV'),
+  Group: fields('scrollV scrollH'),
+  ViewStack: fields('selectedIndex'),
   EditableText: fields('size stroke maxChars'),
-  Label: fields('size stroke lineSpacing'),
+  TextInput: fields('maxChars'),
+  Label: fields('size stroke lineSpacing maxChars'),
   Rect: fields('fillAlpha strokeAlpha strokeWeight ellipseWidth ellipseHeight')
 };
 const controlBooleans = {
   TabBar: fields('requireSelection scrollEnabled useVirtualLayout'),
   List: fields('requireSelection scrollEnabled useVirtualLayout'),
   DataGroup: fields('scrollEnabled useVirtualLayout'),
-  EditableText: fields('bold italic multiline'),
-  Label: fields('bold italic multiline'),
+  EditableText: fields('bold italic multiline displayAsPassword'),
+  TextInput: fields('enabled displayAsPassword editable'),
+  Label: fields('bold italic multiline wordWrap'),
   Button: fields('enabled'),
+  ToggleButton: fields('enabled selected allowDeselection'),
+  CheckBox: fields('enabled selected allowDeselection'),
+  ToggleSwitch: fields('enabled selected allowDeselection'),
+  RadioButton: fields('enabled selected'),
+  Range: fields('enabled'),
+  HSlider: fields('enabled liveDragging'),
+  VSlider: fields('enabled liveDragging'),
+  HScrollBar: fields('enabled liveDragging autoVisibility'),
+  VScrollBar: fields('enabled liveDragging autoVisibility'),
   Component: fields('enabled'),
   Group: fields('enabled scrollEnabled'),
+  ViewStack: fields('enabled'),
+  Panel: fields('enabled'),
   Rect: fields('enabled')
 };
 const controlStrings = {
-  Scroller: fields('scrollPolicyH scrollPolicyV'),
+  Scroller: fields('scrollPolicyH scrollPolicyV skinName'),
   TabBar: fields('itemRenderer itemRendererSkinName skinName'),
   ProgressBar: fields('direction skinName'),
+  Range: fields('skinName'),
+  HSlider: fields('skinName'),
+  VSlider: fields('skinName'),
+  HScrollBar: fields('skinName'),
+  VScrollBar: fields('skinName'),
   BitmapLabel: fields('font text textAlign verticalAlign'),
   List: fields('itemRenderer itemRendererSkinName skinName'),
   DataGroup: fields('itemRenderer itemRendererSkinName skinName'),
   ItemRenderer: fields('skinName'),
-  Image: fields('source'),
+  Image: fields('source scaleMode'),
   EditableText: fields('text fontFamily textAlign inputType restrict prompt'),
+  TextInput: fields('text prompt restrict inputType skinName'),
   Label: fields('text fontFamily textAlign verticalAlign'),
-  Button: fields('label skinName'),
-  Component: fields('skinName')
+  Button: fields('label icon skinName'),
+  ToggleButton: fields('label icon skinName'),
+  CheckBox: fields('label skinName'),
+  ToggleSwitch: fields('label skinName'),
+  RadioButton: fields('label groupName value skinName'),
+  Panel: fields('title skinName'),
+  Component: fields('skinName currentState')
 };
 const controlColors = {
-  EditableText: fields('textColor strokeColor'),
+  EditableText: fields('textColor strokeColor promptColor'),
+  TextInput: fields('textColor'),
   Label: fields('textColor strokeColor'),
   Rect: fields('fillColor strokeColor')
 };
 const layoutNumbers = fields('gap paddingLeft paddingRight paddingTop paddingBottom');
 const layoutStrings = fields('horizontalAlign verticalAlign');
 const alignments = {
-  horizontalAlign: fields('left center right'),
-  verticalAlign: fields('top middle bottom'),
+  horizontalAlign: fields('left center right justify contentJustify'),
+  verticalAlign: fields('top middle bottom justify contentJustify'),
   textAlign: fields('left center right')
+};
+const tileNumberFields = fields(
+  'horizontalGap verticalGap paddingLeft paddingRight paddingTop paddingBottom requestedColumnCount requestedRowCount columnWidth rowHeight'
+);
+const tileAlignments = {
+  orientation: fields('rows'),
+  columnAlign: fields('left justifyUsingGap justifyUsingWidth'),
+  rowAlign: fields('top justifyUsingGap justifyUsingHeight')
 };
 const identifier = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
 const forbiddenIdentifiers = new Set(['constructor', 'prototype', '__proto__']);
@@ -87,8 +168,22 @@ function fail(code, message, details) {
   throw Object.assign(new Error(message), { code, details });
 }
 
-function exmlFailure(path, offset, message, extra = {}) {
-  fail('MIGRATE_EXML_UNSUPPORTED', message, { path, offset, ...extra });
+function lineColumnAt(source, offset) {
+  if (typeof source !== 'string' || !Number.isInteger(offset) || offset < 0) return {};
+  const clamped = Math.min(offset, source.length);
+  let line = 1,
+    lineStart = 0;
+  for (let i = 0; i < clamped; i++) {
+    if (source[i] === '\n') {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+  return { line, column: clamped - lineStart + 1 };
+}
+
+function exmlFailure(path, offset, message, extra = {}, sourceText = undefined) {
+  fail('MIGRATE_EXML_UNSUPPORTED', message, { path, offset, ...lineColumnAt(sourceText, offset), ...extra });
 }
 
 function themeFailure(path, message, extra = {}) {
@@ -114,24 +209,24 @@ function charAllowed(code) {
   );
 }
 
-function attributesValue(raw, path, offset) {
+function attributesValue(raw, path, offset, sourceText) {
   const names = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>' };
   if (raw.includes('<') || [...raw].some(char => !charAllowed(char.codePointAt(0))))
-    exmlFailure(path, offset, 'Invalid XML attribute characters.');
+    exmlFailure(path, offset, 'Invalid XML attribute characters.', {}, sourceText);
   return raw.replace(/[\t\r\n]/g, ' ').replace(/&(?:([^&;\s]+);)?/g, (_, entity) => {
     if (Object.hasOwn(names, entity)) return names[entity];
     if (typeof entity === 'string' && /^#(?:[0-9]+|x[0-9a-fA-F]+)$/.test(entity)) {
       const code = entity[1] === 'x' ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
       if (charAllowed(code)) return String.fromCodePoint(code);
     }
-    exmlFailure(path, offset, 'Only predefined or numeric XML entities are admitted.');
+    exmlFailure(path, offset, 'Only predefined or numeric XML entities are admitted.', {}, sourceText);
   });
 }
 
 /** Read a bounded XML tree without a DOM, DTD, entity definitions, or executable expressions. */
 function readXml(source, path) {
-  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 1024 * 1024)
-    exmlFailure(path, 0, 'EXML must be text no larger than one MiB.');
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 2 * 1024 * 1024)
+    exmlFailure(path, 0, 'EXML must be text no larger than two MiB.');
   const text = source.startsWith('\uFEFF') ? source.slice(1) : source;
   const namePattern = /[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?/y;
   const spacePattern = /[\t\r\n ]*/y;
@@ -143,7 +238,7 @@ function readXml(source, path) {
   function readName() {
     namePattern.lastIndex = cursor;
     const match = namePattern.exec(text);
-    if (!match) exmlFailure(path, cursor, 'Expected an XML name.');
+    if (!match) exmlFailure(path, cursor, 'Expected an XML name.', {}, text);
     cursor = namePattern.lastIndex;
     return match[0];
   }
@@ -166,19 +261,20 @@ function readXml(source, path) {
     const offset = cursor;
     if (text.startsWith('<!--', cursor)) {
       const close = text.indexOf('-->', cursor + 4);
-      if (close < 0 || text.slice(cursor + 4, close).includes('--')) exmlFailure(path, offset, 'Invalid XML comment.');
+      if (close < 0 || text.slice(cursor + 4, close).includes('--'))
+        exmlFailure(path, offset, 'Invalid XML comment.', {}, text);
       cursor = close + 3;
       continue;
     }
     if (!text.startsWith('<', cursor) || text.startsWith('<!', cursor) || text.startsWith('<?', cursor))
-      exmlFailure(path, offset, 'Unexpected text, declaration, or processing instruction.');
+      exmlFailure(path, offset, 'Unexpected text, declaration, or processing instruction.', {}, text);
     cursor++;
     if (text[cursor] === '/') {
       cursor++;
       const name = readName();
       skipSpace();
       if (text[cursor] !== '>' || stack.at(-1)?.name !== name)
-        exmlFailure(path, offset, 'Mismatched or malformed XML closing tag.');
+        exmlFailure(path, offset, 'Mismatched or malformed XML closing tag.', {}, text);
       stack.pop();
       cursor++;
       continue;
@@ -198,20 +294,22 @@ function readXml(source, path) {
         cursor++;
         break;
       }
-      if (!hadSpace || attributes.size >= 64) exmlFailure(path, cursor, 'Invalid or excessive XML attributes.');
+      if (!hadSpace || attributes.size >= 64)
+        exmlFailure(path, cursor, 'Invalid or excessive XML attributes.', {}, text);
       const key = readName();
-      if (attributes.has(key)) exmlFailure(path, cursor, 'Duplicate XML attribute.', { attribute: key });
+      if (attributes.has(key)) exmlFailure(path, cursor, 'Duplicate XML attribute.', { attribute: key }, text);
       skipSpace();
-      if (text[cursor++] !== '=') exmlFailure(path, cursor - 1, 'Expected an XML attribute assignment.');
+      if (text[cursor++] !== '=') exmlFailure(path, cursor - 1, 'Expected an XML attribute assignment.', {}, text);
       skipSpace();
       const quote = text[cursor++];
-      if (quote !== '"' && quote !== "'") exmlFailure(path, cursor - 1, 'Expected a quoted XML attribute.');
+      if (quote !== '"' && quote !== "'") exmlFailure(path, cursor - 1, 'Expected a quoted XML attribute.', {}, text);
       const end = text.indexOf(quote, cursor);
-      if (end < 0) exmlFailure(path, cursor, 'Unclosed XML attribute.');
-      attributes.set(key, attributesValue(text.slice(cursor, end), path, cursor));
+      if (end < 0) exmlFailure(path, cursor, 'Unclosed XML attribute.', {}, text);
+      attributes.set(key, attributesValue(text.slice(cursor, end), path, cursor, text));
       cursor = end + 1;
     }
-    if (++count > 4096 || stack.length >= 64) exmlFailure(path, offset, 'EXML exceeds its structural bounds.');
+    if (++count > 8192 || stack.length >= 64)
+      exmlFailure(path, offset, 'EXML exceeds its structural bounds.', {}, text);
     const namespaces = new Map(stack.at(-1)?.namespaces);
     for (const [key, value] of attributes) {
       if (key === 'xmlns' || key.startsWith('xmlns:')) {
@@ -227,35 +325,41 @@ function readXml(source, path) {
       !(namespace === wingNamespace && local === 'Config') &&
       !(customNamespace && isIdentifier(local) && !local.includes('.'))
     )
-      exmlFailure(path, offset, 'Only declared EUI elements and Wing editor metadata are supported.', {
-        element: name
-      });
-    const node = { name, local, namespace, offset, namespaces, attributes, children: [] };
+      exmlFailure(
+        path,
+        offset,
+        'Only declared EUI elements and Wing editor metadata are supported.',
+        {
+          element: name
+        },
+        text
+      );
+    const node = { name, local, namespace, offset, namespaces, attributes, children: [], sourceText: text };
     if (stack.length) stack.at(-1).children.push(node);
     else {
-      if (root) exmlFailure(path, offset, 'Expected a single EXML root.');
+      if (root) exmlFailure(path, offset, 'Expected a single EXML root.', {}, text);
       root = node;
     }
     if (!selfClosing) stack.push(node);
   }
-  if (stack.length || !root) exmlFailure(path, cursor, 'Incomplete EXML document.');
+  if (stack.length || !root) exmlFailure(path, cursor, 'Incomplete EXML document.', {}, text);
   return root;
 }
 
-function literalNumber(value, path, offset, key) {
+function literalNumber(value, path, offset, key, sourceText) {
   if (
     !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ||
     !Number.isFinite(Number(value)) ||
     Math.abs(Number(value)) > 1_000_000
   )
-    exmlFailure(path, offset, 'Expected a finite numeric EXML property.', { property: key });
+    exmlFailure(path, offset, 'Expected a finite numeric EXML property.', { property: key }, sourceText);
   return Number(value);
 }
 
 // Bindings are a list of literal strings and property paths, interpreted without generating executable code.
 function binding(value, path, node, key) {
   if (!value.startsWith('{') || !value.endsWith('}'))
-    exmlFailure(path, node.offset, 'Expected one complete binding expression.', { property: key });
+    exmlFailure(path, node.offset, 'Expected one complete binding expression.', { property: key }, node.sourceText);
   const expression = value.slice(1, -1).trim();
   const token = /(?:"((?:[^"\\]|\\["\\])*)"|'((?:[^'\\]|\\['\\])*)'|([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*))/y;
   const parts = [];
@@ -264,13 +368,19 @@ function binding(value, path, node, key) {
     token.lastIndex = offset;
     const match = token.exec(expression);
     if (!match || parts.length === 32 || (match[3] && !isIdentifier(match[3])))
-      exmlFailure(path, node.offset, 'Unsupported EXML binding expression.', { property: key });
+      exmlFailure(path, node.offset, 'Unsupported EXML binding expression.', { property: key }, node.sourceText);
     parts.push(match[3] ? { path: match[3].split('.') } : { literal: (match[1] ?? match[2]).replace(/\\(.)/g, '$1') });
     offset = token.lastIndex;
     while (/\s/.test(expression[offset] ?? 'x')) offset++;
     if (offset === expression.length) return { binding: parts };
     if (expression[offset++] !== '+')
-      exmlFailure(path, node.offset, 'Only string concatenation and property paths are supported.');
+      exmlFailure(
+        path,
+        node.offset,
+        'Only string concatenation and property paths are supported.',
+        {},
+        node.sourceText
+      );
     while (/\s/.test(expression[offset] ?? 'x')) offset++;
   }
 }
@@ -282,42 +392,59 @@ function stateNames(value, path, node) {
     new Set(list).size !== list.length ||
     list.some(name => !isIdentifier(name) || name.includes('.'))
   )
-    exmlFailure(path, node.offset, 'Invalid or duplicate EXML state name.');
+    exmlFailure(path, node.offset, 'Invalid or duplicate EXML state name.', {}, node.sourceText);
   return list;
 }
 
 function readProperties(node, path, ids, layout = false) {
   const properties = new Map();
+  const src = node.sourceText;
   for (const [key, value] of node.attributes) {
     const type = node.local;
     if (key === 'class' && type === 'Skin') continue;
     if (type === 'ProgressBar' && key === 'direction' && !['ltr', 'rtl', 'ttb', 'btt'].includes(value))
-      exmlFailure(path, node.offset, 'Unsupported progress direction.');
+      exmlFailure(path, node.offset, 'Unsupported progress direction.', {}, src);
     if (type === 'Rect' && key === 'locked' && ['true', 'false'].includes(value)) continue;
-    if (type === 'Image' && key === 'fillMode' && ['scale', 'clip'].includes(value)) {
+    if (type === 'Image' && key === 'fillMode' && ['scale', 'clip', 'repeat'].includes(value)) {
       properties.set(key, value);
       continue;
     }
     if (type === 'Image' && key === 'scale9Grid') {
-      const values = value.split(',').map(part => literalNumber(part.trim(), path, node.offset, key));
+      const values = value.split(',').map(part => literalNumber(part.trim(), path, node.offset, key, src));
       if (values.length !== 4 || values.some(n => n < 0) || !values[2] || !values[3])
-        exmlFailure(path, node.offset, 'Expected a nonnegative nine-slice rectangle with a positive center.');
+        exmlFailure(path, node.offset, 'Expected a nonnegative nine-slice rectangle with a positive center.', {}, src);
       const [x, y, width, height] = values;
       properties.set(key, { x, y, width, height });
       continue;
     }
     if (layout && type === 'TileLayout') {
-      if (!['horizontalGap', 'verticalGap', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].includes(key))
-        exmlFailure(path, node.offset, 'Unsupported row-major tile layout property.', { property: key });
-      const number = literalNumber(value, path, node.offset, key);
-      if (number < 0) exmlFailure(path, node.offset, 'Tile spacing must be nonnegative.');
-      properties.set(key, number);
-      continue;
+      if (tileNumberFields.has(key)) {
+        const number = literalNumber(value, path, node.offset, key, src);
+        if (number < 0 || ((key === 'columnWidth' || key === 'rowHeight') && number <= 0))
+          exmlFailure(
+            path,
+            node.offset,
+            'Tile spacing and cell dimensions must be nonnegative.',
+            { property: key },
+            src
+          );
+        if ((key === 'requestedColumnCount' || key === 'requestedRowCount') && !Number.isInteger(number))
+          exmlFailure(path, node.offset, 'Tile requested counts must be integers.', { property: key }, src);
+        properties.set(key, number);
+        continue;
+      }
+      if (Object.hasOwn(tileAlignments, key)) {
+        if (!tileAlignments[key].has(value))
+          exmlFailure(path, node.offset, 'Unsupported row-major tile layout property.', { property: key, value }, src);
+        properties.set(key, value);
+        continue;
+      }
+      exmlFailure(path, node.offset, 'Unsupported row-major tile layout property.', { property: key }, src);
     }
     if (type === 'Skin' && !skinNumbers.has(key))
-      exmlFailure(path, node.offset, 'Skin root properties must describe its dimensions.', { property: key });
+      exmlFailure(path, node.offset, 'Skin root properties must describe its dimensions.', { property: key }, src);
     if (layout && type === 'BasicLayout')
-      exmlFailure(path, node.offset, 'BasicLayout needs no linear layout properties.', { property: key });
+      exmlFailure(path, node.offset, 'BasicLayout needs no linear layout properties.', { property: key }, src);
     const custom = node.namespace !== euiNamespace && !layout;
     const customProperty = custom && isIdentifier(key) && !key.includes('.') && !/^on/i.test(key);
     if (value.includes('{') || value.includes('}')) {
@@ -337,61 +464,63 @@ function readProperties(node, path, ids, layout = false) {
           (['List', 'TabBar', 'DataGroup'].includes(type) && key === 'dataProvider')
         )
       )
-        exmlFailure(path, node.offset, 'Binding target has no migration rule.', { property: key });
+        exmlFailure(path, node.offset, 'Binding target has no migration rule.', { property: key }, src);
       properties.set(key, binding(value, path, node, key));
       continue;
     }
     if (!layout && key === 'id') {
       if (!isIdentifier(value) || value.includes('.') || ids.has(value))
-        exmlFailure(path, node.offset, 'Expected a unique safe skin part ID.', { id: value });
+        exmlFailure(path, node.offset, 'Expected a unique safe skin part ID.', { id: value }, src);
       ids.add(value);
     }
     if (layout ? layoutNumbers.has(key) : commonNumbers.has(key) || controlNumbers[type]?.has(key)) {
       if ((key === 'width' || key === 'height') && value.endsWith('%')) {
-        const percent = literalNumber(value.slice(0, -1), path, node.offset, key);
-        if (percent < 0) exmlFailure(path, node.offset, 'Expected a nonnegative percentage.', { property: key });
+        const percent = literalNumber(value.slice(0, -1), path, node.offset, key, src);
+        if (percent < 0) exmlFailure(path, node.offset, 'Expected a nonnegative percentage.', { property: key }, src);
         properties.set(key, percent + '%');
       } else {
-        const number = literalNumber(value, path, node.offset, key);
+        const number = literalNumber(value, path, node.offset, key, src);
         if (nonnegativeNumbers.has(key) && number < 0)
-          exmlFailure(path, node.offset, 'Expected a nonnegative layout or style value.', { property: key });
+          exmlFailure(path, node.offset, 'Expected a nonnegative layout or style value.', { property: key }, src);
         if (['alpha', 'fillAlpha', 'strokeAlpha'].includes(key) && (number < 0 || number > 1))
-          exmlFailure(path, node.offset, 'Expected alpha between zero and one.', { property: key });
+          exmlFailure(path, node.offset, 'Expected alpha between zero and one.', { property: key }, src);
         if (key === 'stroke' && number > 512)
-          exmlFailure(path, node.offset, 'Outline radius exceeds 512.', { property: key });
+          exmlFailure(path, node.offset, 'Outline radius exceeds 512.', { property: key }, src);
         properties.set(key, number);
       }
     } else if (!layout && (commonBooleans.has(key) || controlBooleans[type]?.has(key))) {
       if (value !== 'true' && value !== 'false')
-        exmlFailure(path, node.offset, 'Expected a literal boolean.', { property: key });
+        exmlFailure(path, node.offset, 'Expected a literal boolean.', { property: key }, src);
       properties.set(key, value === 'true');
     } else if (!layout && controlColors[type]?.has(key)) {
       if (!/^(?:#|0x)[0-9a-fA-F]{6}$/.test(value))
-        exmlFailure(path, node.offset, 'Expected a six-digit RGB color.', { property: key });
+        exmlFailure(path, node.offset, 'Expected a six-digit RGB color.', { property: key }, src);
       properties.set(key, Number.parseInt(value.replace(/^(?:#|0x)/, ''), 16));
     } else if (
       layout ? layoutStrings.has(key) : commonStrings.has(key) || controlStrings[type]?.has(key) || customProperty
     ) {
       if ((key === 'scrollPolicyH' || key === 'scrollPolicyV') && !['auto', 'off', 'on'].includes(value))
-        exmlFailure(path, node.offset, 'Unsupported scroll policy.', { property: key, value });
+        exmlFailure(path, node.offset, 'Unsupported scroll policy.', { property: key, value }, src);
       if (key === 'itemRenderer' && !isIdentifier(value))
-        exmlFailure(path, node.offset, 'Invalid item renderer class.');
+        exmlFailure(path, node.offset, 'Invalid item renderer class.', {}, src);
       if (Object.hasOwn(alignments, key) && !alignments[key].has(value))
-        exmlFailure(path, node.offset, 'Unsupported layout or label alignment.', { property: key, value });
+        exmlFailure(path, node.offset, 'Unsupported layout or label alignment.', { property: key, value }, src);
       properties.set(key, value);
-    } else exmlFailure(path, node.offset, 'EXML property requires a migration rule.', { element: type, property: key });
+    } else
+      exmlFailure(path, node.offset, 'EXML property requires a migration rule.', { element: type, property: key }, src);
   }
   for (const axis of ['Width', 'Height']) {
     const minimum = properties.get('min' + axis),
       maximum = properties.get('max' + axis);
     if (minimum !== undefined && maximum !== undefined && minimum > maximum)
-      exmlFailure(path, node.offset, 'Minimum EUI dimension exceeds its maximum.', { axis });
+      exmlFailure(path, node.offset, 'Minimum EUI dimension exceeds its maximum.', { axis }, src);
   }
   return Object.fromEntries(properties);
 }
 
 function compileNode(node, path, ids, knownStates = []) {
   const custom = node.namespace !== euiNamespace;
+  const src = node.sourceText;
   const metadata = {};
   const simple = new Map();
   const special = new Map();
@@ -409,7 +538,7 @@ function compileNode(node, path, ids, knownStates = []) {
         metadata.includeIn ||
         metadata.excludeFrom
       )
-        exmlFailure(path, node.offset, 'Unknown or conflicting conditional state.', { property: key });
+        exmlFailure(path, node.offset, 'Unknown or conflicting conditional state.', { property: key }, src);
       metadata[key] = names;
     } else if (key.includes('.')) {
       const [property, name, extra] = key.split('.');
@@ -420,7 +549,7 @@ function compileNode(node, path, ids, knownStates = []) {
         !isIdentifier(property) ||
         ['id', 'skinName', 'itemRenderer', 'itemRendererSkinName'].includes(property)
       )
-        exmlFailure(path, node.offset, 'Unsupported state override.', { property: key });
+        exmlFailure(path, node.offset, 'Unsupported state override.', { property: key }, src);
       if (!special.has(name)) special.set(name, new Map());
       special.get(name).set(property, value);
     } else simple.set(key, value);
@@ -430,7 +559,7 @@ function compileNode(node, path, ids, knownStates = []) {
       [...special].map(([name, attributes]) => [name, readProperties({ ...node, attributes }, path, ids)])
     );
   if (!custom && !controls.has(node.local))
-    exmlFailure(path, node.offset, 'EXML control requires a migration rule.', { element: node.local });
+    exmlFailure(path, node.offset, 'EXML control requires a migration rule.', { element: node.local }, src);
   const properties = readProperties({ ...node, attributes: simple }, path, ids);
   const children = [];
   let layout;
@@ -443,13 +572,13 @@ function compileNode(node, path, ids, knownStates = []) {
         [...child.attributes.keys()].some(key => !['id', 'scale9Grid', 'width', 'height'].includes(key)) ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(child.attributes.get('id') ?? '')
       )
-        exmlFailure(path, child.offset, 'Unsupported Wing metadata.');
+        exmlFailure(path, child.offset, 'Unsupported Wing metadata.', {}, src);
       continue;
     }
     if (
       child.namespace === euiNamespace &&
       child.local === 'skinName' &&
-      ['Button', 'Component'].includes(node.local)
+      (skinHostControls.has(node.local) || custom)
     ) {
       if (
         metadata.inlineSkin ||
@@ -459,13 +588,13 @@ function compileNode(node, path, ids, knownStates = []) {
         child.children[0].namespace !== euiNamespace ||
         child.children[0].local !== 'Skin'
       )
-        exmlFailure(path, child.offset, 'Expected one inline component skin.');
+        exmlFailure(path, child.offset, 'Expected one inline component skin.', {}, src);
       // Each component owns its named skin parts independently of its enclosing scene.
       metadata.inlineSkin = compileNode(child.children[0], path, new Set());
       continue;
     }
     if (!containers.has(node.local) && !custom)
-      exmlFailure(path, child.offset, 'The control does not admit declarative children.', { element: node.local });
+      exmlFailure(path, child.offset, 'The control does not admit declarative children.', { element: node.local }, src);
     if (node.local === 'Scroller' && !custom) {
       const wrapped = child.namespace === euiNamespace && child.local === 'viewport';
       const viewport = wrapped ? child.children[0] : child;
@@ -475,7 +604,7 @@ function compileNode(node, path, ids, knownStates = []) {
         viewport?.namespace !== euiNamespace ||
         !['List', 'TabBar', 'DataGroup', 'Group'].includes(viewport.local)
       )
-        exmlFailure(path, child.offset, 'A vertical Scroller requires exactly one Group, List or DataGroup viewport.');
+        exmlFailure(path, child.offset, 'A Scroller requires exactly one Group, List or DataGroup viewport.', {}, src);
       children.push(compileNode(viewport, path, ids, knownStates));
     } else if (
       child.namespace === euiNamespace &&
@@ -490,7 +619,7 @@ function compileNode(node, path, ids, knownStates = []) {
         child.children[0].namespace !== euiNamespace ||
         child.children[0].local !== 'Skin'
       )
-        exmlFailure(path, child.offset, 'Expected a single inline renderer skin.');
+        exmlFailure(path, child.offset, 'Expected a single inline renderer skin.', {}, src);
       metadata.itemRendererSkin = compileNode(child.children[0], path, new Set());
     } else if (child.namespace === euiNamespace && child.local === 'layout') {
       const definition = child.children[0];
@@ -502,12 +631,12 @@ function compileNode(node, path, ids, knownStates = []) {
         !layouts.has(definition?.local) ||
         definition.children.length
       )
-        exmlFailure(path, child.offset, 'Expected one supported layout declaration.');
+        exmlFailure(path, child.offset, 'Expected one supported layout declaration.', {}, src);
       layout = { type: definition.local, properties: readProperties(definition, path, ids, true) };
     } else {
-      if (child.local === 'Skin') exmlFailure(path, child.offset, 'Only the root may declare a Skin.');
+      if (child.local === 'Skin') exmlFailure(path, child.offset, 'Only the root may declare a Skin.', {}, src);
       if (['List', 'TabBar', 'DataGroup'].includes(node.local))
-        exmlFailure(path, child.offset, 'List children require an item renderer skin.');
+        exmlFailure(path, child.offset, 'List children require an item renderer skin.', {}, src);
       children.push(compileNode(child, path, ids, knownStates));
     }
   }
@@ -524,9 +653,11 @@ function compileNode(node, path, ids, knownStates = []) {
 /** Compile the admitted static EUI skin grammar to data for the migration bridge. */
 export function compileExml(text, { path = '<EXML>' } = {}) {
   const node = readXml(text, path);
-  if (node.local !== 'Skin' || node.namespace !== euiNamespace) exmlFailure(path, node.offset, 'Expected a Skin root.');
+  if (node.local !== 'Skin' || node.namespace !== euiNamespace)
+    exmlFailure(path, node.offset, 'Expected a Skin root.', {}, node.sourceText);
   const className = node.attributes.get('class') ?? null;
-  if (className !== null && !isIdentifier(className)) exmlFailure(path, node.offset, 'Invalid skin class name.');
+  if (className !== null && !isIdentifier(className))
+    exmlFailure(path, node.offset, 'Invalid skin class name.', {}, node.sourceText);
   return { className, root: compileNode(node, path, new Set()), sourcePath: path };
 }
 
@@ -544,7 +675,7 @@ const themeFields = new Set(['skins', 'exmls', 'styles', 'autoGenerateExmlsList'
 const record = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Discover theme-owned EXML files through the caller's admitted read function. No directory or network scan occurs. */
-export function discoverLegacySkins(read, themePath = 'resource/default.thm.json') {
+export function discoverLegacySkins(read, themePath = 'resource/default.thm.json', { maxSkins = 512 } = {}) {
   let declaration;
   const bytes = read(themePath).bytes;
   try {
@@ -584,7 +715,7 @@ export function discoverLegacySkins(read, themePath = 'resource/default.thm.json
     else if (!isIdentifier(value)) themeFailure(themePath, 'Expected a local skin class or EXML path.', { key });
   }
 
-  if (sources.length > 512) themeFailure(themePath, 'Theme exceeds the supported number of EXML files.');
+  if (sources.length > maxSkins) themeFailure(themePath, 'Theme exceeds the supported number of EXML files.');
   const classes = new Set();
   const exmls = sources.map(path => {
     const bytes = read(path).bytes;

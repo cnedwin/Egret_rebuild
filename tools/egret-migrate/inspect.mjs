@@ -7,13 +7,23 @@ import { inspectClassicInventory, inspectHtmlBootstrap } from './intake.mjs';
 import { discoverLegacySkins } from './exml.mjs';
 import { isEraserProfile, inspectEraserLobby } from './lobby-profile.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
-import { planMigratedResources } from './legacy-assets.mjs';
+import { discoverExtraResourceItems, mergeResourceManifestTexts, planMigratedResources } from './legacy-assets.mjs';
 
 export const hash = data => createHash('sha256').update(data).digest('hex');
 export const json = value => JSON.stringify(value, null, 2) + '\n';
 export const profile = 'egret-5.2-classic-web-2d';
-const sourceLimit = 512;
-const supportedModules = new Set(['egret', 'game', 'res', 'assetsmanager', 'promise', 'eui', 'dragonBones', 'tween']);
+const defaultSourceLimit = 512;
+export const supportedModules = new Set([
+  'egret',
+  'game',
+  'res',
+  'assetsmanager',
+  'promise',
+  'eui',
+  'dragonBones',
+  'tween',
+  'particle'
+]);
 const scaleModes = {
   showAll: 'contain',
   noBorder: 'cover',
@@ -26,6 +36,13 @@ const scaleModes = {
 
 export function refuse(code, message, details) {
   throw Object.assign(new Error(message), { code, details });
+}
+
+function resolveSourceLimit(options) {
+  if (options?.maxSources === undefined) return defaultSourceLimit;
+  if (!Number.isInteger(options.maxSources) || options.maxSources < 1 || options.maxSources > 4095)
+    refuse('MIGRATE_ARGUMENTS', '--max-sources must be an integer between 1 and 4095.');
+  return options.maxSources;
 }
 
 export function readProjectFile(owner, key, maxBytes) {
@@ -62,7 +79,6 @@ function readJSON(read, key) {
 }
 
 function readStage(html) {
-  // Read the bootstrap declaration as data; the old HTML and its scripts never run during inspection.
   const tags = [...html.matchAll(/<div\b[^>]*>/gi)].map(
     ([tag]) =>
       new Map([...tag.matchAll(/([\w-]+)\s*=\s*(["'])(.*?)\2/gs)].map(([, key, , value]) => [key.toLowerCase(), value]))
@@ -74,18 +90,27 @@ function readStage(html) {
   const width = Number(player.get('data-content-width'));
   const height = Number(player.get('data-content-height'));
   const scaleMode = player.get('data-scale-mode') ?? 'showAll';
+  const rawFrameRate = player.get('data-frame-rate');
+  const frameRate = rawFrameRate !== undefined ? Number(rawFrameRate) : undefined;
   if (
     !/^[A-Za-z_$][\w$]*$/.test(entry ?? '') ||
     ![width, height].every(size => Number.isInteger(size) && size > 0 && size <= 8192) ||
-    !Object.hasOwn(scaleModes, scaleMode)
+    !Object.hasOwn(scaleModes, scaleMode) ||
+    (frameRate !== undefined && (!Number.isInteger(frameRate) || frameRate < 1 || frameRate > 240))
   )
     refuse('MIGRATE_ENTRY', 'The entry class, fixed stage size or scale mode is outside this profile.');
-  return { entry, width, height, fit: scaleModes[scaleMode] };
+  return {
+    entry,
+    width,
+    height,
+    fit: scaleModes[scaleMode],
+    ...(frameRate !== undefined ? { frameRate } : {})
+  };
 }
 
-function readSourceOrder(read, configured) {
+function readSourceOrder(read, configured, limit) {
   const scriptList = configured ?? readJSON(read, 'manifest.json')?.game;
-  if (!Array.isArray(scriptList) || scriptList.length === 0 || scriptList.length > sourceLimit) {
+  if (!Array.isArray(scriptList) || scriptList.length === 0 || scriptList.length > limit) {
     refuse('MIGRATE_SOURCE_ORDER', 'A classic manifest or an explicit ordered source list is required.');
   }
   const sources = scriptList.map(script => {
@@ -110,7 +135,6 @@ function readSourceOrder(read, configured) {
 }
 
 function recordInputs(owner, files, read, selection) {
-  // Preserve declared project notices byte for byte in the editable output, outside the preview.
   for (const name of fs.readdirSync(owner)) if (/^(?:LICENSE|NOTICE|COPYING)(?:\.(?:md|txt))?$/i.test(name)) read(name);
   const inputs = [...files.values()]
     .map(file => file.identity)
@@ -118,8 +142,76 @@ function recordInputs(owner, files, read, selection) {
   return { ...selection, inputs, inputSha256: hash(JSON.stringify(inputs)) };
 }
 
+function autoDiscoverDragonBonesPairs(plan, read) {
+  const skeletons = [];
+  const atlases = [];
+  const imagesByPath = new Map();
+  for (const item of plan.resources) {
+    const sourcePath = plan.files[item.fileIndex].sourcePath;
+    if (item.type === 'image') {
+      imagesByPath.set(sourcePath, item.name);
+    } else if (item.type === 'json') {
+      let parsed;
+      try {
+        parsed = JSON.parse(
+          read(sourcePath)
+            .bytes.toString('utf8')
+            .replace(/^\uFEFF/, '')
+        );
+      } catch {
+        continue;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      if (Array.isArray(parsed.armature) && typeof parsed.version === 'string') {
+        skeletons.push({ name: item.name, sourcePath, data: parsed });
+      } else if (Array.isArray(parsed.SubTexture) && typeof parsed.imagePath === 'string') {
+        atlases.push({ name: item.name, sourcePath, data: parsed });
+      }
+    }
+  }
+  const pairs = [];
+  const usedAtlases = new Set();
+  for (const ske of skeletons) {
+    const skeStem = ske.sourcePath.replace(/(?:_ske)?\.json$/i, '');
+    const candidates = atlases.filter(a => !usedAtlases.has(a.name));
+    const matched =
+      candidates.find(a => a.sourcePath.replace(/(?:_tex)?\.json$/i, '') === skeStem) ??
+      candidates.find(a => a.data.name === ske.data.name) ??
+      (skeletons.length === 1 && candidates.length === 1 ? candidates[0] : undefined);
+    if (!matched) continue;
+    let expectedPage;
+    try {
+      expectedPage = logicalPath(path.posix.dirname(matched.sourcePath) + '/' + logicalPath(matched.data.imagePath));
+    } catch {
+      continue;
+    }
+    const texture = imagesByPath.get(expectedPage);
+    if (!texture) continue;
+    usedAtlases.add(matched.name);
+    pairs.push({ skeleton: ske.name, atlas: matched.name, texture });
+  }
+  return pairs;
+}
+
+function findResManifestPaths(owner, resourceRoot) {
+  const absRoot = path.join(owner, resourceRoot);
+  if (!fs.existsSync(absRoot) || !fs.lstatSync(absRoot).isDirectory()) return [];
+  const found = [];
+  const stack = [resourceRoot];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const entry of fs.readdirSync(path.join(owner, cur), { withFileTypes: true })) {
+      const key = logicalPath(cur + '/' + entry.name);
+      if (entry.isDirectory()) stack.push(key);
+      else if (entry.isFile() && key.endsWith('.res.json')) found.push(key);
+    }
+  }
+  return found.sort();
+}
+
 export function inspectLegacyProject(folder, options = {}) {
   const owner = path.resolve(folder);
+  const limit = resolveSourceLimit(options);
   const files = new Map();
   const read = (key, maxBytes) => {
     if (files.has(key)) return files.get(key);
@@ -156,7 +248,7 @@ export function inspectLegacyProject(folder, options = {}) {
       options,
       readMetadata,
       supportedModules,
-      sourceLimit
+      limit
     );
     const declaration = {
       schemaVersion: 1,
@@ -174,9 +266,10 @@ export function inspectLegacyProject(folder, options = {}) {
       if (error.code !== 'MIGRATE_ENTRY' && error.code !== 'MIGRATE_INPUT_FILE') throw error;
       issues.push(error.code);
     }
+    const capturedDiagnostics = [];
     if (!issues.length) {
       try {
-        const selected = inspectClassic(properties, options, read, true);
+        const selected = inspectClassic(owner, properties, options, read, true, limit);
         for (const source of inventory.scripts.declarations) read(source);
         if (fs.readdirSync(owner).includes('tsconfig.json')) read('tsconfig.json');
         return recordInputs(owner, files, read, {
@@ -185,7 +278,6 @@ export function inspectLegacyProject(folder, options = {}) {
           conversion: { status: 'eligible', reasons: [] }
         });
       } catch (error) {
-        // Preserve authoring and capability gaps in an inspection report. Identity/race and programming errors still fail closed.
         if (
           ![
             'MIGRATE_ENTRY',
@@ -199,19 +291,27 @@ export function inspectLegacyProject(folder, options = {}) {
         )
           throw error;
         issues.push(error.code);
+        capturedDiagnostics.push({
+          code: error.code,
+          message: error.message,
+          ...(error.details && typeof error.details === 'object' ? { details: error.details } : {})
+        });
       }
     }
     return recordInputs(owner, files, read, {
       ...declaration,
       inventory,
-      conversion: { status: 'review-required', reasons: [...new Set(issues)].sort() }
+      conversion: {
+        status: 'review-required',
+        reasons: [...new Set(issues)].sort(),
+        ...(capturedDiagnostics.length ? { diagnostics: capturedDiagnostics } : {})
+      }
     });
   }
-  return recordInputs(owner, files, read, inspectClassic(properties, options, read, false));
+  return recordInputs(owner, files, read, inspectClassic(owner, properties, options, read, false, limit));
 }
 
-function inspectClassic(properties, options, read, classic53) {
-  // This older Wing project format records one SDK release and no separate compiler version.
+function inspectClassic(owner, properties, options, read, classic53, limit) {
   const wing5015 =
     properties?.egret_version === '5.0.15' &&
     properties.engineVersion === undefined &&
@@ -235,7 +335,8 @@ function inspectClassic(properties, options, read, classic53) {
       !supportedModules.has(module?.name) ||
       (module.path !== undefined &&
         module.path !== '${EGRET_DEFAULT}' &&
-        !(wing5015 && module.name === 'promise' && module.path === './promise'))
+        !(wing5015 && module.name === 'promise' && module.path === './promise') &&
+        !(module.name === 'particle' && ['./libs/particle', './particle'].includes(module.path)))
   );
   if (!modules.some(module => module?.name === 'egret') || unsupported.length) {
     refuse('MIGRATE_MODULE_UNSUPPORTED', 'A module requires an explicit migration rule.', {
@@ -243,24 +344,58 @@ function inspectClassic(properties, options, read, classic53) {
     });
   }
   const stage = readStage(read('index.html').bytes.toString('utf8'));
-  const sources = readSourceOrder(read, options.sources);
+  const sources = readSourceOrder(read, options.sources, limit);
   const manifest = options.resources ?? 'resource/default.res.json';
   const resourceRoot = path.posix.dirname(manifest);
-  const result = planMigratedResources(read(manifest).bytes.toString('utf8'), resourceRoot, read);
+
+  let manifestText;
+  let admittedConfigs;
+  if (options.mergeManifests) {
+    const allManifests = findResManifestPaths(owner, resourceRoot);
+    if (!allManifests.includes(manifest)) allManifests.unshift(manifest);
+    else {
+      allManifests.splice(allManifests.indexOf(manifest), 1);
+      allManifests.unshift(manifest);
+    }
+    manifestText = mergeResourceManifestTexts(
+      allManifests.map(p => ({ path: p, text: read(p).bytes.toString('utf8') }))
+    );
+    if (allManifests.length > 1) admittedConfigs = allManifests;
+  } else {
+    manifestText = read(manifest).bytes.toString('utf8');
+  }
+
+  let extraItems = [];
+  if (Array.isArray(options.extraAssets) && options.extraAssets.length) {
+    const parsed = JSON.parse(manifestText.replace(/^\uFEFF/, ''));
+    const existingUrls = new Set((parsed.resources ?? []).map(r => String(r.url ?? '').toLowerCase()));
+    const existingNames = new Set((parsed.resources ?? []).map(r => String(r.name ?? '')));
+    extraItems = discoverExtraResourceItems(owner, resourceRoot, options.extraAssets, existingUrls, existingNames);
+  }
+
+  const result = planMigratedResources(manifestText, resourceRoot, read, { extraItems });
   for (const file of result.plan.files) read(file.sourcePath);
   const hasModule = name => modules.some(module => module.name === name);
-  const theme = hasModule('eui') ? discoverLegacySkins(read, options.theme ?? 'resource/default.thm.json') : undefined;
+  const theme = hasModule('eui')
+    ? discoverLegacySkins(read, options.theme ?? 'resource/default.thm.json', { maxSkins: Math.max(512, limit) })
+    : undefined;
   let bones;
-  if (hasModule('dragonBones') || options.bones !== undefined) {
-    if (!Array.isArray(options.bones) || !options.bones.length || options.bones.length > 128)
-      refuse('MIGRATE_BONES_MANIFEST', 'Supply a bounded DragonBones resource-name mapping with --bones.');
+  const resolvedBonePairs =
+    options.bones ??
+    (hasModule('dragonBones') && options.autoBones ? autoDiscoverDragonBonesPairs(result.plan, read) : undefined);
+  if (hasModule('dragonBones') || resolvedBonePairs !== undefined) {
+    if (!Array.isArray(resolvedBonePairs) || !resolvedBonePairs.length || resolvedBonePairs.length > 128)
+      refuse(
+        'MIGRATE_BONES_MANIFEST',
+        'Supply a bounded DragonBones resource-name mapping with --bones or --auto-bones.'
+      );
     const used = new Set();
     const resourceOf = (name, type) => {
       const resource = result.plan.resources.find(item => item.name === name && item.type === type);
       if (!resource) refuse('MIGRATE_BONES_MANIFEST', 'The mapping must name declared RES resources.', { name, type });
       return result.plan.files[resource.fileIndex].sourcePath;
     };
-    bones = options.bones.map(pair => {
+    bones = resolvedBonePairs.map(pair => {
       if (
         !pair ||
         Array.isArray(pair) ||
@@ -325,6 +460,7 @@ function inspectClassic(properties, options, read, classic53) {
     stage,
     sources,
     manifest,
+    ...(admittedConfigs ? { admittedConfigs } : {}),
     resources: result.plan,
     ...(result.sheets === undefined ? {} : { sheets: result.sheets }),
     ...(theme === undefined ? {} : { theme }),

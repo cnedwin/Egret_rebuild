@@ -52,6 +52,11 @@ export function browserEnvironment(view, backend, fit) {
     renderMode,
     isMobile,
     os,
+    language: typeof nav?.language === 'string' && nav.language ? nav.language : 'zh-CN',
+    engineVersion: '7.0.6',
+    supportVersion: 'Unknown',
+    boundingClientWidth: view?.innerWidth ?? 0,
+    boundingClientHeight: view?.innerHeight ?? 0,
     scaleMode: classicFit[fit],
     logger: view?.console ?? globalThis.console
   };
@@ -59,7 +64,19 @@ export function browserEnvironment(view, backend, fit) {
 
 export function androidEnvironment(logger) {
   // EgretPlayerView measures the surface with the smaller axis scale. Its GLES3 player draws a fixed design.
-  return { runtimeType: 'native', renderMode: 'gles3', isMobile: true, os: 'Android', scaleMode: 'showAll', logger };
+  return {
+    runtimeType: 'native',
+    renderMode: 'gles3',
+    isMobile: true,
+    os: 'Android',
+    language: 'zh-CN',
+    engineVersion: '7.0.6',
+    supportVersion: 'Unknown',
+    boundingClientWidth: 0,
+    boundingClientHeight: 0,
+    scaleMode: 'showAll',
+    logger
+  };
 }
 
 export function stagePolicy(scope, environment, property, value) {
@@ -105,7 +122,17 @@ export function createHashDomain() {
 
 export function legacyHost(scope, stage, environment = {}, identity = createHashDomain()) {
   const Capabilities = {};
-  for (const key of ['runtimeType', 'renderMode', 'os', 'isMobile'])
+  for (const key of [
+    'runtimeType',
+    'renderMode',
+    'os',
+    'isMobile',
+    'language',
+    'engineVersion',
+    'supportVersion',
+    'boundingClientWidth',
+    'boundingClientHeight'
+  ])
     Object.defineProperty(Capabilities, key, {
       enumerable: true,
       get() {

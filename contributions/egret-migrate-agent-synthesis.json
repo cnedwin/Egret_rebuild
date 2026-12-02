@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/compat/eui-controls.mjs",
+      "originRole": "First-party classic EUI interactive controls, stateful toggles, range sliders, scrollbars, view stacks, panels and property watchers on Egret 7; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compat/particles.mjs",
+      "originRole": "First-party classic particle.GravityParticleSystem compatibility adapter bridged to Egret 7 particle emitters and Mesh2D quads; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compat/eui-semantics.mjs",
+      "originRole": "First-party live DOM ARIA semantics projection overlay for migrated EUI controls and browser agents; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/ts-transform.mjs",
+      "originRole": "First-party lexical TypeScript const-enum and egret.registerClass metadata transformer with exact source line mapping; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/doctor.mjs",
+      "originRole": "First-party zero-config module and engine capability discovery diagnostics for egret-migrate; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/gap-report.mjs",
+      "originRole": "First-party single-pass static TypeScript, EXML, RES and DragonBones migration gap analyzer for AI coding agents; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/upgrade.mjs",
+      "originRole": "First-party Egret 7 visual, WebGPU, HiDPI, ergonomic touch and ARIA semantics experience upgrade builder for migrated projects; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-agent-upgrade.test.mjs",
+      "originRole": "First-party runtime parity, EUI controls, DragonBones curves/events, asset pipeline, TS transform and Agent CLI synthesis tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

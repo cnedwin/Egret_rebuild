@@ -12,6 +12,11 @@ class Layout {
     return layouts.get(this).owner ?? null;
   }
 }
+export class BasicLayout extends Layout {
+  constructor() {
+    super('BasicLayout');
+  }
+}
 export class HorizontalLayout extends Layout {
   constructor() {
     super('HorizontalLayout');
@@ -42,26 +47,27 @@ function field(prototype, name, fallback, valid) {
     }
   });
 }
-for (const key of ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'])
-  field(Layout.prototype, key, 0, n => Number.isFinite(n) && n >= 0);
+for (const Kind of [HorizontalLayout, VerticalLayout, TileLayout]) {
+  for (const key of ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'])
+    field(Kind.prototype, key, 0, n => Number.isFinite(n) && n >= 0);
+}
 for (const Kind of [HorizontalLayout, VerticalLayout]) {
   field(Kind.prototype, 'gap', 6, Number.isFinite);
-  field(
-    Kind.prototype,
-    'horizontalAlign',
-    'left',
-    v => ['left', 'center', 'right'].includes(v) || (Kind === HorizontalLayout && v === 'justify')
+  field(Kind.prototype, 'horizontalAlign', 'left', v =>
+    ['left', 'center', 'right', 'justify', 'contentJustify'].includes(v)
   );
-  field(
-    Kind.prototype,
-    'verticalAlign',
-    'top',
-    v => ['top', 'middle', 'bottom'].includes(v) || (Kind === HorizontalLayout && v === 'contentJustify')
+  field(Kind.prototype, 'verticalAlign', 'top', v =>
+    ['top', 'middle', 'bottom', 'justify', 'contentJustify'].includes(v)
   );
 }
 for (const key of ['horizontalGap', 'verticalGap'])
   field(TileLayout.prototype, key, 6, n => Number.isFinite(n) && n >= 0);
 field(TileLayout.prototype, 'requestedColumnCount', 0, n => Number.isSafeInteger(n) && n >= 0);
+field(TileLayout.prototype, 'requestedRowCount', 0, n => Number.isSafeInteger(n) && n >= 0);
+field(TileLayout.prototype, 'columnWidth', NaN, n => Number.isNaN(n) || (Number.isFinite(n) && n > 0));
+field(TileLayout.prototype, 'rowHeight', NaN, n => Number.isNaN(n) || (Number.isFinite(n) && n > 0));
+field(TileLayout.prototype, 'columnAlign', 'left', v => ['left', 'justifyUsingGap', 'justifyUsingWidth'].includes(v));
+field(TileLayout.prototype, 'rowAlign', 'top', v => ['top', 'justifyUsingGap', 'justifyUsingHeight'].includes(v));
 field(TileLayout.prototype, 'orientation', 'rows', value => value === 'rows');
 
 export const ScrollPolicy = Object.freeze({ AUTO: 'auto', OFF: 'off', ON: 'on' });
@@ -71,7 +77,7 @@ export function checkScrollPolicy(value) {
 }
 
 export function layoutFromDescriptor(descriptor) {
-  const Kind = { HorizontalLayout, VerticalLayout, TileLayout }[descriptor?.type];
+  const Kind = { BasicLayout, HorizontalLayout, VerticalLayout, TileLayout }[descriptor?.type];
   if (!Kind) return null;
   const layout = new Kind();
   Object.assign(layout, descriptor.properties);

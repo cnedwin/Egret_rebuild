@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "zh": {
+    "title": "全面升级 egret-migrate：补齐白鹭 5→7 运行时 API/EUI/龙骨/全资产管线与 Agent 体验合成 CLI",
+    "body": "新增 doctor、gap-report 与 upgrade 命令及零配置依赖发现；补齐多滤镜链、多路并发音效池、URLLoader、全套 EUI 表单控件与边缘约束、虚拟化 TileLayout/HorizontalLayout、Scroller 惯性滚动、龙骨曲线缓动/帧事件/淡入融合/染色、九宫格与旋转图集、多页/文本/XML 位图字体、GravityParticleSystem 粒子系统、const enum 与 egret.registerClass 自动转译，以及保留存档 projectId 的 HiDPI/WebGPU/DOM ARIA 语义树体验合成。"
+  },
+  "en": {
+    "title": "Upgrade egret-migrate with full Egret 5→7 API/EUI/DragonBones/asset parity and Agent experience synthesis CLI",
+    "body": "Add zero-config doctor, compiler-free gap-report, and experience-preserving upgrade commands; unlock multi-filter chains, concurrent SFX+BGM sound pools, URLLoader, complete EUI controls and edge constraints, virtualized TileLayout/HorizontalLayout, Scroller throw inertia, DragonBones curves/events/crossfades/tints, scale9grid and rotated spritesheets, text/XML/multi-page BMFonts, GravityParticleSystem, automatic const-enum and egret.registerClass transforms, and HiDPI/WebGPU/DOM ARIA semantics synthesis."
+  }
+}
