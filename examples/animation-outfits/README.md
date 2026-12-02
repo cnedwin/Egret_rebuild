@@ -50,7 +50,16 @@ Open ends after the first CPU render submission. Render captures the frame again
 
 The collector uses default headed Edge with pinned Playwright 1.62.1, no extra launch flags, both backends, frozen input fingerprints, native RGBA and screenshots. It checks all 20 bodies/heads and 200 sequences at 242 literal initial points per backend, composite outfit pixels against an intentionally wrong default-color expectation, finite completion, independent pause/rate, exact counts, close/reload, a transport refusal, held-source cancel/late settlement and retry. It observes logical cleanup; it does not measure physical memory. The original geometric fixture supplies authored expectations, not independent certification of official Core algorithms. See [verification-summary.json](verification-summary.json) for the bounded collected result and repairs.
 
-Broader incremental content adoption, compatible replacement of the whole scene, recovery of this pair after real device loss, full Spine features, Editor-export qualification, phone inputs and formal performance remain open. M1.2's earlier 10.3 ms versus 8 ms performance failure is not changed by this example. Full M2.4 and Issue #86 remain open. Runtime and artwork rights are separate; see [provenance](PROVENANCE.md).
+Broader incremental content adoption, compatible replacement of the whole scene, full Spine features, Editor-export qualification, phone inputs and formal performance remain open. The fixed Windows D60 acceptance is tracked separately in [#55](https://github.com/cnedwin/Egret_rebuild/issues/55). Full M2.4 and [#86](https://github.com/cnedwin/Egret_rebuild/issues/86) remain open. See [provenance](PROVENANCE.md) for runtime and artwork rights.
+
+### Recover the displayed outfit
+
+The WebGPU example opts into automatic device acquisition. WebGL2 waits for the browser's context restoration event. Once the host is ready, the example paints the existing scene again without advancing the animation clock. Closing the scene works while the browser is still restoring its context.
+
+    node tools/build.mjs
+    node examples/animation-outfits/verify-recovery.mjs <absolute-playwright-index.mjs> <new-output-directory>
+
+On Windows Edge 158, the verifier replaced the fifth character and first spark and paused another character. It destroyed the WebGPU device and acquired a new one, and recorded trusted WebGL2 context loss and restoration events. Both hosts reached generation 2 with byte-identical render readbacks and visible canvas pixels. The same scene, 20 players, 200 sequence controllers, clock and 21 recorded events were preserved. An explicit step advanced the restored scene. Closing after a second loss drained both resource transports and retired every instance and parsed setup. The [recovery evidence](recovery-hardware-summary.json) covers this desktop fixture and its paused preview.
 
 ## What a step costs
 

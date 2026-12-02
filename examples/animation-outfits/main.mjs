@@ -64,6 +64,8 @@ export function inspect() {
         readyAt: r.readyAt,
         backend,
         seconds: r.seconds,
+        session: r.host?.getSessionStatus(),
+        restoredGeneration: r.restoredGeneration,
         scene: r.scene?.inspect(),
         replacing: !!r.pendingPair,
         loader: r.loader?.getStatus(),
@@ -82,6 +84,43 @@ function assertReady() {
 export function render() {
   const r = assertReady();
   return r.engine.renderSharedFrame(frameOptions);
+}
+function restorePresentation(r) {
+  if (r !== current || r.state !== 'ready') return;
+  const recovery = {};
+  r.recovery = recovery;
+  const active = () => r === current && r.state === 'ready' && r.recovery === recovery;
+  // Host loss notifications can precede the new readiness barrier. Keep that wait off
+  // the frame queue so closing the scene can also close a host that never restores.
+  queueMicrotask(async () => {
+    try {
+      if (!active()) return;
+      await r.host.whenReady();
+      if (!active()) return;
+      const generation = r.host.getSessionStatus().generation;
+      const readyForRepaint = () => {
+        const session = r.host.getSessionStatus();
+        return active() && session.state === 'ready' && session.generation === generation;
+      };
+      r.work = (r.work ?? Promise.resolve())
+        .catch(() => {})
+        .then(async () => {
+          if (!readyForRepaint()) return;
+          await r.host.whenIdle();
+          if (!readyForRepaint()) return;
+          render();
+          await r.host.whenIdle();
+          if (!readyForRepaint()) return;
+          r.restoredGeneration = generation;
+          describe();
+        });
+      await r.work;
+    } catch (error) {
+      if (!active()) return;
+      errors.push(errorView(error));
+      describe();
+    }
+  });
 }
 function update(delta, change) {
   const r = assertReady();
@@ -322,13 +361,17 @@ async function openOnce(ticket, start) {
     if (!admitted.ok) throw Error('CONTENT_MANIFEST');
     live();
     const manifest = admitted.value;
-    const onDiagnostic = d => r.diagnostics.push({ code: d.code, phase: d.phase });
+    const onDiagnostic = d => {
+      r.diagnostics.push({ code: d.code, phase: d.phase });
+      if (d.code === 'WEBGPU_DEVICE_LOST' || d.code === 'WEBGL2_CONTEXT_LOST') restorePresentation(r);
+    };
     r.host = (backend === 'webgpu' ? createSharedWebGPUHost : createSharedWebGL2Host)({
       canvas,
       pixelRatio: 1,
       outputAlpha: 'opaque',
       enableReadback: true,
-      onDiagnostic
+      onDiagnostic,
+      ...(backend === 'webgpu' ? { recovery: { mode: 'automatic' } } : {})
     });
     r.engine = await createEngineForProfile({ host: r.host, onDiagnostic }, 'egret.shared-frame2d/1');
     live();

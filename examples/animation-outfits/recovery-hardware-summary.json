@@ -1,0 +1,452 @@
+{
+  "checked": "2026-12-02",
+  "baselineSource": "83a650520cfd90a2da4ce3141ac3694341c39ccd",
+  "environment": {
+    "os": "Windows",
+    "browser": "Microsoft Edge 158.0.4370.45",
+    "headed": true,
+    "playwright": "1.63.0",
+    "node": "26.7.0",
+    "browserGpus": [
+      {
+        "vendorId": 4318,
+        "deviceId": 11352,
+        "deviceString": "NVIDIA GeForce RTX 5090 Laptop GPU"
+      },
+      {
+        "vendorId": 32902,
+        "deviceId": 32103,
+        "deviceString": "Intel(R) Graphics"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "deviceString": "Microsoft Basic Render Driver"
+      }
+    ],
+    "webgpuAdapter": "Selected adapter not obtained. Browser GPU inventory is separate."
+  },
+  "scope": "Original 20-Spine/200-sequence scene at one static replacement pose. Two controlled native loss events per backend. Desktop Edge only.",
+  "baseline": [
+    {
+      "backend": "webgpu",
+      "lossObserved": true,
+      "restoredPresentation": false,
+      "failure": {
+        "name": "TimeoutError",
+        "code": null,
+        "message": "page.waitForFunction: Timeout 18000ms exceeded."
+      }
+    },
+    {
+      "backend": "webgl2",
+      "lossObserved": true,
+      "restoredPresentation": false,
+      "failure": {
+        "name": "TimeoutError",
+        "code": null,
+        "message": "page.waitForFunction: Timeout 18000ms exceeded."
+      }
+    }
+  ],
+  "inputSha256": {
+    "examples/animation-outfits/index.html": "e02643f30848deca1622dc9d25703c8380a1b9c5e20ac20c392235385f0dc72c",
+    "examples/animation-outfits/main.mjs": "03ac0ea6d7c0394e832aa45e1681c7e2c16b7b5583c910d3c5873a1a4033ac19",
+    "examples/animation-outfits/scene.mjs": "4559e05d295d56835289a08af32a577f09a87cc8200b5f02ce7d477c83e0235d",
+    "examples/animation-outfits/author.mjs": "a70d289a039f82afbcbc971c4def2546b28889d04ce3af682e3833af04c3636b",
+    "examples/animation-outfits/content.mjs": "a8c389e14eda276531170474d7bc4ae1409cf17b7f1035f88d08f48e5d0c2fb8",
+    "examples/animation-outfits/verify-recovery.mjs": "4e1412662dd9d3bb9d9ca8be11615ab7afd3e618fefb086108c4bd4a8711aa27",
+    "examples/spine-reset/recovery-native.mjs": "b307dd76cb541243968f2cab65b97d8f8b4f06b9df0a4cedc624bc721160cf2a",
+    "tools/shared-rendering/resource-recovery-observations.mjs": "19a03d737b52cd42db580b5da1d7402863774ac45c5a5c036b31e30344a8e97f",
+    "pnpm-lock.yaml": "7a927f1fbb29821a0c0253fb2680302f95934ee97e08efd4a8626eff218fd7ab",
+    "work/animation-outfits/manifest.json": "770545a5aa534a94dbf364281900f88ac21337028614297f083cb9d9986349fc"
+  },
+  "backends": [
+    {
+      "backend": "webgpu",
+      "before": {
+        "seconds": 0.11666666666666667,
+        "counts": {
+          "spine": 20,
+          "sequences": 200
+        },
+        "events": 21,
+        "canvas": [
+          640,
+          401
+        ],
+        "rgbaSha256": "e6d5f20110fce78ef08388fbc0bb43d55f751cc5397cf84cd5314b83fb61d46f",
+        "canvasSha256": "efb1f76967038e806f9fa280ef43173df15ea8ad8846547f66c019f2a30918e3"
+      },
+      "after": {
+        "session": {
+          "state": "ready",
+          "generation": 2,
+          "attempt": 1,
+          "firstFailure": {
+            "code": "WEBGPU_DEVICE_LOST",
+            "cause": {},
+            "phase": "device",
+            "serial": null
+          },
+          "generationFailure": null
+        },
+        "restoredGeneration": 2,
+        "events": 21,
+        "canvasSha256": "efb1f76967038e806f9fa280ef43173df15ea8ad8846547f66c019f2a30918e3",
+        "rgbaSha256": "e6d5f20110fce78ef08388fbc0bb43d55f751cc5397cf84cd5314b83fb61d46f"
+      },
+      "native": {
+        "events": [],
+        "gpu": {
+          "requests": [
+            {
+              "id": 1,
+              "adapterId": 1,
+              "requestedAt": 667.8999999761581,
+              "returned": true,
+              "settled": true,
+              "fulfilled": true,
+              "settledAt": 694.1999999880791
+            },
+            {
+              "id": 2,
+              "adapterId": 2,
+              "requestedAt": 3060.399999976158,
+              "returned": true,
+              "settled": true,
+              "fulfilled": true,
+              "settledAt": 3084.199999988079
+            }
+          ],
+          "devices": [
+            {
+              "id": 1,
+              "acquiredAt": 694.1999999880791,
+              "lossRequestedAt": 3053,
+              "lostAt": 3053.800000011921,
+              "destroyedForLoss": true
+            },
+            {
+              "id": 2,
+              "acquiredAt": 3084.199999988079,
+              "lossRequestedAt": null,
+              "lostAt": null,
+              "destroyedForLoss": false
+            }
+          ],
+          "events": [
+            {
+              "kind": "device-acquired",
+              "deviceId": 1,
+              "at": 694.1999999880791
+            },
+            {
+              "kind": "loss-requested",
+              "deviceId": 1,
+              "at": 3053
+            },
+            {
+              "kind": "authentic-lost",
+              "deviceId": 1,
+              "at": 3053.800000011921,
+              "lossRequestedAt": 3053
+            },
+            {
+              "kind": "device-acquired",
+              "deviceId": 2,
+              "at": 3084.199999988079
+            }
+          ],
+          "issuedRequests": 2,
+          "adapterIds": 2,
+          "selectedAdapterDetails": "unavailable; no additional native getters observed",
+          "untracked": false,
+          "pendingRequests": 0,
+          "pendingLost": 1,
+          "restored": false,
+          "overflow": false,
+          "failures": []
+        }
+      },
+      "nativeClosed": {
+        "requests": [
+          {
+            "id": 1,
+            "adapterId": 1,
+            "requestedAt": 667.8999999761581,
+            "returned": true,
+            "settled": true,
+            "fulfilled": true,
+            "settledAt": 694.1999999880791
+          },
+          {
+            "id": 2,
+            "adapterId": 2,
+            "requestedAt": 3060.399999976158,
+            "returned": true,
+            "settled": true,
+            "fulfilled": true,
+            "settledAt": 3084.199999988079
+          },
+          {
+            "id": 3,
+            "adapterId": 3,
+            "requestedAt": 5079.100000023842,
+            "returned": true,
+            "settled": true,
+            "fulfilled": true,
+            "settledAt": 5113.199999988079
+          }
+        ],
+        "devices": [
+          {
+            "id": 1,
+            "acquiredAt": 694.1999999880791,
+            "lossRequestedAt": 3053,
+            "lostAt": 3053.800000011921,
+            "destroyedForLoss": true
+          },
+          {
+            "id": 2,
+            "acquiredAt": 3084.199999988079,
+            "lossRequestedAt": 5070.100000023842,
+            "lostAt": 5070.300000011921,
+            "destroyedForLoss": true
+          },
+          {
+            "id": 3,
+            "acquiredAt": 5113.199999988079,
+            "lossRequestedAt": null,
+            "lostAt": 5123.199999988079,
+            "destroyedForLoss": false
+          }
+        ],
+        "events": [
+          {
+            "kind": "device-acquired",
+            "deviceId": 1,
+            "at": 694.1999999880791
+          },
+          {
+            "kind": "loss-requested",
+            "deviceId": 1,
+            "at": 3053
+          },
+          {
+            "kind": "authentic-lost",
+            "deviceId": 1,
+            "at": 3053.800000011921,
+            "lossRequestedAt": 3053
+          },
+          {
+            "kind": "device-acquired",
+            "deviceId": 2,
+            "at": 3084.199999988079
+          },
+          {
+            "kind": "loss-requested",
+            "deviceId": 2,
+            "at": 5070.100000023842
+          },
+          {
+            "kind": "authentic-lost",
+            "deviceId": 2,
+            "at": 5070.300000011921,
+            "lossRequestedAt": 5070.100000023842
+          },
+          {
+            "kind": "device-acquired",
+            "deviceId": 3,
+            "at": 5113.199999988079
+          },
+          {
+            "kind": "authentic-lost",
+            "deviceId": 3,
+            "at": 5123.199999988079,
+            "lossRequestedAt": null
+          }
+        ],
+        "issuedRequests": 3,
+        "adapterIds": 3,
+        "selectedAdapterDetails": "unavailable; no additional native getters observed",
+        "untracked": false,
+        "pendingRequests": 0,
+        "pendingLost": 0,
+        "restored": true,
+        "overflow": false,
+        "failures": []
+      },
+      "cleanup": {
+        "sessionBeforeClose": {
+          "state": "restoring",
+          "generation": 2,
+          "attempt": 2,
+          "firstFailure": {
+            "code": "WEBGPU_DEVICE_LOST",
+            "cause": {},
+            "phase": "device",
+            "serial": null
+          },
+          "generationFailure": {
+            "code": "WEBGPU_DEVICE_LOST",
+            "cause": {},
+            "phase": "device",
+            "serial": null
+          }
+        },
+        "closedSession": {
+          "state": "closed",
+          "generation": 2,
+          "attempt": 2,
+          "firstFailure": {
+            "code": "WEBGPU_DEVICE_LOST",
+            "cause": {},
+            "phase": "device",
+            "serial": null
+          },
+          "generationFailure": {
+            "code": "WEBGPU_DEVICE_LOST",
+            "cause": {},
+            "phase": "device",
+            "serial": null
+          }
+        },
+        "counts": {
+          "spine": 0,
+          "sequences": 0
+        },
+        "instances": 0,
+        "setups": 0,
+        "transportDrained": true,
+        "failures": []
+      },
+      "passed": true,
+      "pageErrors": []
+    },
+    {
+      "backend": "webgl2",
+      "renderer": {
+        "description": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      },
+      "before": {
+        "seconds": 0.11666666666666667,
+        "counts": {
+          "spine": 20,
+          "sequences": 200
+        },
+        "events": 21,
+        "canvas": [
+          640,
+          401
+        ],
+        "rgbaSha256": "e6d5f20110fce78ef08388fbc0bb43d55f751cc5397cf84cd5314b83fb61d46f",
+        "canvasSha256": "efb1f76967038e806f9fa280ef43173df15ea8ad8846547f66c019f2a30918e3"
+      },
+      "after": {
+        "session": {
+          "state": "ready",
+          "generation": 2,
+          "attempt": 1,
+          "firstFailure": {
+            "code": "WEBGL2_CONTEXT_LOST",
+            "phase": "context",
+            "serial": null,
+            "generation": 1
+          },
+          "generationFailure": null
+        },
+        "restoredGeneration": 2,
+        "events": 21,
+        "canvasSha256": "efb1f76967038e806f9fa280ef43173df15ea8ad8846547f66c019f2a30918e3",
+        "rgbaSha256": "e6d5f20110fce78ef08388fbc0bb43d55f751cc5397cf84cd5314b83fb61d46f"
+      },
+      "native": {
+        "events": [
+          {
+            "type": "webglcontextlost",
+            "trusted": true,
+            "at": 4742.5
+          },
+          {
+            "type": "webglcontextrestored",
+            "trusted": true,
+            "at": 4755.899999976158
+          }
+        ]
+      },
+      "nativeClosed": {
+        "events": [
+          {
+            "type": "webglcontextlost",
+            "trusted": true,
+            "at": 4742.5
+          },
+          {
+            "type": "webglcontextrestored",
+            "trusted": true,
+            "at": 4755.899999976158
+          },
+          {
+            "type": "webglcontextlost",
+            "trusted": true,
+            "at": 6917.699999988079
+          }
+        ]
+      },
+      "cleanup": {
+        "sessionBeforeClose": {
+          "state": "lost",
+          "generation": 2,
+          "attempt": 1,
+          "firstFailure": {
+            "code": "WEBGL2_CONTEXT_LOST",
+            "phase": "context",
+            "serial": null,
+            "generation": 1
+          },
+          "generationFailure": {
+            "code": "WEBGL2_CONTEXT_LOST",
+            "phase": "context",
+            "serial": null,
+            "generation": 2
+          }
+        },
+        "closedSession": {
+          "state": "closed",
+          "generation": 2,
+          "attempt": 1,
+          "firstFailure": {
+            "code": "WEBGL2_CONTEXT_LOST",
+            "phase": "context",
+            "serial": null,
+            "generation": 1
+          },
+          "generationFailure": {
+            "code": "WEBGL2_CONTEXT_LOST",
+            "phase": "context",
+            "serial": null,
+            "generation": 2
+          }
+        },
+        "counts": {
+          "spine": 0,
+          "sequences": 0
+        },
+        "instances": 0,
+        "setups": 0,
+        "transportDrained": true,
+        "failures": []
+      },
+      "passed": true,
+      "pageErrors": []
+    }
+  ],
+  "remaining": [
+    "Uninterrupted running preview",
+    "Spontaneous driver and phone recovery",
+    "Whole-scene compatible replacement",
+    "Editor export and independent reference",
+    "Formal lifecycle and performance budgets"
+  ]
+}
