@@ -438,8 +438,13 @@ impl PostPipeline {
         if let Some(d) = depth {
             glUniformMatrix4fv(locs[9], 1, 0, d.descriptor.inverse_projection.as_ptr());
             for (index, location) in uniforms.into_iter().enumerate() {
-                let [a, b, c, e]: [f32; 4] =
-                    d.uniforms[index * 4..index * 4 + 4].try_into().unwrap();
+                let Some(&[a, b, c, e]) = d
+                    .uniforms
+                    .get(index * 4..index * 4 + 4)
+                    .and_then(|slice| <&[f32; 4]>::try_from(slice).ok())
+                else {
+                    continue;
+                };
                 glUniform4f(location, a, b, c, e);
             }
         }

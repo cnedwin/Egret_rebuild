@@ -8,7 +8,7 @@ pub struct EgretEtc2Info {pub width:u32,pub height:u32,pub level_count:u32,pub r
 fn bytes(w:u32,h:u32)->usize{(w.div_ceil(4)*h.div_ceil(4)*16)as usize}
 pub(crate) fn parse(packet:&[u8])->Option<EgretEtc2Info>{
  if packet.len()<HEADER||packet.len()>MAX_PACKET_BYTES||&packet[..4]!=b"ECP1"{return None;}
- let word=|i|u32::from_le_bytes(packet[i..i+4].try_into().unwrap());
+ let word=|i:usize|packet.get(i..i+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes);
  let (width,height,level_count,roles)=(word(4),word(8),word(12),word(16));
  if !(1..=4096).contains(&width)||!(1..=4096).contains(&height)||u64::from(width)*u64::from(height)*4>16*1024*1024||!(1..=3).contains(&roles){return None;}
  let (mut w,mut h)=(width,height);let mut total=0;let mut count=0;
@@ -24,9 +24,11 @@ impl EgretEtc2Info {
 /// No backend allocation: both native hosts validate exact byte spans before creating a texture.
 #[no_mangle]
 pub unsafe extern "C" fn egret_etc2_page_info(packet:*const u8,length:usize,out:*mut EgretEtc2Info)->i32{
- let Some(out)=out.as_mut()else{return 1};*out=EgretEtc2Info::default();
- if packet.is_null()||!(HEADER..=MAX_PACKET_BYTES).contains(&length){return 1;}
- let Some(info)=parse(std::slice::from_raw_parts(packet,length))else{return 1};*out=info;0
+ crate::ffi_guard(1, || unsafe {
+  let Some(out)=out.as_mut()else{return 1};*out=EgretEtc2Info::default();
+  if packet.is_null()||!(HEADER..=MAX_PACKET_BYTES).contains(&length){return 1;}
+  let Some(info)=parse(std::slice::from_raw_parts(packet,length))else{return 1};*out=info;0
+ })
 }
 #[cfg(test)]
 mod tests{

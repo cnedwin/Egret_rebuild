@@ -19,7 +19,12 @@ impl WorldPost {
         if bytes.len() != 48 || bytes.get(..4)? != b"PST1" {
             return None;
         }
-        let word = |at| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let word = |at: usize| {
+            bytes
+                .get(at..at + 4)
+                .and_then(|s| s.try_into().ok())
+                .map_or(0, u32::from_le_bytes)
+        };
         let flags = word(4);
         let levels = word(8);
         if flags & !3 != 0
@@ -107,7 +112,7 @@ pub(crate) struct WorldSceneScale {
 impl WorldSceneScale {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         if bytes.len()!=24 || bytes.get(..4)?!=b"RSL1" {return None;}
-        let word=|at|u32::from_le_bytes(bytes[at..at+4].try_into().unwrap());
+        let word=|at:usize|bytes.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes);
         let [w,h,pw,ph]=[word(4),word(8),word(12),word(16)];
         let aspect=(i64::from(w)*i64::from(ph)-i64::from(h)*i64::from(pw)).abs();
         if word(20)!=0 || [w,h,pw,ph].iter().any(|d| !(1..=4096).contains(d)) ||

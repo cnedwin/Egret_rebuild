@@ -622,32 +622,38 @@ pub extern "C" fn egret_renderer_project_layer_version()->u32{2}
 pub extern "C" fn egret_renderer_project_srgb_blend_version()->u32{1}
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_bake_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
-    let Some(renderer)=ptr.as_mut()else{return INVALID;};
-    if bytes.is_null()||!(48..=MAX_FRAME_BYTES+24).contains(&length){return INVALID;}
-    renderer.bake_layer(slice::from_raw_parts(bytes,length))
+    crate::ffi_guard(INVALID, || unsafe {
+        let Some(renderer)=ptr.as_mut()else{return INVALID;};
+        if bytes.is_null()||!(48..=MAX_FRAME_BYTES+24).contains(&length){return INVALID;}
+        renderer.bake_layer(slice::from_raw_parts(bytes,length))
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_release_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
-    let Some(renderer)=ptr.as_mut()else{return INVALID;};
-    if bytes.is_null()||length!=16{return INVALID;}
-    let key=match project_layers::decode_release(slice::from_raw_parts(bytes,length)){Ok(v)=>v,Err(e)=>return layer_status(e)};
-    match renderer.layers.release(key){Ok(())=>0,Err(e)=>layer_status(e)}
+    crate::ffi_guard(INVALID, || unsafe {
+        let Some(renderer)=ptr.as_mut()else{return INVALID;};
+        if bytes.is_null()||length!=16{return INVALID;}
+        let key=match project_layers::decode_release(slice::from_raw_parts(bytes,length)){Ok(v)=>v,Err(e)=>return layer_status(e)};
+        match renderer.layers.release(key){Ok(())=>0,Err(e)=>layer_status(e)}
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_layer_bytes(ptr:*const EgretRenderer)->usize{
-    ptr.as_ref().map_or(0,|r|r.layers.ledger.resident_bytes())
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.layers.ledger.resident_bytes()) })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_layer_count(ptr:*const EgretRenderer)->usize{
-    ptr.as_ref().map_or(0,|r|r.layers.ledger.ready_count())
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.layers.ledger.ready_count()) })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_layer_draw_calls(ptr:*const EgretRenderer)->u32{
-    ptr.as_ref().map_or(0,|r|r.layers.draw_calls)
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.layers.draw_calls) })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_create() -> *mut EgretRenderer {
-    EgretRenderer::create().map_or(ptr::null_mut(), |r| Box::into_raw(Box::new(r)))
+    crate::ffi_guard(ptr::null_mut(), || unsafe {
+        EgretRenderer::create().map_or(ptr::null_mut(), |r| Box::into_raw(Box::new(r)))
+    })
 }
 
 #[no_mangle]
@@ -657,73 +663,83 @@ pub extern "C" fn egret_renderer_world_program_prewarm_version()->u32{1}
 /// A successful result is context-owned and never acknowledges a visible frame.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRenderer,bytes:*const u8,len:usize)->i32{
-    let Some(renderer)=ptr.as_mut()else{return -1;};
-    if len>49_120 || (len!=0&&bytes.is_null()){return -1;}
-    let catalog=if len==0{None}else{
-        let Some(catalog)=crate::world_shader::hooks::HookCatalog::parse(core::slice::from_raw_parts(bytes,len))else{return -1;};
-        if catalog.dialect!=0{return -1;}
-        Some(catalog)
-    };
-    if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
-    let Some(project)=renderer.project.as_mut()else{return -1;};
-    let Some(count)=project.prewarm_world_programs(catalog.as_ref())else{return -1;};
-    // Loading UI is allowed to present before the first World3D frame. Only an
-    // empty, explicitly prepared program owner may outlive those HUD-only draws.
-    if project.world.as_ref().is_some_and(|world|world.confirmed.is_none()&&world.resident_bytes()==0&&world.instance_bytes()==0){
-        renderer.prewarm_pending=true;
-    }
-    count as i32
+    crate::ffi_guard(-1, || unsafe {
+        let Some(renderer)=ptr.as_mut()else{return -1;};
+        if len>49_120 || (len!=0&&bytes.is_null()){return -1;}
+        let catalog=if len==0{None}else{
+            let Some(catalog)=crate::world_shader::hooks::HookCatalog::parse(core::slice::from_raw_parts(bytes,len))else{return -1;};
+            if catalog.dialect!=0{return -1;}
+            Some(catalog)
+        };
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
+        let Some(project)=renderer.project.as_mut()else{return -1;};
+        let Some(count)=project.prewarm_world_programs(catalog.as_ref())else{return -1;};
+        // Loading UI is allowed to present before the first World3D frame. Only an
+        // empty, explicitly prepared program owner may outlive those HUD-only draws.
+        if project.world.as_ref().is_some_and(|world|world.confirmed.is_none()&&world.resident_bytes()==0&&world.instance_bytes()==0){
+            renderer.prewarm_pending=true;
+        }
+        count as i32
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_program_count(ptr:*const EgretRenderer)->u32{
-    ptr.as_ref().and_then(|renderer|renderer.project.as_ref()).map_or(0,|project|project.world_program_count() as u32)
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|renderer|renderer.project.as_ref()).map_or(0,|project|project.world_program_count() as u32)
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_destroy(ptr: *mut EgretRenderer) {
-    if !ptr.is_null() {
-        let mut renderer = Box::from_raw(ptr);
-        renderer.delete_gl();
-    }
+    crate::ffi_guard((), || unsafe {
+        if !ptr.is_null() {
+            let mut renderer = Box::from_raw(ptr);
+            renderer.delete_gl();
+        }
+    });
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_abandon(ptr: *mut EgretRenderer) {
-    if !ptr.is_null() {
-        drop(Box::from_raw(ptr));
-    }
+    crate::ffi_guard((), || unsafe {
+        if !ptr.is_null() {
+            drop(Box::from_raw(ptr));
+        }
+    });
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_upload(
     ptr: *mut EgretRenderer, page: u32, width: u32, height: u32, rgba: *const u8, length: usize,
 ) -> i32 {
-    let Some(renderer) = ptr.as_mut() else { return INVALID; };
-    let index = page as usize;
-    let limit = renderer.texture_limit.min(MAX_DIMENSION);
-    if index == 0 || index >= PAGE_SLOTS || !(1..=limit).contains(&width)
-        || !(1..=limit).contains(&height) || rgba.is_null() || length > MAX_PAGE_BYTES
-        || u64::from(width) * u64::from(height) * 4 != length as u64
-    {
-        return INVALID;
-    }
-    let rgba = slice::from_raw_parts(rgba, length);
-    // Peak resident bytes include both the old and replacement textures during allocation.
-    if renderer.resident_bytes + renderer.layers.ledger.resident_bytes() + length > MAX_RESIDENT_BYTES { return INVALID; }
-    let canonical = canonical_page(rgba);
-    // Replace atomically. On a failed allocation the prior page remains drawable.
-    let Some(name) = texture(width, height, canonical.as_deref().unwrap_or(rgba)) else { return GPU_FAILURE; };
-    renderer.opaque_pages[index] = canonical.is_none();
-    renderer.release_world_view(index);
-    let old = renderer.textures[index];
-    renderer.textures[index] = name;
-    glDeleteTextures(1, &old);
-    renderer.resident_bytes += length;
-    let [old_w, old_h] = renderer.page_sizes[index];
-    renderer.resident_bytes -= old_w as usize * old_h as usize * 4;
-    renderer.page_sizes[index] = [width, height];
-    0
+    crate::ffi_guard(INVALID, || unsafe {
+        let Some(renderer) = ptr.as_mut() else { return INVALID; };
+        let index = page as usize;
+        let limit = renderer.texture_limit.min(MAX_DIMENSION);
+        if index == 0 || index >= PAGE_SLOTS || !(1..=limit).contains(&width)
+            || !(1..=limit).contains(&height) || rgba.is_null() || length > MAX_PAGE_BYTES
+            || u64::from(width) * u64::from(height) * 4 != length as u64
+        {
+            return INVALID;
+        }
+        let rgba = slice::from_raw_parts(rgba, length);
+        // Peak resident bytes include both the old and replacement textures during allocation.
+        if renderer.resident_bytes + renderer.layers.ledger.resident_bytes() + length > MAX_RESIDENT_BYTES { return INVALID; }
+        let canonical = canonical_page(rgba);
+        // Replace atomically. On a failed allocation the prior page remains drawable.
+        let Some(name) = texture(width, height, canonical.as_deref().unwrap_or(rgba)) else { return GPU_FAILURE; };
+        renderer.opaque_pages[index] = canonical.is_none();
+        renderer.release_world_view(index);
+        let old = renderer.textures[index];
+        renderer.textures[index] = name;
+        glDeleteTextures(1, &old);
+        renderer.resident_bytes += length;
+        let [old_w, old_h] = renderer.page_sizes[index];
+        renderer.resident_bytes -= old_w as usize * old_h as usize * 4;
+        renderer.page_sizes[index] = [width, height];
+        0
+    })
 }
 
 /// GLES3 guarantees ETC2/EAC color and linear data formats. Independent from frame version.
@@ -745,26 +761,28 @@ unsafe fn etc2_texture(info:&crate::texture_etc2::EgretEtc2Info,packet:&[u8],lin
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_upload_etc2(ptr:*mut EgretRenderer,page:u32,packet:*const u8,length:usize)->i32{
-    let Some(renderer)=ptr.as_mut()else{return INVALID};let id=page as usize;
-    if id==0||id>=PAGE_SLOTS||packet.is_null()||length>crate::texture_etc2::MAX_PACKET_BYTES{return INVALID;}
-    let packet=slice::from_raw_parts(packet,length);let Some(info)=crate::texture_etc2::parse(packet)else{return INVALID};
-    let charge=info.payload_bytes*(info.roles.count_ones()as usize);
-    if info.width>renderer.texture_limit||info.height>renderer.texture_limit||renderer.resident_bytes+renderer.layers.ledger.resident_bytes()+charge>MAX_RESIDENT_BYTES{return INVALID;}
-    let mut candidate=[0u32;2];
-    for role in 0..2 {if info.roles&(1<<role)!=0 {
-        match etc2_texture(&info,packet,role==1){Some(name)=>candidate[role]=name,None=>{glDeleteTextures(2,candidate.as_ptr());return GPU_FAILURE;}}
-    }}
-    // The old page and both world roles remain live until all allocations succeed.
-    renderer.release_world_view(id);glDeleteTextures(1,&renderer.textures[id]);renderer.textures[id]=0;
-    let [w,h]=renderer.page_sizes[id];renderer.resident_bytes-=w as usize*h as usize*4;renderer.page_sizes[id]=[0;2];
-    renderer.world_textures[id]=candidate[0];renderer.world_data_textures[id]=candidate[1];
-    renderer.world_view_bytes[id]=candidate.map(|n|if n==0{0}else{info.payload_bytes});
-    renderer.resident_bytes+=charge;0
+    crate::ffi_guard(INVALID, || unsafe {
+        let Some(renderer)=ptr.as_mut()else{return INVALID};let id=page as usize;
+        if id==0||id>=PAGE_SLOTS||packet.is_null()||length>crate::texture_etc2::MAX_PACKET_BYTES{return INVALID;}
+        let packet=slice::from_raw_parts(packet,length);let Some(info)=crate::texture_etc2::parse(packet)else{return INVALID};
+        let charge=info.payload_bytes*(info.roles.count_ones()as usize);
+        if info.width>renderer.texture_limit||info.height>renderer.texture_limit||renderer.resident_bytes+renderer.layers.ledger.resident_bytes()+charge>MAX_RESIDENT_BYTES{return INVALID;}
+        let mut candidate=[0u32;2];
+        for role in 0..2 {if info.roles&(1<<role)!=0 {
+            match etc2_texture(&info,packet,role==1){Some(name)=>candidate[role]=name,None=>{glDeleteTextures(2,candidate.as_ptr());return GPU_FAILURE;}}
+        }}
+        // The old page and both world roles remain live until all allocations succeed.
+        renderer.release_world_view(id);glDeleteTextures(1,&renderer.textures[id]);renderer.textures[id]=0;
+        let [w,h]=renderer.page_sizes[id];renderer.resident_bytes-=w as usize*h as usize*4;renderer.page_sizes[id]=[0;2];
+        renderer.world_textures[id]=candidate[0];renderer.world_data_textures[id]=candidate[1];
+        renderer.world_view_bytes[id]=candidate.map(|n|if n==0{0}else{info.payload_bytes});
+        renderer.resident_bytes+=charge;0
+    })
 }
 /// Sum of committed page/mip payloads; excludes backend allocation overhead and transient work.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_texture_payload_bytes(ptr:*const EgretRenderer)->usize{
-    ptr.as_ref().map_or(0,|r|r.resident_bytes)
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.resident_bytes) })
 }
 
 /// Prepare the native sRGB view from the original immutable bytes of a published page.
@@ -772,7 +790,7 @@ pub unsafe extern "C" fn egret_renderer_texture_payload_bytes(ptr:*const EgretRe
 pub unsafe extern "C" fn egret_renderer_prepare_world_page(
     ptr: *mut EgretRenderer, page: u32, rgba: *const u8, length: usize,
 ) -> i32 {
-    prepare_world_view(ptr, page, rgba, length, false)
+    crate::ffi_guard(INVALID, || unsafe { prepare_world_view(ptr, page, rgba, length, false) })
 }
 
 /// A glTF normal or metal/roughness map stores linear channel data.
@@ -780,7 +798,7 @@ pub unsafe extern "C" fn egret_renderer_prepare_world_page(
 pub unsafe extern "C" fn egret_renderer_prepare_world_data_page(
     ptr: *mut EgretRenderer, page: u32, rgba: *const u8, length: usize,
 ) -> i32 {
-    prepare_world_view(ptr, page, rgba, length, true)
+    crate::ffi_guard(INVALID, || unsafe { prepare_world_view(ptr, page, rgba, length, true) })
 }
 
 unsafe fn prepare_world_view(
@@ -820,18 +838,20 @@ unsafe fn prepare_world_view(
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_release(ptr: *mut EgretRenderer, page: u32) -> i32 {
-    let Some(renderer) = ptr.as_mut() else { return INVALID; };
-    let index = page as usize;
-    if index == 0 || index >= PAGE_SLOTS { return INVALID; }
-    let name = renderer.textures[index];
-    if name == 0 && renderer.world_textures[index]==0 && renderer.world_data_textures[index]==0 { return MISSING_PAGE; }
-    glDeleteTextures(1, &name);
-    renderer.release_world_view(index);
-    renderer.textures[index] = 0;
-    let [w, h] = renderer.page_sizes[index];
-    renderer.resident_bytes -= w as usize * h as usize * 4;
-    renderer.page_sizes[index] = [0; 2];
-    0
+    crate::ffi_guard(INVALID, || unsafe {
+        let Some(renderer) = ptr.as_mut() else { return INVALID; };
+        let index = page as usize;
+        if index == 0 || index >= PAGE_SLOTS { return INVALID; }
+        let name = renderer.textures[index];
+        if name == 0 && renderer.world_textures[index]==0 && renderer.world_data_textures[index]==0 { return MISSING_PAGE; }
+        glDeleteTextures(1, &name);
+        renderer.release_world_view(index);
+        renderer.textures[index] = 0;
+        let [w, h] = renderer.page_sizes[index];
+        renderer.resident_bytes -= w as usize * h as usize * 4;
+        renderer.page_sizes[index] = [0; 2];
+        0
+    })
 }
 
 /// Independent segmented E3G2 geometry stream; ordinary E3G1 limits remain unchanged.
@@ -840,85 +860,105 @@ pub extern "C" fn egret_renderer_world_segmented_geometry_version()->u32{1}
 /// Candidate definition payload; includes claimed bytes of unfinished meshes.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_staged_geometry_bytes(ptr:*const EgretRenderer)->usize{
-    ptr.as_ref().map_or(0,|r|r.world_uploads.staged_payload_bytes())
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.world_uploads.staged_payload_bytes()) })
 }
 /// Peak logical bytes of the single mesh assembly during the current transaction.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_geometry_assembly_peak(ptr:*const EgretRenderer)->usize{
-    ptr.as_ref().map_or(0,|r|r.world_uploads.assembly_peak_bytes())
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0,|r|r.world_uploads.assembly_peak_bytes()) })
 }
 
 /// Committed logical vertex/index payload in the GL stores (not driver memory).
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_geometry_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_bytes())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_bytes())
+    })
 }
 
 /// Exact retained Rust vertex/index Vec capacity, excluding allocator overhead,
 /// bridge recovery copies and driver-side bytes. Streamed mesh definitions retain none.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_cpu_geometry_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_cpu_geometry_bytes())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_cpu_geometry_bytes())
+    })
 }
 
 /// Live segmented assembly capacity, not the logical admitted transaction size or its peak.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_geometry_assembly_cpu_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().map_or(0, |r| r.world_uploads.assembly_cpu_bytes())
+    crate::ffi_guard(0, || unsafe { ptr.as_ref().map_or(0, |r| r.world_uploads.assembly_cpu_bytes()) })
 }
 
 /// Last accepted world target and physical HUD dimensions; zero before presentation.
 /// A refused or staged packet cannot change this sample.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_presented_dimensions(ptr: *const EgretRenderer, out: *mut u32) {
-    if !out.is_null() {
-        let sizes = ptr.as_ref().map_or([0;4], |r| r.presented_dimensions);
-        ptr::copy_nonoverlapping(sizes.as_ptr(), out, sizes.len());
-    }
+    crate::ffi_guard((), || unsafe {
+        if !out.is_null() {
+            let sizes = ptr.as_ref().map_or([0;4], |r| r.presented_dimensions);
+            ptr::copy_nonoverlapping(sizes.as_ptr(), out, sizes.len());
+        }
+    });
 }
 
 /// Accepted native instance stream bytes, separate from immutable mesh geometry.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_instance_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_bytes())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_bytes())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_instance_upload_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_upload_bytes())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_upload_bytes())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_instance_copy_bytes(ptr: *const EgretRenderer) -> usize {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_copy_bytes())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_copy_bytes())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_instanced_draw_calls(ptr: *const EgretRenderer) -> u32 {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_draw_calls())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_draw_calls())
+    })
 }
 
 /// Actual indexed calls and submitted triangles, including World3D shadow/reflection passes.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_draw_calls(ptr: *const EgretRenderer) -> u32 {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.draw_calls())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.draw_calls())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_triangles(ptr: *const EgretRenderer) -> u64 {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.triangles())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.triangles())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_instanced_triangles(ptr: *const EgretRenderer) -> u64 {
-    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_triangles())
+    crate::ffi_guard(0, || unsafe {
+        ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_triangles())
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_draw(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
 ) -> i32 {
-    draw_packet(ptr, bytes, length, width, height, DrawProfile::Android)
+    crate::ffi_guard(INVALID, || unsafe { draw_packet(ptr, bytes, length, width, height, DrawProfile::Android) })
 }
 
 /// Preserve the standalone portable profile for callers with no delivery receipt.
@@ -926,14 +966,14 @@ pub unsafe extern "C" fn egret_renderer_draw(
 pub unsafe extern "C" fn egret_renderer_draw_portable(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
 ) -> i32 {
-    draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableFull)
+    crate::ffi_guard(INVALID, || unsafe { draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableFull) })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_draw_portable_resident(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
 ) -> i32 {
-    draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableResident)
+    crate::ffi_guard(INVALID, || unsafe { draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableResident) })
 }
 
 /// E3DA only extends the negotiated resident portable profile, not the legacy entry.
@@ -941,7 +981,7 @@ pub unsafe extern "C" fn egret_renderer_draw_portable_resident(
 pub unsafe extern "C" fn egret_renderer_draw_portable_mixed_resident(
     ptr:*mut EgretRenderer, bytes:*const u8, length:usize, width:u32, height:u32,
 ) -> i32 {
-    draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableMixedResident)
+    crate::ffi_guard(INVALID, || unsafe { draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableMixedResident) })
 }
 
 /// E3DB opt-in entry for portable hosts; older portable entries refuse the new protocol.
@@ -949,13 +989,15 @@ pub unsafe extern "C" fn egret_renderer_draw_portable_mixed_resident(
 pub unsafe extern "C" fn egret_renderer_draw_portable_composable_resident(
     ptr:*mut EgretRenderer, bytes:*const u8, length:usize, width:u32, height:u32,
 ) -> i32 {
-    draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableComposableResident)
+    crate::ffi_guard(INVALID, || unsafe { draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableComposableResident) })
 }
 
 /// Release only uploads from an interrupted VM-to-GPU transaction.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut EgretRenderer) {
-    if let Some(renderer) = renderer.as_mut() { renderer.world_uploads.clear(); }
+    crate::ffi_guard((), || unsafe {
+        if let Some(renderer) = renderer.as_mut() { renderer.world_uploads.clear(); }
+    });
 }
 
 #[derive(Clone, Copy, PartialEq)]

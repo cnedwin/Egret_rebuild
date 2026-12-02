@@ -46,3 +46,25 @@ mod world_ffi;
 mod world_gles;
 #[cfg(test)]
 mod world_instance_upload;
+
+/// Catch unwinding panics at `extern "C"` boundaries and return a deterministic error sentinel.
+#[inline]
+#[allow(dead_code)]
+pub(crate) fn ffi_guard<T>(fallback: T, body: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(fallback)
+}
+
+#[cfg(test)]
+mod ffi_guard_tests {
+    use super::ffi_guard;
+
+    #[test]
+    fn ffi_guard_preserves_normal_results_and_converts_panics_to_sentinels() {
+        assert_eq!(ffi_guard(-1, || 42), 42);
+        assert_eq!(ffi_guard(1, || -> i32 { panic!("simulated ffi fault") }), 1);
+        assert!(ffi_guard(std::ptr::null_mut::<u8>(), || -> *mut u8 {
+            panic!("simulated allocation fault")
+        })
+        .is_null());
+    }
+}
