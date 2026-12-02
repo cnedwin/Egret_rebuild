@@ -14,8 +14,8 @@ for(const args of [['tools/check-repository-hygiene.mjs',...hygiene],...metadata
  if(result.error)throw result.error;
  if(result.status!==0)process.exit(result.status??1);
 }
-// The existing knowledge-base validator remains the canonical structure check.
-const kb=spawnSync('pwsh',['-NoProfile','-File','knowledge-base/tools/Validate-KnowledgeBase.ps1','-CheckOnly'],{cwd:root,stdio:'inherit'});
+// The pure-Node knowledge-base validator runs the canonical structure check without PowerShell.
+const kb=spawnSync(process.execPath,['tools/validate-knowledge-base.mjs','--check-only'],{cwd:root,stdio:'inherit'});
 if(kb.error)throw kb.error;
 if(kb.status!==0)process.exit(kb.status??1);
 console.log(withoutTests?'Pre-push structural and headless checks PASS without the test files; every test shard must pass separately.':'Pre-push structural and headless checks PASS; public content and translation meaning require author review.');

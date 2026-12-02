@@ -37,6 +37,18 @@ function execute(root, executable, args, input) {
 }
 const authored = 'Unicode 😀  \r\n\r\nsecond\r\n\r\n';
 const expected = Buffer.from('Unicode 😀  \n\nsecond\n');
+const pwshCommand = process.env.EGRET_TEST_PWSH || 'pwsh';
+const isCi =
+  Boolean(process.env.CI && process.env.CI !== '0' && process.env.CI.toLowerCase() !== 'false') ||
+  Boolean(
+    process.env.GITHUB_ACTIONS &&
+      process.env.GITHUB_ACTIONS !== '0' &&
+      process.env.GITHUB_ACTIONS.toLowerCase() !== 'false'
+  );
+const hasLocalPwsh =
+  isCi ||
+  spawnSync(pwshCommand, ['-NoLogo', '-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).error?.code !==
+    'ENOENT';
 
 test('Node authoring entry writes explicit UTF8/LF while preserving authored interior spaces', () =>
   fixture(async root => {
@@ -49,23 +61,27 @@ test('Node authoring entry writes explicit UTF8/LF while preserving authored int
     assert.equal(result.status, 0, result.stderr.toString());
     assert.deepEqual(await readFile(path.join(root, 'docs/node.md')), expected);
   }));
-test('PowerShell wrapper writes the same bytes without Environment.NewLine', () =>
-  fixture(async root => {
-    const result = execute(root, process.env.EGRET_TEST_PWSH || 'pwsh', [
-      '-NoLogo',
-      '-NoProfile',
-      '-File',
-      'knowledge-base/tools/Write-CanonicalText.ps1',
-      '-RelativePath',
-      'docs/powershell.md',
-      '-Text',
-      authored,
-      '-Node',
-      process.execPath
-    ]);
-    assert.equal(result.status, 0, result.stderr.toString());
-    assert.deepEqual(await readFile(path.join(root, 'docs/powershell.md')), expected);
-  }));
+test(
+  'PowerShell wrapper writes the same bytes without Environment.NewLine',
+  { skip: hasLocalPwsh ? false : 'Optional local PowerShell wrapper skipped because pwsh is not installed' },
+  () =>
+    fixture(async root => {
+      const result = execute(root, pwshCommand, [
+        '-NoLogo',
+        '-NoProfile',
+        '-File',
+        'knowledge-base/tools/Write-CanonicalText.ps1',
+        '-RelativePath',
+        'docs/powershell.md',
+        '-Text',
+        authored,
+        '-Node',
+        process.execPath
+      ]);
+      assert.equal(result.status, 0, result.stderr.toString());
+      assert.deepEqual(await readFile(path.join(root, 'docs/powershell.md')), expected);
+    })
+);
 test('authoring entry refuses an original legal file without changing its raw bytes', () =>
   fixture(async root => {
     const original = Buffer.from('Original legal material\r\n');

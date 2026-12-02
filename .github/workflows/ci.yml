@@ -266,7 +266,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/check-publication.mjs --contribution
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pwsh -NoProfile -File knowledge-base/tools/Validate-KnowledgeBase.ps1 -CheckOnly
+          node tools/validate-knowledge-base.mjs --check-only
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           'Windows documentation-only checks passed on the bound PR merge tree. Engine verification was not run in this job.' |
             Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
