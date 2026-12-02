@@ -72,9 +72,15 @@ function copyTree(from, to) {
     const source = path.join(from, item.name),
       target = path.join(to, item.name);
     if (item.isDirectory()) copyTree(source, target);
-    // Maps and build records describe sources the archive does not hold.
-    else if (item.isFile() && !item.name.endsWith('.map') && !item.name.endsWith('.tsbuildinfo'))
-      fs.copyFileSync(source, target);
+    // Maps and build records describe sources the archive does not hold; strip dangling sourceMappingURL comments too.
+    else if (item.isFile() && !item.name.endsWith('.map') && !item.name.endsWith('.tsbuildinfo')) {
+      if (item.name.endsWith('.js') || item.name.endsWith('.d.ts')) {
+        const cleaned = fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n');
+        fs.writeFileSync(target, cleaned);
+      } else {
+        fs.copyFileSync(source, target);
+      }
+    }
   }
 }
 /** The size and SHA-256 of a file. */

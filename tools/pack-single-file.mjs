@@ -82,6 +82,107 @@ export function singleFileSource(names) {
   return [...byEntry].map(([entry, list]) => 'export { ' + list.join(', ') + " } from '" + entry + "';\n").join('');
 }
 
+function stripCommentsForExports(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+}
+
+/**
+ * Builds self-contained TypeScript declarations (`<base>.d.ts` + `<base>.ambient.d.ts`) for a standalone bundle
+ * so external TypeScript consumers need no `@egret/engine` installation.
+ */
+export function singleFileTypes(entries, base, from = root) {
+  const jsModules = workspaceModules(from);
+  const dtsModules = new Map();
+  for (const [spec, jsFile] of jsModules) {
+    const dtsFile = jsFile.replace(/\.js$/, '.d.ts');
+    if (fs.existsSync(dtsFile)) dtsModules.set(spec, path.resolve(dtsFile));
+  }
+  const scopePrefix = '__egret_types_' + base + '__';
+  const moduleId = file => scopePrefix + '/' + path.relative(from, file).split(path.sep).join('/');
+  const resolveDts = (fromFile, spec) => {
+    if (spec.startsWith('.')) {
+      const target = path.resolve(path.dirname(fromFile), spec.replace(/\.js$/, '.d.ts'));
+      if (!fs.existsSync(target))
+        throw refuse('SINGLE_FILE_TYPES', 'Missing declaration ' + spec + ' from ' + fromFile);
+      return target;
+    }
+    const mapped = dtsModules.get(spec);
+    if (!mapped) throw refuse('SINGLE_FILE_TYPES', 'No workspace declaration gives ' + spec + ' from ' + fromFile);
+    return mapped;
+  };
+  const visited = new Map();
+  function walk(file) {
+    if (visited.has(file)) return;
+    visited.set(file, '');
+    const raw = fs
+      .readFileSync(file, 'utf8')
+      .replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n')
+      .replace(/^(\s*)declare\s+/gm, '$1')
+      .replace(/^(\s*export\s+)declare\s+/gm, '$1');
+    const rewritten = raw
+      .replace(/((?:\bfrom|\bimport)\s*['"])([^'"]+)(['"])/g, (_, pre, spec, post) => {
+        const target = resolveDts(file, spec);
+        walk(target);
+        return pre + moduleId(target) + post;
+      })
+      .replace(/(\bimport\s*\(\s*['"])([^'"]+)(['"]\s*\))/g, (_, pre, spec, post) => {
+        const target = resolveDts(file, spec);
+        walk(target);
+        return pre + moduleId(target) + post;
+      });
+    visited.set(file, "declare module '" + moduleId(file) + "' {\n" + rewritten.trimEnd() + '\n}\n');
+  }
+  function exportedNames(file, memo) {
+    if (memo.has(file)) return memo.get(file);
+    const found = new Set();
+    memo.set(file, found);
+    const clean = stripCommentsForExports(fs.readFileSync(file, 'utf8'));
+    for (const m of clean.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const token = part.trim().replace(/^type\s+/, '');
+        if (!token) continue;
+        const alias = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(token);
+        found.add(alias ? alias[1] : token);
+      }
+    }
+    for (const m of clean.matchAll(
+      /\bexport\s+(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/g
+    )) {
+      found.add(m[1]);
+    }
+    for (const m of clean.matchAll(/\bexport\s+\*\s+from\s+['"]([^'"]+)['"]/g)) {
+      for (const name of exportedNames(resolveDts(file, m[1]), memo)) found.add(name);
+    }
+    for (const m of clean.matchAll(/\bexport\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+['"]([^'"]+)['"]/g)) {
+      found.add(m[1]);
+    }
+    return found;
+  }
+  for (const entry of entries) {
+    const file = dtsModules.get(entry);
+    if (!file) throw refuse('SINGLE_FILE_NOT_BUILT', entry + ' declarations are not built. Run the build first.');
+    walk(file);
+  }
+  const memo = new Map(),
+    claimed = new Set(),
+    reexports = [];
+  for (const entry of entries) {
+    const file = dtsModules.get(entry);
+    const own = [...exportedNames(file, memo)].filter(name => !claimed.has(name)).sort();
+    for (const name of own) claimed.add(name);
+    if (own.length) reexports.push('export { ' + own.join(', ') + " } from '" + moduleId(file) + "';");
+  }
+  const ambientFile = base + '.ambient.d.ts',
+    entryFile = base + '.d.ts';
+  return {
+    entryFile,
+    entryBytes: Buffer.from(['/// <reference path="./' + ambientFile + '" />', ...reexports].join('\n') + '\n', 'utf8'),
+    ambientFile,
+    ambientBytes: Buffer.from([...visited.values()].join(''), 'utf8'),
+    exportedNames: [...claimed].sort()
+  };
+}
+
 /** The sizes of a file: as written, and as a server sends it. */
 export function fileSizes(bytes) {
   return {
@@ -166,7 +267,7 @@ async function main(args) {
       });
     }
   };
-  const report = { version, bundler: 'esbuild ' + esbuild.version, sets: {}, files: {} };
+  const report = { version, bundler: 'esbuild ' + esbuild.version, sets: {}, files: {}, types: {} };
   const files = [],
     made = [];
   for (const [base, entries, what, works] of [
@@ -177,8 +278,15 @@ async function main(args) {
     for (const entry of entries) namespaces.push([entry, await import(pathToFileURL(modules.get(entry)).href)]);
     const names = singleFileNames(namespaces),
       source = singleFileSource(names),
+      declarations = singleFileTypes(entries, base),
       banner = bannerOf(what);
     report.sets[base] = { entries: [...entries], names: [...names.keys()] };
+    files.push(
+      [declarations.entryFile, declarations.entryBytes],
+      [declarations.ambientFile, declarations.ambientBytes]
+    );
+    report.types[declarations.entryFile] = fileSizes(declarations.entryBytes);
+    report.types[declarations.ambientFile] = fileSizes(declarations.ambientBytes);
     made.push([base, names, works]);
     for (const [file, format] of [
       [base + '.js', { format: 'iife', globalName: 'Egret' }],

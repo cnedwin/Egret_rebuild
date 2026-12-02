@@ -49,7 +49,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           node tools/pack-single-file.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --version "$version" --out "$browser"
           scripts=(egret2d.js egret2d.mjs egret3d.js egret3d.mjs)
-          (cd "$browser" && cp "${scripts[@]}" "$release/" && zip -q "$release/egret-browser.zip" "${scripts[@]}" llms.txt LICENSE NOTICE robust-predicates.LICENSE report.json)
+          declarations=(egret2d.d.ts egret2d.ambient.d.ts egret3d.d.ts egret3d.ambient.d.ts)
+          (cd "$browser" && cp "${scripts[@]}" "$release/" && zip -q "$release/egret-browser.zip" "${scripts[@]}" "${declarations[@]}" llms.txt LICENSE NOTICE robust-predicates.LICENSE report.json)
           mkdir "$starter"
           cp examples/starter/release/{index.html,main.mjs,package.json} LICENSE NOTICE "$starter/"
           engine=$(node -p "require('$release/release.json').packages.find(item => item.name === '@egret/engine').install")
