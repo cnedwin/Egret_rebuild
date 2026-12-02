@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The classic BGM channel emits soundComplete only when its owning output finishes naturally. */
+/** The classic BGM channel supports finite or infinite loop counts and emits soundComplete after the final pass. */
 export function classicSoundResource(output, EventDispatcher, scope, report) {
   let live,
     disposed = false;
@@ -7,18 +7,41 @@ export function classicSoundResource(output, EventDispatcher, scope, report) {
     #voice;
     #stopped = false;
     #volume = 1;
-    constructor(offset) {
+    #remaining;
+    constructor(offset, loops) {
       super();
-      this.#voice = output.start(offset);
-      void this.#voice.ended.then(
+      this.#remaining = loops <= 0 ? Infinity : loops;
+      this.#start(offset, false);
+    }
+    #start(offset, applyVolume) {
+      const currentVoice = output.start(offset);
+      this.#voice = currentVoice;
+      if (applyVolume && this.#volume !== 1) currentVoice.setVolume(this.#volume);
+      void currentVoice.ended.then(
         reason => {
-          if (reason !== 'finished') this.#stopped = true;
-          if (live !== this || disposed || scope.signal.aborted) return;
+          if (this.#voice !== currentVoice) return;
+          if (reason !== 'finished') {
+            this.#stopped = true;
+            if (live === this) live = undefined;
+            return;
+          }
+          if (this.#stopped || live !== this || disposed || scope.signal.aborted) return;
+          this.#remaining -= 1;
+          if (this.#remaining > 0) {
+            try {
+              this.#start(0, true);
+            } catch (error) {
+              this.#stopped = true;
+              if (live === this) live = undefined;
+              report(error);
+            }
+            return;
+          }
           live = undefined;
-          if (reason === 'finished') this.dispatchEventWith('soundComplete');
+          this.dispatchEventWith('soundComplete');
         },
         error => {
-          if (live === this && !disposed && !scope.signal.aborted) {
+          if (this.#voice === currentVoice && live === this && !disposed && !scope.signal.aborted) {
             live = undefined;
             report(error);
           }
@@ -48,12 +71,12 @@ export function classicSoundResource(output, EventDispatcher, scope, report) {
     get length() {
       return output.seconds;
     },
-    play(offset = 0, loops = 1) {
+    play(offset = 0, loops = 0) {
       if (disposed || scope.signal.aborted) throw new Error('The sound resource has been released.');
-      if (loops !== 1 || !Number.isFinite(offset) || offset < 0 || offset >= output.seconds)
-        throw new RangeError('Classic BGM accepts one playback from a position inside the soundtrack.');
+      if (!Number.isInteger(loops) || !Number.isFinite(offset) || offset < 0 || offset >= output.seconds)
+        throw new RangeError('Expected an integer loop count and a start position inside the soundtrack.');
       live?.stop();
-      live = new SoundChannel(offset);
+      live = new SoundChannel(offset, loops);
       return live;
     },
     close() {

@@ -13,7 +13,7 @@ export const hash = data => createHash('sha256').update(data).digest('hex');
 export const json = value => JSON.stringify(value, null, 2) + '\n';
 export const profile = 'egret-5.2-classic-web-2d';
 const sourceLimit = 512;
-const supportedModules = new Set(['egret', 'game', 'res', 'assetsmanager', 'promise', 'eui', 'dragonBones']);
+const supportedModules = new Set(['egret', 'game', 'res', 'assetsmanager', 'promise', 'eui', 'dragonBones', 'tween']);
 const scaleModes = {
   showAll: 'contain',
   noBorder: 'cover',
@@ -232,7 +232,7 @@ function inspectClassic(properties, options, read, classic53) {
   const modules = Array.isArray(properties.modules) ? properties.modules : [];
   const unsupported = modules.filter(
     module =>
-      !(supportedModules.has(module?.name) || ((wing5015 || classic51) && module?.name === 'tween')) ||
+      !supportedModules.has(module?.name) ||
       (module.path !== undefined &&
         module.path !== '${EGRET_DEFAULT}' &&
         !(wing5015 && module.name === 'promise' && module.path === './promise'))
