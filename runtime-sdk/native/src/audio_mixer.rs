@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const RATE: u64 = 48_000;
 const MAX_VOICES: usize = 24;
@@ -218,6 +218,19 @@ impl Mixer {
             right_peak: 0,
         }))
     }
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+    fn reap_dead(voices: &mut Vec<Voice>, reaped: &mut Vec<Arc<Clip>>) {
+        for voice in voices.iter_mut() {
+            if !voice.alive {
+                if let Some(clip) = voice.clip.take() {
+                    reaped.push(clip);
+                }
+            }
+        }
+        voices.retain(|v| v.alive);
+    }
     fn reserve(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32) -> u32 {
         self.reserve_voice(first, count, repeat, gain, pan, true)
     }
@@ -229,29 +242,35 @@ impl Mixer {
         if !(0.0..=1.0).contains(&gain) || !(-1.0..=1.0).contains(&pan) {
             return 0;
         }
-        let mut state = self.0.lock().unwrap();
-        state.voices.retain(|v| v.alive);
-        if !state.active || state.voices.len() >= MAX_VOICES || state.next > i32::MAX as u32 {
-            return 0;
-        }
-        let id = state.next;
-        state.next += 1;
-        state.voices.push(Voice {
-            id,
-            first: first.into(),
-            count: count.into(),
-            repeat,
-            gain,
-            pan,
-            cursor: 0,
-            alive: true,
-            playing,
-            clip: None,
-        });
+        let mut reaped = Vec::new();
+        let id = {
+            let mut state = self.state();
+            Self::reap_dead(&mut state.voices, &mut reaped);
+            if !state.active || state.voices.len() >= MAX_VOICES || state.next > i32::MAX as u32 {
+                0
+            } else {
+                let id = state.next;
+                state.next += 1;
+                state.voices.push(Voice {
+                    id,
+                    first: first.into(),
+                    count: count.into(),
+                    repeat,
+                    gain,
+                    pan,
+                    cursor: 0,
+                    alive: true,
+                    playing,
+                    clip: None,
+                });
+                id
+            }
+        };
+        drop(reaped);
         id
     }
     fn cached(&self, id: u32, path: &str) -> u32 {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         let Some(i) = state.voices.iter().position(|v| v.id == id && v.alive) else {
             return 2;
         };
@@ -272,41 +291,45 @@ impl Mixer {
             self.stop(id);
             return false;
         };
-        let mut state = self.0.lock().unwrap();
-        state.voices.retain(|v| v.alive);
-        let Some(i) = state.voices.iter().position(|v| v.id == id) else {
-            return false;
-        };
-        while state.cache.len() >= MAX_VOICES
-            || state.cache.iter().map(|v| v.1.bytes()).sum::<usize>() + clip.bytes()
-                > MAX_CACHE_BYTES
-        {
-            let Some(c) = state
-                .cache
-                .iter()
-                .position(|v| Arc::strong_count(&v.1) == 1)
-            else {
-                state.voices[i].alive = false;
+        let mut reaped = Vec::new();
+        let mut evicted = Vec::new();
+        let attached = (|| {
+            let mut state = self.state();
+            Self::reap_dead(&mut state.voices, &mut reaped);
+            let Some(i) = state.voices.iter().position(|v| v.id == id) else {
                 return false;
             };
-            state.cache.remove(c);
-        }
-        if !state.voices[i].attach(clip.clone()) {
-            return false;
-        }
-        state.cache.push((path.to_owned(), clip));
-        true
+            while state.cache.len() >= MAX_VOICES
+                || state.cache.iter().map(|v| v.1.bytes()).sum::<usize>() + clip.bytes()
+                    > MAX_CACHE_BYTES
+            {
+                let Some(c) = state
+                    .cache
+                    .iter()
+                    .position(|v| Arc::strong_count(&v.1) == 1)
+                else {
+                    state.voices[i].alive = false;
+                    return false;
+                };
+                evicted.push(state.cache.remove(c));
+            }
+            if !state.voices[i].attach(clip.clone()) {
+                return false;
+            }
+            state.cache.push((path.to_owned(), clip.clone()));
+            true
+        })();
+        drop((clip, reaped, evicted));
+        attached
     }
     fn alive(&self, id: u32) -> bool {
-        self.0
-            .lock()
-            .unwrap()
+        self.state()
             .voices
             .iter()
             .any(|v| v.id == id && v.alive)
     }
     fn update_voice(&self, id: u32, f: impl FnOnce(&mut Voice)) -> bool {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         let Some(v) = state.voices.iter_mut().find(|v| v.id == id && v.alive) else {
             return false;
         };
@@ -314,14 +337,17 @@ impl Mixer {
         true
     }
     fn stop(&self, id: u32) -> bool {
-        self.update_voice(id, |v| {
+        let mut released = None;
+        let stopped = self.update_voice(id, |v| {
             v.alive = false;
-            v.clip = None;
-        })
+            released = v.clip.take();
+        });
+        drop(released);
+        stopped
     }
     #[cfg(any(test, target_os = "android"))]
     fn start(&self, id: u32) -> bool {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         let Some(v) = state.voices.iter_mut().find(|v| v.id == id && v.alive && v.clip.is_some()) else {
             return false;
         };
@@ -335,31 +361,40 @@ impl Mixer {
         if !(0.0..=1.0).contains(&value) {
             return false;
         }
-        self.0.lock().unwrap().master = value;
+        self.state().master = value;
         true
     }
     fn limiter(&self,threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->bool{
         let Some(dynamics)=Dynamics::new(threshold,knee,ratio,attack,release)else{return false;};
-        let mut state=self.0.lock().unwrap();
+        let mut state=self.state();
         if state.voices.iter().any(|voice|voice.alive&&voice.playing){return false;}
         state.dynamics=Some(dynamics);true
     }
-    fn clear_limiter(&self)->bool{let mut state=self.0.lock().unwrap();if state.voices.iter().any(|voice|voice.alive&&voice.playing){return false;}state.dynamics=None;true}
+    fn clear_limiter(&self)->bool{let mut state=self.state();if state.voices.iter().any(|voice|voice.alive&&voice.playing){return false;}state.dynamics=None;true}
     fn active(&self, value: bool) {
-        self.0.lock().unwrap().active = value;
+        self.state().active = value;
     }
     fn clear(&self) {
-        let mut state = self.0.lock().unwrap();
-        state.voices.clear();
-        state.cache.clear();
-        if let Some(dynamics)=state.dynamics.as_mut(){dynamics.reduction=0.0;}
+        let (voices, cache) = {
+            let mut state = self.state();
+            if let Some(dynamics) = state.dynamics.as_mut() {
+                dynamics.reduction = 0.0;
+            }
+            (
+                std::mem::take(&mut state.voices),
+                std::mem::take(&mut state.cache),
+            )
+        };
+        drop((voices, cache));
     }
     // The realtime callback never waits on filesystem/control work and never allocates.
     // On rare lock contention it outputs silence without advancing voice positions.
     fn render(&self, output: &mut [i16]) {
         output.fill(0);
-        let Ok(mut state) = self.0.try_lock() else {
-            return;
+        let mut state = match self.0.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
         };
         if !state.active {
             return;
@@ -395,7 +430,7 @@ impl Mixer {
         state.right_peak = rp;
     }
     fn stats(&self) -> AudioStats {
-        let state = self.0.lock().unwrap();
+        let state = self.state();
         AudioStats {
             frames: state.frames,
             audible: state.audible,
@@ -475,8 +510,17 @@ impl OutputRegistry {
             }
         }
     }
-    fn retire(&mut self, token: usize) {
-        self.outputs.retain(|output| output.token != token);
+    fn retire(&mut self, token: usize) -> Vec<Output> {
+        let mut retired = Vec::new();
+        let mut i = 0;
+        while i < self.outputs.len() {
+            if self.outputs[i].token == token {
+                retired.push(self.outputs.remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        retired
     }
     fn render(&self, token: usize, data: &mut [i16]) {
         if let Some(output) = self
@@ -500,15 +544,24 @@ mod ffi {
         static REGISTRY: OnceLock<Mutex<OutputRegistry>> = OnceLock::new();
         REGISTRY.get_or_init(|| Mutex::new(OutputRegistry::new()))
     }
+    fn lock_outputs() -> MutexGuard<'static, OutputRegistry> {
+        outputs()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_create() -> *mut Mixer {
-        Arc::into_raw(Arc::new(Mixer::new())).cast_mut()
+        crate::ffi_guard(std::ptr::null_mut(), || {
+            Arc::into_raw(Arc::new(Mixer::new())).cast_mut()
+        })
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_destroy(m: *mut Mixer) {
-        if !m.is_null() {
-            drop(unsafe { Arc::from_raw(m) });
-        }
+        crate::ffi_guard((), || {
+            if !m.is_null() {
+                drop(unsafe { Arc::from_raw(m) });
+            }
+        });
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_reserve(
@@ -519,7 +572,9 @@ mod ffi {
         gain: f32,
         pan: f32,
     ) -> u32 {
-        unsafe { m.as_ref() }.map_or(0, |m| m.reserve(first, count, repeat, gain, pan))
+        crate::ffi_guard(0, || {
+            unsafe { m.as_ref() }.map_or(0, |m| m.reserve(first, count, repeat, gain, pan))
+        })
     }
     // Android commits a prepared voice only after checking its project-session identity.
     #[cfg(target_os = "android")]
@@ -527,12 +582,14 @@ mod ffi {
     pub unsafe extern "C" fn egret_audio_reserve_deferred(
         m: *const Mixer, first: u32, count: u32, repeat: bool, gain: f32, pan: f32,
     ) -> u32 {
-        unsafe { m.as_ref() }.map_or(0, |m| m.reserve_deferred(first, count, repeat, gain, pan))
+        crate::ffi_guard(0, || {
+            unsafe { m.as_ref() }.map_or(0, |m| m.reserve_deferred(first, count, repeat, gain, pan))
+        })
     }
     #[cfg(target_os = "android")]
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_start(m: *const Mixer, id: u32) -> bool {
-        unsafe { m.as_ref() }.is_some_and(|m| m.start(id))
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.start(id)))
     }
     unsafe fn path<'a>(p: *const u8, n: usize) -> Option<&'a str> {
         if p.is_null() || n == 0 || n > 128 {
@@ -547,10 +604,10 @@ mod ffi {
         p: *const u8,
         n: usize,
     ) -> u32 {
-        match (unsafe { m.as_ref() }, unsafe { path(p, n) }) {
+        crate::ffi_guard(2, || match (unsafe { m.as_ref() }, unsafe { path(p, n) }) {
             (Some(m), Some(p)) => m.cached(id, p),
             _ => 2,
-        }
+        })
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_load(
@@ -561,77 +618,95 @@ mod ffi {
         data: *const u8,
         len: usize,
     ) -> bool {
-        if data.is_null() || len == 0 || len > MAX_ASSET_BYTES {
-            return false;
-        }
-        match (unsafe { m.as_ref() }, unsafe { path(p, n) }) {
-            (Some(m), Some(p)) => m.load(id, p, unsafe { slice::from_raw_parts(data, len) }),
-            _ => false,
-        }
+        crate::ffi_guard(false, || {
+            if data.is_null() || len == 0 || len > MAX_ASSET_BYTES {
+                return false;
+            }
+            match (unsafe { m.as_ref() }, unsafe { path(p, n) }) {
+                (Some(m), Some(p)) => m.load(id, p, unsafe { slice::from_raw_parts(data, len) }),
+                _ => false,
+            }
+        })
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_alive(m: *const Mixer, id: u32) -> bool {
-        unsafe { m.as_ref() }.is_some_and(|m| m.alive(id))
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.alive(id)))
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_stop(m: *const Mixer, id: u32) -> bool {
-        unsafe { m.as_ref() }.is_some_and(|m| m.stop(id))
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.stop(id)))
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_gain(m: *const Mixer, id: u32, value: f32) -> bool {
-        unsafe { m.as_ref() }.is_some_and(|m| m.gain(id, value))
+        crate::ffi_guard(false, || {
+            unsafe { m.as_ref() }.is_some_and(|m| m.gain(id, value))
+        })
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_master(m: *const Mixer, value: f32) -> bool {
-        unsafe { m.as_ref() }.is_some_and(|m| m.master(value))
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.master(value)))
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_limiter_version()->u32{1}
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_configure_limiter(m:*const Mixer,enabled:bool,threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->bool{
-        unsafe{m.as_ref()}.is_some_and(|m|if enabled{m.limiter(threshold,knee,ratio,attack,release)}else{m.clear_limiter()})
+        crate::ffi_guard(false, || {
+            unsafe{m.as_ref()}.is_some_and(|m|if enabled{m.limiter(threshold,knee,ratio,attack,release)}else{m.clear_limiter()})
+        })
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_active(m: *const Mixer, value: bool) {
-        if let Some(m) = unsafe { m.as_ref() } {
-            m.active(value);
-        }
+        crate::ffi_guard((), || {
+            if let Some(m) = unsafe { m.as_ref() } {
+                m.active(value);
+            }
+        });
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_clear(m: *const Mixer) {
-        if let Some(m) = unsafe { m.as_ref() } {
-            m.clear();
-        }
+        crate::ffi_guard((), || {
+            if let Some(m) = unsafe { m.as_ref() } {
+                m.clear();
+            }
+        });
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_output_open(m: *const Mixer) -> usize {
-        if m.is_null() {
-            return 0;
-        }
-        // The supplied handle owns an Arc previously returned by egret_audio_create.
-        unsafe {
-            Arc::increment_strong_count(m);
-        }
-        let mixer = unsafe { Arc::from_raw(m) };
-        outputs().lock().unwrap().register(mixer)
+        crate::ffi_guard(0, || {
+            if m.is_null() {
+                return 0;
+            }
+            // The supplied handle owns an Arc previously returned by egret_audio_create.
+            unsafe {
+                Arc::increment_strong_count(m);
+            }
+            let mixer = unsafe { Arc::from_raw(m) };
+            let token = lock_outputs().register(mixer);
+            token
+        })
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_output_state(token: usize) -> u32 {
-        outputs().lock().unwrap().state(token) as u32
+        crate::ffi_guard(0, || lock_outputs().state(token) as u32)
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_output_notify(token: usize, state: u32) {
-        let state = match state {
-            1 => OutputState::Ready,
-            2 => OutputState::Interrupted,
-            3 => OutputState::Terminal,
-            _ => return,
-        };
-        outputs().lock().unwrap().notify(token, state);
+        crate::ffi_guard((), || {
+            let state = match state {
+                1 => OutputState::Ready,
+                2 => OutputState::Interrupted,
+                3 => OutputState::Terminal,
+                _ => return,
+            };
+            lock_outputs().notify(token, state);
+        });
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_output_retire(token: usize) {
-        outputs().lock().unwrap().retire(token);
+        crate::ffi_guard((), || {
+            let retired = lock_outputs().retire(token);
+            drop(retired);
+        });
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_output_render(
@@ -639,22 +714,26 @@ mod ffi {
         data: *mut i16,
         values: usize,
     ) {
-        if data.is_null() || values == 0 || values > 262144 {
-            return;
-        }
-        let output = unsafe { slice::from_raw_parts_mut(data, values) };
-        // Never wait for output retirement, another callback, or host control.
-        if let Ok(registry) = outputs().try_lock() {
-            registry.render(token, output);
-        } else {
-            output.fill(0);
-        }
+        crate::ffi_guard((), || {
+            if data.is_null() || values == 0 || values > 262144 {
+                return;
+            }
+            let output = unsafe { slice::from_raw_parts_mut(data, values) };
+            // Never wait for output retirement, another callback, or host control.
+            match outputs().try_lock() {
+                Ok(registry) => registry.render(token, output),
+                Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().render(token, output),
+                Err(TryLockError::WouldBlock) => output.fill(0),
+            }
+        });
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_stats(m: *const Mixer, out: *mut AudioStats) {
-        if let (Some(m), Some(out)) = (unsafe { m.as_ref() }, unsafe { out.as_mut() }) {
-            *out = m.stats();
-        }
+        crate::ffi_guard((), || {
+            if let (Some(m), Some(out)) = (unsafe { m.as_ref() }, unsafe { out.as_mut() }) {
+                *out = m.stats();
+            }
+        });
     }
 }
 
@@ -834,5 +913,25 @@ mod tests {
         assert!(Clip::parse(&malformed).is_none());
         mixer.clear();
         assert_eq!((mixer.stats().voices, mixer.stats().cache_bytes), (0, 0));
+    }
+
+    #[test]
+    fn poisoned_mixer_mutex_recovers_for_control_and_realtime_render() {
+        let mixer = Arc::new(Mixer::new());
+        let id = mixer.reserve(0, 0, true, 1.0, 0.0);
+        assert!(mixer.load(id, "tone", &wav(&[1200, -1200], 1, 48000)));
+        let poisoner = mixer.clone();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _guard = poisoner.0.lock().unwrap();
+            panic!("simulated thread panic while holding mixer lock");
+        }));
+        assert!(mixer.0.is_poisoned());
+        assert!(mixer.alive(id));
+        let mut output = [0i16; 4];
+        mixer.render(&mut output);
+        assert_eq!(output, [1200, 1200, -1200, -1200]);
+        assert!(mixer.stop(id));
+        mixer.clear();
+        assert_eq!(mixer.stats().voices, 0);
     }
 }

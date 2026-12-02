@@ -37,66 +37,86 @@ fn error(value:LayerError)->i32{match value{LayerError::MissingPage|LayerError::
     LayerError::Stale|LayerError::Pending=>3,LayerError::Budget=>4,LayerError::Invalid=>1}}
 #[no_mangle]
 pub extern "C" fn egret_layers2d_create()->*mut EgretLayerCache2D{
-    Box::into_raw(Box::new(EgretLayerCache2D{ledger:LayerLedger::default(),placements:Vec::new()}))
+    crate::ffi_guard(ptr::null_mut(), || {
+        Box::into_raw(Box::new(EgretLayerCache2D{ledger:LayerLedger::default(),placements:Vec::new()}))
+    })
 }
 #[no_mangle]
-pub unsafe extern "C" fn egret_layers2d_destroy(cache:*mut EgretLayerCache2D){if !cache.is_null(){drop(Box::from_raw(cache));}}
+pub unsafe extern "C" fn egret_layers2d_destroy(cache:*mut EgretLayerCache2D){
+    crate::ffi_guard((), || unsafe { if !cache.is_null(){drop(Box::from_raw(cache));} });
+}
 #[no_mangle]
-pub unsafe extern "C" fn egret_layers2d_reset(cache:*mut EgretLayerCache2D){if let Some(cache)=cache.as_mut(){cache.ledger.reset();cache.placements.clear();}}
+pub unsafe extern "C" fn egret_layers2d_reset(cache:*mut EgretLayerCache2D){
+    crate::ffi_guard((), || unsafe { if let Some(cache)=cache.as_mut(){cache.ledger.reset();cache.placements.clear();} });
+}
 #[no_mangle]
-pub unsafe extern "C" fn egret_layers2d_resident_bytes(cache:*const EgretLayerCache2D)->usize{cache.as_ref().map_or(0,|c|c.ledger.resident_bytes())}
+pub unsafe extern "C" fn egret_layers2d_resident_bytes(cache:*const EgretLayerCache2D)->usize{
+    crate::ffi_guard(0, || unsafe { cache.as_ref().map_or(0,|c|c.ledger.resident_bytes()) })
+}
 #[no_mangle]
-pub unsafe extern "C" fn egret_layers2d_ready_count(cache:*const EgretLayerCache2D)->usize{cache.as_ref().map_or(0,|c|c.ledger.ready_count())}
+pub unsafe extern "C" fn egret_layers2d_ready_count(cache:*const EgretLayerCache2D)->usize{
+    crate::ffi_guard(0, || unsafe { cache.as_ref().map_or(0,|c|c.ledger.ready_count()) })
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_layers2d_begin_bake(cache:*mut EgretLayerCache2D,decoder:*mut EgretFrame2D,
     packet:*const u8,length:usize,texture_bytes:usize,texture_limit:usize,bake_out:*mut EgretLayerBake2D,frame_out:*mut EgretProjectFrame2D)->i32{
-    let (Some(info),Some(out))=(bake_out.as_mut(),frame_out.as_mut())else{return 1;};
-    *info=EgretLayerBake2D::default();*out=EgretProjectFrame2D::default();
-    let (Some(cache),Some(decoder))=(cache.as_mut(),decoder.as_mut())else{return 1;};
-    cache.placements.clear();decoder.invalidate_project_masks();
-    if packet.is_null()||!(48..=24+MAX_FRAME_BYTES).contains(&length){return 1;}
-    let bytes=slice::from_raw_parts(packet,length);
-    let bake=match project_layers::decode_bake(bytes,decoder.page_sizes()){Ok(v)=>v,Err(e)=>return error(e)};
-    let meta=match cache.ledger.begin_with_limit(&bake,texture_bytes,texture_limit){Ok(v)=>v,Err(e)=>return error(e)};
-    let status=adopt_layer_frame(decoder,bake.frame,meta.size,out);
-    if status!=0{let _=cache.ledger.finish(meta.key,false);return status;}
-    *info=EgretLayerBake2D{key:meta.key.into(),width:meta.size[0],height:meta.size[1]};0
+    crate::ffi_guard(1, || unsafe {
+        let (Some(info),Some(out))=(bake_out.as_mut(),frame_out.as_mut())else{return 1;};
+        *info=EgretLayerBake2D::default();*out=EgretProjectFrame2D::default();
+        let (Some(cache),Some(decoder))=(cache.as_mut(),decoder.as_mut())else{return 1;};
+        cache.placements.clear();decoder.invalidate_project_masks();
+        if packet.is_null()||!(48..=24+MAX_FRAME_BYTES).contains(&length){return 1;}
+        let bytes=slice::from_raw_parts(packet,length);
+        let bake=match project_layers::decode_bake(bytes,decoder.page_sizes()){Ok(v)=>v,Err(e)=>return error(e)};
+        let meta=match cache.ledger.begin_with_limit(&bake,texture_bytes,texture_limit){Ok(v)=>v,Err(e)=>return error(e)};
+        let status=adopt_layer_frame(decoder,bake.frame,meta.size,out);
+        if status!=0{let _=cache.ledger.finish(meta.key,false);return status;}
+        *info=EgretLayerBake2D{key:meta.key.into(),width:meta.size[0],height:meta.size[1]};0
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_layers2d_finish_bake(cache:*mut EgretLayerCache2D,key:EgretLayerKey2D,accepted:u32,
     retired:*mut EgretLayerKey2D)->i32{
-    let Some(retired)=retired.as_mut()else{return 1;};*retired=EgretLayerKey2D::default();
-    let Some(cache)=cache.as_mut()else{return 1;};if accepted>1{return 1;}
-    match cache.ledger.finish(key.into(),accepted==1){Ok(old)=>{if let Some(old)=old{*retired=old.key.into();}0},Err(e)=>error(e)}
+    crate::ffi_guard(1, || unsafe {
+        let Some(retired)=retired.as_mut()else{return 1;};*retired=EgretLayerKey2D::default();
+        let Some(cache)=cache.as_mut()else{return 1;};if accepted>1{return 1;}
+        match cache.ledger.finish(key.into(),accepted==1){Ok(old)=>{if let Some(old)=old{*retired=old.key.into();}0},Err(e)=>error(e)}
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_layers2d_release(cache:*mut EgretLayerCache2D,packet:*const u8,length:usize,retired:*mut EgretLayerKey2D)->i32{
-    let Some(out)=retired.as_mut()else{return 1;};*out=EgretLayerKey2D::default();
-    let Some(cache)=cache.as_mut()else{return 1;};cache.placements.clear();
-    if packet.is_null()||length!=16{return 1;}
-    let key=match project_layers::decode_release(slice::from_raw_parts(packet,length)){Ok(v)=>v,Err(e)=>return error(e)};
-    match cache.ledger.release(key){Ok(old)=>{if let Some(old)=old{*out=old.key.into();}0},Err(e)=>error(e)}
+    crate::ffi_guard(1, || unsafe {
+        let Some(out)=retired.as_mut()else{return 1;};*out=EgretLayerKey2D::default();
+        let Some(cache)=cache.as_mut()else{return 1;};cache.placements.clear();
+        if packet.is_null()||length!=16{return 1;}
+        let key=match project_layers::decode_release(slice::from_raw_parts(packet,length)){Ok(v)=>v,Err(e)=>return error(e)};
+        match cache.ledger.release(key){Ok(old)=>{if let Some(old)=old{*out=old.key.into();}0},Err(e)=>error(e)}
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_layers2d_complete_retirement(cache:*mut EgretLayerCache2D,key:EgretLayerKey2D)->i32{
-    let Some(cache)=cache.as_mut()else{return 1;};match cache.ledger.complete_retirement(key.into()){Ok(_)=>0,Err(e)=>error(e)}
+    crate::ffi_guard(1, || unsafe {
+        let Some(cache)=cache.as_mut()else{return 1;};match cache.ledger.complete_retirement(key.into()){Ok(_)=>0,Err(e)=>error(e)}
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_layers2d_decode_frame(cache:*mut EgretLayerCache2D,decoder:*mut EgretFrame2D,
     packet:*const u8,length:usize,width:u32,height:u32,frame_out:*mut EgretProjectFrame2D,
     placement_out:*mut *const EgretLayerPlacement2D,count_out:*mut usize)->i32{
-    let (Some(out),Some(placements),Some(count))=(frame_out.as_mut(),placement_out.as_mut(),count_out.as_mut())else{return 1;};
-    *out=EgretProjectFrame2D::default();*placements=ptr::null();*count=0;
-    let (Some(cache),Some(decoder))=(cache.as_mut(),decoder.as_mut())else{return 1;};
-    cache.placements.clear();decoder.invalidate_project_masks();
-    if packet.is_null()||!(120..=24+512*72+MAX_FRAME_BYTES).contains(&length)||
-        !(1..=MAX_DIMENSION).contains(&width)||!(1..=MAX_DIMENSION).contains(&height){return 1;}
-    let present=match project_layers::decode_present(slice::from_raw_parts(packet,length),decoder.page_sizes(),&cache.ledger,[width,height]){
-        Ok(v)=>v,Err(e)=>return error(e)};
-    let status=adopt_layer_frame(decoder,present.frame,[width,height],out);if status!=0{return status;}
-    cache.placements.extend(present.placements.into_iter().map(EgretLayerPlacement2D::from));
-    *count=cache.placements.len();*placements=cache.placements.as_ptr();0
+    crate::ffi_guard(1, || unsafe {
+        let (Some(out),Some(placements),Some(count))=(frame_out.as_mut(),placement_out.as_mut(),count_out.as_mut())else{return 1;};
+        *out=EgretProjectFrame2D::default();*placements=ptr::null();*count=0;
+        let (Some(cache),Some(decoder))=(cache.as_mut(),decoder.as_mut())else{return 1;};
+        cache.placements.clear();decoder.invalidate_project_masks();
+        if packet.is_null()||!(120..=24+512*72+MAX_FRAME_BYTES).contains(&length)||
+            !(1..=MAX_DIMENSION).contains(&width)||!(1..=MAX_DIMENSION).contains(&height){return 1;}
+        let present=match project_layers::decode_present(slice::from_raw_parts(packet,length),decoder.page_sizes(),&cache.ledger,[width,height]){
+            Ok(v)=>v,Err(e)=>return error(e)};
+        let status=adopt_layer_frame(decoder,present.frame,[width,height],out);if status!=0{return status;}
+        cache.placements.extend(present.placements.into_iter().map(EgretLayerPlacement2D::from));
+        *count=cache.placements.len();*placements=cache.placements.as_ptr();0
+    })
 }
 
 #[cfg(test)]

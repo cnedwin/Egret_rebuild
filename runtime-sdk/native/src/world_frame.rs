@@ -357,7 +357,10 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
 }
 
 fn word(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+    bytes
+        .get(offset..offset + 4)
+        .and_then(|slice| slice.try_into().ok())
+        .map_or(0, u32::from_le_bytes)
 }
 
 fn floats<const N: usize>(bytes: &[u8], offset: usize) -> Option<[f32; N]> {

@@ -36,7 +36,10 @@ pub(crate) struct ReflectionPlan {
 }
 
 fn word(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at+4].try_into().unwrap())
+    bytes
+        .get(at..at + 4)
+        .and_then(|s| s.try_into().ok())
+        .map_or(0, u32::from_le_bytes)
 }
 fn vector<const N: usize>(bytes: &[u8], at: usize) -> Option<[f32;N]> {
     let values=std::array::from_fn(|i| f32::from_bits(word(bytes,at+i*4)));

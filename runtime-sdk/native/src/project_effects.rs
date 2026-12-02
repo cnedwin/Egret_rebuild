@@ -242,8 +242,15 @@ impl Effects {
             glBindFramebuffer(FRAMEBUFFER, parent);
             return;
         }
-        let p = (if clip_rects.is_empty() {&self.program} else {&self.affine_program})
-            .as_ref().expect("effects prepared before drawing");
+        let Some(p) = (if clip_rects.is_empty() {
+            &self.program
+        } else {
+            &self.affine_program
+        })
+        .as_ref() else {
+            glBindFramebuffer(FRAMEBUFFER, parent);
+            return;
+        };
         glUseProgram(p.name);
         glBindVertexArray(fullscreen_vao);
         glDisable(SCISSOR_TEST);

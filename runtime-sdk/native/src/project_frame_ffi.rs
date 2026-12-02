@@ -67,8 +67,10 @@ pub extern "C" fn egret_frame2d_project_mask_version() -> u32 { 1 }
 pub unsafe extern "C" fn egret_frame2d_get_effect_mask(
     decoder: *const EgretFrame2D, effect_index: usize,
 ) -> *const EgretEffectMask2D {
-    decoder.as_ref().and_then(|state| state.project.masks.get(effect_index))
-        .and_then(Option::as_ref).map_or(ptr::null(), |mask| mask)
+    crate::ffi_guard(ptr::null(), || unsafe {
+        decoder.as_ref().and_then(|state| state.project.masks.get(effect_index))
+            .and_then(Option::as_ref).map_or(ptr::null(), |mask| mask)
+    })
 }
 
 /// EGR7 decoder metadata is independent of the native backend's own
@@ -85,16 +87,20 @@ unsafe fn borrowed_clips(project:&ProjectBuffers,id:Option<u32>,count:&mut usize
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_get_command_clips(decoder:*const EgretFrame2D,command_index:usize,count:*mut usize)->*const EgretAffineClip2D{
-    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
-    let Some(state)=decoder.as_ref()else{return ptr::null();};
-    borrowed_clips(&state.project,state.project.command_clips.get(command_index).copied(),count)
+    crate::ffi_guard(ptr::null(), || unsafe {
+        let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+        let Some(state)=decoder.as_ref()else{return ptr::null();};
+        borrowed_clips(&state.project,state.project.command_clips.get(command_index).copied(),count)
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_get_effect_clips(decoder:*const EgretFrame2D,effect_index:usize,count:*mut usize)->*const EgretAffineClip2D{
-    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
-    let Some(state)=decoder.as_ref()else{return ptr::null();};
-    borrowed_clips(&state.project,state.project.effect_clips.get(effect_index).copied(),count)
+    crate::ffi_guard(ptr::null(), || unsafe {
+        let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+        let Some(state)=decoder.as_ref()else{return ptr::null();};
+        borrowed_clips(&state.project,state.project.effect_clips.get(effect_index).copied(),count)
+    })
 }
 
 /// Decoder metadata independently exposes an optional new sidecar without
@@ -103,17 +109,23 @@ pub unsafe extern "C" fn egret_frame2d_get_effect_clips(decoder:*const EgretFram
 pub extern "C" fn egret_frame2d_project_tint_version()->u32{1}
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_project_tint_modes(decoder:*const EgretFrame2D)->u32{
-    decoder.as_ref().map_or(0,|state|state.project.tint_modes)
+    crate::ffi_guard(0, || unsafe {
+        decoder.as_ref().map_or(0,|state|state.project.tint_modes)
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_get_vertex_darks(decoder:*const EgretFrame2D,count:*mut usize)->*const EgretDarkColor2D{
-    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
-    let Some(state)=decoder.as_ref()else{return ptr::null();};
-    let rows=&state.project.darks;*count=rows.len();buffer_ptr(rows)
+    crate::ffi_guard(ptr::null(), || unsafe {
+        let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+        let Some(state)=decoder.as_ref()else{return ptr::null();};
+        let rows=&state.project.darks;*count=rows.len();buffer_ptr(rows)
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_get_command_tint(decoder:*const EgretFrame2D,index:usize)->*const EgretMaterialTint2D{
-    decoder.as_ref().and_then(|state|state.project.material_tints.get(index)).and_then(Option::as_ref).map_or(ptr::null(),|tint|tint)
+    crate::ffi_guard(ptr::null(), || unsafe {
+        decoder.as_ref().and_then(|state|state.project.material_tints.get(index)).and_then(Option::as_ref).map_or(ptr::null(),|tint|tint)
+    })
 }
 
 #[repr(C)]
@@ -192,28 +204,32 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
     decoder: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretProjectFrame2D,
 ) -> i32 {
-    let mut state = decoder.as_mut();
-    if let Some(state) = state.as_deref_mut() { state.invalidate_project_masks(); }
-    let Some(output) = out.as_mut() else { return 1; };
-    *output = EgretProjectFrame2D::default();
-    let Some(state) = state else { return 1; };
-    if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&length)
-        || !(1..=frame::MAX_DIMENSION).contains(&width) || !(1..=frame::MAX_DIMENSION).contains(&height) {
-        return 1;
-    }
-    let bytes = slice::from_raw_parts(packet, length);
-    decode_project(state, bytes, width, height, false, 0, output)
+    crate::ffi_guard(1, || unsafe {
+        let mut state = decoder.as_mut();
+        if let Some(state) = state.as_deref_mut() { state.invalidate_project_masks(); }
+        let Some(output) = out.as_mut() else { return 1; };
+        *output = EgretProjectFrame2D::default();
+        let Some(state) = state else { return 1; };
+        if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&length)
+            || !(1..=frame::MAX_DIMENSION).contains(&width) || !(1..=frame::MAX_DIMENSION).contains(&height) {
+            return 1;
+        }
+        let bytes = slice::from_raw_parts(packet, length);
+        decode_project(state, bytes, width, height, false, 0, output)
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_decode_coded_project(
     decoder:*mut EgretFrame2D,packet:*const u8,length:usize,width:u32,height:u32,out:*mut EgretProjectFrame2D,
 )->i32{
-    let Some(out)=out.as_mut()else{return 1;};*out=EgretProjectFrame2D::default();
-    let Some(state)=decoder.as_mut()else{return 1;};state.invalidate_project_masks();
-    if packet.is_null()||!(48..=24+frame::MAX_FRAME_BYTES).contains(&length){return 1;}
-    let Some(bytes)=crate::coded_color_frame::decode(std::slice::from_raw_parts(packet,length),255)else{return 1;};
-    decode_project_profile(state,bytes,width,height,false,0,None,None,false,1,out)
+    crate::ffi_guard(1, || unsafe {
+        let Some(out)=out.as_mut()else{return 1;};*out=EgretProjectFrame2D::default();
+        let Some(state)=decoder.as_mut()else{return 1;};state.invalidate_project_masks();
+        if packet.is_null()||!(48..=24+frame::MAX_FRAME_BYTES).contains(&length){return 1;}
+        let Some(bytes)=crate::coded_color_frame::decode(std::slice::from_raw_parts(packet,length),255)else{return 1;};
+        decode_project_profile(state,bytes,width,height,false,0,None,None,false,1,out)
+    })
 }
 
 /// A world overlay shares the frame buffers and target budget with standalone

@@ -39,44 +39,52 @@ pub struct EgretDecoded2D {
 
 #[no_mangle]
 pub extern "C" fn egret_frame2d_create() -> *mut EgretFrame2D {
-    Box::into_raw(Box::new(EgretFrame2D {
-        pages: [[0; 2]; PAGE_SLOTS],
-        world_only:[0;PAGE_SLOTS],
-        vertices: Vec::new(),
-        batches: Vec::new(),
-        draws: Vec::new(),
-        project: project::ProjectBuffers::default(),
-    }))
+    crate::ffi_guard(std::ptr::null_mut(), || {
+        Box::into_raw(Box::new(EgretFrame2D {
+            pages: [[0; 2]; PAGE_SLOTS],
+            world_only: [0; PAGE_SLOTS],
+            vertices: Vec::new(),
+            batches: Vec::new(),
+            draws: Vec::new(),
+            project: project::ProjectBuffers::default(),
+        }))
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_destroy(decoder: *mut EgretFrame2D) {
-    if !decoder.is_null() {
-        drop(Box::from_raw(decoder));
-    }
+    crate::ffi_guard((), || unsafe {
+        if !decoder.is_null() {
+            drop(Box::from_raw(decoder));
+        }
+    });
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_page(
     decoder: *mut EgretFrame2D, slot: u32, width: u32, height: u32,
 ) -> i32 {
-    let Some(state) = decoder.as_mut() else { return 1; };
-    if !(1..PAGE_SLOTS as u32).contains(&slot) || (width == 0) != (height == 0)
-        || width > MAX_DIMENSION || height > MAX_DIMENSION {
-        return 1;
-    }
-    state.invalidate_project_masks();
-    state.pages[slot as usize] = [width, height];
-    state.world_only[slot as usize]=0;
-    0
+    crate::ffi_guard(1, || unsafe {
+        let Some(state) = decoder.as_mut() else { return 1; };
+        if !(1..PAGE_SLOTS as u32).contains(&slot) || (width == 0) != (height == 0)
+            || width > MAX_DIMENSION || height > MAX_DIMENSION {
+            return 1;
+        }
+        state.invalidate_project_masks();
+        state.pages[slot as usize] = [width, height];
+        state.world_only[slot as usize] = 0;
+        0
+    })
 }
 
 /// Register a successfully uploaded compressed world page without admitting it as a HUD source.
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_world_only_page(decoder:*mut EgretFrame2D,slot:u32,roles:u32)->i32 {
-    let Some(state)=decoder.as_mut()else{return 1};
-    if !(1..PAGE_SLOTS as u32).contains(&slot)||!(1..=3).contains(&roles){return 1;}
-    state.invalidate_project_masks();state.pages[slot as usize]=[0;2];state.world_only[slot as usize]=roles as u8;0
+    crate::ffi_guard(1, || unsafe {
+        let Some(state)=decoder.as_mut()else{return 1};
+        if !(1..PAGE_SLOTS as u32).contains(&slot)||!(1..=3).contains(&roles){return 1;}
+        state.invalidate_project_masks();state.pages[slot as usize]=[0;2];state.world_only[slot as usize]=roles as u8;0
+    })
 }
 
 #[no_mangle]
@@ -84,17 +92,19 @@ pub unsafe extern "C" fn egret_frame2d_decode(
     decoder: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded2D,
 ) -> i32 {
-    let mut state = decoder.as_mut();
-    if let Some(state) = state.as_deref_mut() { state.invalidate_project_masks(); }
-    let Some(output) = out.as_mut() else { return 1; };
-    *output = EgretDecoded2D::default();
-    let Some(state) = state else { return 1; };
-    if packet.is_null() || !(frame::HEADER_BYTES..=MAX_FRAME_BYTES).contains(&length)
-        || !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
-        return 1;
-    }
-    let bytes = slice::from_raw_parts(packet, length);
-    decode_quads(state, bytes, width, height, 255, output)
+    crate::ffi_guard(1, || unsafe {
+        let mut state = decoder.as_mut();
+        if let Some(state) = state.as_deref_mut() { state.invalidate_project_masks(); }
+        let Some(output) = out.as_mut() else { return 1; };
+        *output = EgretDecoded2D::default();
+        let Some(state) = state else { return 1; };
+        if packet.is_null() || !(frame::HEADER_BYTES..=MAX_FRAME_BYTES).contains(&length)
+            || !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
+            return 1;
+        }
+        let bytes = slice::from_raw_parts(packet, length);
+        decode_quads(state, bytes, width, height, 255, output)
+    })
 }
 
 impl EgretFrame2D {

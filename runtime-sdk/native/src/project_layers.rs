@@ -28,7 +28,7 @@ pub(crate) enum LayerError {Invalid,MissingPage,MissingLayer,Stale,Pending,Budge
 impl From<FrameError> for LayerError {fn from(e:FrameError)->Self{match e{FrameError::Invalid=>Self::Invalid,FrameError::MissingPage=>Self::MissingPage}}}
 
 type Result<T>=std::result::Result<T,LayerError>;
-fn word(b:&[u8],at:usize)->u32 {u32::from_le_bytes(b[at..at+4].try_into().expect("verified wire length"))}
+fn word(b:&[u8],at:usize)->u32 {b.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes)}
 fn float(b:&[u8],at:usize)->f32 {f32::from_bits(word(b,at))}
 fn key(b:&[u8],at:usize,allow_empty:bool)->Result<LayerKey>{
     let value=LayerKey{id:word(b,at),revision:word(b,at+4)};

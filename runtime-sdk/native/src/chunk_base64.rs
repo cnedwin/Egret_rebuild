@@ -14,7 +14,9 @@ fn scalar(input: &[u8], output: &mut [MaybeUninit<u8>]) {
         let a = triple[0];
         let b = triple[1];
         let c = triple[2];
-        let out = dest.next().unwrap();
+        let Some(out) = dest.next() else {
+            return;
+        };
         out[0].write(ALPHABET[(a >> 2) as usize]);
         out[1].write(ALPHABET[(((a & 3) << 4) | (b >> 4)) as usize]);
         out[2].write(ALPHABET[(((b & 15) << 2) | (c >> 6)) as usize]);
@@ -23,7 +25,9 @@ fn scalar(input: &[u8], output: &mut [MaybeUninit<u8>]) {
     let tail = chunks.remainder();
     if let Some(&a) = tail.first() {
         let b = tail.get(1).copied().unwrap_or(0);
-        let out = dest.next().unwrap();
+        let Some(out) = dest.next() else {
+            return;
+        };
         out[0].write(ALPHABET[(a >> 2) as usize]);
         out[1].write(ALPHABET[(((a & 3) << 4) | (b >> 4)) as usize]);
         out[2].write(if tail.len() == 2 {
@@ -79,24 +83,26 @@ pub unsafe extern "C" fn egret_chunk_encode_base64(
     output: *mut u8,
     capacity: usize,
 ) -> i32 {
-    if length > MAX_INPUT {
-        return 1;
-    }
-    let required = length.div_ceil(3) * 4;
-    if required == 0 {
-        return 0;
-    }
-    if source.is_null() || output.is_null() || capacity < required {
-        return 1;
-    }
-    let input = core::slice::from_raw_parts(source, length);
-    let dest = core::slice::from_raw_parts_mut(output.cast::<MaybeUninit<u8>>(), required);
-    // Advanced SIMD is part of Android's arm64-v8a ABI and Apple's arm64 ABI.
-    #[cfg(target_arch = "aarch64")]
-    encode(input, dest);
-    #[cfg(not(target_arch = "aarch64"))]
-    scalar(input, dest);
-    0
+    crate::ffi_guard(1, || unsafe {
+        if length > MAX_INPUT {
+            return 1;
+        }
+        let required = length.div_ceil(3) * 4;
+        if required == 0 {
+            return 0;
+        }
+        if source.is_null() || output.is_null() || capacity < required {
+            return 1;
+        }
+        let input = core::slice::from_raw_parts(source, length);
+        let dest = core::slice::from_raw_parts_mut(output.cast::<MaybeUninit<u8>>(), required);
+        // Advanced SIMD is part of Android's arm64-v8a ABI and Apple's arm64 ABI.
+        #[cfg(target_arch = "aarch64")]
+        encode(input, dest);
+        #[cfg(not(target_arch = "aarch64"))]
+        scalar(input, dest);
+        0
+    })
 }
 
 #[cfg(test)]

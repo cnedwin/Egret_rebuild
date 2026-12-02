@@ -1,0 +1,11 @@
+{
+    "date":  "2026-12-02",
+    "zh":  {
+               "body":  "在全部 extern \"C\" 入口接入 catch_unwind 错误哨兵守卫，消除生产解码与后处理路径中的 unwrap／expect 调用；将音频混音器与输出注册表的 Mutex 升级为中毒自愈锁，并将被淘汰音频切片与通道缓冲区的释放移出锁作用域，避免实时音频回调锁竞争。",
+               "title":  "加固 RSDK 原生 Rust FFI 防闪退守卫与无毒锁混音器"
+           },
+    "en":  {
+               "body":  "Wrap all extern \"C\" entry points in catch_unwind sentinel guards and remove production unwrap/expect calls across frame and World3D decoders. Make audio mixer and output-registry mutexes poison-resilient and move evicted clip/voice deallocations outside lock scopes so realtime audio callbacks never contend on heap frees.",
+               "title":  "Harden RSDK Rust FFI panic boundaries and poison-resilient audio mixer"
+           }
+}

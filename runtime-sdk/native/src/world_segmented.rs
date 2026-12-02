@@ -17,7 +17,7 @@ struct Fragment<'a> {
 impl<'a> Fragment<'a> {
     fn parse(packet:&'a [u8])->Option<Self> {
         if !(HEADER+4..=TEXTURED_LIMIT).contains(&packet.len())||packet.get(..4)?!=b"E3G2" {return None;}
-        let word=|at:usize|u32::from_le_bytes(packet[at..at+4].try_into().unwrap());
+        let word=|at:usize|packet.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes);
         let target=word(4);let ordinal=word(8);let count=word(12);let id=word(16);
         let vertices=word(20);let indices=word(24);let offset=word(28)as usize;
         if id==0||vertices<3||indices<3||indices%3!=0||count==0||count as usize>MAX_SEGMENT_BATCHES||ordinal>=count{return None;}

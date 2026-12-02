@@ -25,7 +25,11 @@ pub(super) fn read_material(bytes:&mut &[u8])->Result<EgretMaterialTint2D,Error>
     *bytes=tail;
     let values:[f32;7]=std::array::from_fn(|i|f32::from_bits(word(record,i*4)));
     if values.iter().any(|v|!(0.0..=1.0).contains(v)){return Err(Error::Invalid);}
-    let tint=EgretMaterialTint2D{light:values[..4].try_into().unwrap(),dark:values[4..].try_into().unwrap()};
+    let [r, g, b, a, dr, dg, db] = values;
+    let tint = EgretMaterialTint2D {
+        light: [r, g, b, a],
+        dark: [dr, dg, db],
+    };
     if tint==EgretMaterialTint2D::default(){return Err(Error::Invalid);}
     Ok(tint)
 }

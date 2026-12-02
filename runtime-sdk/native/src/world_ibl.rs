@@ -19,7 +19,7 @@ pub(crate) struct IblPlan {
 impl IblPlan {
     pub(crate) fn parse(bytes:&[u8],draw_count:usize)->Option<Self>{
         if bytes.len()!=HEADER.checked_add(draw_count.checked_mul(ROW)?)?||bytes.get(..4)?!=b"IBL1"{return None;}
-        let word=|at|u32::from_le_bytes(bytes[at..at+4].try_into().unwrap());
+        let word=|at:usize|bytes.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes);
         let cube_id=word(8);let cube_version=word(12);let edge=word(16);let flags=word(20);
         let scene_intensity=f32::from_bits(word(24));let faces=std::array::from_fn(|i|word(28+i*4));
         if word(4) as usize!=bytes.len()||cube_id==0||cube_version==0||edge>1024||!edge.is_power_of_two()||
