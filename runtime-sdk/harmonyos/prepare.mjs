@@ -15,6 +15,8 @@ const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
   'verify-delivery-inputs': { type: 'boolean' }, 'capability-report': {type:'boolean'},
   'advanced-world3d': { type: 'boolean', default: false },
+  'js-inspector': { type: 'boolean', default: false },
+  sourcemap: { type: 'boolean', default: false },
   target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
@@ -72,19 +74,19 @@ try {
     profile.app.products[0].compatibleSdkVersion = '6.1.0(23)';
     await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
   }
-  if (project?.orientation || values.target === 'openharmony-api20' || origins) {
+  if (project?.orientation || values.target === 'openharmony-api20' || origins || values['js-inspector']) {
     const moduleFile = path.join(stage, 'entry/src/main/module.json5');
     const module = JSON.parse(await readFile(moduleFile, 'utf8'));
     if (project?.orientation) module.module.abilities[0].orientation = project.orientation;
     // The public SDK publishes the handheld system capabilities as "default".
     if (values.target === 'openharmony-api20') module.module.deviceTypes = ['default'];
-    if (origins) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
+    if (origins || values['js-inspector']) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
     await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
   }
-  if (values['advanced-world3d']) {
-    // One explicit profile controls both the bundle and native admission below.
+  if (values['advanced-world3d'] || values['js-inspector']) {
+    // One explicit profile controls native World3D admission and optional JSVM inspector socket binding.
     await writeFile(path.join(stage, 'entry/src/main/cpp/RuntimeProfile.h'),
-      '#pragma once\n#define EGRET_HARMONY_ADVANCED_WORLD3D 1\n');
+      `// SPDX-License-Identifier: Apache-2.0\n#pragma once\n#define EGRET_HARMONY_ADVANCED_WORLD3D ${values['advanced-world3d'] ? 1 : 0}\n#define EGRET_HARMONY_JS_INSPECTOR ${values['js-inspector'] ? 1 : 0}\n`);
   }
   if (values.target === 'openharmony-api20') {
     const profileFile = path.join(stage, 'build-profile.json5');
@@ -102,7 +104,7 @@ try {
   const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
   const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
-    outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, target: 'es2022',
+    outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, ...(values.sourcemap && { sourcemap: 'inline' }), target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
     define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {

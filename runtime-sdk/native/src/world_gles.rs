@@ -138,21 +138,58 @@ impl Mesh {
     }
 }
 
+const MAX_INSTANCE_CAPACITY_ROWS: usize = 16384;
+
 #[derive(Clone,Copy)]
 struct InstanceBuffer {
     name: u32,
     rows: usize,
+    capacity_rows: usize,
     stride: usize,
+}
+
+#[derive(Clone,Copy,Default)]
+struct CachedInstanceVao {
+    name: u32,
+    vertex_buffer: u32,
+    index_buffer: u32,
+    matrices: u32,
+    colors: u32,
 }
 
 #[derive(Clone,Copy)]
 pub(super) struct GpuInstanceGroup {
     vao: u32,
-    vertex_buffer: u32,
-    index_buffer: u32,
+    vaos: [CachedInstanceVao; 2],
     matrices: InstanceBuffer,
+    spare_matrices: Option<InstanceBuffer>,
     colors: Option<InstanceBuffer>,
+    spare_colors: Option<InstanceBuffer>,
     count: u32,
+}
+
+fn buffer_capacity_rows(rows: usize) -> usize {
+    if rows <= 4 { rows } else { rows.next_power_of_two().min(MAX_INSTANCE_CAPACITY_ROWS) }
+}
+
+fn reusable_spare(spare: Option<InstanceBuffer>, rows: usize, stride: usize) -> Option<InstanceBuffer> {
+    spare.filter(|b| b.name != 0 && b.stride == stride && b.capacity_rows >= rows && rows.saturating_mul(2) >= b.capacity_rows)
+}
+
+fn valid_cached_vao(
+    vao: &CachedInstanceVao,
+    mesh: &Mesh,
+    matrices: InstanceBuffer,
+    spare_matrices: Option<InstanceBuffer>,
+    colors: Option<InstanceBuffer>,
+    spare_colors: Option<InstanceBuffer>,
+) -> bool {
+    let color_name = colors.map_or(0, |c| c.name);
+    vao.name != 0
+        && vao.vertex_buffer == mesh.vertex_buffer
+        && vao.index_buffer == mesh.index_buffer
+        && (vao.matrices == matrices.name || spare_matrices.is_some_and(|s| s.name == vao.matrices))
+        && (vao.colors == color_name || (vao.colors != 0 && spare_colors.is_some_and(|s| s.name == vao.colors)))
 }
 
 impl GpuInstanceGroup {
@@ -203,18 +240,28 @@ impl PendingInstances {
         }
     }
 
-    unsafe fn stream(&mut self, previous:Option<InstanceBuffer>, rows:usize, start:u32, count:u32,
-        stride:usize, values:&[f32]) -> Option<InstanceBuffer> {
+    unsafe fn stream(&mut self, previous:Option<InstanceBuffer>, spare:Option<InstanceBuffer>, rows:usize, start:u32, count:u32,
+        stride:usize, values:&[f32]) -> Option<(InstanceBuffer, Option<InstanceBuffer>)> {
         let prior=previous.filter(|b|b.stride==stride);
         let plan=plan_stream(prior.map(|b|b.rows),rows,start as usize,count as usize,stride)?;
         if values.len().checked_mul(4)?!=plan.bytes {return None;}
-        if plan.reuse {return prior;}
-        let mut name=0;
-        glGenBuffers(1,&mut name);
-        if name==0 {return None;}
-        self.buffers.push(name);
-        glBindBuffer(COPY_WRITE_BUFFER,name);
-        glBufferData(COPY_WRITE_BUFFER,plan.bytes as isize,ptr::null(),DYNAMIC_DRAW);
+        if plan.reuse {
+            return Some((prior?, reusable_spare(spare, rows, stride)));
+        }
+        let (name, capacity_rows) = if let Some(reused) = reusable_spare(spare, rows, stride) {
+            glBindBuffer(COPY_WRITE_BUFFER, reused.name);
+            (reused.name, reused.capacity_rows)
+        } else {
+            let cap = buffer_capacity_rows(rows);
+            let alloc_bytes = cap.checked_mul(stride)?;
+            let mut generated = 0;
+            glGenBuffers(1, &mut generated);
+            if generated == 0 { return None; }
+            self.buffers.push(generated);
+            glBindBuffer(COPY_WRITE_BUFFER, generated);
+            glBufferData(COPY_WRITE_BUFFER, alloc_bytes as isize, ptr::null(), DYNAMIC_DRAW);
+            (generated, cap)
+        };
         if let Some(old)=prior {
             glBindBuffer(COPY_READ_BUFFER,old.name);
             for range in plan.copies.iter().filter(|r|!r.is_empty()) {
@@ -229,7 +276,8 @@ impl PendingInstances {
         }
         glBindBuffer(COPY_READ_BUFFER,0);
         glBindBuffer(COPY_WRITE_BUFFER,0);
-        Some(InstanceBuffer{name,rows,stride})
+        let next_spare = reusable_spare(prior, rows, stride);
+        Some((InstanceBuffer{name,rows,capacity_rows,stride}, next_spare))
     }
 
     unsafe fn vao(&mut self, mesh:&Mesh, matrices:InstanceBuffer, colors:Option<InstanceBuffer>) -> Option<u32> {
@@ -275,28 +323,85 @@ impl PendingInstances {
 
     unsafe fn stage_group(&mut self,id:u32,row:&InstanceRows,previous:Option<GpuInstanceGroup>,mesh:&Mesh) -> Option<()> {
         let rows=row.count as usize;
-        let matrices=self.stream(previous.map(|g|g.matrices),rows,row.matrix_start,row.matrix_count,64,&row.matrices)?;
-        let colors=if let Some(values)=&row.colors {
-            Some(self.stream(previous.and_then(|g|g.colors),rows,row.color_start,row.color_count,16,values)?)
-        } else {None};
-        let vao=match previous {
-            Some(old) if old.vertex_buffer==mesh.vertex_buffer && old.index_buffer==mesh.index_buffer
-                && old.matrices.name==matrices.name && old.colors.map(|c|c.name)==colors.map(|c|c.name) => old.vao,
-            _=>self.vao(mesh,matrices,colors)?,
+        let (matrices, spare_matrices)=self.stream(
+            previous.map(|g|g.matrices),
+            previous.and_then(|g|g.spare_matrices),
+            rows,row.matrix_start,row.matrix_count,64,&row.matrices)?;
+        let (colors, spare_colors)=if let Some(values)=&row.colors {
+            let (active, spare)=self.stream(
+                previous.and_then(|g|g.colors),
+                previous.and_then(|g|g.spare_colors),
+                rows,row.color_start,row.color_count,16,values)?;
+            (Some(active), spare)
+        } else {(None, None)};
+        let color_name=colors.map_or(0,|c|c.name);
+        let matches=|v:&CachedInstanceVao| v.name!=0 && v.vertex_buffer==mesh.vertex_buffer
+            && v.index_buffer==mesh.index_buffer && v.matrices==matrices.name && v.colors==color_name;
+        let (primary, candidate_secondary)=match previous {
+            Some(old) if matches(&old.vaos[0]) => (old.vaos[0], old.vaos[1]),
+            Some(old) if matches(&old.vaos[1]) => (old.vaos[1], old.vaos[0]),
+            Some(old) => {
+                let created=CachedInstanceVao{
+                    name:self.vao(mesh,matrices,colors)?,
+                    vertex_buffer:mesh.vertex_buffer,
+                    index_buffer:mesh.index_buffer,
+                    matrices:matrices.name,
+                    colors:color_name,
+                };
+                (created, old.vaos[0])
+            }
+            None => {
+                let created=CachedInstanceVao{
+                    name:self.vao(mesh,matrices,colors)?,
+                    vertex_buffer:mesh.vertex_buffer,
+                    index_buffer:mesh.index_buffer,
+                    matrices:matrices.name,
+                    colors:color_name,
+                };
+                (created, CachedInstanceVao::default())
+            }
         };
-        self.groups.insert(id,GpuInstanceGroup{vao,vertex_buffer:mesh.vertex_buffer,index_buffer:mesh.index_buffer,
-            matrices,colors,count:row.count});
+        let secondary=if candidate_secondary.name!=primary.name
+            && valid_cached_vao(&candidate_secondary,mesh,matrices,spare_matrices,colors,spare_colors) {
+            candidate_secondary
+        } else {
+            CachedInstanceVao::default()
+        };
+        self.groups.insert(id,GpuInstanceGroup{
+            vao:primary.name,
+            vaos:[primary,secondary],
+            matrices,
+            spare_matrices,
+            colors,
+            spare_colors,
+            count:row.count,
+        });
         Some(())
     }
 }
 
+fn group_vaos(g: &GpuInstanceGroup) -> [u32; 2] {
+    [g.vaos[0].name, g.vaos[1].name]
+}
+
+fn group_buffers(g: &GpuInstanceGroup) -> [u32; 4] {
+    [
+        g.matrices.name,
+        g.spare_matrices.map_or(0, |b| b.name),
+        g.colors.map_or(0, |b| b.name),
+        g.spare_colors.map_or(0, |b| b.name),
+    ]
+}
+
 unsafe fn retire_instance_groups(old:&BTreeMap<u32,GpuInstanceGroup>,next:&BTreeMap<u32,GpuInstanceGroup>) {
     for (&id,g) in old {
-        let keep=next.get(&id);
-        if keep.is_none_or(|n|n.vao!=g.vao) {glDeleteVertexArrays(1,&g.vao);}
-        if keep.is_none_or(|n|n.matrices.name!=g.matrices.name) {glDeleteBuffers(1,&g.matrices.name);}
-        if let Some(color)=g.colors {
-            if keep.and_then(|n|n.colors).is_none_or(|n|n.name!=color.name) {glDeleteBuffers(1,&color.name);}
+        let kept_vaos=next.get(&id).map_or([0; 2], group_vaos);
+        for vao in group_vaos(g) {
+            if vao != 0 && !kept_vaos.contains(&vao) { glDeleteVertexArrays(1, &vao); }
+        }
+        let kept_buffers=next.get(&id).map_or([0; 4], group_buffers);
+        for buf in group_buffers(g) {
+            if buf != 0 && !kept_buffers.contains(&buf) { glDeleteBuffers(1, &buf); }
         }
     }
 }

@@ -11,6 +11,30 @@ namespace {
 constexpr uint32_t MAX_BYTES = 16 * 1024 * 1024;
 constexpr uint32_t PART_BYTES = 64 * 1024;
 constexpr size_t MAX_VOICES = 24;
+constexpr uint32_t MEDIA_VOICE_BIT = 0x40000000u;
+constexpr uint32_t MAX_MEDIA_SERIAL = 0x3fffffffu;
+uint32_t VolumeQ16(float value) {
+    if (!std::isfinite(value) || value <= 0.0f) return 0;
+    if (value >= 1.0f) return 65535;
+    return static_cast<uint32_t>(std::lround(value * 65535.0f));
+}
+bool IsCompressedContainer(NativeResourceManager* resources, const std::string& resource, uint32_t bytes) {
+    if (!resources || bytes < 4) return false;
+    const std::string firstPart = bytes <= PART_BYTES ? resource :
+        resource.substr(0, resource.size() - 5) + "-0.data";
+    std::unique_ptr<RawFile, decltype(&OH_ResourceManager_CloseRawFile)>
+        file(OH_ResourceManager_OpenRawFile(resources, firstPart.c_str()), OH_ResourceManager_CloseRawFile);
+    if (!file) return false;
+    uint8_t h[16]{};
+    const int want = static_cast<int>(std::min<uint32_t>(16u, bytes));
+    if (OH_ResourceManager_ReadRawFile(file.get(), h, want) != want) return false;
+    if (want >= 12 && std::memcmp(h, "RIFF", 4) == 0 && std::memcmp(h + 8, "WAVE", 4) == 0) return false;
+    if (std::memcmp(h, "ID3", 3) == 0 || std::memcmp(h, "OggS", 4) == 0) return true;
+    if (want >= 8 && std::memcmp(h + 4, "ftyp", 4) == 0) return true;
+    if (h[0] == 0xff && (h[1] & 0xf6) == 0xf0) return true;
+    if (h[0] == 0xff && (h[1] & 0xe0) == 0xe0 && ((h[1] >> 3) & 3) != 1 && ((h[1] >> 1) & 3) != 0) return true;
+    return false;
+}
 void Check(JSVM_Status status) {
     if (status != JSVM_OK) throw std::runtime_error("Invalid Harmony audio call");
 }
@@ -132,25 +156,121 @@ void AudioBindings::Install(JSVM_Env env, HarmonyResources resources) {
 
 uint32_t AudioBindings::Play(std::string resource, uint32_t bytes, uint32_t first, uint32_t count, bool loop, float gain, float pan) {
     if (!mixer_ || !ResourceName(resource) || !bytes || bytes > MAX_BYTES || closing_) return 0;
+    const bool compressedCandidate = first == 0 && count == 0 && IsCompressedContainer(resources_.get(), resource, bytes);
     uint32_t id = 0;
     try {
         std::lock_guard<std::mutex> lock(mutex_);
         if (retiring_ || closing_) return 0;
+        EgretAudioStats pcmStats{};
+        egret_audio_stats(mixer_, &pcmStats);
+        if (pcmStats.voices + mediaVoices_.size() >= MAX_VOICES) return 0;
+        if (compressedCandidate && !limiterEnabled_) {
+            if (nextMediaId_ >= MAX_MEDIA_SERIAL) return 0;
+            const uint32_t mediaId = MEDIA_VOICE_BIT | ++nextMediaId_;
+            const uint32_t vol = VolumeQ16(masterGain_ * gain);
+            mediaCommands_.push_back("{\"op\":\"open\",\"id\":" + std::to_string(mediaId) +
+                ",\"resource\":\"" + resource + "\",\"bytes\":" + std::to_string(bytes) +
+                ",\"loop\":" + (loop ? "true" : "false") + ",\"volumeQ16\":" + std::to_string(vol) + "}");
+            mediaVoices_.emplace(mediaId, MediaVoice{mediaId, bytes, std::move(resource), loop, gain});
+            return mediaId;
+        }
         id = egret_audio_reserve(mixer_,first,count,loop,gain,pan);
         if (!id) return 0;
         // Canceled requests cannot consume the bounded worker queue.
-        jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const Job& job) { return !Alive(job.id); }),jobs_.end());
-        if (jobs_.size() >= MAX_VOICES) { Stop(id); return 0; }
+        jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const Job& job) { return !egret_audio_alive(mixer_, job.id); }),jobs_.end());
+        if (jobs_.size() >= MAX_VOICES) { egret_audio_stop(mixer_, id); return 0; }
         if (!worker_.joinable()) worker_ = std::thread(&AudioBindings::Work,this);
         jobs_.push_back({id,bytes,std::move(resource)});
-    } catch (...) { if (id) Stop(id); return 0; }
+    } catch (...) { if (id) egret_audio_stop(mixer_, id); return 0; }
     changed_.notify_one();
     return id;
 }
 
+bool AudioBindings::Gain(uint32_t id, float gain) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return egret_audio_gain(mixer_, id, gain);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto found = mediaVoices_.find(id);
+    if (found == mediaVoices_.end()) return false;
+    found->second.gain = gain;
+    mediaCommands_.push_back("{\"op\":\"volume\",\"id\":" + std::to_string(id) +
+        ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * gain)) + "}");
+    return true;
+}
+
+bool AudioBindings::Stop(uint32_t id) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return egret_audio_stop(mixer_, id);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (mediaVoices_.erase(id) == 0) return false;
+    mediaCommands_.push_back("{\"op\":\"stop\",\"id\":" + std::to_string(id) + "}");
+    return true;
+}
+
+bool AudioBindings::Alive(uint32_t id) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return egret_audio_alive(mixer_, id);
+    std::lock_guard<std::mutex> lock(mutex_);
+    return mediaVoices_.find(id) != mediaVoices_.end();
+}
+
+bool AudioBindings::Master(float gain) {
+    if (!egret_audio_master(mixer_, gain)) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    masterGain_ = gain;
+    for (const auto& entry : mediaVoices_) {
+        mediaCommands_.push_back("{\"op\":\"volume\",\"id\":" + std::to_string(entry.first) +
+            ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * entry.second.gain)) + "}");
+    }
+    return true;
+}
+
+bool AudioBindings::Limiter(bool enabled, float threshold, float knee, float ratio, float attack, float release) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (enabled && !mediaVoices_.empty()) return false;
+    if (!egret_audio_configure_limiter(mixer_, enabled, threshold, knee, ratio, attack, release)) return false;
+    limiterEnabled_ = enabled;
+    return true;
+}
+
+EgretAudioStats AudioBindings::Stats() {
+    EgretAudioStats result{};
+    egret_audio_stats(mixer_, &result);
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto extra = static_cast<uint32_t>(mediaVoices_.size());
+    result.voices += extra;
+    result.ready += extra;
+    return result;
+}
+
+std::string AudioBindings::DrainMediaCommands() {
+    std::vector<std::string> pending;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (mediaCommands_.empty()) return {};
+        pending.swap(mediaCommands_);
+    }
+    std::string json = "[";
+    for (size_t i = 0; i < pending.size(); ++i) {
+        if (i) json.push_back(',');
+        json += pending[i];
+    }
+    json.push_back(']');
+    return json;
+}
+
+void AudioBindings::MediaEnded(uint32_t id) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    mediaVoices_.erase(id);
+}
+
 void AudioBindings::Active(bool active) {
-    foreground_=active;
+    const bool previous = foreground_.exchange(active);
     if (mixer_) egret_audio_active(mixer_,active);
+    if (previous != active) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!mediaVoices_.empty()) {
+            mediaCommands_.push_back(active ? "{\"op\":\"resume\"}" : "{\"op\":\"pause\"}");
+        }
+    }
     changed_.notify_one();
 }
 
@@ -295,6 +415,10 @@ void AudioBindings::Reset() noexcept {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         closing_=true;
+        mediaVoices_.clear();
+        mediaCommands_.clear();
+        limiterEnabled_=false;
+        masterGain_=1.0f;
     }
     if (mixer_) egret_audio_active(mixer_,false);
     changed_.notify_one();

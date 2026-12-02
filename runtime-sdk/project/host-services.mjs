@@ -38,7 +38,8 @@ export function createHostServices(native, lifetime) {
     // Custom toJSON methods can cancel the caller or close the whole game synchronously.
     lifetime.throwIfAborted();
     if (signal?.aborted) throw signal.reason ?? Object.assign(new Error('Host call canceled'), {name: 'AbortError'});
-    if (typeof json !== 'string' || json.length > 65536) throw new RangeError('Expected bounded JSON for a host call');
+    const jsonLimit = action === 'network.request' ? 6 * 1024 * 1024 : 65536;
+    if (typeof json !== 'string' || json.length > jsonLimit) throw new RangeError('Expected bounded JSON for a host call');
     if (requests.size >= 32 || sequence === 0x7fffffff) throw new RangeError('Host request capacity reached');
     const id = ++sequence;
     return new Promise((resolve, reject) => {

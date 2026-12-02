@@ -52,6 +52,110 @@ function wave(bytes) {
   return {rate,channels,block,offset,frames:length/block};
 }
 
+function compressedContainer(bytes,path) {
+  if(!/\.(?:mp3|ogg|m4a|aac)$/i.test(path) || bytes.byteLength<16 || bytes.byteLength>MAX_BYTES)
+    throw Error('Unsupported compressed native audio container');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const ext=path.slice(path.lastIndexOf('.')+1).toLowerCase();
+  let pos=0;
+  if(bytes[0]===0x49 && bytes[1]===0x44 && bytes[2]===0x33 && bytes.byteLength>=10) {
+    const tagSize=((bytes[6]&0x7f)<<21)|((bytes[7]&0x7f)<<14)|((bytes[8]&0x7f)<<7)|(bytes[9]&0x7f);
+    pos=10+tagSize+((bytes[5]&0x10)?10:0);
+  }
+  if(ext==='aac' && pos+7<=bytes.byteLength && bytes[pos]===0xff && (bytes[pos+1]&0xf6)===0xf0) {
+    const rates=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
+    const freqIdx=(bytes[pos+2]>>2)&0x0f, chanCfg=((bytes[pos+2]&1)<<2)|((bytes[pos+3]>>6)&3);
+    const rate=rates[freqIdx], channels=chanCfg===1?1:(chanCfg===2||chanCfg===0)?2:0;
+    if(!rate || rate<8000 || !channels) throw Error('Invalid ADTS AAC header');
+    let adtsFrames=0, cursor=pos;
+    while(cursor+7<=bytes.byteLength && bytes[cursor]===0xff && (bytes[cursor+1]&0xf6)===0xf0) {
+      const len=((bytes[cursor+3]&3)<<11)|(bytes[cursor+4]<<3)|(bytes[cursor+5]>>5);
+      if(len<7 || cursor+len>bytes.byteLength) break;
+      adtsFrames++; cursor+=len;
+    }
+    if(!adtsFrames) throw Error('Empty ADTS AAC stream');
+    return {rate,channels,frames:adtsFrames*1024,compressed:true};
+  }
+  if(ext==='mp3') {
+    const limit=Math.min(bytes.byteLength-4,pos+8192);
+    for(let i=pos;i<=limit;i++) {
+      if(bytes[i]!==0xff || (bytes[i+1]&0xe0)!==0xe0) continue;
+      const ver=(bytes[i+1]>>3)&3, layer=(bytes[i+1]>>1)&3;
+      const brIdx=(bytes[i+2]>>4)&0x0f, srIdx=(bytes[i+2]>>2)&3;
+      if(ver===1 || layer===0 || brIdx===0 || brIdx===15 || srIdx===3) continue;
+      const baseRates=ver===3?[44100,48000,32000]:ver===2?[22050,24000,16000]:[11025,12000,8000];
+      const rate=baseRates[srIdx], channels=((bytes[i+3]>>6)&3)===3?1:2;
+      const kbpsTable=ver===3
+        ?(layer===3?[0,32,64,96,128,160,192,224,256,288,320,352,384,416,448]
+          :layer===2?[0,32,48,56,64,80,96,112,128,160,192,224,256,320,384]
+          :[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320])
+        :(layer===3?[0,32,48,56,64,80,96,112,128,144,160,176,192,224,256]
+          :[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]);
+      const seconds=Math.max(0.001,((bytes.byteLength-i)*8)/(kbpsTable[brIdx]*1000));
+      return {rate,channels,frames:Math.max(1,Math.round(seconds*rate)),compressed:true};
+    }
+    throw Error('Invalid MPEG audio frame header');
+  }
+  if(ext==='ogg' && fourcc(view,0,0x4f676753) && bytes.byteLength>=28) {
+    const p=27+bytes[26];
+    let rate=0, channels=0, nominalBr=128000;
+    if(p+30<=bytes.byteLength && bytes[p]===1 && fourcc(view,p+1,0x766f7262) && bytes[p+5]===0x69 && bytes[p+6]===0x73) {
+      channels=bytes[p+11]; rate=view.getUint32(p+12,true);
+      const br=view.getInt32(p+20,true); if(br>0) nominalBr=br;
+    } else if(p+19<=bytes.byteLength && fourcc(view,p,0x4f707573) && fourcc(view,p+4,0x48656164)) {
+      channels=bytes[p+9]; rate=48000;
+    }
+    if((channels!==1 && channels!==2) || rate<8000 || rate>192000) throw Error('Invalid Ogg audio stream header');
+    let granule=0;
+    for(let i=bytes.byteLength-14;i>=Math.max(0,bytes.byteLength-65536);i--) {
+      if(bytes[i]===0x4f && bytes[i+1]===0x67 && bytes[i+2]===0x67 && bytes[i+3]===0x53) {
+        const lo=view.getUint32(i+6,true), hi=view.getInt32(i+10,true);
+        if(hi>=0) {granule=hi*4294967296+lo; if(granule>0) break;}
+      }
+    }
+    const frames=granule>0?granule:Math.max(1,Math.round(((bytes.byteLength*8)/nominalBr)*rate));
+    return {rate,channels,frames,compressed:true};
+  }
+  if(ext==='m4a' && bytes.byteLength>=16 && fourcc(view,4,0x66747970)) {
+    let rate=0, channels=0, durationSec=0;
+    const walk=(start,end)=>{
+      for(let off=start;off+8<=end;) {
+        let size=view.getUint32(off,false), hdr=8;
+        const type=view.getUint32(off+4,false);
+        if(size===1) {
+          if(off+16>end) break;
+          size=view.getUint32(off+8,false)*4294967296+view.getUint32(off+12,false); hdr=16;
+        } else if(size===0) size=end-off;
+        if(size<hdr || off+size>end) break;
+        const body=off+hdr, boxEnd=off+size;
+        if(type===0x6d6f6f76 || type===0x7472616b || type===0x6d646961 || type===0x6d696e66 || type===0x7374626c) walk(body,boxEnd);
+        else if(type===0x6d766864 && body+20<=boxEnd) {
+          const ver=bytes[body];
+          const scale=ver===1&&body+32<=boxEnd?view.getUint32(body+20,false):view.getUint32(body+12,false);
+          const dur=ver===1&&body+32<=boxEnd
+            ?view.getUint32(body+24,false)*4294967296+view.getUint32(body+28,false)
+            :view.getUint32(body+16,false);
+          if(scale>0 && dur>0) durationSec=dur/scale;
+        } else if(type===0x73747364 && body+16<=boxEnd) {
+          const entry=body+8;
+          if(entry+36<=boxEnd) {
+            const ch=view.getUint16(entry+24,false), sr=view.getUint16(entry+32,false);
+            if(ch===1 || ch===2) channels=ch;
+            if(sr>=8000 && sr<=192000) rate=sr;
+          }
+        }
+        off=boxEnd;
+      }
+    };
+    walk(0,bytes.byteLength);
+    if(!rate) rate=44100;
+    if(!channels) channels=2;
+    if(durationSec<=0) durationSec=Math.max(0.001,(bytes.byteLength*8)/128000);
+    return {rate,channels,frames:Math.max(1,Math.round(durationSec*rate)),compressed:true};
+  }
+  throw Error('Invalid compressed native audio container');
+}
+
 function equal(a,b) {
   return a.byteLength===b.byteLength && a.every((value,index)=>value===b[index]);
 }
@@ -185,9 +289,11 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       if(!snapshot) throw Error('Packaged audio provenance expired; read the asset again');
       if(!equal(bytes,snapshot)) throw Error('Packaged audio bytes were changed');
       const path=aliasPaths.get(provenance.path)??provenance.path;
-      const info=path!==provenance.path ? await aliasMetadata(path) : wave(bytes);
+      const info=path!==provenance.path
+        ? await aliasMetadata(path)
+        : (!limiterInstalled && /\.(?:mp3|ogg|m4a|aac)$/i.test(path) ? compressedContainer(bytes,path) : wave(bytes));
       lifetime.signal.throwIfAborted();
-      return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels};
+      return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,compressed:info.compressed===true};
     }
     const info=wave(bytes);
     const samples=bytes.subarray(info.offset,info.offset+info.frames*info.block);
@@ -224,7 +330,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     if(!active || voice.nativeId || !rawVoices.has(voice)) return;
     const {clip,offset,loop,pan}=voice;
     voice.applied=gainOfVoice(voice,at);
-    const id=audio.play(clip.path,{first:clip.first+offset,count:clip.count-offset,loop,gain:voice.applied,pan});
+    const range=clip.compressed ? {first:0,count:0} : {first:clip.first+offset,count:clip.count-offset};
+    const id=audio.play(clip.path,{...range,loop,gain:voice.applied,pan});
     if(!Number.isSafeInteger(id) || id<=0) {hostRefused++;finish(voice,false);return;}
     voice.nativeId=id;
   }
@@ -266,8 +373,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     },
     start(request,ended) {
       const clip=clips.get(request.sound);
-      if(!clip || request.rate!==1 || request.loop && request.offset!==0)
-        throw unsupported('Native audio does not support changing speed or seeking into a loop');
+      if(!clip || request.rate!==1 || (request.loop && request.offset!==0) || (clip.compressed && request.offset!==0))
+        throw unsupported('Native audio does not support changing speed or seeking into a loop or compressed asset');
       const offset=Math.round(request.offset*clip.rate);
       if(offset>=clip.count) throw RangeError('Native audio offset exceeds its clip');
       const at=time(),voice={clip,offset,bus:request.bus,loop:request.loop,pan:request.pan,

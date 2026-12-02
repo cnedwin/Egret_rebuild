@@ -4,12 +4,18 @@
 #import <math.h>
 #import <stdint.h>
 
-static const NSUInteger Limit=32*1024;
+static const NSUInteger HTTPLimit=4*1024*1024;
+static const NSUInteger SocketLimit=1024*1024;
+static const NSUInteger SocketTextLimit=256*1024;
+static const NSUInteger SocketQueueLimit=64;
+static const NSUInteger MaxConcurrentSockets=4;
 static const NSTimeInterval Timeout=12;
 
 static NSArray<NSString *> *methods(void){return @[@"GET",@"HEAD",@"POST",@"PUT",@"DELETE",@"OPTIONS"];}
 static NSArray<NSString *> *requestFields(void){return @[@"accept",@"accept-language",@"authorization",@"cache-control",
     @"if-match",@"if-none-match",@"if-modified-since",@"if-unmodified-since",@"x-request-id",@"x-api-key"];}
+static NSArray<NSString *> *forbiddenCustomFields(void){return @[@"x-forwarded-for",@"x-forwarded-host",@"x-forwarded-proto",
+    @"x-forwarded-port",@"x-real-ip"];}
 static NSArray<NSString *> *responseFields(void){return @[@"content-type",@"content-length",@"content-language",@"etag",
     @"last-modified",@"cache-control",@"location",@"retry-after",@"www-authenticate"];}
 static BOOL textMatches(id value,NSString *pattern,NSUInteger limit) {
@@ -17,12 +23,16 @@ static BOOL textMatches(id value,NSString *pattern,NSUInteger limit) {
     NSRange range=[value rangeOfString:pattern options:NSRegularExpressionSearch];
     return range.location==0 && range.length==[value length];
 }
+static BOOL allowedRequestField(NSString *name) {
+    return [requestFields() containsObject:name] ||
+        (textMatches(name,@"^x-[a-z0-9-]+$",64) && ![forbiddenCustomFields() containsObject:name]);
+}
 static NSString *json(id value) {
     NSData *data=[NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:NULL];
     return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
 }
 static NSDictionary *object(NSString *value) {
-    if (![value isKindOfClass:NSString.class] || value.length>65536) return nil;
+    if (![value isKindOfClass:NSString.class] || value.length>6*1024*1024) return nil;
     NSData *data=[value dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
     if (!data) return nil;
     id parsed=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
@@ -79,11 +89,17 @@ static NSSet<NSString *> *profileOrigins(NSData *data) {
     }
     return approved;
 }
-static NSData *decode(id body) {
-    if (![body isKindOfClass:NSString.class] || [body length]>4*((Limit+2)/3))return nil;
+static NSData *decode(id body, NSUInteger limit) {
+    if (![body isKindOfClass:NSString.class] || [body length]>4*((limit+2)/3))return nil;
     NSData *data=[[NSData alloc] initWithBase64EncodedString:body options:0];
-    if(!data || data.length>Limit || ![body isEqual:[data base64EncodedStringWithOptions:0]])return nil;
+    if(!data || data.length>limit || ![body isEqual:[data base64EncodedStringWithOptions:0]])return nil;
     return data;
+}
+static NSString *checkedSocketText(id text) {
+    if (![text isKindOfClass:NSString.class]) return nil;
+    NSData *utf8=[(NSString *)text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if (!utf8 || utf8.length>SocketTextLimit) return nil;
+    return (NSString *)text;
 }
 static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter) {
     if(!source)return @{};
@@ -93,7 +109,8 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     for(id key in source) {
         if(![key isKindOfClass:NSString.class])return nil;
         NSString *name=[key lowercaseString];
-        if(![allowed containsObject:name]){if(filter)continue;return nil;}
+        BOOL ok=filter ? [allowed containsObject:name] : allowedRequestField(name);
+        if(!ok){if(filter)continue;return nil;}
         id value=source[key];
         if(filter && [value isKindOfClass:NSNumber.class])value=[value stringValue];
         if(!textMatches(value,@"^[ -~]*$",2048)||out[name] ||
@@ -116,11 +133,11 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
 @interface EgretSocketJob : NSObject
 @property(nonatomic) uint32_t identifier,opening,reader,sender,sequence;
 @property(nonatomic) NSInteger closeCode;
-@property(nonatomic) BOOL connected,ended,receiving,closing;
+@property(nonatomic) BOOL allowText,connected,ended,receiving,closing,explicitlyClosed;
 @property(nonatomic,copy) NSString *failure;
 @property(nonatomic,strong) NSURLSessionWebSocketTask *task;
 @property(nonatomic,strong) NSURL *url;
-@property(nonatomic,strong) NSMutableArray<NSData *> *messages;
+@property(nonatomic,strong) NSMutableArray<id> *messages;
 @property(nonatomic,strong) NSMutableArray<NSNumber *> *closeRequests;
 @end
 @implementation EgretSocketJob
@@ -134,7 +151,8 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     NSMutableDictionary<NSNumber *,EgretHTTPJob *> *_http;
     NSMutableDictionary<NSNumber *,NSURLSessionTask *> *_retiringHTTP;
     NSMutableDictionary<NSNumber *,EgretSocketJob *> *_sockets;
-    EgretSocketJob *_socket;
+    NSMutableDictionary<NSNumber *,EgretSocketJob *> *_socketsById;
+    NSMutableArray<NSNumber *> *_socketOrder;
     uint32_t _lastSocket;
     BOOL _closed;
 }
@@ -146,7 +164,8 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     if(!(self=[super init]))return nil;
     _origins=profileOrigins(profile);
     if(!_origins || !reply || !configuration)return nil;
-    _reply=[reply copy];_pending=[NSMutableDictionary new];_http=[NSMutableDictionary new];_retiringHTTP=[NSMutableDictionary new];_sockets=[NSMutableDictionary new];
+    _reply=[reply copy];_pending=[NSMutableDictionary new];_http=[NSMutableDictionary new];_retiringHTTP=[NSMutableDictionary new];
+    _sockets=[NSMutableDictionary new];_socketsById=[NSMutableDictionary new];_socketOrder=[NSMutableArray new];
     // No shared cookies, credentials, cache or exception trust policy survives a game.
     configuration.HTTPCookieStorage=nil;configuration.HTTPShouldSetCookies=NO;
     configuration.URLCredentialStorage=nil;configuration.URLCache=nil;
@@ -192,22 +211,33 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     NSString *op=call[@"op"];
     if([op isEqual:@"capabilities"]){
         [self finish:request ok:YES text:json(@{@"httpMethods":methods(),@"httpHeaders":@YES,
-           @"webSocket":@YES,@"webSocketRedirects":@"reject"})];return;
+           @"webSocket":@YES,@"webSocketRedirects":@"reject",@"maxHttpBytes":@(HTTPLimit),
+           @"maxWebSocketBytes":@(SocketLimit),@"maxConcurrentSockets":@(MaxConcurrentSockets)})];return;
     }
     if([op isEqual:@"http"]){[self http:request call:call];return;}
     uint32_t socketId=0;
     if(!number(call[@"id"],&socketId)){[self reject:request reason:@"NETWORK_INVALID_REQUEST"];return;}
     if([op isEqual:@"open"]){
         NSURL *target=[self endpoint:call[@"url"] scheme:@"wss"];
+        BOOL allowText=NO;
+        if(call[@"allowText"]){
+            id rawFlag=call[@"allowText"];
+            if(![rawFlag isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)rawFlag)!=CFBooleanGetTypeID()){
+                [self reject:request reason:@"NETWORK_INVALID_REQUEST"];return;
+            }
+            allowText=[rawFlag boolValue];
+        }
         if(!target){[self reject:request reason:@"NETWORK_INVALID_REQUEST"];return;}
-        [self openSocket:socketId request:request url:target];return;
+        [self openSocket:socketId request:request url:target allowText:allowText];return;
     }
-    EgretSocketJob *socket=_socket;
+    EgretSocketJob *socket=_socketsById[@(socketId)];
     if([op isEqual:@"close"]){
-        if(socket && socket.identifier==socketId && !socket.ended){[self closeSocket:socket request:request];return;}
+        if(socket && !socket.ended){[self closeSocket:socket request:request];return;}
+        [_socketsById removeObjectForKey:@(socketId)];
+        [_socketOrder removeObject:@(socketId)];
         [self finish:request ok:YES text:@"null"];return;
     }
-    if(!socket || socket.identifier!=socketId){[self reject:request reason:@"NETWORK_STALE_SOCKET"];return;}
+    if(!socket || socket.explicitlyClosed){[self reject:request reason:@"NETWORK_STALE_SOCKET"];return;}
     if([op isEqual:@"receive"]){
         if(socket.reader){[self reject:request reason:@"NETWORK_READ_PENDING"];return;}
         socket.reader=request;
@@ -224,9 +254,14 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
         [self finish:request ok:YES text:@"null"];return;
     }
     if([op isEqual:@"send"]){
-        NSData *body=decode(call[@"body"] ?: @"");
+        NSData *body=decode(call[@"body"] ?: @"", SocketLimit);
         if(!body){[self reject:request reason:@"NETWORK_INVALID_REQUEST"];return;}
-        [self send:request socket:socket data:body];return;
+        [self send:request socket:socket message:[[NSURLSessionWebSocketMessage alloc] initWithData:body]];return;
+    }
+    if([op isEqual:@"sendText"]){
+        NSString *text=socket.allowText ? checkedSocketText(call[@"text"]) : nil;
+        if(!text){[self reject:request reason:@"NETWORK_INVALID_REQUEST"];return;}
+        [self send:request socket:socket message:[[NSURLSessionWebSocketMessage alloc] initWithString:text]];return;
     }
     [self reject:request reason:@"NETWORK_UNKNOWN_OPERATION"];
 }
@@ -235,7 +270,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     NSURL *target=[self endpoint:call[@"url"] scheme:@"https"];
     NSString *method=call[@"method"] ?: @"GET";
     NSString *mime=call[@"contentType"] ?: @"application/octet-stream";
-    NSData *body=call[@"body"] ? decode(call[@"body"]) : nil;
+    NSData *body=call[@"body"] ? decode(call[@"body"], HTTPLimit) : nil;
     NSDictionary *fields=headers(call[@"headers"],requestFields(),NO);
     if(!target || ![methods() containsObject:method] || !fields ||
        !textMatches(mime,@"^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*$",128) ||
@@ -272,19 +307,45 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     request.HTTPShouldHandleCookies=NO;
     return [_transport webSocketTaskWithRequest:request];
 }
-- (void)openSocket:(uint32_t)identifier request:(uint32_t)request url:(NSURL *)url {
-    if(identifier<=_lastSocket || (_socket && !_socket.ended)){[self reject:request reason:@"NETWORK_SOCKET_BUSY"];return;}
-    if(_sockets.count>=4){[self reject:request reason:@"NETWORK_BACKPRESSURE"];return;}
+- (NSUInteger)activeSocketCount {
+    NSUInteger active=0;
+    for(EgretSocketJob *job in _socketsById.allValues) if(!job.ended) active++;
+    return active;
+}
+- (void)trimEndedSockets {
+    NSUInteger index=0;
+    while(_socketsById.count>=16 && index<_socketOrder.count){
+        NSNumber *key=_socketOrder[index];
+        EgretSocketJob *job=_socketsById[key];
+        if(!job || job.ended){
+            [_socketsById removeObjectForKey:key];
+            [_socketOrder removeObjectAtIndex:index];
+        } else index++;
+    }
+}
+- (void)openSocket:(uint32_t)identifier request:(uint32_t)request url:(NSURL *)url allowText:(BOOL)allowText {
+    if(identifier<=_lastSocket || _socketsById[@(identifier)] || [self activeSocketCount]>=MaxConcurrentSockets){
+        [self reject:request reason:@"NETWORK_SOCKET_BUSY"];return;
+    }
+    if(_sockets.count>=MaxConcurrentSockets*2){[self reject:request reason:@"NETWORK_BACKPRESSURE"];return;}
+    [self trimEndedSockets];
     _lastSocket=identifier;
-    if(_socket)[self releaseSocket:_socket reason:@"NETWORK_SOCKET_REPLACED"];
-    EgretSocketJob *socket=[EgretSocketJob new];socket.identifier=identifier;socket.opening=request;
+    EgretSocketJob *socket=[EgretSocketJob new];socket.identifier=identifier;socket.opening=request;socket.allowText=allowText;
     socket.sequence=1;socket.closeCode=1006;socket.messages=[NSMutableArray new];socket.closeRequests=[NSMutableArray new];socket.url=url;
     socket.task=[self makeWebSocketTask:url];if(!socket.task){[self reject:request reason:@"NETWORK_CONNECT_FAILED"];return;}
-    // Delegate buffers no more than one extra byte; the contract accepts exactly 32 KiB.
-    socket.task.maximumMessageSize=Limit+1;
-    _socket=socket;_sockets[@(socket.task.taskIdentifier)]=socket;
+    // Delegate buffers no more than one extra byte beyond the 1 MiB frame ceiling.
+    socket.task.maximumMessageSize=(NSInteger)(SocketLimit+1);
+    _socketsById[@(identifier)]=socket;[_socketOrder addObject:@(identifier)];
+    _sockets[@(socket.task.taskIdentifier)]=socket;
     __weak EgretNativeNetwork *weakSelf=self;
-    _pending[@(request)]=[^{[weakSelf releaseSocket:socket reason:@"NETWORK_CANCELED"];} copy];
+    _pending[@(request)]=[^{
+        EgretNativeNetwork *owner=weakSelf;
+        if(owner){
+            [owner->_socketsById removeObjectForKey:@(identifier)];
+            [owner->_socketOrder removeObject:@(identifier)];
+            [owner releaseSocket:socket reason:@"NETWORK_CANCELED"];
+        }
+    } copy];
     __weak EgretSocketJob *weakSocket=socket;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Timeout*NSEC_PER_SEC)),dispatch_get_main_queue(), ^{
         EgretSocketJob *current=weakSocket;
@@ -297,8 +358,13 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     uint32_t request=socket.reader;socket.reader=0;
     if(socket.messages.count) {
         // A canceled JS receive never consumes the head: only an explicit ACK does.
-        [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),
-            @"body":[socket.messages[0] base64EncodedStringWithOptions:0]})];
+        id head=socket.messages[0];
+        if([head isKindOfClass:NSString.class]) {
+            [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),@"text":head})];
+        } else {
+            [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),
+                @"body":[(NSData *)head base64EncodedStringWithOptions:0]})];
+        }
     } else if(socket.failure) [self reject:request reason:socket.failure];
     else [self finish:request ok:YES text:json(@{@"done":@YES,@"code":@(socket.closeCode)})];
 }
@@ -308,12 +374,19 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     [self finish:request ok:reason==nil text:reason ?: @"null"];
 }
 - (void)finishClosers:(EgretSocketJob *)socket reason:(NSString *)reason {
+    if(socket.explicitlyClosed){
+        [_socketsById removeObjectForKey:@(socket.identifier)];
+        [_socketOrder removeObject:@(socket.identifier)];
+    }
     NSArray *requests=[socket.closeRequests copy];[socket.closeRequests removeAllObjects];
     for(NSNumber *request in requests)[self finish:request.unsignedIntValue ok:reason==nil text:reason ?: @"null"];
 }
 - (void)closeSocket:(EgretSocketJob *)socket request:(uint32_t)request {
     if(!socket.connected && !socket.closing){
         // No established protocol session to close gracefully.
+        socket.explicitlyClosed=YES;
+        [_socketsById removeObjectForKey:@(socket.identifier)];
+        [_socketOrder removeObject:@(socket.identifier)];
         [self releaseSocket:socket reason:@"NETWORK_SOCKET_CLOSED"];
         [self finish:request ok:YES text:@"null"];return;
     }
@@ -322,7 +395,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     __weak EgretSocketJob *weakSocket=socket;
     _pending[@(request)]=[^{[weakSocket.closeRequests removeObject:@(request)];} copy];
     if(socket.closing)return;
-    socket.closing=YES;socket.connected=NO;socket.failure=@"NETWORK_SOCKET_CLOSED";
+    socket.closing=YES;socket.explicitlyClosed=YES;socket.connected=NO;socket.failure=@"NETWORK_SOCKET_CLOSED";
     [socket.messages removeAllObjects];[self finishSender:socket reason:socket.failure];[self offer:socket];
     __weak EgretNativeNetwork *weakSelf=self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
@@ -342,12 +415,11 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     [self finishClosers:socket reason:reason];
     [socket.task cancel];
 }
-- (void)send:(uint32_t)request socket:(EgretSocketJob *)socket data:(NSData *)data {
+- (void)send:(uint32_t)request socket:(EgretSocketJob *)socket message:(NSURLSessionWebSocketMessage *)message {
     if(socket.ended || !socket.connected){[self reject:request reason:@"NETWORK_SOCKET_CLOSED"];return;}
     if(socket.sender){[self reject:request reason:@"NETWORK_BACKPRESSURE"];return;}
     socket.sender=request;
     __weak EgretNativeNetwork *weakSelf=self;
-    NSURLSessionWebSocketMessage *message=[[NSURLSessionWebSocketMessage alloc] initWithData:data];
     [socket.task sendMessage:message completionHandler:^(NSError *error){
         dispatch_async(dispatch_get_main_queue(), ^{
             if(socket.sender==request)[weakSelf finishSender:socket reason:error ? @"NETWORK_SOCKET_FAILED" : nil];
@@ -368,10 +440,21 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
                 else [owner releaseSocket:socket reason:@"NETWORK_SOCKET_FAILED"];
                 return;
             }
+            if(message.type==NSURLSessionWebSocketMessageTypeString){
+                if(!socket.allowText || !message.string){
+                    [owner releaseSocket:socket reason:@"NETWORK_BINARY_REQUIRED"];return;
+                }
+                NSData *utf8=[message.string dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+                if(!utf8 || utf8.length>SocketTextLimit || socket.messages.count>=SocketQueueLimit){
+                    [owner releaseSocket:socket reason:@"NETWORK_BACKPRESSURE"];return;
+                }
+                [socket.messages addObject:[message.string copy]];[owner offer:socket];[owner pump:socket];
+                return;
+            }
             if(message.type!=NSURLSessionWebSocketMessageTypeData || !message.data){
                 [owner releaseSocket:socket reason:@"NETWORK_BINARY_REQUIRED"];return;
             }
-            if(message.data.length>Limit || socket.messages.count>=8){
+            if(message.data.length>SocketLimit || socket.messages.count>=SocketQueueLimit){
                 [owner releaseSocket:socket reason:@"NETWORK_BACKPRESSURE"];return;
             }
             [socket.messages addObject:[message.data copy]];[owner offer:socket];[owner pump:socket];
@@ -404,7 +487,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     NSHTTPURLResponse *http=[response isKindOfClass:NSHTTPURLResponse.class]?(NSHTTPURLResponse *)response:nil;
     BOOL empty=[job.method isEqual:@"HEAD"] || http.statusCode==204 || http.statusCode==304;
     if(!http || http.statusCode<100 || http.statusCode>599 || ![self endpoint:http.URL.absoluteString scheme:@"https"] ||
-       ![http.URL isEqual:task.originalRequest.URL] || (!empty && http.expectedContentLength>(int64_t)Limit)){
+       ![http.URL isEqual:task.originalRequest.URL] || (!empty && http.expectedContentLength>(int64_t)HTTPLimit)){
         complete(NSURLSessionResponseCancel);[self failHTTP:job reason:@"NETWORK_HTTP_FAILED"];return;
     }
     job.response=http;complete(NSURLSessionResponseAllow);
@@ -413,7 +496,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     EgretHTTPJob *job=_http[@(task.taskIdentifier)];
     if(!job || job.task!=task)return;
     if([job.method isEqual:@"HEAD"] || job.response.statusCode==204 || job.response.statusCode==304)return;
-    if(data.length>Limit-job.body.length){[self failHTTP:job reason:@"NETWORK_BACKPRESSURE"];return;}
+    if(data.length>HTTPLimit-job.body.length){[self failHTTP:job reason:@"NETWORK_BACKPRESSURE"];return;}
     [job.body appendData:data];
 }
 // CFNetwork may describe the completed HTTP upgrade as either wss or the
@@ -482,7 +565,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
         [socket.closeRequests removeAllObjects];
         [socket.messages removeAllObjects];[socket.task cancel];
     }
-    [_http removeAllObjects];[_retiringHTTP removeAllObjects];[_sockets removeAllObjects];_socket=nil;
+    [_http removeAllObjects];[_retiringHTTP removeAllObjects];[_sockets removeAllObjects];[_socketsById removeAllObjects];[_socketOrder removeAllObjects];
     [_transport invalidateAndCancel];_transport=nil;
 }
 @end

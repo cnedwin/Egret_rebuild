@@ -348,6 +348,16 @@ void RuntimeHost::NetworkResult(uint32_t id, bool ok, const std::string& text) {
     scene_.NetworkResult(id, ok, text);
 }
 
+std::string RuntimeHost::AudioRequests() {
+    CheckThread();
+    return open_ ? scene_.AudioRequests() : std::string{};
+}
+
+void RuntimeHost::AudioEnded(uint32_t id) {
+    CheckThread();
+    if (open_) scene_.AudioEnded(id);
+}
+
 void RuntimeHost::Close() {
     layerSession_=false;
     CheckThread();

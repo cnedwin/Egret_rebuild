@@ -21,9 +21,23 @@ test('binary requests preserve sliced bytes, return owned data, and keep socket 
   assert.deepEqual(await first.receive(), {done:false, bytes:Uint8Array.of(0,255)});
   assert.deepEqual(calls.at(-1).value, {op:'ack', id:calls[1].value.id, sequence:12});
   await first.close();
-  await network.connect('wss://test.invalid');
+  const second = await network.connect('wss://test.invalid');
+  const third = await network.connect('wss://test.invalid', { allowText: true });
   assert.notEqual(calls.at(-1).value.id, calls[1].value.id);
-  await assert.rejects(network.request('https://test.invalid', {bytes:new Uint8Array(32769)}), RangeError);
+  assert.equal(calls.at(-1).value.allowText, true);
+  await third.sendText('hello-egret');
+  assert.deepEqual(calls.at(-1).value, { op: 'sendText', id: calls.at(-2).value.id, text: 'hello-egret' });
+  await assert.rejects(second.sendText('denied'), TypeError);
+  const large = new Uint8Array(64 * 1024);
+  large.fill(0x5a);
+  const largeReply = await network.request('https://test.invalid', {
+    method: 'POST', bytes: large, headers: { 'X-Session-Token': 'tok-123' }
+  });
+  assert.equal(largeReply.bytes.byteLength, 64 * 1024);
+  assert.equal(calls.at(-1).value.headers['x-session-token'], 'tok-123');
+  await assert.rejects(network.request('https://test.invalid', { headers: { 'X-Forwarded-For': '1.2.3.4' } }), TypeError);
+  await assert.rejects(network.request('https://test.invalid', {method: 'POST', bytes:new Uint8Array(4 * 1024 * 1024 + 1)}), RangeError);
+  await assert.rejects(second.send(new Uint8Array(1024 * 1024 + 1)), RangeError);
 });
 
 test('a canceled handshake sends cleanup only for its own connection', async () => {

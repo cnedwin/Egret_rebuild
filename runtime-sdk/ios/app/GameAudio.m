@@ -4,11 +4,17 @@
 #import <AVFoundation/AVFoundation.h>
 #import <math.h>
 #import <stdatomic.h>
+#import <stdint.h>
 
 @interface EgretVoice : NSObject
 @property(nonatomic,strong) AVAudioPlayerNode *node;
 @property(nonatomic,strong) AVAudioPCMBuffer *buffer;
+@property(nonatomic,strong) AVAudioFile *file;
+@property(nonatomic) AVAudioFramePosition startFrame;
+@property(nonatomic) AVAudioFrameCount frameCount;
+@property(nonatomic) uint64_t generation;
 @property(nonatomic) BOOL loop;
+@property(nonatomic) BOOL needsReschedule;
 @property(nonatomic) float gain;
 @end
 @implementation EgretVoice
@@ -118,16 +124,46 @@
     [_buffers setObject:pcm forKey:path cost:pcm.frameLength*format.channelCount*sizeof(float)];
     return pcm;
 }
+- (AVAudioFile *)streamingFile:(NSString *)path {
+    NSUInteger size=0;
+    NSURL *url=[_assets URLForAsset:path bytes:&size];
+    if (!url || !size || size>16*1024*1024) return nil;
+    NSError *error=nil;
+    AVAudioFile *file=[[AVAudioFile alloc] initForReading:url commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
+    AVAudioFormat *format=file.processingFormat;
+    if (!file || !format.channelCount || format.channelCount>2 || file.length<=0) return nil;
+    AVAudioFramePosition maxCached=(AVAudioFramePosition)(16*1024*1024/(sizeof(float)*format.channelCount));
+    // Short clips belong to the cached PCM buffer path; stream longer soundtracks up to 1h @ 192 kHz.
+    if (file.length<=maxCached || file.length>(AVAudioFramePosition)3600*192000) return nil;
+    return file;
+}
 - (void)schedule:(EgretVoice *)voice key:(NSNumber *)key {
     __weak GameAudio *owner=self;
     __weak EgretVoice *expected=voice;
-    [voice.node scheduleBuffer:voice.buffer atTime:nil options:voice.loop ? AVAudioPlayerNodeBufferLoops : 0
-        completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
-            dispatch_async(dispatch_get_main_queue(),^{
-                GameAudio *host=owner; EgretVoice *v=expected;
-                if (host && v && !v.loop && host->_voices[key]==v) [host stop:key.intValue];
-            });
-        }];
+    uint64_t generation=++voice.generation;
+    voice.needsReschedule=NO;
+    if (voice.buffer) {
+        [voice.node scheduleBuffer:voice.buffer atTime:nil options:voice.loop ? AVAudioPlayerNodeBufferLoops : 0
+            completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
+                (void)type;
+                dispatch_async(dispatch_get_main_queue(),^{
+                    GameAudio *host=owner; EgretVoice *v=expected;
+                    if (host && v && v.generation==generation && !v.loop && host->_voices[key]==v) [host stop:key.intValue];
+                });
+            }];
+    } else if (voice.file) {
+        [voice.node scheduleSegment:voice.file startingFrame:voice.startFrame frameCount:voice.frameCount atTime:nil
+            completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
+                (void)type;
+                dispatch_async(dispatch_get_main_queue(),^{
+                    GameAudio *host=owner; EgretVoice *v=expected;
+                    if (!host || !v || v.generation!=generation || host->_voices[key]!=v) return;
+                    if (!v.loop) { [host stop:key.intValue]; return; }
+                    if (!host->_closed && !host->_suspended && !host->_interrupted && host->_engine.isRunning) [host schedule:v key:key];
+                    else v.needsReschedule=YES;
+                });
+            }];
+    }
     [voice.node play];
 }
 - (int)play:(NSString *)path first:(double)first count:(double)count loop:(BOOL)loop gain:(double)gain pan:(double)pan {
@@ -135,20 +171,34 @@
         !isfinite(first) || !isfinite(count) || first<0 || count<0 || first!=floor(first) || count!=floor(count) ||
         !isfinite(gain) || gain<0 || gain>1 || !isfinite(pan) || pan< -1 || pan>1) return 0;
     AVAudioPCMBuffer *pcm=[self buffer:path];
-    if (!pcm || first>=pcm.frameLength || count>pcm.frameLength-first) { _refused++; [self report]; return 0; }
-    AVAudioFrameCount length=count ? (AVAudioFrameCount)count : pcm.frameLength-(AVAudioFrameCount)first;
-    if (first || length!=pcm.frameLength) {
-        AVAudioPCMBuffer *slice=[[AVAudioPCMBuffer alloc] initWithPCMFormat:pcm.format frameCapacity:length];
-        if (!slice) return 0;
-        slice.frameLength=length;
-        for (AVAudioChannelCount c=0;c<pcm.format.channelCount;c++)
-            memcpy(slice.floatChannelData[c],pcm.floatChannelData[c]+(AVAudioFrameCount)first,length*sizeof(float));
-        pcm=slice;
+    AVAudioFile *stream=nil;
+    AVAudioFormat *format=nil;
+    AVAudioFramePosition startFrame=0;
+    AVAudioFrameCount length=0;
+    if (pcm) {
+        if (first>=pcm.frameLength || count>pcm.frameLength-first) { _refused++; [self report]; return 0; }
+        length=count ? (AVAudioFrameCount)count : pcm.frameLength-(AVAudioFrameCount)first;
+        if (first || length!=pcm.frameLength) {
+            AVAudioPCMBuffer *slice=[[AVAudioPCMBuffer alloc] initWithPCMFormat:pcm.format frameCapacity:length];
+            if (!slice) return 0;
+            slice.frameLength=length;
+            for (AVAudioChannelCount c=0;c<pcm.format.channelCount;c++)
+                memcpy(slice.floatChannelData[c],pcm.floatChannelData[c]+(AVAudioFrameCount)first,length*sizeof(float));
+            pcm=slice;
+        }
+        format=pcm.format;
+    } else {
+        stream=[self streamingFile:path];
+        if (!stream || first>=(double)stream.length || count>(double)stream.length-first) { _refused++; [self report]; return 0; }
+        startFrame=(AVAudioFramePosition)first;
+        length=count ? (AVAudioFrameCount)count : (AVAudioFrameCount)(stream.length-startFrame);
+        format=stream.processingFormat;
     }
     if (![self startEngine]) { _refused++; [self report]; return 0; }
-    EgretVoice *v=[EgretVoice new];v.node=[AVAudioPlayerNode new];v.buffer=pcm;v.loop=loop;
+    EgretVoice *v=[EgretVoice new];v.node=[AVAudioPlayerNode new];v.buffer=pcm;v.file=stream;
+    v.startFrame=startFrame;v.frameCount=length;v.loop=loop;
     [_engine attachNode:v.node];
-    [_engine connect:v.node to:_engine.mainMixerNode format:pcm.format];
+    [_engine connect:v.node to:_engine.mainMixerNode format:format];
     v.gain=gain;v.node.volume=v.gain*_master;
     v.node.pan=pan;
     NSNumber *key=@(++_next);
@@ -171,10 +221,17 @@
 - (BOOL)stop:(int)voice {
     NSNumber *key=@(voice);EgretVoice *v=_voices[key];
     if (!v) return NO;
+    v.generation++;
     [_voices removeObjectForKey:key];
     [v.node stop];
     [_engine detachNode:v.node];
     return YES;
+}
+- (void)reschedulePendingLoops {
+    for (NSNumber *key in _voices.allKeys) {
+        EgretVoice *v=_voices[key];
+        if (v && v.loop && v.needsReschedule) { [v.node stop]; [self schedule:v key:key]; }
+    }
 }
 - (BOOL)setMaster:(double)value {
     if (_closed || !isfinite(value) || value<0 || value>1) return NO;
@@ -201,8 +258,9 @@
         BOOL began=[info[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue]==AVAudioSessionInterruptionTypeBegan;
         self->_interrupted=began;
         if (began) [self->_engine pause];
-        else if (([info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue]&AVAudioSessionInterruptionOptionShouldResume) && self->_voices.count)
-            [self startEngine];
+        else if (([info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue]&AVAudioSessionInterruptionOptionShouldResume) && self->_voices.count) {
+            if ([self startEngine]) [self reschedulePendingLoops];
+        }
     });
 }
 - (void)suspend {
@@ -215,7 +273,7 @@
 - (void)resume {
     if (!_suspended || _closed) return;
     _suspended=NO;
-    if (_voices.count) [self startEngine];
+    if (_voices.count && [self startEngine]) [self reschedulePendingLoops];
 }
 - (void)close {
     if (_closed) return;

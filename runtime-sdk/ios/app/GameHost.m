@@ -378,6 +378,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)openScripts {
     _context = [JSContext new];
+#if EGRET_JS_INSPECTOR
+    if (@available(iOS 16.4, *)) { _context.inspectable = YES; }
+#endif
     __weak GameHost *owner = self;
     _context.exceptionHandler = ^(JSContext *ctx, JSValue *error) { [owner fail:error.toString]; };
     JSValue *bridge = [JSValue valueWithNewObjectInContext:_context];

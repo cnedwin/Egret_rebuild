@@ -41,7 +41,7 @@ static BOOL allowedHeader;
                 [self.request.HTTPMethod isEqual:@"POST"];
         }
     }
-    NSData *body=[path isEqual:@"/large"]?[NSMutableData dataWithLength:32769]:[NSData dataWithBytes:(uint8_t[]){0,1,255} length:3];
+    NSData *body=[path isEqual:@"/large"]?[NSMutableData dataWithLength:4*1024*1024+1]:[NSData dataWithBytes:(uint8_t[]){0,1,255} length:3];
     NSHTTPURLResponse *response=[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200
         HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":@"application/octet-stream",@"ETag":@"proof"}];
     [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
@@ -143,7 +143,7 @@ int main(void){
         [provider dispatchJobs:@[job(6,@{@"op":@"open",@"id":@1,@"url":@"wss://unit.example/echo"})]];
         ControlledSocket *first=provider.latest;
         NSURLSessionWebSocketTask *task=(NSURLSessionWebSocketTask *)(id)first;
-        CHECK(first.resumed && first.maximumMessageSize==32769,@"bounded socket task");
+        CHECK(first.resumed && first.maximumMessageSize==1024*1024+1,@"bounded socket task");
         [provider URLSession:dummy webSocketTask:task didOpenWithProtocol:nil];
         CHECK(outcome(replies[@6],YES,@"null") && first.receive,@"open managed task");
         [provider dispatchJobs:@[job(7,@{@"op":@"send",@"id":@1,@"body":@"AAH/"}),

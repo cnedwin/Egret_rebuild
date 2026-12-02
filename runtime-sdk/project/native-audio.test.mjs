@@ -192,3 +192,33 @@ test('source snapshots are bounded and a previously evicted buffer can be read a
   f.output.dispose();
   assert.equal(f.output.snapshot().provenanceBytes,0);
 });
+
+test('provenance-verified compressed containers play whole-clip assets when PCM limiter is inactive',async()=>{
+  // Synthetic valid MPEG-1 Layer III 44.1 kHz stereo 128 kbps frame (417 bytes) + ADTS AAC 48 kHz stereo frame (16 bytes)
+  const mp3=new Uint8Array(417);
+  mp3[0]=0xff;mp3[1]=0xfb;mp3[2]=0x90;mp3[3]=0x00;
+  const aac=new Uint8Array(16);
+  aac[0]=0xff;aac[1]=0xf1;aac[2]=0x4c;aac[3]=0x80;aac[4]=0x02;aac[5]=0x00;aac[6]=0xfc;
+  const f=fixture({files:{'bgm.mp3':mp3,'sfx.aac':aac,'bad.mp3':Uint8Array.of(1,2,3,4)}});
+  const {mixer,readBytes}=f.output;
+  const bgm=await mixer.decode(await readBytes('bgm.mp3'));
+  assert.equal(bgm.sampleRate,44100);
+  assert.equal(bgm.channels,2);
+  const sfx=await mixer.decode(await readBytes('sfx.aac'));
+  assert.equal(sfx.sampleRate,48000);
+  assert.equal(sfx.channels,2);
+  const music=mixer.playMusic(bgm,{volume:0.6});
+  assert.deepEqual(f.calls.at(-1),['play','bgm.mp3',{first:0,count:0,loop:true,gain:0.6,pan:0}]);
+  mixer.play(sfx);
+  assert.deepEqual(f.calls.at(-1),['play','sfx.aac',{first:0,count:0,loop:false,gain:1,pan:0}]);
+  // Unpackaged raw buffers and malformed containers remain rejected
+  await assert.rejects(mixer.decode(mp3.slice().buffer),/AUDIO_DECODE_FAILED/);
+  await assert.rejects(mixer.decode(await readBytes('bad.mp3')),/AUDIO_DECODE_FAILED/);
+  music.stop();
+  f.output.dispose();
+
+  // When PCM dynamics limiter is active, compressed containers are refused
+  const limited=fixture({files:{'bgm.mp3':mp3},limiterSupported:true,limiter:true,requireLimiter:true});
+  await assert.rejects(limited.output.mixer.decode(await limited.output.readBytes('bgm.mp3')),/AUDIO_DECODE_FAILED/);
+  limited.output.dispose();
+});

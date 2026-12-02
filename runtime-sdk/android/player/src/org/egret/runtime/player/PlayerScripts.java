@@ -2,6 +2,7 @@
 package org.egret.runtime.player;
 
 import android.app.Activity;
+import android.content.pm.ApplicationInfo;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -20,6 +21,10 @@ final class PlayerScripts extends ScriptSession {
 
     PlayerScripts(EgretPlayerView owner, Activity activity, ProjectAssets project) {
         super(owner, project);
+        if (activity.getApplicationInfo() != null
+                && (activity.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         web = new WebView(activity);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
