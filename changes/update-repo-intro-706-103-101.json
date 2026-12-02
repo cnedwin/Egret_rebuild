@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "zh": {
+    "title": "更新仓库介绍页与发行文档：记录引擎 7.0.6、RSDK 1.0.3 与 Egret Migrate 1.0.1 发行身份",
+    "body": "在中英文 README、DOCUMENTATION、PUBLICATION 及知识库发行指南中更新源于提交 dc9bbc03 的白鹭引擎 7.0.6、RSDK 1.0.3 与 Egret Migrate 1.0.1 GitHub Releases 与 GitHub Packages 核验状态及公共 npm 归档准备说明。"
+  },
+  "en": {
+    "title": "Update repository intro and release guides for Engine 7.0.6, RSDK 1.0.3 and Egret Migrate 1.0.1",
+    "body": "Record the verified GitHub Releases and GitHub Packages identities from source commit dc9bbc03 for Egret Engine 7.0.6, RSDK 1.0.3 and Egret Migrate 1.0.1 across bilingual README, DOCUMENTATION, PUBLICATION and knowledge-base release guides."
+  }
+}

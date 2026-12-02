@@ -6,7 +6,7 @@
 
 ## 当前项目入口
 
-GitHub 最新引擎发行版为 [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)（历史 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 仍可获取），独立版本 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 源码套件已发行，历史 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 仍可获取。注册表版本独立核对，主干文档可能包含后续工作。[项目官网](https://egret.com/)将另行更新，当前重建版以发行页和下列入口为准。
+GitHub 最新引擎发行版为 [7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)（历史 [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) 与 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 仍可获取），配套独立版本 [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 源码套件（历史 [1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 与 [1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 仍可获取）与一体化迁移工具 [Egret Migrate 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.1) 已在 GitHub 正式发行。注册表版本独立核对，主干文档可能包含后续工作。[项目官网](https://egret.com/)将另行更新，当前重建版以发行页和下列入口为准。
 
 - **先体验游戏。** [试玩社区游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [查看游戏源代码](https://github.com/cnedwin/PortedGamesEgret)
 - **开始做游戏。** [上手指南](knowledge-base/Cns/docs/getting-started.md) · [公共导入入口](knowledge-base/Cns/docs/entry-points.md)
