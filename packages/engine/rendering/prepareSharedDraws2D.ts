@@ -908,29 +908,32 @@ function prepareSharedGeometry(
       uvDomain = sharedUVDomain({ region, material, pageIndex }, frame);
       if (command.kind === 'mesh') {
         const g = frame.geometries[command.geometryIndex]!,
-          shared = isSharedGeometry2D(g);
+          shared = isSharedGeometry2D(g),
+          indices = g.indices,
+          positions = g.positions,
+          uvs = g.uvs,
+          lightColors = g.lightColors,
+          darkColors = shared ? g.darkColors : undefined;
+        const vertex = (n: number): OwnedPoint => {
+          const p = 2 * n,
+            c = 4 * n,
+            d = 3 * n;
+          return {
+            x: coordinate(positions[p]!),
+            y: coordinate(positions[p + 1]!),
+            u: uv(uvs[p]!),
+            v: uv(uvs[p + 1]!),
+            r: unit(lightColors[c]!),
+            g: unit(lightColors[c + 1]!),
+            b: unit(lightColors[c + 2]!),
+            a: unit(lightColors[c + 3]!),
+            dr: darkColors !== undefined ? unit(darkColors[d]!) : 0,
+            dg: darkColors !== undefined ? unit(darkColors[d + 1]!) : 0,
+            db: darkColors !== undefined ? unit(darkColors[d + 2]!) : 0
+          };
+        };
         for (let i = 0; i < g.indexCount; i += 3) {
-          const points: OwnedPoint[] = [];
-          for (let k = 0; k < 3; k++) {
-            const n = g.indices[i + k]!,
-              p = 2 * n,
-              c = 4 * n,
-              d = 3 * n;
-            points.push({
-              x: coordinate(g.positions[p]!),
-              y: coordinate(g.positions[p + 1]!),
-              u: uv(g.uvs[p]!),
-              v: uv(g.uvs[p + 1]!),
-              r: unit(g.lightColors[c]!),
-              g: unit(g.lightColors[c + 1]!),
-              b: unit(g.lightColors[c + 2]!),
-              a: unit(g.lightColors[c + 3]!),
-              dr: shared ? unit(g.darkColors[d]!) : 0,
-              dg: shared ? unit(g.darkColors[d + 1]!) : 0,
-              db: shared ? unit(g.darkColors[d + 2]!) : 0
-            });
-          }
-          accept(points);
+          accept([vertex(indices[i]!), vertex(indices[i + 1]!), vertex(indices[i + 2]!)]);
         }
       } else {
         const rect = command.rect,

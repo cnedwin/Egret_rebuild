@@ -1932,3 +1932,32 @@ test('GL prepared layer programs use the readiness barrier and never link during
     }
   });
 });
+
+test('GL uniform locations are cached per WebGLProgram across warm frames and refreshed after context restore', async () =>
+  author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas, enableEffects: true });
+    a.sprite.renderEffect = { blurRadius: 1 };
+    const countUniformLookups = async frame => {
+      const before = f.events.length;
+      h.renderSharedFrame(frame);
+      await h.whenIdle();
+      return f.events.slice(before).filter(row => row[0] === 'getUniformLocation').length;
+    };
+    try {
+      await h.start();
+      const frame = a.frame();
+      const first = await countUniformLookups(frame);
+      assert.ok(first > 0);
+      assert.equal(await countUniformLookups(frame), 0);
+      assert.equal(await countUniformLookups(frame), 0);
+      f.lose();
+      const ready = h.whenReady();
+      f.restore();
+      await ready;
+      assert.equal(await countUniformLookups(frame), first);
+      assert.equal(await countUniformLookups(frame), 0);
+    } finally {
+      await h.close();
+    }
+  }));

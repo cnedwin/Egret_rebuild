@@ -564,3 +564,28 @@ test('KEEP K05 scenes changed at random, frame after frame, are captured with ke
   assert.ok(refusals > 10, 'refusals ' + refusals);
   assert.ok(again > draws / 4, 'again ' + again + ' of ' + draws);
 });
+
+test('KEEP K08 resting nodes reindex across leading ordinal shifts and unchanged meshes reuse kept commands', () =>
+  stage(({ engine, bitmap, rect, add, leases }) => {
+    const toggle = rect(0x123456, { x: 4, y: 4 });
+    const geometry = egret.createSharedGeometry2D({
+      positions: new Float64Array([0, 0, 8, 0, 0, 8]),
+      uvs: new Float64Array([0, 0, 1, 0, 0, 1]),
+      lightColors: new Float64Array(12).fill(1),
+      darkColors: new Float64Array(9),
+      indices: new Uint16Array([0, 1, 2])
+    });
+    add(new egret.Mesh2D(leases[0][0], geometry), { x: 20, y: 10 });
+    for (let i = 0; i < 8; i++) bitmap(0, i % 4, { x: 16 * i, y: 40 });
+    const f1 = engine.captureSharedFrame(SIZE);
+    const f2 = engine.captureSharedFrame(SIZE);
+    f2.commands.forEach((cmd, i) => assert.equal(cmd, f1.commands[i]));
+    toggle.visible = false;
+    both(engine);
+    const shifted = engine.captureSharedFrame(SIZE);
+    const settled = engine.captureSharedFrame(SIZE);
+    assert.equal(shifted.commands.length, f1.commands.length - 1);
+    settled.commands.forEach((cmd, i) => assert.equal(cmd, shifted.commands[i]));
+    toggle.visible = true;
+    both(engine);
+  }));

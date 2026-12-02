@@ -10,13 +10,26 @@ import { registerResetDisplay } from './resetAuthority.js';
 import type { SpineDrawCandidate, SpineDrawSink } from './renderAuthority.js';
 import { copySpineDraws, drawFault, SpineDrawScratch } from './drawGeometry.js';
 import type { SpineDrawRow } from './drawGeometry.js';
-const apply = Reflect.apply,
-  add = DisplayObjectContainer.prototype.addChild,
-  remove = DisplayObjectContainer.prototype.removeChild;
-const children = Object.getOwnPropertyDescriptor(DisplayObjectContainer.prototype, 'numChildren')!.get!,
-  childAt = DisplayObjectContainer.prototype.getChildAt;
-const closeContainer = DisplayObjectContainer.prototype.dispose,
-  use = Scope.prototype.use;
+const bindCall = Function.prototype.bind.bind(Function.prototype.call),
+  addChild = bindCall(DisplayObjectContainer.prototype.addChild) as (
+    parent: DisplayObjectContainer,
+    child: DisplayObject
+  ) => DisplayObject,
+  removeChild = bindCall(DisplayObjectContainer.prototype.removeChild) as (
+    parent: DisplayObjectContainer,
+    child: DisplayObject
+  ) => DisplayObject;
+const numChildren = bindCall(
+    Object.getOwnPropertyDescriptor(DisplayObjectContainer.prototype, 'numChildren')!.get!
+  ) as (parent: DisplayObjectContainer) => number,
+  getChildAt = bindCall(DisplayObjectContainer.prototype.getChildAt) as (
+    parent: DisplayObjectContainer,
+    index: number
+  ) => DisplayObject;
+const disposeContainer = bindCall(DisplayObjectContainer.prototype.dispose) as (
+    container: DisplayObjectContainer
+  ) => void,
+  useInScope = bindCall(Scope.prototype.use) as <T extends { dispose(): void }>(scope: Scope, resource: T) => T;
 type Binding = ReturnType<typeof Mesh2D.createBinding<SharedGeometry2D>>;
 /** Bind one authenticated semantic player to the ordinary ordered shared render path. */
 export function createSpineDisplay(instance: SpineInstance, scope: Scope, options: SpineDisplayOptions): SpineDisplay {
@@ -78,7 +91,7 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
         errors.push(cause);
       }
     try {
-      if (row.container) apply(closeContainer, row.container, []);
+      if (row.container) disposeContainer(row.container);
     } catch (cause) {
       errors.push(cause);
     } finally {
@@ -110,13 +123,12 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
   function intact(): void {
     assertOpen();
     if (
-      apply(children, root, []) !== (current ? 1 : 0) ||
-      (current &&
-        (current.isDisposed || apply(childAt, root, [0]) !== current || apply(children, current, []) !== meshes.length))
+      numChildren(root) !== (current ? 1 : 0) ||
+      (current && (current.isDisposed || getChildAt(root, 0) !== current || numChildren(current) !== meshes.length))
     )
       throw drawFault('TOPOLOGY_CHANGED');
     for (let i = 0; i < meshes.length; i++)
-      if (meshes[i]!.isDisposed || apply(childAt, current, [i]) !== meshes[i]) throw drawFault('TOPOLOGY_CHANGED');
+      if (meshes[i]!.isDisposed || getChildAt(current!, i) !== meshes[i]) throw drawFault('TOPOLOGY_CHANGED');
   }
   function dispose(): void {
     if (disposed) return;
@@ -143,7 +155,7 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
         failures.push(cause);
       }
     try {
-      apply(closeContainer, root, []);
+      disposeContainer(root);
     } catch (cause) {
       failures.push(cause);
     }
@@ -159,7 +171,8 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
         port.asset,
         limits,
         materials,
-        scratch
+        scratch,
+        rows
       );
       const reuse =
         next.length === rows.length &&
@@ -176,13 +189,13 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
             newBindings.push(binding);
             const mesh = binding.node;
             mesh.sharedMaterial = row.material;
-            apply(add, staged, [mesh]);
+            addChild(staged, mesh);
             newMeshes.push(mesh);
           }
           Object.freeze(staged);
         } catch (cause) {
           for (const binding of newBindings) binding.dispose();
-          apply(closeContainer, staged, []);
+          disposeContainer(staged);
           throw cause;
         }
       }
@@ -194,7 +207,7 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
           settled = true;
           for (const item of prepared) item.abort();
           for (const binding of newBindings) binding.dispose();
-          if (staged) apply(closeContainer, staged, []);
+          if (staged) disposeContainer(staged);
         },
         commit() {
           if (settled) throw drawFault('CANDIDATE_RETIRED');
@@ -205,8 +218,8 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
           } else {
             const previous = current,
               previousBindings = bindings;
-            apply(add, root, [staged!]);
-            if (previous) apply(remove, root, [previous]);
+            addChild(root, staged!);
+            if (previous) removeChild(root, previous);
             current = staged;
             meshes = newMeshes;
             bindings = newBindings;
@@ -245,9 +258,9 @@ export function createSpineDisplay(instance: SpineInstance, scope: Scope, option
     }
   });
   try {
-    apply(use, scope, [root]);
+    useInScope(scope, root);
     detach = port.attach(scope, sink);
-    apply(use, scope, [display]);
+    useInScope(scope, display);
     assertOpen();
   } catch (cause) {
     dispose();

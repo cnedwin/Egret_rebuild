@@ -424,6 +424,30 @@ test('INPUT G07 geometry numeric checks follow declared f32 conversion and compo
   assert.equal(rounded.uvs[0], 2 ** 20, 'UV bounds apply to the declared f32-roundtrip value');
 });
 
+test('INPUT G08 shared geometry canonical arrays bypass indexed accessors on Array.prototype', () => {
+  const make = factory('createSharedGeometry2D');
+  let setterRan = false;
+  Object.defineProperty(Array.prototype, 0, {
+    configurable: true,
+    get() {
+      return 999;
+    },
+    set() {
+      setterRan = true;
+      throw new Error('inherited indexed setter must not run');
+    }
+  });
+  try {
+    const value = make(geometryInput());
+    assert.equal(setterRan, false);
+    assert.deepEqual(value.positions, [0, 0, 2, 0, 0, 2]);
+    assert.deepEqual(value.indices, [0, 1, 2]);
+    assert.equal(Object.isFrozen(value.positions), true);
+  } finally {
+    delete Array.prototype[0];
+  }
+});
+
 // The Host below is only the public Engine lifecycle port. It does not render,
 // emulate capture, or manufacture leases; genuine Engine/Scope own all values.
 let assetOrdinal = 0;

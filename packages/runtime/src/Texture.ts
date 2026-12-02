@@ -5,14 +5,10 @@ import { EgretError } from "./EgretError.js";
 // Capture the original intrinsic before descriptor callbacks can replace it;
 // Texture snapshots must not introduce late callbacks inside resource checkpoints.
 const freeze = Object.freeze;
-const apply = Reflect.apply;
 const isArray = Array.isArray;
 const safeInteger = Number.isSafeInteger;
 const TypeFault = TypeError;
 const RangeFault = RangeError;
-const weakGet = WeakMap.prototype.get;
-const weakSet = WeakMap.prototype.set;
-const weakHas = WeakMap.prototype.has;
 const CREATION_TOKEN: unique symbol = Symbol("egret.textureFactory");
 interface TextureState {
   readonly image: ImageData2D | undefined;
@@ -20,6 +16,9 @@ interface TextureState {
   readonly viewRegion: TextureViewRegion2D | null;
 }
 const states = new WeakMap<object, TextureState>();
+const readState = states.get.bind(states);
+const writeState = states.set.bind(states);
+const hasState = states.has.bind(states);
 let createInstance: (
   image: ImageData2D,
   sourceRect: TextureRegion2D,
@@ -27,7 +26,7 @@ let createInstance: (
 ) => Texture;
 
 function stateOf(value: unknown): TextureState {
-  const state = apply(weakGet, states, [value]) as TextureState | undefined;
+  const state = typeof value === "object" && value !== null ? readState(value) : undefined;
   if (state === undefined) throw new EgretError("TEXTURE_INVALID");
   return state;
 }
@@ -130,7 +129,7 @@ export class Texture {
     if (token !== CREATION_TOKEN) throw new EgretError("TEXTURE_FACTORY_REQUIRED");
     // The original registry operation prevents descriptor callbacks from adding
     // a new callback between completed CPU ownership and identity publication.
-    apply(weakSet, states, [this, freeze({ image, sourceRect, viewRegion })]);
+    writeState(this, freeze({ image, sourceRect, viewRegion }));
   }
 
   static {
@@ -161,10 +160,7 @@ export class Texture {
   public dispose(): void {
     const state = stateOf(this);
     if (state.image !== undefined)
-      apply(weakSet, states, [
-        this,
-        freeze({ image: undefined, sourceRect: state.sourceRect, viewRegion: state.viewRegion })
-      ]);
+      writeState(this, freeze({ image: undefined, sourceRect: state.sourceRect, viewRegion: state.viewRegion }));
   }
 }
 
@@ -186,7 +182,7 @@ export function createTextureView(image: ImageData2D, region: TextureViewRegionI
 
 /** Brand-only: disposal does not change the identity of a Texture. */
 export function isTexture(value: unknown): value is Texture {
-  return apply(weakHas, states, [value]);
+  return typeof value === "object" && value !== null && hasState(value);
 }
 
 export interface TextureSnapshot2D {
