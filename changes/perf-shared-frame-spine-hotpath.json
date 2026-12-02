@@ -1,0 +1,11 @@
+{
+    "date":  "2026-12-02",
+    "zh":  {
+               "body":  "保持几何规范数组处于 V8 紧凑元素模式并免除冗余 TypedArray 临时拷贝；复用未变化的 Spine 骨骼／插槽快照与 SharedGeometry2D／Mesh2D 捕获记录；使休眠显示节点在前置指令增删引起 ordinal 偏移时原位重编序号避免整树退化；缓存每个 WebGLProgram 的 uniform 位置。",
+               "title":  "优化 SharedFrame2D 场景捕获、Spine 几何提交与 WebGL2 渲染热路径"
+           },
+    "en":  {
+               "body":  "Keep canonical geometry arrays in packed V8 elements mode without redundant TypedArray staging copies, reuse unchanged Spine bone/slot snapshots and SharedGeometry2D/Mesh2D capture records, reindex resting display nodes in place across leading ordinal shifts, and cache WebGLUniformLocation lookups per WebGLProgram.",
+               "title":  "Optimize SharedFrame2D capture, Spine geometry publication, and WebGL2 hot paths"
+           }
+}

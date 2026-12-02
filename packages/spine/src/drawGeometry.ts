@@ -55,15 +55,65 @@ export class SpineDrawScratch {
   }
 }
 
+const fround = Math.fround;
+function sameGeometry(
+  prev: SpineDrawRow,
+  n: number,
+  k: number,
+  positions: Float32Array,
+  uvs: Float32Array,
+  colors: Uint32Array,
+  darkColors: Uint32Array,
+  indices: Uint16Array
+): boolean {
+  const g = prev.geometry;
+  if (g.vertexCount !== n || g.indexCount !== k) return false;
+  // Check positions first so moving attachments reject on the first coordinate.
+  const gPositions = g.positions,
+    gUvs = g.uvs;
+  for (let i = 0; i < n; i++) {
+    const p = i * 2,
+      px = positions[p]!,
+      py = -positions[p + 1]!;
+    if ((px === 0 ? 0 : px) !== gPositions[p] || (py === 0 ? 0 : py) !== gPositions[p + 1]) return false;
+    const u = uvs[p]!,
+      v = uvs[p + 1]!;
+    if ((u === 0 ? 0 : u) !== gUvs[p] || (v === 0 ? 0 : v) !== gUvs[p + 1]) return false;
+  }
+  const gIndices = g.indices;
+  for (let i = 0; i < k; i++) if (indices[i] !== gIndices[i]) return false;
+  const gLight = g.lightColors,
+    gDark = g.darkColors;
+  for (let i = 0; i < n; i++) {
+    const light = colors[i]!,
+      dark = darkColors[i]!,
+      li = i * 4,
+      di = i * 3;
+    if (
+      fround(((light >>> 16) & 255) / 255) !== gLight[li] ||
+      fround(((light >>> 8) & 255) / 255) !== gLight[li + 1] ||
+      fround((light & 255) / 255) !== gLight[li + 2] ||
+      fround((light >>> 24) / 255) !== gLight[li + 3] ||
+      fround(((dark >>> 16) & 255) / 255) !== gDark[di] ||
+      fround(((dark >>> 8) & 255) / 255) !== gDark[di + 1] ||
+      fround((dark & 255) / 255) !== gDark[di + 2]
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Premultiplied shared-frame output over straight pages; no reinterpretation of shared-frame/1. */
 export function copySpineDraws(
   head: RenderCommand | undefined,
   asset: SpineAssetPort,
   limits: SpineDrawLimits,
   materials: Map<string, SharedMaterial2D>,
-  scratch: SpineDrawScratch
+  scratch: SpineDrawScratch,
+  previousRows?: readonly SpineDrawRow[]
 ): SpineDrawRow[] {
   const setup = asset.getSetup(),
+    pages = setup.atlas.pages,
     leases = asset.getPages(),
     rows: SpineDrawRow[] = [],
     seen = new Set<RenderCommand>();
@@ -92,8 +142,14 @@ export function copySpineDraws(
       command.indices.length !== k
     )
       throw drawFault('GEOMETRY_INVALID');
-    const pageIndex = setup.atlas.pages.findIndex(page => page.texture === command.texture),
-      page = setup.atlas.pages[pageIndex],
+    let pageIndex = -1;
+    for (let p = 0; p < pages.length; p++) {
+      if (pages[p]!.texture === command.texture) {
+        pageIndex = p;
+        break;
+      }
+    }
+    const page = pages[pageIndex],
       lease = leases[pageIndex],
       blend = modes.get(command.blendMode);
     if (!page || !lease || !blend) throw drawFault('PAGE_OR_BLEND_INVALID');
@@ -116,6 +172,16 @@ export function copySpineDraws(
     if (!material) {
       material = createSharedMaterial2D({ blend, filter, samplingDomain: 'page' });
       materials.set(key, material);
+    }
+    const prev = previousRows?.[rows.length];
+    if (
+      prev !== undefined &&
+      prev.lease === lease &&
+      prev.material === material &&
+      sameGeometry(prev, n, k, command.positions, command.uvs, command.colors, command.darkColors, command.indices)
+    ) {
+      rows.push(prev);
+      continue;
     }
     // The factory below finishes copying before the next command can reuse this exact-size scratch.
     const { positions, lightColors, darkColors } = scratch.forVertices(n);

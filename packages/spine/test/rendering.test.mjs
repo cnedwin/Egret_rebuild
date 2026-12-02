@@ -104,3 +104,17 @@ test('interleaved differently posed displays retain independent immutable geomet
  for(const saved of retained)assert.deepEqual(copy(saved.f),saved.values);
  right.dispose();
 });
+
+test('unchanged poses reuse frozen geometry, slot snapshots, and captured mesh commands across frames',async t=>{
+ const s=await setup(t,renderingSource({mesh:true,weighted:true,tint:true}));s.view();
+ s.player.setAnimation(0,'move',{loop:true});
+ const snap1=s.player.advance(tick(1,.05)),f1=frame(s);
+ s.player.setPaused(true);
+ const snap2=s.player.advance(tick(2,.05)),f2=frame(s);
+ assert.equal(snap2.slots,snap1.slots);
+ assert.equal(snap2.bones,snap1.bones);
+ assert.equal(f2.geometries[0],f1.geometries[0]);
+ assert.equal(f2.geometries[1],f1.geometries[1]);
+ assert.equal(draws(f2)[0],draws(f1)[0]);
+ assert.equal(draws(f2)[1],draws(f1)[1]);
+});

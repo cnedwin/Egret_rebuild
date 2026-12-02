@@ -381,6 +381,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private solidProgram: WebGLProgram | undefined;
   private pagedProgram: WebGLProgram | undefined;
   private effectPrograms = new Map<SharedEffectPass, WebGLProgram>();
+  private readonly uniformLocations = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private startupTiming: SharedWebGL2StartupTiming | undefined;
   private resolveProgram: WebGLProgram | undefined;
   private drawVAO: WebGLVertexArrayObject | undefined;
@@ -2142,6 +2143,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     return variant;
   }
 
+  private uniformLocation(gl: GLNativeSession['gl'], program: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let cache = this.uniformLocations.get(program);
+    if (cache === undefined) {
+      cache = new Map();
+      this.uniformLocations.set(program, cache);
+    }
+    if (cache.has(name)) return cache.get(name)!;
+    const location = gl.getUniformLocation(program, name);
+    cache.set(name, location);
+    return location;
+  }
+
   private drawRecord(record: Record2D, layout: RecordLayout, arena: SharedWebGL2ArenaPlan): void {
     this.frameDrawCalls = 0;
     const native = record.native,
@@ -2192,7 +2205,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           gl.vertexAttribDivisor(index!, 0);
         }
       }
-      gl.uniform1i(gl.getUniformLocation(this.program!, 'page'), 0);
+      gl.uniform1i(this.uniformLocation(gl, this.program!, 'page'), 0);
       // An effect pass in between has used the units for its own textures.
       units.length = 0;
       gl.enable(gl.BLEND);
@@ -2289,7 +2302,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.bindVertexArray(this.resolveVAO!);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1i(gl.getUniformLocation(program, 'sourceTexture'), 0);
+        gl.uniform1i(this.uniformLocation(gl, program, 'sourceTexture'), 0);
         if (mode === 'composite') {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindSampler(1, null);
@@ -2299,11 +2312,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               ? source
               : (pageTextures.get(group.maskPageIndex)!.native.value as WebGLTexture)
           );
-          gl.uniform1i(gl.getUniformLocation(program, 'maskTexture'), 1);
+          gl.uniform1i(this.uniformLocation(gl, program, 'maskTexture'), 1);
           gl.activeTexture(gl.TEXTURE0 + 2);
           gl.bindSampler(2, null);
           gl.bindTexture(gl.TEXTURE_2D, glow ?? source);
-          gl.uniform1i(gl.getUniformLocation(program, 'glowTexture'), 2);
+          gl.uniform1i(this.uniformLocation(gl, program, 'glowTexture'), 2);
           gl.activeTexture(gl.TEXTURE0);
           gl.enable(gl.BLEND);
           gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -2356,12 +2369,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     gl.useProgram(this.resolveProgram!);
     gl.bindVertexArray(this.resolveVAO!);
     gl.bindTexture(gl.TEXTURE_2D, colorTexture);
-    gl.uniform1i(gl.getUniformLocation(this.resolveProgram!, 'workingTexture'), 0);
-    gl.uniform1i(gl.getUniformLocation(this.resolveProgram!, 'opaque'), this.options.outputAlpha === 'opaque' ? 1 : 0);
+    gl.uniform1i(this.uniformLocation(gl, this.resolveProgram!, 'workingTexture'), 0);
+    gl.uniform1i(
+      this.uniformLocation(gl, this.resolveProgram!, 'opaque'),
+      this.options.outputAlpha === 'opaque' ? 1 : 0
+    );
     if (this.presentationSize !== undefined) {
       const output = this.presentationSize;
       gl.viewport(0, 0, output.width, output.height);
-      gl.uniform2f(gl.getUniformLocation(this.resolveProgram!, 'outputSize'), output.width, output.height);
+      gl.uniform2f(this.uniformLocation(gl, this.resolveProgram!, 'outputSize'), output.width, output.height);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.frameDrawCalls++;

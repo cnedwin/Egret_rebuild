@@ -9,7 +9,7 @@ import { readMeshState, writeMeshState } from "./meshDisplayState.js";
 import type { MeshCaptureState } from "./meshDisplayState.js";
 import { claimOwner, commitBinding, engineOf } from "./ownership.js";
 import type { EngineContext } from "./ownership.js";
-import { isTexture, readTextureSnapshot } from "./Texture.js";
+import { isTexture, readTextureImage, readTextureSnapshot } from "./Texture.js";
 import type { Texture, TextureSnapshot2D } from "./Texture.js";
 
 const mutations = new WeakSet<object>();
@@ -36,6 +36,12 @@ function readMeshTexture(lease: AssetLease<Texture>): TextureSnapshot2D {
   const value = readAssetLeaseValue(lease);
   if (!isTexture(value)) throw new EgretError("MESH_TEXTURE_INVALID");
   return readTextureSnapshot(value);
+}
+
+function readMeshLiveTexture(lease: AssetLease<Texture>): void {
+  const value = readAssetLeaseValue(lease);
+  if (!isTexture(value)) throw new EgretError("MESH_TEXTURE_INVALID");
+  readTextureImage(value);
 }
 
 /** Identity, display lifetime and Engine lifetime precede the mutation guard. */
@@ -133,7 +139,15 @@ export class Mesh2D<G extends TexturedGeometry2D | SharedGeometry2D = TexturedGe
         if (engineOf(lease) !== engine) throw new EgretError("ENGINE_MISMATCH");
         const snapshot = readMeshTexture(lease),
           previous = readMeshState(node);
-        const next = contentState(lease, geometry, snapshot.sourceRect, snapshot.viewRegion);
+        const next =
+          previous !== undefined &&
+          previous.lease === lease &&
+          previous.geometry === geometry &&
+          previous.sourceRect === snapshot.sourceRect &&
+          previous.viewRegion === snapshot.viewRegion &&
+          previous.regionOnly === false
+            ? previous
+            : contentState(lease, geometry, snapshot.sourceRect, snapshot.viewRegion);
         let settled = false;
         return Object.freeze({
           abort() {
@@ -143,7 +157,7 @@ export class Mesh2D<G extends TexturedGeometry2D | SharedGeometry2D = TexturedGe
             live();
             if (settled || readMeshState(node) !== previous) throw new EgretError("MESH_BINDING_STALE");
             // These identity/entitlement reads and publication invoke no caller code.
-            readMeshTexture(lease);
+            readMeshLiveTexture(lease);
             settled = true;
             writeMeshState(node, next);
           }
