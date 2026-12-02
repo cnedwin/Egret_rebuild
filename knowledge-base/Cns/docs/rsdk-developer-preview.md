@@ -1,10 +1,17 @@
-# Android、iOS 和 HarmonyOS RSDK 1.0.2 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.0.3 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.0.2** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.0.3** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.0.2 包含的内容
+## 1.0.3 包含的内容
+
+与 RSDK 1.0.2 相比，1.0.3 源码套件新增商业化运行稳健性防护、跨端宿主能力扩容、持久 GPU 实例化缓冲及开发者调试接入：
+
+- **Rust FFI 异常隔离与音频混音器韧性**（[#668](https://github.com/cnedwin/Egret_rebuild/pull/668)）：在 Android JNI、iOS C ABI 与 HarmonyOS N-API 入口全面接入 `catch_unwind` 边界并消除音频锁中毒级联崩溃，防止未预期 panic 导致宿主闪退。
+- **跨端网络扩容、原生压缩音频与 VSync、World3D 持久实例化及 JS Inspector 调试**（[#669](https://github.com/cnedwin/Egret_rebuild/pull/669)）：将 Android、iOS、HarmonyOS 三端有界 HTTP／WebSocket 载荷上限从 32 KiB 提升至 16 MiB；补齐 HarmonyOS 压缩音频硬解（`OH_AVDemuxer`／`OH_AVCodec`）与 `OH_NativeVSync` 硬件帧同步、iOS `AVAudioPlayer` 压缩音频播放；在 GLES3 与 Metal World3D 渲染器中引入持久动态实例 VBO；并为 Android V8、iOS JavaScriptCore 与 HarmonyOS JSVM 提供可选 JS Inspector 调试钩子。
+
+### 历史 1.0.2 收录内容
 
 与 RSDK 1.0.1 相比，1.0.2 源码套件收录已整合的原生运行时配置及其所需的引擎源码：
 
@@ -18,11 +25,11 @@ RSDK **1.0.2** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 此前的[GitHub 发行 `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)保留三个不可变平台 ZIP 与校验清单。11 月 30 日公共读回复核了 `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.1`、GitHub Packages 对应的两个包、三个套件校验及 Android 套件解包／源码校验，均已通过。
 
-[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，十项 GitHub 发行附件及对应源码归档身份均已验证。于 2026年12月1日（UTC）无认证空工程按包名安装，核验公共 npm `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.2`，三个套件均完成校验、解包及源码校验；GitHub Packages 对应包亦通过官方空工程安装验证。 发行产物验证不等同于新一轮签名应用真机或商店验收。
+[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。以下命令对应 **1.0.3**（`rsdk-v1.0.3`）；在该版本与注册表渠道发布后使用，此前可继续使用 `1.0.2`。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
-- [GitHub Release rsdk-v1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2)：下载三个平台归档及 SHA256SUMS。
-- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.2` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.2` 安装启动工具。
-- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.2` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.2` 安装启动工具。
+- [GitHub Release rsdk-v1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3)：下载三个平台归档及 SHA256SUMS。
+- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.3` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.3` 安装启动工具。
+- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.3` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.3` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 
@@ -52,7 +59,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.2.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.3.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

@@ -95,11 +95,18 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-From an Egret checkout with built packages, pack the local CLI. Use the installed esbuild module and npm CLI entry from your environment.
+Install the published unified CLI and AI coding-agent skill from the public npm registry (`@egret/migrate@1.0.1`) or GitHub Packages (`@cnedwin/egret-migrate@1.0.1`), then optionally export its built-in skill into your Codex, Claude Code or WorkBuddy skills folder:
+
+```text
+npm install --save-exact @egret/migrate@1.0.1
+npx --no-install egret-migrate skill --out ./.claude/skills
+```
+
+From an Egret source checkout with built packages, you can also pack the local CLI directly using an installed esbuild module and npm CLI entry:
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-0.7.0.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.1.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7.0-series `egret2d.mjs`, an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.

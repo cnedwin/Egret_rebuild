@@ -1,0 +1,222 @@
+name: Egret Migrate release and registry packages
+on:
+  push:
+    tags: ['migrate-v*']
+  pull_request:
+    paths:
+      - '.github/workflows/migrate-release.yml'
+      - 'tools/pack-migrate-release.mjs'
+      - 'tools/egret-migrate/**'
+      - 'tools/migrate-distribution/**'
+      - 'tests/publication/migrate-release.test.mjs'
+
+permissions: {}
+concurrency:
+  group: migrate-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Package and verify Egret Migrate CLI and Agent skill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      commit: ${{ steps.pack.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@11.25.0 --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - name: Verify packaging contract and isolated consumer execution
+        id: pack
+        run: |
+          set -euo pipefail
+          esbuild_ver=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild_ver"
+          bundler="$RUNNER_TEMP/bundler/node_modules/esbuild"
+          version=$(node --input-type=module -e "import { MIGRATE_VERSION } from './tools/egret-migrate/pack.mjs'; console.log(MIGRATE_VERSION);")
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          commit=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "migrate-v$version"
+            test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+          EGRET_MIGRATE_ESBUILD="$bundler" node --test tests/publication/migrate-release.test.mjs
+          node tools/pack-migrate-release.mjs --esbuild "$bundler" --version "$version" \
+            --source-commit "$commit" --out "$RUNNER_TEMP/release"
+          (cd "$RUNNER_TEMP/release" && sha256sum -c SHA256SUMS)
+          unzip -tq "$RUNNER_TEMP/release/egret-migrate-skill-$version.zip"
+          for file in "egret-migrate-$version.tgz" "cnedwin-egret-migrate-$version.tgz"; do
+            consumer=$(mktemp -d)
+            (cd "$consumer" && printf '%s\n' '{"name":"migrate-consumer","private":true,"type":"module"}' > package.json &&
+              npm install --ignore-scripts --no-audit --no-fund --offline --cache "$consumer/cache" \
+                "$RUNNER_TEMP/release/$file" &&
+              test "$(node node_modules/.bin/egret-migrate --version)" = "$version" &&
+              node node_modules/.bin/egret-migrate skill --out "$consumer/skills" &&
+              test -f "$consumer/skills/egret-migrate/SKILL.md" &&
+              test -f "$consumer/skills/egret-migrate/SKILL.zh-CN.md")
+          done
+          cat "$RUNNER_TEMP/release/migrate-release.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push'
+        with:
+          name: egret-migrate-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Publish independent Egret Migrate release
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-migrate-release
+          path: ${{ runner.temp }}/release
+      - name: Attach verified CLI archives and portable Agent skill ZIP
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_COMMIT"
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' "$release/migrate-release.json"
+          (cd "$release" && jq -r '(.skillArchive, .packages[]) | "\(.sha256)  \(.file)"' migrate-release.json | sha256sum -c --strict &&
+            sha256sum -c SHA256SUMS)
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Egret Migrate $VERSION** · unified CLI, AI coding-agent skill (Codex / Claude Code / WorkBuddy) and classic Egret 5 compatibility bridges.
+
+          Install \`@egret/migrate@$VERSION\` from npm (or \`@cnedwin/egret-migrate@$VERSION\` from GitHub Packages), then run \`npx --no-install egret-migrate skill --out ./.claude/skills\` or unpack \`egret-migrate-skill-$VERSION.zip\` into your agent skills directory. Source commit: \`$SOURCE_COMMIT\`. [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.md).
+
+          **白鹭迁移工具 Egret Migrate $VERSION** · 面向 Codex / Claude Code / WorkBuddy 的一体化迁移 CLI、AI Agent 技能包与白鹭 5 运行时兼容桥接。
+
+          从公共 npm 安装 \`@egret/migrate@$VERSION\`（或从 GitHub Packages 安装 \`@cnedwin/egret-migrate@$VERSION\`），执行 \`npx --no-install egret-migrate skill --out ./.claude/skills\` 或解压 \`egret-migrate-skill-$VERSION.zip\` 即可接入编码 Agent，将受支持的白鹭 5 游戏自动迁移为保留原有体验的白鹭 7 游戏。源码提交：\`$SOURCE_COMMIT\`。[中文迁移指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.zh-CN.md)。
+          EOF
+          meta="$RUNNER_TEMP/release-api.json"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta" 2> "$RUNNER_TEMP/release-error"; then
+            jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==false' "$meta"
+            expected=$(find "$release" -maxdepth 1 -type f -printf '%f\n' | sort)
+            observed=$(jq -r '.assets[].name' "$meta" | sort)
+            test "$expected" = "$observed"
+            for file in "$release"/*; do
+              digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+              jq -e --arg n "$(basename "$file")" --arg d "$digest" '.assets | any(.name==$n and .digest==$d)' "$meta"
+            done
+          else
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release-error"
+            # Do not displace the current Egret Engine latest release with a different version series.
+            gh release create "$TAG" "$release"/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Egret Migrate $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+  github-packages:
+    name: Publish and independently install GitHub Egret Migrate package
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      TAG: ${{ github.ref_name }}
+      REGISTRY: https://npm.pkg.github.com
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-migrate-release
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cnedwin'
+      - name: Publish verified GitHub Packages archive
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' "$release/migrate-release.json"
+          name="@cnedwin/egret-migrate"
+          file="$release/cnedwin-egret-migrate-$VERSION.tgz"
+          integrity=$(jq -er --arg n "$name" '.packages[] | select(.registry=="github" and .name==$n) | .integrity' "$release/migrate-release.json")
+          test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$integrity"
+          tar -xOzf "$file" package/package.json | jq -e --arg n "$name" --arg v "$VERSION" --arg r "$REGISTRY" '.name==$n and .version==$v and .publishConfig.registry==$r'
+          metadata="$RUNNER_TEMP/package.json"
+          status=$(curl -sS -o "$metadata" -w '%{http_code}' -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$REGISTRY/@cnedwin%2fegret-migrate")
+          if [[ "$status" == 200 ]]; then
+            gh api "users/cnedwin/packages/npm/egret-migrate" | jq -e --arg repo "$GITHUB_REPOSITORY" '.repository.full_name==$repo'
+            if jq -e --arg v "$VERSION" '.versions | has($v)' "$metadata" > /dev/null; then
+              jq -e --arg v "$VERSION" --arg h "$integrity" '.versions[$v].dist.integrity==$h' "$metadata"
+              exit 0
+            fi
+            jq -e --arg v "$VERSION" '.["dist-tags"].latest | select(type=="string" and test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")) | (split(".") | map(tonumber)) <= ($v | split(".") | map(tonumber))' "$metadata"
+          elif [[ "$status" != 404 ]]; then
+            echo "Registry metadata returned HTTP $status" >&2; exit 1
+          fi
+          npm publish "$file" --registry="$REGISTRY" --tag latest --ignore-scripts
+      - name: Install from an empty registry consumer and verify CLI, skill export and subpaths
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '%s\n' '{"name":"migrate-registry-consumer","private":true,"type":"module"}' > package.json
+          for attempt in {1..8}; do
+            if npm install --registry="$REGISTRY" --cache="$consumer/cache" --save-exact --ignore-scripts --no-audit --no-fund "@cnedwin/egret-migrate@$VERSION"; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 4
+          done
+          cp "$release/migrate-release.json" .
+          test "$(node node_modules/.bin/egret-migrate --version)" = "$VERSION"
+          node node_modules/.bin/egret-migrate skill --out "$consumer/skills"
+          test -f "$consumer/skills/egret-migrate/SKILL.md"
+          test -f "$consumer/skills/egret-migrate/SKILL.zh-CN.md"
+          env -u NODE_AUTH_TOKEN -u GH_TOKEN -u GITHUB_TOKEN node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const release = JSON.parse(fs.readFileSync('migrate-release.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')).packages;
+          const pkgRecord = release.packages.find(p => p.registry === 'github');
+          const installed = lock['node_modules/@cnedwin/egret-migrate'];
+          assert.equal(installed.version, release.version);
+          assert.equal(installed.integrity, pkgRecord.integrity);
+          assert.equal(new URL(installed.resolved).origin, process.env.REGISTRY);
+          const protocol = await import('@cnedwin/egret-migrate/protocol');
+          const themeFactories = await import('@cnedwin/egret-migrate/theme-factories');
+          assert.equal(typeof protocol, 'object');
+          assert.equal(typeof themeFactories.registerLegacyThemeFactories, 'function');
+          JS
+          for attempt in {1..8}; do
+            if gh api "users/cnedwin/packages/npm/egret-migrate" > metadata.json && jq -e --arg r "$GITHUB_REPOSITORY" '.repository.full_name==$r' metadata.json; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 4
+          done
+          visibility=$(jq -er '.visibility | select(.=="public" or .=="private" or .=="internal")' metadata.json)
+          printf 'Verified @cnedwin/egret-migrate@%s from %s; visibility: %s\n' "$VERSION" "$REGISTRY" "$visibility" | tee -a "$GITHUB_STEP_SUMMARY"
