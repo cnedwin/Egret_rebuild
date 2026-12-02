@@ -168,6 +168,8 @@ export interface PlayOptions {
   /** WebGL2-only 2D batching policy: 'multi-page' by default; 'single-page' skips the paged shader at startup,
    * keeping draw order and effects but potentially submitting more draws. Ignored on WebGPU. */
   readonly webgl2PageBatching?: BrowserGameOptions['webgl2PageBatching'];
+  /** WebGL2-only 2D sampling policy: 'exact' by default; 'hardware' uses GPU SRGB8_ALPHA8 textures and TMU filtering. */
+  readonly webgl2Sampling?: BrowserGameOptions['webgl2Sampling'];
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
   /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
@@ -658,6 +660,9 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   const pageBatching = options.webgl2PageBatching;
   if (pageBatching !== undefined && pageBatching !== 'single-page' && pageBatching !== 'multi-page')
     throw invalid("webgl2PageBatching is 'single-page' or 'multi-page'");
+  const webgl2Sampling = options.webgl2Sampling;
+  if (webgl2Sampling !== undefined && webgl2Sampling !== 'exact' && webgl2Sampling !== 'hardware')
+    throw invalid("webgl2Sampling is 'exact' or 'hardware'");
   if (onError !== undefined && typeof onError !== 'function') throw invalid('onError is a function');
   if (onFrameTiming !== undefined && typeof onFrameTiming !== 'function') throw invalid('onFrameTiming is a function');
   if (options.afterFrame !== undefined && typeof options.afterFrame !== 'function')
@@ -777,6 +782,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     ...(options.insets === undefined ? {} : { insets: options.insets }),
     ...(options.backend === undefined ? {} : { backend: options.backend }),
     ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
+    ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
     ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
     ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
     pixelRatio: playDensity,

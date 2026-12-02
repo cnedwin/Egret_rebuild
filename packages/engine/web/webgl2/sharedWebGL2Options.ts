@@ -26,6 +26,11 @@ export interface SharedWebGL2Configuration extends SharedPreparationOptions2D, S
   readonly presentationResize: 'direct' | 'stable';
   /** Prepare kept-layer composition programs at startup and on restore. Defaults to false. */
   readonly prepareLayerPrograms: boolean;
+  /**
+   * How sampled 2D draws read page textures: `'exact'` (the default) fetches integer texels and decodes sRGB in the
+   * shader; `'hardware'` stores pages as `SRGB8_ALPHA8` and filters with the GPU texture unit.
+   */
+  readonly sampling: 'exact' | 'hardware';
 }
 /** A shared WebGL2 host to make: its canvas, what it reports to, and whether it measures frames. */
 export interface SharedWebGL2HostOptions extends Partial<SharedWebGL2Configuration> {
@@ -62,7 +67,8 @@ const DEFAULTS: SharedWebGL2Configuration = Object.freeze({
   pageBatching: 'multi-page',
   preserveDrawingBuffer: false,
   presentationResize: 'direct',
-  prepareLayerPrograms: false
+  prepareLayerPrograms: false,
+  sampling: 'exact'
 });
 const KEYS = [
   'canvas',
@@ -93,7 +99,8 @@ const KEYS = [
   'pageBatching',
   'preserveDrawingBuffer',
   'presentationResize',
-  'prepareLayerPrograms'
+  'prepareLayerPrograms',
+  'sampling'
 ] as const;
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -132,6 +139,8 @@ export function admitSharedWebGL2Options(input: SharedWebGL2HostOptions): {
       if (value !== 'direct' && value !== 'stable') throw new TypeError(key);
     } else if (key === 'pageBatching') {
       if (value !== 'multi-page' && value !== 'single-page') throw new TypeError(key);
+    } else if (key === 'sampling') {
+      if (value !== 'exact' && value !== 'hardware') throw new TypeError(key);
     } else {
       if (
         typeof value !== 'number' ||

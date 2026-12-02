@@ -138,6 +138,8 @@ export interface BrowserGameOptions {
   readonly measureSharedFrames?: boolean;
   /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
   readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+  /** WebGL2-only: `'hardware'` uses GPU `SRGB8_ALPHA8` page textures and TMU filtering; `'exact'` is the default. */
+  readonly webgl2Sampling?: 'exact' | 'hardware';
   /** One step of the game, called before each frame with the seconds since the step before. */
   readonly update?: (deltaSeconds: number) => void;
   /** Presentation-only work after frame admission, before capture. */
@@ -402,6 +404,9 @@ function readGameOptions(options: BrowserGameOptions) {
     (options.webgl2PageBatching !== undefined &&
       options.webgl2PageBatching !== 'single-page' &&
       options.webgl2PageBatching !== 'multi-page') ||
+    (options.webgl2Sampling !== undefined &&
+      options.webgl2Sampling !== 'exact' &&
+      options.webgl2Sampling !== 'hardware') ||
     (options.uiScale !== undefined && (plannedFit(options.fit ?? 'none') === undefined || wholeScale)) ||
     (update !== undefined && typeof update !== 'function') ||
     (onError !== undefined && typeof onError !== 'function') ||
@@ -514,6 +519,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               : {}),
             ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
             ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
+            ...(options.webgl2Sampling === undefined ? {} : { sampling: options.webgl2Sampling }),
             ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
           });
         });

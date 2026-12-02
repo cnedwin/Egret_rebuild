@@ -362,6 +362,104 @@ void main() {
 export const sharedWebGL2FragmentSource = sampledFragmentSource(false, false);
 export const sharedWebGL2PagedFragmentSource = sampledFragmentSource(true, false);
 
+/**
+ * Hardware-sampled fragment stage (`sampling: 'hardware'`). Page textures use `SRGB8_ALPHA8` so the GPU texture unit
+ * decodes sRGB per texel before hardware `NEAREST` / `LINEAR` / `LINEAR_MIPMAP_LINEAR` filtering and wrapping,
+ * replacing `4..8 × texelFetch` and `12..24 × pow()` per fragment with explicit-LOD hardware sampling.
+ */
+export const hardwareSampledFragmentSource = (paged: boolean, srgb: boolean): string => `#version 300 es
+precision highp float;
+precision highp int;
+${DRAW_UNIFORM}
+${paged ? [0, 1, 2, 3, 4, 5, 6, 7].map(unit => `uniform highp sampler2D page${unit};`).join('\n') : 'uniform highp sampler2D page;'}
+in vec2 vertexUV;
+in vec4 vertexLight;
+in vec3 vertexDark;
+flat in float drawOpacity;
+flat in uvec4 logicalTrim;
+flat in uvec4 contentOrigin;
+flat in uint quarterTurn;
+flat in uvec3 pageOfRegion;
+layout(location = 0) out vec4 fragmentColor;
+
+vec4 hardwareTap(vec2 uv, float lod) {
+${
+  paged
+    ? `    switch (pageOfRegion.x) {
+${[1, 2, 3, 4, 5, 6, 7].map(unit => `        case ${unit}u: return textureLod(page${unit}, uv, lod);`).join('\n')}
+        default: return textureLod(page0, uv, lod);
+    }`
+    : '    return textureLod(page, uv, lod);'
+}
+}
+
+vec4 hardwareLinearRegion(vec2 q, vec2 extent, float scale, float lod) {
+    float halfTexel = 0.5 * scale;
+    vec2 r = clamp(q, vec2(halfTexel), max(vec2(halfTexel), extent - vec2(halfTexel)));
+    vec2 trim = vec2(logicalTrim.zw);
+    vec2 size = vec2(contentOrigin.xy);
+    vec2 lo = trim + vec2(halfTexel);
+    vec2 hi = max(lo, trim + size - vec2(halfTexel));
+    vec2 c = clamp(r, lo, hi);
+    vec2 coverage = min(vec2(1.0), min(max(vec2(0.0), (r - trim) / scale + vec2(0.5)),
+        max(vec2(0.0), (trim + size - r) / scale + vec2(0.5))));
+    vec2 local = c - trim;
+    vec2 packedCoordinate = local;
+    switch (quarterTurn) {
+        case 1u: packedCoordinate = vec2(size.y - local.y, local.x); break;
+        case 2u: packedCoordinate = size - local; break;
+        case 3u: packedCoordinate = vec2(local.y, size.x - local.x); break;
+        default: break;
+    }
+    return hardwareTap((vec2(contentOrigin.zw) + packedCoordinate) / vec2(pageOfRegion.yz), lod)
+        * (coverage.x * coverage.y);
+}
+
+vec4 hardwareSampled(vec2 coordinate, float rho) {
+    float lod = domain.x == 1u ? clamp(log2(max(rho, 1e-6)), 0.0, float(domain.y)) : 0.0;
+    if (domain.w == 1u) {
+        return hardwareTap(coordinate, lod);
+    }
+    vec2 extent = vec2(logicalTrim.xy);
+    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);
+    if (samplerPolicy.z == 0u) {
+        vec2 index = clamp(floor(q), vec2(0.0), extent - vec2(1.0));
+        vec2 local = index - vec2(logicalTrim.zw);
+        vec2 size = vec2(contentOrigin.xy);
+        if (any(lessThan(local, vec2(0.0))) || any(greaterThanEqual(local, size))) { return vec4(0.0); }
+        vec2 center = local + vec2(0.5);
+        vec2 packedCoordinate = center;
+        switch (quarterTurn) {
+            case 1u: packedCoordinate = vec2(size.y - center.y, center.x); break;
+            case 2u: packedCoordinate = size - center; break;
+            case 3u: packedCoordinate = vec2(center.y, size.x - center.x); break;
+            default: break;
+        }
+        return hardwareTap((vec2(contentOrigin.zw) + packedCoordinate) / vec2(pageOfRegion.yz), 0.0);
+    }
+    if (domain.x == 1u && domain.z == 1u) {
+        return hardwareTap(clamp(coordinate, vec2(0.0), vec2(1.0)), lod);
+    }
+    if (lod <= 0.0) {
+        return hardwareLinearRegion(q, extent, 1.0, 0.0);
+    }
+    int level = int(floor(lod));
+    float blend = lod - float(level);
+    vec4 near = hardwareLinearRegion(q, extent, float(1 << level), float(level));
+    if (level >= int(domain.y) || blend == 0.0) { return near; }
+    return mix(near, hardwareLinearRegion(q, extent, float(1 << (level + 1)), float(level + 1)), blend);
+}
+
+${TINTED}
+${finished(srgb)}
+void main() {
+    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);
+    vec2 texels = vertexUV * extent;
+    float rho = max(length(dFdx(texels)), length(dFdy(texels)));
+    fragmentColor = finished(tinted(hardwareSampled(vertexUV, rho)));
+}
+`;
+
 export const sharedWebGL2ResolveVertexSource = `#version 300 es
 precision highp float;
 precision highp int;

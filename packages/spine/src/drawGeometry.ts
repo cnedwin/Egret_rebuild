@@ -26,20 +26,25 @@ const modes = new Map<BlendMode, SharedMaterial2D['blend']>([
 ]);
 type DrawScratchBuffers = {
   positions: Float32Array<ArrayBuffer>;
+  uvs: Float32Array<ArrayBuffer>;
   lightColors: Float32Array<ArrayBuffer>;
   darkColors: Float32Array<ArrayBuffer>;
 };
 /** Private per-display, exact-size conversion staging. No published geometry borrows it. */
 export class SpineDrawScratch {
-  // 512 retained vertices x 9 f32 components = 18 KiB of typed payload per display.
+  // 512 retained vertices x 11 f32 components = 22 KiB of typed payload per display,
+  // plus at most 1,536 retained u16 indices (3 KiB) for resting-geometry comparison.
   // Larger or unusual sizes remain one-use rather than growing retained memory.
   #sizes = new Map<number, DrawScratchBuffers>();
+  #indexSizes = new Map<number, Uint16Array<ArrayBuffer>>();
   #retainedVertices = 0;
+  #retainedIndices = 0;
   forVertices(n: number): DrawScratchBuffers {
     const previous = this.#sizes.get(n);
     if (previous !== undefined) return previous;
     const buffers = {
       positions: new Float32Array(n * 2),
+      uvs: new Float32Array(n * 2),
       lightColors: new Float32Array(n * 4),
       darkColors: new Float32Array(n * 3)
     };
@@ -49,15 +54,42 @@ export class SpineDrawScratch {
     }
     return buffers;
   }
+  forIndices(k: number): Uint16Array<ArrayBuffer> {
+    const previous = this.#indexSizes.get(k);
+    if (previous !== undefined) return previous;
+    const indices = new Uint16Array(k);
+    if (k <= 1536 - this.#retainedIndices) {
+      this.#indexSizes.set(k, indices);
+      this.#retainedIndices += k;
+    }
+    return indices;
+  }
   clear(): void {
     this.#sizes.clear();
+    this.#indexSizes.clear();
     this.#retainedVertices = 0;
+    this.#retainedIndices = 0;
   }
 }
+
+type CopySharedGeometry2D = (
+  geometry: unknown,
+  target: {
+    readonly positions?: Float32Array;
+    readonly uvs?: Float32Array;
+    readonly lightColors?: Float32Array;
+    readonly darkColors?: Float32Array;
+    readonly indices?: Uint16Array;
+  }
+) => boolean;
+const copySharedGeometry = (
+  createSharedGeometry2D as unknown as { readonly [key: symbol]: CopySharedGeometry2D | undefined }
+)[Symbol.for('egret.contracts.sharedGeometry2D.copy')];
 
 const fround = Math.fround;
 function sameGeometry(
   prev: SpineDrawRow,
+  scratch: SpineDrawScratch,
   n: number,
   k: number,
   positions: Float32Array,
@@ -68,7 +100,43 @@ function sameGeometry(
 ): boolean {
   const g = prev.geometry;
   if (g.vertexCount !== n || g.indexCount !== k) return false;
-  // Check positions first so moving attachments reject on the first coordinate.
+  if (copySharedGeometry) {
+    const { positions: gPositions, uvs: gUvs, lightColors: gLight, darkColors: gDark } = scratch.forVertices(n);
+    // Copy only positions and UVs first so moving attachments reject without copying colors or indices,
+    // and without materializing frozen JS Arrays on the previous SharedGeometry2D.
+    if (copySharedGeometry(g, { positions: gPositions, uvs: gUvs })) {
+      for (let i = 0; i < n; i++) {
+        const p = i * 2,
+          px = positions[p]!,
+          py = -positions[p + 1]!;
+        if ((px === 0 ? 0 : px) !== gPositions[p] || (py === 0 ? 0 : py) !== gPositions[p + 1]) return false;
+        const u = uvs[p]!,
+          v = uvs[p + 1]!;
+        if ((u === 0 ? 0 : u) !== gUvs[p] || (v === 0 ? 0 : v) !== gUvs[p + 1]) return false;
+      }
+      const gIndices = scratch.forIndices(k);
+      copySharedGeometry(g, { indices: gIndices, lightColors: gLight, darkColors: gDark });
+      for (let i = 0; i < k; i++) if (indices[i] !== gIndices[i]) return false;
+      for (let i = 0; i < n; i++) {
+        const light = colors[i]!,
+          dark = darkColors[i]!,
+          li = i * 4,
+          di = i * 3;
+        if (
+          fround(((light >>> 16) & 255) / 255) !== gLight[li] ||
+          fround(((light >>> 8) & 255) / 255) !== gLight[li + 1] ||
+          fround((light & 255) / 255) !== gLight[li + 2] ||
+          fround((light >>> 24) / 255) !== gLight[li + 3] ||
+          fround(((dark >>> 16) & 255) / 255) !== gDark[di] ||
+          fround(((dark >>> 8) & 255) / 255) !== gDark[di + 1] ||
+          fround((dark & 255) / 255) !== gDark[di + 2]
+        )
+          return false;
+      }
+      return true;
+    }
+  }
+  // Fallback when running against a stubbed or non-slab geometry.
   const gPositions = g.positions,
     gUvs = g.uvs;
   for (let i = 0; i < n; i++) {
@@ -178,7 +246,17 @@ export function copySpineDraws(
       prev !== undefined &&
       prev.lease === lease &&
       prev.material === material &&
-      sameGeometry(prev, n, k, command.positions, command.uvs, command.colors, command.darkColors, command.indices)
+      sameGeometry(
+        prev,
+        scratch,
+        n,
+        k,
+        command.positions,
+        command.uvs,
+        command.colors,
+        command.darkColors,
+        command.indices
+      )
     ) {
       rows.push(prev);
       continue;

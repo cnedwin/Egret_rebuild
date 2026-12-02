@@ -38,7 +38,8 @@ const TOP = [
   'pageBatching',
   'preserveDrawingBuffer',
   'presentationResize',
-  'prepareLayerPrograms'
+  'prepareLayerPrograms',
+  'sampling'
 ];
 const DEFAULTS = Object.freeze({
   pixelRatio: 1,
@@ -66,7 +67,8 @@ const DEFAULTS = Object.freeze({
   pageBatching: 'multi-page',
   preserveDrawingBuffer: false,
   presentationResize: 'direct',
-  prepareLayerPrograms: false
+  prepareLayerPrograms: false,
+  sampling: 'exact'
 });
 const canvas = Object.freeze({
   getContext() {
@@ -123,6 +125,7 @@ test('UNIT GLP01 options snapshot all named getters once and ignore unknown prop
   values.measureSharedFrames = true;
   values.pageBatching = 'single-page';
   values.prepareLayerPrograms = true;
+  values.sampling = 'hardware';
   assert.equal(result.measureSharedFrames, false);
   assert.deepEqual(result.configuration, DEFAULTS);
   assert.deepEqual(trace, TOP, 'configuration reads must not reread caller getters');
@@ -135,7 +138,8 @@ test('UNIT GLP02 a getter cause precedes semantics and stops only later option r
     'pageBatching',
     'preserveDrawingBuffer',
     'presentationResize',
-    'prepareLayerPrograms'
+    'prepareLayerPrograms',
+    'sampling'
   ]) {
     const trace = [],
       cause = Object.freeze({ stop });
@@ -208,6 +212,10 @@ test('UNIT GLP03 option scalar domains preserve lowered caps without coercion', 
     assert.equal(admit({ pageBatching: value }).configuration.pageBatching, value);
   for (const value of [null, false, 1, {}, 'single', 'auto', 'unknown'])
     assert.throws(() => admit({ pageBatching: value }), { name: 'TypeError', message: 'pageBatching' });
+  assert.equal(admit().configuration.sampling, 'exact');
+  for (const value of ['exact', 'hardware']) assert.equal(admit({ sampling: value }).configuration.sampling, value);
+  for (const value of [null, false, 1, {}, 'linear', 'auto', 'unknown'])
+    assert.throws(() => admit({ sampling: value }), { name: 'TypeError', message: 'sampling' });
   assert.equal(admit().callback, undefined);
   const callback = () => {};
   assert.equal(admit({ onDiagnostic: callback }).callback, callback);

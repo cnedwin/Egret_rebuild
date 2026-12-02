@@ -79,7 +79,10 @@ test('BG01 what is not a game is refused before a Host is made', async () => {
     { ...good, fit: 'expand', portrait: { width: 0, height: 10 } },
     { ...good, fit: 'expand', portrait: { width: 10.5, height: 10 } },
     { ...good, insets: { top: -1, right: 0, bottom: 0, left: 0 } },
-    { ...good, insets: { top: 0, right: 0, bottom: 0 } }
+    { ...good, insets: { top: 0, right: 0, bottom: 0 } },
+    { ...good, webgl2PageBatching: 'bogus' },
+    { ...good, webgl2Sampling: 'bogus' },
+    { ...good, webgl2Sampling: null }
   ])
     await assert.rejects(createBrowserGame(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
   // The message says what the code means.
@@ -863,6 +866,45 @@ test('native static Graphics bake admits one request, cancels without a lease, a
     const revoked = assert.rejects(closing, coded('STATIC_GRAPHICS_CANCELED'));
     await game.dispose();
     await revoked;
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('createBrowserGame forwards webgl2Sampling hardware policy to the WebGL2 Host', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const f = glPorts();
+  f.canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas: f.canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    webgl2Sampling: 'hardware',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    const programs = f.events.filter(row => row[0] === 'linkProgram').map(row => row[1]);
+    const sampled = programs.map(p => p.shaders[1].source).filter(src => /pageOfRegion/.test(src));
+    assert.equal(sampled.length, 2);
+    for (const src of sampled) assert.match(src, /textureLod\(/);
   } finally {
     await game.dispose();
   }

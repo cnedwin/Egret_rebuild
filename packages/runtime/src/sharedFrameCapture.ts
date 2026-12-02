@@ -507,10 +507,19 @@ function clippedImage(matrix: Matrix2D, rect: Rectangle2D, clips: ClipChain | un
 // Under any finite matrix whose entries lie within 1e100, |a*x + c*y + tx| < 1e139 << Number.MAX_VALUE,
 // so every transformed vertex is guaranteed finite without scanning indices.
 const SAFE_SHARED_MATRIX_ENTRY = 1e100;
+const copySharedGeometry = (
+  isSharedGeometry2D as unknown as {
+    readonly [key: symbol]:
+      | ((geometry: unknown, target: { readonly positions?: Float32Array; readonly indices?: Uint16Array }) => boolean)
+      | undefined;
+  }
+)[Symbol.for('egret.contracts.sharedGeometry2D.copy')];
+
 function referencedTuples(matrix: Matrix2D, geometry: Geometry): void {
   const { a, b, c, d, tx, ty } = matrix;
+  const shared = isSharedGeometry2D(geometry);
   if (
-    isSharedGeometry2D(geometry) &&
+    shared &&
     Math.abs(a) <= SAFE_SHARED_MATRIX_ENTRY &&
     Math.abs(b) <= SAFE_SHARED_MATRIX_ENTRY &&
     Math.abs(c) <= SAFE_SHARED_MATRIX_ENTRY &&
@@ -519,9 +528,20 @@ function referencedTuples(matrix: Matrix2D, geometry: Geometry): void {
     Math.abs(ty) <= SAFE_SHARED_MATRIX_ENTRY
   )
     return;
+  const count = geometry.indexCount;
+  if (shared && copySharedGeometry !== undefined) {
+    const positions = new Float32Array(geometry.vertexCount * 2),
+      indices = new Uint16Array(count);
+    if (copySharedGeometry(geometry, { positions, indices })) {
+      for (let offset = 0; offset < count; offset++) {
+        const p = 2 * indices[offset]!;
+        point(matrix, positions[p]!, positions[p + 1]!);
+      }
+      return;
+    }
+  }
   const positions = geometry.positions,
-    indices = geometry.indices,
-    count = geometry.indexCount;
+    indices = geometry.indices;
   for (let offset = 0; offset < count; offset++) {
     const p = 2 * indices[offset]!;
     point(matrix, positions[p]!, positions[p + 1]!);
