@@ -30,6 +30,79 @@ import {
   writeSharedContainedQuad2D,
   type SharedContainedQuad2D
 } from './sharedContainedQuad2D.js';
+type CopySharedGeometry2D = (
+  geometry: unknown,
+  target: {
+    readonly positions?: Float32Array;
+    readonly uvs?: Float32Array;
+    readonly lightColors?: Float32Array;
+    readonly darkColors?: Float32Array;
+    readonly indices?: Uint16Array;
+  }
+) => boolean;
+const copySharedGeometry = (
+  isSharedGeometry2D as unknown as { readonly [key: symbol]: CopySharedGeometry2D | undefined }
+)[Symbol.for('egret.contracts.sharedGeometry2D.copy')];
+// Synchronous mesh preparation scratch; capped at 4,096 retained vertices (180 KiB) + 12,288 indices (24 KiB).
+const MAX_RETAINED_MESH_VERTICES = 4096;
+const MAX_RETAINED_MESH_INDICES = 12288;
+let sharedMeshVertices = {
+  capacity: 0,
+  positions: new Float32Array(0),
+  uvs: new Float32Array(0),
+  lightColors: new Float32Array(0),
+  darkColors: new Float32Array(0)
+};
+let sharedMeshIndices = new Uint16Array(0);
+function scratchSharedMesh(
+  vertexCount: number,
+  indexCount: number
+): {
+  positions: Float32Array;
+  uvs: Float32Array;
+  lightColors: Float32Array;
+  darkColors: Float32Array;
+  indices: Uint16Array;
+} {
+  let vertices = sharedMeshVertices;
+  if (vertexCount > vertices.capacity) {
+    if (vertexCount <= MAX_RETAINED_MESH_VERTICES) {
+      const capacity = Math.min(MAX_RETAINED_MESH_VERTICES, Math.max(64, 1 << (32 - Math.clz32(vertexCount - 1))));
+      vertices = sharedMeshVertices = {
+        capacity,
+        positions: new Float32Array(capacity * 2),
+        uvs: new Float32Array(capacity * 2),
+        lightColors: new Float32Array(capacity * 4),
+        darkColors: new Float32Array(capacity * 3)
+      };
+    } else {
+      vertices = {
+        capacity: vertexCount,
+        positions: new Float32Array(vertexCount * 2),
+        uvs: new Float32Array(vertexCount * 2),
+        lightColors: new Float32Array(vertexCount * 4),
+        darkColors: new Float32Array(vertexCount * 3)
+      };
+    }
+  }
+  let indices = sharedMeshIndices;
+  if (indexCount > indices.length) {
+    if (indexCount <= MAX_RETAINED_MESH_INDICES) {
+      const capacity = Math.min(MAX_RETAINED_MESH_INDICES, Math.max(192, 1 << (32 - Math.clz32(indexCount - 1))));
+      indices = sharedMeshIndices = new Uint16Array(capacity);
+    } else {
+      indices = new Uint16Array(indexCount);
+    }
+  }
+  return {
+    positions: vertices.positions,
+    uvs: vertices.uvs,
+    lightColors: vertices.lightColors,
+    darkColors: vertices.darkColors,
+    indices
+  };
+}
+
 export class SharedPreparationError extends Error {
   public constructor(public readonly reason: 'frame' | 'profile' | 'precision' | 'budget') {
     super('Shared preparation ' + reason);
@@ -908,12 +981,27 @@ function prepareSharedGeometry(
       uvDomain = sharedUVDomain({ region, material, pageIndex }, frame);
       if (command.kind === 'mesh') {
         const g = frame.geometries[command.geometryIndex]!,
-          shared = isSharedGeometry2D(g),
-          indices = g.indices,
-          positions = g.positions,
-          uvs = g.uvs,
-          lightColors = g.lightColors,
+          shared = isSharedGeometry2D(g);
+        let indices: ArrayLike<number>,
+          positions: ArrayLike<number>,
+          uvs: ArrayLike<number>,
+          lightColors: ArrayLike<number>,
+          darkColors: ArrayLike<number> | undefined;
+        const target =
+          shared && copySharedGeometry !== undefined ? scratchSharedMesh(g.vertexCount, g.indexCount) : undefined;
+        if (target !== undefined && copySharedGeometry!(g, target)) {
+          indices = target.indices;
+          positions = target.positions;
+          uvs = target.uvs;
+          lightColors = target.lightColors;
+          darkColors = target.darkColors;
+        } else {
+          indices = g.indices;
+          positions = g.positions;
+          uvs = g.uvs;
+          lightColors = g.lightColors;
           darkColors = shared ? g.darkColors : undefined;
+        }
         const vertex = (n: number): OwnedPoint => {
           const p = 2 * n,
             c = 4 * n,

@@ -1,12 +1,14 @@
 // First-party Apache-2.0 implementation. Native admission follows the existing
 // first-party ImageData2D pattern; shared-profile geometry policy is independently authored.
 import {
-  canonicalComponents,
+  admitSharedGeometrySlab2D,
   copyPayload,
-  createGeometryRegistry2D,
+  createSharedGeometrySlabStore2D,
+  defineGeometryCapability2D,
   elementLength,
   floatBrand,
   indexBrand,
+  materializeFrozenRange2D,
   readGeometryField,
   requireGeometryCapacity,
   requireGeometryDescriptor,
@@ -43,7 +45,8 @@ export interface SharedGeometry2D {
 
 const freeze = Object.freeze;
 const RangeFault = RangeError;
-const owned = createGeometryRegistry2D();
+const slabs = createSharedGeometrySlabStore2D();
+const copyCapability = Symbol.for('egret.contracts.sharedGeometry2D.copy');
 const subject = 'Shared geometry';
 
 /** Copies and checks a mesh into a shared geometry that renderers can draw; malformed arrays are refused. */
@@ -87,12 +90,27 @@ export function createSharedGeometry2D(input: SharedGeometryInput2D): SharedGeom
   const lightColorsCopy = copyPayload(lightColorsInput, lightColorsTag, lightColorsLength);
   const darkColorsCopy = copyPayload(darkColorsInput, darkColorsTag, darkColorsLength);
   const indicesCopy = copyPayload(indicesInput, indicesTag, indicesLength);
-  // New floating payloads are f32-roundtrip Numbers.
-  const positions = canonicalComponents(positionsCopy, positionsLength, 'position', vertexCount, 'single', subject);
-  const uvs = canonicalComponents(uvsCopy, uvsLength, 'uv', vertexCount, 'single', subject);
-  const lightColors = canonicalComponents(lightColorsCopy, lightColorsLength, 'unit', vertexCount, 'single', subject);
-  const darkColors = canonicalComponents(darkColorsCopy, darkColorsLength, 'unit', vertexCount, 'single', subject);
-  const indices = canonicalComponents(indicesCopy, indicesLength, 'index', vertexCount, 'single', subject);
+  // Store validated f32-roundtrip components in nursery-allocated typed arrays; materialize frozen JS Arrays lazily.
+  const slab = admitSharedGeometrySlab2D(
+    positionsCopy,
+    positionsTag,
+    uvsCopy,
+    uvsTag,
+    lightColorsCopy,
+    lightColorsTag,
+    darkColorsCopy,
+    darkColorsTag,
+    indicesCopy,
+    indicesTag,
+    vertexCount,
+    indexCount,
+    subject
+  );
+  let positions: readonly number[] | undefined;
+  let uvs: readonly number[] | undefined;
+  let lightColors: readonly number[] | undefined;
+  let darkColors: readonly number[] | undefined;
+  let indices: readonly number[] | undefined;
   // Logical accounting describes canonical payload units, not physical heap
   // usage or an allocation guarantee. Only the completed frozen value is owned.
   const geometry = freeze({
@@ -100,16 +118,29 @@ export function createSharedGeometry2D(input: SharedGeometryInput2D): SharedGeom
     indexCount,
     triangleCount: indexCount / 3,
     logicalByteLength,
-    positions,
-    uvs,
-    lightColors,
-    darkColors,
-    indices
+    get positions(): readonly number[] {
+      return (positions ??= materializeFrozenRange2D(slab.floats, 0, 2 * vertexCount));
+    },
+    get uvs(): readonly number[] {
+      return (uvs ??= materializeFrozenRange2D(slab.floats, 2 * vertexCount, 2 * vertexCount));
+    },
+    get lightColors(): readonly number[] {
+      return (lightColors ??= materializeFrozenRange2D(slab.floats, 4 * vertexCount, 4 * vertexCount));
+    },
+    get darkColors(): readonly number[] {
+      return (darkColors ??= materializeFrozenRange2D(slab.floats, 8 * vertexCount, 3 * vertexCount));
+    },
+    get indices(): readonly number[] {
+      return (indices ??= materializeFrozenRange2D(slab.indices, 0, indexCount));
+    }
   }) as SharedGeometry2D;
-  owned.own(geometry);
+  slabs.own(geometry, slab);
   return geometry;
 }
 
 export function isSharedGeometry2D(value: unknown): value is SharedGeometry2D {
-  return owned.has(value);
+  return slabs.has(value);
 }
+
+defineGeometryCapability2D(createSharedGeometry2D, copyCapability, slabs.copy);
+defineGeometryCapability2D(isSharedGeometry2D, copyCapability, slabs.copy);

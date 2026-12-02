@@ -1961,3 +1961,96 @@ test('GL uniform locations are cached per WebGLProgram across warm frames and re
       await h.close();
     }
   }));
+
+test('GL hardware sampling allocates SRGB8_ALPHA8 pages, compiles textureLod shaders and caches sampler parameters', async () => {
+  const pixels = new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128]);
+  for (const blendSpace of ['linear', 'srgb']) {
+    const f = glPorts({ workingEncoding: blendSpace === 'srgb' ? 9729 : 35904 });
+    const h = createSharedWebGL2Host({ canvas: f.canvas, blendSpace, sampling: 'hardware' });
+    const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+    const scope = engine.createScope();
+    try {
+      const textures = [0, 1].map(() => egret.createTexture(egret.createImageData2D({ width: 2, height: 2, pixels })));
+      const leases = [];
+      for (const [index, texture] of textures.entries()) {
+        const type = egret.createAssetType('gl-hw-page-' + blendSpace + '-' + index, egret.isTexture);
+        engine.assets.register(type, {
+          async load() {
+            return texture;
+          },
+          dispose(value) {
+            value.dispose();
+          }
+        });
+        leases.push(
+          scope.use(await engine.assets.acquire(egret.createAssetRef(type, 'p' + index), { signal: scope.signal }))
+        );
+      }
+      const first = scope.use(new egret.Bitmap(leases[0]));
+      const second = scope.use(new egret.Bitmap(leases[1]));
+      second.x = 3;
+      const linearPageMat = egret.createSharedMaterial2D({
+        samplingDomain: 'page',
+        filter: 'linear',
+        addressU: 'repeat',
+        addressV: 'mirror-repeat'
+      });
+      first.sharedMaterial = linearPageMat;
+      second.sharedMaterial = linearPageMat;
+      engine.stage.addChild(first);
+      engine.stage.addChild(second);
+
+      await h.whenReady();
+      const programs = f.events.filter(row => row[0] === 'linkProgram').map(row => row[1]);
+      const sampledSources = programs.map(p => p.shaders[1].source).filter(src => /pageOfRegion/.test(src));
+      assert.equal(sampledSources.length, 2, 'single-page and multi-page hardware fragment shaders');
+      for (const src of sampledSources) {
+        assert.match(src, /textureLod\(/);
+        assert.doesNotMatch(src, /texelFetch\(/);
+        assert.doesNotMatch(src, /vec3 decoded\(/);
+      }
+
+      const capture = () => engine.captureSharedFrame({ width: 8, height: 8 });
+      const beforeFirst = f.events.length;
+      h.renderSharedFrame(capture());
+      await h.whenIdle();
+      const firstEvents = f.events.slice(beforeFirst);
+      // Working target uses SRGB8_ALPHA8 (linear) or RGBA8 (srgb), while both 2x2 page textures use SRGB8_ALPHA8.
+      const pageStorages = firstEvents.filter(row => row[0] === 'texStorage2D' && row[4] === 2 && row[5] === 2);
+      assert.equal(pageStorages.length, 2);
+      for (const row of pageStorages) assert.equal(row[3], f.gl.SRGB8_ALPHA8);
+
+      const paramUpdates1 = firstEvents.filter(
+        row =>
+          row[0] === 'texParameteri' &&
+          (row[3] === f.gl.LINEAR || row[3] === f.gl.REPEAT || row[3] === f.gl.MIRRORED_REPEAT)
+      );
+      assert.equal(paramUpdates1.length, 8, '4 filter/wrap parameters updated once for each of the 2 pages');
+
+      // Second identical frame reuses cached sampler parameters on both texture units with zero texParameteri calls.
+      const beforeWarm = f.events.length;
+      h.renderSharedFrame(capture());
+      await h.whenIdle();
+      const warmParams = f.events.slice(beforeWarm).filter(row => row[0] === 'texParameteri');
+      assert.equal(warmParams.length, 0, 'warm frame skips redundant sampler state calls');
+
+      // Switching material filter/domain updates both unit 0 and unit 1 textures cleanly.
+      const nearestRegionMat = egret.createSharedMaterial2D({ samplingDomain: 'region', filter: 'nearest' });
+      first.sharedMaterial = nearestRegionMat;
+      second.sharedMaterial = nearestRegionMat;
+      const beforeSwitch = f.events.length;
+      h.renderSharedFrame(capture());
+      await h.whenIdle();
+      const switchParams = f.events.slice(beforeSwitch).filter(row => row[0] === 'texParameteri');
+      assert.equal(switchParams.length, 8, 'both unit 0 and unit 1 textures sync new filter and clamp wrap');
+    } finally {
+      scope.dispose();
+      await engine.dispose();
+      await h.close();
+    }
+  }
+
+  for (const bad of ['bogus', null, true, 1]) {
+    assert.throws(() => createSharedWebGL2Host({ canvas: glPorts().canvas, sampling: bad }), code('OPTIONS_INVALID'));
+  }
+});

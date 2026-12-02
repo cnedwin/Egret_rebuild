@@ -77,6 +77,23 @@ function sourceDraws(frame: SharedRenderFrame2D): SharedDrawCommand2D[] {
   }
   return out;
 }
+const copySharedGeometry = (
+  createSharedGeometry2D as unknown as {
+    readonly [key: symbol]:
+      | ((
+          geometry: unknown,
+          target: {
+            readonly positions?: Float32Array;
+            readonly uvs?: Float32Array;
+            readonly lightColors?: Float32Array;
+            readonly darkColors?: Float32Array;
+            readonly indices?: Uint16Array;
+          }
+        ) => boolean)
+      | undefined;
+  }
+)[Symbol.for('egret.contracts.sharedGeometry2D.copy')];
+
 /** Copy one bounded triangle range of the already admitted native geometry, preserving painter order and attributes. */
 function geometryPart(geometry: SharedGeometry2D, offset: number, count: number): SharedGeometry2D {
   const vertices = count * 3;
@@ -86,17 +103,45 @@ function geometryPart(geometry: SharedGeometry2D, offset: number, count: number)
     lightColors = new Float32Array(vertices * 4),
     darkColors = new Float32Array(vertices * 3),
     indices = new Uint16Array(vertices);
+  let sourcePositions: ArrayLike<number>,
+    sourceUvs: ArrayLike<number>,
+    sourceLight: ArrayLike<number>,
+    sourceDark: ArrayLike<number>,
+    sourceIndices: ArrayLike<number>;
+  const source =
+    copySharedGeometry !== undefined
+      ? {
+          positions: new Float32Array(geometry.vertexCount * 2),
+          uvs: new Float32Array(geometry.vertexCount * 2),
+          lightColors: new Float32Array(geometry.vertexCount * 4),
+          darkColors: new Float32Array(geometry.vertexCount * 3),
+          indices: new Uint16Array(geometry.indexCount)
+        }
+      : undefined;
+  if (source !== undefined && copySharedGeometry!(geometry, source)) {
+    sourcePositions = source.positions;
+    sourceUvs = source.uvs;
+    sourceLight = source.lightColors;
+    sourceDark = source.darkColors;
+    sourceIndices = source.indices;
+  } else {
+    sourcePositions = geometry.positions;
+    sourceUvs = geometry.uvs;
+    sourceLight = geometry.lightColors;
+    sourceDark = geometry.darkColors;
+    sourceIndices = geometry.indices;
+  }
   for (let vertex = 0; vertex < vertices; vertex++) {
-    const from = geometry.indices[offset * 3 + vertex]!;
+    const from = sourceIndices[offset * 3 + vertex]!;
     indices[vertex] = vertex;
     for (let component = 0; component < 2; component++) {
-      positions[vertex * 2 + component] = geometry.positions[from * 2 + component]!;
-      uvs[vertex * 2 + component] = geometry.uvs[from * 2 + component]!;
+      positions[vertex * 2 + component] = sourcePositions[from * 2 + component]!;
+      uvs[vertex * 2 + component] = sourceUvs[from * 2 + component]!;
     }
     for (let component = 0; component < 4; component++)
-      lightColors[vertex * 4 + component] = geometry.lightColors[from * 4 + component]!;
+      lightColors[vertex * 4 + component] = sourceLight[from * 4 + component]!;
     for (let component = 0; component < 3; component++)
-      darkColors[vertex * 3 + component] = geometry.darkColors[from * 3 + component]!;
+      darkColors[vertex * 3 + component] = sourceDark[from * 3 + component]!;
   }
   return createSharedGeometry2D({ positions, uvs, lightColors, darkColors, indices });
 }

@@ -38,6 +38,8 @@ export interface World3DOverlayOptions {
   readonly effects?: boolean;
   /** WebGL2 single-page batching skips the multi-page shader instead of deferring it to the first interaction. */
   readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+  /** WebGL2 hardware sampling uses GPU SRGB8_ALPHA8 page textures and TMU filtering instead of software sRGB decode. */
+  readonly webgl2Sampling?: 'exact' | 'hardware';
   /** One step of the interface, called before each 2D frame. */
   readonly update?: (deltaSeconds: number) => void;
   readonly onError?: (error: unknown) => void;
@@ -128,7 +130,10 @@ export async function createWorld3DOverlay(
     (options.measureSharedFrames !== undefined && typeof options.measureSharedFrames !== 'boolean') ||
     (options.webgl2PageBatching !== undefined &&
       options.webgl2PageBatching !== 'single-page' &&
-      options.webgl2PageBatching !== 'multi-page')
+      options.webgl2PageBatching !== 'multi-page') ||
+    (options.webgl2Sampling !== undefined &&
+      options.webgl2Sampling !== 'exact' &&
+      options.webgl2Sampling !== 'hardware')
   )
     throw new EgretError('WORLD3D_OVERLAY_OPTIONS_INVALID');
   const fit = options.fit ?? 'stretch';
@@ -206,6 +211,7 @@ export async function createWorld3DOverlay(
       ...(options.onFrameTiming === undefined ? {} : { onFrameTiming: options.onFrameTiming }),
       ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
       ...(options.webgl2PageBatching === undefined ? {} : { webgl2PageBatching: options.webgl2PageBatching }),
+      ...(options.webgl2Sampling === undefined ? {} : { webgl2Sampling: options.webgl2Sampling }),
       ...(options.uiScale === undefined ? {} : { uiScale: options.uiScale }),
       ...(fills && holder !== undefined ? { fit: fit as ScreenFit, fitTo: holder } : {}),
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),

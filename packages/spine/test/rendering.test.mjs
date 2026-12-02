@@ -118,3 +118,27 @@ test('unchanged poses reuse frozen geometry, slot snapshots, and captured mesh c
  assert.equal(draws(f2)[0],draws(f1)[0]);
  assert.equal(draws(f2)[1],draws(f1)[1]);
 });
+
+test('animated and resting Spine geometries expose lazy cached getters and compare accurately via typed slabs',async t=>{
+ const s=await setup(t,renderingSource({mesh:true,weighted:true,tint:true}));
+ s.view();
+ s.player.setAnimation(0,'move',{loop:true});
+ s.player.advance(tick(1,.02));
+ const f1=frame(s);
+ s.player.advance(tick(2,.02));
+ const f2=frame(s);
+ assert.notEqual(f2.geometries[0],f1.geometries[0]);
+ s.player.setPaused(true);
+ s.player.advance(tick(3,.02));
+ const f3=frame(s);
+ assert.equal(f3.geometries[0],f2.geometries[0]);
+ assert.equal(f3.geometries[1],f2.geometries[1]);
+ for(const g of f3.geometries){
+  for(const field of ['positions','uvs','lightColors','darkColors','indices']){
+   const desc=Object.getOwnPropertyDescriptor(g,field);
+   assert.equal(typeof desc?.get,'function');
+   assert.equal(g[field],g[field]);
+   assert.equal(Object.isFrozen(g[field]),true);
+  }
+ }
+});

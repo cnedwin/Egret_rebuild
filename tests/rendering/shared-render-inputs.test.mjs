@@ -448,6 +448,65 @@ test('INPUT G08 shared geometry canonical arrays bypass indexed accessors on Arr
   }
 });
 
+test('INPUT G09 shared geometry lazily materializes cached frozen arrays and protects typed slab immutability', async () => {
+  const make = factory('createSharedGeometry2D');
+  const input = geometryInput();
+  input.positions.set([1.5, -2.5, 3.25, 0, -0, 4.75]);
+  input.uvs.set([0.25, 0.5, 0.75, 0.25, 0.5, 0.75]);
+  const value = make(input);
+  assert.deepEqual(Reflect.ownKeys(value), [
+    'vertexCount',
+    'indexCount',
+    'triangleCount',
+    'logicalByteLength',
+    'positions',
+    'uvs',
+    'lightColors',
+    'darkColors',
+    'indices'
+  ]);
+  assert.equal(Object.getOwnPropertySymbols(value).length, 0);
+  for (const field of ['positions', 'uvs', 'lightColors', 'darkColors', 'indices']) {
+    const desc = Object.getOwnPropertyDescriptor(value, field);
+    assert.equal(typeof desc?.get, 'function');
+    assert.equal(desc?.set, undefined);
+    assert.equal(desc?.enumerable, true);
+    assert.equal(desc?.configurable, false);
+  }
+  // Verify the internal typed copy capability never exposes mutable slab views.
+  const copy = make[Symbol.for('egret.contracts.sharedGeometry2D.copy')];
+  assert.equal(typeof copy, 'function');
+  const scratch = {
+    positions: new Float32Array(6),
+    uvs: new Float32Array(6),
+    lightColors: new Float32Array(12),
+    darkColors: new Float32Array(9),
+    indices: new Uint16Array(3)
+  };
+  assert.equal(copy(value, scratch), true);
+  assert.equal(copy({}, scratch), false);
+  scratch.positions.fill(999);
+  scratch.indices.fill(2);
+  // Even if Array.prototype[0] is poisoned after creation, first public read still bypasses indexed setters and caches.
+  Object.defineProperty(Array.prototype, 0, {
+    configurable: true,
+    set() {
+      throw new Error('lazy getter must bypass Array.prototype[0] setter');
+    }
+  });
+  try {
+    const first = value.positions;
+    const second = value.positions;
+    assert.equal(first, second, 'lazy getter caches materialized frozen Array');
+    assert.deepEqual(first, [1.5, -2.5, 3.25, 0, 0, 4.75]);
+    assert.equal(Object.is(first[4], -0), false);
+    assert.deepEqual(value.indices, [0, 1, 2]);
+    assert.equal(Object.isFrozen(first), true);
+  } finally {
+    delete Array.prototype[0];
+  }
+});
+
 // The Host below is only the public Engine lifecycle port. It does not render,
 // emulate capture, or manufacture leases; genuine Engine/Scope own all values.
 let assetOrdinal = 0;

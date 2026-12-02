@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "zh": {
+    "title": "新增 WebGL2 硬件纹理采样与 SharedGeometry2D TypedArray 直通快路径",
+    "body": "在保持默认契约兼容的前提下，为 WebGL2 2D 宿主与浏览器入口新增可选 hardware 采样策略（SRGB8_ALPHA8 页纹理与 GPU 纹理单元过滤／寻址），并将 SharedGeometry2D 改为单态化 TypedArray 私有存储加公共冻结数组惰性物化，支持 Spine 与渲染准备热路径免装箱直通读取。"
+  },
+  "en": {
+    "title": "Add opt-in WebGL2 hardware sampling and SharedGeometry2D TypedArray fast path",
+    "body": "Add an opt-in WebGL2 'hardware' sampling policy using SRGB8_ALPHA8 page textures and GPU texture-unit filtering/wrapping while keeping 'exact' as the default, and back SharedGeometry2D with monomorphic private TypedArrays plus lazy frozen JS Array materialization for allocation-free internal Spine and renderer reads."
+  }
+}

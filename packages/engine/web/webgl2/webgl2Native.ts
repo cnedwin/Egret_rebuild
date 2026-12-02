@@ -141,6 +141,8 @@ export class GLNativeSession {
   public timingSerial: number | null = null;
   /** Working targets hold codes (RGBA8, mixed as a 2D canvas mixes) rather than light (SRGB8_ALPHA8). */
   public codedTargets = false;
+  /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
+  public hardwarePages = false;
   private readonly calls = new Map<string, (...args: unknown[]) => unknown>();
   private readonly qualifiedColorTargets = new WeakSet<WebGLTexture>();
   private readonly qualifiedDepthTargets = new WeakMap<WebGLTexture, WeakSet<WebGLRenderbuffer>>();
@@ -217,8 +219,13 @@ export class GLNativeSession {
       TEXTURE_MAX_LEVEL: 33085,
       NEAREST: 9728,
       NEAREST_MIPMAP_NEAREST: 9984,
+      LINEAR_MIPMAP_NEAREST: 9985,
+      NEAREST_MIPMAP_LINEAR: 9986,
+      LINEAR_MIPMAP_LINEAR: 9987,
       LINEAR: 9729,
+      REPEAT: 10497,
       CLAMP_TO_EDGE: 33071,
+      MIRRORED_REPEAT: 33648,
       RGBA: 6408,
       RGBA8: 32856,
       SRGB8_ALPHA8: 35907,
@@ -645,8 +652,9 @@ export class GLNativeSession {
   }
   public texture(owner: GLNativeOwner, width: number, height: number, working: boolean, levels = 1): void {
     const gl = this.gl;
+    const srgb = working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, working && !this.codedTargets ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height);
     for (const [name, value] of [
       // Keep every uploaded level accessible to explicit texelFetch on ANGLE D3D11.
       [gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST],

@@ -108,6 +108,7 @@ import type { GLNativeOwner, GLNativeResourceDiagnostics } from './webgl2Native.
 import {
   sharedWebGL2VertexSource,
   sampledFragmentSource,
+  hardwareSampledFragmentSource,
   sharedWebGL2SolidVertexSource,
   sharedWebGL2SolidFragment,
   sharedWebGL2ResolveVertexSource,
@@ -173,6 +174,10 @@ interface Page {
   readonly white: boolean;
   /** Levels the texture holds: 1, or the page and each smaller copy of it. */
   readonly levels: number;
+  minFilter: number;
+  magFilter: number;
+  wrapS: number;
+  wrapT: number;
   ready: boolean;
   pins: number;
 }
@@ -793,6 +798,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         this.frameTiming ? (phase, started, serial) => this.recordTiming(phase, started, generation, serial) : undefined
       );
       native.codedTargets = this.options.blendSpace === 'srgb';
+      native.hardwarePages = this.options.sampling === 'hardware';
       this.native = native;
       const gl = native.gl,
         attrs = gl.getContextAttributes();
@@ -858,10 +864,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (!native.cleanup(target)) throw glFailure('WEBGL2_CLOSE_UNSAFE', native.cleanupFailure?.cause);
       const coded = native.codedTargets,
+        sampledFragment = this.options.sampling === 'hardware' ? hardwareSampledFragmentSource : sampledFragmentSource,
         contextReady = clock();
       const effectPasses = this.options.enableEffects ? EFFECT_PASSES : [];
       const sources: (readonly [string, string])[] = [
-        [sharedWebGL2VertexSource, sampledFragmentSource(false, coded)],
+        [sharedWebGL2VertexSource, sampledFragment(false, coded)],
         [sharedWebGL2SolidVertexSource, sharedWebGL2SolidFragment(coded)],
         [
           sharedWebGL2ResolveVertexSource,
@@ -871,7 +878,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       ];
       // The faster UI policy omits this source altogether, including when asynchronous parallel compilation is available.
       if (this.options.pageBatching === 'multi-page')
-        sources.push([sharedWebGL2VertexSource, sampledFragmentSource(true, coded)]);
+        sources.push([sharedWebGL2VertexSource, sampledFragment(true, coded)]);
       // Consumers which request kept layers opt in before the first draw, without expanding ordinary startup.
       if (this.options.prepareLayerPrograms) {
         sources.push(webGL2LayerProgramSources(false));
@@ -1656,6 +1663,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         generation: record.generation,
         white: whitePixel(source, pixels),
         levels,
+        minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+        magFilter: gl.NEAREST,
+        wrapS: gl.CLAMP_TO_EDGE,
+        wrapT: gl.CLAMP_TO_EDGE,
         ready: false,
         pins: 1
       };
@@ -1987,6 +1998,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           generation: this.generation,
           white: whitePixel(source, pixels),
           levels,
+          minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+          magFilter: gl.NEAREST,
+          wrapS: gl.CLAMP_TO_EDGE,
+          wrapT: gl.CLAMP_TO_EDGE,
           ready: false,
           pins: 1
         };
@@ -2228,8 +2243,63 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       }
       return plain;
     };
+    const hardware = this.options.sampling === 'hardware';
+    const wrapToken = (mode: string): number =>
+      mode === 'repeat' ? gl.REPEAT : mode === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
+    const syncHardwarePage = (
+      entry: Page,
+      material: SharedWebGL2ArenaPlan['sharedRanges'][number]['draw']['prepared']['material']
+    ): void => {
+      const linear = material.filter === 'linear';
+      const magFilter = linear ? gl.LINEAR : gl.NEAREST;
+      const minFilter =
+        material.mipmapFilter === 'linear' && entry.levels > 1
+          ? linear
+            ? gl.LINEAR_MIPMAP_LINEAR
+            : gl.NEAREST_MIPMAP_LINEAR
+          : magFilter;
+      const pageDomain = material.samplingDomain === 'page';
+      const wrapS = pageDomain ? wrapToken(material.addressU) : gl.CLAMP_TO_EDGE;
+      const wrapT = pageDomain ? wrapToken(material.addressV) : gl.CLAMP_TO_EDGE;
+      if (entry.minFilter !== minFilter) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
+        entry.minFilter = minFilter;
+      }
+      if (entry.magFilter !== magFilter) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magFilter);
+        entry.magFilter = magFilter;
+      }
+      if (entry.wrapS !== wrapS) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+        entry.wrapS = wrapS;
+      }
+      if (entry.wrapT !== wrapT) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapT);
+        entry.wrapT = wrapT;
+      }
+    };
+    const needsHardwareSync = (
+      entry: Page,
+      material: SharedWebGL2ArenaPlan['sharedRanges'][number]['draw']['prepared']['material']
+    ): boolean => {
+      const linear = material.filter === 'linear';
+      const magFilter = linear ? gl.LINEAR : gl.NEAREST;
+      const minFilter =
+        material.mipmapFilter === 'linear' && entry.levels > 1
+          ? linear
+            ? gl.LINEAR_MIPMAP_LINEAR
+            : gl.NEAREST_MIPMAP_LINEAR
+          : magFilter;
+      const pageDomain = material.samplingDomain === 'page';
+      const wrapS = pageDomain ? wrapToken(material.addressU) : gl.CLAMP_TO_EDGE;
+      const wrapT = pageDomain ? wrapToken(material.addressV) : gl.CLAMP_TO_EDGE;
+      return (
+        entry.minFilter !== minFilter || entry.magFilter !== magFilter || entry.wrapS !== wrapS || entry.wrapT !== wrapT
+      );
+    };
     const drawOne = (range: SharedWebGL2ArenaPlan['sharedRanges'][number]): void => {
       const draw = range.draw,
+        material = draw.prepared.material,
         page = draw.prepared.pageIndex;
       const plain = page === undefined || (draw.pages.length === 1 && plainPage(draw.pages[0]!));
       const wanted = plain ? this.solidProgram! : draw.pages.length > 1 ? this.pagedProgram! : this.program!;
@@ -2247,17 +2317,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           SHARED_REGION_WINDOW_BYTES_2D
         );
       }
-      gl.bindTexture(
-        gl.TEXTURE_2D,
-        page === undefined ? null : (pageTextures.get(draw.pages[0]!)!.native.value as WebGLTexture)
-      );
+      const firstPage = page === undefined ? undefined : pageTextures.get(draw.pages[0]!)!;
+      gl.bindTexture(gl.TEXTURE_2D, firstPage === undefined ? null : (firstPage.native.value as WebGLTexture));
+      if (hardware && !plain && firstPage !== undefined) syncHardwarePage(firstPage, material);
       for (let unit = 1; unit < draw.pages.length; unit++) {
-        const index = draw.pages[unit]!;
-        if (units[unit] === index) continue;
+        const index = draw.pages[unit]!,
+          entry = pageTextures.get(index)!;
+        const dirty = hardware && needsHardwareSync(entry, material);
+        if (units[unit] === index && !dirty) continue;
         gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, pageTextures.get(index)!.native.value as WebGLTexture);
+        if (units[unit] !== index) {
+          gl.bindTexture(gl.TEXTURE_2D, entry.native.value as WebGLTexture);
+          units[unit] = index;
+        }
+        if (dirty) syncHardwarePage(entry, material);
         gl.activeTexture(gl.TEXTURE0);
-        units[unit] = index;
       }
       gl.bindBufferRange(
         gl.UNIFORM_BUFFER,
@@ -2266,7 +2340,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         range.uniformOffset,
         128
       );
-      const blend = sharedWebGL2BlendFactors(draw.prepared.material.blend);
+      const blend = sharedWebGL2BlendFactors(material.blend);
       gl.blendFuncSeparate(...blend);
       gl.drawArrays(gl.TRIANGLES, range.firstVertex, draw.vertexCount);
       this.frameDrawCalls++;
