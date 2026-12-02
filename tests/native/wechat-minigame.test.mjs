@@ -637,3 +637,101 @@ test('WX11 a package file fetched in a mini game can be read as a stream', async
   );
   assert.deepEqual([...result], [true, false, '{"level":1}', true]);
 });
+
+test('WX12 readImportMap accepts vendored importmap.js starter pages, pools >8 concurrent decodes safely and bridges WebSocket', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-vendored-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'vendor'));
+    fs.writeFileSync(
+      path.join(dir, 'index.html'),
+      '<!doctype html><html><head><script src="vendor/importmap.js"></script></head><body><script type="module" src="src/main.mjs"></script></body></html>'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'vendor', 'importmap.json'),
+      JSON.stringify({ imports: { '@egret/engine/play': './vendor/engine/play.js' } }, null, 2) + '\n'
+    );
+    assert.deepEqual(readImportMap(dir), {
+      '@egret/engine/play': path.join(dir, 'vendor', 'engine', 'play.js')
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const unlinked = [],
+    sockets = [];
+  const world = miniGame();
+  const baseFs = world.wx.getFileSystemManager;
+  world.wx.getFileSystemManager = () => ({
+    ...baseFs(),
+    unlink({ filePath }) {
+      unlinked.push(filePath);
+    }
+  });
+  world.wx.connectSocket = options => {
+    const task = {
+      options,
+      sent: [],
+      closed: null,
+      handlers: {},
+      onOpen(fn) {
+        this.handlers.open = fn;
+      },
+      onMessage(fn) {
+        this.handlers.message = fn;
+      },
+      onError(fn) {
+        this.handlers.error = fn;
+      },
+      onClose(fn) {
+        this.handlers.close = fn;
+      },
+      send({ data }) {
+        this.sent.push(data);
+      },
+      close(info) {
+        this.closed = info;
+      }
+    };
+    sockets.push(task);
+    return task;
+  };
+
+  const pending = run(
+    world,
+    finish(`
+      const decodes = Array.from({ length: 10 }, (_, i) =>
+        createImageBitmap(new Blob([new Uint8Array([137, 80, 78, 71, i])], { type: 'image/png' }))
+      );
+      const ws = new WebSocket('wss://example.test/room');
+      ws.binaryType = 'arraybuffer';
+      const messages = [];
+      ws.addEventListener('open', () => ws.send('hello'));
+      ws.onmessage = e => messages.push(typeof e.data === 'string' ? e.data : [...new Uint8Array(e.data)]);
+      GameGlobal.testSocket = { ws, messages, decodes };
+      return true;
+    `)
+  );
+  await pending;
+  await new Promise(r => setTimeout(r, 15));
+
+  assert.equal(world.images.length, 10);
+  const paths = world.images.map(img => img.src);
+  assert.equal(new Set(paths).size, 10, '10 concurrent decodes must not overwrite in-flight temp slots');
+  for (const img of world.images) {
+    img.width = 4;
+    img.height = 4;
+    img.onload();
+  }
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(unlinked.sort(), ['wxfile://usr/egret-picture-8.png', 'wxfile://usr/egret-picture-9.png']);
+
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].options.url, 'wss://example.test/room');
+  sockets[0].handlers.open({ protocol: 'game.v1' });
+  assert.deepEqual(sockets[0].sent, ['hello']);
+  sockets[0].handlers.message({ data: 'welcome' });
+  sockets[0].handlers.message({ data: new Uint8Array([1, 2, 3]).buffer });
+  assert.deepEqual(JSON.parse(JSON.stringify(world.G.testSocket.messages)), ['welcome', [1, 2, 3]]);
+  world.G.testSocket.ws.close(1000, 'bye');
+  assert.deepEqual(JSON.parse(JSON.stringify(sockets[0].closed)), { code: 1000, reason: 'bye' });
+});

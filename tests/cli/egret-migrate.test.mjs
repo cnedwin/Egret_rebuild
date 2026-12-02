@@ -225,6 +225,22 @@ test('inspect refuses unsupported modules, ambiguous script paths, and nonlocal 
   assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_MODULE_UNSUPPORTED' });
 });
 
+test('inspect admits the standard tween module in Egret 5.2 and 5.3 projects', t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'tween' }]
+  });
+  assert.equal(inspectLegacyProject(folder).engineVersion, '5.2.29');
+  write('egretProperties.json', {
+    engineVersion: '5.3.10',
+    compilerVersion: '5.3.10',
+    modules: [{ name: 'egret' }, { name: 'tween' }]
+  });
+  assert.equal(inspectLegacyProject(folder).conversion.status, 'eligible');
+});
+
 test('inspect admits a declared EUI theme, intact EXML and local atlas subkeys through RES planning', t => {
   const { folder, write } = oldProject(t);
   write('egretProperties.json', {

@@ -242,7 +242,7 @@ var installEgretWechatAdapter = function (G, page) {
     stopImmediatePropagation() { this._state.stop = true; this._state.stopNow = true; }
     composedPath() { var path = []; for (var at = this._state.target; at; at = parentOf(at)) path.push(at); return path; }
   }
-  accessors(Event, ['type', 'bubbles', 'cancelable', 'composed', 'target', 'currentTarget', 'defaultPrevented', 'timeStamp', 'isTrusted', 'detail', 'error', 'message'], '_state');
+  accessors(Event, ['type', 'bubbles', 'cancelable', 'composed', 'target', 'currentTarget', 'defaultPrevented', 'timeStamp', 'isTrusted', 'detail', 'error', 'message', 'data', 'code', 'reason', 'wasClean'], '_state');
   Object.defineProperty(Event.prototype, 'srcElement', { get: function () { return this._state.target; } });
   class UIEvent extends Event {}
   accessors(UIEvent, ['view', 'which'], '_state');
@@ -985,20 +985,34 @@ var installEgretWechatAdapter = function (G, page) {
     }
     return out;
   }
-  var pictureFiles = 0;
+  var nextPictureSlot = 0;
+  var freePictureSlots = [];
+  function releasePictureSlot(where) {
+    if (!where || where.slot === undefined) return;
+    if (where.slot < 8) {
+      freePictureSlots.push(where.slot);
+    } else if (where.files && typeof where.files.unlink === 'function') {
+      try { where.files.unlink({ filePath: where.src }); } catch (e) {}
+    }
+  }
   function pictureSource(blob) {
     var folder = wx.env && wx.env.USER_DATA_PATH;
     var files = typeof wx.getFileSystemManager === 'function' ? wx.getFileSystemManager() : null;
     if (!folder || !files || typeof files.writeFile !== 'function')
       return Promise.resolve({ src: 'data:' + (blob.type || 'image/png') + ';base64,' + base64(blob._bytes) });
-    // A few files are reused in turn, so a game that decodes many pictures leaves no more than these behind.
-    var file = folder + '/egret-picture-' + (pictureFiles++ % 8) + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
+    // Active decodes hold distinct slots so concurrent createImageBitmap calls never overwrite in-flight files;
+    // up to 8 slots stay pooled on disk while overflow slots are unlinked after decode settles.
+    var slot = freePictureSlots.length ? freePictureSlots.shift() : nextPictureSlot++;
+    var file = folder + '/egret-picture-' + slot + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
     return new Promise(function (resolve, reject) {
       files.writeFile({
         filePath: file,
         data: blob._bytes.slice().buffer,
-        success: function () { resolve({ src: file }); },
-        fail: function (r) { reject(new Error('The picture could not be written: ' + (r && r.errMsg))); }
+        success: function () { resolve({ src: file, slot: slot, files: files }); },
+        fail: function (r) {
+          releasePictureSlot({ src: file, slot: slot, files: files });
+          reject(new Error('The picture could not be written: ' + (r && r.errMsg)));
+        }
       });
     });
   }
@@ -1016,8 +1030,11 @@ var installEgretWechatAdapter = function (G, page) {
     return pictureSource(source).then(function (where) {
       return new Promise(function (resolve, reject) {
         var image = wx.createImage();
-        image.onload = function () { resolve(new ImageBitmap(image)); };
-        image.onerror = function (r) { reject(new DOMException('The picture could not be decoded' + (r && r.errMsg ? ': ' + r.errMsg : ''), 'InvalidStateError')); };
+        image.onload = function () { releasePictureSlot(where); resolve(new ImageBitmap(image)); };
+        image.onerror = function (r) {
+          releasePictureSlot(where);
+          reject(new DOMException('The picture could not be decoded' + (r && r.errMsg ? ': ' + r.errMsg : ''), 'InvalidStateError'));
+        };
         image.src = where.src;
       });
     });
@@ -1288,6 +1305,97 @@ var installEgretWechatAdapter = function (G, page) {
     });
   }
 
+  // ---- network: WebSocket -------------------------------------------------------------------------------------------
+  class WebSocket extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      if (typeof wx.connectSocket !== 'function')
+        throw new DOMException('WebSocket is unavailable on this host', 'NotSupportedError');
+      var parsed = new Address(url, ORIGIN);
+      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:')
+        throw new DOMException('Invalid WebSocket protocol: ' + parsed.protocol, 'SyntaxError');
+      var state = {
+        url: parsed.href,
+        readyState: 0,
+        protocol: '',
+        extensions: '',
+        bufferedAmount: 0,
+        binaryType: 'blob',
+        task: null
+      };
+      Object.defineProperty(this, '_ws', { value: state });
+      var self = this;
+      var list = protocols === undefined ? undefined : Array.isArray(protocols) ? protocols.map(String) : [String(protocols)];
+      var task = wx.connectSocket(list ? { url: parsed.href, protocols: list } : { url: parsed.href });
+      state.task = task;
+      if (task && typeof task.onOpen === 'function') {
+        task.onOpen(function (r) {
+          if (state.readyState !== 0) return;
+          state.readyState = 1;
+          if (r && typeof r.protocol === 'string') state.protocol = r.protocol;
+          self.dispatchEvent(new Event('open'));
+        });
+      }
+      if (task && typeof task.onMessage === 'function') {
+        task.onMessage(function (r) {
+          if (state.readyState !== 1) return;
+          var raw = r ? r.data : undefined;
+          var data = raw;
+          if (typeof raw !== 'string' && raw !== undefined) {
+            var bytes = raw instanceof Uint8Array
+              ? raw.slice()
+              : ArrayBuffer.isView(raw)
+                ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice()
+                : new Uint8Array(raw).slice();
+            data = state.binaryType === 'arraybuffer' ? bytes.buffer : new Blob([bytes]);
+          }
+          self.dispatchEvent(new Event('message', { data: data }));
+        });
+      }
+      if (task && typeof task.onError === 'function') {
+        task.onError(function (r) {
+          self.dispatchEvent(new Event('error', { message: r && r.errMsg }));
+        });
+      }
+      if (task && typeof task.onClose === 'function') {
+        task.onClose(function (r) {
+          if (state.readyState === 3) return;
+          state.readyState = 3;
+          var code = r && typeof r.code === 'number' ? r.code : 1000;
+          var reason = r && typeof r.reason === 'string' ? r.reason : '';
+          self.dispatchEvent(new Event('close', { code: code, reason: reason, wasClean: code === 1000 }));
+        });
+      }
+    }
+    get url() { return this._ws.url; }
+    get readyState() { return this._ws.readyState; }
+    get protocol() { return this._ws.protocol; }
+    get extensions() { return this._ws.extensions; }
+    get bufferedAmount() { return this._ws.bufferedAmount; }
+    get binaryType() { return this._ws.binaryType; }
+    set binaryType(v) { if (v === 'blob' || v === 'arraybuffer') this._ws.binaryType = v; }
+    send(data) {
+      if (this._ws.readyState === 0) throw new DOMException('WebSocket is still connecting', 'InvalidStateError');
+      if (this._ws.readyState !== 1 || !this._ws.task) return;
+      var payload = data;
+      if (data instanceof Blob) payload = data._bytes.slice().buffer;
+      else if (ArrayBuffer.isView(data)) payload = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+      else if (data instanceof ArrayBuffer) payload = data.slice(0);
+      else payload = String(data);
+      this._ws.task.send({ data: payload });
+    }
+    close(code, reason) {
+      if (this._ws.readyState === 2 || this._ws.readyState === 3) return;
+      this._ws.readyState = 2;
+      if (this._ws.task && typeof this._ws.task.close === 'function')
+        this._ws.task.close({ code: code === undefined ? 1000 : code, reason: reason === undefined ? '' : String(reason) });
+    }
+  }
+  WebSocket.CONNECTING = WebSocket.prototype.CONNECTING = 0;
+  WebSocket.OPEN = WebSocket.prototype.OPEN = 1;
+  WebSocket.CLOSING = WebSocket.prototype.CLOSING = 2;
+  WebSocket.CLOSED = WebSocket.prototype.CLOSED = 3;
+
   // ---- sound --------------------------------------------------------------------------------------------------------
   // Web Audio from wx.createWebAudioContext; decodeAudioData also answers as a promise, as a page's does.
   var AudioContext;
@@ -1367,7 +1475,7 @@ var installEgretWechatAdapter = function (G, page) {
   // ---- what the game sees ---------------------------------------------------------------------------------------------
   var globals = {
     window: window, self: window, globalThis: window, document: document, navigator: navigator, location: location,
-    localStorage: localStorage, sessionStorage: sessionStorage, fetch: fetch, Response: Response,
+    localStorage: localStorage, sessionStorage: sessionStorage, fetch: fetch, Response: Response, WebSocket: WebSocket,
     performance: performance, URL: URL, URLSearchParams: URLSearchParams, TextEncoder: TextEncoder, TextDecoder: TextDecoder,
     Image: Image, HTMLImageElement: HTMLImageElement, HTMLCanvasElement: HTMLCanvasElement, HTMLElement: HTMLElement, Element: Element, Node: Node,
     Blob: Blob, ImageBitmap: ImageBitmap, createImageBitmap: createImageBitmap, DOMException: DOMException,

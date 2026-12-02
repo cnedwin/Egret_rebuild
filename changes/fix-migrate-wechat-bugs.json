@@ -1,0 +1,11 @@
+{
+    "date":  "2026-12-02",
+    "zh":  {
+               "body":  "在 Egret 5.2／5.3 迁移预检中放行标准 tween 模块，补齐经典 back／bounce／elastic 缓动曲线，支持音频循环播放，并在二进制 WebSocket 连续读取中保留粘包剩余字节。微信小游戏导出支持脚手架 vendor/importmap.js 入口、隔离超过 8 张图片的并发解码临时槽位，并基于 wx.connectSocket 桥接 WebSocket。",
+               "title":  "修复旧工程迁移音频／套接字／缓动缺口与微信小游戏导出缺陷"
+           },
+    "en":  {
+               "body":  "Admit standard tween declarations in Egret 5.2/5.3 migration, add classic back/bounce/elastic easings, support looped sound playback, and preserve unread bytes in coalesced binary WebSocket frames. In WeChat mini-game export, support vendored importmap.js starter pages, isolate \u003e8 concurrent createImageBitmap decodes, and bridge WebSocket over wx.connectSocket.",
+               "title":  "Fix legacy migration sound/socket/tween gaps and WeChat export pitfalls"
+           }
+}

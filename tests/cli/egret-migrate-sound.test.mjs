@@ -61,6 +61,58 @@ test('only the active channel reports one natural completion; stopped and retire
   assert.notEqual(fourth, third);
 });
 
+test('classic sound supports finite multi-pass loops and infinite looping until stopped', async () => {
+  const scope = new AbortController(),
+    starts = [],
+    voices = [],
+    volumes = [],
+    errors = [];
+  const output = {
+    seconds: 2,
+    close() {},
+    start(offset) {
+      starts.push(offset);
+      const task = Promise.withResolvers();
+      voices.push(task);
+      return {
+        ended: task.promise,
+        position: offset,
+        setVolume: v => volumes.push(v),
+        stop() {}
+      };
+    }
+  };
+  const sound = classicSoundResource(output, Dispatcher, scope, e => errors.push(e));
+  let completed = 0;
+  const finite = sound.play(0.4, 3);
+  finite.volume = 0.6;
+  finite.addEventListener('soundComplete', () => completed++);
+  voices[0].resolve('finished');
+  await new Promise(r => setImmediate(r));
+  assert.equal(completed, 0);
+  voices[1].resolve('finished');
+  await new Promise(r => setImmediate(r));
+  assert.equal(completed, 0);
+  voices[2].resolve('finished');
+  await new Promise(r => setImmediate(r));
+  assert.equal(completed, 1);
+  assert.deepEqual(starts, [0.4, 0, 0]);
+  assert.deepEqual(volumes, [0.6, 0.6, 0.6]);
+
+  const endless = sound.play(0.2, 0);
+  endless.addEventListener('soundComplete', () => completed++);
+  for (let i = 3; i < 7; i++) {
+    voices[i].resolve('finished');
+    await new Promise(r => setImmediate(r));
+  }
+  assert.equal(completed, 1);
+  endless.stop();
+  voices.at(-1).resolve('finished');
+  await new Promise(r => setImmediate(r));
+  assert.equal(completed, 1);
+  assert.deepEqual(errors, []);
+});
+
 test('the trimmed host reads declared media and cancels both playback and its pending position sample', async () => {
   const scope = new AbortController(),
     actions = [],

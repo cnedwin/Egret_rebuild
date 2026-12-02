@@ -129,6 +129,31 @@ test('resolves registered legacy types and keeps per-session ownership', () => {
   assert.equal(h.api.getDefinitionByName('ui.Part'), null);
 });
 
+test('classic back, bounce and elastic easings preserve endpoints and expected overshoot or rebound', () => {
+  const h = host();
+  const names = [
+    'backIn',
+    'backOut',
+    'backInOut',
+    'bounceIn',
+    'bounceOut',
+    'bounceInOut',
+    'elasticIn',
+    'elasticOut',
+    'elasticInOut'
+  ];
+  for (const name of names) {
+    const fn = h.api.Ease[name];
+    assert.equal(typeof fn, 'function', name);
+    assert.ok(Math.abs(fn(0) - 0) < 1e-9, `${name}(0)`);
+    assert.ok(Math.abs(fn(1) - 1) < 1e-9, `${name}(1)`);
+  }
+  assert.ok(h.api.Ease.backIn(0.25) < 0);
+  assert.ok(h.api.Ease.backOut(0.75) > 1);
+  assert.ok(h.api.Ease.elasticOut(0.15) > 1);
+  assert.ok(h.api.Ease.bounceOut(0.5) > 0.7 && h.api.Ease.bounceOut(0.5) < 1);
+});
+
 test('sampled chain, loop, wait and callback observations agree with the operator-supplied 5.x tween SDK', {
   skip: !process.env.EGRET_LEGACY_TWEEN_JS && 'Supply a trusted legacy SDK tween.js'
 }, () => {

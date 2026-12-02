@@ -310,11 +310,23 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
       out.writeBytes(bytes, offset, length);
       this.#active.channel.send(out.buffer);
     }
+    get bytesAvailable() {
+      return this.type === binaryMode ? this.#input.length : 0;
+    }
+    #consumeInput() {
+      if (this.#input.readAvailable === 0) {
+        this.#input.clear();
+        return;
+      }
+      const rest = this.#input.bytes.slice(this.#input.position, this.#input.length);
+      this.#input.buffer = rest;
+      this.#input.position = 0;
+    }
     readBytes(bytes, offset = 0, length = 0) {
       if (this.type !== binaryMode) throw unsupported('readBytes requires TYPE_BINARY.');
       this.#input.position = 0;
       this.#input.readBytes(bytes, offset, length);
-      this.#input.clear();
+      this.#consumeInput();
     }
     readUTF() {
       if (this.type === textMode) {
@@ -324,7 +336,7 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
       }
       this.#input.position = 0;
       const text = this.#input.readUTF();
-      this.#input.clear();
+      this.#consumeInput();
       return text;
     }
   }

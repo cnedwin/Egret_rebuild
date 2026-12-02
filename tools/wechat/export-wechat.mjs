@@ -202,13 +202,39 @@ export function readSubpackages(gameDir, subpackages) {
   return parts;
 }
 
-/** The import map of a game's index.html, as absolute file paths by specifier. */
+/** The import map of a game's index.html (inline or vendored script), as absolute file paths by specifier. */
 export function readImportMap(gameDir) {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const match = /<script type="importmap">\s*(\{[\s\S]*?\})\s*<\/script>/.exec(html);
-  if (!match) throw refuse(path.join(gameDir, 'index.html') + ' has no import map');
-  const imports = JSON.parse(match[1]).imports ?? {};
-  return Object.fromEntries(Object.entries(imports).map(([spec, target]) => [spec, path.resolve(gameDir, target)]));
+  const root = path.resolve(gameDir);
+  const htmlPath = path.join(gameDir, 'index.html');
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const match = /<script\b[^>]*\btype=["']importmap["'][^>]*>\s*(\{[\s\S]*?\})\s*<\/script>/i.exec(html);
+  if (match) {
+    const imports = JSON.parse(match[1]).imports ?? {};
+    return Object.fromEntries(Object.entries(imports).map(([spec, target]) => [spec, path.resolve(gameDir, target)]));
+  }
+  const external = /<script\b[^>]*\bsrc=["']([^"']*importmap\.js)["'][^>]*>\s*<\/script>/i.exec(html);
+  if (external) {
+    const scriptFile = path.resolve(root, external[1]);
+    const rel = path.relative(root, scriptFile);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw refuse(external[1] + ' is outside the game folder');
+    const jsonSibling = path.join(path.dirname(scriptFile), 'importmap.json');
+    if (fs.existsSync(jsonSibling)) {
+      const imports = JSON.parse(fs.readFileSync(jsonSibling, 'utf8')).imports ?? {};
+      return Object.fromEntries(Object.entries(imports).map(([spec, target]) => [spec, path.resolve(root, target)]));
+    }
+    if (fs.existsSync(scriptFile)) {
+      const scriptText = fs.readFileSync(scriptFile, 'utf8');
+      const mapMatch = /\bconst\s+imports\s*=\s*(\{[\s\S]*?\});/.exec(scriptText);
+      if (mapMatch) {
+        const imports = JSON.parse(mapMatch[1]);
+        const scriptDir = path.dirname(scriptFile);
+        return Object.fromEntries(
+          Object.entries(imports).map(([spec, target]) => [spec, path.resolve(scriptDir, target)])
+        );
+      }
+    }
+  }
+  throw refuse(htmlPath + ' has no import map');
 }
 
 /**

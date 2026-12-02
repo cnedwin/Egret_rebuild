@@ -295,3 +295,40 @@ test('teardown retires every channel and socket even when a vendor cleanup throw
   assert.equal(socket.connected, false);
   assert.equal(errors[0].errors.length, 2);
 });
+
+test('coalesced binary frames preserve unread bytes across sequential readBytes and readUTF calls', () => {
+  let handlers;
+  const port = {
+    socket(_url, _mode, events) {
+      handlers = events;
+      events.open();
+      return { send() {}, close() {} };
+    }
+  };
+  const { api, lifetime } = fixture(port);
+  const s = new api.WebSocket();
+  s.type = api.WebSocket.TYPE_BINARY;
+  s.connectByUrl('wss://example.test/coalesced');
+
+  const combined = new ByteArray();
+  combined.writeUnsignedShort(3);
+  combined.writeBytes(new ByteArray(new Uint8Array([10, 20, 30])));
+  combined.writeUTF('first');
+  combined.writeUTF('second');
+  handlers.data(combined.buffer);
+
+  assert.equal(s.bytesAvailable, combined.length);
+  const header = new ByteArray();
+  s.readBytes(header, 0, 2);
+  header.position = 0;
+  const bodyLength = header.readUnsignedShort();
+  assert.equal(bodyLength, 3);
+
+  const body = new ByteArray();
+  s.readBytes(body, 0, bodyLength);
+  assert.deepEqual([...new Uint8Array(body.buffer)], [10, 20, 30]);
+  assert.equal(s.readUTF(), 'first');
+  assert.equal(s.readUTF(), 'second');
+  assert.equal(s.bytesAvailable, 0);
+  lifetime.abort();
+});

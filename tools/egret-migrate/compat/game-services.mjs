@@ -16,7 +16,63 @@ const curves = {
   sine: value => 1 - Math.cos((value * Math.PI) / 2),
   circ: value => 1 - Math.sqrt(1 - value * value)
 };
-const ease = { linear: unchanged };
+const getBackIn = amount => t => t * t * ((amount + 1) * t - amount);
+const getBackOut = amount => t => --t * t * ((amount + 1) * t + amount) + 1;
+const getBackInOut = amount => {
+  const s = amount * 1.525;
+  return t => ((t *= 2) < 1 ? 0.5 * (t * t * ((s + 1) * t - s)) : 0.5 * ((t -= 2) * t * ((s + 1) * t + s) + 2));
+};
+const bounceOut = t => {
+  if (t < 1 / 2.75) return 7.5625 * t * t;
+  if (t < 2 / 2.75) return 7.5625 * (t -= 1.5 / 2.75) * t + 0.75;
+  if (t < 2.5 / 2.75) return 7.5625 * (t -= 2.25 / 2.75) * t + 0.9375;
+  return 7.5625 * (t -= 2.625 / 2.75) * t + 0.984375;
+};
+const bounceIn = reverse(bounceOut);
+const bounceInOut = t => (t < 0.5 ? bounceIn(t * 2) * 0.5 : bounceOut(t * 2 - 1) * 0.5 + 0.5);
+const getElasticIn = (amplitude, period) => {
+  const pi2 = Math.PI * 2;
+  return t => {
+    if (t === 0 || t === 1) return t;
+    const s = (period / pi2) * Math.asin(1 / amplitude);
+    return -(amplitude * 2 ** (10 * (t -= 1)) * Math.sin(((t - s) * pi2) / period));
+  };
+};
+const getElasticOut = (amplitude, period) => {
+  const pi2 = Math.PI * 2;
+  return t => {
+    if (t === 0 || t === 1) return t;
+    const s = (period / pi2) * Math.asin(1 / amplitude);
+    return amplitude * 2 ** (-10 * t) * Math.sin(((t - s) * pi2) / period) + 1;
+  };
+};
+const getElasticInOut = (amplitude, period) => {
+  const pi2 = Math.PI * 2;
+  return t => {
+    if (t === 0 || t === 1) return t;
+    const s = (period / pi2) * Math.asin(1 / amplitude);
+    if ((t *= 2) < 1) return -0.5 * (amplitude * 2 ** (10 * (t -= 1)) * Math.sin(((t - s) * pi2) / period));
+    return amplitude * 2 ** (-10 * (t -= 1)) * Math.sin(((t - s) * pi2) / period) * 0.5 + 1;
+  };
+};
+const ease = {
+  linear: unchanged,
+  getBackIn,
+  getBackOut,
+  getBackInOut,
+  backIn: getBackIn(1.7),
+  backOut: getBackOut(1.7),
+  backInOut: getBackInOut(1.7),
+  bounceIn,
+  bounceOut,
+  bounceInOut,
+  getElasticIn,
+  getElasticOut,
+  getElasticInOut,
+  elasticIn: getElasticIn(1, 0.3),
+  elasticOut: getElasticOut(1, 0.3),
+  elasticInOut: getElasticInOut(1, 0.3 * 1.5)
+};
 for (const [name, curve] of Object.entries(curves)) {
   ease[name + 'In'] = curve;
   ease[name + 'Out'] = reverse(curve);
