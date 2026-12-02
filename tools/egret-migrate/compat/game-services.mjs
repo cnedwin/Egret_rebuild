@@ -8,6 +8,24 @@ const power = exponent => value => value ** exponent;
 const reverse = curve => value => 1 - curve(1 - value);
 const symmetric = curve => value => (value < 0.5 ? curve(value * 2) / 2 : 1 - curve(2 - value * 2) / 2);
 
+const getPowIn = pow => power(pow);
+const getPowOut = pow => t => 1 - (1 - t) ** pow;
+const getPowInOut = pow => t => ((t *= 2) < 1 ? 0.5 * t ** pow : 1 - 0.5 * Math.abs((2 - t) ** pow));
+const getEase = amount => {
+  const clamped = Math.max(-1, Math.min(1, Number(amount) || 0));
+  return t => {
+    if (clamped === 0) return t;
+    if (clamped < 0) return t * (t * -clamped + 1 + clamped);
+    return t * ((2 - t) * clamped + (1 - clamped));
+  };
+};
+const expoIn = t => (t === 0 ? 0 : 2 ** (10 * (t - 1)));
+const expoOut = t => (t === 1 ? 1 : 1 - 2 ** (-10 * t));
+const expoInOut = t => {
+  if (t === 0 || t === 1) return t;
+  return (t *= 2) < 1 ? 0.5 * 2 ** (10 * (t - 1)) : 0.5 * (2 - 2 ** (-10 * (t - 1)));
+};
+
 const curves = {
   quad: power(2),
   cubic: power(3),
@@ -56,7 +74,15 @@ const getElasticInOut = (amplitude, period) => {
   };
 };
 const ease = {
+  none: unchanged,
   linear: unchanged,
+  get: getEase,
+  getPowIn,
+  getPowOut,
+  getPowInOut,
+  expoIn,
+  expoOut,
+  expoInOut,
   getBackIn,
   getBackOut,
   getBackInOut,
@@ -92,7 +118,7 @@ function properties(input) {
   return entries;
 }
 
-function timeline(target, options, activate, deactivate, closed) {
+function timeline(target, options, activate, deactivate, closed, notifyChange) {
   const entries = [],
     initial = new Map(),
     queued = new Map();
@@ -131,6 +157,16 @@ function timeline(target, options, activate, deactivate, closed) {
       paused = Boolean(value);
       if (paused) deactivate(record);
       else activate(record);
+      return this;
+    },
+    pause(tween) {
+      const subject = tween || this;
+      action(() => subject.setPaused?.(true));
+      return this;
+    },
+    play(tween) {
+      const subject = tween || this;
+      action(() => subject.setPaused?.(false));
       return this;
     },
     to(values, duration = 0, curve) {
@@ -192,6 +228,7 @@ function timeline(target, options, activate, deactivate, closed) {
       const current = entries.find(
         entry => entry.until !== undefined && entry.at <= position && position <= entry.until
       );
+      let mutated = false;
       for (const entry of entries.slice()) {
         if (closed()) return;
         if (entry.callback) {
@@ -199,7 +236,10 @@ function timeline(target, options, activate, deactivate, closed) {
             position < previous
               ? entry.at > previous || entry.at <= position
               : entry.at > previous && entry.at <= position;
-          if (crossed) entry.callback();
+          if (crossed) {
+            entry.callback();
+            mutated = true;
+          }
         } else if (entry === current && !entry.passive) {
           const fraction = (position - entry.at) / (entry.until - entry.at);
           const ratio = entry.curve(fraction, 0, 1, 1);
@@ -208,20 +248,33 @@ function timeline(target, options, activate, deactivate, closed) {
             const a = entry.from.has(key) ? entry.from.get(key) : first;
             const b = entry.to.has(key) ? entry.to.get(key) : a;
             target[key] = ratio === 1 ? b : typeof a === 'number' && typeof b === 'number' ? a + (b - a) * ratio : a;
+            mutated = true;
           }
         }
       }
+      if (mutated && !closed()) notifyChange?.(handle);
     }
   };
   if (!options.paused) handle.setPaused(false);
   return handle;
 }
 
+const allowedTweenOptions = new Set([
+  'paused',
+  'override',
+  'loop',
+  'onChange',
+  'onChangeObj',
+  'ignoreGlobalPause',
+  'useTicks'
+]);
+
 /** Resolve only registered own names; dispose cuts every timeline at its current value. */
 export function createLegacyGameServices(game, resolveKnown, now = Date.now, events) {
   const epoch = now(),
     registered = new Map(),
     active = new Set(),
+    suspendedByTarget = new WeakMap(),
     implementations = new Map();
   const scope = game.scope;
   let timer;
@@ -241,7 +294,31 @@ export function createLegacyGameServices(game, resolveKnown, now = Date.now, eve
     });
   }
   function removeTweens(target) {
+    suspendedByTarget.delete(target);
     for (const item of [...active]) if (item.target === target) item.handle.setPaused(true);
+  }
+  function pauseTweens(target) {
+    if (!target || (typeof target !== 'object' && typeof target !== 'function')) return;
+    let bucket = suspendedByTarget.get(target);
+    for (const item of [...active]) {
+      if (item.target === target) {
+        if (!bucket) suspendedByTarget.set(target, (bucket = new Set()));
+        bucket.add(item.handle);
+        item.handle.setPaused(true);
+      }
+    }
+  }
+  function resumeTweens(target) {
+    if (!target || (typeof target !== 'object' && typeof target !== 'function')) return;
+    const bucket = suspendedByTarget.get(target);
+    if (!bucket) return;
+    suspendedByTarget.delete(target);
+    for (const handle of bucket) handle.setPaused(false);
+  }
+  function hasActiveTweens(target) {
+    if (target === undefined) return active.size > 0;
+    for (const item of active) if (item.target === target) return true;
+    return false;
   }
   scope.signal.addEventListener(
     'abort',
@@ -323,12 +400,26 @@ export function createLegacyGameServices(game, resolveKnown, now = Date.now, eve
           throw Object.assign(new Error('Legacy binding is closed.'), { code: 'LEGACY_BINDINGS_CLOSED' });
         if (!target || !['object', 'function'].includes(typeof target)) unsupported('Expected a tween target.');
         const options = settings ?? {};
-        if (pluginData != null || Object.keys(options).some(key => !['paused', 'override', 'loop'].includes(key)))
-          unsupported('Only paused, override and loop options are supported.');
+        if (
+          pluginData != null ||
+          options.useTicks === true ||
+          Object.keys(options).some(key => !allowedTweenOptions.has(key)) ||
+          (options.onChange !== undefined && typeof options.onChange !== 'function')
+        )
+          unsupported('Unsupported tween options.');
         if (override || options.override) removeTweens(target);
-        return timeline(target, options, activate, deactivate, () => scope.signal.aborted);
+        const notifyChange = options.onChange
+          ? () => {
+              const event = events?.Event ? new events.Event('change') : { type: 'change' };
+              options.onChange.call(options.onChangeObj ?? target, event);
+            }
+          : undefined;
+        return timeline(target, options, activate, deactivate, () => scope.signal.aborted, notifyChange);
       },
       removeTweens,
+      pauseTweens,
+      resumeTweens,
+      hasActiveTweens,
       removeAllTweens() {
         for (const item of [...active]) item.handle.setPaused(true);
       }

@@ -1,39 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
-// Fonts borrow an ordinary indexed PNG asset. Labels own their meshes and detach
-// before the font relinquishes its independent page lease.
+// Fonts borrow ordinary indexed PNG page assets (JSON, BMFont text, BMFont XML, single or multi-page).
+// Labels own their meshes and detach before the font relinquishes its page leases.
 export function validateClassicBitmapFont(source) {
+  if (typeof source === 'string') {
+    if (!source.trim() || source.length > 2 * 1024 * 1024)
+      throw new RangeError('Expected a bounded BMFont text or XML descriptor.');
+    return;
+  }
   const frames = source?.frames;
   if (typeof source?.file !== 'string' || !frames || Array.isArray(frames) || typeof frames !== 'object')
-    throw new TypeError('Expected a single-page Egret JSON bitmap font.');
+    throw new TypeError('Expected an Egret JSON or BMFont bitmap font descriptor.');
   const entries = Object.entries(frames);
-  if (!entries.length || entries.length > 4096) throw new RangeError('Expected 1 to 4096 font glyphs.');
+  if (!entries.length || entries.length > 8192) throw new RangeError('Expected 1 to 8192 font glyphs.');
   for (const [character, glyph] of entries) {
     if (
       [...character].length !== 1 ||
       !glyph ||
       typeof glyph !== 'object' ||
       !['x', 'y', 'w', 'h'].every(key => Number.isSafeInteger(glyph[key]) && glyph[key] >= 0) ||
-      ['offX', 'offY', 'sourceW', 'sourceH'].some(key => key in glyph && !Number.isSafeInteger(glyph[key])) ||
-      (glyph.xadvance && glyph.xadvance !== (glyph.sourceW ?? glyph.w))
+      ['offX', 'offY', 'sourceW', 'sourceH', 'xadvance'].some(key => key in glyph && !Number.isSafeInteger(glyph[key]))
     )
       throw new RangeError('Unsupported bitmap-font glyph metrics: ' + character);
   }
 }
-export function bitmapFontResources(sdk) {
+
+export function bitmapFontResources(sdk, HashObject = class {}) {
   const fonts = new WeakMap();
+  class BitmapFont extends HashObject {}
+
   return {
-    async load(source, imageUrl, openImage) {
+    BitmapFont,
+    has: value => fonts.has(value),
+    async load(source, pageUrls, openImage) {
       if (!sdk.parseBitmapFont || !sdk.createBitmapText)
         throw Object.assign(new Error('Build the browser engine with --with bitmapfont.'), {
           code: 'LEGACY_BITMAP_FONT_PROFILE_REQUIRED'
         });
       validateClassicBitmapFont(source);
       const font = sdk.parseBitmapFont(source);
-      if (font.pages.length !== 1 || !source?.frames)
-        throw new Error('The classic bitmap label expects a single Egret JSON font page.');
-      const lease = await openImage(imageUrl);
-      const value = Object.freeze({}),
-        entry = { font, lease, listeners: new Set() };
+      const urls = Array.isArray(pageUrls) ? pageUrls : [pageUrls];
+      if (!font.pages.length || font.pages.length !== urls.length)
+        throw Object.assign(new Error('Bitmap font page count does not match its resolved PNG list.'), {
+          code: 'LEGACY_BITMAP_FONT_INVALID'
+        });
+      const leases = [];
+      try {
+        for (const url of urls) leases.push(await openImage(url));
+      } catch (error) {
+        for (const lease of leases) lease.release();
+        throw error;
+      }
+      const value = Object.freeze(new BitmapFont()),
+        entry = { font, leases, listeners: new Set() };
       fonts.set(value, entry);
       return {
         value,
@@ -43,7 +61,7 @@ export function bitmapFontResources(sdk) {
             for (const listener of entry.listeners) listener();
           } finally {
             entry.listeners.clear();
-            lease.release();
+            for (const lease of leases) lease.release();
           }
         }
       };
@@ -51,7 +69,7 @@ export function bitmapFontResources(sdk) {
     open(value, options, retire) {
       const entry = fonts.get(value);
       if (!entry) throw new Error('Expected a live font acquired through RES.');
-      const text = sdk.createBitmapText({ ...options, font: entry.font, pages: [entry.lease], fallback: null });
+      const text = sdk.createBitmapText({ ...options, font: entry.font, pages: entry.leases, fallback: null });
       entry.listeners.add(retire);
       return {
         text,
@@ -60,9 +78,166 @@ export function bitmapFontResources(sdk) {
           text.dispose();
         }
       };
+    },
+    measure(value, text, options = {}) {
+      const entry = fonts.get(value);
+      if (!entry || typeof sdk.layoutBitmapText !== 'function') return { width: 0, height: 0 };
+      return sdk.layoutBitmapText(entry.font, String(text ?? ''), { ...options, fallback: null });
     }
   };
 }
+
+/** Classic egret.BitmapText display object usable outside EUI. */
+export function classicBitmapTextClass(Container, fonts) {
+  return class BitmapText extends Container {
+    #text = '';
+    #font = null;
+    #active;
+    #align = 'left';
+    #vertical = 'top';
+    #lineSpacing = 0;
+    #letterSpacing = 0;
+    #width;
+    #height;
+    #smoothing = false;
+
+    constructor() {
+      super();
+      this.addEventListener('addedToStage', this.#sync, this);
+      this.addEventListener('removedFromStage', this.#drop, this);
+    }
+    get font() {
+      return this.#font;
+    }
+    set font(value) {
+      if (value != null && !fonts.has(value))
+        throw new TypeError('BitmapText.font expects an egret.BitmapFont loaded from RES.');
+      if (this.#font === value) return;
+      this.#font = value ?? null;
+      this.#sync();
+    }
+    get text() {
+      return this.#text;
+    }
+    set text(value) {
+      this.#text = String(value ?? '');
+      if (this.#active) {
+        this.#active.text.text = this.#text;
+        this.#place();
+      } else this.#sync();
+    }
+    #measureLayout() {
+      if (this.#active) return this.#active.text;
+      if (!this.#font) return { width: 0, height: 0 };
+      return fonts.measure(this.#font, this.#text, {
+        align: this.#align,
+        maxWidth: this.#width,
+        lineSpacing: this.#lineSpacing,
+        letterSpacing: this.#letterSpacing
+      });
+    }
+    get width() {
+      return this.#width ?? this.#measureLayout().width;
+    }
+    set width(value) {
+      this.#width = Number.isNaN(value) ? undefined : Math.max(0, Number(value) || 0);
+      if (this.#active) {
+        this.#active.text.maxWidth = this.#width;
+        this.#place();
+      }
+    }
+    get height() {
+      return this.#height ?? this.#measureLayout().height;
+    }
+    set height(value) {
+      this.#height = Number.isNaN(value) ? undefined : Math.max(0, Number(value) || 0);
+      this.#place();
+    }
+    get textWidth() {
+      return this.#measureLayout().width;
+    }
+    get textHeight() {
+      return this.#measureLayout().height;
+    }
+    get textAlign() {
+      return this.#align;
+    }
+    set textAlign(value) {
+      if (!['left', 'center', 'right'].includes(value)) throw new RangeError('Invalid bitmap text alignment.');
+      this.#align = value;
+      if (this.#active) this.#active.text.align = value;
+    }
+    get verticalAlign() {
+      return this.#vertical;
+    }
+    set verticalAlign(value) {
+      if (!['top', 'middle', 'bottom'].includes(value)) throw new RangeError('Invalid bitmap text alignment.');
+      this.#vertical = value;
+      this.#place();
+    }
+    get lineSpacing() {
+      return this.#lineSpacing;
+    }
+    set lineSpacing(value) {
+      if (!Number.isFinite(value)) throw new TypeError('Expected finite spacing.');
+      this.#lineSpacing = value;
+      if (this.#active) {
+        this.#active.text.lineSpacing = value;
+        this.#place();
+      }
+    }
+    get letterSpacing() {
+      return this.#letterSpacing;
+    }
+    set letterSpacing(value) {
+      if (!Number.isFinite(value)) throw new TypeError('Expected finite spacing.');
+      this.#letterSpacing = value;
+      if (this.#active) {
+        this.#active.text.letterSpacing = value;
+        this.#place();
+      }
+    }
+    get smoothing() {
+      return this.#smoothing;
+    }
+    set smoothing(value) {
+      this.#smoothing = Boolean(value);
+    }
+    #drop() {
+      this.#active?.dispose();
+      this.#active = undefined;
+    }
+    #place() {
+      const view = this.#active?.text;
+      if (!view) return;
+      const extra = Math.max(0, (this.#height ?? 0) - view.height);
+      view.display.y = this.#vertical === 'middle' ? Math.round(extra / 2) : this.#vertical === 'bottom' ? extra : 0;
+    }
+    #sync() {
+      this.#drop();
+      if (!this.stage || !this.#font || this.isDisposed) return;
+      const active = fonts.open(
+        this.#font,
+        {
+          text: this.#text,
+          align: this.#align,
+          maxWidth: this.#width,
+          lineSpacing: this.#lineSpacing,
+          letterSpacing: this.#letterSpacing
+        },
+        () => this.#drop()
+      );
+      this.#active = active;
+      this.addChild(active.text.display);
+      this.#place();
+    }
+    dispose() {
+      this.#drop();
+      super.dispose();
+    }
+  };
+}
+
 export function bitmapLabelClass(Base, RES, fonts, observe, invalidate, layoutSize) {
   return class BitmapLabel extends Base {
     #text = '';
@@ -214,7 +389,10 @@ export function bitmapLabelClass(Base, RES, fonts, observe, invalidate, layoutSi
     set letterSpacing(value) {
       if (!Number.isFinite(value)) throw new TypeError('Expected finite spacing.');
       this.#letterSpacing = value;
-      if (this.#active) this.#active.text.letterSpacing = value;
+      if (this.#active) {
+        this.#active.text.letterSpacing = value;
+        this.#place();
+      }
     }
     dispose() {
       this.#leave();

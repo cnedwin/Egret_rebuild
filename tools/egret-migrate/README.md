@@ -95,10 +95,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Install the published unified CLI and AI coding-agent skill from the public npm registry (`@egret/migrate@1.0.1`) or GitHub Packages (`@cnedwin/egret-migrate@1.0.1`), then optionally export its built-in skill into your Codex, Claude Code or WorkBuddy skills folder:
+Install the published unified CLI and AI coding-agent skill from the public npm registry (`@egret/migrate@1.0.2`) or GitHub Packages (`@cnedwin/egret-migrate@1.0.2`), then optionally export its built-in skill into your Codex, Claude Code or WorkBuddy skills folder:
 
 ```text
-npm install --save-exact @egret/migrate@1.0.1
+npm install --save-exact @egret/migrate@1.0.2
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,7 +106,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.1.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.2.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7.0-series `egret2d.mjs`, an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -189,7 +189,15 @@ For a LAN test, choose a private local address and install the [qrcode-generator
 
 ## Use with an Agent
 
-Use the `skill/SKILL.md` shipped in the package in each client. Install the same instructions under `.agents/skills/egret-migrate` for Codex or `.claude/skills/egret-migrate` for Claude Code. Import the skill folder through WorkBuddy's local skill upload. Each client uses its own local file and command permissions. For example, ask “Migrate this Egret 5 project to Egret 7.0, preserve its gameplay and save, and verify one whole round.”
+Use the `skill/SKILL.md` shipped in the package in each client. Install the same instructions under `.agents/skills/egret-migrate` for Codex or `.claude/skills/egret-migrate` for Claude Code. Import the skill folder through WorkBuddy's local skill upload. Each client uses its own local file and command permissions. For example, ask “Migrate this Egret 5 project to Egret 7.0, preserve its gameplay and save, verify one whole round, and synthesize an upgraded HD experience.”
+
+### Agent-driven diagnosis & experience synthesis
+
+- `egret-migrate doctor [--cwd <dir>] [--engine <egret2d.mjs>]`: Zero-config readiness check that discovers `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright`, and `qrcode-generator`, and verifies whether the engine bundle includes `--with migrate-full` subsystems (`bitmapfont`, `textInput`, `particles`, `gestures`, `semantics`).
+- `egret-migrate gap-report --source <old-project> [--merge-manifests] [--auto-bones] [--max-sources 4095]`: Single-pass static scanner (requiring **no** proprietary Egret 5 compiler) over TypeScript sources, EXML skins, `.res.json` manifests, and DragonBones triples, reporting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` guidance alongside auto-discovered DragonBones mappings (`discoveredBones`).
+- `egret-migrate convert` & `rebuild`: Supports automatic `const enum` expansion and `egret.registerClass` metadata injection, exact `src/*.ts:line` compile error mapping, `.res.json` & spritesheet `scale9grid` and rotated frames, BMFont text/XML/JSON/multi-page fonts, `particle.GravityParticleSystem`, full EUI controls/constraints/virtualized `List` & `TileLayout` + `Scroller` throw inertia, multi-filter chains (`ColorMatrixFilter`, `BlurFilter`, `GlowFilter`, `DropShadowFilter`), concurrent `Sound.EFFECT` SFX + `Sound.MUSIC` BGM, `URLLoader`, and DragonBones `EventObject`/curves/crossfades/slot tints.
+- `egret-migrate verify [--old <old-index.html>] --converted <new-project> --scenario <scenario.mjs> --out <evidence-dir>`: Runs side-by-side baseline comparison when `--old` is provided, or standalone converted-only checkpoint verification when no old HTML build exists.
+- `egret-migrate upgrade --source <converted-project> --out <upgraded-project> --preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic`: Preserves the deterministic `projectId` save namespace while unlocking WebGPU-first `backend: 'auto'`, 2× HiDPI crispness or integer pixel scaling, hardware texture sampling, static layer caching, 44px ergonomic touch targets, and live DOM ARIA semantics projection for screen readers and browser agents.
 
 ## First verification
 

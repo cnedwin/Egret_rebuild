@@ -27,6 +27,7 @@ export class ByteArray {
   readBytes(target: ByteArray, offset?: number, length?: number): void;
   writeBoolean(value: boolean): void;
   writeByte(value: number): void;
+  writeUnsignedByte(value: number): void;
   writeShort(value: number): void;
   writeUnsignedShort(value: number): void;
   writeInt(value: number): void;

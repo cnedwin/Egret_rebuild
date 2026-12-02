@@ -1,17 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-// Native region-skeleton playback. The offline migrator owns conversion from the old export.
+// Native region-skeleton playback with EventObject, Bezier/easing curves, fadeIn blending, RGB tinting, rotated regions, and slot/bone access.
 const identity = [1, 0, 0, 1, 0, 0];
 const neutral = [0, 0, 0, 0, 1, 1];
+const neutralTint = [1, 1, 1, 0, 0, 0];
 const radians = Math.PI / 180;
 
 function refuse(message) {
   throw Object.assign(new Error(message), { code: 'LEGACY_BONES_UNSUPPORTED' });
 }
 
+export const EventObject = Object.freeze({
+  START: 'start',
+  LOOP_COMPLETE: 'loopComplete',
+  COMPLETE: 'complete',
+  FADE_IN: 'fadeIn',
+  FADE_IN_COMPLETE: 'fadeInComplete',
+  FADE_OUT: 'fadeOut',
+  FADE_OUT_COMPLETE: 'fadeOutComplete',
+  FRAME_EVENT: 'frameEvent',
+  SOUND_EVENT: 'soundEvent'
+});
+
 function validateDescriptor(source) {
   if (source?.schema !== 'egret.migrate-bones/1' || source.schemaVersion !== 1)
     refuse('Supply a converted native bone descriptor, not raw DragonBones data.');
-  // RES metadata is editable. Copy it so a game cannot subsequently mutate a registered skeleton.
   let data;
   try {
     const text = JSON.stringify(source);
@@ -41,14 +53,15 @@ function validateDescriptor(source) {
     !unique(data.armatures)
   )
     refuse('Invalid native bone header.');
-  const rectValid = rect =>
+  const rectValid = (rect, rotated = false) =>
     rect &&
     whole(rect.x, 0, atlas.width - 1) &&
     whole(rect.y, 0, atlas.height - 1) &&
-    whole(rect.width, 1, atlas.width - rect.x) &&
-    whole(rect.height, 1, atlas.height - rect.y);
-  const regionKeys = new Set(atlas.regions.map(region => JSON.stringify(region.rect)));
-  if (atlas.regions.some(region => !rectValid(region.rect))) refuse('Invalid native atlas rectangle.');
+    whole(rect.width, 1, rotated ? atlas.height - rect.y : atlas.width - rect.x) &&
+    whole(rect.height, 1, rotated ? atlas.width - rect.x : atlas.height - rect.y);
+  const regionKeys = new Set(atlas.regions.map(region => JSON.stringify([region.rect, Boolean(region.rotated)])));
+  if (atlas.regions.some(region => !rectValid(region.rect, region.rotated === true)))
+    refuse('Invalid native atlas rectangle.');
   let budget = 0;
   function keysValid(keys, duration, width, checkValue) {
     if (!array(keys, 65536) || keys.length === 0 || keys[0]?.frame !== 0) return false;
@@ -59,7 +72,10 @@ function validateDescriptor(source) {
         (key, index) =>
           whole(key?.frame, 0, duration) &&
           (!index || keys[index - 1].frame < key.frame) &&
-          ['linear', 'step'].includes(key.mode) &&
+          ['linear', 'step', 'bezier', 'ease'].includes(key.mode) &&
+          (key.mode !== 'bezier' ||
+            (array(key.curve, 4) && key.curve.length === 4 && key.curve.every(n => finite(n, -10, 10)))) &&
+          (key.mode !== 'ease' || finite(key.ease, -1, 2)) &&
           vector(key.value, width) &&
           (!checkValue || checkValue(key))
       )
@@ -90,17 +106,18 @@ function validateDescriptor(source) {
     for (const slot of slots) {
       if (
         !whole(slot.bone, 0, bones.length - 1) ||
-        ![undefined, 'normal', 'add'].includes(slot.blendMode) ||
+        ![undefined, 'normal', 'add', 'multiply', 'screen', 'erase'].includes(slot.blendMode) ||
         !array(slot.attachments, 128) ||
         !whole(slot.displayIndex, -1, slot.attachments.length - 1) ||
         !finite(slot.alpha, 0, 1) ||
         !finite(slot.colorAlpha, 0, 1) ||
+        (slot.colorTint !== undefined && (!vector(slot.colorTint, 6) || slot.colorTint.some(v => v < 0 || v > 1))) ||
         slot.attachments.some(
           attachment =>
             attachment !== null &&
             (!named(attachment) ||
-              !rectValid(attachment.rect) ||
-              !regionKeys.has(JSON.stringify(attachment.rect)) ||
+              !rectValid(attachment.rect, attachment.rotated === true) ||
+              !regionKeys.has(JSON.stringify([attachment.rect, Boolean(attachment.rotated)])) ||
               !vector(attachment.anchor, 2) ||
               !vector(attachment.bind, 6))
         )
@@ -113,6 +130,9 @@ function validateDescriptor(source) {
       if (
         !whole(clip.duration, 1, 36000) ||
         !whole(clip.playTimes, 0, 10000) ||
+        (clip.fadeInTime !== undefined && !finite(clip.fadeInTime, 0, 60)) ||
+        (clip.events !== undefined &&
+          (!array(clip.events, 1024) || clip.events.some(ev => !named(ev) || !whole(ev.frame, 0, clip.duration)))) ||
         !array(clip.boneTracks, bones.length) ||
         !array(clip.slotTracks, slots.length) ||
         new Set(clip.boneTracks.map(track => track?.bone)).size !== clip.boneTracks.length ||
@@ -134,7 +154,7 @@ function validateDescriptor(source) {
       for (const track of clip.slotTracks) {
         if (
           !whole(track?.slot, 0, slots.length - 1) ||
-          !(track.display || track.alpha) ||
+          !(track.display || track.alpha || track.color) ||
           (track.display &&
             !keysValid(
               track.display,
@@ -142,7 +162,8 @@ function validateDescriptor(source) {
               1,
               key => key.mode === 'step' && whole(key.value[0], -1, slots[track.slot].attachments.length - 1)
             )) ||
-          (track.alpha && !keysValid(track.alpha, clip.duration, 1, key => finite(key.value[0], 0, 1)))
+          (track.alpha && !keysValid(track.alpha, clip.duration, 1, key => finite(key.value[0], 0, 1))) ||
+          (track.color && !keysValid(track.color, clip.duration, 6, key => key.value.every(v => finite(v, 0, 1))))
         )
           refuse('Invalid native slot track.');
       }
@@ -166,7 +187,6 @@ function multiply(outer, inner) {
   return result;
 }
 
-/** A display object's two independently rotatable axes preserve affine shear and reflection. */
 function decompose(value) {
   const [a, b, c, d, x, y] = value;
   const rotation = Math.atan2(b, a) / radians;
@@ -178,6 +198,43 @@ function decompose(value) {
 
 function shortestAngle(change) {
   return (((change % 360) + 540) % 360) - 180;
+}
+
+function sampleBezier(curve, x) {
+  const [cx1, cy1, cx2, cy2] = curve;
+  // Solve x(t) = 3(1-t)^2 t cx1 + 3(1-t) t^2 cx2 + t^3 for t in [0, 1] via bisection + Newton polish.
+  let lo = 0,
+    hi = 1,
+    t = x;
+  for (let i = 0; i < 12; i++) {
+    const u = 1 - t;
+    const xt = 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t;
+    const dx = 3 * u * u * cx1 + 6 * u * t * (cx2 - cx1) + 3 * t * t * (1 - cx2);
+    const err = xt - x;
+    if (Math.abs(err) < 1e-6) break;
+    if (err > 0) hi = t;
+    else lo = t;
+    const next = dx > 1e-5 ? t - err / dx : (lo + hi) * 0.5;
+    t = next > lo && next < hi ? next : (lo + hi) * 0.5;
+  }
+  const u = 1 - t;
+  return 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t;
+}
+
+function sampleTweenEase(ease, t) {
+  if (ease > 1) {
+    const k = ease - 1;
+    const curved = t < 0.5 ? 0.5 * (t * 2) ** 2 : -0.5 * ((t * 2 - 2) * (t * 2 - 2) - 2);
+    return t + (curved - t) * k;
+  }
+  if (ease < 0) return t + (t * t - t) * -ease;
+  return t + (1 - (1 - t) * (1 - t) - t) * ease;
+}
+
+function curveFraction(start, rawFraction) {
+  if (start.mode === 'bezier' && start.curve) return sampleBezier(start.curve, rawFraction);
+  if (start.mode === 'ease' && start.ease !== undefined) return sampleTweenEase(start.ease, rawFraction);
+  return rawFraction;
 }
 
 function sample(keys, at, duration, wrap, angle = -1) {
@@ -192,17 +249,18 @@ function sample(keys, at, duration, wrap, angle = -1) {
   if (start.mode === 'step' || at === start.frame) return start.value;
   const next = keys[low + 1] ?? (wrap && start.frame < duration ? { frame: duration, value: keys[0].value } : null);
   if (!next) return start.value;
-  const fraction = (at - start.frame) / (next.frame - start.frame);
+  const fraction = curveFraction(start, (at - start.frame) / (next.frame - start.frame));
   return start.value.map((value, index) => {
     const difference = next.value[index] - value;
     return value + fraction * (index === angle ? shortestAngle(difference) : difference);
   });
 }
 
-function pose(armature, clip, frame, wrap) {
+function sampleLocalOffsets(armature, clip, frame, wrap) {
   const offsets = Array.from({ length: armature.bones.length }, () => neutral);
   const selected = armature.slots.map(slot => slot.displayIndex);
   const colors = armature.slots.map(slot => slot.colorAlpha);
+  const tints = armature.slots.map(slot => slot.colorTint ?? neutralTint);
   if (clip) {
     const { duration } = clip;
     for (const track of clip.boneTracks) {
@@ -217,15 +275,44 @@ function pose(armature, clip, frame, wrap) {
     for (const track of clip.slotTracks) {
       if (track.display) selected[track.slot] = sample(track.display, frame, duration, wrap)[0];
       if (track.alpha) colors[track.slot] = sample(track.alpha, frame, duration, wrap)[0];
+      if (track.color) tints[track.slot] = sample(track.color, frame, duration, wrap);
     }
   }
+  return { offsets, selected, colors, tints };
+}
+
+function blendLocalStates(fromState, toState, weight) {
+  const w = Math.max(0, Math.min(1, weight));
+  const offsets = toState.offsets.map((target, idx) => {
+    const src = fromState.offsets[idx] ?? neutral;
+    return target.map((val, k) => {
+      const diff = val - src[k];
+      return src[k] + w * (k === 2 || k === 3 ? shortestAngle(diff) : diff);
+    });
+  });
+  const colors = toState.colors.map((val, idx) => {
+    const src = fromState.colors[idx] ?? 1;
+    return src + (val - src) * w;
+  });
+  const tints = toState.tints.map((val, idx) => {
+    const src = fromState.tints[idx] ?? neutralTint;
+    return val.map((v, k) => src[k] + (v - src[k]) * w);
+  });
+  return { offsets, selected: toState.selected, colors, tints };
+}
+
+function evaluateWorldPose(armature, localState, boneOverrides, slotOverrides) {
   const world = [];
   const opacity = [];
   for (const [index, bone] of armature.bones.entries()) {
-    const value = bone.bind.map((bind, i) => (i < 4 ? bind + offsets[index][i] : bind * offsets[index][i]));
+    const extra = boneOverrides.get(index);
+    const value = bone.bind.map((bind, i) => {
+      const anim = localState.offsets[index][i];
+      const mod = extra ? extra[i] : i < 4 ? 0 : 1;
+      return i < 4 ? bind + anim + mod : bind * anim * mod;
+    });
     const parent = bone.parent < 0 ? identity : world[bone.parent];
     if (bone.parent >= 0 && bone.inheritScale === false) {
-      // Stretch moves the joint origin. Only the parent's facing and handedness affect its axes.
       const [a, b, c, d, px, py] = parent;
       const [x, y, rotation, skew, sx, sy] = value;
       const mirrored = a * d - b * c < 0;
@@ -243,15 +330,28 @@ function pose(armature, clip, frame, wrap) {
     } else world.push(multiply(parent, matrix(value)));
     opacity.push(bone.alpha * (bone.parent < 0 ? 1 : opacity[bone.parent]));
   }
-  return armature.slots.map((slot, index) => {
-    const attachment = slot.attachments[selected[index]];
+  const slotPoses = armature.slots.map((slot, index) => {
+    const override = slotOverrides.get(index);
+    if (override?.visible === false) return null;
+    const dispIdx = override?.displayIndex !== undefined ? override.displayIndex : localState.selected[index];
+    if (override?.customDisplay !== undefined) {
+      return {
+        customDisplay: override.customDisplay,
+        transform: decompose(world[slot.bone]),
+        alpha: opacity[slot.bone] * slot.alpha * localState.colors[index],
+        tint: localState.tints[index]
+      };
+    }
+    const attachment = slot.attachments[dispIdx];
     if (!attachment) return null;
     return {
       attachment,
       transform: decompose(multiply(world[slot.bone], matrix(attachment.bind))),
-      alpha: opacity[slot.bone] * slot.alpha * colors[index]
+      alpha: opacity[slot.bone] * slot.alpha * localState.colors[index],
+      tint: localState.tints[index]
     };
   });
+  return { world, slotPoses };
 }
 
 function onStage(node, stage) {
@@ -259,54 +359,252 @@ function onStage(node, stage) {
   return false;
 }
 
-/**
- * Per-game factory namespace for old constructions. Only converted neutral data is accepted.
- * The game owns its leases; each display owns only a native clock subscription and its own bitmap subtree.
- */
-export function createLegacyBones({ sdk, game, getTexture, Container = sdk.DisplayObjectContainer }) {
+const materialBlendMap = {
+  normal: 'normal',
+  add: 'add-accumulate',
+  multiply: 'multiply-factor',
+  screen: 'screen',
+  erase: 'erase'
+};
+
+export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Container = sdk.DisplayObjectContainer }) {
   const leaseFor = getTexture;
+
   class ArmatureDisplay extends Container {
     #clockScope;
     #bitmaps = [];
+    #rotatedSheet;
     #clip;
     #elapsed = 0;
     #plays = 1;
     #playing = false;
     #completed = false;
     #speed = 1;
+    #fadeFrom = null;
+    #fadeTotal = 0;
+    #fadeElapsed = 0;
+    #lastLocalState;
+    #boneWorlds = [];
+    #boneOverrides = new Map();
+    #slotOverrides = new Map();
+    #slotHandles = new Map();
+    #boneHandles = new Map();
 
-    constructor(armature, lease) {
+    constructor(armature, lease, atlas) {
       super();
       this.name = armature.name;
       this.touchChildren = false;
       this.#clockScope = game.engine.createScope();
       try {
-        // One native bitmap per ordered slot, no new texture or frame raster allocations.
-        for (const slot of armature.slots) {
+        const rotatedRegions = (atlas?.regions ?? []).filter(r => r.rotated);
+        if (rotatedRegions.length && sdk.createSpriteSheet) {
+          this.#rotatedSheet = this.#clockScope.use(
+            sdk.createSpriteSheet(
+              lease,
+              rotatedRegions.map(r => ({
+                name: r.name,
+                x: r.rect.x,
+                y: r.rect.y,
+                width: r.rect.height,
+                height: r.rect.width,
+                layout: {
+                  sourceWidth: r.rect.width,
+                  sourceHeight: r.rect.height,
+                  trimX: 0,
+                  trimY: 0,
+                  packedRotation: 90
+                }
+              })),
+              'trim-rotation-v1'
+            )
+          );
+        }
+        for (const [idx, slot] of armature.slots.entries()) {
           const bitmap = new sdk.Bitmap(lease);
           bitmap.name = slot.name;
           if (slot.blendMode) bitmap.blendMode = slot.blendMode;
           bitmap.touchEnabled = false;
-          this.#bitmaps.push({ bitmap, attachment: undefined });
+          this.#bitmaps.push({
+            bitmap,
+            attachment: undefined,
+            rotatedNode: undefined,
+            customNode: undefined,
+            tintKey: ''
+          });
           this.addChild(bitmap);
+          const self = this;
+          this.#slotHandles.set(
+            slot.name,
+            Object.freeze({
+              name: slot.name,
+              get displayIndex() {
+                return self.#slotOverrides.get(idx)?.displayIndex ?? slot.displayIndex;
+              },
+              set displayIndex(v) {
+                const entry = self.#slotOverrides.get(idx) ?? {};
+                entry.displayIndex = Math.trunc(Number(v));
+                delete entry.customDisplay;
+                self.#slotOverrides.set(idx, entry);
+                self.#publish(armature);
+              },
+              get display() {
+                return self.#slotOverrides.get(idx)?.customDisplay ?? self.#bitmaps[idx].bitmap;
+              },
+              set display(node) {
+                const entry = self.#slotOverrides.get(idx) ?? {};
+                if (node == null) entry.displayIndex = -1;
+                else entry.customDisplay = node;
+                self.#slotOverrides.set(idx, entry);
+                self.#publish(armature);
+              },
+              get visible() {
+                return self.#slotOverrides.get(idx)?.visible !== false;
+              },
+              set visible(v) {
+                const entry = self.#slotOverrides.get(idx) ?? {};
+                entry.visible = Boolean(v);
+                self.#slotOverrides.set(idx, entry);
+                self.#publish(armature);
+              },
+              get global() {
+                const w = self.#boneWorlds[slot.bone] ?? identity;
+                const [x, y, rotation, skew, scaleX, scaleY] = decompose(w);
+                return { x, y, rotation: rotation * radians, skew: skew * radians, scaleX, scaleY };
+              }
+            })
+          );
         }
+        for (const [idx, bone] of armature.bones.entries()) {
+          const self = this;
+          const offsetObj = {
+            get x() {
+              return self.#boneOverrides.get(idx)?.[0] ?? 0;
+            },
+            set x(v) {
+              const arr = self.#boneOverrides.get(idx) ?? [0, 0, 0, 0, 1, 1];
+              arr[0] = Number(v) || 0;
+              self.#boneOverrides.set(idx, arr);
+              self.#publish(armature);
+            },
+            get y() {
+              return self.#boneOverrides.get(idx)?.[1] ?? 0;
+            },
+            set y(v) {
+              const arr = self.#boneOverrides.get(idx) ?? [0, 0, 0, 0, 1, 1];
+              arr[1] = Number(v) || 0;
+              self.#boneOverrides.set(idx, arr);
+              self.#publish(armature);
+            },
+            get rotation() {
+              return ((self.#boneOverrides.get(idx)?.[2] ?? 0) * Math.PI) / 180;
+            },
+            set rotation(v) {
+              const arr = self.#boneOverrides.get(idx) ?? [0, 0, 0, 0, 1, 1];
+              arr[2] = ((Number(v) || 0) * 180) / Math.PI;
+              self.#boneOverrides.set(idx, arr);
+              self.#publish(armature);
+            }
+          };
+          this.#boneHandles.set(
+            bone.name,
+            Object.freeze({
+              name: bone.name,
+              offset: offsetObj,
+              invalidUpdate: () => self.#publish(armature),
+              get global() {
+                const w = self.#boneWorlds[idx] ?? identity;
+                const [x, y, rotation, skew, scaleX, scaleY] = decompose(w);
+                return { x, y, rotation: rotation * radians, skew: skew * radians, scaleX, scaleY };
+              }
+            })
+          );
+        }
+
         const display = this;
         const clockFrameRate = armature.frameRate;
+        const emitBoneEvent = (type, clipName, extra = {}) => {
+          if (display.isDisposed || typeof display.hasEventListener !== 'function' || !display.hasEventListener(type))
+            return;
+          const payload = LegacyEvent ? new LegacyEvent(type, false, false) : { type };
+          payload.animationState = Object.freeze({ name: clipName });
+          payload.armature = display.armature;
+          Object.assign(payload, extra);
+          display.dispatchEvent(payload);
+        };
+        const fireFrameEventsBetween = (clip, fromFrame, toFrame, inclusiveStart = false) => {
+          if (!clip?.events?.length) return;
+          for (const ev of clip.events) {
+            const hit = inclusiveStart
+              ? ev.frame >= fromFrame && ev.frame <= toFrame
+              : ev.frame > fromFrame && ev.frame <= toFrame;
+            if (hit) {
+              emitBoneEvent(ev.sound ? EventObject.SOUND_EVENT : EventObject.FRAME_EVENT, clip.name, {
+                name: ev.name,
+                frameLabel: ev.name,
+                data: { ints: ev.ints ?? [], floats: ev.floats ?? [], strings: ev.strings ?? [] }
+              });
+            }
+          }
+        };
+
+        const startClip = (clipName, playTimes = -1, startFrame = 0, fadeTime = 0, playing = true) => {
+          if (display.isDisposed) refuse('Armature display is disposed.');
+          const chosen = clipName || display.#clip?.name || armature.defaultClip || armature.clips[0]?.name;
+          const clip = armature.clips.find(item => item.name === chosen);
+          if (!clip) refuse('Unknown native animation: ' + String(chosen));
+          if (!Number.isInteger(playTimes) || playTimes < -1 || playTimes > 10000) refuse('Invalid native play count.');
+          const effectiveFade = fadeTime < 0 ? (clip.fadeInTime ?? 0) : fadeTime;
+          if (effectiveFade > 0 && display.#lastLocalState) {
+            display.#fadeFrom = display.#lastLocalState;
+            display.#fadeTotal = effectiveFade;
+            display.#fadeElapsed = 0;
+          } else {
+            display.#fadeFrom = null;
+            display.#fadeTotal = 0;
+            display.#fadeElapsed = 0;
+          }
+          display.#clip = clip;
+          display.#elapsed = Math.max(0, Math.min(clip.duration, startFrame));
+          display.#plays = playTimes < 0 ? clip.playTimes : playTimes;
+          display.#playing = playing;
+          display.#completed = false;
+          display.#publish(armature);
+          if (playing) {
+            if (effectiveFade > 0) emitBoneEvent(EventObject.FADE_IN, clip.name);
+            emitBoneEvent(EventObject.START, clip.name);
+            if (effectiveFade === 0) emitBoneEvent(EventObject.FADE_IN_COMPLETE, clip.name);
+          }
+          return animation;
+        };
+
         const animation = Object.freeze({
           play(clipName, playTimes = -1) {
-            if (display.isDisposed) refuse('Armature display is disposed.');
-            const chosen = clipName || display.#clip?.name || armature.defaultClip || armature.clips[0]?.name;
-            const clip = armature.clips.find(item => item.name === chosen);
-            if (!clip) refuse('Unknown native animation: ' + String(chosen));
-            if (!Number.isInteger(playTimes) || playTimes < -1 || playTimes > 10000)
-              refuse('Invalid native play count.');
-            display.#clip = clip;
-            display.#elapsed = 0;
-            display.#plays = playTimes < 0 ? clip.playTimes : playTimes;
-            display.#playing = true;
-            display.#completed = false;
-            display.#publish(armature);
-            return animation;
+            return startClip(clipName, playTimes, 0, 0, true);
+          },
+          fadeIn(clipName, fadeInTime = -1, playTimes = -1) {
+            return startClip(clipName, playTimes, 0, fadeInTime, true);
+          },
+          gotoAndPlayByTime(clipName, time = 0, playTimes = -1) {
+            return startClip(clipName, playTimes, Math.max(0, Number(time) || 0) * clockFrameRate, 0, true);
+          },
+          gotoAndPlayByFrame(clipName, frame = 0, playTimes = -1) {
+            return startClip(clipName, playTimes, Math.max(0, Number(frame) || 0), 0, true);
+          },
+          gotoAndPlayByProgress(clipName, progress = 0, playTimes = -1) {
+            const clip = armature.clips.find(item => item.name === clipName);
+            const dur = clip?.duration ?? 0;
+            return startClip(clipName, playTimes, Math.max(0, Math.min(1, Number(progress) || 0)) * dur, 0, true);
+          },
+          gotoAndStopByTime(clipName, time = 0) {
+            return startClip(clipName, 1, Math.max(0, Number(time) || 0) * clockFrameRate, 0, false);
+          },
+          gotoAndStopByFrame(clipName, frame = 0) {
+            return startClip(clipName, 1, Math.max(0, Number(frame) || 0), 0, false);
+          },
+          gotoAndStopByProgress(clipName, progress = 0) {
+            const clip = armature.clips.find(item => item.name === clipName);
+            const dur = clip?.duration ?? 0;
+            return startClip(clipName, 1, Math.max(0, Math.min(1, Number(progress) || 0)) * dur, 0, false);
           },
           stop(clipName) {
             if (!clipName || clipName === display.#clip?.name) display.#playing = false;
@@ -315,6 +613,7 @@ export function createLegacyBones({ sdk, game, getTexture, Container = sdk.Displ
             if (display.isDisposed) refuse('Armature display is disposed.');
             display.#clip = undefined;
             display.#elapsed = 0;
+            display.#fadeFrom = null;
             display.#playing = display.#completed = false;
             display.#publish(armature);
           },
@@ -349,19 +648,60 @@ export function createLegacyBones({ sdk, game, getTexture, Container = sdk.Displ
             display.#speed = value;
           }
         });
+        const armatureFacade = Object.freeze({
+          name: armature.name,
+          animation,
+          display: this,
+          getSlot: slotName => this.#slotHandles.get(slotName) ?? null,
+          getSlots: () => [...this.#slotHandles.values()],
+          getBone: boneName => this.#boneHandles.get(boneName) ?? null,
+          getBones: () => [...this.#boneHandles.values()],
+          invalidUpdate: () => this.#publish(armature)
+        });
         Object.defineProperty(this, 'animation', { value: animation, enumerable: true });
-        Object.defineProperty(this, 'armature', { value: Object.freeze({ animation, display: this }) });
+        Object.defineProperty(this, 'armature', { value: armatureFacade });
         this.#publish(armature);
         if (armature.defaultClip) animation.play(armature.defaultClip);
         game.engine.clock.onTick(this.#clockScope, tick => {
           if (!this.#playing || !onStage(this, game.stage) || this.#speed === 0 || tick.deltaSeconds === 0) return;
-          const next = this.#elapsed + tick.deltaSeconds * clockFrameRate * this.#speed;
-          if (this.#plays > 0 && next >= this.#clip.duration * this.#plays - 1e-9) {
+          const activeClip = this.#clip;
+          if (!activeClip) return;
+          const prevElapsed = this.#elapsed;
+          const dtSeconds = tick.deltaSeconds * this.#speed;
+          let fadeJustCompleted = false;
+          if (this.#fadeFrom) {
+            this.#fadeElapsed += dtSeconds;
+            if (this.#fadeElapsed >= this.#fadeTotal) {
+              this.#fadeFrom = null;
+              fadeJustCompleted = true;
+            }
+          }
+          const next = prevElapsed + dtSeconds * clockFrameRate;
+          const duration = activeClip.duration;
+          const prevLoops = Math.floor(prevElapsed / duration);
+          let completedNow = false;
+          if (this.#plays > 0 && next >= duration * this.#plays - 1e-9) {
             this.#completed = true;
             this.#playing = false;
-            this.#elapsed = this.#clip.duration * this.#plays;
-          } else this.#elapsed = next;
+            this.#elapsed = duration * this.#plays;
+            completedNow = true;
+          } else {
+            this.#elapsed = next;
+          }
           this.#publish(armature);
+          if (fadeJustCompleted) emitBoneEvent(EventObject.FADE_IN_COMPLETE, activeClip.name);
+          const endLoops = completedNow ? this.#plays : Math.floor(this.#elapsed / duration);
+          if (endLoops === prevLoops) {
+            fireFrameEventsBetween(activeClip, prevElapsed % duration, this.#elapsed % duration, prevElapsed === 0);
+          } else {
+            fireFrameEventsBetween(activeClip, prevElapsed % duration, duration, prevElapsed === 0);
+            for (let loop = prevLoops + 1; loop <= endLoops; loop++) {
+              emitBoneEvent(EventObject.LOOP_COMPLETE, activeClip.name);
+              if (loop < endLoops) fireFrameEventsBetween(activeClip, 0, duration, true);
+              else if (!completedNow) fireFrameEventsBetween(activeClip, 0, this.#elapsed % duration, true);
+            }
+          }
+          if (completedNow) emitBoneEvent(EventObject.COMPLETE, activeClip.name);
         });
       } catch (cause) {
         this.dispose();
@@ -373,23 +713,90 @@ export function createLegacyBones({ sdk, game, getTexture, Container = sdk.Displ
       const duration = this.#clip?.duration ?? 1;
       const frame = this.#completed ? duration : this.#elapsed % duration;
       const wrap = !this.#completed && (this.#plays === 0 || this.#elapsed < duration * (this.#plays - 1));
-      // Compute every pose before touching the live tree.
-      const next = pose(armature, this.#clip, frame, wrap);
-      for (const [index, value] of next.entries()) {
+      let localState = sampleLocalOffsets(armature, this.#clip, frame, wrap);
+      if (this.#fadeFrom && this.#fadeTotal > 0) {
+        localState = blendLocalStates(this.#fadeFrom, localState, this.#fadeElapsed / this.#fadeTotal);
+      }
+      this.#lastLocalState = localState;
+      const { world, slotPoses } = evaluateWorldPose(armature, localState, this.#boneOverrides, this.#slotOverrides);
+      this.#boneWorlds = world;
+      for (const [index, value] of slotPoses.entries()) {
         const state = this.#bitmaps[index];
-        const bitmap = state.bitmap;
+        const slot = armature.slots[index];
+        const baseBitmap = state.bitmap;
         if (!value) {
-          bitmap.visible = false;
+          baseBitmap.visible = false;
+          if (state.rotatedNode) state.rotatedNode.visible = false;
+          if (state.customNode) state.customNode.visible = false;
           continue;
         }
-        if (state.attachment !== value.attachment) {
-          bitmap.sourceRect = value.attachment.rect;
-          [bitmap.anchorOffsetX, bitmap.anchorOffsetY] = value.attachment.anchor;
-          state.attachment = value.attachment;
+        if (value.customDisplay) {
+          baseBitmap.visible = false;
+          if (state.rotatedNode) state.rotatedNode.visible = false;
+          if (state.customNode !== value.customDisplay) {
+            if (state.customNode?.parent === this) this.removeChild(state.customNode);
+            state.customNode = value.customDisplay;
+            this.addChildAt(state.customNode, this.getChildIndex(baseBitmap) + 1);
+          }
+          [
+            state.customNode.x,
+            state.customNode.y,
+            state.customNode.rotation,
+            state.customNode.skewX,
+            state.customNode.scaleX,
+            state.customNode.scaleY
+          ] = value.transform;
+          state.customNode.alpha = value.alpha;
+          state.customNode.visible = true;
+          continue;
         }
-        [bitmap.x, bitmap.y, bitmap.rotation, bitmap.skewX, bitmap.scaleX, bitmap.scaleY] = value.transform;
-        bitmap.alpha = value.alpha;
-        bitmap.visible = true;
+        if (state.customNode) {
+          if (state.customNode.parent === this) this.removeChild(state.customNode);
+          state.customNode = undefined;
+        }
+        let targetNode = baseBitmap;
+        if (value.attachment.rotated && this.#rotatedSheet) {
+          baseBitmap.visible = false;
+          if (!state.rotatedNode || state.attachment !== value.attachment) {
+            state.rotatedNode?.dispose();
+            state.rotatedNode = this.#rotatedSheet.createBitmap(value.attachment.name);
+            state.rotatedNode.touchEnabled = false;
+            if (slot.blendMode) state.rotatedNode.blendMode = slot.blendMode;
+            this.addChildAt(state.rotatedNode, this.getChildIndex(baseBitmap) + 1);
+          }
+          targetNode = state.rotatedNode;
+          [targetNode.anchorOffsetX, targetNode.anchorOffsetY] = value.attachment.anchor;
+          state.attachment = value.attachment;
+        } else {
+          if (state.rotatedNode) state.rotatedNode.visible = false;
+          if (state.attachment !== value.attachment) {
+            baseBitmap.sourceRect = value.attachment.rect;
+            [baseBitmap.anchorOffsetX, baseBitmap.anchorOffsetY] = value.attachment.anchor;
+            state.attachment = value.attachment;
+          }
+        }
+        [targetNode.x, targetNode.y, targetNode.rotation, targetNode.skewX, targetNode.scaleX, targetNode.scaleY] =
+          value.transform;
+        targetNode.alpha = value.alpha;
+        const [rM, gM, bM, rO, gO, bO] = value.tint;
+        const isNeutralTint = rM === 1 && gM === 1 && bM === 1 && rO === 0 && gO === 0 && bO === 0;
+        const nextTintKey = isNeutralTint ? '' : value.tint.map(n => n.toFixed(4)).join(',');
+        if (nextTintKey !== state.tintKey && sdk.createSharedMaterial2D) {
+          state.tintKey = nextTintKey;
+          if (isNeutralTint) {
+            targetNode.sharedMaterial = null;
+            if (slot.blendMode) targetNode.blendMode = slot.blendMode;
+          } else {
+            targetNode.sharedMaterial = sdk.createSharedMaterial2D({
+              light: [rM, gM, bM, 1],
+              dark: [rO, gO, bO],
+              blend: materialBlendMap[slot.blendMode ?? 'normal'] ?? 'normal',
+              samplingDomain: 'page',
+              filter: 'linear'
+            });
+          }
+        }
+        targetNode.visible = true;
       }
     }
 
@@ -456,11 +863,12 @@ export function createLegacyBones({ sdk, game, getTexture, Container = sdk.Displ
         refuse("Register this armature's matching native atlas before building a display.");
       return new ArmatureDisplay(
         selected.armatures.find(armature => armature.name === armatureName),
-        atlas.lease
+        atlas.lease,
+        selected.atlas
       );
     }
   }
 
   const sharedFactory = new EgretFactory();
-  return Object.freeze({ EgretFactory });
+  return Object.freeze({ EgretFactory, EventObject });
 }

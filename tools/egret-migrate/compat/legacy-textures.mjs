@@ -55,6 +55,13 @@ function encodedPng(type, data) {
   return { data, ...exactImageSize(u32(16), u32(20)) };
 }
 
+function copyGrid(grid) {
+  if (grid == null) return undefined;
+  if (['x', 'y', 'width', 'height'].some(k => !Number.isFinite(grid[k]) || grid[k] < 0))
+    throw new RangeError('Invalid Texture scale9Grid rectangle.');
+  return Object.freeze({ x: grid.x, y: grid.y, width: grid.width, height: grid.height });
+}
+
 // Every drawable record points into the same lease map used by RES and Bitmap.
 // A cropped Texture holds geometry metadata only. The page owner retires its storage.
 export function createLegacyTextures(sdk, game, entries, HashObject, ports, observe, readField, isContainer) {
@@ -66,8 +73,6 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
   const assertOpen = () => {
     if (signal.aborted) throw signal.reason ?? problem('Game has closed.');
   };
-  // A long-lived RES page must not keep an abandoned Bitmap or crop alive. The
-  // subscriber retains its callback and explicitly disconnects on replacement.
   function subscribe(list, callback) {
     const ref = new WeakRef(callback);
     if (list.size >= 256) for (const item of list) if (!item.deref()) list.delete(item);
@@ -183,6 +188,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     row.derived = undefined;
     row.data = data;
     row.frame = frame;
+    if (frame?.scale9Grid && row.scale9Grid === undefined) row.scale9Grid = copyGrid(frame.scale9Grid);
     const d = dataRows.get(data);
     const refresh = () => {
       row.derived?.dispose();
@@ -195,6 +201,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
         publish(texture, entry ?? d.lease);
         return;
       }
+      const rotated = frame.rotated === true;
       const sheet = sdk.createSpriteSheet(
         d.lease,
         [
@@ -202,14 +209,14 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
             name: 'crop',
             x: frame.x,
             y: frame.y,
-            width: frame.width,
-            height: frame.height,
+            width: rotated ? frame.height : frame.width,
+            height: rotated ? frame.width : frame.height,
             layout: {
               sourceWidth: frame.sourceWidth,
               sourceHeight: frame.sourceHeight,
               trimX: frame.offsetX,
               trimY: frame.offsetY,
-              packedRotation: 0
+              packedRotation: rotated ? 90 : 0
             }
           }
         ],
@@ -229,7 +236,15 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       super();
       assertOpen();
       this.disposeBitmapData = true;
-      textureRows.set(this, { listeners: new Set() });
+      textureRows.set(this, { listeners: new Set(), scale9Grid: undefined });
+    }
+    get scale9Grid() {
+      return textureRows.get(this).scale9Grid;
+    }
+    set scale9Grid(value) {
+      const row = textureRows.get(this);
+      row.scale9Grid = copyGrid(value);
+      notify(row.listeners);
     }
     get bitmapData() {
       return textureRows.get(this).data;
@@ -253,6 +268,9 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       const row = textureRows.get(this),
         data = row.data;
       row.virtual?.stop();
+      row.surfaceLease?.release();
+      row.surfaceLease = undefined;
+      row.surfaceSnapshot = undefined;
       row.releaseFrame?.();
       row.releaseFrame = undefined;
       bind(this, undefined, undefined);
@@ -346,6 +364,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     return view;
   }
   class RenderTexture extends Texture {
+    #drawSerial = 0;
     constructor() {
       super();
       const row = textureRows.get(this);
@@ -359,19 +378,69 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       assertOpen();
       const row = textureRows.get(this);
       if (row.atlas.closed) return false;
-      if (!ports.atlasRaster) throw problem('The host has no text atlas rasterizer.');
-      const page = captureTextAtlas(display, clip, scale, readField, isContainer);
-      if (!page) return false;
-      row.atlas.page = page;
-      Object.assign(dataRows.get(row.data), { width: page.width, height: page.height });
-      for (const view of row.atlas.views) view.refresh();
+      // Try lossless logical text atlas first; fall back to browser Canvas2D mixed-subtree capture when available.
+      try {
+        if (!ports.atlasRaster && !ports.surfaceRaster) throw problem('The host has no render texture rasterizer.');
+        if (ports.atlasRaster) {
+          const page = captureTextAtlas(display, clip, scale, readField, isContainer);
+          if (!page) return false;
+          row.surfaceSnapshot = undefined;
+          row.atlas.page = page;
+          Object.assign(dataRows.get(row.data), { width: page.width, height: page.height });
+          for (const view of row.atlas.views) view.refresh();
+          return true;
+        }
+      } catch (error) {
+        if (!ports.surfaceRaster || error?.code !== 'LEGACY_TEXT_ATLAS_UNSUPPORTED') throw error;
+      }
+      const captured = ports.surfaceRaster(display, clip, scale);
+      if (!captured) return false;
+      row.atlas.page = undefined;
+      row.surfaceSnapshot = captured;
+      Object.assign(dataRows.get(row.data), { width: captured.width, height: captured.height });
+      const serial = ++this.#drawSerial;
+      observe(
+        Promise.resolve()
+          .then(() => captured.upload())
+          .then(lease => {
+            if (signal.aborted || row.atlas.closed || serial !== this.#drawSerial) {
+              lease?.release();
+              return;
+            }
+            const previous = row.surfaceLease;
+            row.surfaceLease = lease;
+            dataRows.get(row.data).lease = lease;
+            try {
+              publish(this, lease);
+              notify(dataRows.get(row.data).listeners);
+            } finally {
+              previous?.release();
+            }
+          })
+      );
       return true;
+    }
+    toDataURL(type = 'image/png', encoderOptions) {
+      assertOpen();
+      const snap = textureRows.get(this).surfaceSnapshot;
+      if (!snap?.toDataURL) throw problem('toDataURL requires a browser-rasterized RenderTexture.');
+      return snap.toDataURL(type, encoderOptions);
+    }
+    getPixel32(x, y) {
+      assertOpen();
+      const snap = textureRows.get(this).surfaceSnapshot;
+      if (!snap?.getPixel32) throw problem('getPixel32 requires a browser-rasterized RenderTexture.');
+      return snap.getPixel32(Math.trunc(x), Math.trunc(y));
     }
     dispose() {
       const row = textureRows.get(this);
       if (row.atlas.closed) return;
+      this.#drawSerial++;
       row.atlas.closed = true;
       row.atlas.page = undefined;
+      row.surfaceSnapshot = undefined;
+      row.surfaceLease?.release();
+      row.surfaceLease = undefined;
       row.virtual.stop();
       for (const view of [...row.atlas.views]) view.stop();
       super.dispose();
@@ -408,7 +477,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     ) {
       assertOpen();
       const base = textureRows.get(this.#base);
-      if (!base?.data || (!base.atlas?.page && !entries.has(this.#base)))
+      if (!base?.data || (!base.atlas?.page && !base.surfaceSnapshot && !entries.has(this.#base)))
         throw problem('The source texture is not ready.');
       if (typeof name !== 'string' || !name || name.length > 256 || this.#owned.size >= 2048)
         throw problem('Invalid frame name or frame table limit.');
@@ -425,7 +494,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       };
       const texture = new Texture();
       texture.disposeBitmapData = false;
-      if (base.atlas) {
+      if (base.atlas && !base.surfaceSnapshot) {
         if (!base.atlas.page || base.atlas.closed) throw problem('The logical atlas has closed.');
         logicalCrop(base.atlas.page, frame);
         const child = textureRows.get(texture);
@@ -448,13 +517,23 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       this.#base = undefined;
     }
   }
-  function adopt(lease, entry) {
+  function adopt(lease, entry, defaultGrid) {
     const texture = new Texture();
     texture.disposeBitmapData = false;
     const data = borrowedData(lease);
     adoptedData.set(texture, data);
+    if (defaultGrid) textureRows.get(texture).scale9Grid = copyGrid(defaultGrid);
     bind(texture, data, entry?.frame, entry);
     return texture;
+  }
+  function leaseOf(value) {
+    if (value == null) return undefined;
+    if (entries.has(value)) {
+      const entry = entries.get(value);
+      return entry?.page ? undefined : entry?.tiles ? undefined : entry;
+    }
+    if (dataRows.has(value)) return dataRows.get(value)?.lease;
+    return undefined;
   }
   return {
     types: { Texture, BitmapData, SpriteSheet, RenderTexture },
@@ -464,6 +543,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       return data;
     },
     adopt,
+    leaseOf,
     retire(texture, ownsPage) {
       const data = adoptedData.get(texture);
       adoptedData.delete(texture);
