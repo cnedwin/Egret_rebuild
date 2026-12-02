@@ -49,10 +49,29 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
     );
 
     const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
-    const zipCheck = spawnSync(tar, ['-tf', path.join(out, manifest.skillArchive.file)], { encoding: 'utf8' });
-    assert.equal(zipCheck.status, 0, zipCheck.stderr);
-    assert.match(zipCheck.stdout, /egret-migrate\/SKILL\.md/);
-    assert.match(zipCheck.stdout, /egret-migrate\/SKILL\.zh-CN\.md/);
+    const zipBytes = fs.readFileSync(path.join(out, manifest.skillArchive.file));
+    assert.equal(zipBytes.readUInt32LE(0), 0x04034b50);
+    const eocdOffset = zipBytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    assert.ok(eocdOffset > 0);
+    const cdCount = zipBytes.readUInt16LE(eocdOffset + 10);
+    let cdOffset = zipBytes.readUInt32LE(eocdOffset + 16);
+    const zipEntries = [];
+    for (let i = 0; i < cdCount; i++) {
+      assert.equal(zipBytes.readUInt32LE(cdOffset), 0x02014b50);
+      const nameLen = zipBytes.readUInt16LE(cdOffset + 28);
+      const extraLen = zipBytes.readUInt16LE(cdOffset + 30);
+      const commentLen = zipBytes.readUInt16LE(cdOffset + 32);
+      zipEntries.push(zipBytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen).toString('utf8'));
+      cdOffset += 46 + nameLen + extraLen + commentLen;
+    }
+    assert.deepEqual(zipEntries, [
+      'egret-migrate/LICENSE',
+      'egret-migrate/NOTICE',
+      'egret-migrate/README.md',
+      'egret-migrate/README.zh-CN.md',
+      'egret-migrate/SKILL.md',
+      'egret-migrate/SKILL.zh-CN.md'
+    ]);
 
     for (const pkg of manifest.packages) {
       assert.equal(sha(fs.readFileSync(path.join(out, pkg.file))), pkg.sha256);
