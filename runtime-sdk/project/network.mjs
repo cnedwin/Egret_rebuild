@@ -15,7 +15,47 @@ const customHeaderPattern = /^x-[a-z0-9-]+$/;
 const responseNames = new Set(['content-type','content-length','content-language','etag','last-modified','cache-control',
   'location','retry-after','www-authenticate']);
 const mime = /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*$/;
-const textEncoder = new TextEncoder();
+
+function encodeUtf8(text, maxBytes) {
+  if (typeof text !== 'string') throw new TypeError('Expected a UTF-8 WebSocket text message');
+  let length = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) length += 1;
+    else if (code < 0x800) length += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) throw new TypeError('Invalid unpaired surrogate in WebSocket text');
+      length += 4;
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new TypeError('Invalid unpaired surrogate in WebSocket text');
+    } else length += 3;
+    if (length > maxBytes) throw new RangeError('WebSocket text exceeds 256 KiB');
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (let i = 0; i < text.length; i++) {
+    let code = text.charCodeAt(i);
+    if (code < 0x80) bytes[offset++] = code;
+    else if (code < 0x800) {
+      bytes[offset++] = 0xc0 | (code >> 6);
+      bytes[offset++] = 0x80 | (code & 0x3f);
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const low = text.charCodeAt(++i);
+      code = 0x10000 + (((code - 0xd800) << 10) | (low - 0xdc00));
+      bytes[offset++] = 0xf0 | (code >> 18);
+      bytes[offset++] = 0x80 | ((code >> 12) & 0x3f);
+      bytes[offset++] = 0x80 | ((code >> 6) & 0x3f);
+      bytes[offset++] = 0x80 | (code & 0x3f);
+    } else {
+      bytes[offset++] = 0xe0 | (code >> 12);
+      bytes[offset++] = 0x80 | ((code >> 6) & 0x3f);
+      bytes[offset++] = 0x80 | (code & 0x3f);
+    }
+  }
+  return bytes;
+}
 
 function allowedRequestHeader(key) {
   return requestNames.has(key) || (key.length <= 64 && customHeaderPattern.test(key) && !forbiddenCustomHeaders.has(key));
@@ -44,9 +84,7 @@ function encode(bytes, maxBytes) {
 }
 
 function encodeText(text) {
-  if (typeof text !== 'string') throw new TypeError('Expected a UTF-8 WebSocket text message');
-  if (typeof text.isWellFormed === 'function' && !text.isWellFormed()) throw new TypeError('Invalid unpaired surrogate in WebSocket text');
-  if (textEncoder.encode(text).byteLength > wsTextLimit) throw new RangeError('WebSocket text exceeds 256 KiB');
+  encodeUtf8(text, wsTextLimit);
   return text;
 }
 
@@ -116,8 +154,7 @@ export function createPlayerNetwork(host) {
             const result = await call({op:'receive', id}, readSignal);
             if (result.done) return result;
             if (allowText && typeof result.text === 'string') {
-              const textBytes = textEncoder.encode(result.text);
-              if (textBytes.byteLength > wsTextLimit) throw new RangeError('WebSocket text exceeds 256 KiB');
+              const textBytes = encodeUtf8(result.text, wsTextLimit);
               await call({op:'ack', id, sequence:result.sequence});
               return {done:false, bytes:textBytes, text:result.text};
             }
