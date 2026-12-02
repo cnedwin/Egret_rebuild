@@ -12,7 +12,9 @@ import { author } from './author.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const [playwrightPath, output] = process.argv.slice(2);
 if (!playwrightPath || !output || process.argv.length !== 4) {
-  throw Error('Usage: node examples/animation-outfits/verify-recovery.mjs <playwright index.mjs> <new output directory>');
+  throw Error(
+    'Usage: node examples/animation-outfits/verify-recovery.mjs <playwright index.mjs> <new output directory>'
+  );
 }
 const out = path.resolve(output);
 await mkdir(out);
@@ -28,7 +30,9 @@ async function bounded(label, operation) {
   try {
     return await Promise.race([
       operation,
-      new Promise((_, reject) => { timer = setTimeout(() => reject(Error(label + ' timed out')), 20000); })
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error(label + ' timed out')), 20000);
+      })
     ]);
   } finally {
     clearTimeout(timer);
@@ -41,7 +45,11 @@ try {
   const cdp = await browser.newBrowserCDPSession();
   try {
     const { gpu } = await cdp.send('SystemInfo.getInfo');
-    report.browserGpus = gpu.devices.map(({ vendorId, deviceId, deviceString }) => ({ vendorId, deviceId, deviceString }));
+    report.browserGpus = gpu.devices.map(({ vendorId, deviceId, deviceString }) => ({
+      vendorId,
+      deviceId,
+      deviceString
+    }));
   } finally {
     await cdp.detach();
   }
@@ -71,11 +79,12 @@ try {
         await window.scene.replacePair('alternate');
         await window.scene.step(0.1);
       }, backend);
-      if (backend === 'webgl2') row.renderer = await evaluate(() => {
-        const gl = document.querySelector('canvas').getContext('webgl2');
-        const debug = gl.getExtension('WEBGL_debug_renderer_info');
-        return { description: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) };
-      });
+      if (backend === 'webgl2')
+        row.renderer = await evaluate(() => {
+          const gl = document.querySelector('canvas').getContext('webgl2');
+          const debug = gl.getExtension('WEBGL_debug_renderer_info');
+          return { description: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) };
+        });
       const before = await evaluate(() => window.scene.inspect());
       assert.deepEqual(before.scene.counts, { spine: 20, sequences: 200 });
       assert.equal(before.scene.pairVersion, 'alternate');
@@ -84,7 +93,7 @@ try {
       const rgba = Buffer.from((await evaluate(() => window.scene.pixels())).bytes);
       assert.equal(rgba.length, 640 * 400 * 4, 'Native readback size');
       const canvas = page.locator('canvas');
-      const png = PNG.sync.read(await canvas.screenshot({scale: 'css'}));
+      const png = PNG.sync.read(await canvas.screenshot({ scale: 'css' }));
       row.before.canvas = [png.width, png.height];
       row.before.rgbaSha256 = hash(rgba);
       row.before.canvasSha256 = hash(png.data);
@@ -97,12 +106,20 @@ try {
         return snapshot.session?.generation === generation + 1 && snapshot.restoredGeneration === generation + 1;
       }, generation);
       const after = await evaluate(() => window.scene.inspect());
-      row.after = { session: after.session, restoredGeneration: after.restoredGeneration, events: after.scene.events.length };
+      row.after = {
+        session: after.session,
+        restoredGeneration: after.restoredGeneration,
+        events: after.scene.events.length
+      };
       row.native = await evaluate(() => window.native.snapshot());
-      const restored = PNG.sync.read(await canvas.screenshot({scale: 'css'}));
+      const restored = PNG.sync.read(await canvas.screenshot({ scale: 'css' }));
       assert.deepEqual([restored.width, restored.height], row.before.canvas);
       row.after.canvasSha256 = hash(restored.data);
-      assert.equal(row.after.canvasSha256, row.before.canvasSha256, 'Repaint must be visible before requesting a new frame');
+      assert.equal(
+        row.after.canvasSha256,
+        row.before.canvasSha256,
+        'Repaint must be visible before requesting a new frame'
+      );
       const restoredRgba = Buffer.from((await evaluate(() => window.scene.pixels())).bytes);
       row.after.rgbaSha256 = hash(restoredRgba);
       assert.equal(row.after.rgbaSha256, row.before.rgbaSha256, 'Recovered native readback must match');
@@ -128,9 +145,13 @@ try {
         }
       }
       row.cleanup = {
-        sessionBeforeClose, closedSession: closed.session, counts: closed.cleanup.counts,
-        instances: closed.cleanup.loader.liveInstances, setups: closed.cleanup.loader.liveSetups,
-        transportDrained: true, failures: closed.cleanup.failures
+        sessionBeforeClose,
+        closedSession: closed.session,
+        counts: closed.cleanup.counts,
+        instances: closed.cleanup.loader.liveInstances,
+        setups: closed.cleanup.loader.liveSetups,
+        transportDrained: true,
+        failures: closed.cleanup.failures
       };
       row.nativeClosed = await evaluate(() => window.native.close());
       if (backend === 'webgpu') {
@@ -142,13 +163,19 @@ try {
         assert.equal(gpu.pendingLost, 0);
         assert.deepEqual(gpu.failures, []);
         assert.ok(gpu.issuedRequests === 2 || gpu.issuedRequests === 3);
-        assert.deepEqual(gpu.devices.filter(d => d.destroyedForLoss && d.lostAt !== null).map(d => d.id), [1, 2]);
+        assert.deepEqual(
+          gpu.devices.filter(d => d.destroyedForLoss && d.lostAt !== null).map(d => d.id),
+          [1, 2]
+        );
       } else {
-        assert.deepEqual(row.nativeClosed.events.map(({ type, trusted }) => ({ type, trusted })), [
-          { type: 'webglcontextlost', trusted: true },
-          { type: 'webglcontextrestored', trusted: true },
-          { type: 'webglcontextlost', trusted: true }
-        ]);
+        assert.deepEqual(
+          row.nativeClosed.events.map(({ type, trusted }) => ({ type, trusted })),
+          [
+            { type: 'webglcontextlost', trusted: true },
+            { type: 'webglcontextrestored', trusted: true },
+            { type: 'webglcontextlost', trusted: true }
+          ]
+        );
       }
       assert.deepEqual(row.pageErrors, []);
       row.passed = true;

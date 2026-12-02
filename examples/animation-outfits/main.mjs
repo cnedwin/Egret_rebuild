@@ -102,16 +102,18 @@ function restorePresentation(r) {
         const session = r.host.getSessionStatus();
         return active() && session.state === 'ready' && session.generation === generation;
       };
-      r.work = (r.work ?? Promise.resolve()).catch(() => {}).then(async () => {
-        if (!readyForRepaint()) return;
-        await r.host.whenIdle();
-        if (!readyForRepaint()) return;
-        render();
-        await r.host.whenIdle();
-        if (!readyForRepaint()) return;
-        r.restoredGeneration = generation;
-        describe();
-      });
+      r.work = (r.work ?? Promise.resolve())
+        .catch(() => {})
+        .then(async () => {
+          if (!readyForRepaint()) return;
+          await r.host.whenIdle();
+          if (!readyForRepaint()) return;
+          render();
+          await r.host.whenIdle();
+          if (!readyForRepaint()) return;
+          r.restoredGeneration = generation;
+          describe();
+        });
       await r.work;
     } catch (error) {
       if (!active()) return;

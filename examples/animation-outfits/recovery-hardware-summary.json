@@ -51,11 +51,11 @@
   ],
   "inputSha256": {
     "examples/animation-outfits/index.html": "e02643f30848deca1622dc9d25703c8380a1b9c5e20ac20c392235385f0dc72c",
-    "examples/animation-outfits/main.mjs": "b551623d51656bdf69c469cb1dd6ca8e18c2060b838bcd628b1c56730ed74662",
+    "examples/animation-outfits/main.mjs": "03ac0ea6d7c0394e832aa45e1681c7e2c16b7b5583c910d3c5873a1a4033ac19",
     "examples/animation-outfits/scene.mjs": "4559e05d295d56835289a08af32a577f09a87cc8200b5f02ce7d477c83e0235d",
     "examples/animation-outfits/author.mjs": "a70d289a039f82afbcbc971c4def2546b28889d04ce3af682e3833af04c3636b",
     "examples/animation-outfits/content.mjs": "a8c389e14eda276531170474d7bc4ae1409cf17b7f1035f88d08f48e5d0c2fb8",
-    "examples/animation-outfits/verify-recovery.mjs": "eeeb8527c2f1fdcc488bf7bf656b37af3f718f01ee211749469a67e4694a806a",
+    "examples/animation-outfits/verify-recovery.mjs": "4e1412662dd9d3bb9d9ca8be11615ab7afd3e618fefb086108c4bd4a8711aa27",
     "examples/spine-reset/recovery-native.mjs": "b307dd76cb541243968f2cab65b97d8f8b4f06b9df0a4cedc624bc721160cf2a",
     "tools/shared-rendering/resource-recovery-observations.mjs": "19a03d737b52cd42db580b5da1d7402863774ac45c5a5c036b31e30344a8e97f",
     "pnpm-lock.yaml": "7a927f1fbb29821a0c0253fb2680302f95934ee97e08efd4a8626eff218fd7ab",
@@ -103,33 +103,33 @@
             {
               "id": 1,
               "adapterId": 1,
-              "requestedAt": 590.5999999642372,
+              "requestedAt": 667.8999999761581,
               "returned": true,
               "settled": true,
               "fulfilled": true,
-              "settledAt": 617
+              "settledAt": 694.1999999880791
             },
             {
               "id": 2,
               "adapterId": 2,
-              "requestedAt": 2862,
+              "requestedAt": 3060.399999976158,
               "returned": true,
               "settled": true,
               "fulfilled": true,
-              "settledAt": 2882.699999988079
+              "settledAt": 3084.199999988079
             }
           ],
           "devices": [
             {
               "id": 1,
-              "acquiredAt": 617,
-              "lossRequestedAt": 2854.899999976158,
-              "lostAt": 2855.699999988079,
+              "acquiredAt": 694.1999999880791,
+              "lossRequestedAt": 3053,
+              "lostAt": 3053.800000011921,
               "destroyedForLoss": true
             },
             {
               "id": 2,
-              "acquiredAt": 2882.699999988079,
+              "acquiredAt": 3084.199999988079,
               "lossRequestedAt": null,
               "lostAt": null,
               "destroyedForLoss": false
@@ -139,23 +139,23 @@
             {
               "kind": "device-acquired",
               "deviceId": 1,
-              "at": 617
+              "at": 694.1999999880791
             },
             {
               "kind": "loss-requested",
               "deviceId": 1,
-              "at": 2854.899999976158
+              "at": 3053
             },
             {
               "kind": "authentic-lost",
               "deviceId": 1,
-              "at": 2855.699999988079,
-              "lossRequestedAt": 2854.899999976158
+              "at": 3053.800000011921,
+              "lossRequestedAt": 3053
             },
             {
               "kind": "device-acquired",
               "deviceId": 2,
-              "at": 2882.699999988079
+              "at": 3084.199999988079
             }
           ],
           "issuedRequests": 2,
@@ -174,51 +174,51 @@
           {
             "id": 1,
             "adapterId": 1,
-            "requestedAt": 590.5999999642372,
+            "requestedAt": 667.8999999761581,
             "returned": true,
             "settled": true,
             "fulfilled": true,
-            "settledAt": 617
+            "settledAt": 694.1999999880791
           },
           {
             "id": 2,
             "adapterId": 2,
-            "requestedAt": 2862,
+            "requestedAt": 3060.399999976158,
             "returned": true,
             "settled": true,
             "fulfilled": true,
-            "settledAt": 2882.699999988079
+            "settledAt": 3084.199999988079
           },
           {
             "id": 3,
             "adapterId": 3,
-            "requestedAt": 5024.599999964237,
+            "requestedAt": 5079.100000023842,
             "returned": true,
             "settled": true,
             "fulfilled": true,
-            "settledAt": 5050.899999976158
+            "settledAt": 5113.199999988079
           }
         ],
         "devices": [
           {
             "id": 1,
-            "acquiredAt": 617,
-            "lossRequestedAt": 2854.899999976158,
-            "lostAt": 2855.699999988079,
+            "acquiredAt": 694.1999999880791,
+            "lossRequestedAt": 3053,
+            "lostAt": 3053.800000011921,
             "destroyedForLoss": true
           },
           {
             "id": 2,
-            "acquiredAt": 2882.699999988079,
-            "lossRequestedAt": 5017,
-            "lostAt": 5017.199999988079,
+            "acquiredAt": 3084.199999988079,
+            "lossRequestedAt": 5070.100000023842,
+            "lostAt": 5070.300000011921,
             "destroyedForLoss": true
           },
           {
             "id": 3,
-            "acquiredAt": 5050.899999976158,
+            "acquiredAt": 5113.199999988079,
             "lossRequestedAt": null,
-            "lostAt": 5062.800000011921,
+            "lostAt": 5123.199999988079,
             "destroyedForLoss": false
           }
         ],
@@ -226,44 +226,44 @@
           {
             "kind": "device-acquired",
             "deviceId": 1,
-            "at": 617
+            "at": 694.1999999880791
           },
           {
             "kind": "loss-requested",
             "deviceId": 1,
-            "at": 2854.899999976158
+            "at": 3053
           },
           {
             "kind": "authentic-lost",
             "deviceId": 1,
-            "at": 2855.699999988079,
-            "lossRequestedAt": 2854.899999976158
+            "at": 3053.800000011921,
+            "lossRequestedAt": 3053
           },
           {
             "kind": "device-acquired",
             "deviceId": 2,
-            "at": 2882.699999988079
+            "at": 3084.199999988079
           },
           {
             "kind": "loss-requested",
             "deviceId": 2,
-            "at": 5017
+            "at": 5070.100000023842
           },
           {
             "kind": "authentic-lost",
             "deviceId": 2,
-            "at": 5017.199999988079,
-            "lossRequestedAt": 5017
+            "at": 5070.300000011921,
+            "lossRequestedAt": 5070.100000023842
           },
           {
             "kind": "device-acquired",
             "deviceId": 3,
-            "at": 5050.899999976158
+            "at": 5113.199999988079
           },
           {
             "kind": "authentic-lost",
             "deviceId": 3,
-            "at": 5062.800000011921,
+            "at": 5123.199999988079,
             "lossRequestedAt": null
           }
         ],
@@ -366,12 +366,12 @@
           {
             "type": "webglcontextlost",
             "trusted": true,
-            "at": 4735.900000035763
+            "at": 4742.5
           },
           {
             "type": "webglcontextrestored",
             "trusted": true,
-            "at": 4749.600000023842
+            "at": 4755.899999976158
           }
         ]
       },
@@ -380,17 +380,17 @@
           {
             "type": "webglcontextlost",
             "trusted": true,
-            "at": 4735.900000035763
+            "at": 4742.5
           },
           {
             "type": "webglcontextrestored",
             "trusted": true,
-            "at": 4749.600000023842
+            "at": 4755.899999976158
           },
           {
             "type": "webglcontextlost",
             "trusted": true,
-            "at": 6716.800000011921
+            "at": 6917.699999988079
           }
         ]
       },
