@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "zh": {
+    "title": "更新仓库介绍页与发行文档：收录 Egret Migrate 1.0.2 独立发行身份与 PR #674 交付记录",
+    "body": "在中英文 README、DOCUMENTATION、PUBLICATION 及知识库发行指南中补充提交 9379ddcf 对应的 Egret Migrate 1.0.2（migrate-v1.0.2）GitHub Release、GitHub Package（@cnedwin/egret-migrate@1.0.2）及 PR #674 升级交付记录。"
+  },
+  "en": {
+    "title": "Update repository intro and release guides for Egret Migrate 1.0.2 and PR #674",
+    "body": "Record the independent Egret Migrate 1.0.2 (migrate-v1.0.2) GitHub Release, @cnedwin/egret-migrate@1.0.2 GitHub Package from source commit 9379ddcf, and PR #674 upgrade delivery across bilingual README, DOCUMENTATION, PUBLICATION and knowledge-base release guides."
+  }
+}
