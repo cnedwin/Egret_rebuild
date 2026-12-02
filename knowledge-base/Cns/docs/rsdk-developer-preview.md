@@ -25,7 +25,7 @@ RSDK **1.0.3** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 此前的[GitHub 发行 `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)保留三个不可变平台 ZIP 与校验清单。11 月 30 日公共读回复核了 `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.1`、GitHub Packages 对应的两个包、三个套件校验及 Android 套件解包／源码校验，均已通过。
 
-[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。以下命令对应 **1.0.3**（`rsdk-v1.0.3`）；在该版本与注册表渠道发布后使用，此前可继续使用 `1.0.2`。发行产物验证不等同于新一轮签名应用真机或商店验收。
+[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 归档已完成 `rsdk-release.json` 摘要核对并待维护者登录发布（此前公共 npm `latest` 继续提供已核验的 `1.0.2`）。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
 - [GitHub Release rsdk-v1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3)：下载三个平台归档及 SHA256SUMS。
 - 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.3` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.3` 安装启动工具。
