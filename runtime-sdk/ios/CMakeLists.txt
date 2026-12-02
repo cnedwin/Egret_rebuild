@@ -11,6 +11,7 @@ if(NOT EXISTS "${EGRET_RUST_LIBRARY}" OR NOT EXISTS "${EGRET_SCENE_DIR}/scene.js
   message(FATAL_ERROR "Build the Rust target and prepare the scene bundle first.")
 endif()
 option(EGRET_QA_RECEIPT "Auto-run reference diagnostics and share only the QA app Documents" OFF)
+option(EGRET_JS_INSPECTOR "Allow Safari Web Inspector to attach to JSContext in development builds" OFF)
 set(EGRET_QA_PLIST_SETTINGS "")
 if(EGRET_QA_RECEIPT)
   set(EGRET_QA_PLIST_SETTINGS "<key>UIFileSharingEnabled</key><true/>")
@@ -79,7 +80,9 @@ set_target_properties(EgretPlayer PROPERTIES
   XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
   XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
   XCODE_GENERATE_SCHEME YES)
-target_compile_definitions(EgretPlayer PRIVATE EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>)
+target_compile_definitions(EgretPlayer PRIVATE
+  EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>
+  EGRET_JS_INSPECTOR=$<OR:$<CONFIG:Debug>,$<BOOL:${EGRET_JS_INSPECTOR}>>)
 target_include_directories(EgretPlayer PRIVATE "../native/include")
 target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework AVFoundation" "-framework UIKit" "-framework Foundation" "-framework CoreFoundation"
   "-framework Accelerate" "-framework ImageIO" "-framework CoreText" "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"

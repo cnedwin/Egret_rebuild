@@ -34,6 +34,8 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    std::string AudioRequests();
+    void AudioEnded(uint32_t id);
     bool HasLayerCommands();
     // Process actual binary layer operations after their immutable page changes.
     bool LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute);

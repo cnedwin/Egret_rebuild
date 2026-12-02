@@ -25,6 +25,8 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    std::string AudioRequests();
+    void AudioEnded(uint32_t id);
     void Close();
 private:
     JsScene scene_;

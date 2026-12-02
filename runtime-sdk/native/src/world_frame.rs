@@ -2,6 +2,7 @@
 //! E3D1/2 are self-contained. E3D3/4 add a confirmed predecessor and send
 //! only the changed definitions, with a complete visible draw list and overlay.
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 #[path = "world_segmented.rs"]
 mod segmented;
 use segmented::{SegmentSequence,SEGMENTED_LIMIT,MAX_SEGMENT_BATCHES};
@@ -243,12 +244,14 @@ pub(crate) struct InstanceUpdate {
 pub(crate) struct InstanceRows {
     pub geometry_id: u32,
     pub count: u32,
-    pub matrices: Vec<f32>,
-    pub colors: Option<Vec<f32>>,
+    pub matrices: Arc<[f32]>,
+    pub colors: Option<Arc<[f32]>>,
     pub matrix_start: u32,
     pub matrix_count: u32,
     pub color_start: u32,
     pub color_count: u32,
+    mode: u32,
+    hdr_opaque: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -311,21 +314,28 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
 
 // Resolve a lane into an owned candidate from the last acknowledged draw. A
 // grown suffix must be supplied by this draw; missing prior data cannot be
-// filled with identity matrices, zeroes, or white colors.
-fn resolve_lane(old: Option<&[f32]>, active: u32, stride: usize, start: u32, count: u32,
-                changed: &[f32], missing: &InstanceError) -> Result<Vec<f32>,InstanceError> {
-    let old=old.unwrap_or(&[]);
-    let previous=(old.len()/stride).min(active as usize);
-    if !valid_range(start,count,active) || old.len()%stride!=0 || changed.len()!=count as usize*stride {return Err(InstanceError::Invalid);}
+// filled with identity matrices, zeroes, or white colors. Unchanged lanes
+// share the immutable Arc<[f32]> backing slice without per-frame cloning.
+fn resolve_lane(old: Option<&Arc<[f32]>>, active: u32, stride: usize, start: u32, count: u32,
+                changed: &[f32], missing: &InstanceError) -> Result<Arc<[f32]>,InstanceError> {
+    let old_slice=old.map_or(&[][..],|arc|arc.as_ref());
+    let target_len=active as usize*stride;
+    let previous=(old_slice.len()/stride).min(active as usize);
+    if !valid_range(start,count,active) || old_slice.len()%stride!=0 || changed.len()!=count as usize*stride {return Err(InstanceError::Invalid);}
     let end=(start+count) as usize;
     if previous < active as usize && ((start as usize)>previous || end != active as usize) {
         return Err(if *missing==InstanceError::MissingBase {InstanceError::MissingBase} else {InstanceError::Invalid});
     }
-    let mut result=Vec::with_capacity(active as usize*stride);
-    result.extend_from_slice(&old[..previous*stride]);
-    result.resize(active as usize*stride,0.);
+    if count == 0 {
+        if let Some(existing)=old.filter(|arc|arc.len()==target_len) {
+            return Ok(Arc::clone(existing));
+        }
+    }
+    let mut result=Vec::with_capacity(target_len);
+    result.extend_from_slice(&old_slice[..previous*stride]);
+    result.resize(target_len,0.);
     result[start as usize*stride..end*stride].copy_from_slice(changed);
-    Ok(result)
+    Ok(Arc::from(result))
 }
 
 /// Candidate state is private until the renderer accepts the entire frame.
@@ -337,21 +347,22 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
     for update in &frame.instance_updates {
         let old=previous.get(&update.group_id).filter(|old| reuse_previous && frame.base.is_some() &&
             old.geometry_id==update.geometry_id);
-        let matrices=resolve_lane(old.map(|old|old.matrices.as_slice()),update.count,16,
+        let matrices=resolve_lane(old.map(|old|&old.matrices),update.count,16,
             update.matrix_start,update.matrix_count,&update.matrices,&missing)?;
         let colors=match &update.colors {
-            Some(changed)=>Some(resolve_lane(old.and_then(|old|old.colors.as_deref()),update.count,4,
+            Some(changed)=>Some(resolve_lane(old.and_then(|old|old.colors.as_ref()),update.count,4,
                 update.color_start,update.color_count,changed,&missing)?),
             None=>None,
         };
         // A delta may retain earlier HDR/fractional rows: changing mode must
         // not silently relabel any retained row with a stricter range.
-        if colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode,update.hdr_opaque))) {
+        let same_color_policy=old.is_some_and(|old|old.mode==update.mode && old.hdr_opaque==update.hdr_opaque);
+        if !same_color_policy && colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode,update.hdr_opaque))) {
             return Err(InstanceError::Invalid);
         }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
             matrices,colors,matrix_start:update.matrix_start,matrix_count:update.matrix_count,
-            color_start:update.color_start,color_count:update.color_count});
+            color_start:update.color_start,color_count:update.color_count,mode:update.mode,hdr_opaque:update.hdr_opaque});
     }
     Ok(current)
 }
@@ -1751,6 +1762,7 @@ pub(crate) mod tests {
         let update=WorldFrame::parse(&bytes).unwrap();
         let next=resolve_instances(&update,&original,true).unwrap();
         assert_eq!(next[&123].matrices,a.matrices);
+        assert!(Arc::ptr_eq(&next[&123].matrices,&a.matrices));
         assert_eq!((next[&123].matrix_count,next[&123].color_start,next[&123].color_count),(0,1,1));
         assert_eq!(resolve_instances(&update,&BTreeMap::new(),false),Err(InstanceError::MissingBase));
         assert_eq!(resolve_instances(&update,&original,false),Err(InstanceError::MissingBase));

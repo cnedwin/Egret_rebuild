@@ -156,6 +156,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_create_string_utf8(env, editors.data(), editors.size(), &value));
             Require(napi_set_named_property(env, result, "editorJobs", value));
         }
+        const auto audioJobs = Host().AudioRequests();
+        if (!audioJobs.empty() && audioJobs != "[]") {
+            Require(napi_create_string_utf8(env, audioJobs.data(), audioJobs.size(), &value));
+            Require(napi_set_named_property(env, result, "audioJobs", value));
+        }
         return result;
     });
 }
@@ -198,7 +203,17 @@ napi_value NetworkResult(napi_env env, napi_callback_info info) {
         bool ok;
         Require(napi_get_value_uint32(env, args[0], &id));
         Require(napi_get_value_bool(env, args[1], &ok));
-        Host().NetworkResult(id, ok, ReadText(env, args[2], 65536));
+        Host().NetworkResult(id, ok, ReadText(env, args[2], 6 * 1024 * 1024));
+        return Undefined(env);
+    });
+}
+napi_value AudioEnded(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[1];
+        ReadArgs(env, info, 1, args);
+        uint32_t id = 0;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        if (host) host->AudioEnded(id);
         return Undefined(env);
     });
 }
@@ -244,6 +259,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "editorResult", nullptr, EditorResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "editorEvent", nullptr, EditorEvent, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioEnded", nullptr, AudioEnded, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     return Invoke(env, [&] {

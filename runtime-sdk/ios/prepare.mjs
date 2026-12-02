@@ -9,7 +9,7 @@ import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -29,7 +29,7 @@ try {
   modules.set('@egret/spine',path.join(root,'packages/spine/dist/index.js'));
   const spineRequire=createRequire(path.join(root,'packages/spine/package.json'));
   const result = await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
-    bundle:true, minify:true, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
+    bundle:true, minify:true, ...(values.sourcemap && {sourcemap:'inline'}), target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
     plugins:[{name:'built-egret-modules', setup(builder) {
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));

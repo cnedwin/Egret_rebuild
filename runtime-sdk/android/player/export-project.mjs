@@ -78,7 +78,8 @@ async function includesPortableEntry(metafile, project, entryName, physicalEntry
   return false;
 }
 
-export async function exportProject(project, output, esbuildModule, { verifyDeliveryInputs = false, capabilityReport = false, networkEnabled = false } = {}) {
+export async function exportProject(project, output, esbuildModule, { verifyDeliveryInputs = false, capabilityReport = false, networkEnabled = false, sourcemap = false } = {}) {
+  if (typeof sourcemap !== 'boolean') throw new TypeError('Expected sourcemap boolean');
   project = path.resolve(project);
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
@@ -161,7 +162,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   try {
     const result = await bundler.build({
       entryPoints: [entry], outfile: path.join(temp, 'game.js'), platform: 'browser', format: 'iife',
-      bundle: true, minify: true, metafile: true, target: 'es2022', legalComments: 'eof',
+      bundle: true, minify: true, ...(sourcemap && {sourcemap: 'inline'}), metafile: true, target: 'es2022', legalComments: 'eof',
       plugins: [{name: 'egret-runtime', setup(builder) {
         // Resolve game and adapter imports against the very same optional runtime.
         builder.onResolve({filter: /^@esotericsoftware\/spine-core$/}, () => ({
@@ -240,7 +241,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const {values} = parseArgs({options: {project: {type: 'string'}, out: {type: 'string'}, esbuild: {type: 'string'}, 'capability-report': {type: 'boolean'}}});
+  const {values} = parseArgs({options: {project: {type: 'string'}, out: {type: 'string'}, esbuild: {type: 'string'}, 'capability-report': {type: 'boolean'}, sourcemap: {type: 'boolean', default: false}}});
   if (!values.project || !values.out || !values.esbuild) throw new Error('Supply --project, --esbuild and --out');
-  await exportProject(values.project, values.out, values.esbuild, {capabilityReport:values['capability-report']});
+  await exportProject(values.project, values.out, values.esbuild, {capabilityReport:values['capability-report'], sourcemap:values.sourcemap});
 }

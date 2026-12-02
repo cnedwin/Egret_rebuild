@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "JsScene.h"
+#include "RuntimeProfile.h"
 #include "egret_runtime.h"
 #include "egret_etc2.h"
 #include <mutex>
@@ -148,6 +149,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
                     Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
+#if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
+        OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
+#endif
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -437,18 +441,26 @@ void JsScene::EditorEvent(uint32_t id, const std::string& type, const std::strin
 std::string JsScene::NetworkRequests() {
     if (!hasNetwork_) return {};
     Scope active(*this);
-    // At most eight JSON requests (64K code units each) cross per tick.
-    return Text(Call("EgretHarmonyNetworkRequests"), 2 * 1024 * 1024);
+    // At most eight JSON requests (up to 6 MiB each) cross per tick.
+    return Text(Call("EgretHarmonyNetworkRequests"), 48 * 1024 * 1024);
 }
 
 void JsScene::NetworkResult(uint32_t id, bool ok, const std::string& text) {
-    if (!hasNetwork_ || text.size() > 65536) throw std::runtime_error("Invalid Harmony network reply");
+    if (!hasNetwork_ || text.size() > 6 * 1024 * 1024) throw std::runtime_error("Invalid Harmony network reply");
     Scope active(*this);
     JSVM_Value success;
     Require(OH_JSVM_GetBoolean(env_, ok, &success), "network result status");
     const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
     Call("EgretHarmonyNetworkResult", args, 3);
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "network completion microtasks");
+}
+
+std::string JsScene::AudioRequests() {
+    return audio_.DrainMediaCommands();
+}
+
+void JsScene::AudioEnded(uint32_t id) {
+    audio_.MediaEnded(id);
 }
 
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {
@@ -501,6 +513,9 @@ void JsScene::Dispose() noexcept {
     if (env_) {
         JSVM_VMScope scope = nullptr;
         if (OH_JSVM_OpenVMScope(vm_, &scope) == JSVM_OK) {
+#if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
+            OH_JSVM_CloseInspector(env_);
+#endif
             OH_JSVM_DestroyEnv(env_);
             OH_JSVM_CloseVMScope(vm_, scope);
         }

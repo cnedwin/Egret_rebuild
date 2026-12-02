@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "zh": {
+    "title": "补齐 RSDK 三端网络扩容、压缩音频与流式播放、鸿蒙 VSync、持久实例化缓冲及 JS Inspector 调试能力",
+    "body": "解除三端网络 32 KiB 载荷硬上限与单 WebSocket 限制（HTTP 提升至 4 MiB、WebSocket 二进制提升至 1 MiB、支持最多 4 条并发连接与 64 帧入站缓冲、可选文本帧及安全自定义 x-* 请求头）；新增原生音频压缩容器校验接入、鸿蒙 DisplaySync 硬件帧率同步与 AVPlayer 压缩音频播放、iOS 长时背景音乐分段流式播放；将 World3D 实例化矩阵与颜色缓冲升级为 Arc 写时共享与双缓冲持久 VBO/VAO 复用；并提供三端可选 JS Inspector 调试与 --sourcemap 内联源码映射支持。"
+  },
+  "en": {
+    "title": "Expand RSDK networking, native audio/VSync, persistent instancing buffers, and JS Inspector debugging",
+    "body": "Lift the 32 KiB payload ceiling and single-WebSocket limit across Android, iOS, and HarmonyOS (4 MiB HTTP bodies, 1 MiB WebSocket binary frames, up to 4 concurrent sockets, 64-frame receive queue, opt-in text frames, and safe custom x-* headers). Add provenance-verified compressed audio container playback, HarmonyOS DisplaySync VSync and AVPlayer compressed audio, and iOS streaming long soundtracks. Upgrade World3D instancing to copy-on-write Arc lane sharing with persistent ping-pong VBOs and cached VAOs, and add opt-in JS Inspector and inline --sourcemap support."
+  }
+}

@@ -187,5 +187,11 @@ test('external Android portable game resolves the shared native engine project',
     'globalThis.factory = [installAndroidPortableProject, openEngineProject, createPlayerNetwork];'
   ].join('\n'));
   await exportProject(project, output, process.env.EGRET_PLAYER_ESBUILD);
-  assert.ok((await readFile(path.join(output, 'game.js'), 'utf8')).includes('globalThis.factory'));
+  const prodCode = await readFile(path.join(output, 'game.js'), 'utf8');
+  assert.ok(prodCode.includes('globalThis.factory'));
+  assert.equal(prodCode.includes('sourceMappingURL=data:application/json;base64,'), false);
+  await assert.rejects(exportProject(project, path.join(project, 'bad-map'), 'unused', {sourcemap: 'inline'}), /sourcemap boolean/);
+  const debugOut = path.join(project, 'out-debug');
+  await exportProject(project, debugOut, process.env.EGRET_PLAYER_ESBUILD, {sourcemap: true});
+  assert.ok((await readFile(path.join(debugOut, 'game.js'), 'utf8')).includes('sourceMappingURL=data:application/json;base64,'));
 });

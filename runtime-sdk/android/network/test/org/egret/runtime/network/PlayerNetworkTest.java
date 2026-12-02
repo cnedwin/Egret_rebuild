@@ -112,7 +112,7 @@ public final class PlayerNetworkTest {
                     try { releaseHeldClose.await(5, TimeUnit.SECONDS); }
                     catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
                 } else if (bytes.length == 1 && bytes[0] == 99) {
-                    for (int i = 0; i < 9; i++) connection.send(new byte[]{(byte)i});
+                    for (int i = 0; i < 65; i++) connection.send(new byte[]{(byte)i});
                     burstSent.countDown();
                 } else connection.send(bytes);
             }

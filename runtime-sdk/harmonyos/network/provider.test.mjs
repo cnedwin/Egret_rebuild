@@ -75,7 +75,7 @@ test('HTTP uses system TLS, disables redirects, bounds operations, and retires c
   const request = h.httpCalls[0];
   assert.equal(request.options.maxRedirects,0);
   assert.equal(request.options.remoteValidation,'system');
-  assert.equal(request.options.maxLimit,32768);
+  assert.equal(request.options.maxLimit,4 * 1024 * 1024);
   assert.deepEqual(new Uint8Array(request.options.extraData), Uint8Array.of(0,255));
   h.start(2, { op:'http', url:'https://other.example' });
   h.start(3, { op:'http', url:'http://unit.example' });
@@ -133,6 +133,18 @@ test('WebSocket stays binary, acknowledges received packets, rejects stale handl
   h.sockets[2].emit('open',{});
   assert.equal(h.responses.has(12),false);
   assert.ok(h.sockets[2].closeCount>=1);
+  // Concurrent WebSockets + opt-in text mode
+  h.start(13,{op:'open',id:4,url:'wss://unit.example/lobby'});
+  h.start(14,{op:'open',id:5,url:'wss://unit.example/chat',allowText:true});
+  h.sockets[3].emit('open',{});
+  h.sockets[4].emit('open',{});
+  assert.equal(h.responses.get(13).ok,true);
+  assert.equal(h.responses.get(14).ok,true);
+  h.sockets[4].emit('message','{"hello":1}');
+  h.start(15,{op:'receive',id:5});
+  assert.deepEqual(JSON.parse(h.responses.get(15).text),{done:false,sequence:1,text:'{"hello":1}'});
+  h.start(16,{op:'ack',id:5,sequence:1});
+  assert.equal(h.responses.get(16).ok,true);
 });
 
 test('strict WSS policy refuses before vendor connection, legacy stays explicit', async t => {
@@ -142,7 +154,8 @@ test('strict WSS policy refuses before vendor connection, legacy stays explicit'
   strict.start(1,{op:'capabilities'});
   assert.deepEqual(JSON.parse(strict.responses.get(1).text), {
     httpMethods:['GET','HEAD','POST','PUT','DELETE','OPTIONS'],httpHeaders:true,
-    webSocket:false,webSocketRedirects:'unavailable'
+    webSocket:false,webSocketRedirects:'unavailable',
+    maxHttpBytes:4 * 1024 * 1024,maxWebSocketBytes:1024 * 1024,maxConcurrentSockets:4
   });
   strict.start(2,{op:'open',id:1,url:'wss://unit.example/room'});
   assert.equal(strict.responses.get(2).text,'NETWORK_WSS_REDIRECT_POLICY_UNAVAILABLE');

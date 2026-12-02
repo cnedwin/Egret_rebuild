@@ -10,7 +10,8 @@ import { exportProject } from './export-project.mjs';
 const {values} = parseArgs({options: {
   ...Object.fromEntries(['project','aar','channel','network','esbuild','id','name','icon','version-code','version-name','layout','out']
     .map(name => [name, {type: 'string'}])),
-  'verify-delivery-inputs': {type: 'boolean'}, 'capability-report': {type:'boolean'}
+  'verify-delivery-inputs': {type: 'boolean'}, 'capability-report': {type:'boolean'},
+  sourcemap: {type: 'boolean', default: false}
 }});
 const {id, project, aar, esbuild, out, layout = 'standalone'} = values;
 if (!out || !project || !aar || !esbuild || !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(id ?? '')) {
@@ -41,7 +42,7 @@ try {
   await writeAppResources(work, values);
   const {orientation,nativeWindowControls} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
     {verifyDeliveryInputs: values['verify-delivery-inputs'], capabilityReport:values['capability-report'],
-      networkEnabled:values.network !== undefined});
+      networkEnabled:values.network !== undefined, sourcemap:values.sourcemap});
   if(nativeWindowControls&&layout!=='standalone')throw Error('nativeWindowControls requires a standalone app');
   const screenOrientation = orientation === 'landscape' ? 'sensorLandscape' : orientation;
   await copyFile(new URL('./consumers/settings.gradle', import.meta.url), path.join(work, 'settings.gradle'));

@@ -9,6 +9,9 @@ declare module '@egret/android-player-network' {
     readonly httpHeaders: boolean;
     readonly webSocket: boolean;
     readonly webSocketRedirects: 'reject' | 'platform-default' | 'unavailable';
+    readonly maxHttpBytes?: number;
+    readonly maxWebSocketBytes?: number;
+    readonly maxConcurrentSockets?: number;
   }
 
   export interface PlayerHttpOptions {
@@ -19,10 +22,16 @@ declare module '@egret/android-player-network' {
     readonly signal?: AbortSignal;
   }
 
+  export interface PlayerConnectOptions {
+    readonly signal?: AbortSignal;
+    readonly allowText?: boolean;
+  }
+
   export interface PlayerSocket {
     send(bytes: Uint8Array, signal?: AbortSignal): Promise<null>;
+    sendText(text: string, signal?: AbortSignal): Promise<null>;
     receive(signal?: AbortSignal): Promise<
-      { readonly done: true; readonly code: number } | { readonly done: false; readonly bytes: Uint8Array }
+      { readonly done: true; readonly code: number } | { readonly done: false; readonly bytes: Uint8Array; readonly text?: string }
     >;
     close(): Promise<null>;
   }
@@ -33,10 +42,10 @@ declare module '@egret/android-player-network' {
     request(url: string, options?: PlayerHttpOptions): Promise<{
       readonly status: number; readonly bytes: Uint8Array; readonly headers?: Readonly<Record<string, string>>
     }>;
-    connect(url: string, signal?: AbortSignal): Promise<PlayerSocket>;
+    connect(url: string, optionsOrSignal?: AbortSignal | PlayerConnectOptions): Promise<PlayerSocket>;
   };
 }
 
 declare module '@egret/native-player-network' {
-  export { createPlayerNetwork, type PlayerHttpOptions, type PlayerHttpMethod, type PlayerNetworkCapabilities, type PlayerSocket } from '@egret/android-player-network';
+  export { createPlayerNetwork, type PlayerConnectOptions, type PlayerHttpOptions, type PlayerHttpMethod, type PlayerNetworkCapabilities, type PlayerSocket } from '@egret/android-player-network';
 }

@@ -5,11 +5,16 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
 import { networkOrigins, networkWssStrict } from './NetworkOrigins';
 
-const LIMIT = 32 * 1024;
+const HTTP_LIMIT = 4 * 1024 * 1024;
+const WS_LIMIT = 1024 * 1024;
+const WS_TEXT_LIMIT = 256 * 1024;
+const WS_QUEUE_LIMIT = 64;
+const MAX_CONCURRENT_SOCKETS = 4;
 const TIMEOUT = 12000;
 const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'];
 const REQUEST_HEADERS = ['accept', 'accept-language', 'authorization', 'cache-control', 'if-match', 'if-none-match',
   'if-modified-since', 'if-unmodified-since', 'x-request-id', 'x-api-key'];
+const FORBIDDEN_CUSTOM_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-real-ip'];
 const RESPONSE_HEADERS = ['content-type', 'content-length', 'content-language', 'etag', 'last-modified',
   'cache-control', 'location', 'retry-after', 'www-authenticate'];
 const HEADER_VALUE_LIMIT = 2048;
@@ -24,16 +29,19 @@ interface NetworkRequest {
   op: string;
   id?: number;
   url?: string;
+  allowText?: boolean;
   method?: string;
   contentType?: string;
   headers?: Record<string, string>;
   body?: string;
+  text?: string;
   sequence?: number;
 }
 interface NetworkReply {
   headers?: Record<string, string>;
   status?: number;
   body?: string;
+  text?: string;
   done?: boolean;
   sequence?: number;
   code?: number;
@@ -43,6 +51,9 @@ interface NetworkCapabilities {
   httpHeaders: boolean;
   webSocket: boolean;
   webSocketRedirects: string;
+  maxHttpBytes: number;
+  maxWebSocketBytes: number;
+  maxConcurrentSockets: number;
 }
 type Reply = (id: number, ok: boolean, text: string) => void;
 type Cancel = () => void;
@@ -57,20 +68,49 @@ function endpoint(value: string, scheme: string): string {
   return target.href;
 }
 
-function fromBase64(value: string): ArrayBuffer {
-  if (typeof value !== 'string' || value.length > 4 * Math.ceil(LIMIT / 3) ||
+function fromBase64(value: string, maxBytes: number): ArrayBuffer {
+  if (typeof value !== 'string' || value.length > 4 * Math.ceil(maxBytes / 3) ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))
     throw new Error('NETWORK_INVALID_REQUEST');
   if (value.length === 0) return new ArrayBuffer(0);
   const data = new util.Base64Helper().decodeSync(value);
-  if (data.byteLength > LIMIT) throw new Error('NETWORK_INVALID_REQUEST');
+  if (data.byteLength > maxBytes) throw new Error('NETWORK_INVALID_REQUEST');
   // Use an owned, exact-sized ArrayBuffer even if the platform returns a view.
   return data.slice().buffer;
 }
 
-function toBase64(value: ArrayBuffer): string {
-  if (value.byteLength > LIMIT) throw new Error('NETWORK_BACKPRESSURE');
+function toBase64(value: ArrayBuffer, maxBytes: number): string {
+  if (value.byteLength > maxBytes) throw new Error('NETWORK_BACKPRESSURE');
   return value.byteLength === 0 ? '' : new util.Base64Helper().encodeToStringSync(new Uint8Array(value));
+}
+
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= text.length) throw new Error('NETWORK_INVALID_REQUEST');
+      const low = text.charCodeAt(i + 1);
+      if (low < 0xdc00 || low > 0xdfff) throw new Error('NETWORK_INVALID_REQUEST');
+      bytes += 4;
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new Error('NETWORK_INVALID_REQUEST');
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function checkedSocketText(value?: string): string {
+  if (typeof value !== 'string' || utf8Bytes(value) > WS_TEXT_LIMIT) throw new Error('NETWORK_INVALID_REQUEST');
+  return value;
+}
+
+function allowedRequestHeader(name: string): boolean {
+  return REQUEST_HEADERS.includes(name) ||
+    (name.length <= 64 && /^x-[a-z0-9-]+$/.test(name) && !FORBIDDEN_CUSTOM_HEADERS.includes(name));
 }
 
 function result(value: NetworkReply): string { return JSON.stringify(value); }
@@ -88,7 +128,7 @@ function requestHeaders(source?: Record<string, string>): Record<string, string>
   let total = 0;
   for (const field of Object.keys(source)) {
     const name = field.toLowerCase();
-    if (!REQUEST_HEADERS.includes(name) || headers[name] !== undefined) throw new Error('NETWORK_INVALID_REQUEST');
+    if (!allowedRequestHeader(name) || headers[name] !== undefined) throw new Error('NETWORK_INVALID_REQUEST');
     const value = checkedHeader(source[field]);
     total += name.length + value.length;
     if (total > HEADER_TOTAL_LIMIT) throw new Error('NETWORK_INVALID_REQUEST');
@@ -132,9 +172,14 @@ function socketDiagnostic(stage: string, error?: BusinessError): void {
   hilog.warn(0, 'EgretRSDKNet', '%{public}s: %{public}d', stage, error?.code ?? 0);
 }
 
+interface QueuedSocketMessage {
+  bytes?: ArrayBuffer;
+  text?: string;
+}
+
 class SocketSession {
   private transport: webSocket.WebSocket = webSocket.createWebSocket();
-  private messages: ArrayBuffer[] = [];
+  private messages: QueuedSocketMessage[] = [];
   private deadline: number = -1;
   private opening: number = 0;
   private reader: number = 0;
@@ -144,14 +189,16 @@ class SocketSession {
   private closeCode: number = 1006;
   private connected: boolean = false;
   private retiredTransport: boolean = false;
+  readonly allowText: boolean;
   ended: boolean = false;
 
   readonly id: number;
   private reply: Reply;
   private retired: () => void;
 
-  constructor(id: number, reply: Reply, retired: () => void) {
+  constructor(id: number, allowText: boolean, reply: Reply, retired: () => void) {
     this.id = id;
+    this.allowText = allowText;
     this.reply = reply;
     this.retired = retired;
   }
@@ -172,16 +219,32 @@ class SocketSession {
     this.transport.on('message', (error, value) => {
       if (this.ended) return;
       if (error) { socketDiagnostic('message event', error); this.release('NETWORK_SOCKET_FAILED'); return; }
+      if (typeof value === 'string') {
+        if (!this.allowText) {
+          socketDiagnostic('binary required');
+          this.release('NETWORK_BINARY_REQUIRED');
+          return;
+        }
+        let textBytes = WS_TEXT_LIMIT + 1;
+        try { textBytes = utf8Bytes(value); } catch { textBytes = WS_TEXT_LIMIT + 1; }
+        if (textBytes > WS_TEXT_LIMIT || this.messages.length >= WS_QUEUE_LIMIT) {
+          this.release('NETWORK_BACKPRESSURE');
+          return;
+        }
+        this.messages.push({ text: value });
+        this.offer();
+        return;
+      }
       if (!(value instanceof ArrayBuffer)) {
         socketDiagnostic('binary required');
         this.release('NETWORK_BINARY_REQUIRED');
         return;
       }
-      if (value.byteLength > LIMIT || this.messages.length >= 8) {
+      if (value.byteLength > WS_LIMIT || this.messages.length >= WS_QUEUE_LIMIT) {
         this.release('NETWORK_BACKPRESSURE');
         return;
       }
-      this.messages.push(value.slice(0));
+      this.messages.push({ bytes: value.slice(0) });
       this.offer();
     });
     this.transport.on('close', (error, value) => {
@@ -211,7 +274,7 @@ class SocketSession {
     });
   }
 
-  send(request: number, data: ArrayBuffer): void {
+  send(request: number, data: ArrayBuffer | string): void {
     if (this.ended || !this.connected) { this.reply(request, false, 'NETWORK_SOCKET_CLOSED'); return; }
     if (this.sender !== 0) { this.reply(request, false, 'NETWORK_BACKPRESSURE'); return; }
     this.sender = request;
@@ -278,7 +341,14 @@ class SocketSession {
     this.reader = 0;
     // The transport owns the head until the consumer acknowledges a sequence.
     if (this.messages.length) {
-      this.reply(reader, true, result({ done: false, sequence: this.sequence, body: toBase64(this.messages[0]) }));
+      const head = this.messages[0];
+      if (head.text !== undefined) {
+        this.reply(reader, true, result({ done: false, sequence: this.sequence, text: head.text }));
+      } else if (head.bytes !== undefined) {
+        this.reply(reader, true, result({ done: false, sequence: this.sequence, body: toBase64(head.bytes, WS_LIMIT) }));
+      } else {
+        this.reply(reader, false, 'NETWORK_SOCKET_FAILED');
+      }
     } else if (this.failure) this.reply(reader, false, this.failure);
     else this.reply(reader, true, result({ done: true, code: this.closeCode }));
   }
@@ -303,7 +373,7 @@ export class NetworkProvider {
   private pending = new Map<number, Cancel>();
   private requests = new Map<number, http.HttpRequest>();
   private transports = new Set<SocketSession>();
-  private socket: SocketSession | undefined;
+  private sockets = new Map<number, SocketSession>();
   private lastSocket: number = 0;
   private closed: boolean = false;
 
@@ -328,7 +398,7 @@ export class NetworkProvider {
     for (const id of this.pending.keys()) this.cancel(id);
     for (const socket of this.transports) socket.release('NETWORK_SESSION_CLOSED');
     this.transports.clear();
-    this.socket = undefined;
+    this.sockets.clear();
   }
 
   private finish(id: number, ok: boolean, text: string): void {
@@ -342,14 +412,30 @@ export class NetworkProvider {
     task?.();
   }
 
+  private activeSocketCount(): number {
+    let active = 0;
+    for (const item of this.sockets.values()) if (!item.ended) active++;
+    return active;
+  }
+
+  private trimEndedSockets(): void {
+    for (const entry of this.sockets.entries()) {
+      if (this.sockets.size < 16) break;
+      if (entry[1].ended) this.sockets.delete(entry[0]);
+    }
+  }
+
   private start(id: number, json: string): void {
     if (this.pending.has(id)) throw new Error('Duplicate network request');
     this.pending.set(id, () => {});
     try {
       const call = JSON.parse(json) as NetworkRequest;
       if (call.op === 'capabilities') {
-        const capabilities: NetworkCapabilities = { httpMethods: HTTP_METHODS, httpHeaders: true,
-          webSocket: !networkWssStrict, webSocketRedirects: networkWssStrict ? 'unavailable' : 'platform-default' };
+        const capabilities: NetworkCapabilities = {
+          httpMethods: HTTP_METHODS, httpHeaders: true,
+          webSocket: !networkWssStrict, webSocketRedirects: networkWssStrict ? 'unavailable' : 'platform-default',
+          maxHttpBytes: HTTP_LIMIT, maxWebSocketBytes: WS_LIMIT, maxConcurrentSockets: MAX_CONCURRENT_SOCKETS
+        };
         this.finish(id, true, JSON.stringify(capabilities));
         return;
       }
@@ -357,21 +443,26 @@ export class NetworkProvider {
       const socketId = call.id ?? 0;
       if (!Number.isInteger(socketId) || socketId < 1 || socketId > 0x7fffffff) throw new Error('NETWORK_INVALID_REQUEST');
       if (call.op === 'open') {
+        if (call.allowText !== undefined && typeof call.allowText !== 'boolean') throw new Error('NETWORK_INVALID_REQUEST');
         // No documented NetworkKit option can enforce a final WSS origin
         // before the vendor handshake. Strict projects must fail closed.
         if (networkWssStrict) { this.finish(id, false, 'NETWORK_WSS_REDIRECT_POLICY_UNAVAILABLE'); return; }
-        this.openSocket(id, socketId, endpoint(call.url ?? '', 'wss'));
+        this.openSocket(id, socketId, endpoint(call.url ?? '', 'wss'), call.allowText === true);
         return;
       }
-      const socket = this.socket;
+      const socket = this.sockets.get(socketId);
       if (call.op === 'close') {
-        if (socket && socket.id === socketId) socket.release('NETWORK_SOCKET_CLOSED');
+        this.sockets.delete(socketId);
+        if (socket) socket.release('NETWORK_SOCKET_CLOSED');
         this.finish(id, true, 'null');
         return;
       }
-      if (!socket || socket.id !== socketId) { this.finish(id, false, 'NETWORK_STALE_SOCKET'); return; }
-      if (call.op === 'send') socket.send(id, fromBase64(call.body ?? ''));
-      else if (call.op === 'ack') socket.acknowledge(id, call.sequence ?? 0);
+      if (!socket) { this.finish(id, false, 'NETWORK_STALE_SOCKET'); return; }
+      if (call.op === 'send') socket.send(id, fromBase64(call.body ?? '', WS_LIMIT));
+      else if (call.op === 'sendText') {
+        if (!socket.allowText) throw new Error('NETWORK_INVALID_REQUEST');
+        socket.send(id, checkedSocketText(call.text));
+      } else if (call.op === 'ack') socket.acknowledge(id, call.sequence ?? 0);
       else if (call.op === 'receive') {
         this.pending.set(id, () => socket.cancelRead(id));
         socket.receive(id);
@@ -388,7 +479,7 @@ export class NetworkProvider {
     if (!HTTP_METHODS.includes(method)) throw new Error('NETWORK_INVALID_REQUEST');
     const mime = call.contentType ?? 'application/octet-stream';
     if (typeof mime !== 'string' || mime.length > 128 || !/^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*$/.test(mime)) throw new Error('NETWORK_INVALID_REQUEST');
-    const data = call.body === undefined ? undefined : fromBase64(call.body);
+    const data = call.body === undefined ? undefined : fromBase64(call.body, HTTP_LIMIT);
     if (data !== undefined && method !== 'POST' && method !== 'PUT') throw new Error('NETWORK_INVALID_REQUEST');
     const header = requestHeaders(call.headers);
     if (data !== undefined) header['content-type'] = mime;
@@ -396,7 +487,7 @@ export class NetworkProvider {
       method: requestMethod(method),
       expectDataType: http.HttpDataType.ARRAY_BUFFER,
       usingCache: false, connectTimeout: TIMEOUT, readTimeout: TIMEOUT,
-      maxLimit: LIMIT, maxRedirects: 0, remoteValidation: 'system',
+      maxLimit: HTTP_LIMIT, maxRedirects: 0, remoteValidation: 'system',
       header,
       extraData: data
     };
@@ -414,7 +505,7 @@ export class NetworkProvider {
           const status = response.responseCode;
           if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error('NETWORK_HTTP_FAILED');
           const empty = method === 'HEAD' || status === 204 || status === 304;
-          const body = empty ? '' : response.result instanceof ArrayBuffer ? toBase64(response.result) : '';
+          const body = empty ? '' : response.result instanceof ArrayBuffer ? toBase64(response.result, HTTP_LIMIT) : '';
           if (!empty && !(response.result instanceof ArrayBuffer)) throw new Error('NETWORK_HTTP_FAILED');
           this.finish(id, true, result({ status, body, headers: responseHeaders(response.header) }));
         } catch { this.finish(id, false, 'NETWORK_HTTP_FAILED'); }
@@ -425,21 +516,25 @@ export class NetworkProvider {
     }
   }
 
-  private openSocket(id: number, socketId: number, target: string): void {
-    if (socketId <= this.lastSocket || (this.socket && !this.socket.ended)) {
+  private openSocket(id: number, socketId: number, target: string, allowText: boolean): void {
+    if (socketId <= this.lastSocket || this.sockets.has(socketId) || this.activeSocketCount() >= MAX_CONCURRENT_SOCKETS) {
       this.finish(id, false, 'NETWORK_SOCKET_BUSY');
       return;
     }
-    if (this.transports.size >= 4) { this.finish(id, false, 'NETWORK_BACKPRESSURE'); return; }
+    if (this.transports.size >= MAX_CONCURRENT_SOCKETS * 2) { this.finish(id, false, 'NETWORK_BACKPRESSURE'); return; }
+    this.trimEndedSockets();
     this.lastSocket = socketId;
-    this.socket?.release('NETWORK_SOCKET_REPLACED');
-    const socket: SocketSession = new SocketSession(socketId, (request, ok, text) => this.finish(request, ok, text),
+    const socket: SocketSession = new SocketSession(socketId, allowText, (request, ok, text) => this.finish(request, ok, text),
       (): void => { this.transports.delete(socket); });
-    this.socket = socket;
+    this.sockets.set(socketId, socket);
     this.transports.add(socket);
-    this.pending.set(id, (): void => socket.release('NETWORK_CANCELED'));
+    this.pending.set(id, (): void => {
+      this.sockets.delete(socketId);
+      socket.release('NETWORK_CANCELED');
+    });
     try { socket.open(id, target); }
     catch {
+      this.sockets.delete(socketId);
       socket.release('NETWORK_CONNECT_FAILED');
       this.transports.delete(socket);
     }

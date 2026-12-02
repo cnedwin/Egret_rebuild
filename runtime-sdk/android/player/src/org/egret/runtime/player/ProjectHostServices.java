@@ -26,11 +26,16 @@ public final class ProjectHostServices {
 
     interface Delivery { void ready(int id, boolean ok); }
 
+    private static final int DEFAULT_TEXT_LIMIT = 65536;
+    private static final int NETWORK_TEXT_LIMIT = 6 * 1024 * 1024;
+
     private static final class Request {
+        final int replyLimit;
         Runnable cancel;
         boolean complete;
         String response;
         Runnable afterTake;
+        Request(int replyLimit) { this.replyLimit = replyLimit; }
     }
 
     private final Map<String, Handler> handlers;
@@ -56,9 +61,10 @@ public final class ProjectHostServices {
 
     synchronized boolean start(int id, String action, String json) {
         Handler handler = handlers.get(action);
+        int limit = "network.request".equals(action) ? NETWORK_TEXT_LIMIT : DEFAULT_TEXT_LIMIT;
         if (closed || handler == null || id <= 0 || requests.containsKey(id) || requests.size() >= 32
-                || json == null || json.length() > 65536) return false;
-        Request request = new Request();
+                || json == null || json.length() > limit) return false;
+        Request request = new Request(limit);
         requests.put(id, request);
         ui.execute(() -> dispatch(id, request, handler, json));
         return true;
@@ -68,7 +74,7 @@ public final class ProjectHostServices {
     synchronized boolean startLayer(int id,byte[] packet,LayerHandler handler){
         if(closed||id<=0||requests.containsKey(id)||requests.size()>=32||packet==null||
                 packet.length<16||packet.length>24+24+4096*88)return false;
-        Request request=new Request();requests.put(id,request);
+        Request request=new Request(DEFAULT_TEXT_LIMIT);requests.put(id,request);
         ui.execute(()->dispatch(id,request,(ignored,reply)->handler.begin(packet,reply),null));return true;
     }
     private void dispatch(int id, Request request, Handler handler, String json) {
@@ -92,7 +98,7 @@ public final class ProjectHostServices {
         finish(id,request,ok,text,null);
     }
     private void finish(int id, Request request, boolean ok, String text,Runnable afterTake) {
-        boolean valid = text != null && text.length() <= 65536;
+        boolean valid = text != null && text.length() <= request.replyLimit;
         synchronized (this) {
             if (requests.get(id) != request || request.complete) return;
             request.complete = true;
