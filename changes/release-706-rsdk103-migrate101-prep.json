@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "en": {
+    "title": "Prepare Egret Engine 7.0.6, RSDK 1.0.3 and Egret Migrate 1.0.1 releases",
+    "body": "Prepare the Egret Engine 7.0.6 and RSDK 1.0.3 release guides and add the unified Egret Migrate 1.0.1 distribution pipeline (`@egret/migrate` on npm, `@cnedwin/egret-migrate` on GitHub Packages, and portable `egret-migrate-skill-1.0.1.zip` plus `egret-migrate skill --out` for Codex, Claude Code and WorkBuddy)."
+  },
+  "zh": {
+    "title": "准备白鹭引擎 7.0.6、RSDK 1.0.3 与 Egret Migrate 1.0.1 发行",
+    "body": "准备白鹭引擎 7.0.6 与 RSDK 1.0.3 发行指南，并新增面向 Codex、Claude Code 与 WorkBuddy 的一体化 Egret Migrate 1.0.1 发行流水线（公共 npm `@egret/migrate`、GitHub Packages `@cnedwin/egret-migrate`、便携 `egret-migrate-skill-1.0.1.zip` 及 `egret-migrate skill --out` 一键导出）。"
+  }
+}

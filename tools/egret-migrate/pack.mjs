@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Bundle the unified Egret Migrate CLI, AI agent skill and classic runtime compatibility bridges.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,23 +14,34 @@ import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-async function pack(options) {
+export const MIGRATE_VERSION = '1.0.1';
+
+export async function packMigrate(options) {
   const out = path.resolve(options.out);
+  const version = options.version ?? MIGRATE_VERSION;
+  const scope = options.scope ?? 'npm';
+  if (scope !== 'npm' && scope !== 'github') throw new Error('Expected scope npm or github');
   const engineTools = [
-    'bin.mjs',
-    'browser-adapter-files.mjs',
-    ...browserAdapterFiles(),
-    'lobby-session.mjs',
-    'table-session.mjs',
-    'compat/android.mjs',
-    'compat/transport-android.mjs',
-    'compat/transport.md',
-    'compat/transport.zh-CN.md',
-    'compat/android.d.mts',
-    'compat/README.md',
-    'compat/README.zh-CN.md',
-    'README.md',
-    'README.zh-CN.md'
+    ...new Set([
+      'bin.mjs',
+      'browser-adapter-files.mjs',
+      ...browserAdapterFiles(),
+      'lobby-session.mjs',
+      'table-session.mjs',
+      'compat/android.mjs',
+      'compat/transport-android.mjs',
+      'compat/transport.md',
+      'compat/transport.zh-CN.md',
+      'compat/protocol.d.mts',
+      'compat/coverage.d.mts',
+      'compat/theme-factories.d.mts',
+      'compat/android.d.mts',
+      'compat/scene.d.mts',
+      'compat/README.md',
+      'compat/README.zh-CN.md',
+      'README.md',
+      'README.zh-CN.md'
+    ])
   ];
   fs.mkdirSync(out);
   const temporary = fs.realpathSync(os.tmpdir());
@@ -42,7 +54,11 @@ async function pack(options) {
         fs.cpSync(path.join(from, name), path.join(stage, name), { recursive: true, errorOnExist: true });
       }
     } else {
-      const esbuild = await import(pathToFileURL(path.resolve(options.esbuild)).href);
+      const resolvedEsbuild = path.resolve(options.esbuild);
+      const esbuildEntry = fs.statSync(resolvedEsbuild).isDirectory()
+        ? createRequire(path.join(resolvedEsbuild, 'package.json')).resolve('.')
+        : resolvedEsbuild;
+      const esbuild = await import(pathToFileURL(esbuildEntry).href);
       // Bundle the admitted Node implementation; the browser bridge stays an independently copied ESM file.
       await esbuild.build({
         entryPoints: [path.join(here, 'cli.mjs')],
@@ -58,7 +74,11 @@ async function pack(options) {
         }
       });
       fs.mkdirSync(path.join(stage, 'compat'));
-      for (const name of engineTools) fs.copyFileSync(path.join(here, name), path.join(stage, name));
+      const readmeRoot = options.readmeDir ? path.resolve(options.readmeDir) : here;
+      for (const name of engineTools) {
+        const sourceBase = name === 'README.md' || name === 'README.zh-CN.md' ? readmeRoot : here;
+        fs.copyFileSync(path.join(sourceBase, name), path.join(stage, name));
+      }
       fs.mkdirSync(path.join(stage, 'skill'));
       for (const name of ['SKILL.md', 'SKILL.zh-CN.md'])
         fs.copyFileSync(path.join(here, 'skill', name), path.join(stage, 'skill', name));
@@ -69,32 +89,64 @@ async function pack(options) {
       const parser = createRequire(projectPackage).resolve('jsonc-parser/package.json');
       fs.copyFileSync(path.join(path.dirname(parser), 'LICENSE.md'), path.join(stage, 'jsonc-parser.LICENSE.md'));
       const transitive = ['pngjs.LICENSE', 'jsonc-parser.LICENSE.md'];
-      fs.writeFileSync(
-        path.join(stage, 'package.json'),
-        json({
-          name: '@egret/migrate',
-          version: '0.7.0',
-          description: 'Local migration tool for the admitted classic Egret 5 Web 2D project profiles',
-          license: 'Apache-2.0',
-          type: 'module',
-          bin: { 'egret-migrate': './bin.mjs' },
-          engines: { node: '>=26.7.0' },
-          files: ['cli.mjs', ...engineTools, 'skill', 'LICENSE', 'NOTICE', ...transitive]
-        })
-      );
+      const packageManifest = {
+        name: scope === 'github' ? '@cnedwin/egret-migrate' : '@egret/migrate',
+        version,
+        description:
+          'CLI, AI coding-agent skill and runtime compatibility bridges for migrating Egret 5 games to Egret 7',
+        license: 'Apache-2.0',
+        repository: { type: 'git', url: 'git+https://github.com/cnedwin/Egret_rebuild.git' },
+        homepage: 'https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v' + version,
+        type: 'module',
+        bin: { 'egret-migrate': './bin.mjs' },
+        exports: {
+          '.': './cli.mjs',
+          './cli': './cli.mjs',
+          './web': './legacy-web.mjs',
+          './protocol': { types: './compat/protocol.d.mts', import: './compat/protocol.mjs' },
+          './coverage': { types: './compat/coverage.d.mts', import: './compat/coverage.mjs' },
+          './theme-factories': { types: './compat/theme-factories.d.mts', import: './compat/theme-factories.mjs' },
+          './android': { types: './compat/android.d.mts', import: './compat/android.mjs' },
+          './scene': { types: './compat/scene.d.mts', import: './compat/scene.mjs' },
+          './skill': './skill/SKILL.md',
+          './skill/zh-CN': './skill/SKILL.zh-CN.md',
+          './package.json': './package.json'
+        },
+        engines: { node: '>=26.0.0' },
+        files: ['cli.mjs', ...engineTools, 'skill', 'LICENSE', 'NOTICE', ...transitive]
+      };
+      if (scope === 'github') {
+        packageManifest.publishConfig = { registry: 'https://npm.pkg.github.com' };
+      }
+      fs.writeFileSync(path.join(stage, 'package.json'), json(packageManifest));
     }
-    const result = spawnSync(
-      process.execPath,
-      [path.resolve(options.npm), 'pack', '--ignore-scripts', '--json', '--pack-destination', out],
-      { cwd: stage, encoding: 'utf8', windowsHide: true, maxBuffer: 1024 * 1024 }
-    );
+    const result = options.npm
+      ? spawnSync(
+          process.execPath,
+          [path.resolve(options.npm), 'pack', '--ignore-scripts', '--json', '--pack-destination', out],
+          { cwd: stage, encoding: 'utf8', windowsHide: true, maxBuffer: 4 * 1024 * 1024 }
+        )
+      : process.platform === 'win32'
+        ? spawnSync('cmd.exe', ['/d', '/c', 'npm pack --ignore-scripts --json'], {
+            cwd: stage,
+            encoding: 'utf8',
+            windowsHide: true,
+            maxBuffer: 4 * 1024 * 1024
+          })
+        : spawnSync('npm', ['pack', '--ignore-scripts', '--json'], {
+            cwd: stage,
+            encoding: 'utf8',
+            windowsHide: true,
+            maxBuffer: 4 * 1024 * 1024
+          });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error('npm pack failed: ' + result.stderr.trim());
     const [receipt] = JSON.parse(result.stdout);
     const filename = path.join(out, receipt.filename);
+    if (!options.npm) fs.copyFileSync(path.join(stage, receipt.filename), filename);
     const report = { ...receipt, sha256: hash(fs.readFileSync(filename)) };
-    fs.writeFileSync(path.join(out, 'report.json'), json(report));
-    console.log(json(report));
+    if (!options.skipReportFile) fs.writeFileSync(path.join(out, 'report.json'), json(report));
+    return report;
   } finally {
     // Only remove the fresh staging directory created by this invocation.
     if (
@@ -105,16 +157,21 @@ async function pack(options) {
   }
 }
 
-const { values } = parseArgs({
-  options: {
-    esbuild: { type: 'string' },
-    legacy: { type: 'boolean' },
-    npm: { type: 'string' },
-    out: { type: 'string' }
-  }
-});
-if ((!values.legacy && !values.esbuild) || !values.npm || !values.out)
-  throw new Error(
-    'Usage: node tools/egret-migrate/pack.mjs [--legacy | --esbuild <module>] --npm <npm-cli.js> --out <new folder>'
-  );
-await pack(values);
+if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
+  const { values } = parseArgs({
+    options: {
+      esbuild: { type: 'string' },
+      legacy: { type: 'boolean' },
+      npm: { type: 'string' },
+      out: { type: 'string' },
+      scope: { type: 'string' },
+      version: { type: 'string' }
+    }
+  });
+  if ((!values.legacy && !values.esbuild) || !values.npm || !values.out)
+    throw new Error(
+      'Usage: node tools/egret-migrate/pack.mjs [--legacy | --esbuild <module>] [--scope npm|github] [--version <semver>] --npm <npm-cli.js> --out <new folder>'
+    );
+  const report = await packMigrate(values);
+  console.log(json(report));
+}

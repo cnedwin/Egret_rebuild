@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": ".github/workflows/migrate-release.yml",
+      "originRole": "First-party Egret Migrate immutable release, portable Agent skill archive, and GitHub Packages publication and clean-consumer verification workflow; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/pack-migrate-release.mjs",
+      "originRole": "First-party packer for source-bound Egret Migrate registry archives and deterministic Agent skill ZIP; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/migrate-distribution/README.md",
+      "originRole": "First-party English package guide for the unified Egret Migrate CLI and AI coding-agent skill; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/migrate-distribution/README.zh-CN.md",
+      "originRole": "First-party Chinese package guide for the unified Egret Migrate CLI and AI coding-agent skill; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/publication/migrate-release.test.mjs",
+      "originRole": "First-party regression tests for Egret Migrate release archives, Agent skill export and subpath exports; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "tools/migrate-distribution/README.md",
+      "zh": "tools/migrate-distribution/README.zh-CN.md"
+    }
+  ]
+}

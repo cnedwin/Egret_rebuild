@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Verify source-bound Egret Migrate archives, portable Agent skill ZIP, CLI skill export and subpath imports.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import test from 'node:test';
+import { MIGRATE_VERSION } from '../../tools/egret-migrate/pack.mjs';
+import { packMigrateRelease } from '../../tools/pack-migrate-release.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function resolveEsbuildModule() {
+  if (process.env.EGRET_MIGRATE_ESBUILD) return path.resolve(process.env.EGRET_MIGRATE_ESBUILD);
+  const candidates = [path.join(root, 'integrations/node_modules/esbuild'), path.join(root, 'node_modules/esbuild')];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+test('source-bound Egret Migrate packages carry unified CLI, Agent skill and subpath bridges', async t => {
+  const esbuild = resolveEsbuildModule();
+  if (!esbuild) {
+    t.skip('esbuild module not preinstalled in local checkout; CI supplies EGRET_MIGRATE_ESBUILD');
+    return;
+  }
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-release-test-'));
+  const commit = 'c'.repeat(40);
+  try {
+    const out = path.join(temp, 'out');
+    const manifest = await packMigrateRelease({
+      esbuild,
+      version: MIGRATE_VERSION,
+      sourceCommit: commit,
+      out
+    });
+    assert.equal(manifest.version, '1.0.1');
+    assert.equal(manifest.sourceCommit, commit);
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.0.1.zip');
+    assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
+    assert.deepEqual(
+      manifest.packages.map(p => p.name),
+      ['@egret/migrate', '@cnedwin/egret-migrate']
+    );
+
+    const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+    const zipCheck = spawnSync(tar, ['-tf', path.join(out, manifest.skillArchive.file)], { encoding: 'utf8' });
+    assert.equal(zipCheck.status, 0, zipCheck.stderr);
+    assert.match(zipCheck.stdout, /egret-migrate\/SKILL\.md/);
+    assert.match(zipCheck.stdout, /egret-migrate\/SKILL\.zh-CN\.md/);
+
+    for (const pkg of manifest.packages) {
+      assert.equal(sha(fs.readFileSync(path.join(out, pkg.file))), pkg.sha256);
+      const extracted = path.join(temp, 'unpacked-' + pkg.registry, 'node_modules', ...pkg.name.split('/'));
+      fs.mkdirSync(extracted, { recursive: true });
+      const unpack = spawnSync(tar, ['-xf', path.join(out, pkg.file), '--strip-components', '1', '-C', extracted]);
+      assert.equal(unpack.status, 0);
+
+      const packageJson = JSON.parse(fs.readFileSync(path.join(extracted, 'package.json'), 'utf8'));
+      assert.equal(packageJson.name, pkg.name);
+      assert.equal(packageJson.version, '1.0.1');
+      assert.equal(packageJson.dependencies, undefined);
+      if (pkg.registry === 'github') {
+        assert.equal(packageJson.publishConfig?.registry, 'https://npm.pkg.github.com');
+      } else {
+        assert.equal(packageJson.publishConfig, undefined);
+      }
+
+      // Verify CLI --version and one-command Agent skill export in the isolated package.
+      const bin = path.join(extracted, 'bin.mjs');
+      const ver = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
+      assert.equal(ver.status, 0, ver.stderr);
+      assert.equal(ver.stdout.trim(), '1.0.1');
+
+      const skillsOut = path.join(temp, 'skills-' + pkg.registry);
+      const exportSkill = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });
+      assert.equal(exportSkill.status, 0, exportSkill.stderr);
+      assert.ok(fs.existsSync(path.join(skillsOut, 'egret-migrate/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(skillsOut, 'egret-migrate/SKILL.zh-CN.md')));
+
+      // Refuses overwriting an existing skill directory.
+      const duplicate = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });
+      assert.notEqual(duplicate.status, 0);
+
+      // Verify runtime compatibility subpath modules resolve cleanly.
+      const protocolMod = await import(pathToFileURL(path.join(extracted, 'compat/protocol.mjs')).href);
+      const themeMod = await import(pathToFileURL(path.join(extracted, 'compat/theme-factories.mjs')).href);
+      assert.equal(typeof protocolMod, 'object');
+      assert.equal(typeof themeMod.registerLegacyThemeFactories, 'function');
+    }
+
+    await assert.rejects(
+      () => packMigrateRelease({ esbuild, version: MIGRATE_VERSION, sourceCommit: commit, out }),
+      /exists/
+    );
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});

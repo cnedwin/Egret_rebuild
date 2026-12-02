@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
@@ -13,6 +13,8 @@ import { convertProject } from './convert.mjs';
 import { hash, json, refuse } from './inspect.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
 
+export const MIGRATE_CLI_VERSION = '1.0.1';
+const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>]
 egret-migrate convert --source <Egret 5 project> --out <new directory> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <module>
@@ -21,6 +23,8 @@ egret-migrate compile-classic --source <Egret 5.3 project> --compiler <trusted t
 egret-migrate rebuild --source <editable conversion> --out <new directory> --esbuild <module> [--transaction <json>]
 egret-migrate verify --old <working old HTML> --converted <conversion directory> --scenario <trusted mjs> --playwright <module> --out <new directory>
 egret-migrate preview --run <verified comparison directory> --address <private IPv4> --qr-module <qrcode.mjs>
+egret-migrate skill [--out <agent skills directory>]
+egret-migrate --version
 
 For the original EraserSanGuoSha repository, pass --profile eraser-lobby or --profile eraser-table and --source <repository-root> to inspect or convert. Convert accepts --socket-url <loopback-origin> for a separate local game server and otherwise uses the page origin.
 
@@ -190,12 +194,18 @@ const commands = {
   },
   rebuild: { need: ['source', 'out', 'esbuild'], extra: ['transaction'] },
   verify: { need: ['old', 'converted', 'scenario', 'playwright', 'out'], extra: ['executable'] },
-  preview: { need: ['run', 'address', 'qr-module'], extra: [] }
+  preview: { need: ['run', 'address', 'qr-module'], extra: [] },
+  skill: { need: [], extra: ['out'] }
 };
 
 export async function runCli([command, ...args]) {
   if (!command || command === '--help' || command === '-h') {
     console.log(usage);
+    return;
+  }
+  if (command === '--version' || command === '-v') {
+    if (args.length > 0) refuse('MIGRATE_ARGUMENTS', usage);
+    console.log(MIGRATE_CLI_VERSION);
     return;
   }
   const syntax = Object.hasOwn(commands, command) && commands[command];
@@ -205,6 +215,21 @@ export async function runCli([command, ...args]) {
     options: Object.fromEntries([...syntax.need, ...syntax.extra].map(name => [name, { type: 'string' }]))
   });
   if (syntax.need.some(key => !values[key])) refuse('MIGRATE_ARGUMENTS', usage);
+  if (command === 'skill') {
+    const skillFiles = ['SKILL.md', 'SKILL.zh-CN.md'];
+    if (!values.out) {
+      console.log(json({ status: 'ok', version: MIGRATE_CLI_VERSION, skillDir: skillSourceDir, files: skillFiles }));
+      return;
+    }
+    const destination = path.join(path.resolve(values.out), 'egret-migrate');
+    if (fs.existsSync(destination)) {
+      refuse('MIGRATE_SKILL_EXISTS', 'Destination skill folder already exists: ' + destination);
+    }
+    fs.mkdirSync(destination, { recursive: true });
+    for (const file of skillFiles) fs.copyFileSync(path.join(skillSourceDir, file), path.join(destination, file));
+    console.log(json({ status: 'ok', version: MIGRATE_CLI_VERSION, installed: destination, files: skillFiles }));
+    return;
+  }
   if (command === 'preview') {
     const verdict = readJSON(path.join(values.run, 'comparison.json'));
     const passing = path.join(values.run, 'new');
