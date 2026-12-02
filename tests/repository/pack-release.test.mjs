@@ -156,6 +156,8 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
         [],
         item.file
       );
+      const rawTar = zlib.gunzipSync(fs.readFileSync(path.join(out, item.file))).toString('latin1');
+      assert.equal(rawTar.includes('sourceMappingURL='), false, item.file + ' retains dangling sourceMappingURL');
       assert.equal(manifest.version, '0.3.0-test.1');
       assert.equal('private' in manifest, false);
       for (const [name, range] of Object.entries(manifest.dependencies ?? {}))

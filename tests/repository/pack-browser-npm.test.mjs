@@ -26,10 +26,16 @@ test('browser npm packages contain their own scripts and the notices from the ve
     const version = '7.0.2';
     const sourceCommit = 'ba'.repeat(20);
     const scripts = ['egret2d.js', 'egret2d.mjs', 'egret3d.js', 'egret3d.mjs'];
+    const declarations = ['egret2d.d.ts', 'egret2d.ambient.d.ts', 'egret3d.d.ts', 'egret3d.ambient.d.ts'];
     const extras = ['llms.txt', 'LICENSE', 'NOTICE', 'robust-predicates.LICENSE'];
     const members = Object.fromEntries(scripts.map(s => [s, '/*! Egret engine ' + version + ', ' + s + ' */\n']));
+    for (const dts of declarations) members[dts] = '// declarations ' + dts + '\n';
     for (const file of extras) members[file] = 'Original release ' + file + '\n';
-    const report = { version, files: Object.fromEntries(scripts.map(s => [s, row(s, members[s])])) };
+    const report = {
+      version,
+      files: Object.fromEntries(scripts.map(s => [s, row(s, members[s])])),
+      types: Object.fromEntries(declarations.map(d => [d, row(d, members[d])]))
+    };
     const zip = path.join(release, 'egret-browser.zip');
     const index = path.join(release, 'release.json');
     function writeInputs() {
@@ -73,24 +79,27 @@ test('browser npm packages contain their own scripts and the notices from the ve
       const bundle = product.name.replace('@egret/', 'egret');
       const classic = bundle + '.js';
       const module = bundle + '.mjs';
+      const types = bundle + '.d.ts';
+      const ambient = bundle + '.ambient.d.ts';
       const file = path.join(out, product.file);
       assert.equal(product.sha256, sha(fs.readFileSync(file)));
       assert.equal(product.integrity, 'sha512-' + createHash('sha512').update(fs.readFileSync(file)).digest('base64'));
       const manifest = archiveManifest(file);
       assert.equal(manifest.name, product.name);
       assert.equal(manifest.version, version);
-      assert.equal(manifest.exports['.'].import, './' + module);
-      assert.equal(manifest.exports['./' + module], './' + module);
+      assert.equal(manifest.types, './' + types);
+      assert.deepEqual(manifest.exports['.'], { types: './' + types, import: './' + module });
+      assert.deepEqual(manifest.exports['./' + module], { types: './' + types, import: './' + module });
       assert.equal(manifest.exports['./' + classic], './' + classic);
       assert.equal(manifest.unpkg, './' + classic);
       assert.equal(manifest.jsdelivr, './' + classic);
       assert.equal(manifest.dependencies, undefined);
       const files = archiveFiles(file);
-      const expected = [classic, module, ...extras, 'README.md', 'README.zh-CN.md', 'package.json']
+      const expected = [classic, module, types, ambient, ...extras, 'README.md', 'README.zh-CN.md', 'package.json']
         .map(s => 'package/' + s)
         .sort();
       assert.deepEqual([...files.keys()].sort(), expected);
-      for (const member of [classic, module, ...extras])
+      for (const member of [classic, module, types, ambient, ...extras])
         assert.equal(files.get('package/' + member), sha(members[member]));
     }
     assert.throws(() => packBrowserNpm({ release, out, manifestSha256: digest }), /already exists/);
@@ -111,16 +120,21 @@ test('browser npm packages contain their own scripts and the notices from the ve
     assert.equal(all.publishConfig.registry, 'https://npm.pkg.github.com');
     assert.equal(all.repository.url, 'git+https://github.com/cnedwin/Egret_rebuild.git');
     assert.equal(all.dependencies, undefined);
-    assert.deepEqual(all.exports['.'], { import: './egret2d.mjs' });
+    assert.equal(all.types, './egret2d.d.ts');
+    assert.deepEqual(all.exports['.'], { types: './egret2d.d.ts', import: './egret2d.mjs' });
     assert.deepEqual(all.exports['./2d'], all.exports['.']);
-    assert.deepEqual(all.exports['./3d'], { import: './egret3d.mjs' });
-    for (const f of scripts) assert.equal(all.exports['./' + f], './' + f);
+    assert.deepEqual(all.exports['./3d'], { types: './egret3d.d.ts', import: './egret3d.mjs' });
+    assert.deepEqual(all.exports['./egret2d.mjs'], { types: './egret2d.d.ts', import: './egret2d.mjs' });
+    assert.deepEqual(all.exports['./egret3d.mjs'], { types: './egret3d.d.ts', import: './egret3d.mjs' });
+    assert.equal(all.exports['./egret2d.js'], './egret2d.js');
+    assert.equal(all.exports['./egret3d.js'], './egret3d.js');
     assert.equal(all.unpkg, undefined);
     assert.equal(all.jsdelivr, undefined);
     const collectionFiles = archiveFiles(tgz);
-    const expectedCollection = [...scripts, ...extras, 'README.md', 'README.zh-CN.md', 'package.json'];
+    const expectedCollection = [...scripts, ...declarations, ...extras, 'README.md', 'README.zh-CN.md', 'package.json'];
     assert.deepEqual([...collectionFiles.keys()].sort(), expectedCollection.map(n => 'package/' + n).sort());
-    for (const f of [...scripts, ...extras]) assert.equal(collectionFiles.get('package/' + f), sha(members[f]));
+    for (const f of [...scripts, ...declarations, ...extras])
+      assert.equal(collectionFiles.get('package/' + f), sha(members[f]));
     for (const doc of ['README.md', 'README.zh-CN.md']) {
       assert.equal(
         collectionFiles.get('package/' + doc),

@@ -1,0 +1,11 @@
+{
+    "date":  "2026-12-02",
+    "zh":  {
+               "body":  "在 pack-single-file.mjs 中生成自包含 TypeScript 声明文件（egret2d.d.ts、egret3d.d.ts 及其内部环境闭包），并在 @egret/2d、@egret/3d 与 @cnedwin/egret-browser 的导出配置中补充 \types 字段。同时在 pack-release.mjs 省略 .map 文件时清理尾部的 sourceMappingURL 注释。",
+               "title":  "为浏览器发布包提供自包含 TypeScript 类型声明并移除悬空 sourceMappingURL 注释"
+           },
+    "en":  {
+               "body":  "Emit self-contained TypeScript declaration bundles (egret2d.d.ts, egret3d.d.ts and their ambient closures) in pack-single-file.mjs and expose \types conditions in @egret/2d, @egret/3d and @cnedwin/egret-browser. Strip trailing sourceMappingURL comments when pack-release.mjs omits .map files from published package archives.",
+               "title":  "Ship self-contained TypeScript declarations for browser bundles and strip dangling sourceMap comments"
+           }
+}

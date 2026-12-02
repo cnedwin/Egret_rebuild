@@ -11,6 +11,7 @@ import { archiveName, releaseBaseUrl, RELEASE_VERSION } from './pack-release.mjs
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const bundles = ['egret2d', 'egret3d'];
 const scripts = bundles.flatMap(b => [b + '.js', b + '.mjs']);
+const declarations = bundles.flatMap(b => [b + '.d.ts', b + '.ambient.d.ts']);
 const notices = ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE', 'llms.txt'];
 const zipName = 'egret-browser.zip';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -28,7 +29,7 @@ function run(command, args, cwd, shell = false) {
   return result.stdout;
 }
 
-/** Read the named members from the verified snapshot, including the licences and guide from that same ZIP. */
+/** Read the named members from the verified snapshot, including declarations, licences and guide from that same ZIP. */
 function releaseMembers(dir) {
   const windows = process.platform === 'win32';
   const program = windows ? 'tar.exe' : 'unzip';
@@ -37,7 +38,7 @@ function releaseMembers(dir) {
     .trimEnd()
     .split(/\r?\n/);
   const members = new Map();
-  for (const name of [...scripts, ...notices, 'report.json']) {
+  for (const name of [...scripts, ...declarations, ...notices, 'report.json']) {
     assert.equal(listing.filter(entry => entry === name).length, 1, 'Expected one ZIP member ' + name);
     members.set(name, run(program, windows ? ['-xOf', zipName, name] : ['-p', zipName, name], dir));
   }
@@ -48,6 +49,8 @@ function bundleManifest(bundle, version) {
   const name = '@egret/' + bundle.slice('egret'.length);
   const classic = bundle + '.js';
   const module = bundle + '.mjs';
+  const types = bundle + '.d.ts';
+  const ambient = bundle + '.ambient.d.ts';
   return {
     name,
     version,
@@ -57,15 +60,16 @@ function bundleManifest(bundle, version) {
     homepage: 'https://github.com/cnedwin/Egret_rebuild/releases/tag/v' + version,
     type: 'module',
     main: './' + module,
+    types: './' + types,
     exports: {
-      '.': { import: './' + module },
-      ['./' + module]: './' + module,
+      '.': { types: './' + types, import: './' + module },
+      ['./' + module]: { types: './' + types, import: './' + module },
       ['./' + classic]: './' + classic,
       './package.json': './package.json'
     },
     unpkg: './' + classic,
     jsdelivr: './' + classic,
-    files: [classic, module, ...notices, 'README.md', 'README.zh-CN.md']
+    files: [classic, module, types, ambient, ...notices, 'README.md', 'README.zh-CN.md']
   };
 }
 
@@ -82,12 +86,15 @@ function collectionManifest(version) {
     exports: {
       '.': base.exports['.'],
       './2d': base.exports['.'],
-      './3d': { import: './egret3d.mjs' },
-      ...Object.fromEntries(scripts.map(file => ['./' + file, './' + file])),
+      './3d': { types: './egret3d.d.ts', import: './egret3d.mjs' },
+      './egret2d.mjs': { types: './egret2d.d.ts', import: './egret2d.mjs' },
+      './egret3d.mjs': { types: './egret3d.d.ts', import: './egret3d.mjs' },
+      './egret2d.js': './egret2d.js',
+      './egret3d.js': './egret3d.js',
       './package.json': './package.json'
     },
     publishConfig: { registry: 'https://npm.pkg.github.com' },
-    files: [...scripts, ...notices, 'README.md', 'README.zh-CN.md']
+    files: [...scripts, ...declarations, ...notices, 'README.md', 'README.zh-CN.md']
   };
 }
 
@@ -150,6 +157,9 @@ export function packBrowserNpm({ release, manifestSha256, out, target = 'npm' })
           .startsWith('/*! Egret engine ' + record.version + ','),
         script + ' version banner'
       );
+    }
+    for (const dts of declarations) {
+      checkFile(members.get(dts), report.types?.[dts], dts);
     }
     const product = path.join(work, 'packages');
     fs.mkdirSync(product);

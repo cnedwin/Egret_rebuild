@@ -15,8 +15,10 @@ import {
   groupOf,
   singleFileNames,
   singleFileSource,
+  singleFileTypes,
   workspaceModules
 } from '../../tools/pack-single-file.mjs';
+import { spawnSync } from 'node:child_process';
 import {
   coloursAlike,
   gameChecks,
@@ -717,4 +719,80 @@ test('script-only serving can restrict staged siblings to the build manifest', a
     }
   });
   assert.equal(report.pass, true, report.checks.played.diagnostic?.message);
+});
+
+test('self-contained browser bundle declarations typecheck strict consumers under bundler and nodenext resolution', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-single-file-dts-'));
+  try {
+    const types2d = singleFileTypes(SINGLE_FILE_ENTRIES, 'egret2d');
+    const types3d = singleFileTypes(SINGLE_FILE_ENTRIES_3D, 'egret3d');
+    assert.ok(types2d.exportedNames.includes('play') && types2d.exportedNames.includes('PlayOptions'));
+    assert.ok(types3d.exportedNames.includes('play3d') && types3d.exportedNames.includes('Scene3D'));
+
+    for (const [pkg, base, built] of [
+      ['@egret/2d', 'egret2d', types2d],
+      ['@egret/3d', 'egret3d', types3d]
+    ]) {
+      const dir = path.join(tmp, 'node_modules', ...pkg.split('/'));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, base + '.mjs'), 'export {};\n');
+      fs.writeFileSync(path.join(dir, built.entryFile), built.entryBytes);
+      fs.writeFileSync(path.join(dir, built.ambientFile), built.ambientBytes);
+      fs.writeFileSync(
+        path.join(dir, 'package.json'),
+        JSON.stringify(
+          {
+            name: pkg,
+            version: '0.0.0',
+            type: 'module',
+            types: './' + built.entryFile,
+            exports: {
+              '.': { types: './' + built.entryFile, import: './' + base + '.mjs' },
+              ['./' + base + '.mjs']: { types: './' + built.entryFile, import: './' + base + '.mjs' }
+            }
+          },
+          null,
+          2
+        )
+      );
+    }
+
+    fs.writeFileSync(
+      path.join(tmp, 'consumer.ts'),
+      [
+        "import { play, Sprite, Engine, type PlayOptions } from '@egret/2d';",
+        "import { play3d, Scene3D, type Play3DOptions } from '@egret/3d';",
+        'const options2d: PlayOptions = { width: 480, height: 270 };',
+        'const options3d: Play3DOptions = { width: 960, height: 540 };',
+        'const sprite = new Sprite();',
+        'const scene = new Scene3D();',
+        'void play; void play3d; void options2d; void options3d; void sprite; void scene; void Engine;',
+        '// @ts-expect-error width must be numeric',
+        "const invalid: PlayOptions = { width: 'bad', height: 270 };",
+        'void invalid;'
+      ].join('\n') + '\n'
+    );
+
+    const tsc = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+    for (const resolution of ['bundler', 'nodenext']) {
+      fs.writeFileSync(
+        path.join(tmp, 'tsconfig.json'),
+        JSON.stringify({
+          compilerOptions: {
+            strict: true,
+            noEmit: true,
+            target: 'ES2022',
+            module: resolution === 'nodenext' ? 'NodeNext' : 'ESNext',
+            moduleResolution: resolution,
+            lib: ['ES2022', 'DOM']
+          },
+          include: ['consumer.ts']
+        })
+      );
+      const run = spawnSync(process.execPath, [tsc, '-p', path.join(tmp, 'tsconfig.json')], { encoding: 'utf8' });
+      assert.equal(run.status, 0, resolution + ': ' + run.stdout + run.stderr);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
