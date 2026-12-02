@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "en": {
+    "title": "Restore the animation outfit preview after graphics loss",
+    "body": "The editable scene repaints the existing outfit after WebGPU or WebGL2 recovery. Windows Edge verified equal pixels, preserved playback state and clean close after a second loss."
+  },
+  "zh": {
+    "title": "动画换装预览在图形设备丢失后恢复",
+    "body": "可编辑场景在 WebGPU 或 WebGL2 恢复后重新绘制当前换装。Windows Edge 验证像素一致、播放状态保留及第二次丢失后完整关闭。"
+  }
+}

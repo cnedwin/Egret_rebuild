@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/animation-outfits/verify-recovery.mjs",
+      "originRole": "First-party animation outfit recovery verification and original documentation or device observations; Apache-2.0."
+    },
+    {
+      "path": "examples/animation-outfits/recovery-hardware-summary.json",
+      "originRole": "First-party animation outfit recovery verification and original documentation or device observations; Apache-2.0."
+    },
+    {
+      "path": "changes/animation-outfits-native-recovery.json",
+      "originRole": "First-party animation outfit recovery verification and original documentation or device observations; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
