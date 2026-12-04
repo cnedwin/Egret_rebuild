@@ -85,12 +85,12 @@ await wingPlay3d({
 
     // 4 Frozen Stone Shrines
     const shrineSpots = [
-      [-6.5, -5.5, '西麓风祠'],
-      [6.5, -6.0, '东涧林祠'],
-      [-5.2, -13.2, '北崖冰祠'],
-      [5.4, -13.8, '天阶星祠']
+      { x: -6.5, z: -5.5, name: '西麓风祠' },
+      { x: 6.5, z: -6.0, name: '东涧林祠' },
+      { x: -5.2, z: -13.2, name: '北崖冰祠' },
+      { x: 5.4, z: -13.8, name: '天阶星祠' }
     ];
-    shrineSpots.forEach(([sx, sz, sName], idx) => {
+    shrineSpots.forEach(({ x: sx, z: sz, name: sName }, idx) => {
       const base = game.box(1.3, 1.1, 1.3, 0x475569, { x: sx, y: 0.55, z: sz });
       const core = game.sphere(0.32, 0x38bdf8, { x: sx, y: 1.42, z: sz });
       core.glow = 0.5;

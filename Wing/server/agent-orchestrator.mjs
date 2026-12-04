@@ -21,6 +21,7 @@ import {
 
 const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine 7.0.6).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
+The modules import Wing's runtime from '@egret/wing/runtime' and the engine's types from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`). A colour is a number, 0xRRGGBB; a duration is in seconds.
 Return ONLY a single \`\`\`json ... \`\`\` block with:
 {
   "summary": "Brief Chinese summary of what changed",

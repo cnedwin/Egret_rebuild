@@ -206,7 +206,12 @@ export function createMcpDispatcher({
         return {
           jsonrpc: '2.0',
           id,
-          error: { code: -32000, message: err?.message || String(err) }
+          // A Wing error carries its stable code as the JSON-RPC error data.
+          error: {
+            code: -32000,
+            message: err?.message || String(err),
+            ...(typeof err?.code === 'string' ? { data: { code: err.code } } : {})
+          }
         };
       }
     }

@@ -76,14 +76,16 @@ await wingPlay({
     ];
     for (let i = 0; i < reefSpots.length; i++) {
       const [rx, ry, rr] = reefSpots[i];
-      const rf = game.sprite(g => {
-        g.beginFill(0x1e293b).drawCircle(0, 0, rr).endFill();
-        g.lineStyle(2, 0x64748b, 0.7).drawCircle(-4, -3, rr * 0.72);
-      });
+      const rf = Object.assign(
+        game.sprite(g => {
+          g.beginFill(0x1e293b).drawCircle(0, 0, rr).endFill();
+          g.lineStyle(2, 0x64748b, 0.7).drawCircle(-4, -3, rr * 0.72);
+        }),
+        { radius: rr }
+      );
       rf.x = rx;
       rf.y = ry;
       rf.alpha = 0.12;
-      rf.radius = rr;
       wing.tag(rf, { id: `reef-${i + 1}`, label: `暗礁 #${i + 1}`, role: 'hazard' });
       reefs.push(rf);
     }
@@ -96,20 +98,22 @@ await wingPlay({
     ];
     for (let i = 0; i < pSpots.length; i++) {
       const [px, py] = pSpots[i];
-      const p = game.sprite(g => {
-        g.beginFill(0x365314, 0.85).drawCircle(0, 0, 22).endFill();
-        g.beginRadialGradientFill(0, -4, 28, [
-          { offset: 0, color: 0x38bdf8, alpha: 0.65 },
-          { offset: 1, color: 0x38bdf8, alpha: 0 }
-        ])
-          .drawCircle(0, -4, 28)
-          .endFill();
-        g.beginFill(0xe0f2fe).drawCircle(0, -4, 7).endFill();
-      });
+      const p = Object.assign(
+        game.sprite(g => {
+          g.beginFill(0x365314, 0.85).drawCircle(0, 0, 22).endFill();
+          g.beginRadialGradientFill(0, -4, 28, [
+            { offset: 0, color: 0x38bdf8, alpha: 0.65 },
+            { offset: 1, color: 0x38bdf8, alpha: 0 }
+          ])
+            .drawCircle(0, -4, 28)
+            .endFill();
+          g.beginFill(0xe0f2fe).drawCircle(0, -4, 7).endFill();
+        }),
+        { saved: false }
+      );
       p.x = px;
       p.y = py;
       p.alpha = 0.22;
-      p.saved = false;
       wing.tag(p, { id: `passenger-${i + 1}`, label: `待渡旅人 #${i + 1}`, role: 'collectible' });
       passengers.push(p);
     }

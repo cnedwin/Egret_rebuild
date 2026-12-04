@@ -145,9 +145,10 @@ await wingPlay({
       const ex = edge === 0 ? 12 : edge === 1 ? W - 12 : game.random.int(20, W - 20);
       const ey = edge === 2 ? 92 : edge === 3 ? H - 20 : game.random.int(100, H - 40);
       const elite = kills > 8 && game.random.chance(0.18);
-      const foe = game.circle(ex, ey, elite ? 16 : 11, elite ? 0xc084fc : 0xf43f5e);
-      foe.hp = elite ? 3 : 1;
-      foe.speed = elite ? 78 : 96 + level * 5;
+      const foe = Object.assign(game.circle(ex, ey, elite ? 16 : 11, elite ? 0xc084fc : 0xf43f5e), {
+        hp: elite ? 3 : 1,
+        speed: elite ? 78 : 96 + level * 5
+      });
       wing.tag(foe, { label: elite ? '虚空精英母虫' : '暗影蚀虫', role: 'enemy' });
       enemies.push(foe);
     }
