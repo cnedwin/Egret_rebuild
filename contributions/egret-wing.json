@@ -1,0 +1,999 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/.github/workflows/desktop-release.yml",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/.gitignore",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/README.md",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/README.zh-CN.md",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/Start-Egret-Wing.cmd",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/Start-Egret-Wing.command",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/bin/egret-wing-mcp.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/bin/egret-wing.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/electron/electron-builder.yml",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/electron/main.cjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/electron/preload.cjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/tauri.conf.json",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/tauri/Cargo.toml",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/tauri/src/main.rs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/tauri/tauri.conf.json",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/win32/EgretWingLauncher.cs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/desktop/win32/EgretWingSetup.cs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/docs/ARCHITECTURE.md",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/docs/ARCHITECTURE.zh-CN.md",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/astral-orbit/game.mjs",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/astral-orbit/slots.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/astral-orbit/tuning.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/astral-orbit/wing.project.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/atlas-0.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/atlas-0.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-strip.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655.sheet.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-strip.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857.sheet.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-strip.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315.sheet.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-strip.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499.sheet.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.baked.png",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-strip.svg",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475.sheet.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/assets/sfx-coin-studio-1796306688237.wav",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/game.mjs",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/slots.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/tuning.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/catch-the-moon/wing.project.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/mist-ferry/game.mjs",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/mist-ferry/slots.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/mist-ferry/tuning.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/mist-ferry/wing.project.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/snow-shrine-3d/game.mjs",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/snow-shrine-3d/slots.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/snow-shrine-3d/tuning.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/snow-shrine-3d/wing.project.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/starforge-saga/game.mjs",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/starforge-saga/slots.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/starforge-saga/tables.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/starforge-saga/tuning.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/starforge-saga/wing.project.json",
+      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/index.html",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/package-lock.json",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/package.json",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/ASSET-MANIFEST.json",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/README.md",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/README.zh-CN.md",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/brand-guide.html",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/brand-preview.html",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/brand-preview.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/brand-tokens.css",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/brand-tokens.json",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-compact-mark-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-compact-mark.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon-16.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon-24.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon-32.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon-48.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon-64.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon.ico",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-favicon.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-en-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-en-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-en-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-en.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-zh-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-zh-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-zh-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-horizontal-zh.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-128.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-180.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-192.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-256.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-512.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-96.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-128.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-180.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-192.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-256.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-512.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark-96.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon-dark.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-icon.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-mark-color.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-mark-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-mark-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-mark-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-en-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-en-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-en-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-en.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-zh-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-zh-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-zh-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-stacked-zh.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-en-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-en-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-en-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-en.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-zh-mono.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-zh-reverse.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-zh-white.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/png/egret7-wordmark-zh.png",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/build-identity.mjs",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/export-png.mjs",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/generate-wordmark-outlines.ps1",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/ink-curves.json",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/png-export-manifest.json",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/print-guide.mjs",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/source/wordmark-outlines.json",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-compact-mark-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-compact-mark.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-favicon.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-en-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-en-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-en-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-en.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-zh-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-zh-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-zh-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-horizontal-zh.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-icon-dark.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-icon.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-mark-color.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-mark-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-mark-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-mark-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-en-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-en-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-en-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-en.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-zh-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-zh-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-zh-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-stacked-zh.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-en-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-en-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-en-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-en.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-zh-mono.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-zh-reverse.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-zh-white.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/brand/svg/egret7-wordmark-zh.svg",
+      "originRole": "Official Egret Engine 7 Visual Identity v1.0 vector and raster brand assets for Egret Wing; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/mobile-play.html",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/runtime/wing-sdk.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/stage.html",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/vendor/egret/egret2d.js",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/vendor/egret/egret2d.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/vendor/egret/egret3d.js",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/vendor/egret/egret3d.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/vendor/egret/llms.txt",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/build-desktop.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/agent-orchestrator.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/asset-pipeline.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/atlas-baker.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/codirector.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/desktop-runtime.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/exporter.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/gameplay-dna-library.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/index.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/legacy-migrator.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/mcp-server.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/memory-engine.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/multimodal-byok.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/qr-svg.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/ts-modular.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-adapter.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/workspace-manager.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/App.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/main.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/styles.css",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/verify-browser.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-e2e.test.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tsconfig.json",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/README.md",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/README.zh-CN.md",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/egret2d.ambient.d.ts",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/egret2d.d.ts",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/egret2d.js",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/egret2d.mjs",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/llms.txt",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret2d/package.json",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/README.md",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/README.zh-CN.md",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/egret3d.ambient.d.ts",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/egret3d.d.ts",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/egret3d.js",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/egret3d.mjs",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/llms.txt",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vendor/egret3d/package.json",
+      "originRole": "Bundled Egret Engine 7.0.6 runtime, ambient declarations, and llms.txt copied for standalone Wing execution; Apache-2.0."
+    },
+    {
+      "path": "Wing/vite.config.ts",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Wing/README.md",
+      "zh": "Wing/README.zh-CN.md"
+    },
+    {
+      "en": "Wing/docs/ARCHITECTURE.md",
+      "zh": "Wing/docs/ARCHITECTURE.zh-CN.md"
+    },
+    {
+      "en": "Wing/public/brand/README.md",
+      "zh": "Wing/public/brand/README.zh-CN.md"
+    },
+    {
+      "en": "Wing/vendor/egret2d/README.md",
+      "zh": "Wing/vendor/egret2d/README.zh-CN.md"
+    },
+    {
+      "en": "Wing/vendor/egret3d/README.md",
+      "zh": "Wing/vendor/egret3d/README.zh-CN.md"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+name: Build Egret Wing Desktop Installers (Windows .exe & macOS .dmg)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EgretWing-Windows-Setup-x64
+          path: release/EgretWing-Setup-*.exe
+
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      - run: npm run build
+      - name: Package macOS Universal .dmg via Tauri v2 CLI
+        run: npx @tauri-apps/cli@2 build --config desktop/tauri/tauri.conf.json --target universal-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EgretWing-macOS-Universal-DMG
+          path: desktop/tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="g3" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.88"/>
+      <stop offset="58%" stop-color="#facc15" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#facc15" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="62%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#422006"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#g3)"/>
+  
+  <circle cx="128" cy="120" r="112" fill="none" stroke="#fef08a" stroke-width="7" stroke-dasharray="18 10"/>
+         <polygon points="128,8 144,48 188,48 152,74 166,116 128,90 90,116 104,74 68,48 112,48" fill="#fef08a" opacity="0.42"/>
+  <g transform="translate(128,120) rotate(-4) translate(-128,-128)">
+    <ellipse cx="52" cy="98" rx="26" ry="13" fill="#facc15" stroke="#fef08a" stroke-width="3"/>
+    <ellipse cx="204" cy="98" rx="26" ry="13" fill="#facc15" stroke="#fef08a" stroke-width="3"/>
+    <polygon points="128,32 194,98 170,204 86,204 62,98" fill="url(#b3)" stroke="#fef08a" stroke-width="5" stroke-linejoin="round"/>
+    <ellipse cx="102" cy="112" rx="8.5" ry="9" fill="#090d1a"/>
+    <ellipse cx="154" cy="112" rx="8.5" ry="9" fill="#090d1a"/>
+    <circle cx="99" cy="109" r="3.2" fill="#ffffff"/><circle cx="151" cy="109" r="3.2" fill="#ffffff"/>
+    <circle cx="128" cy="58" r="18" fill="#fef08a"/>
+  </g>
+</svg>

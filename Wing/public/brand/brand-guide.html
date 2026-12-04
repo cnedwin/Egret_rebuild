@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egret 7｜白鹭引擎 7 品牌视觉规范 v1.0</title>
+<style>
+:root{--ink:#101820;--teal:#007F82;--night:#0B141B;--light:#65DCD1;--paper:#FFFFFF;--soft:#F2F7F7;--muted:#52636B;--line:rgba(82,99,107,.24);--darkline:rgba(242,247,247,.22);--zh:"Noto Sans SC","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;--en:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+html{color:var(--ink);background:var(--soft);font:3.5mm/1.55 var(--zh)}body{margin:0}
+img{display:block;max-width:100%;object-fit:contain}h1,h2,h3,h4,p,figure{margin:0}
+.page{position:relative;width:297mm;height:210mm;overflow:hidden;background:var(--paper);padding:12mm 15mm 13mm;margin:8mm auto;break-after:page;page-break-after:always}
+.page:last-of-type{break-after:auto;page-break-after:auto}.page.dark{background:var(--night);color:var(--paper)}
+.topline,.footline{display:flex;align-items:center;justify-content:space-between}
+.topline{font:650 2.7mm/1.2 var(--en);letter-spacing:.12em}.topline .series{display:flex;align-items:center;gap:3mm}
+.solid-dot{width:2mm;height:2mm;background:var(--teal);border-radius:50%}.dark .solid-dot{background:var(--light)}
+.serial{color:var(--muted)}.dark .serial{color:var(--light)}
+.footline{position:absolute;bottom:7mm;left:15mm;right:15mm;color:var(--muted);border-top:.25mm solid var(--line);padding-top:2.5mm;font:550 2.55mm/1.25 var(--en);letter-spacing:.07em}
+.dark .footline{color:var(--soft);border-color:var(--darkline)}
+.section-head{margin:7mm 0 5mm}.section-head h1{font-size:10mm;font-weight:750;line-height:1.13;letter-spacing:-.055em}
+.kicker{font:650 2.75mm/1.2 var(--en);letter-spacing:.13em;color:var(--teal);text-transform:uppercase;margin-bottom:2.5mm}.dark .kicker{color:var(--light)}
+.lede{font-size:3.5mm;color:var(--muted);margin-top:2.8mm;max-width:245mm}.dark .lede{color:var(--soft)}
+.en{font-family:var(--en)}.mono{font:2.65mm var(--mono);overflow-wrap:anywhere}.small{font:3.1mm/1.48 var(--zh);color:var(--muted)}
+.dark .small{color:var(--soft)}.label{font:650 2.65mm/1.3 var(--en);letter-spacing:.07em;color:var(--muted)}
+.dark .label{color:var(--light)}.accent{color:var(--teal)}.dark .accent{color:var(--light)}.line{height:.25mm;background:var(--line)}
+.panel{border:.25mm solid var(--line);border-radius:2mm;padding:5mm;background:var(--paper)}
+.panel.soft{background:var(--soft);border-color:transparent}.panel h3{font-size:4.3mm;line-height:1.3}
+.note{display:flex;gap:3mm;align-items:flex-start;padding:3mm 0;border-top:.25mm solid var(--line)}.note p{font-size:3mm;line-height:1.5;color:var(--muted)}
+.cover{padding:13mm 17mm 14mm}.cover .footline{left:17mm;right:17mm}
+.cover-grid{display:grid;grid-template-columns:1.12fr 1fr;gap:7mm;align-items:center;margin-top:7mm;height:152mm}
+.cover-copy{padding-right:4mm}.cover-logo{width:108mm;height:27mm;object-position:left center;margin-bottom:9mm}
+.cover h1{font-size:16mm;line-height:1.11;letter-spacing:-.075em;font-weight:750}.cover h1 span{color:var(--light)}
+.cover-copy .lede{font-size:4.2mm;max-width:119mm;margin-top:6mm;line-height:1.68}
+.cover-rule{width:52mm;height:.5mm;background:var(--light);margin:7mm 0 4mm}
+.cover-values{display:flex;gap:4.5mm;font:600 2.9mm/1.3 var(--en);letter-spacing:.065em;color:var(--soft)}
+.mark-stage{position:relative;display:flex;align-items:center;justify-content:center;height:144mm;border-left:.25mm solid var(--darkline);border-bottom:.25mm solid var(--darkline)}
+.mark-stage .axis{position:absolute;inset:12mm 10mm 17mm;border:.25mm solid var(--darkline)}
+.axis:before,.axis:after{content:"";position:absolute;background:var(--darkline)}.axis:before{height:.25mm;width:100%;top:50%}.axis:after{width:.25mm;height:100%;left:50%}
+.mark-stage img{position:relative;width:103mm;height:105mm;z-index:1}
+.mark-caption{position:absolute;bottom:4mm;left:5mm;right:4mm;display:flex;justify-content:space-between;font:600 2.5mm/1.3 var(--en);letter-spacing:.09em;color:var(--light)}
+.identity-columns{display:grid;grid-template-columns:100mm 1fr;gap:7mm}
+.identity-mark{height:99mm;position:relative;display:grid;place-items:center;background:var(--soft);border-radius:3mm}
+.identity-mark img{width:76mm;height:77mm;margin-top:-6mm}.legend{position:absolute;bottom:5mm;left:5mm;right:5mm;display:flex;justify-content:space-between;font-size:2.9mm}
+.principle{display:grid;grid-template-columns:10mm 1fr;gap:3mm;padding:3.5mm 0;border-bottom:.25mm solid var(--line)}
+.principle .number{font:650 5mm/1.3 var(--en);color:var(--teal)}
+.principle h3{font-size:4.1mm;line-height:1.3;margin-bottom:1.4mm}
+.principle p{font-size:3.25mm;line-height:1.5;color:var(--muted)}
+.names{display:grid;grid-template-columns:1.1fr 1fr 1.1fr;gap:3mm;margin-top:5mm}
+.names div{padding:4mm;background:var(--soft)}.names strong{display:block;margin:1mm 0;font-size:4.8mm;line-height:1.3}.names p{font-size:2.85mm;color:var(--muted)}
+.geometry-grid{display:grid;grid-template-columns:113mm 1fr;gap:6mm}.geometry{height:117mm;padding:5mm 6mm;position:relative}
+.geom-center{height:88mm;display:flex;align-items:center;justify-content:center}
+.clearframe{position:relative;display:grid;place-items:center;width:62.4mm;height:72.6mm;padding:6.1mm;border:.35mm dashed var(--teal);background:var(--soft)}
+.clearframe .inkframe{position:absolute;inset:6.1mm;border:.25mm solid var(--line)}
+.clearframe img{position:relative;width:50.2mm;height:60.4mm;z-index:1}
+.x-top,.x-bottom{position:absolute;right:-8mm;height:6.1mm;display:flex;align-items:center;color:var(--teal);font:650 3mm var(--en)}.x-top{top:0}.x-bottom{bottom:0}
+.h-right{position:absolute;right:-8mm;top:6.1mm;bottom:6.1mm;width:1mm;border-top:.35mm solid var(--teal);border-bottom:.35mm solid var(--teal);border-right:.35mm solid var(--teal)}
+.h-right span{position:absolute;top:49%;right:-6mm;font:650 3mm var(--en);color:var(--teal)}.x-left{position:absolute;top:50%;left:-8mm;font:650 3mm var(--en);color:var(--teal)}
+.geometry figcaption{font-size:3mm;color:var(--muted);line-height:1.4}
+.size-panel{display:flex;flex-direction:column;gap:3mm}.size-row{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+.size-cell{padding:3mm 1.5mm;border:.25mm solid var(--line);border-radius:1.5mm}
+.size-image{height:28mm;display:flex;align-items:end;justify-content:center}
+.size-cell img.main{height:80px}.size-cell img.compact{height:48px}.size-cell img.icon{width:16px;height:16px}
+.size-cell p{font-size:2.8mm;text-align:center;margin-top:2mm;line-height:1.45}.size-cell strong{display:block;font:700 3.9mm var(--en)}
+.lock-min{display:grid;grid-template-columns:1fr 1fr;gap:3mm}.lock-min div{padding:3mm;background:var(--soft)}
+.lock-min img{height:18mm;width:100%}.lock-min strong{display:block;font-size:3.2mm;margin-top:2mm;line-height:1.35}
+.rulebox{padding:3.4mm 4mm;background:var(--ink);color:var(--paper);border-radius:1.7mm;font-size:2.9mm;line-height:1.55}.rulebox strong{color:var(--light)}
+.logo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3.5mm}.logo-card{display:flex;flex-direction:column;height:55mm;border:.25mm solid var(--line);border-radius:2mm;overflow:hidden}
+.logo-card .visual{display:flex;align-items:center;justify-content:center;gap:2mm;flex:1;padding:4mm;background:var(--soft);min-height:0}
+.logo-card .visual.white{background:var(--paper)}.logo-card .visual.night{background:var(--night)}
+.logo-card img{min-width:0;max-height:32mm;width:auto}.logo-card .horiz{width:100%;max-height:27mm}.logo-card .stack{max-width:46%;max-height:32mm}
+.logo-card .square{width:22mm;max-height:22mm}.logo-card .comp{height:19mm;max-width:22mm}
+.logo-card .card-copy{padding:3mm 4mm 2.5mm;flex:none}.logo-card h3{font-size:3.8mm;line-height:1.2;margin-bottom:.8mm}
+.logo-card p{font-size:2.65mm;line-height:1.34;color:var(--muted)}
+.variant-end{margin-top:4mm;font-size:3mm;line-height:1.45}
+.palette{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2mm}.swatch{border:.25mm solid var(--line);border-radius:1.5mm;overflow:hidden}
+.swatch .sample{display:flex;align-items:end;height:22mm;padding:3mm;font:700 3mm/1 var(--mono)}
+.swatch .desc{padding:2.6mm 2.5mm 2.4mm;min-height:18mm;font-size:2.6mm;color:var(--muted)}.swatch .desc strong{display:block;font-size:3.15mm;color:var(--ink);line-height:1.15;margin-bottom:1mm}
+.contrast-grid{margin-top:5mm;display:grid;grid-template-columns:1fr 1fr;gap:5mm}.contrast-block h3{font-size:4mm;margin-bottom:2mm}
+.contrast-table{width:100%;border-collapse:collapse;font-size:3.05mm;line-height:1.2}.contrast-table th{text-align:left;color:var(--muted);font-weight:500;border-bottom:.3mm solid var(--line);padding:1.5mm 0}
+.contrast-table td{padding:1.8mm 0;border-bottom:.25mm solid var(--line)}.contrast-table td:nth-child(2){font:700 3.2mm var(--en);text-align:right}.contrast-table td:last-child{text-align:right;font-size:2.8mm}
+.pass{color:var(--teal);font-weight:700}.fail{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:.7mm}
+.theme-demo{display:grid;grid-template-columns:1fr 1fr;gap:3mm;margin-bottom:3mm}.theme-example{padding:4mm;border:.25mm solid var(--line);border-radius:2mm}
+.theme-example.darkbox{background:var(--night);color:var(--paper);border-color:transparent}.theme-example b{display:block;margin:1.2mm 0;font-size:4mm}
+.theme-example .button{margin-top:3mm;padding:2.5mm 2mm;text-align:center;background:var(--teal);color:var(--paper);border-radius:1mm;font-size:3mm;font-weight:650}
+.theme-example.darkbox .button{background:var(--light);color:var(--night)}.theme-example .meta{font-size:2.8mm;color:var(--muted)}.theme-example.darkbox .meta{color:var(--soft)}
+.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.typelines{padding:5mm 5.5mm}
+.typeline{display:grid;grid-template-columns:22mm 1fr;align-items:center;gap:3mm;border-bottom:.25mm solid var(--line);padding:2.8mm 0}.typeline:last-child{border:0;padding-bottom:0}
+.typeline .meta{font:600 2.65mm/1.3 var(--en);color:var(--muted)}.typeline .meta strong{display:block;color:var(--ink);margin-top:1mm}
+.type-sample{line-height:1.2}.type-display{font-size:8.47mm;font-weight:750;letter-spacing:-.05em}.type-heading{font-size:6.35mm;font-weight:700;letter-spacing:-.035em}.type-subheading{font-size:4.76mm;font-weight:650}
+.type-body{font-size:3.7mm;line-height:1.6}.type-caption{font-size:3.175mm;color:var(--muted)}
+.design-language{display:flex;flex-direction:column;gap:3mm}.design-language .panel{padding:4mm 5mm}.design-language h3{margin-bottom:2mm}
+.line-motif{height:39mm;background:var(--night);position:relative;border-radius:1.5mm;overflow:hidden}.line-motif svg{width:100%;height:100%}
+.m-label{position:absolute;left:5mm;bottom:4mm;color:var(--soft);font:650 2.5mm var(--en);letter-spacing:.12em}
+.detail-demo{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2mm}.detail-demo div{padding:3mm 2mm;background:var(--soft);text-align:center;font-size:2.8mm}
+.spacing-demo{display:flex;gap:1mm;align-items:end;justify-content:center;height:7mm;margin-bottom:2mm}.spacing-demo i{display:block;background:var(--teal);height:2.5mm;width:1.1mm}
+.spacing-demo i:nth-child(2){width:2.1mm}.spacing-demo i:nth-child(3){width:4.2mm}.spacing-demo i:nth-child(4){width:8.5mm}
+.radius-demo{height:7mm;width:15mm;border:.35mm solid var(--teal);border-radius:2.1mm;margin:0 auto 2mm}
+.border-demo{height:7mm;width:15mm;border-top:.27mm solid var(--ink);border-bottom:.27mm solid var(--ink);margin:0 auto 2mm}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:4mm 5mm}.app-card{min-width:0}.app-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.8mm}.app-title h3{font-size:3.8mm}.app-title .label{font-size:2.45mm}
+.mock{height:51.5mm;border:.3mm solid var(--line);border-radius:2mm;overflow:hidden;position:relative;background:var(--paper)}
+.web-nav{height:13mm;border-bottom:.25mm solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:2mm 4mm}
+.web-nav img{width:38mm;height:10mm;object-position:left center}.web-nav span{font-size:2.45mm;color:var(--muted);white-space:nowrap}
+.web-hero{padding:4mm 5mm}.web-hero h4{font-size:6.7mm;letter-spacing:-.05em}.web-hero p{font-size:3.1mm;color:var(--muted)}
+.web-chip{display:inline-block;margin-top:3mm;background:var(--teal);color:var(--paper);padding:1.5mm 3mm;font-size:2.7mm;border-radius:1mm;font-weight:650}
+.community{padding:4.5mm 6mm;background:var(--soft)}.community-h{display:flex;gap:4mm;align-items:center}.community-h img{width:13mm;height:13mm}.community-h strong{font:750 4.5mm var(--en)}.community-h p{font-size:2.65mm;color:var(--muted)}
+.community-rows{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm;margin-top:4mm}.community-rows span{padding:2.5mm 1mm;text-align:center;border-bottom:.35mm solid var(--teal);font-size:2.8mm;font-weight:600;background:var(--paper)}
+.launch{background:var(--night);color:var(--paper);display:grid;place-items:center;text-align:center}.launch img{width:75mm;height:22mm}.launch p{font:500 2.7mm var(--en);letter-spacing:.15em;color:var(--soft);margin-top:3mm}
+.attribution{background:var(--ink);color:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.attribution h4{font-size:7mm;line-height:1.1;letter-spacing:.18em}.attribution .en{font:650 2.7mm var(--en);color:var(--soft);letter-spacing:.21em;margin-top:1.5mm}
+.attribution footer{width:100%;padding:2.5mm 5mm;background:var(--night);position:absolute;bottom:0;display:flex;justify-content:center;align-items:center;gap:3mm}.attribution footer span{font-size:2.65mm}.attribution img{width:32mm;height:9mm}
+.app-caption{font-size:2.65mm;margin-top:1.7mm;color:var(--muted);line-height:1.3}
+.handoff{display:grid;grid-template-columns:142mm 1fr;gap:5mm}.asset-table{width:100%;border-collapse:collapse;line-height:1.25}
+.asset-table td,.asset-table th{border-bottom:.25mm solid var(--line);text-align:left;padding:1.7mm .4mm;font-size:2.85mm}.asset-table th{color:var(--muted);font-size:2.55mm;font-weight:600;letter-spacing:.03em}
+.asset-table code{font:2.62mm var(--mono);white-space:nowrap}.handoff h3{font-size:4.1mm;margin-bottom:2mm}
+.misuse-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm}.misuse{border:.25mm solid var(--line);border-radius:1.2mm;overflow:hidden}.misuse .example{position:relative;background:var(--soft);height:24mm;display:flex;align-items:center;justify-content:center;overflow:hidden}.misuse .example img{height:17mm;width:19mm}
+.misuse p{font-size:2.65mm;line-height:1.25;font-weight:650;padding:2mm 1.5mm;text-align:center}.misuse .example:after{content:"×";font:700 4mm var(--en);position:absolute;top:1mm;right:1.5mm;color:var(--ink);background:var(--paper);border:.25mm solid var(--ink);border-radius:50%;width:5mm;height:5mm;display:grid;place-items:center;line-height:1}
+.misuse .squash img{transform:scaleX(1.55)}.misuse .tilt img{transform:rotate(28deg)}.misuse .recolor img{filter:hue-rotate(100deg) saturate(2)}.misuse .shadow img{filter:drop-shadow(3px 3px 3px var(--teal))}
+.misuse .busy{background:repeating-linear-gradient(135deg,var(--soft) 0,var(--soft) 2mm,var(--muted) 2mm,var(--muted) 2.8mm)}.misuse .clip img{height:30mm;width:36mm;margin-left:-16mm}
+.handoff-rule{padding:3mm;background:var(--soft);margin-top:3mm;border-radius:1.2mm;font-size:2.85mm;line-height:1.45}.handoff-rule strong{display:block;font-size:3.2mm;margin-bottom:1mm}
+@page{size:A4 landscape;margin:0}@media print{html,body{background:var(--paper);width:297mm;margin:0;padding:0}.page{margin:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media screen{body{min-width:297mm;padding:.1px 0}.page{box-shadow:0 2mm 9mm rgba(16,24,32,.13)}}
+</style></head><body>
+<section class="page cover dark" aria-label="01 品牌封面">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　VISUAL IDENTITY</div><span class="serial">BRAND MANUAL　01—08</span></div>
+<div class="cover-grid"><div class="cover-copy"><img class="cover-logo" src="svg/egret7-horizontal-en-reverse.svg" alt="Egret 7 深底反白水平标志"><p class="kicker">白鹭引擎 7 · 品牌视觉规范</p><h1>一脉相承<br><span>开放演进</span></h1><p class="lede">保留白鹭振翅的东方笔意，以克制的连接线表达智能时代的协作与创造。</p><div class="cover-rule"></div><div class="cover-values"><span>HERITAGE</span><span>·</span><span>CREATION</span><span>·</span><span>COMMUNITY</span></div></div><div class="mark-stage"><div class="axis"></div><img src="svg/egret7-mark-reverse.svg" alt="反白书法白鹭与浅青细线空心节点"><div class="mark-caption"><span>THE EGRET MARK</span><span>HERITAGE + CONNECTION</span></div></div></div>
+<div class="footline"><span>EGRET 7　·　VISUAL SYSTEM 1.0</span><span>01　／　08</span></div>
+</section>
+
+<section class="page" aria-label="02 品牌含义与名称">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　FOUNDATION</div><span class="serial">01　BRAND IDEA</span></div>
+<header class="section-head"><p class="kicker">Heritage, creation, community</p><h1>羽翼为形，连接为意</h1><p class="lede">白鹭始终是识别中心。书法轮廓承接既有品牌记忆，细线和空心节点表达开放、智能化工具与社区协作的方向。</p></header>
+<div class="identity-columns"><figure class="identity-mark"><img src="svg/egret7-mark-color.svg" alt="彩色主标"><figcaption class="legend"><strong class="accent">CORE MARK</strong><span>书法飞羽 · 空心连接</span></figcaption></figure>
+<div>
+<article class="principle"><span class="number">01</span><div><h3>承继　<span class="en accent">Heritage</span></h3><p>保留首稿白鹭姿态、流动笔锋和虚实关系。先看到鸟，再读到科技；不把鸟形重绘为几何机器。</p></div></article>
+<article class="principle"><span class="number">02</span><div><h3>连接　<span class="en accent">Intelligence</span></h3><p>青色空心主节点与细分支、小节点是视觉隐喻，代表面向智能创作工作流的探索，而非宣称每种 AI 能力均已内置于引擎。</p></div></article>
+<article class="principle"><span class="number">03</span><div><h3>共建　<span class="en accent">Community</span></h3><p>重建与持续演进是品牌叙事的重点。真实展示引擎、案例、文档及社区贡献；技术能力以已实现与可验证的事实为准。</p></div></article></div></div>
+<div class="names"><div><span class="label">CHINESE NAME</span><strong>白鹭引擎 7</strong><p>中文正文采用完整名称，数字与文字之间留空格。</p></div><div><span class="label">ENGLISH NAME</span><strong class="en">Egret Engine 7</strong><p>简称 Egret 7。正文使用标准大小写；固定词标保持大写宽距。</p></div><div><span class="label">PROJECT / VERSION</span><strong class="en">Egret_rebuild</strong><p>代码仓库识别使用项目名；视觉规范 v1.0 与引擎发行版本独立。</p></div></div>
+<div class="footline"><span>BRAND FOUNDATION　·　IDENTITY BEFORE DECORATION</span><span>02　／　08</span></div>
+</section>
+
+<section class="page" aria-label="03 标志构造与尺寸">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　LOGO SYSTEM</div><span class="serial">02　CONSTRUCTION</span></div>
+<header class="section-head"><p class="kicker">Clear space & minimum size</p><h1>让标志有呼吸</h1><p class="lede">主标的书法轮廓和青色细连接不可拆分重画。使用矢量原件，依照实际可见轮廓确定安全留白与最终尺寸。</p></header>
+<div class="geometry-grid">
+<figure class="panel geometry"><h3>保护区域　<span class="label">CLEAR SPACE</span></h3><div class="geom-center"><div class="clearframe"><div class="inkframe"></div><img src="svg/egret7-mark-color.svg" alt="标志保护区域示意"><div class="x-top">X</div><div class="x-bottom">X</div><div class="h-right"><span>H</span></div><span class="x-left">X</span></div></div><figcaption><strong>H = 鸟标可见高度；X = 0.10 × H。</strong> 四周至少留 X。组合标志从完整组合的可见外边界向外留 X（H 仍取其中鸟标高度），文字、其他标志和容器边缘均不得侵入。图为比例示意。</figcaption></figure>
+<div class="size-panel"><div class="size-row">
+<div class="size-cell"><div class="size-image"><img class="main" src="svg/egret7-mark-color.svg" alt="80 像素主标"></div><p><strong>≥80 px</strong>完整主标<br><span class="label">PRIMARY</span></p></div>
+<div class="size-cell"><div class="size-image"><img class="compact" src="svg/egret7-compact-mark.svg" alt="48 像素紧凑标"></div><p><strong>24–79 px</strong>紧凑标<br><span class="label">COMPACT</span></p></div>
+<div class="size-cell"><div class="size-image"><img class="icon" src="svg/egret7-favicon.svg" alt="16 像素浏览器图标"></div><p><strong>16 px</strong>极简标签页图标<br><span class="label">FAVICON</span></p></div></div>
+<div class="lock-min"><div><img src="svg/egret7-horizontal-en.svg" alt="水平英文组合"><strong>EN ≥320px　ZH ≥240px</strong><span class="label">水平组合 / HORIZONTAL WIDTH</span></div><div><img src="svg/egret7-stacked-en.svg" alt="叠放英文组合"><strong>EN ≥200px　ZH ≥150px</strong><span class="label">叠放组合 / STACKED WIDTH</span></div></div>
+<div class="rulebox"><strong>尺寸读法：</strong>以 CSS px 的最终可见标志计，不等于导出位图原始像素；组合标志按完整组合宽度独立判断。高倍屏导出 2× / 3× 位图仍须满足同样的显示尺寸。16px 标签页使用专用 favicon（S形颈部与羽脉、单环和终点），24–79px 使用完整简化鸟形。英文与中文组合按各自最小宽度选择。</div></div></div>
+<div class="footline"><span>LOGO CONSTRUCTION　·　H, X & CSS PIXELS</span><span>03　／　08</span></div>
+</section>
+
+<section class="page" aria-label="04 标志版本与组合">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　LOGO SYSTEM</div><span class="serial">03　ASSET VARIANTS</span></div>
+<header class="section-head"><p class="kicker">One identity, appropriate variants</p><h1>同一个白鹭，不同使用情境</h1><p class="lede">采用已经制成的标准组合。浅色场景首选主色；深色场景切换指定反白；单色工艺只使用单色或纯白版本。</p></header>
+<div class="logo-grid">
+<figure class="logo-card"><div class="visual white"><img class="horiz" src="svg/egret7-horizontal-en.svg" alt="英文彩色水平组合"></div><figcaption class="card-copy"><h3>01　英文水平组合</h3><p>Horizontal EN · 网站导航、项目页面、协作材料。</p></figcaption></figure>
+<figure class="logo-card"><div class="visual white"><img class="horiz" src="svg/egret7-horizontal-zh.svg" alt="中文彩色水平组合"></div><figcaption class="card-copy"><h3>02　中文水平组合</h3><p>Horizontal ZH · 中文说明、中文社区及演示场景。</p></figcaption></figure>
+<figure class="logo-card"><div class="visual night" style="flex-direction:column;gap:1.4mm"><img class="horiz" style="max-height:14mm" src="svg/egret7-horizontal-en-reverse.svg" alt="英文反白水平组合"><img class="horiz" style="max-height:14mm" src="svg/egret7-horizontal-zh-reverse.svg" alt="中文反白水平组合"></div><figcaption class="card-copy"><h3>03　深色反白组合</h3><p>Reverse · 深色导航、启动归属、深底视频片尾。</p></figcaption></figure>
+<figure class="logo-card"><div class="visual white"><img class="stack" src="svg/egret7-stacked-en.svg" alt="英文叠放组合"><img class="stack" src="svg/egret7-stacked-zh.svg" alt="中文叠放组合"></div><figcaption class="card-copy"><h3>04　叠放组合</h3><p>Stacked EN/ZH · 窄幅封面、居中署名及竖向版式。</p></figcaption></figure>
+<figure class="logo-card"><div class="visual white"><img style="height:28mm;max-width:36%" src="svg/egret7-mark-mono.svg" alt="墨黑单色鸟标"><div style="display:grid;place-items:center;background:var(--night);height:32mm;width:44mm;border-radius:1mm"><img style="height:26mm" src="svg/egret7-mark-white.svg" alt="纯白单色鸟标"></div></div><figcaption class="card-copy"><h3>05　单色版本</h3><p>Mono / White · 黑白印刷及仅能使用单色的环境。</p></figcaption></figure>
+<figure class="logo-card"><div class="visual"><img class="square" src="svg/egret7-icon.svg" alt="浅底方形图标"><img class="square" src="svg/egret7-icon-dark.svg" alt="深底方形图标"><img class="comp" src="svg/egret7-compact-mark.svg" alt="紧凑标"></div><figcaption class="card-copy"><h3>06　图标与紧凑标</h3><p>Icon / Compact · 头像、标签页、小尺寸入口。</p></figcaption></figure>
+</div>
+<p class="variant-end"><strong>特殊环境：</strong>从实际背景选择相应的主色、反白、墨黑或纯白文件。横向、叠放与中英文词标均有四种颜色模式；应调用已批准的独立原件，不临时改色或拼出新词标。</p>
+<div class="footline"><span>LOGO VARIANTS　·　USE APPROVED EXPORTS</span><span>04　／　08</span></div>
+</section>
+<section class="page" aria-label="05 颜色与无障碍">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　DESIGN TOKENS</div><span class="serial">04　COLOR</span></div>
+<header class="section-head"><p class="kicker">Digital color system</p><h1>墨色为骨，青色为心</h1><p class="lede">以黑、白和柔和浅色构成大面积空间；青色用于识别、选中状态及重要动作。深底用 Light Teal，不将浅底青色原样搬过去。</p></header>
+<div class="palette">
+<div class="swatch"><div class="sample" style="background:#101820;color:#FFFFFF">#101820</div><div class="desc"><strong>Ink</strong>墨色 · 主文字、白底标志</div></div>
+<div class="swatch"><div class="sample" style="background:#007F82;color:#FFFFFF">#007F82</div><div class="desc"><strong>Neural Teal</strong>神经青 · 主强调</div></div>
+<div class="swatch"><div class="sample" style="background:#0B141B;color:#FFFFFF">#0B141B</div><div class="desc"><strong>Deep Night</strong>深夜 · 深底基色</div></div>
+<div class="swatch"><div class="sample" style="background:#65DCD1;color:#0B141B">#65DCD1</div><div class="desc"><strong>Light Teal</strong>光青 · 深底强调</div></div>
+<div class="swatch"><div class="sample" style="background:#FFFFFF;color:#101820">#FFFFFF</div><div class="desc"><strong>Paper</strong>纸白 · 浅底基色</div></div>
+<div class="swatch"><div class="sample" style="background:#F2F7F7;color:#101820">#F2F7F7</div><div class="desc"><strong>Soft</strong>柔白 · 浅底区块</div></div>
+<div class="swatch"><div class="sample" style="background:#52636B;color:#FFFFFF">#52636B</div><div class="desc"><strong>Muted</strong>辅助灰 · 浅底次文字</div></div>
+</div>
+<div class="contrast-grid">
+<div class="contrast-block"><h3>实际对比度 <span class="label">CONTRAST RATIOS</span></h3>
+<table class="contrast-table"><thead><tr><th scope="col">前景 / 背景</th><th scope="col" style="text-align:right">比值</th><th scope="col" style="text-align:right">普通文字</th></tr></thead><tbody>
+<tr><td>Ink / Paper</td><td>17.89:1</td><td class="pass">✓ 通过</td></tr><tr><td>Neural Teal / Paper</td><td>4.82:1</td><td class="pass">✓ 通过</td></tr><tr><td>Muted / Soft</td><td>5.79:1</td><td class="pass">✓ 通过</td></tr><tr><td>Light Teal / Deep Night</td><td>11.25:1</td><td class="pass">✓ 通过</td></tr><tr><td>Neural Teal / Soft</td><td>4.46:1</td><td class="fail">不作正文</td></tr><tr><td>Neural Teal / Deep Night</td><td>3.86:1</td><td class="fail">不作正文</td></tr><tr><td>Muted / Deep Night</td><td>2.97:1</td><td class="fail">不作正文</td></tr></tbody></table></div>
+<div class="contrast-block"><h3>可直接应用 <span class="label">LIGHT & DARK</span></h3><div class="theme-demo"><div class="theme-example"><span class="label">LIGHT</span><b>引擎文档</b><div class="meta">了解项目与示例</div><div class="button">阅读文档</div></div><div class="theme-example darkbox"><span class="label" style="color:#65DCD1">DARK</span><b>引擎文档</b><div class="meta">了解项目与示例</div><div class="button">阅读文档</div></div></div>
+<div class="note"><p>普通文本目标 ≥4.5:1，大字号（≥24 CSS px 常规字或 ≥18.67px 粗体）及有意义控件边界目标 ≥3:1。状态同时用字、图标或形态表达，不只靠颜色。Light Teal 在 Paper 上仅 1.65:1，不作正文；最终页面须按真实背景重新检查。</p></div><p class="small">数字色彩以 sRGB HEX 为准；印刷由实际材质和打样转换，不预设不可靠的 CMYK 固定值。</p></div>
+</div>
+<div class="footline"><span>COLOR SYSTEM　·　SRGB VALUES / ACCESSIBLE PAIRINGS</span><span>05　／　08</span></div>
+</section>
+
+<section class="page" aria-label="06 排版与图形语汇">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　DESIGN TOKENS</div><span class="serial">05　TYPOGRAPHY</span></div>
+<header class="section-head"><p class="kicker">Type, rhythm, restraint</p><h1>清晰的技术表达，克制的东方笔意</h1><p class="lede">词标与鸟标是固定描边矢量，不用正文汉字或系统字体重拼。内容使用现代无衬线字体，技术信息使用独立等宽体。</p></header>
+<div class="type-grid"><div class="panel typelines">
+<div class="typeline"><div class="meta">DISPLAY<strong>32 px / 750</strong></div><p class="type-sample type-display">释放创造力</p></div>
+<div class="typeline"><div class="meta">HEADING<strong>24 px / 700</strong></div><p class="type-sample type-heading">开放的游戏引擎</p></div>
+<div class="typeline"><div class="meta">SUBHEAD<strong>18 px / 650</strong></div><p class="type-sample type-subheading">文档 · 案例 · 社区贡献</p></div>
+<div class="typeline"><div class="meta">BODY<strong>14 px / 400</strong></div><p class="type-sample type-body">用清晰、真实、易读的语言介绍功能。技术指标与实测结果明确标注。</p></div>
+<div class="typeline"><div class="meta">CAPTION<strong>12 px / 400</strong></div><p class="type-sample type-caption">辅助说明、版本日期与图例。重要触控信息不应只用最小字号。</p></div>
+<div class="typeline"><div class="meta">CODE<strong>14 px</strong></div><p class="type-sample" style="font-family:var(--mono);font-size:3.7mm">Egret_rebuild</p></div>
+<p class="small" style="margin-top:3mm">中文：Noto Sans SC / Microsoft YaHei UI / PingFang SC<br>英文：Inter / system-ui / Segoe UI　·　代码：Cascadia Mono / Consolas<br>未安装首选字体时使用系统回退；正文建议行高 1.6。</p></div>
+<div class="design-language"><div class="panel"><h3>连接图形，只做辅助　<span class="label">GRAPHIC MOTIF</span></h3><figure class="line-motif">
+<svg viewBox="0 0 460 150" role="img" aria-label="独立细连接线空心节点装饰"><g fill="none" stroke="#65DCD1" stroke-width="1" opacity=".85"><path d="M218 125 L270 87 L337 87 L396 30 M270 87 L302 36 M337 87 L389 122 M396 30 L441 30"/><circle cx="218" cy="125" r="4" fill="#0B141B"/><circle cx="270" cy="87" r="4" fill="#0B141B"/><circle cx="337" cy="87" r="4" fill="#0B141B"/><circle cx="396" cy="30" r="4" fill="#0B141B"/><circle cx="302" cy="36" r="4" fill="#0B141B"/><circle cx="389" cy="122" r="4" fill="#0B141B"/><circle cx="441" cy="30" r="4" fill="#0B141B"/></g></svg><figcaption class="m-label">SUBTLE　·　CONNECTED　·　OPEN</figcaption></figure>
+<p class="small" style="margin-top:2.4mm">使用少量细线与空心节点，留出大面积干净空间。它们仅为版面辅助，不接到主标轮廓上、不替代标志本身、不做发光或厚重科技电路。</p></div>
+<div class="panel"><h3>界面节奏　<span class="label">SPACING & SHAPE</span></h3><div class="detail-demo"><div><div class="spacing-demo"><i></i><i></i><i></i><i></i></div><strong>4 px 基准</strong><br>4 / 8 / 16 / 32</div><div><div class="radius-demo"></div><strong>8 px 圆角</strong><br>温和而精确</div><div><div class="border-demo"></div><strong>1 px 线框</strong><br>层级清晰</div></div><p class="small" style="margin-top:2mm">组件可因触控和显示密度适配；品牌几何规则不应限制可用性。避免为了装饰而堆叠边框、阴影、泛光。</p></div></div></div>
+<div class="footline"><span>TYPOGRAPHY　·　READABILITY THROUGH RESTRAINT</span><span>06　／　08</span></div>
+</section>
+<section class="page" aria-label="07 品牌应用">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　APPLICATIONS</div><span class="serial">06　IN CONTEXT</span></div>
+<header class="section-head"><p class="kicker">From project to product</p><h1>让白鹭在真实使用中保持一致</h1><p class="lede">以下为缩尺应用版式示意，不是已发布产品截图。标志识别、清晰署名与真实项目说明优先于复杂装饰。</p></header>
+<div class="apps">
+<article class="app-card"><div class="app-title"><h3>01　官网与开发文档</h3><span class="label">WEBSITE / DOCS</span></div><div class="mock"><div class="web-nav"><img src="svg/egret7-horizontal-en.svg" alt="导航栏英文组合"><span>文档　案例　社区　　EN</span></div><div class="web-hero"><p class="label accent">EGRET ENGINE 7　/　COMMUNITY REBUILD</p><h4>让创作持续发生</h4><p>认识新白鹭引擎，浏览文档与可玩案例。</p><span class="web-chip">探索文档　→</span></div></div><p class="app-caption">浅底优先使用水平组合。实际页面达到组合最小宽度；窄屏改用图标与独立正文标题。</p></article>
+<article class="app-card"><div class="app-title"><h3>02　代码仓库与社区</h3><span class="label">GITHUB / COMMUNITY</span></div><div class="mock community"><div class="community-h"><img src="svg/egret7-icon.svg" alt="项目组织头像"><div><strong>Egret_rebuild</strong><p>白鹭引擎的社区重建项目</p></div></div><div class="line" style="margin-top:3mm"></div><div class="community-rows"><span>项目文档</span><span>游戏案例</span><span>参与共建</span></div><p class="small" style="margin-top:3mm">项目仓库标识和社区导航使用统一图标，文字如实说明项目属性。</p></div><p class="app-caption">头像使用独立图标，README 可放彩色水平组合；不以截图重制标志或暗示其他组织背书。</p></article>
+<article class="app-card"><div class="app-title"><h3>03　启动画面与工具入口</h3><span class="label">SPLASH / TOOLS</span></div><div class="mock launch"><div><img src="svg/egret7-horizontal-en-reverse.svg" alt="深底启动标志"><p>EGRET ENGINE 7　·　COMMUNITY REBUILD</p></div></div><p class="app-caption">指定反白组合，优先静态稳定呈现；不额外加科技光晕、拖影或快速闪烁。</p></article>
+<article class="app-card"><div class="app-title"><h3>04　游戏 Demo 归属</h3><span class="label">BUILT WITH EGRET</span></div><div class="mock attribution"><h4>游戏名称</h4><span class="en">GAME TITLE</span><footer><span>基于白鹭引擎 7 制作</span><img src="svg/egret7-horizontal-en-reverse.svg" alt="基于 Egret 7 制作"></footer></div><p class="app-caption">游戏自身视觉为主，品牌放在独立信息区。英文归属“Built with Egret 7”；不等于官方认可。</p></article>
+</div>
+<div class="footline"><span>APPLICATION SYSTEM　·　SCHEMATIC, NOT PRODUCT SCREENSHOTS</span><span>07　／　08</span></div>
+</section>
+
+<section class="page" aria-label="08 文件规范和禁止使用">
+<div class="topline"><div class="series"><i class="solid-dot"></i>EGRET 7　/　HANDOFF</div><span class="serial">07　DELIVERY</span></div>
+<header class="section-head"><p class="kicker">Assets, dos & don'ts</p><h1>正确使用，长期维护</h1><p class="lede">以同目录 svg/ 的原始矢量为视觉标准。数字规则见 brand-tokens.json / brand-tokens.css；保留名称、轮廓、线宽关系与颜色。</p></header>
+<div class="handoff"><div>
+<h3>文件选择表 <span class="label">ASSET INDEX · SVG/</span></h3>
+<table class="asset-table"><thead><tr><th scope="col">文件组</th><th scope="col">用途</th></tr></thead><tbody>
+<tr><td><code>egret7-mark-{color,mono,reverse,white}.svg</code></td><td>四种标准鸟标</td></tr>
+<tr><td><code>egret7-horizontal-en*.svg</code></td><td>英文水平组合</td></tr>
+<tr><td><code>egret7-horizontal-zh*.svg</code></td><td>中文水平组合</td></tr>
+<tr><td><code>egret7-stacked-en*.svg</code></td><td>英文叠放组合</td></tr>
+<tr><td><code>egret7-stacked-zh*.svg</code></td><td>中文叠放组合</td></tr>
+<tr><td><code>egret7-wordmark-en*.svg</code></td><td>英文独立词标</td></tr>
+<tr><td><code>egret7-wordmark-zh*.svg</code></td><td>中文独立词标</td></tr>
+<tr><td><code>egret7-compact-mark[-reverse].svg</code></td><td>完整简化鸟形，24–79px</td></tr>
+<tr><td><code>egret7-icon[-dark].svg</code></td><td>浅/深底图标，头像、应用</td></tr>
+<tr><td><code>egret7-favicon.svg</code></td><td>标签页专用极简图标</td></tr>
+</tbody></table>
+<p class="small" style="margin-top:3mm"><strong>共 33 件 SVG。</strong> 星号 * 表示四种文件模式：无后缀为主色，<span class="mono">-reverse</span> 为深底反白，<span class="mono">-mono</span> 为墨黑单色，<span class="mono">-white</span> 为纯白单色。方括号内为可选后缀，不是文件名本身。</p>
+<p class="small" style="margin-top:2mm">SVG 优先。png/ 已备衍生位图；图标可选 96/128/180/192/256/512 像素，favicon 可选 16/24/32/48/64 像素。按显示尺寸及设备像素比选择，保持原比例。favicon 专门保留 S 形颈羽脉、单环和终点，非简单缩小完整主标。</p>
+</div><div>
+<h3>禁用示例 <span class="label">DO NOT</span></h3>
+<div class="misuse-grid">
+<figure class="misuse"><div class="example squash"><img src="svg/egret7-mark-color.svg" alt="禁止横向拉伸的错误示例"></div><figcaption><p>拉伸变形</p></figcaption></figure>
+<figure class="misuse"><div class="example tilt"><img src="svg/egret7-mark-color.svg" alt="禁止旋转的错误示例"></div><figcaption><p>随意旋转</p></figcaption></figure>
+<figure class="misuse"><div class="example recolor"><img src="svg/egret7-mark-color.svg" alt="禁止随意改变颜色的错误示例"></div><figcaption><p>重新涂色</p></figcaption></figure>
+<figure class="misuse"><div class="example shadow"><img src="svg/egret7-mark-color.svg" alt="禁止额外阴影特效的错误示例"></div><figcaption><p>加光效阴影</p></figcaption></figure>
+<figure class="misuse"><div class="example busy"><img src="svg/egret7-mark-color.svg" alt="禁止复杂遮蔽背景的错误示例"></div><figcaption><p>复杂背景</p></figcaption></figure>
+<figure class="misuse"><div class="example clip"><img src="svg/egret7-mark-color.svg" alt="禁止裁剪轮廓的错误示例"></div><figcaption><p>侵犯留白或裁切</p></figcaption></figure>
+</div>
+<div class="handoff-rule"><strong>版本与维护</strong>视觉规范 v1.0 独立于引擎版本号。禁止改粗节点、改变节点疏密、重绘白鹭轮廓或自制词标。未来若正式修订，统一更新矢量、衍生图标、规范与 tokens，记录版本变化；旧文件保留版本标识，避免混用。</div>
+<div class="handoff-rule"><strong>发布前检查</strong>名称正确 · 对比足够 · 尺寸合规 · 留白完整 · 不改比例 · 不滥用科技意象 · 能力描述有据。对外分发遵循项目适用的授权与署名要求。</div>
+</div></div>
+<div class="footline"><span>EGRET 7　·　VISUAL IDENTITY V1.0　/　HANDOFF</span><span>08　／　08</span></div>
+</section>
+</body></html>

@@ -1,0 +1,352 @@
+[
+  {
+    "file": "png/egret7-compact-mark-reverse.png",
+    "source": "svg/egret7-compact-mark-reverse.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-compact-mark.png",
+    "source": "svg/egret7-compact-mark.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 64,
+    "height": 64,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-en-mono.png",
+    "source": "svg/egret7-horizontal-en-mono.svg",
+    "width": 1600,
+    "height": 494,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-en-reverse.png",
+    "source": "svg/egret7-horizontal-en-reverse.svg",
+    "width": 1600,
+    "height": 494,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-en-white.png",
+    "source": "svg/egret7-horizontal-en-white.svg",
+    "width": 1600,
+    "height": 494,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-en.png",
+    "source": "svg/egret7-horizontal-en.svg",
+    "width": 1600,
+    "height": 494,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-zh-mono.png",
+    "source": "svg/egret7-horizontal-zh-mono.svg",
+    "width": 1600,
+    "height": 705,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-zh-reverse.png",
+    "source": "svg/egret7-horizontal-zh-reverse.svg",
+    "width": 1600,
+    "height": 705,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-zh-white.png",
+    "source": "svg/egret7-horizontal-zh-white.svg",
+    "width": 1600,
+    "height": 705,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-horizontal-zh.png",
+    "source": "svg/egret7-horizontal-zh.svg",
+    "width": 1600,
+    "height": 705,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-mark-color.png",
+    "source": "svg/egret7-mark-color.svg",
+    "width": 851,
+    "height": 1024,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-mark-mono.png",
+    "source": "svg/egret7-mark-mono.svg",
+    "width": 851,
+    "height": 1024,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-mark-reverse.png",
+    "source": "svg/egret7-mark-reverse.svg",
+    "width": 851,
+    "height": 1024,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-mark-white.png",
+    "source": "svg/egret7-mark-white.svg",
+    "width": 851,
+    "height": 1024,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-en-mono.png",
+    "source": "svg/egret7-stacked-en-mono.svg",
+    "width": 1600,
+    "height": 1444,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-en-reverse.png",
+    "source": "svg/egret7-stacked-en-reverse.svg",
+    "width": 1600,
+    "height": 1444,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-en-white.png",
+    "source": "svg/egret7-stacked-en-white.svg",
+    "width": 1600,
+    "height": 1444,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-en.png",
+    "source": "svg/egret7-stacked-en.svg",
+    "width": 1600,
+    "height": 1444,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-zh-mono.png",
+    "source": "svg/egret7-stacked-zh-mono.svg",
+    "width": 1600,
+    "height": 1985,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-zh-reverse.png",
+    "source": "svg/egret7-stacked-zh-reverse.svg",
+    "width": 1600,
+    "height": 1985,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-zh-white.png",
+    "source": "svg/egret7-stacked-zh-white.svg",
+    "width": 1600,
+    "height": 1985,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-stacked-zh.png",
+    "source": "svg/egret7-stacked-zh.svg",
+    "width": 1600,
+    "height": 1985,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-en-mono.png",
+    "source": "svg/egret7-wordmark-en-mono.svg",
+    "width": 1600,
+    "height": 154,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-en-reverse.png",
+    "source": "svg/egret7-wordmark-en-reverse.svg",
+    "width": 1600,
+    "height": 154,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-en-white.png",
+    "source": "svg/egret7-wordmark-en-white.svg",
+    "width": 1600,
+    "height": 154,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-en.png",
+    "source": "svg/egret7-wordmark-en.svg",
+    "width": 1600,
+    "height": 154,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-zh-mono.png",
+    "source": "svg/egret7-wordmark-zh-mono.svg",
+    "width": 1600,
+    "height": 388,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-zh-reverse.png",
+    "source": "svg/egret7-wordmark-zh-reverse.svg",
+    "width": 1600,
+    "height": 388,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-zh-white.png",
+    "source": "svg/egret7-wordmark-zh-white.svg",
+    "width": 1600,
+    "height": 388,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-wordmark-zh.png",
+    "source": "svg/egret7-wordmark-zh.svg",
+    "width": 1600,
+    "height": 388,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon-16.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 16,
+    "height": 16,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon-24.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 24,
+    "height": 24,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon-32.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 32,
+    "height": 32,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon-48.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 48,
+    "height": 48,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-favicon-64.png",
+    "source": "svg/egret7-favicon.svg",
+    "width": 64,
+    "height": 64,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-96.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 96,
+    "height": 96,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-128.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 128,
+    "height": 128,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-180.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 180,
+    "height": 180,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-192.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 192,
+    "height": 192,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-256.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 256,
+    "height": 256,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-512.png",
+    "source": "svg/egret7-icon.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-96.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 96,
+    "height": 96,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-128.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 128,
+    "height": 128,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-180.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 180,
+    "height": 180,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-192.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 192,
+    "height": 192,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-256.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 256,
+    "height": 256,
+    "channels": 4
+  },
+  {
+    "file": "png/egret7-icon-dark-512.png",
+    "source": "svg/egret7-icon-dark.svg",
+    "width": 512,
+    "height": 512,
+    "channels": 4
+  }
+]

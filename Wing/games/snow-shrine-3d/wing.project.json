@@ -1,0 +1,16 @@
+{
+  "id": "snow-shrine-3d",
+  "title": "雪夜神祠 3D · Snow Shrine",
+  "subtitle": "白鹭 World3D 实时点光源与暴风雪世界：提灯穿越冰封鸟居，避开霜灵巡游，点亮四座古祠",
+  "mode": "3d",
+  "aspect": "16:9",
+  "width": 960,
+  "height": 540,
+  "genre": "world3d-adventure",
+  "brief": "在风雪交加的三维夜山中提灯前行，躲避巡游的寒霜幽灵，点亮四座冰封神祠唤醒山顶极光金钟。",
+  "controls": "WASD / 方向键移动提灯旅人；按 空格 消耗暖意冲刺闪避霜灵；靠近石祠自动引燃圣火！",
+  "engineVersion": "7.0.6",
+  "revision": 2,
+  "createdAt": "2026-12-03T06:10:00.000Z",
+  "updatedAt": "2026-12-03T13:04:16.686Z"
+}

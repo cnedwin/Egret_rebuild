@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "boatSpeed",
+      "label": "渡船航速",
+      "group": "掌舵手感",
+      "min": 90,
+      "max": 280,
+      "step": 10,
+      "value": 165
+    },
+    {
+      "key": "bellRevealSec",
+      "label": "钟声散雾持续 (秒)",
+      "group": "钟声博弈",
+      "min": 1.2,
+      "max": 5.5,
+      "step": 0.2,
+      "value": 2.8
+    },
+    {
+      "key": "bellRadiusPx",
+      "label": "钟波照亮半径 (px)",
+      "group": "钟声博弈",
+      "min": 160,
+      "max": 480,
+      "step": 15,
+      "value": 290
+    },
+    {
+      "key": "beastAlertSpeed",
+      "label": "河灵循声追击速度",
+      "group": "水怪威胁",
+      "min": 60,
+      "max": 240,
+      "step": 10,
+      "value": 135
+    },
+    {
+      "key": "warningLeadSec",
+      "label": "水纹预警提前量 (秒)",
+      "group": "水怪威胁",
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.1,
+      "value": 0.6
+    }
+  ],
+  "presets": [
+    {
+      "id": "standard",
+      "label": "寒江夜渡（标准）",
+      "values": { "boatSpeed": 165, "bellRevealSec": 2.8, "bellRadiusPx": 290, "beastAlertSpeed": 135, "warningLeadSec": 0.6 }
+    },
+    {
+      "id": "tense",
+      "label": "深渊浓雾（高危）",
+      "values": { "boatSpeed": 175, "bellRevealSec": 1.8, "bellRadiusPx": 230, "beastAlertSpeed": 185, "warningLeadSec": 0.4 }
+    }
+  ]
+}

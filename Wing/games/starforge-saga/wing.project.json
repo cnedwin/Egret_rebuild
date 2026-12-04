@@ -1,0 +1,17 @@
+{
+  "id": "starforge-saga",
+  "title": "星穹铁匠铺 · 商业多场景版",
+  "subtitle": "主城锻造跨局养成 + 独立怪物/神装数值配表 + 裂隙弹反首领战 + 激励视频复活/双倍结算完整商业闭环",
+  "mode": "2d",
+  "aspect": "16:9",
+  "width": 960,
+  "height": 540,
+  "genre": "commercial-rpg-action",
+  "brief": "完整商业小游戏架构样板：在星穹铁匠铺消耗跨局星币锻造升级星刃、护盾与战靴，出征多波次裂隙首领战，支持独立数值配表热调与激励视频复活/双倍领奖",
+  "controls": "主城点击锻造卡或按空格出征；战斗中方向键/WASD/触屏走位自动挥斩，按空格释放圣盾弹反波",
+  "engineVersion": "7.0.6",
+  "synthesizedBy": "Egret Wing Commercial Multi-Scene Architecture v2",
+  "revision": 1,
+  "createdAt": "2026-12-03T14:15:00.000Z",
+  "updatedAt": "2026-12-03T14:15:00.000Z"
+}

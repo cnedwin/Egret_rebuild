@@ -1,0 +1,19 @@
+[package]
+name = "egret-wing-desktop"
+version = "1.0.0"
+description = "Egret Wing — Zero-Environment Desktop Studio for Egret Engine 7 (Windows .exe & macOS .dmg)"
+authors = ["Egret Engine Team"]
+license = "Apache-2.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.1", features = ["tray-icon"] }
+tauri-plugin-dialog = "2.0"
+tauri-plugin-shell = "2.0"
+tauri-plugin-global-shortcut = "2.0"
+tauri-plugin-updater = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

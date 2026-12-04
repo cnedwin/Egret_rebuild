@@ -1,0 +1,257 @@
+{
+  "file": "atlas-0.png",
+  "meta": {
+    "app": "Egret Wing 7 Atlas Baker",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 512
+    },
+    "scale": 1,
+    "spriteCount": 20,
+    "drawCallsBefore": 20,
+    "drawCallsAfter": 1
+  },
+  "frames": {
+    "full-moon-emblem-anim-1796306630655-f0": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306630655-f1": {
+      "frame": {
+        "x": 132,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306630655-f2": {
+      "frame": {
+        "x": 262,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306630655-f3": {
+      "frame": {
+        "x": 392,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306633857-f0": {
+      "frame": {
+        "x": 522,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306633857-f1": {
+      "frame": {
+        "x": 652,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306633857-f2": {
+      "frame": {
+        "x": 782,
+        "y": 2,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306633857-f3": {
+      "frame": {
+        "x": 2,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306638315-f0": {
+      "frame": {
+        "x": 132,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306638315-f1": {
+      "frame": {
+        "x": 262,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306638315-f2": {
+      "frame": {
+        "x": 392,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306638315-f3": {
+      "frame": {
+        "x": 522,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306643499-f0": {
+      "frame": {
+        "x": 652,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306643499-f1": {
+      "frame": {
+        "x": 782,
+        "y": 132,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306643499-f2": {
+      "frame": {
+        "x": 2,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "full-moon-emblem-anim-1796306643499-f3": {
+      "frame": {
+        "x": 132,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "seal-hero-anim-1796306617475-f0": {
+      "frame": {
+        "x": 262,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "seal-hero-anim-1796306617475-f1": {
+      "frame": {
+        "x": 392,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "seal-hero-anim-1796306617475-f2": {
+      "frame": {
+        "x": 522,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    },
+    "seal-hero-anim-1796306617475-f3": {
+      "frame": {
+        "x": 652,
+        "y": 262,
+        "w": 128,
+        "h": 128
+      },
+      "offX": 0,
+      "offY": 0,
+      "sourceW": 128,
+      "sourceH": 128
+    }
+  }
+}

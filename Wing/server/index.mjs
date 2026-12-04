@@ -1,0 +1,1310 @@
+// SPDX-License-Identifier: Apache-2.0
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { MemoryEngine } from './memory-engine.mjs';
+import { MultimodalByokHub } from './multimodal-byok.mjs';
+import { AgentOrchestrator } from './agent-orchestrator.mjs';
+import { evaluateCoDirectorCards } from './codirector.mjs';
+import { createMcpDispatcher } from './mcp-server.mjs';
+import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
+import { generateQrSvg } from './qr-svg.mjs';
+import { importLegacyEgret5Project } from './legacy-migrator.mjs';
+import { WorkspaceManager } from './workspace-manager.mjs';
+import {
+  upgradeProjectToModularTs,
+  transpileModuleForLiveStage,
+  validateTypeScriptSyntax,
+  listProjectSourceFiles,
+  bundleModularTsProject
+} from './ts-modular.mjs';
+import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
+import { generateAgentSpineCharacter, importLocalDroppedAssets } from './asset-pipeline.mjs';
+import {
+  verifyWeappBundleInJsvmSandbox,
+  detectMiniGameDevTools,
+  buildAndLaunchMiniGameDevTools
+} from './weapp-adapter.mjs';
+import {
+  createDesktopRuntimeManager,
+  pickNativeFolder,
+  pickNativeFiles,
+  revealInFileManager
+} from './desktop-runtime.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT_DIR = path.resolve(__dirname, '..');
+
+const MIME_MAP = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.ts': 'application/javascript; charset=utf-8',
+  '.atlas': 'text/plain; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+};
+
+function getLanIp() {
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const item of list || []) {
+      if (item.family === 'IPv4' && !item.internal) return item.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
+function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limitBytes) {
+        reject(new Error('Request payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) { resolve({}); return; }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (e) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+  });
+  res.end(body);
+}
+
+function serveStaticFile(res, filePath, cacheControl = 'no-store') {
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+    'Cache-Control': cacheControl
+  });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+export async function createWingServer(options = {}) {
+  const gamesRoot = options.gamesRoot || path.join(ROOT_DIR, 'games');
+  const vendorDir = path.join(ROOT_DIR, 'vendor');
+  const publicDir = path.join(ROOT_DIR, 'public');
+  const distDir = path.join(ROOT_DIR, 'dist');
+  const port = options.port ?? Number(process.env.PORT || 4777);
+  const host = options.host || '127.0.0.1';
+
+  fs.mkdirSync(gamesRoot, { recursive: true });
+
+  let wss = null;
+  function broadcast(event, data = {}, excludeClient = null) {
+    if (!wss) return;
+    const msg = JSON.stringify({ event, ...data });
+    for (const client of wss.clients) {
+      if (client !== excludeClient && client.readyState === 1) client.send(msg);
+    }
+  }
+
+  const isDefaultGamesRoot = path.resolve(gamesRoot) === path.resolve(path.join(ROOT_DIR, 'games'));
+  const protectTemplates = options.protectTemplates ?? isDefaultGamesRoot;
+  const homeDir = options.homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
+  const desktop = createDesktopRuntimeManager({ rootDir: ROOT_DIR, homeDir });
+
+  const resolveProjectDir = (projectId) => workspace.resolveProjectDir(projectId);
+  const getCreateRootDir = () => (isDefaultGamesRoot ? workspace.getUserWorkspaceRoot() : gamesRoot);
+
+  const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
+  const byok = new MultimodalByokHub();
+  const orchestrator = new AgentOrchestrator({
+    gamesRoot,
+    memory,
+    byok,
+    resolveProjectDir,
+    getCreateRootDir,
+    onProgress(progressEvt) {
+      broadcast('agent-progress', progressEvt);
+    }
+  });
+  const audits = new Map();
+
+  const mcp = createMcpDispatcher({
+    gamesRoot,
+    memory,
+    orchestrator,
+    llmsTxtPath: path.join(vendorDir, 'egret2d', 'llms.txt'),
+    onProjectMutated(projectId, reason, extra) {
+      broadcast('project-updated', { projectId, reason, extra });
+    }
+  });
+
+  /**
+   * Copy-on-Write Template Isolation Guard:
+   * Whenever a user edits an Official Template in production, automatically forks a writable copy in User Workspace!
+   */
+  function ensureWritableTarget(projectId) {
+    const info = workspace.resolveProject(projectId);
+    if (info && info.isTemplate) {
+      const forked = workspace.forkProject({
+        sourceId: projectId,
+        onScaffoldModular: (destDir, nextMeta) => upgradeProjectToModularTs(destDir, nextMeta)
+      });
+      broadcast('project-forked', { sourceId: projectId, forked });
+      return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
+    }
+    const dir = resolveProjectDir(projectId);
+    return { id: projectId, dir, autoForked: false, forkedProject: null };
+  }
+
+  function listAllProjects() {
+    return workspace.listCatalog().allProjects;
+  }
+
+  function loadProjectBundle(projectId) {
+    const resolved = workspace.resolveProject(projectId);
+    if (!resolved) return null;
+    const dir = resolved.dir;
+    const metaFile = path.join(dir, 'wing.project.json');
+    if (!fs.existsSync(metaFile)) return null;
+    const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
+    const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
+    const tablesFile = path.join(dir, 'tables.json');
+    const tables = fs.existsSync(tablesFile) ? JSON.parse(fs.readFileSync(tablesFile, 'utf8')) : {};
+    const layoutFile = path.join(dir, 'layout.json');
+    const layout = fs.existsSync(layoutFile) ? JSON.parse(fs.readFileSync(layoutFile, 'utf8')) : { overrides: {}, props: [] };
+    const slotsFile = path.join(dir, 'slots.json');
+    const slots = fs.existsSync(slotsFile) ? (JSON.parse(fs.readFileSync(slotsFile, 'utf8')).slots || []) : [];
+    const code = project.isModularTs
+      ? bundleModularTsProject(dir)
+      : fs.readFileSync(path.join(dir, 'game.mjs'), 'utf8');
+    const sourceFiles = listProjectSourceFiles(dir);
+    const pins = memory.getPins(projectId);
+    const sparks = memory.getSparks(projectId);
+    const bible = memory.getBible(projectId);
+    const chat = memory.getChatHistory(projectId);
+    const revisions = memory.getRevisions(projectId).map(({ revision, summary, savedAt }) => ({ revision, summary, savedAt }));
+    const lastAudit = audits.get(projectId) || null;
+    const tasteProfile = memory.getTasteProfile();
+    const coDirectorCards = evaluateCoDirectorCards({ project, code, tuning, pins, sparks, lastAudit, tasteProfile });
+
+    return {
+      project,
+      tuning,
+      tables,
+      layout,
+      slots,
+      code,
+      sourceFiles,
+      pins,
+      sparks,
+      bible,
+      chat,
+      revisions,
+      lastAudit,
+      coDirectorCards
+    };
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+        });
+        res.end();
+        return;
+      }
+
+      const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+      const pathname = decodeURIComponent(parsedUrl.pathname);
+
+      // 1. Streamable HTTP MCP Endpoint (`/mcp`)
+      if (pathname === '/mcp' && req.method === 'POST') {
+        const rpc = await readBodyJson(req);
+        const reply = await mcp.handleRpc(rpc);
+        if (!reply) {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        sendJson(res, 200, reply);
+        return;
+      }
+      if (pathname === '/mcp' && req.method === 'GET') {
+        sendJson(res, 200, { name: 'egret-wing-mcp', version: '1.0.0', status: 'ready' });
+        return;
+      }
+
+      // 2. Live Game Files (`/games-live/<projectId>/...`, supports `?rev=N` historical playback + real-time TypeScript ES-module transpilation!)
+      if (pathname.startsWith('/games-live/')) {
+        const rest = pathname.slice('/games-live/'.length);
+        const slashIdx = rest.indexOf('/');
+        if (slashIdx > 0) {
+          const projectId = rest.slice(0, slashIdx);
+          const relFile = rest.slice(slashIdx + 1);
+          const projRoot = path.resolve(resolveProjectDir(projectId));
+          const revParam = parsedUrl.searchParams.get('rev');
+          if (relFile === 'game.mjs' && revParam) {
+            const revNum = Number(revParam);
+            const found = memory.getRevisions(projectId).find(r => r.revision === revNum);
+            if (found?.code) {
+              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+              res.end(found.code);
+              return;
+            }
+          }
+          const safeTarget = path.resolve(projRoot, relFile);
+          if (safeTarget.startsWith(projRoot) && fs.existsSync(safeTarget) && fs.statSync(safeTarget).isFile()) {
+            // Real-time TypeScript & Modular ES-Module transpilation (`src/**/*.ts` & `game.mjs` bridge)
+            if (/\.(ts|tsx|mjs)$/i.test(safeTarget) && (relFile.startsWith('src/') || relFile === 'game.mjs')) {
+              const jsOut = transpileModuleForLiveStage(safeTarget, projRoot);
+              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+              res.end(jsOut);
+              return;
+            }
+            serveStaticFile(res, safeTarget);
+            return;
+          }
+        }
+        res.writeHead(404); res.end('Not found');
+        return;
+      }
+
+      // 3. REST APIs (`/api/*`)
+      if (pathname === '/api/health') {
+        const ds = desktop.getStatus();
+        sendJson(res, 200, {
+          ok: true,
+          engineVersion: '7.0.6',
+          appVersion: ds.appVersion,
+          pid: process.pid,
+          isDesktopShell: ds.isDesktopShell,
+          watchdogRestarts: ds.watchdogRestarts
+        });
+        return;
+      }
+
+      if (pathname === '/api/bootstrap' && req.method === 'GET') {
+        const actualPort = server.address()?.port || port;
+        const catalog = workspace.listCatalog();
+        sendJson(res, 200, {
+          projects: catalog.allProjects,
+          workspace: catalog,
+          tasteProfile: memory.getTasteProfile(),
+          globalSparks: memory.getSparks(null),
+          byokStatus: byok.getPublicStatus(),
+          desktopStatus: desktop.getStatus(),
+          lanUrl: `http://${getLanIp()}:${actualPort}`,
+          mcpEndpoint: `http://127.0.0.1:${actualPort}/mcp`
+        });
+        return;
+      }
+
+      if (pathname === '/api/desktop/status' && req.method === 'GET') {
+        sendJson(res, 200, desktop.getStatus());
+        return;
+      }
+
+      if (pathname === '/api/desktop/pick-folder' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const picked = await pickNativeFolder({
+          title: body.title,
+          initialDir: body.initialDir || workspace.getUserWorkspaceRoot(),
+          mockPath: body.mockPath || ''
+        });
+        sendJson(res, 200, picked);
+        return;
+      }
+
+      if (pathname === '/api/desktop/pick-files' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const picked = await pickNativeFiles({
+          title: body.title,
+          filter: body.filter,
+          multi: body.multi !== false,
+          mockFiles: Array.isArray(body.mockFiles) ? body.mockFiles : null
+        });
+        sendJson(res, 200, picked);
+        return;
+      }
+
+      if (pathname === '/api/desktop/reveal' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const out = revealInFileManager(body.targetPath || workspace.getUserWorkspaceRoot());
+        sendJson(res, out.ok ? 200 : 400, out);
+        return;
+      }
+
+      if (pathname === '/api/desktop/check-update' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const out = await desktop.checkHotUpdate({
+          customFeedUrl: body.customFeedUrl || '',
+          channel: body.channel || ''
+        });
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (pathname === '/api/desktop/apply-update' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const out = await desktop.applyHotUpdate({
+          patchUrl: body.patchUrl || '',
+          expectedSha256: body.expectedSha256 || '',
+          targetVersion: body.targetVersion || '',
+          targetDirOverride: body.targetDirOverride || ''
+        });
+        broadcast('desktop-updated', out);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (pathname === '/api/desktop/rollback-update' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const out = desktop.rollbackHotUpdate({
+          targetDirOverride: body.targetDirOverride || ''
+        });
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (pathname === '/api/workspace' && req.method === 'GET') {
+        sendJson(res, 200, workspace.listCatalog());
+        return;
+      }
+
+      if (pathname === '/api/workspace/config' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const out = workspace.setUserWorkspaceRoot(body.userWorkspaceRoot);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (pathname === '/api/projects/open-external' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const opened = workspace.openExternalFolder({
+          folderPath: body.folderPath,
+          onScaffoldModular: body.upgradeModular ? (dir, meta) => upgradeProjectToModularTs(dir, meta) : null
+        });
+        const catalog = workspace.listCatalog();
+        broadcast('project-created', { project: opened });
+        sendJson(res, 200, {
+          project: opened,
+          bundle: loadProjectBundle(opened.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const forkMatch = /^\/api\/projects\/([^/]+)\/fork$/.exec(pathname);
+      if (forkMatch && req.method === 'POST') {
+        const sourceId = forkMatch[1];
+        const body = await readBodyJson(req);
+        const forked = workspace.forkProject({
+          sourceId,
+          newTitle: body.title || '',
+          targetParentDir: body.targetParentDir || '',
+          onScaffoldModular: (destDir, nextMeta) => upgradeProjectToModularTs(destDir, nextMeta)
+        });
+        const catalog = workspace.listCatalog();
+        broadcast('project-created', { project: forked });
+        sendJson(res, 200, {
+          project: forked,
+          bundle: loadProjectBundle(forked.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const renameMatch = /^\/api\/projects\/([^/]+)\/rename$/.exec(pathname);
+      if (renameMatch && req.method === 'POST') {
+        const projectId = renameMatch[1];
+        const body = await readBodyJson(req);
+        const renamed = workspace.renameProject({ projectId, newTitle: body.title });
+        const catalog = workspace.listCatalog();
+        broadcast('project-updated', { projectId, reason: 'renamed' });
+        sendJson(res, 200, {
+          project: renamed,
+          bundle: loadProjectBundle(projectId),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const backupSaveMatch = /^\/api\/projects\/([^/]+)\/backup$/.exec(pathname);
+      if (backupSaveMatch && req.method === 'POST') {
+        const projectId = backupSaveMatch[1];
+        const body = await readBodyJson(req);
+        const snap = workspace.saveSnapshotBackup(projectId, body.label || '手动快照');
+        sendJson(res, 200, { ok: Boolean(snap), snapshot: snap, workspace: workspace.listCatalog() });
+        return;
+      }
+
+      const exportBackupMatch = /^\/api\/projects\/([^/]+)\/export\/backup\.zip$/.exec(pathname);
+      if (exportBackupMatch && req.method === 'GET') {
+        const projectId = exportBackupMatch[1];
+        const zipBuf = workspace.exportProjectBackupBuffer(projectId);
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${projectId}-snapshot-backup.zip"`
+        });
+        res.end(zipBuf);
+        return;
+      }
+
+      const upgradeModMatch = /^\/api\/projects\/([^/]+)\/upgrade-modular$/.exec(pathname);
+      if (upgradeModMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(upgradeModMatch[1]);
+        const upg = upgradeProjectToModularTs(target.dir);
+        workspace.saveSnapshotBackup(target.id, '升级为多模块 TypeScript 架构');
+        broadcast('project-updated', { projectId: target.id, reason: 'upgraded-modular' });
+        const catalog = workspace.listCatalog();
+        sendJson(res, 200, {
+          ...upg,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const filesMatch = /^\/api\/projects\/([^/]+)\/files$/.exec(pathname);
+      if (filesMatch && req.method === 'GET') {
+        const projectId = filesMatch[1];
+        const dir = resolveProjectDir(projectId);
+        sendJson(res, 200, {
+          projectId,
+          isModularTs: fs.existsSync(path.join(dir, 'src', 'main.ts')),
+          files: listProjectSourceFiles(dir)
+        });
+        return;
+      }
+
+      if (filesMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(filesMatch[1]);
+        const body = await readBodyJson(req);
+        const relPath = String(body.filePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+        if (!relPath || relPath.includes('..')) {
+          sendJson(res, 400, { error: '非法模块文件路径' });
+          return;
+        }
+        const content = String(body.content ?? '');
+        if (relPath.endsWith('.ts')) {
+          const check = validateTypeScriptSyntax(relPath, content);
+          if (!check.ok) {
+            sendJson(res, 400, { error: `TypeScript 语法错误: ${check.errors[0]}` });
+            return;
+          }
+        }
+        const absFile = path.resolve(target.dir, relPath);
+        if (!absFile.startsWith(path.resolve(target.dir))) {
+          sendJson(res, 400, { error: '越界路径访问被拒绝' });
+          return;
+        }
+        fs.mkdirSync(path.dirname(absFile), { recursive: true });
+        fs.writeFileSync(absFile, content, 'utf8');
+        workspace.saveSnapshotBackup(target.id, `手动编辑模块 ${relPath}`);
+        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: relPath });
+        sendJson(res, 200, {
+          ok: true,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id),
+          projects: listAllProjects()
+        });
+        return;
+      }
+
+      const bakeAtlasMatch = /^\/api\/projects\/([^/]+)\/bake-atlas$/.exec(pathname);
+      if (bakeAtlasMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(bakeAtlasMatch[1]);
+        const baked = bakeProjectTextureAtlas(target.dir, target.id);
+        sendJson(res, 200, {
+          ok: true,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          atlasUrl: `${baked.atlasUrl}?t=${Date.now()}`,
+          width: baked.width,
+          height: baked.height,
+          spriteCount: baked.spriteCount,
+          drawCallsBefore: baked.drawCallsBefore,
+          drawCallsAfter: baked.drawCallsAfter,
+          atlasJson: baked.atlasJson,
+          bundle: loadProjectBundle(target.id),
+          projects: listAllProjects()
+        });
+        return;
+      }
+
+      const importAssetsMatch = /^\/api\/projects\/([^/]+)\/assets\/import$/.exec(pathname);
+      if (importAssetsMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(importAssetsMatch[1]);
+        const body = await readBodyJson(req, 60 * 1024 * 1024);
+        const imported = importLocalDroppedAssets({
+          projectId: target.id,
+          projectDir: target.dir,
+          files: Array.isArray(body.files) ? body.files : [],
+          targetSlotId: String(body.targetSlotId || ''),
+          dropStagePos: body.dropStagePos || null
+        });
+        workspace.saveSnapshotBackup(target.id, `拖入 ${imported.importedCount} 项本地资产`);
+        broadcast('project-updated', { projectId: target.id, reason: 'assets-imported' });
+        const catalog = workspace.listCatalog();
+        sendJson(res, 200, {
+          ...imported,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-spine$/.exec(pathname);
+      if (genSpineMatch && req.method === 'POST') {
+        const [, rawProjectId, slotId] = genSpineMatch;
+        const target = ensureWritableTarget(rawProjectId);
+        const body = await readBodyJson(req);
+        const slotsPath = path.join(target.dir, 'slots.json');
+        const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
+        let slot = (slotsDoc.slots || []).find(s => s.id === slotId);
+        if (!slot) {
+          slot = { id: slotId, label: body.label || slotId, kind: 'spine2d', prompt: body.prompt || slotId };
+          slotsDoc.slots.push(slot);
+        }
+        const spineGen = await generateAgentSpineCharacter({
+          projectId: target.id,
+          projectDir: target.dir,
+          slotId,
+          prompt: body.prompt || slot.prompt || slot.label,
+          byok
+        });
+        slot.url = spineGen.url;
+        slot.previewUrl = spineGen.previewUrl;
+        slot.animated = true;
+        slot.kind = 'spine2d';
+        slot.lastProvider = spineGen.provider;
+        slot.spineMeta = { animations: spineGen.animations, boneCount: spineGen.boneCount };
+        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        broadcast('slot-updated', { projectId: target.id, slotId, url: slot.url, spine: true });
+        sendJson(res, 200, {
+          ...spineGen,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          slots: slotsDoc.slots,
+          bundle: loadProjectBundle(target.id),
+          projects: listAllProjects()
+        });
+        return;
+      }
+
+      const bootMatch = /^\/api\/projects\/([^/]+)\/boot$/.exec(pathname);
+      if (bootMatch && req.method === 'GET') {
+        const projectId = bootMatch[1];
+        const dir = resolveProjectDir(projectId);
+        const revParam = parsedUrl.searchParams.get('rev');
+        let tuningDoc = fs.existsSync(path.join(dir, 'tuning.json'))
+          ? JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'))
+          : { parameters: [] };
+        if (revParam) {
+          const snap = memory.getRevisions(projectId).find(r => r.revision === Number(revParam));
+          if (snap?.tuning) tuningDoc = snap.tuning;
+        }
+        const slotsDoc = fs.existsSync(path.join(dir, 'slots.json'))
+          ? JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'))
+          : { slots: [] };
+        const tuningMap = {};
+        for (const p of tuningDoc.parameters || []) tuningMap[p.key] = p.value;
+        const slotsMap = {};
+        for (const s of slotsDoc.slots || []) if (s.url) slotsMap[s.id] = s.url;
+        const tablesDoc = fs.existsSync(path.join(dir, 'tables.json'))
+          ? JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'))
+          : {};
+        const layoutDoc = fs.existsSync(path.join(dir, 'layout.json'))
+          ? JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'), 'utf8'))
+          : { overrides: {}, props: [] };
+        sendJson(res, 200, {
+          projectId,
+          tuning: tuningMap,
+          slots: slotsMap,
+          tables: tablesDoc,
+          layout: layoutDoc,
+          seed: `wing-${projectId}`
+        });
+        return;
+      }
+
+      if (pathname === '/api/projects/spark-create' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        if (!body.brief || !String(body.brief).trim()) {
+          sendJson(res, 400, { error: '请输入一句话游戏灵感或拖入参考素材' });
+          return;
+        }
+        const created = await orchestrator.createProjectFromSpark({
+          brief: String(body.brief).trim(),
+          attachments: Array.isArray(body.attachments) ? body.attachments : []
+        });
+        workspace.saveSnapshotBackup(created.id, '灵感新建基线');
+        const catalog = workspace.listCatalog();
+        broadcast('project-created', { project: created });
+        sendJson(res, 200, {
+          project: created,
+          bundle: loadProjectBundle(created.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      if (pathname === '/api/projects/import-egret5' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const migrated = await importLegacyEgret5Project({
+          sourcePath: body.sourcePath || '',
+          demoPreset: body.demoPreset || '',
+          customTitle: body.customTitle || '',
+          gamesRoot: getCreateRootDir(),
+          memory
+        });
+        upgradeProjectToModularTs(resolveProjectDir(migrated.project.id), migrated.project);
+        workspace.saveSnapshotBackup(migrated.project.id, '白鹭 5 迁移基线');
+        const catalog = workspace.listCatalog();
+        broadcast('project-created', { project: migrated.project });
+        sendJson(res, 200, {
+          ...migrated,
+          bundle: loadProjectBundle(migrated.project.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
+      const autoHealMatch = /^\/api\/projects\/([^/]+)\/auto-heal$/.exec(pathname);
+      if (autoHealMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(autoHealMatch[1]);
+        const body = await readBodyJson(req);
+        const healed = await orchestrator.autoHealProject({
+          projectId: target.id,
+          errorMessage: String(body.errorMessage || '')
+        });
+        broadcast('project-updated', { projectId: target.id, reason: 'auto-healed' });
+        sendJson(res, 200, { ...healed, projectId: target.id, autoForked: target.autoForked, bundle: loadProjectBundle(target.id) });
+        return;
+      }
+
+      const deleteProjMatch = /^\/api\/projects\/([^/]+)\/delete$/.exec(pathname);
+      if (deleteProjMatch && req.method === 'POST') {
+        const projectId = deleteProjMatch[1];
+        try {
+          const catalog = workspace.deleteUserProject(projectId);
+          broadcast('project-created', { deletedId: projectId });
+          sendJson(res, 200, { deletedId: projectId, workspace: catalog, projects: catalog.allProjects });
+        } catch (err) {
+          sendJson(res, 400, { error: err?.message || String(err) });
+        }
+        return;
+      }
+
+      const projDetailMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
+      if (projDetailMatch && req.method === 'GET') {
+        const bundle = loadProjectBundle(projDetailMatch[1]);
+        if (!bundle) { sendJson(res, 404, { error: '工程不存在' }); return; }
+        sendJson(res, 200, bundle);
+        return;
+      }
+
+      const iterateMatch = /^\/api\/projects\/([^/]+)\/iterate$/.exec(pathname);
+      if (iterateMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(iterateMatch[1]);
+        const body = await readBodyJson(req);
+        const out = await orchestrator.iterateProject({
+          projectId: target.id,
+          prompt: String(body.prompt || '').trim(),
+          selectedEntity: body.selectedEntity || null,
+          attachments: Array.isArray(body.attachments) ? body.attachments : [],
+          sparkId: body.sparkId || null
+        });
+        workspace.saveSnapshotBackup(target.id, `迭代 r${out.project.revision}`);
+        broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
+        const catalog = workspace.listCatalog();
+        sendJson(res, 200, {
+          ...out,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id),
+          workspace: catalog,
+          projects: catalog.allProjects,
+          tasteProfile: memory.getTasteProfile()
+        });
+        return;
+      }
+
+      const tuningMatch = /^\/api\/projects\/([^/]+)\/tuning$/.exec(pathname);
+      if (tuningMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(tuningMatch[1]);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const tuningPath = path.join(dir, 'tuning.json');
+        const cur = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
+        const values = body.values || {};
+        cur.parameters = (cur.parameters || []).map(p => (
+          Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p
+        ));
+        if (body.authorDirect) {
+          const pins = memory.getPins(projectId);
+          for (const pin of pins) {
+            if (Object.prototype.hasOwnProperty.call(values, pin.key)) {
+              memory.setPin(projectId, { key: pin.key, value: values[pin.key], reason: pin.reason });
+            }
+          }
+        }
+        fs.writeFileSync(tuningPath, JSON.stringify(cur, null, 2) + '\n', 'utf8');
+        broadcast('tuning-saved', { projectId, tuning: cur });
+        sendJson(res, 200, {
+          projectId,
+          autoForked: target.autoForked,
+          tuning: cur,
+          pins: memory.getPins(projectId),
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const pinMatch = /^\/api\/projects\/([^/]+)\/pins$/.exec(pathname);
+      if (pinMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(pinMatch[1]);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        let pins;
+        if (body.action === 'unpin') {
+          pins = memory.removePin(projectId, body.key);
+        } else {
+          pins = memory.setPin(projectId, { key: body.key, value: body.value, reason: body.reason });
+          memory.addTasteTrait({
+            category: '手感基准',
+            rule: `在《${projectId}》锁定「${body.label || body.key} = ${body.value}」作为手感锚点`,
+            source: '人工保留锁 (Pinned Edit)'
+          });
+        }
+        sendJson(res, 200, {
+          projectId,
+          autoForked: target.autoForked,
+          pins,
+          tasteProfile: memory.getTasteProfile(),
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const rollbackMatch = /^\/api\/projects\/([^/]+)\/rollback$/.exec(pathname);
+      if (rollbackMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(rollbackMatch[1]);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const targetRev = Number(body.revision);
+        const snap = memory.getRevisions(projectId).find(r => r.revision === targetRev);
+        if (!snap) { sendJson(res, 404, { error: '未找到指定历史修订快照' }); return; }
+        const dir = target.dir;
+        const metaPath = path.join(dir, 'wing.project.json');
+        const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        const { tuningDoc } = memory.enforcePinsOnTuning(projectId, snap.tuning);
+        if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) {
+          // Restore single-scene bundled snapshot cleanly if rolled back
+          fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
+        }
+        fs.writeFileSync(path.join(dir, 'game.mjs'), snap.code, 'utf8');
+        fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
+        project.revision = targetRev;
+        project.updatedAt = new Date().toISOString();
+        fs.writeFileSync(metaPath, JSON.stringify(project, null, 2) + '\n', 'utf8');
+        broadcast('project-updated', { projectId, reason: 'rollback', revision: targetRev });
+        sendJson(res, 200, { bundle: loadProjectBundle(projectId) });
+        return;
+      }
+
+      const addSlotMatch = /^\/api\/projects\/([^/]+)\/slots$/.exec(pathname);
+      if (addSlotMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(addSlotMatch[1]);
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const slotsPath = path.join(dir, 'slots.json');
+        const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
+        const kind = ['sprite2d', 'spine2d', 'model3d', 'audio_sfx', 'audio_bgm', 'audio_voice'].includes(body.kind)
+          ? body.kind
+          : 'sprite2d';
+        const label = String(body.label || '').trim() || '新建多模态资产槽';
+        const idPrefix = kind.startsWith('audio') ? 'sfx' : kind === 'model3d' ? 'mesh3d' : kind === 'spine2d' ? 'spine' : 'sprite';
+        const slotId = `${idPrefix}-${Date.now().toString(36)}`;
+        const newSlot = {
+          id: slotId,
+          label,
+          kind,
+          prompt: String(body.prompt || label).trim(),
+          url: null
+        };
+        slotsDoc.slots = [...(slotsDoc.slots || []), newSlot];
+        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        sendJson(res, 200, {
+          projectId: target.id,
+          autoForked: target.autoForked,
+          slot: newSlot,
+          slots: slotsDoc.slots,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const slotGenMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate$/.exec(pathname);
+      if (slotGenMatch && req.method === 'POST') {
+        const [, rawProjectId, slotId] = slotGenMatch;
+        const target = ensureWritableTarget(rawProjectId);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const slotsPath = path.join(dir, 'slots.json');
+        const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
+        const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
+        if (!slot) { sendJson(res, 404, { error: '未找到指定资产槽位' }); return; }
+        const prompt = body.prompt || slot.prompt || slot.label;
+        const gen = body.animate
+          ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
+          : await byok.generateSlotAsset({
+              slotId,
+              label: slot.label,
+              kind: slot.kind || 'sprite2d',
+              prompt,
+              projectDir: dir,
+              providerOverride: body.provider || null
+            });
+        // Rewrite URL if autoForked changed projectId
+        if (target.autoForked && typeof gen.url === 'string') {
+          gen.url = gen.url.replace(`/games-live/${path.basename(dir)}/`, `/games-live/${projectId}/`);
+        }
+        slot.prompt = prompt;
+        slot.lastProvider = gen.provider || slot.lastProvider || null;
+        slot.animated = Boolean(gen.animated);
+        if (gen.previewUrl) slot.previewUrl = gen.previewUrl;
+        else if (!gen.animated) slot.previewUrl = null;
+        if (gen.taskId) slot.taskId = gen.taskId;
+        if (gen.glbUrl) slot.glbUrl = gen.glbUrl;
+        if (gen.url) {
+          slot.url = gen.url;
+          broadcast('slot-updated', { projectId, slotId, url: gen.url, glbUrl: gen.glbUrl || null, animated: slot.animated, kind: slot.kind });
+        }
+        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        sendJson(res, 200, {
+          ...gen,
+          projectId,
+          autoForked: target.autoForked,
+          slots: slotsDoc.slots,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const slotUploadMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/upload$/.exec(pathname);
+      if (slotUploadMatch && req.method === 'POST') {
+        const [, rawProjectId, slotId] = slotUploadMatch;
+        const target = ensureWritableTarget(rawProjectId);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const slotsPath = path.join(dir, 'slots.json');
+        const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
+        const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
+        if (!slot) { sendJson(res, 404, { error: '未找到指定资产槽位' }); return; }
+
+        if (body.clear) {
+          slot.url = null;
+          slot.taskId = null;
+        } else {
+          const m = /^data:([^;]+);base64,(.+)$/s.exec(body.dataUrl || '');
+          if (!m) { sendJson(res, 400, { error: '无效文件数据' }); return; }
+          const mime = m[1].toLowerCase();
+          const ext = mime.includes('mpeg') || mime.includes('mp3') ? 'mp3'
+            : mime.includes('wav') ? 'wav'
+            : mime.includes('ogg') ? 'ogg'
+            : mime.includes('gltf') || (body.fileName || '').toLowerCase().endsWith('.glb') ? 'glb'
+            : mime.includes('svg') ? 'svg'
+            : mime.includes('webp') ? 'webp'
+            : mime.includes('jpeg') ? 'jpg'
+            : 'png';
+          const assetsDir = path.join(dir, 'assets');
+          fs.mkdirSync(assetsDir, { recursive: true });
+          const fname = `${slotId}-upload-${Date.now()}.${ext}`;
+          fs.writeFileSync(path.join(assetsDir, fname), Buffer.from(m[2], 'base64'));
+          slot.url = `/games-live/${projectId}/assets/${fname}`;
+        }
+        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        broadcast('slot-updated', { projectId, slotId, url: slot.url, kind: slot.kind });
+        sendJson(res, 200, {
+          projectId,
+          autoForked: target.autoForked,
+          url: slot.url,
+          slots: slotsDoc.slots,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const auditMatch = /^\/api\/projects\/([^/]+)\/audit$/.exec(pathname);
+      if (auditMatch && req.method === 'POST') {
+        const projectId = auditMatch[1];
+        const body = await readBodyJson(req);
+        audits.set(projectId, body.report || null);
+        const bundle = loadProjectBundle(projectId);
+        sendJson(res, 200, { coDirectorCards: bundle?.coDirectorCards || [], lastAudit: body.report });
+        return;
+      }
+
+      const tablesMatch = /^\/api\/projects\/([^/]+)\/tables$/.exec(pathname);
+      if (tablesMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(tablesMatch[1]);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const tablesPath = path.join(dir, 'tables.json');
+        const nextTables = body.tables && typeof body.tables === 'object' ? body.tables : {};
+        fs.writeFileSync(tablesPath, JSON.stringify(nextTables, null, 2) + '\n', 'utf8');
+        broadcast('tables-saved', { projectId, tables: nextTables });
+        sendJson(res, 200, {
+          projectId,
+          autoForked: target.autoForked,
+          tables: nextTables,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      const layoutMatch = /^\/api\/projects\/([^/]+)\/layout$/.exec(pathname);
+      if (layoutMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(layoutMatch[1]);
+        const projectId = target.id;
+        const body = await readBodyJson(req);
+        const dir = target.dir;
+        const layoutPath = path.join(dir, 'layout.json');
+        const nextLayout = {
+          overrides: body.layout?.overrides || {},
+          props: Array.isArray(body.layout?.props) ? body.layout.props : [],
+          uiWidgets: Array.isArray(body.layout?.uiWidgets) ? body.layout.uiWidgets : []
+        };
+        fs.writeFileSync(layoutPath, JSON.stringify(nextLayout, null, 2) + '\n', 'utf8');
+        broadcast('layout-saved', { projectId, layout: nextLayout });
+        sendJson(res, 200, {
+          projectId,
+          autoForked: target.autoForked,
+          layout: nextLayout,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      if (pathname === '/api/devtools/status' && req.method === 'GET') {
+        sendJson(res, 200, detectMiniGameDevTools());
+        return;
+      }
+
+      const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
+      if (verifyWeappMatch && req.method === 'POST') {
+        const projectId = verifyWeappMatch[1];
+        const zipBuf = exportWechatMiniGameZip({
+          projectDir: resolveProjectDir(projectId),
+          vendorDir,
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+        });
+        const report = await verifyWeappBundleInJsvmSandbox(zipBuf);
+        sendJson(res, 200, {
+          ok: Boolean(report?.ok),
+          projectId,
+          bytes: zipBuf.length,
+          report: { ...report, zipBytes: zipBuf.length }
+        });
+        return;
+      }
+
+      const launchDevtoolsMatch = /^\/api\/projects\/([^/]+)\/launch-devtools$/.exec(pathname);
+      if (launchDevtoolsMatch && req.method === 'POST') {
+        const projectId = launchDevtoolsMatch[1];
+        const body = await readBodyJson(req);
+        const platform = body.platform === 'douyin' ? 'douyin' : 'wechat';
+        const zipBuf = exportWechatMiniGameZip({
+          projectDir: resolveProjectDir(projectId),
+          vendorDir,
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+        });
+        const launchRes = await buildAndLaunchMiniGameDevTools({
+          projectId,
+          zipBuffer: zipBuf,
+          outputBaseDir: workspace.getUserWorkspaceRoot(),
+          platform,
+          customCliPath: String(body.customCliPath || '').trim()
+        });
+        sendJson(res, 200, launchRes);
+        return;
+      }
+
+      const exportHtmlMatch = /^\/api\/projects\/([^/]+)\/export\/playable\.html$/.exec(pathname);
+      if (exportHtmlMatch && req.method === 'GET') {
+        const projectId = exportHtmlMatch[1];
+        const html = exportPlayableHtml({
+          projectDir: resolveProjectDir(projectId),
+          vendorDir,
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${projectId}-playable.html"`
+        });
+        res.end(html);
+        return;
+      }
+
+      const exportWechatMatch = /^\/api\/projects\/([^/]+)\/export\/wechat-minigame\.zip$/.exec(pathname);
+      if (exportWechatMatch && req.method === 'GET') {
+        const projectId = exportWechatMatch[1];
+        const zipBuf = exportWechatMiniGameZip({
+          projectDir: resolveProjectDir(projectId),
+          vendorDir,
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+        });
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${projectId}-wechat-minigame.zip"`
+        });
+        res.end(zipBuf);
+        return;
+      }
+
+      const exportZipMatch = /^\/api\/projects\/([^/]+)\/export\/source\.zip$/.exec(pathname);
+      if (exportZipMatch && req.method === 'GET') {
+        const projectId = exportZipMatch[1];
+        const zipBuf = exportProjectSourceZip({
+          projectDir: resolveProjectDir(projectId),
+          vendorDir,
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+        });
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${projectId}-egret7-source.zip"`
+        });
+        res.end(zipBuf);
+        return;
+      }
+
+      if (pathname === '/api/sparks' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const spark = memory.captureSpark(body);
+        broadcast('spark-captured', { spark });
+        sendJson(res, 200, { spark, sparks: memory.getSparks(body.projectId || null) });
+        return;
+      }
+
+      const sparkStatusMatch = /^\/api\/sparks\/([^/]+)\/status$/.exec(pathname);
+      if (sparkStatusMatch && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const updated = memory.updateSparkStatus(body.projectId || null, sparkStatusMatch[1], body.status);
+        sendJson(res, 200, { spark: updated, sparks: memory.getSparks(body.projectId || null) });
+        return;
+      }
+
+      if (pathname === '/api/memory/taste' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        let profile;
+        if (body.action === 'add') {
+          profile = memory.addTasteTrait({ category: body.category, rule: body.rule, source: '手动添加偏好' });
+        } else if (body.action === 'remove') {
+          profile = memory.removeTasteTrait(body.id);
+        } else if (body.action === 'dismiss-card') {
+          profile = memory.recordRejectedSuggestion(body.projectId, body.title);
+        } else {
+          profile = memory.updateTasteProfile({ proactivityMode: body.proactivityMode });
+        }
+        sendJson(res, 200, { tasteProfile: profile });
+        return;
+      }
+
+      if (pathname === '/api/memory/bible' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const saved = memory.saveBible(body.projectId, body.content);
+        sendJson(res, 200, { bible: saved });
+        return;
+      }
+
+      if (pathname === '/api/byok' && req.method === 'GET') {
+        sendJson(res, 200, { byokStatus: byok.getPublicStatus() });
+        return;
+      }
+
+      if (pathname === '/api/byok' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const status = byok.saveConfig(body);
+        sendJson(res, 200, { byokStatus: status });
+        return;
+      }
+
+      if (pathname === '/api/byok/ping' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const pingResult = await byok.pingProvider({
+          providerId: String(body.providerId || ''),
+          draft: body.draft || {}
+        });
+        sendJson(res, 200, pingResult);
+        return;
+      }
+
+      if (pathname === '/api/byok/ping-cli' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const cliPing = await byok.pingLocalCli({
+          cliId: String(body.cliId || 'claude'),
+          customPath: String(body.customPath || '')
+        });
+        sendJson(res, 200, cliPing);
+        return;
+      }
+
+      if (pathname === '/api/byok/install-cli' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const installRes = await byok.installLocalCli({
+          cliId: String(body.cliId || ''),
+          onProgress: (detail) => broadcast('agent-progress', { phase: 'cli-install', detail })
+        });
+        sendJson(res, 200, installRes);
+        return;
+      }
+
+      if (pathname === '/api/mobile-qr' && req.method === 'GET') {
+        const actualPort = server.address()?.port || port;
+        const lanIp = getLanIp();
+        const proj = parsedUrl.searchParams.get('project') || 'catch-the-moon';
+        const mobileUrl = `http://${lanIp}:${actualPort}/play/${encodeURIComponent(proj)}`;
+        const qrSvg = generateQrSvg(mobileUrl);
+        sendJson(res, 200, {
+          mobileUrl,
+          lanIp,
+          port: actualPort,
+          qrSvg,
+          connectedClients: wss ? wss.clients.size : 0
+        });
+        return;
+      }
+
+      if (pathname === '/favicon.ico' && req.method === 'GET') {
+        serveStaticFile(res, path.join(publicDir, 'brand/png/egret7-favicon.ico'));
+        return;
+      }
+
+      if (pathname.startsWith('/play/') && req.method === 'GET') {
+        serveStaticFile(res, path.join(publicDir, 'mobile-play.html'));
+        return;
+      }
+
+      // 4. Static Workbench & Public Runtime Assets
+      const publicCandidate = path.join(publicDir, pathname.replace(/^\/+/, ''));
+      if (pathname !== '/' && publicCandidate.startsWith(publicDir) && fs.existsSync(publicCandidate) && fs.statSync(publicCandidate).isFile()) {
+        serveStaticFile(res, publicCandidate);
+        return;
+      }
+
+      if (fs.existsSync(distDir)) {
+        const distCandidate = path.join(distDir, pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, ''));
+        if (distCandidate.startsWith(distDir) && fs.existsSync(distCandidate) && fs.statSync(distCandidate).isFile()) {
+          serveStaticFile(res, distCandidate);
+          return;
+        }
+        serveStaticFile(res, path.join(distDir, 'index.html'));
+        return;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || String(err) });
+    }
+  });
+
+  wss = new WebSocketServer({ server, path: '/ws' });
+  wss.on('connection', (client) => {
+    client.on('message', (rawBuf) => {
+      try {
+        const msg = JSON.parse(rawBuf.toString('utf8'));
+        if (msg.event === 'tuning-live' && msg.projectId && msg.patch) {
+          broadcast('tuning-live', { projectId: msg.projectId, patch: msg.patch }, client);
+        } else if (msg.event === 'active-project-sync' && msg.projectId) {
+          broadcast('active-project-sync', { projectId: msg.projectId }, client);
+        }
+      } catch {}
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => resolve());
+  });
+
+  const boundPort = server.address().port;
+  return {
+    server,
+    wss,
+    port: boundPort,
+    url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`,
+    memory,
+    byok,
+    orchestrator,
+    async close() {
+      for (const client of wss.clients) client.terminate();
+      await new Promise(r => wss.close(r));
+      await new Promise(r => server.close(r));
+    }
+  };
+}
+
+// Direct CLI execution support
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const instance = await createWingServer({ host: '0.0.0.0' });
+  console.log(`\n🪽 Egret Wing Core Server ready at ${instance.url} (MCP: ${instance.url}/mcp)\n`);
+}

@@ -1,0 +1,25 @@
+{
+  "slots": [
+    {
+      "id": "ferry-skiff",
+      "label": "青灯乌篷渡船",
+      "kind": "sprite2d",
+      "prompt": "Traditional Chinese wooden river skiff with a warm glowing amber bronze lantern at the bow, top-down 2.5D ink-and-gold game sprite, transparent background",
+      "url": null
+    },
+    {
+      "id": "river-leviathan",
+      "label": "雾渊青鳞河灵",
+      "kind": "sprite2d",
+      "prompt": "Mysterious bioluminescent cyan river spirit shadow beneath dark water ripples, stylized eastern fantasy game art, isolated",
+      "url": null
+    },
+    {
+      "id": "sfx-hit",
+      "label": "青铜古钟空灵声波回响 (SFX)",
+      "kind": "audio_sfx",
+      "prompt": "Deep resonant ancient Chinese bronze temple bell toll echoing across misty river water with subtle mystical shimmer",
+      "url": null
+    }
+  ]
+}

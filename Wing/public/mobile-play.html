@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <link rel="icon" type="image/svg+xml" href="/brand/svg/egret7-favicon.svg" />
+  <title>白鹭引擎 7 · Wing 手机真机实时联调舞台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0B141B; color: #FFFFFF;
+      font-family: Inter, system-ui, -apple-system, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      touch-action: none; user-select: none;
+    }
+    #stage-frame {
+      position: fixed; inset: 0; width: 100%; height: 100%; border: none; display: block;
+    }
+    .hud-pill {
+      position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      z-index: 40; display: flex; align-items: center; gap: 8px;
+      padding: 4px 12px 4px 6px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+      background: rgba(16, 24, 32, 0.90); border: 1px solid rgba(101, 220, 209, 0.50);
+      backdrop-filter: blur(8px); white-space: nowrap; pointer-events: none;
+    }
+    .hud-brand-mark { width: 24px; height: 24px; object-fit: contain; display: block; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #65DCD1; }
+    .dot.offline { background: #FB7185; }
+    #action-fab {
+      position: fixed; right: 20px; bottom: max(22px, env(safe-area-inset-bottom));
+      z-index: 45; width: 72px; height: 72px; border-radius: 50%;
+      background: #65DCD1;
+      border: 2px solid #FFFFFF; color: #0B141B; font-weight: 750; font-size: 13px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    #action-fab:active { transform: scale(0.91); }
+    #restart-fab {
+      position: fixed; left: 18px; bottom: max(24px, env(safe-area-inset-bottom));
+      z-index: 45; padding: 8px 13px; border-radius: 8px;
+      background: rgba(16, 24, 32, 0.90); border: 1px solid rgba(242, 247, 247, 0.24);
+      color: #F2F7F7; font-size: 12px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-pill">
+    <img class="hud-brand-mark" src="/brand/svg/egret7-compact-mark-reverse.svg" alt="白鹭引擎 7" />
+    <span id="ws-dot" class="dot"></span>
+    <span id="hud-status">白鹭引擎 7 · 真机 0ms 同步</span>
+  </div>
+
+  <iframe id="stage-frame" title="Mobile Live Stage"></iframe>
+
+  <button id="restart-fab" type="button">🔄 重开</button>
+  <button id="action-fab" type="button">
+    <span style="font-size:18px">⚡</span>
+    <span>战技/空格</span>
+  </button>
+
+  <script>
+    const segs = location.pathname.split('/').filter(Boolean);
+    let currentProject = decodeURIComponent(segs[1] || 'catch-the-moon');
+    const iframe = document.getElementById('stage-frame');
+    const dot = document.getElementById('ws-dot');
+    const statusEl = document.getElementById('hud-status');
+
+    function mountProject(id) {
+      currentProject = id;
+      iframe.src = '/stage.html?project=' + encodeURIComponent(id) + '&t=' + Date.now();
+      statusEl.textContent = '📱 真机联调 · ' + id;
+    }
+    mountProject(currentProject);
+
+    function postStage(msg) {
+      iframe.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, '*');
+    }
+
+    document.getElementById('restart-fab').addEventListener('click', () => {
+      if (navigator.vibrate) navigator.vibrate(12);
+      postStage({ type: 'restart' });
+    });
+
+    const fireSpace = (down) => {
+      if (down && navigator.vibrate) navigator.vibrate(15);
+      const win = iframe.contentWindow;
+      if (!win) return;
+      const evType = down ? 'keydown' : 'keyup';
+      win.dispatchEvent(new KeyboardEvent(evType, { key: ' ', code: 'Space', bubbles: true }));
+    };
+    const fab = document.getElementById('action-fab');
+    fab.addEventListener('pointerdown', (e) => { e.preventDefault(); fireSpace(true); });
+    fab.addEventListener('pointerup', (e) => { e.preventDefault(); fireSpace(false); });
+    fab.addEventListener('pointercancel', () => fireSpace(false));
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(proto + '//' + location.host + '/ws');
+      ws.onopen = () => {
+        dot.classList.remove('offline');
+        statusEl.textContent = '📱 真机 0ms 跨屏同步中 · ' + currentProject;
+      };
+      ws.onclose = () => {
+        dot.classList.add('offline');
+        statusEl.textContent = '重连电脑工作台中…';
+        setTimeout(connectWs, 1500);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'tuning-live' && msg.projectId === currentProject) {
+            // 0ms real-time slider sync from PC to mobile!
+            postStage({ type: 'tuning-patch', patch: msg.patch });
+            statusEl.textContent = '🎛️ 已同步电脑滑块微调';
+          } else if (msg.event === 'slot-updated' && msg.projectId === currentProject) {
+            postStage({ type: 'slot-update', slotId: msg.slotId, url: msg.url });
+          } else if (msg.event === 'project-updated' && msg.projectId === currentProject) {
+            if (msg.reason !== 'tuning-updated') mountProject(currentProject);
+          } else if (msg.event === 'active-project-sync' && msg.projectId && msg.projectId !== currentProject) {
+            mountProject(msg.projectId);
+          }
+        } catch {}
+      };
+    }
+    connectWs();
+  </script>
+</body>
+</html>

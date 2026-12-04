@@ -1,0 +1,50 @@
+# Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
+
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation workbench powered by **Egret Engine 7.0.6 (`egret2d` & `egret3d` World3D)**.
+
+---
+
+## Key Capabilities (P0 ~ P2 Production-Ready Pipeline)
+
+### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)
+- **Read-Only Official Showcase Templates**: All 5 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
+- **Custom Disk Workspaces & Local Folder Mount**: Pick any drive or folder (such as `D:\MyGames`) via native OS folder dialogs or mount existing game directories directly, with automatic ZIP snapshot backups in `.wing/backups/`.
+
+### 2. Modular TypeScript Engineering & Surgical Diff Patching (P0-2)
+- **Four-Directory Modular Scaffolding**: Automatically structures projects into `src/scenes/stage.scene.ts`, `src/entities/actors.ts`, `src/ui/hud.ts`, `src/systems/gameplay.ts`, and `src/main.ts`, complete with `tsconfig.json` and `types/egret7-wing.d.ts`.
+- **2ms Live TS Transpilation & Surgical Diffs**: Server-side TypeScript transpilation and syntax validation gate keep live iteration fast while AI edits patch only relevant modules without disturbing unrelated systems or `@pinned` feel parameters.
+
+### 3. Local Drag-and-Drop Assets, Spine 4.x & Pre-Baked PNG Atlas (P0-3)
+- **Drag-and-Drop Asset Import**: Drop `.png`, `.webp`, `.jpg`, `.mp3`, `.wav`, or **Spine 4.x (`.json` + `.atlas` + `.png`)** bundles directly onto the stage or asset dock for instant zero-restart hot-mounting.
+- **Agent-Synthesized Spine 4.1 Rigs**: Generate articulated 8-bone Spine 4.1 characters (`idle`, `move`, `attack`, `hit`) driven by a 60FPS bone timeline interpolator.
+- **Pure-Node PNG Texture Atlas Baker**: Automatically rasterizes and packs all SVGs and loose sprites into `atlas-0.png` + `atlas-0.json` before WeChat/Douyin export, ensuring zero `.svg` files leak into DOM-less mini-game subpackages.
+
+### 4. Lightweight 2D Game UI Prefabs & Mini-Game Safe-Area Anchors (P1-4)
+- **Visual UI Prefab Assembler**: Pause the stage and switch to **UI Prefab Mode** to place `currency-bar`, `hp-bar`, `scale9-btn` (with live red-dot notification badges), and `popup-panel` (2x3 inventory/reward modal).
+- **Notch & WeChat Capsule Safe-Area Guide**: Toggle the live overlay showing notch boundaries and WeChat's top-right `87x32` native capsule button, with 7 safe-area anchor presets (`top-left-safe`, `top-right-capsule-safe`, `bottom-right-safe`, `center`, etc.).
+
+### 5. WeChat / Douyin Mini-Game Zero-Error Loop & DevTools Integration (P1-5)
+- **`egret7-weapp-adapter.js`**: Engineered against Egret Engine 7.0.6's host checks—reserves the first `wx.createCanvas()` as the primary WebGL2 stage, normalizes WebGL2 framebuffer & precision queries, provides full prototype-descriptor shims, and bridges `wx.onTouch*` to `PointerEvent`.
+- **Isolated JSVM Sandbox Verifier & DevTools Launch**: Run an isolated DOM-less `wx` JSVM boot check directly inside the Publish Hub and unpack/launch WeChat or Douyin DevTools in one click.
+
+### 6. Zero-Environment Desktop Client (`.exe` / `.dmg`), Crash Watchdog & OTA Updates (P2)
+- **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and macOS Universal `.dmg`.
+- **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
+- **SHA-256 Verified Atomic OTA Hot-Updates**: Supports `Stable` / `Beta` update checks, SHA-256 verification, automatic rollback snapshots, and strict protection of user game directories.
+
+---
+
+## Quick Start
+
+```bash
+npm install
+npm start
+# Run typecheck, production build, and full 18-section E2E suite:
+npm run typecheck
+npm run build
+npm test
+# Build standalone Windows Setup.exe (~50 MB, zero Node.js required on target PC):
+npm run build:desktop
+```
+
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.

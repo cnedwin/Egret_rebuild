@@ -323,8 +323,8 @@
       "zh": "AGENTS.zh-CN.md",
       "en": "AGENTS.md",
       "kind": "public_reading",
-      "enSha256": "34430a28177a39995f0bb5966f1278a471caa3c454ec38870d64a2e31aa84d3e",
-      "zhSha256": "b9b9cd9cb8afc2317448ed5c78852b565af952be72899c3feae784eb53e413fc"
+      "enSha256": "9996a49e5f67a1bcabe8e49881f58f42e3458e0b039cf786cfc4aa3621c0d366",
+      "zhSha256": "1d689da71000fe50a5b03e2ea7114fd67801b80d81e91cf4c1874d95c4f35b41"
     },
     {
       "zh": "CONTRIBUTING.zh-CN.md",
@@ -337,8 +337,8 @@
       "zh": "DOCUMENTATION.zh-CN.md",
       "en": "DOCUMENTATION.md",
       "kind": "public_reading",
-      "enSha256": "4da4900e3ef83b5b9c3a97835e3f235f12fc34375d048bbad0e9be4e3bcf84a7",
-      "zhSha256": "e2027eed8f7d463d5acaa117a66fb900302688c901853ca004fc44e71e456aba"
+      "enSha256": "cbfca6ac3f5409387be20175a9c01ba4615d7d348a7db62a7289fb6917248fe6",
+      "zhSha256": "c0bf9c95f6c5515bd444aaa8ed62122c3598ceb7135dcd0ae06dee458e696898"
     },
     {
       "zh": "examples/canvas-scene/README.zh-CN.md",
@@ -379,8 +379,8 @@
       "zh": "knowledge-base/Cns/CHANGELOG.md",
       "en": "knowledge-base/en/CHANGELOG.md",
       "kind": "public_reading",
-      "enSha256": "8777cf714690b3230ab762e087154608ef170861eccab8fbc1e3da9fbe79d12e",
-      "zhSha256": "47f72e3d7d0e10475ef91b24c6a5352319df8d2ca7dee699d0c87686f0fc6e78"
+      "enSha256": "fced513b52a497b9b28abdee8088f0a2ef8363ba72c13c6356e8b461eb426ac2",
+      "zhSha256": "ed113048ff8a88dc8e6f084879dfe6f1bea2bc93fbdf49962a1329d7b8a30197"
     },
     {
       "zh": "knowledge-base/Cns/CONTRIBUTING.md",
@@ -526,8 +526,8 @@
       "zh": "knowledge-base/Cns/docs/core-progress.md",
       "en": "knowledge-base/en/docs/core-progress.md",
       "kind": "public_reading",
-      "enSha256": "06b62aa178414c01df8ab3c3ca1d68f5e3f0e8de584fe6acc9b02b6c9591772d",
-      "zhSha256": "ba2f411d79213b41819d4f8af809940135982a687172df34b292834a423e794a"
+      "enSha256": "d4572784d7bece024435a5cf74a83349d1fae0783e43ac0705bfdcd710e45e82",
+      "zhSha256": "40c1b5ae82d0b82bfd5cca02151a8f019c0a6751d25a70fab2f3274be3182ce6"
     },
     {
       "zh": "knowledge-base/Cns/docs/决策与开放问题.md",
@@ -540,8 +540,8 @@
       "zh": "knowledge-base/Cns/docs/交付计划.md",
       "en": "knowledge-base/en/docs/delivery-plan.md",
       "kind": "public_reading",
-      "enSha256": "f847077cc5bc1821990681f1d04d58ac9bc9847e9fe61a2b407b6e80e4f770e6",
-      "zhSha256": "e88fd573d7e38745cc3b93be0602f87543abfaf80898b6ea7da3c4040a8abe09"
+      "enSha256": "c30e499fcd67fa7035bd7e5df48bb47ba6f4966d593a771c919f01260567b59a",
+      "zhSha256": "bc82632e947b7133d24806e1226aafd2211944ba37f60df72480dd1c5fc15630"
     },
     {
       "zh": "knowledge-base/Cns/docs/设计理念与定位.md",
@@ -589,8 +589,8 @@
       "zh": "knowledge-base/Cns/docs/工程规划.md",
       "en": "knowledge-base/en/docs/engineering-plan.md",
       "kind": "public_reading",
-      "enSha256": "0e68b71e60e5b4b6d1587daa23ce38203c16e1d11cae22d639a6f937b6cc77ea",
-      "zhSha256": "bca5ba9a05ffb2bccdc43538bf703dfc416c801da1a91659c572f4cf80fa08c4"
+      "enSha256": "f0f9703f4f817a75e4a7cbb1e221438ce01fcc88d9ae190c170d4ab68a0575e6",
+      "zhSha256": "d165eacde73bbc52bfdf05c5314c5fae960d04f88865bc6205e5c99d3435309c"
     },
     {
       "zh": "knowledge-base/Cns/docs/术语表.md",
@@ -701,8 +701,8 @@
       "zh": "knowledge-base/Cns/docs/产品需求说明书.md",
       "en": "knowledge-base/en/docs/product-requirements.md",
       "kind": "public_reading",
-      "enSha256": "4c158413a6bec626e492c8e74eb0db507ea7122cb07dc806a36afb74cb0309af",
-      "zhSha256": "2b0fbbd78c50cc7015ff0bfb5af7814302eff7535bc18efdec8b7cfcf5bac0ce"
+      "enSha256": "b4fd09bdc4bf3b9b0c54fcbff38ca825ca12a8777d66dc42ce862878550b6d90",
+      "zhSha256": "c57479d1f6bdf4ab575bc6b2f7386c6719f1a514e0f2979b65168b6e36a6e280"
     },
     {
       "zh": "knowledge-base/Cns/docs/工程事务核心合同.md",
@@ -1002,8 +1002,8 @@
       "zh": "knowledge-base/Cns/README.md",
       "en": "knowledge-base/en/README.md",
       "kind": "public_reading",
-      "enSha256": "72f46c4bb8c2a12b99ba7698c95d303c7d326538929236426034378033d7baa7",
-      "zhSha256": "298b3a818a0315f71e764d0993a7f9a41fd71afb28a0d9dcf09db0f46cc88d4d"
+      "enSha256": "526ab6a20c210876ad3bcf3bef6da65c927951f223479dea0a23da79dd8f8427",
+      "zhSha256": "97f9db667230c14118142b4214a5bb66f2a829ddd52f38cee643682da6cb3ccc"
     },
     {
       "zh": "knowledge-base/Cns/templates/ADR决策记录.md",
@@ -1079,15 +1079,15 @@
       "zh": "PUBLICATION.zh-CN.md",
       "en": "PUBLICATION.md",
       "kind": "public_reading",
-      "enSha256": "96558fee693f8a7d4ce3225550b1020daf7cf47ad4cf0299caf94973e42e3eef",
-      "zhSha256": "00545b5dd32a94cd65ac00ed900fa2cac5e560394a57bc6e19a5d4a143264a72"
+      "enSha256": "48efee3d7d9caed8b6cbbc829bc46a1c57c6d0bbfd10fec705ab9a2bb5305e8a",
+      "zhSha256": "8d58558607a2cb043c8305772767914c53ba711f9a2bf77217ba9718c0749140"
     },
     {
       "zh": "README.zh-CN.md",
       "en": "README.md",
       "kind": "public_reading",
-      "enSha256": "83e3204bce1e513a05cc975d95022d8901219ee818e0475fd83019aa827fc1db",
-      "zhSha256": "b7169aa55f3620bd30b89b25b91aef17efefb9e41e64c6c7a2be1af5e61b4845"
+      "enSha256": "3c70a8f5c87492e43ecc3bcf642fc3a7e6d050f98a1c199c76972437c3743ad9",
+      "zhSha256": "fcb5c153aa34f9faecd9dbba2a5c0bebdca788b5a7acdcc7e559bcb897e2fcc9"
     },
     {
       "zh": "knowledge-base/Cns/docs/显式时间序列播放器契约.md",
@@ -1795,8 +1795,8 @@
       "en": "knowledge-base/en/docs/architecture-and-engineering-plan.md",
       "zh": "knowledge-base/Cns/docs/architecture-and-engineering-plan.md",
       "kind": "public_reading",
-      "enSha256": "3d5d51a0b1832d735370018d67d994709f5e251654a85d2e08ef5fd3921ee118",
-      "zhSha256": "cd2b6c11033c52891d505ca59b07dea8e78ee99e3bf5913a8f70f0bcb398d301"
+      "enSha256": "8c53458552cde3fc3f17e310d44c9227cdd217d4868043f07ea0fc384bbaf8ac",
+      "zhSha256": "7ceffc37539040ff7652025dace790d117380548094437c90be7236acef379e0"
     },
     {
       "en": "knowledge-base/en/docs/resource-browser-workflow.md",
@@ -1907,29 +1907,29 @@
       "en": "knowledge-base/en/docs/m2-m4-delivery-plan.md",
       "zh": "knowledge-base/Cns/docs/m2-m4-delivery-plan.md",
       "kind": "public_reading",
-      "enSha256": "0e411a9f952960c762b2d25ed2e80d08fb72ef1c92480fd919d2f2dc10c58675",
-      "zhSha256": "163f4d60b68c6f24d35385a9d8155982d02defc721e990b9ce420bfaabbcf6ce"
+      "enSha256": "abbc1461059bd236ba2867e7aa83288e659ed6fe632cf92fafc28b8bb67bde7b",
+      "zhSha256": "921bd304205e27b7601e7416eaccc0751e88d84e0bca1e9f67417aa1d02b76ea"
     },
     {
       "en": "knowledge-base/en/docs/m2-spine-content-plan.md",
       "zh": "knowledge-base/Cns/docs/m2-spine-content-plan.md",
       "kind": "public_reading",
-      "enSha256": "55402cbc966db21b69c4a82573a00f1ee7a5b9942c8ff3583eb970d5d2027568",
-      "zhSha256": "dfbf2e5ba022992a9cad6312ed87ee4afa141c99a8aff17c9e31179c961cf496"
+      "enSha256": "3ad755bd72e2110c30676b06980165e237e9d155fe7b8dddd42840a18cc050b0",
+      "zhSha256": "dfdffc30e3884fb3336af57150c07f7f251a96b76c6c39d8b29ce365a0962b7d"
     },
     {
       "en": "knowledge-base/en/docs/m3-ui-text-input-plan.md",
       "zh": "knowledge-base/Cns/docs/m3-ui-text-input-plan.md",
       "kind": "public_reading",
-      "enSha256": "c5ba3903d4ca44ab10134635d5a636cd6193d8923225bcb1ba6583f8b9b0fa60",
-      "zhSha256": "3038f660a6ca8903641f4265486574189229e613efc1c34b0e0b3fefb2132e4a"
+      "enSha256": "5e609cd3ea1587087803a9265dbbbeb5e95e28941a248eb138f4991fb4de156a",
+      "zhSha256": "cac27604468060964001585720742f688d5abb7309dd2fa91dbea2fbb18e2cdb"
     },
     {
       "en": "knowledge-base/en/docs/m4-core-acceptance-plan.md",
       "zh": "knowledge-base/Cns/docs/m4-core-acceptance-plan.md",
       "kind": "public_reading",
-      "enSha256": "10759234b998d7fb46d8d19593692b5c22d20565c05039e641cfc404c954f149",
-      "zhSha256": "75a0e04aac57f4d9661170b089ae418e3ec66404a6e1332f61db1297cddefb4c"
+      "enSha256": "4452195d753865940f2cfe8f3801c6e0aaad41d03607fcbed3062f49879d10bc",
+      "zhSha256": "abcff0156c55e2c86e03d534da078fb2b61ccfd8e34f9638739769ad71ad4e9c"
     },
     {
       "en": "knowledge-base/en/docs/multi-pointer-input.md",
@@ -2117,8 +2117,8 @@
       "en": "examples/animation-outfits/README.md",
       "zh": "examples/animation-outfits/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "7e4a46a69cc2f8bd6ef76b97fd706580f4df1fa4bda23e56b98830048475f823",
-      "zhSha256": "5d383ea4bf393c057410479fc01169f293a514f6a5d6e3d17b3413dbf7d82c68"
+      "enSha256": "4218dc6905f68e2c914b17c70b9a75090768d92c381831c3d11c2e8d934eaeca",
+      "zhSha256": "b0beda55deff9e406c651d1ea909fe5ab1eea873c87bed0bc0ff28b1ca7e7a9c"
     },
     {
       "en": "examples/animation-outfits/PROVENANCE.md",
@@ -2229,8 +2229,8 @@
       "en": "knowledge-base/en/docs/android-device-validation.md",
       "zh": "knowledge-base/Cns/docs/android-device-validation.md",
       "kind": "public_reading",
-      "enSha256": "f9816ee643d9a49d8b89b08ef0a6cdb092c0b9708fb8e291cee917aff1f5c6fe",
-      "zhSha256": "1c68ed1e85a913e10a7a0b9381e24e407d0a340fda774ad9f9f54964d634ed95"
+      "enSha256": "0c30850b1a3ec162645ca95c7ee3db2192925182ae6addef25beab589619feb7",
+      "zhSha256": "c187f02cf67120427708ca486f3936b189a23a196fdecfc3d52ee1b10f514f0d"
     },
     {
       "en": "knowledge-base/en/docs/native-text-editing.md",
@@ -2250,8 +2250,8 @@
       "en": "knowledge-base/en/docs/android-native-text-editing.md",
       "zh": "knowledge-base/Cns/docs/android-native-text-editing.md",
       "kind": "public_reading",
-      "enSha256": "85acb80ea1e54ab44faa339877bb1e9205f037917043d9a67a4adf8057f75326",
-      "zhSha256": "a9b2fcf57d6e2503233262d415725cae7089700e05117ba4b3b1e3a08921c5d1"
+      "enSha256": "4d51bb4a229abb983303526b4a63c2562e26626fd42c4ade5715c86064857700",
+      "zhSha256": "79d36573c978a4052f23c0f7ae1b2acf4de54ae1629d62f5109f69e413b3a2ac"
     },
     {
       "en": "knowledge-base/en/docs/ui-layers.md",
@@ -2663,8 +2663,8 @@
       "en": "knowledge-base/en/docs/api-reference.md",
       "zh": "knowledge-base/Cns/docs/api-reference.md",
       "kind": "public_reading",
-      "enSha256": "c2f32e4f40976faf06bf7540c7d31e52bf4bed7441d21fab694f6d7c8de589c3",
-      "zhSha256": "000b3b37ec8e93cd78a35817b35d3154b65570996f2f323013f4f37957f8c411"
+      "enSha256": "05fdd55b6d41e0ce9887455063aad122b827db1f926358ed8fc7b88950630d13",
+      "zhSha256": "ef71f73d361d0af0db7dbcff2004e6390ea5515d6fc9c34679a0134361939f80"
     },
     {
       "en": "knowledge-base/en/docs/shared-2d-hardware-results.md",
@@ -2684,8 +2684,8 @@
       "en": "knowledge-base/en/docs/release-archives.md",
       "zh": "knowledge-base/Cns/docs/release-archives.md",
       "kind": "public_reading",
-      "enSha256": "350452e7f0a7663b5d8a0f960a09aa138a672dacca76981ad9f2188869a873ad",
-      "zhSha256": "c973ee1f61abd96c646cf00e4bad4ae3b32b40513c0689e4bae92d1a0dd22d52"
+      "enSha256": "3ec99211ee532661c01c79007e078ea6b0152218afad07cd5723c8c7efed46e9",
+      "zhSha256": "e09ccca394d6392a67355c9300111af8a6d9a652474da8158e096f155ef6015f"
     },
     {
       "en": "knowledge-base/en/docs/agent-bench.md",
@@ -2733,15 +2733,15 @@
       "en": "knowledge-base/en/docs/android-project-player.md",
       "zh": "knowledge-base/Cns/docs/android-project-player.md",
       "kind": "public_reading",
-      "enSha256": "23df7b0f839deb6879e77a94f54bc323e99b4493b82b90035b607575b1393053",
-      "zhSha256": "9310a3cae86b5ff04a5ed04347f17696fb9b7a3e7725dde66eedc0142d8afdcd"
+      "enSha256": "e9603310ccc41145f060f731bdc57103e3b68472ca88d4c234d2d8d4f0c2fbdd",
+      "zhSha256": "4d01391e9998893183615f9b8ba83fb1b3c044d4e06a4df21327e9e75196b4f5"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk.md",
       "zh": "knowledge-base/Cns/docs/runtime-sdk.md",
       "kind": "public_reading",
-      "enSha256": "81a9464132132fa6dec2448f7580656a0889d232f6561c4089edb2e2f3e7bdca",
-      "zhSha256": "7e52141998c8de41bc4878759382fc11cad19c372d953468d054a06aaa90e130"
+      "enSha256": "9a0f7aa9fe4ec215536378e35f687745680640453a8d74a387c40f0872b938cc",
+      "zhSha256": "02fd45dec9d8d446bf55877f8097c1a19c98afb04563a9649bbd56831cd4aa7d"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-fold7.md",
@@ -2754,8 +2754,8 @@
       "en": "runtime-sdk/android/README.md",
       "zh": "runtime-sdk/android/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "b2c6a6a43e5f303bb35e88a5474291bf398a7dce8a1efbbf303213b971b590e6",
-      "zhSha256": "87c85f2a9bf4efd1f06a17fed9fba2495ff6047a614caa3d08440fc2fb385e64"
+      "enSha256": "8ee35c8bcb3befd5ac4d0eb54fac995bd311d7225730137f022da002f487900b",
+      "zhSha256": "aaa6823f9150b0a23bae00cd105720e0add41a9f96014896a7016be0ea0a0c8f"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-v8-fold7.md",
@@ -2796,15 +2796,15 @@
       "en": "tools/egret-migrate/README.md",
       "zh": "tools/egret-migrate/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "647bcef836cd0e8c468f2d514c20a26a0f4e9a4e2ebf54126ecf9f09af0e5f08",
-      "zhSha256": "d99716d2bc61339f21b051b956777d07791e2aca197f3550035bdfd6c8dee7ae"
+      "enSha256": "c267340395c0839131dc3173b1d89f7fb8c3f3083aea37a4d1faac0e4e2b583a",
+      "zhSha256": "2fda8774526279ebd780c6f102cc5ddb00fd783d8cc56431e272c0caf9c857af"
     },
     {
       "en": "tools/egret-migrate/skill/SKILL.md",
       "zh": "tools/egret-migrate/skill/SKILL.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "cec9e53344b4a42b83fab3e14c61d24d66f9df1adbbf12a5f24ce0be65cd7cd6",
-      "zhSha256": "dfe9aee180e587109a280409da347f9dd8eda9a381a0ad4f9cd8f01f4f574945"
+      "enSha256": "e6b6b63c7dc3021e9d58d97be76bfc10ad1ad4c8ee006397008a68929dbcc7e5",
+      "zhSha256": "cace205da69085e7bdea23613a1c8d826f85ce1751a0442a5e83613171f6bd80"
     },
     {
       "en": "knowledge-base/en/docs/texture-a1.md",
@@ -2859,8 +2859,8 @@
       "en": "runtime-sdk/ios/README.md",
       "zh": "runtime-sdk/ios/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "84d2cb6a457efc9543cfd46dbe663068466be3cf10ea5420e94b9750b8ea7437",
-      "zhSha256": "27280aef4688c109e08c1e88c7cad68a0e3389ba3a1ec238b54034df1440a413"
+      "enSha256": "fed3e5847602dde14069ba0446813be15b07c64c55217224355301131dda2489",
+      "zhSha256": "3a43cb6dd75143cefd7e92dc08e1bec89e6c392bf3fdc2438b2b3e8070dd7601"
     },
     {
       "en": "knowledge-base/en/docs/iphone-safari-device-batches.md",
@@ -2873,8 +2873,8 @@
       "en": "knowledge-base/en/docs/android-migration-build-kit.md",
       "zh": "knowledge-base/Cns/docs/android-migration-build-kit.md",
       "kind": "public_reading",
-      "enSha256": "7990705a786c359e49533463ec334a89bd65411d1f5919e17d7a27e24700366f",
-      "zhSha256": "ffbda330f9263b791d44614275109f689f69629b3f678bb6c8a42d480ea8da70"
+      "enSha256": "b7d084aec88e043c0a3e1fd50bd7ad4b663c1108fc539d2bb1e5c60a80c153c1",
+      "zhSha256": "4206e8d22eed2b23e8346136e9883e8fdee69d203da09e3bfcdc8931e0e7f7f2"
     },
     {
       "en": "knowledge-base/en/docs/classic-game-android.md",
@@ -2887,8 +2887,8 @@
       "en": "runtime-sdk/android/network/README.md",
       "zh": "runtime-sdk/android/network/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "d601830aa0eb3400a66fb25040f82e304a0875e5d60ff7f0c86c7f4a83472fda",
-      "zhSha256": "08c716d0281645f2529273ae56186628fde0f6bfde1c41860f49b737e00bd738"
+      "enSha256": "aa937c82901c38a05b5801ef8bd91dcc3431aebb5699da7486d265c22834ca2a",
+      "zhSha256": "6e16087f33de7d2f0828ff3e0f83bbd6c620b6b96d375a8090f2b097384714ee"
     },
     {
       "en": "tools/egret-migrate/compat/README.md",
@@ -2915,8 +2915,8 @@
       "en": "knowledge-base/en/docs/native-portable-project.md",
       "zh": "knowledge-base/Cns/docs/native-portable-project.md",
       "kind": "public_reading",
-      "enSha256": "6db7d0b612864b23646b4107d9d52160a9e8b82bed1417b2e1f8c1449a968134",
-      "zhSha256": "7b376a824ba88273e357848fa961c6bc3e9899802c940f71de7e4ddb82c8c466"
+      "enSha256": "d9d7f096bb935e6e0c4072ca6ebb9371df8149546774ce9f9a382418ef84133d",
+      "zhSha256": "5f9c6fc130dd4cdbdaff0aaf75e3ab5e1a1ca328e2c7b34469c83f827ed2153e"
     },
     {
       "en": "knowledge-base/en/docs/november-27-claude-hardware.md",
@@ -2957,8 +2957,8 @@
       "en": "runtime-sdk/harmonyos/README.md",
       "zh": "runtime-sdk/harmonyos/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "d81fafd5eb3a0848f26f7f69dcd1f9a3758fae33df5d189482cab4cd3b0154b2",
-      "zhSha256": "94c6e7cd4070cad0d5cc572d36a0446bea0d9795cc6f36aa7d13c88b9392b2ca"
+      "enSha256": "683e94b43062cb57d19cb031218fff7befd1471894085a9314c85a8af494e7ed",
+      "zhSha256": "fa9acd4b6718499fe6ec930d891aa3eaa9759ef4c7f7d4d664f73fafbb5b3f53"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-harmonyos.md",
@@ -3041,8 +3041,8 @@
       "en": "knowledge-base/en/docs/runtime-sdk-harmony-lantern-audio.md",
       "zh": "knowledge-base/Cns/docs/runtime-sdk-harmony-lantern-audio.md",
       "kind": "public_reading",
-      "enSha256": "862ce933e9b8e18782cd7843f3c9c2ab55b8600d3fa39a897c5789f5869127df",
-      "zhSha256": "1fd39208794a19966b8b94d14d7b9c7e8a04991f787fae9def00f8a45b107938"
+      "enSha256": "1bd081acb612aecb02ee9acdfba857ee0b11fba78a3a86482252330ba3ef44cd",
+      "zhSha256": "494bf7a248a5c4bc6c689cfdc5305eab1fe30605a855d522ca42110925eb7ed5"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-harmony-audio.md",
@@ -3076,8 +3076,337 @@
       "en": "knowledge-base/en/docs/rsdk-developer-preview.md",
       "zh": "knowledge-base/Cns/docs/rsdk-developer-preview.md",
       "kind": "public_reading",
-      "enSha256": "bd35d1e37673b537f4d321070171fe9587e6a3d492e8b22a5bcd74a16ecb411f",
-      "zhSha256": "e00fe313b855f153b3923a1be64d6f5cbe092acc1e11e4df3eb2d07f980c6721"
+      "enSha256": "b0ff5cadbe8907359240cfc1f44b4d99465fc750d43ad64b6fb573af25fe8859",
+      "zhSha256": "7ce8ba44040884a55ac189e09d7eb332628a5a63dfbeacb5354805b84732b9d3"
+    },
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-native-planar-reflection.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-native-planar-reflection.md",
+      "kind": "public_reading",
+      "enSha256": "d49dfe2a49a720c01bcbb6e3772c1b7b15feb925013359651cabe7dc2d734835",
+      "zhSha256": "a0937664eb53fb443da915d8fd21d3e5fbb831946552c387ad74a679c0abaef7"
+    },
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-android-parity.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-parity.md",
+      "kind": "public_reading",
+      "enSha256": "7d4c40be9b78645a9c67b7d0a4fbcfaf25f477594032704aea47113dcc226cf8",
+      "zhSha256": "4387c6373c81a53adc4c7ca748f07ee013f3e8f6f804bb308df0ff08312654be"
+    },
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-android-portable-audio.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-portable-audio.md",
+      "kind": "public_reading",
+      "enSha256": "3c9eca66f9cfe87c5c443b8f8f6cda96dc05a6a628ccdb3b2d963d7f5eac7e61",
+      "zhSha256": "520e382f5bde5a5fbb8569babcd6eba51a272ff8ff1e9c2643ab241ebaaac866"
+    },
+    {
+      "en": "Wing/README.md",
+      "zh": "Wing/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "47a3b5a8507dcd819f8474a51cabad0e85bee91bd79e6b1eab8a95d41f5351e0",
+      "zhSha256": "fce1f6c50c22d5d7c94f1cab4c677a15003926aca12b3f45bbb6f80d7f5c22fb"
+    },
+    {
+      "en": "Wing/docs/ARCHITECTURE.md",
+      "zh": "Wing/docs/ARCHITECTURE.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "38833b4493f675800499a514ce71788818c914f0e1cfdb39c95567f9c07e3a0e",
+      "zhSha256": "3bca76ddf6170f2e6b429627820c34ea232aced46438e942379ef924bacda46b"
+    },
+    {
+      "en": "Wing/public/brand/README.md",
+      "zh": "Wing/public/brand/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "f2992a8320a3b0f18850beace77f024cac0368ae1fd01ab27fc4233cab24dc1b",
+      "zhSha256": "beb9282a374b30969321f0011daff8b78af348f3a97d3724605423453eb06129"
+    },
+    {
+      "en": "Wing/vendor/egret2d/README.md",
+      "zh": "Wing/vendor/egret2d/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "a59636f5ba41049c5efee5f3aadf881594305fceeac0798e52ac4fd0ea1e0c44",
+      "zhSha256": "2dad6061f119bb6caf89a31e7f980cec315a324fe8820eeebbc7a04d75216967"
+    },
+    {
+      "en": "Wing/vendor/egret3d/README.md",
+      "zh": "Wing/vendor/egret3d/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "a59636f5ba41049c5efee5f3aadf881594305fceeac0798e52ac4fd0ea1e0c44",
+      "zhSha256": "2dad6061f119bb6caf89a31e7f980cec315a324fe8820eeebbc7a04d75216967"
+    },
+    {
+      "en": "tools/migrate-distribution/README.md",
+      "zh": "tools/migrate-distribution/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "7a118d6d12ab673a6decfe0831f14bab14692db2a63a9fbee72e38c6b92377c5",
+      "zhSha256": "e6ff5328f36960173a0a3c1ce578d9d21664d6b665c0f76d7f35018fe2f01a3b"
+    },
+    {
+      "en": "knowledge-base/en/docs/native-network-production.md",
+      "zh": "knowledge-base/Cns/docs/native-network-production.md",
+      "kind": "public_reading",
+      "enSha256": "7b89bd54e36464bd362ba7147017f178cf9ae549cb72109f40ff2ff1bab95121",
+      "zhSha256": "e545eb33a2ac2c184292fee6ab77250398cd2b1b9935bb38e4dfd1c64dd11ff6"
+    },
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-native-custom-fragment.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-native-custom-fragment.md",
+      "kind": "public_reading",
+      "enSha256": "c21b69c284322d1be3100cdae1f0ac1dd9e8dd730b7aad30b480976bc6753a5e",
+      "zhSha256": "f5d2ed9efd4c10e1865a23ea6f30b244c44946d401b343f9129d41b2d2085845"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-adaptive-rendering.md",
+      "en": "knowledge-base/en/docs/rsdk-native-adaptive-rendering.md",
+      "kind": "public_reading",
+      "enSha256": "b9571083f4e00ef79de483e40b7488a3e1a063ab2fde1b1eedad0ef5a130aa8f",
+      "zhSha256": "0c4a8fae56905fdbe25124d61282dc9a5b3fc4424af09b8f25744d4c36c02ef5"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-advanced-transparency.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-advanced-transparency.md",
+      "kind": "public_reading",
+      "enSha256": "0638416d9838503002c490a5ba411c40a03e6974c82e66ad7f80385b497613df",
+      "zhSha256": "9768c4a327dffe7163cb25e21c8c513e5a477932006a503682271dc1b10240f6"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-affine-clip.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-affine-clip.md",
+      "kind": "public_reading",
+      "enSha256": "6a5690897f639c3fde82c5c6c5f6565f7eaaf9b90b53455cf4cc55da8d61f227",
+      "zhSha256": "bbb22edfd791e8195a41d29661480f359cbdd250bdf007abb72a1d204376bdb2"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-alpha-mask.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-alpha-mask.md",
+      "kind": "public_reading",
+      "enSha256": "1cbefc5c04c98f890a98793fadfb479905eb0d942463f09836354030fcf4e6f6",
+      "zhSha256": "c55f22bf49b7a1fb836629eaa63f2d21292d5a6ac1d1ecde6e43b6366ab02f38"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-coded-ui.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-coded-ui.md",
+      "kind": "public_reading",
+      "enSha256": "3d0146ee47e6ac591f6f92b6ca6cead9aae449d02d03ef994a8ad3f3e25ca6fc",
+      "zhSha256": "21c228e7dcc1d1221b01e360f26e5fa30b21de2bc3cd89d751df12558b3b1461"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-lighting.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-lighting.md",
+      "kind": "public_reading",
+      "enSha256": "00083f0a8ae553a5b936070a52acd558574d6273355d179e6158edc62e8c8653",
+      "zhSha256": "e43cd97a57029630cd4a7792307a79fda7621ea41a71d86a9e818bcff2f8efce"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-particles.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-particles.md",
+      "kind": "public_reading",
+      "enSha256": "2bb6f273b74ee5a525087a6940f7e11353c8051879b59ca321aef65bc3c66c4f",
+      "zhSha256": "0719dcc768c7feffb1fa8382bca80eeb8b3f2b39cb16fc1aa6f9fce3cfb7d8aa"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-reflection.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-reflection.md",
+      "kind": "public_reading",
+      "enSha256": "5130062084864849c99871fc8e412bf746967bca6c6ae32fd703ee22dd34659b",
+      "zhSha256": "fb2a7ac5d6b3c7ff12b22f6f81003225b51d75c5f881f776d5b0a2133744683d"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-samplers.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-samplers.md",
+      "kind": "public_reading",
+      "enSha256": "53161468e33f784b847eecd9385ad39ca0bdac5a0180cff889623a7d7965090a",
+      "zhSha256": "47722b3742d3e62c5a0bfbc39756f8834b7daabc853fa2acd6e86820c10f8723"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-tiled-lights.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-tiled-lights.md",
+      "kind": "public_reading",
+      "enSha256": "1a4e56d5bcdace2586d0a1affcf5282a1958d1ef32110408437554bf304f5d39",
+      "zhSha256": "584aed177a6717d3302214130031a3979a4e28750f13ed18746d7f1c9f3c2e1a"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-compressed-etc2.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md",
+      "kind": "public_reading",
+      "enSha256": "842de77e8bb8ba59858c0a104c72479a9a7bcddaba45a25bac75856b8bac266c",
+      "zhSha256": "f314f5114d1b596b5df54e8a9cd352941a93674b898c17c4f9b06955ff3c9764"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-declarative-views.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-declarative-views.md",
+      "kind": "public_reading",
+      "enSha256": "85be76eba1682cc9253d75280b09e9e19640682e582df6c0bccbd84d08c811a9",
+      "zhSha256": "9a581fc4d894b76927ac73c390851a4c100cb8085271ad99acfcac0166002761"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-depth-post.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-depth-post.md",
+      "kind": "public_reading",
+      "enSha256": "4a9f7e7049da3232180081b3e0ef10b2145c6870f66cd2e5887df233a27f2afe",
+      "zhSha256": "893d0819b75493723e12c160824bb743b2a49d942a1e086cd05502c02da9f37e"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-fog-sky.md",
+      "en": "knowledge-base/en/docs/rsdk-native-fog-sky.md",
+      "kind": "public_reading",
+      "enSha256": "915eccd3328e95e14e3d2f850cbd6cde9d5e8920bf0ad70c0e7353f7e98c6496",
+      "zhSha256": "83a243ece0dea4da852876cafd2dd5da9f683cbfb44b70a6573e19a3322dcb59"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-ui-host.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-ui-host.md",
+      "kind": "public_reading",
+      "enSha256": "2fb563ad7da87392e9d497f2aeede8599717ed042b86b75a9d2c203fc2abff0e",
+      "zhSha256": "ac8f8e2d7bd591bec437722acb99db28b09139832098e09b7608d1cd935ae4af"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-full-runtime.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-full-runtime.md",
+      "kind": "public_reading",
+      "enSha256": "075cfafa90fe14c0ca69acbf2d6b106de94d062391c659a4ce3da5e29afc7217",
+      "zhSha256": "82fcba7982ea2cf5d05776f14aef4a4d3b5ff9fa4167ffdbb8f11f8282e66e7c"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-ibl.md",
+      "en": "knowledge-base/en/docs/rsdk-native-composable-ibl.md",
+      "kind": "public_reading",
+      "enSha256": "bd42785cc8aeec5c7b8a08f27cafce10e65a3a533a55ff50616ab9854d5d74c1",
+      "zhSha256": "6dc27626c90b7cf497676163e1971ea5079ecb4bf437be5ddc1062a43fad6131"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-instancing.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-instancing.md",
+      "kind": "public_reading",
+      "enSha256": "6987f6d7c1c030a135b521ce246a3dc46b0160c79ca7af41d295765bec1e72b2",
+      "zhSha256": "58654026a9f675ce4a2850345f84d2eadff63dd7e71046602fc85cc98e8382ee"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-large-instances.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-large-instances.md",
+      "kind": "public_reading",
+      "enSha256": "f1e58d828568fa926a3481a064be83afa10b0775bb28c49ee0ee0a910244ec6c",
+      "zhSha256": "d337db38c2e476c4a86d851f2383c87b7f1406a1d4746ce8d87067b2c6389ed4"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-metal-hooks.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-metal-hooks.md",
+      "kind": "public_reading",
+      "enSha256": "015494ac45db5f12e6728f9e72a63cb55e90eb947bfd3e012e81d7758e44498c",
+      "zhSha256": "a8acaaeb1799e613976df5416bb72f1cc416438a84fb71d1cad1804d75c1582d"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-mixed-materials.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-mixed-materials.md",
+      "kind": "public_reading",
+      "enSha256": "e09eecebeb99d659c8fda1028cb7c2370a4bc2194ddfe42a8c8952c2d24c257a",
+      "zhSha256": "8cfd3c53f19e322ee0be5129d89d25115a0d51f27a1a7ba27c95b37057faf0f3"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-offscreen-canvas.md",
+      "en": "knowledge-base/en/docs/rsdk-native-offscreen-canvas.md",
+      "kind": "public_reading",
+      "enSha256": "642e0de9922de8afa6440fa127bd9c8da059778d81bca63d9bcb085aa014f67a",
+      "zhSha256": "f51bcc47afb3644b578a7e7c38552ee015bcbab019c9fa0fda4a6841a8d8bb14"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-paragraphs.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-paragraphs.md",
+      "kind": "public_reading",
+      "enSha256": "1d60dca3d469a24c422a1d797d744d3e4cb5dd604306f77b0f3a2e10beacacb9",
+      "zhSha256": "d3cf045c40a719bec806d741eae0d765d631a1fbcedf7a622286930530e58875"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-performance-baseline.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-performance-baseline.md",
+      "kind": "public_reading",
+      "enSha256": "fc6a065e63654c94c3d59828dc9ee10d7fbf7eaab96b7d83a71d01d6d8c8b36e",
+      "zhSha256": "341e51b84dde311bc783fe6a74b27e181a4f1787f3578f70d1657759e39d675c"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-segmented-geometry.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-segmented-geometry.md",
+      "kind": "public_reading",
+      "enSha256": "9238d460972d488826fc13c8352cdfcaf12f68be53ba48ec631b1fcfe54071e0",
+      "zhSha256": "b41e5ad230a424550819abba53cb3ddd9e43021df667d33ca60547468b82b048"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-shadow-atlas-contract.md",
+      "en": "knowledge-base/en/docs/rsdk-native-shadow-atlas-contract.md",
+      "kind": "public_reading",
+      "enSha256": "3fe53f599f3b5b51d5a52df42bf4abf39ccabcc806a7a175c7c7f9d4b33d724a",
+      "zhSha256": "8ddf1258825ff3454cc5ee3911e3d308e5760345d98baf8ff0cc4eaa905bd33b"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-spine-tint.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-spine-tint.md",
+      "kind": "public_reading",
+      "enSha256": "f5b1d1c29bc4a4dc30bfc9f357fe82cca6e6c0f2b29d883ed0bc06e6606a48b0",
+      "zhSha256": "203f185d2179e9cb62be41a58eb860b4c989b60f61e4365c3e15cc6ee9d9afd0"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-static-layers.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-static-layers.md",
+      "kind": "public_reading",
+      "enSha256": "273408ce5c13a09562ca4ea06e94dcd725096456482ef53b61d92de3f7cfbcb6",
+      "zhSha256": "d73d4b2a10e1360e1e87f058752d03041db85037d67f314ed568732044805da5"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-thin-transmission.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-thin-transmission.md",
+      "kind": "public_reading",
+      "enSha256": "6ddae35f4e00283c0e007958f69fdc621df26a6de3959edc67fd333c523e948d",
+      "zhSha256": "5d68d87c8080b8e3ae556db9777dff9465148a1c40ecfba1e4730b27f4cef922"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-glsl-hooks.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-glsl-hooks.md",
+      "kind": "public_reading",
+      "enSha256": "00600eb384dd4a4cb39e1efc7841745a7ed9686ea277dadad657a0d568f8aef2",
+      "zhSha256": "23701ef21feab8f3ac50543d8d5d87bdec7d684d109e776c353e7ebf3848c4db"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-uv-billboard-contract.md",
+      "en": "knowledge-base/en/docs/rsdk-native-uv-billboard-contract.md",
+      "kind": "public_reading",
+      "enSha256": "93f88984310c1e3e61e53430229d8e095030897e035c42f49daa0f77abcac6d7",
+      "zhSha256": "6d62238c287d5c04add34f6fb3c7ad80797b7dee71479832c93dedce3aa6edbd"
+    },
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-water.md",
+      "en": "knowledge-base/en/docs/rsdk-native-composable-water.md",
+      "kind": "public_reading",
+      "enSha256": "045e4edc8f0bf7305f69d1f18264675ab506d0de426e2449c0b829c26cf7eac9",
+      "zhSha256": "f3d3ffe3a14158a807bf93c3b76a7d01f425524e645ca09e4b3dfedf05011ce6"
+    },
+    {
+      "en": "tools/rsdk-distribution/README.md",
+      "zh": "tools/rsdk-distribution/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "d302ea6e7493025703f80f50f71f9eb52165b700f4a0cbc94c22da81a5552f69",
+      "zhSha256": "4a58725fa8f7a22ad480b70f98f71b1ef553f793fd75763a82230fd9e7d71ffd"
+    },
+    {
+      "en": "tools/rsdk-distribution/build-tools/README.md",
+      "zh": "tools/rsdk-distribution/build-tools/README.zh-CN.md",
+      "kind": "public_reading",
+      "enSha256": "3ee3542189b8ae489a4870a6955bf80537cbfd0700be63fbe74f4f30caad09e1",
+      "zhSha256": "978cc557a6a9dcf75a975c64134cb3d5c14994237a68fc0d06ca256d152bd42a"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-shared-game-entry.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-shared-game-entry.md",
+      "kind": "public_reading",
+      "enSha256": "6c0c760f7c7661c2b5fe2be8c9d93ee1497997a4f50ce6d547b4b8eba4ef4b96",
+      "zhSha256": "1e9bb6f74d5ea93547a922ecad521f83c13b7ddbb03bd53ad1fc5f3540b5e5c0"
+    },
+    {
+      "en": "knowledge-base/en/docs/rsdk-trimmed-unicode.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-trimmed-unicode.md",
+      "kind": "public_reading",
+      "enSha256": "e00b326ac263581e2d90d79aaf3ff530f2437356afde12ed9057c53c47be42fd",
+      "zhSha256": "2012667ebfbba3c97b35eb81e7feda1e9568950fdf2091a86acd91a3cc1279da"
     }
   ],
   "registries": [
@@ -3333,7 +3662,7 @@
     },
     {
       "path": "packages/runtime/src/Texture.ts",
-      "sha256": "8bd34ec511817a083462f38fb9ff14f9cb04eee01bdd459e3601c7d23ebe5fbf"
+      "sha256": "1c9c36ce706bec73e65d7f1eeae2a06f31c4bad50e62a1fe3d8289eff6a9060e"
     },
     {
       "path": "packages/runtime/src/assetState.ts",
@@ -3419,11 +3748,11 @@
     },
     {
       "path": "packages/runtime/src/Mesh2D.ts",
-      "sha256": "684366f88e84ddcaa60e244375f9ca770f7a6c4ce98e59290d7c0d1de8330fa4"
+      "sha256": "e1cc1503ff5d681769d96036a10b91a1d02bcf05c0ffc3121650cc4b32826ec2"
     },
     {
       "path": "packages/runtime/src/meshCaptureSnapshot.ts",
-      "sha256": "1259670e400cbe432f2edf176d1b7ddb6dbcc08d89c89038c4b3a30a9c4ae966"
+      "sha256": "7dfc9edb5b891bfb26939c4d070c3bc5c063f55685b746b07e0e90ff7e9ef933"
     },
     {
       "path": "packages/runtime/src/meshDisplayState.ts",
@@ -3487,7 +3816,7 @@
     },
     {
       "path": "knowledge-base/tools/Validate-KnowledgeBase.ps1",
-      "sha256": "717a1a4edd6834e1f860f2c455519a1a4cf01587e7761c46be367cdd45740a27"
+      "sha256": "af0628a87de613592f47336300f0468acc781de883b39ea3b6464fdc021bb71f"
     },
     {
       "path": "packages/runtime/src/displayHitState.ts",
@@ -3675,7 +4004,7 @@
     },
     {
       "path": "tools/spritesheet-types.mjs",
-      "sha256": "c3e39ca5950d59c6ad48950e5c6e9c43611dba1f716a3255b07d264d12050a50"
+      "sha256": "7e1ab0410f0e7dcbc59d4a3cfa5ceb4d1fce9cfc0295e78bb0cd006e2149c481"
     },
     {
       "path": "tools/check-repository-hygiene.mjs",
@@ -3691,7 +4020,7 @@
     },
     {
       "path": "tools/prepush.mjs",
-      "sha256": "5761743557554ee031fd8b267c2e8b994d2dac6dee286837792d4fbb255a2a44"
+      "sha256": "018beb1646ba0cda900e89c0d3c7e52e0269936b779f99d6e9682c044183b758"
     },
     {
       "path": "packages/engine/web/image.ts",
@@ -3951,7 +4280,7 @@
     },
     {
       "path": "tools/check-incremental.mjs",
-      "sha256": "a03c5ec5fd04fa4b6cb2d17aaacfeb3d87ffe5c8f138e40f4999eca8849b9c3f"
+      "sha256": "e81c2cf073ba7d08717113d75f0a2cb9f970bb2430bf2fb0b005a65a108d40ef"
     },
     {
       "path": "tools/browser-prepare.mjs",
@@ -3979,7 +4308,7 @@
     },
     {
       "path": "packages/contracts/src/SharedGeometry2D.ts",
-      "sha256": "ab6be335b2f5b33404d6c59f2b881a0e5caa1ec772fa7884d158380052ba22fb"
+      "sha256": "e4a6b4637f9a99bce9b740a5ee48ad71a3612a9ae0e4094ca531312c395ca92d"
     },
     {
       "path": "packages/contracts/src/SharedMaterial2D.ts",
@@ -4003,7 +4332,7 @@
     },
     {
       "path": "packages/engine/rendering/prepareSharedDraws2D.ts",
-      "sha256": "15c39085778aed17ed7a8c2769549445b4c95457c5860d60843f5349d1f76ba1"
+      "sha256": "ecb9a2906f3d3beab7921b8ad889a5b8a79f2c7f8e5b13a5fca6007c1484af60"
     },
     {
       "path": "packages/engine/rendering/sharedColor2D.ts",
@@ -4011,7 +4340,7 @@
     },
     {
       "path": "packages/runtime/src/sharedFrameCapture.ts",
-      "sha256": "ad481ae8f373e72eaf5a4c96f9c2842b08ffab66e30300e5da6d14427e35c4b3"
+      "sha256": "fa1722cd9c762ae21e93250af93366c50505dfca6b59a82cb4d5ad6f14861aa0"
     },
     {
       "path": "packages/engine/web/webgl2.ts",
@@ -4019,7 +4348,7 @@
     },
     {
       "path": "tools/check-push.mjs",
-      "sha256": "5bba7f21ab877d6970ba8527ea4efd6cc9f2e5611325ece5dee39547b031b0cb"
+      "sha256": "44794a0a5f8d2ed3f64949332d0f54b8babe1f5cd0855bf9b3bfdaa5a3de0577"
     },
     {
       "path": "packages/contracts/src/ResourceManifest.ts",
@@ -4119,7 +4448,7 @@
     },
     {
       "path": "packages/engine/src/ui/index.ts",
-      "sha256": "b2412419bca009aeb1340b3e82fe6a31d3ab0627598ac138fe2c271497925f58"
+      "sha256": "1a78b341786445ee215f370d17bb0ffe0538d7d26e628921fbcdd2e4b0c3ed42"
     },
     {
       "path": "packages/engine/src/ui/types.ts",
@@ -4271,7 +4600,7 @@
     },
     {
       "path": "packages/spine/src/instance.ts",
-      "sha256": "446baf7b3381d57cda12fd814505d117c2747a1cb05a9132c23bcc9a72beffca"
+      "sha256": "e437fb1f634e6b060448075e84f1663e2c3318afc56bb7e98ac4c951df40bf43"
     },
     {
       "path": "packages/spine/src/instanceTypes.ts",
@@ -4287,11 +4616,11 @@
     },
     {
       "path": "packages/spine/src/drawGeometry.ts",
-      "sha256": "0436f1228272ea28b7d335b4a0a39df02de4aa8caceac55fefaf265f1682064d"
+      "sha256": "7fecae9987bdde3947d76394cb00f92dcf847ba1ce508fe073de6c2cc0f460a4"
     },
     {
       "path": "packages/spine/src/display.ts",
-      "sha256": "8f7b20d5a75ffd0e01abcded86ba60eff3fe0a039bb0b67b8386e3fec1a67740"
+      "sha256": "ad6c77c1a63e0bc0b3e8ba440743a00cedc0d91c153dcbbb56de36594a9ea6ae"
     },
     {
       "path": "examples/ui-key-navigation/main.mjs",
@@ -4607,7 +4936,7 @@
     },
     {
       "path": "packages/engine/rendering/world3d/Material3D.ts",
-      "sha256": "6390cf16d1ad3a5e7d6b22106367e8713392dccdc59e1c148cc3b0e159df24a9"
+      "sha256": "4e0b138948fa9b14bcab6bdc381fb1a005a8fb741f077cf2602c4a558d110372"
     },
     {
       "path": "packages/engine/rendering/world3d/Mesh3D.ts",
@@ -4643,7 +4972,7 @@
     },
     {
       "path": "packages/engine/rendering/world3d/index.ts",
-      "sha256": "ca1777c76153704ca9cc670351975b4ed0183a8f3da5c2c870247d5b281f8463"
+      "sha256": "a804401d97d023a6d16d5f2a045f7bd41b440b7617e21b461f2d906a8523f582"
     },
     {
       "path": "packages/engine/rendering/world3d/math3D.ts",
@@ -4671,7 +5000,7 @@
     },
     {
       "path": "packages/engine/web/world3d/frame3D.ts",
-      "sha256": "a260c9158b8255b14f0609618700058e78cadbc4c8d578d208cf0bd1e0ddf3cf"
+      "sha256": "752a8609e4f89c1418c786ae612cb84c95496006e063474e4b0fd05f0881d62f"
     },
     {
       "path": "packages/engine/web/world3d/gpuResources3D.ts",
@@ -4751,7 +5080,7 @@
     },
     {
       "path": "packages/engine/web/world3d/post3D.ts",
-      "sha256": "aa163e558acdffac8f27e8bfbec909a367000fc629ade87b7a9faaefcb9fca59"
+      "sha256": "c6191f0d2f95f016977cd40ce5d8828e56a15ccd84c989be654dac2f7575203a"
     },
     {
       "path": "packages/engine/web/world3d/postWebGL23D.ts",
@@ -4827,7 +5156,7 @@
     },
     {
       "path": "packages/engine/rendering/world3d/Water3D.ts",
-      "sha256": "ec18f1eb53e4102cc4db1902110ca229965482d2ee4a645905edfae2d0ecc7fd"
+      "sha256": "4c6a75b1a9a507ae388eaabba2f6433c5732a461cd871bd56eaccd0b65cfe7bb"
     },
     {
       "path": "packages/engine/rendering/world3d/AnimationTexture3D.ts",
@@ -5387,7 +5716,7 @@
     },
     {
       "path": "tools/pack-release.mjs",
-      "sha256": "3d0d8940909dbafed23f3c9ff97bb2676eccd8fdbfe264a7fdab765deda6228f"
+      "sha256": "c889f95857797fc6358b6e1bf3b1f996aa4c5af5cdcd52ebd96f6e8e0ca54e91"
     },
     {
       "path": "tools/verify-release.mjs",
@@ -5431,23 +5760,23 @@
     },
     {
       "path": "runtime-sdk/native/src/chunk_base64.rs",
-      "sha256": "bc9f073c6620754b62fc81cfa907c512ce98acfb504d6aef07c4cea2fa4c5c0a"
+      "sha256": "402d41274462de67cb89fe4ad200b9d3ff85e685b059f39370b0f76e29e300dc"
     },
     {
       "path": "runtime-sdk/native/src/project_effect.frag",
-      "sha256": "df13f528605a6ca78b451be180bca892bd97deb1ad90223dc957d06097d3a3c8"
+      "sha256": "10d22de77d702df7dffcc7fffbc37895f4c0cd6b38740628b5f6ca1fa8ccbce0"
     },
     {
       "path": "runtime-sdk/native/src/project_effects.rs",
-      "sha256": "661c9a8920b5c68f0b07edb8abe1d9d47db9acf95493ea2ac4ea1eae4e604b30"
+      "sha256": "df087d21e520fb500150b130ee82853f4b72b52b0a99fed4c50c92b83a787a98"
     },
     {
       "path": "runtime-sdk/native/src/project_target_budget.rs",
-      "sha256": "31ad4fa5938cf00639340c99156d4b72ea4c490c1e527b8d847666fad58488ca"
+      "sha256": "062b5484f6604526f71636661512faf74fe089c628fced0cd3c7c65a084bcb66"
     },
     {
       "path": "runtime-sdk/scene/project-effects.mjs",
-      "sha256": "8f4853fc881d9cda4905ce7191797f12e3f0747f6b0c6eeb8647d3e5d104513b"
+      "sha256": "296f5fdd04f626b28f120ccdc3a240103059f63a2ba33c6f71266d24466f9a88"
     },
     {
       "path": "packages/runtime/src/bitmapImage.ts",
@@ -5495,7 +5824,7 @@
     },
     {
       "path": "tools/boundaries/closures.mjs",
-      "sha256": "df7955903d7d6119b3ef0b25759d9cef733819e13413b3dfd1888463a18aa22d"
+      "sha256": "eec5f81f7f817433ba266b615fa240be5a229b59c20ba7dfafd45d879523cbd5"
     },
     {
       "path": "tools/boundaries/common.mjs",
@@ -5507,7 +5836,7 @@
     },
     {
       "path": "tools/boundaries/engine-layers.mjs",
-      "sha256": "d5e36844a6925f97f70ee9d07ee7373e6bfe7071d92ec4b4c82fea7d8e6ca01a"
+      "sha256": "973069c19e1f79a105b738124068da28f5a08719167b5757485438a77896debb"
     },
     {
       "path": "tools/boundaries/game.mjs",
@@ -5543,7 +5872,7 @@
     },
     {
       "path": "tools/boundaries/named-imports.mjs",
-      "sha256": "cd075bf70decd4a9b94496191487ad8345ee4013810bd85492865934deba27ff"
+      "sha256": "04713b43eab500616b5c18c7c0ffb483306aaab0efbdec3a6bde6f6e124e8c4d"
     },
     {
       "path": "tools/boundaries/nine-slice.mjs",
@@ -5551,7 +5880,7 @@
     },
     {
       "path": "tools/boundaries/packages.mjs",
-      "sha256": "5c8a49857dcd5e9ff847e23a664c6b61776135119fe6dbeec4a14681e30fa242"
+      "sha256": "2c3cc51127f96460fddd2e1a37965c24f83d171a10ccce822ab3832e09e4eeef"
     },
     {
       "path": "tools/boundaries/particles.mjs",
@@ -5563,7 +5892,7 @@
     },
     {
       "path": "tools/boundaries/rendering.mjs",
-      "sha256": "e9a1ca8fe99ab806b82cefec1d02812301c465d4cf284d7caf72b6f394906b33"
+      "sha256": "9b5f30fbffbaf93e10923fe6841009252b225fd7ed626cb143bf3709405c489c"
     },
     {
       "path": "tools/boundaries/resource-recovery.mjs",
@@ -5571,7 +5900,7 @@
     },
     {
       "path": "tools/boundaries/semantics.mjs",
-      "sha256": "ffc6ab629a57eb6e1a8bdcece4f5533841d0b5cdb3a663e8ca9c2fb9f36abefc"
+      "sha256": "7d6e8734aeb9ab5be9f3fe0f4609f72265d1151609077aa2e0a21b99ea5f386f"
     },
     {
       "path": "tools/boundaries/sequence.mjs",
@@ -5583,7 +5912,7 @@
     },
     {
       "path": "tools/boundaries/text-input.mjs",
-      "sha256": "92ca5fca2ff27636744aa7dd16c7d97cae107a75bf982f8a037b9165dbcb933c"
+      "sha256": "c82780fa3a89ce45548a5910f290ea46d3155b16b4cef9ffa589343ce7c54d89"
     },
     {
       "path": "tools/boundaries/text.mjs",
@@ -5599,7 +5928,7 @@
     },
     {
       "path": "tools/boundaries/ui.mjs",
-      "sha256": "2d7ce59868bdc4a899c2770b73fe05902d737b1bdf86bfe214b546a65213b29e"
+      "sha256": "553e0168a1ff81bfdb863f2dd6b217fb840b8f2793bf97ad75165282d4d9f027"
     },
     {
       "path": "tools/boundaries/video.mjs",
@@ -5619,7 +5948,7 @@
     },
     {
       "path": "tools/pack-browser-npm.mjs",
-      "sha256": "259be385ed7ab42d0beb86b17a0d04b7f7a7d9dcafed49f48ac56d6a12bb022e"
+      "sha256": "75d5f89773de98a175770db7fe39ab904bb2c3b522d498adcb2c5aed48c09f3e"
     },
     {
       "path": "tools/changelog.mjs",
@@ -5651,23 +5980,23 @@
     },
     {
       "path": "tools/egret-migrate/legacy-eui.mjs",
-      "sha256": "6c05fca686578f602185d55d6b878547d958b64af5221356f894a62fc77bac52"
+      "sha256": "1fa9717395b388c18c151fbb4903ad640054d24ec8e5eb76526731622b2bd93e"
     },
     {
       "path": "tools/egret-migrate/exml.mjs",
-      "sha256": "0795fd602485306844e1b92ef82ca3b905e66a663acf931edffa2e840ac9f537"
+      "sha256": "6f26805568385e3f770f65eeb169ec7e96b2fb2cc64ba1de9d2b7ab98e213588"
     },
     {
       "path": "tools/egret-migrate/legacy-assets.mjs",
-      "sha256": "43f9643348a05f022c6f8d58cc9421745c37c48fd2ef0b4de98a2f8ebbff4d00"
+      "sha256": "c95a26b6949b6170e286991c3ba4ade504b94130b729915237177de01d7c874a"
     },
     {
       "path": "tools/egret-migrate/dragonbones.mjs",
-      "sha256": "cd32ec8a77cba468e1e4fd6ed1f36900cff837b883fd723945cb2fa816dcfe7e"
+      "sha256": "63068ccf13e4a6e1da30ea92648d4df68d816177387fad3de82e3a1d31d739d9"
     },
     {
       "path": "tools/egret-migrate/legacy-bones.mjs",
-      "sha256": "3f59d62e27abfaf8708b8011c6fb151b97f57b9c79e9224a1638212763897f52"
+      "sha256": "29ba1b647826e01f5f6c49941254c5bb70ea2a55caa4f56e8d8000e8b1af56c2"
     },
     {
       "path": "tests/fixtures/egret-migrate-eui/prepare.mjs",
@@ -5687,19 +6016,19 @@
     },
     {
       "path": "tools/egret-migrate/inspect.mjs",
-      "sha256": "0d73e9d151d3febbdc31389964bf13238524213be2e54f28ee9f9d6fb4dd60bc"
+      "sha256": "f1f85c54085580e2641ee47281e6a453a3d19aefe4bbfa85211521a55c5e8a99"
     },
     {
       "path": "tools/egret-migrate/convert.mjs",
-      "sha256": "a61933d1ccb4546b1e632564754115cde06d8174e99d74654687e8cfe8beda8a"
+      "sha256": "b861b40a3fc8abe1553e06a0142e398c831354ae305986cf42ea1f018ee58b4a"
     },
     {
       "path": "tools/egret-migrate/legacy-web.mjs",
-      "sha256": "3ef1c98539bc3a40036281fb140bc1e6daf07276226f8d5e4145070bfb20a6c3"
+      "sha256": "f106029bea1bb41faec209c137a4c363148de36c0f4284bca1237e75fff3de6c"
     },
     {
       "path": "tools/egret-migrate/pack.mjs",
-      "sha256": "10e250144dcba13cafafc1915a99544555fd00574763e0825f7d03b3661284ac"
+      "sha256": "cbbf7978425e6989b37a3743f34ac861be6c7f67035901588fb570889a66f30b"
     },
     {
       "path": "tools/egret-new.mjs",
@@ -5723,11 +6052,11 @@
     },
     {
       "path": "packages/contracts/src/geometryAdmission2D.ts",
-      "sha256": "bfd03c93d65acf15da885b35ab3b0090b59c5c34d85cb021d0cd7879fbf7c793"
+      "sha256": "deac443c8178cda0af0ed8f4c9c623cbb48988bfebfae31c76317693415dc4ee"
     },
     {
       "path": "packages/engine/web/gestures.ts",
-      "sha256": "977aa120e9392ed1ae5437c886db1a5edf66ea2e7f019eee04e4b3157d0b9218"
+      "sha256": "a6329865f0a923e8bdf49af3bd8aa8d9632aed42418c2527c0ad4e56f5269d5e"
     },
     {
       "path": "examples/play/verify-gestures.mjs",
@@ -5743,23 +6072,23 @@
     },
     {
       "path": "runtime-sdk/ios/app/GameHost.m",
-      "sha256": "39bf498bdbda8c697a8eb63291e1c218aef92e816f036d69cfb7f22d8b5a15e3"
+      "sha256": "cf384d799afdbb9d823e8f8a1890ec6a86003e1722a6248609f6a8c6c6596da5"
     },
     {
       "path": "runtime-sdk/ios/app/MetalFrame.m",
-      "sha256": "ec3a1abae84aa512e6c846a37b8e2512b7fe4e097c5732c44b188e98cf0ffe7b"
+      "sha256": "61cc409a84a43ae23800bb8785ab6fbc7a3093640f0397d199403cb94874aa95"
     },
     {
       "path": "runtime-sdk/ios/app/Quad.metal",
-      "sha256": "0f54d7847b29cf25f55280e46161558490501b4be714db63a906945941ce3b2c"
+      "sha256": "f66b3fd28c3ca99b4682114f66d42aa9a1b17e3a9a9f4308c052ac9a9f01d54f"
     },
     {
       "path": "runtime-sdk/ios/scene.mjs",
-      "sha256": "bd7774eff1cbcc6c5ffd5db52c06a3743d40cb750a2fa14bd2d0bf49e242832f"
+      "sha256": "1eb6e9ba057e2c64779fc38dc0fff8c26c022b85d9c0f4daa0f8d2651c7d6f95"
     },
     {
       "path": "runtime-sdk/native/src/frame_ffi.rs",
-      "sha256": "b17a2b6801638f4beaf6b70c0d47df5c935ce9c41aef126634173b33b20e0f3e"
+      "sha256": "f3b3a5734fdf60c6eda459153dfc0090f391ad1532a898135113ddf6c6e31e98"
     },
     {
       "path": "runtime-sdk/project/player-storage.mjs",
@@ -5771,11 +6100,11 @@
     },
     {
       "path": "runtime-sdk/ios/packaged-assets.mjs",
-      "sha256": "379577cd0672d3fc6cec27bf7ca1b548e70c2446939a105db87696641129d78b"
+      "sha256": "b3a95cca6acfbea3f03248076a53931621dfa4b7d276071a546e338c2020e99c"
     },
     {
       "path": "runtime-sdk/ios/asset-example.mjs",
-      "sha256": "a9227439cde1ebd79e9f8ad06c3c8cb576282ffd1253883b600f8cbe733ae115"
+      "sha256": "bec44a8abe5d3c5fdb19e8b9c71627745f5503b90a020bbad9efe837d892e932"
     },
     {
       "path": "runtime-sdk/ios/make-example-project.mjs",
@@ -5783,11 +6112,11 @@
     },
     {
       "path": "runtime-sdk/ios/check-asset-entry.mjs",
-      "sha256": "b51339b63013cc24d75da93f3bf667433ec5a401ee2c20eaf48a84771dea76b3"
+      "sha256": "b42b00e00c0a86d5af6f6b0021846496edbc7a11acc045d92330a9c0952296cc"
     },
     {
       "path": "runtime-sdk/ios/app/AssetReads.m",
-      "sha256": "d8063fc3fc071f128803c2c89640ca218dab2f52d6cfa11fb18d281864623552"
+      "sha256": "c85086f241acfcf041085c6c165745ff88efd5f317041f010339040786f9e157"
     },
     {
       "path": "examples/label-budget/main.mjs",
@@ -5899,11 +6228,11 @@
     },
     {
       "path": "runtime-sdk/project/portable-scene.mjs",
-      "sha256": "7d8f582f22502a3f08181c74476222e1321012bbd3bfd651d2c99af1aad66088"
+      "sha256": "9e3adf74d816bbf871a47ef6c06fd4161abd154ab2ec8fab18b2238b1cab9736"
     },
     {
       "path": "runtime-sdk/project/portable-android.mjs",
-      "sha256": "9e9c5c185b993b1fca0808eeef292b874a51dcd9aea34993177f4713fbe81337"
+      "sha256": "b8f172a52749989c5af7c6a537884da1fa8c510155fe561880b0c8fdcfa2c598"
     },
     {
       "path": "runtime-sdk/project/check-portable-bundles.mjs",
@@ -6059,23 +6388,23 @@
     },
     {
       "path": "runtime-sdk/harmonyos/entry.mjs",
-      "sha256": "283423632d6b03ab14575c3d11740a052ca66e883581f59b51e423f4f2bb9243"
+      "sha256": "bf058ac751ecbd2d72315d9b81ef54607be966af8644850f64b4c749476eaf06"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
-      "sha256": "12b5684b4086b3492beaeac9e4218979c9ab536f41b9a5b418559e0f1c0daa0a"
+      "sha256": "32936799434fbba05e10d5044619a2654e4c5f0cd820ba915a348a0d332d2e61"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/Napi.cpp",
-      "sha256": "467b1ff27865bcff1afccc6a037609ba8334055476977f9626cddd6569dbbf7d"
+      "sha256": "648777a025dcae418d8119da44e923d6a469ee3ba4aa55f266346283b13b33a7"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
-      "sha256": "a41dd1cbe1d4162a8bc63d083a964187c9e9c10bda5b023c667622f3c72b224c"
+      "sha256": "d2a82bc6fa6137f884d2fb3ec84ec7516dbc46a1eeffd550f6ad509c4e931817"
     },
     {
       "path": "runtime-sdk/harmonyos/session.mjs",
-      "sha256": "26e02f91f971e7872ba85133412f497b4583e8056c1644c96de600e44eab8fdd"
+      "sha256": "0db901fcc166e3a00ff72756be93bce54c71c4ded34a235ab57ebcbe5df106f5"
     },
     {
       "path": "examples/play/verify-input-ownership.mjs",
@@ -6111,7 +6440,7 @@
     },
     {
       "path": "tools/pack-single-file.mjs",
-      "sha256": "c950bd33696803c4c7e662b7731d408e5b39ddfc1a9feb1d644b7968e7cb9851"
+      "sha256": "6013d87d1c51721413b83b08985be13d7e4951223cf0485bf073f9ec0c654909"
     },
     {
       "path": "tools/verify-game.mjs",
@@ -6183,7 +6512,7 @@
     },
     {
       "path": "packages/engine/web/view.ts",
-      "sha256": "ad7fd79d6bc45321ca7108da3911b913b22544d5a154f5ae228f5138935036d9"
+      "sha256": "1015f3af3da82e460a6032e017ae848fa7c2bb1860a1a9cb8557ac0d49f460d4"
     },
     {
       "path": "examples/play/verify-views.mjs",
@@ -6203,11 +6532,11 @@
     },
     {
       "path": "tools/wechat/adapter.js",
-      "sha256": "89d063621c4881298dda376463d432887fa2f6cb2e3b246b9b6c97086aa0435f"
+      "sha256": "fc6b8ce8be7011fea15ea7d13afee1aa639138a190dd622e3f9e5a1dcc38cc68"
     },
     {
       "path": "tools/wechat/export-wechat.mjs",
-      "sha256": "054a89546c7a64810bebc5707413bdc39fb03e90f382f79d77a9b2fae7240318"
+      "sha256": "003a0b505cebb96ddf426fa57779cdeccf5280d440a21b67816780b4ed1d9df5"
     },
     {
       "path": "tools/wechat/check-minigame.mjs",
@@ -6251,7 +6580,7 @@
     },
     {
       "path": "packages/engine/web/world3d/overlay3D.ts",
-      "sha256": "ecb4aeffe8a4246fe57db838196d53343d45fdc597ebd6ab64e93c887894ef4b"
+      "sha256": "d166e1b5ed5c3c9a67dab7becedcfde6e28214b838323cf332284cc3df6118b1"
     },
     {
       "path": "packages/engine/rendering/world3d/Retarget3D.ts",
@@ -6407,7 +6736,7 @@
     },
     {
       "path": "packages/engine/web/game/BrowserGame.ts",
-      "sha256": "0d3e237f3b25dd3b461599bff60e3649eced2349cb60ccc13374528714d9a4fe"
+      "sha256": "bad5cc215fcd777be26e9697b9a0457b18746903d4b35f99827b59651af223f5"
     },
     {
       "path": "packages/engine/web/game/BrowserStatsPanel.ts",
@@ -6415,7 +6744,7 @@
     },
     {
       "path": "tests/web/browser-game.test.mjs",
-      "sha256": "a1aa0114b393680880ad0ed47ebe84621fc9bee6419ccd9cab52a67cd659bc61"
+      "sha256": "03cfb21b464fde0e41b14d976648e6dbac3995c5b3db088a4976286b939f7562"
     },
     {
       "path": "packages/engine/web/game/GameImageAdmission.ts",
@@ -6435,7 +6764,7 @@
     },
     {
       "path": "tests/repository/pack-browser-npm.test.mjs",
-      "sha256": "9554efb6e6151593faa41c765f1e82441ca59ccf89b8eec5c12a1a34d4c64c61"
+      "sha256": "50430bdf029240e1d697c05e1e3e9750753a71ce9b52e4cbcf4d704f75344cf8"
     },
     {
       "path": "packages/engine/src/camera/camera2d.ts",
@@ -6459,7 +6788,7 @@
     },
     {
       "path": "packages/engine/web/play/playViewScroll.ts",
-      "sha256": "339f3bd29a34369eb42dbce9301ca2cef902f81d5e2d8473b14876c54d826267"
+      "sha256": "883415da661a2bca61e8b0a3b5eb0a5c465367f8043b85f4e9ce5d03c932f5d6"
     },
     {
       "path": "tests/display/display-members.test.mjs",
@@ -6767,7 +7096,7 @@
     },
     {
       "path": "tests/input/gestures.test.mjs",
-      "sha256": "9ffd5eb956e3e3ce89ba8d46718e3401b15a08042abab4e625b6b7b9c7761412"
+      "sha256": "7bb7161d18c42567cfdc1e2caa5fefcc19c9cea4229e46b1dee66452ad6c8565"
     },
     {
       "path": "tests/rendering/graphics-fills.test.mjs",
@@ -6791,15 +7120,15 @@
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RasterBindings.cpp",
-      "sha256": "024d54d7bbc8a2005907728ece47eb24cc16f457891884b375ae382759d53abf"
+      "sha256": "4f334a4d7ee2841a3fd0ccba012c6a29acebf85d9aa0e12e991deb589a76fed5"
     },
     {
       "path": "runtime-sdk/harmonyos/raster.mjs",
-      "sha256": "c3587618a1d5cc1bee36157b2f2190d60cf2934a84d0c3de0bda0cbd2f483f80"
+      "sha256": "5956f19dd52ea6c4042e0622810ef6e67ef0d276653889da5e903d9a7b0a736f"
     },
     {
       "path": "runtime-sdk/harmonyos/editor-mailbox.mjs",
-      "sha256": "54790e74eee8c060f840b6927200a79ce1848ee1acbfb6e17cdfead6e61e9e77"
+      "sha256": "585e9ec5675d50c60ed121a1df5ccd5f5c1cfb53f6555caac04aacbdccaa5341"
     },
     {
       "path": "runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs",
@@ -6823,7 +7152,7 @@
     },
     {
       "path": "runtime-sdk/examples/lantern-shadows/prepare-portable.mjs",
-      "sha256": "88c4750bdf2213dd7863a19d59b14e2675462eb2a3c45e478d9ee4b547919e08"
+      "sha256": "18c9d2e41ea23a1a849951b830e862ea3cf7ba65b3e6d5c942bd51b78726284c"
     },
     {
       "path": "runtime-sdk/harmonyos/project/commercial-sdk.mjs",
@@ -6831,19 +7160,19 @@
     },
     {
       "path": "runtime-sdk/project/portable-engine-project.mjs",
-      "sha256": "c6136f1aef12820ed7179a04925247f9652bc67ed146bbcb8bb15d0dd781247a"
+      "sha256": "897ece439dd1f7d56509457ac387d5f1a2a1205dd97804a4b7a40774cc971325"
     },
     {
       "path": "runtime-sdk/native/src/audio_mixer.rs",
-      "sha256": "338c8c0b6edd4e1dec887a512a6343099706214bc93d61fcbf1c58854782f082"
+      "sha256": "cc468fffeeefbe5d1213b0dea2cdf2816559c96c31521460c23e3d72696831e6"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/AudioBindings.cpp",
-      "sha256": "ebf1c3b2d9b5c1788cd576b84a6e5f23282336712969b236fd34009cf0f991cd"
+      "sha256": "56ef60454e207c8a636dab8e76de6c618106070189eefe9c3755249e6f96fc91"
     },
     {
       "path": "runtime-sdk/harmonyos/network-mailbox.mjs",
-      "sha256": "b65088ef433777777dc5a390a6f19c1b33381b64cc13a7f91d687ec2863be017"
+      "sha256": "d752f50654037320f8ab02168c351e9166b71e6b60b9715c87f252a22853117f"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/NetworkProvider.ets",
@@ -6851,7 +7180,7 @@
     },
     {
       "path": "runtime-sdk/harmonyos/network/NetworkProvider.ets",
-      "sha256": "4137a23ac0ad38ef804889fa84c29b5b71f13c01a2a5886fb303c2f6879db0cf"
+      "sha256": "38afddbe10ab97f0be1387c79226b08309b45e4f5e1ee6f8fd7850e3eb981144"
     },
     {
       "path": "runtime-sdk/harmonyos/examples/network-probe.mjs",
@@ -6859,7 +7188,7 @@
     },
     {
       "path": "runtime-sdk/project/network-profile.mjs",
-      "sha256": "82967f9106e45a4ecae7733d363c011e146989f6ea13d8a07653d4087b47767b"
+      "sha256": "b3e3a30201abed91aba2adfb8fe4bcccbf13d463e99fa86208979b1b7ca2aa49"
     },
     {
       "path": "runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs",
@@ -6883,23 +7212,23 @@
     },
     {
       "path": "runtime-sdk/ios/app/ImageDecoder.m",
-      "sha256": "7537dfb02ba9339cf68ce8748d33860e0019feab51be30a5f2ad940491382555"
+      "sha256": "0ec83458b962f863bdf93e4bea5e21187a99b7863b207a450f32b7e10f5fca61"
     },
     {
       "path": "runtime-sdk/ios/app/MetalProject2D.m",
-      "sha256": "a7ff6a0b2fee9484cc19f4f93c80dfeb80e20fa458f54fbad99879d0cdedef7f"
+      "sha256": "89e35364fc88662fdd0583aeb45262a2ebf9f40df191f9f81bb35c4a6d026435"
     },
     {
       "path": "runtime-sdk/ios/check-metal-project.mjs",
-      "sha256": "6ce70c6d7f1c6d517dd112f3df017c03c8180218c7bc0de8f447f0f8ed5ed551"
+      "sha256": "794b54b17e95730872343063d0a33192bc19794e0447a60c075b48b36d28cf43"
     },
     {
       "path": "runtime-sdk/ios/images.mjs",
-      "sha256": "352ef5ff67591ee7bfcf940be423ecdd50b97038c1bedd90173bbb25570898b2"
+      "sha256": "59d0ab4ef30df5d1144eef167ef755b8484a2eaf856f87085690c42632e8f9be"
     },
     {
       "path": "runtime-sdk/native/src/project_frame_ffi.rs",
-      "sha256": "be76f5c9fe3c0a4d9b1792d9328df435572d9176c7eed421907cea3e0e2f0f81"
+      "sha256": "8e1a100747f059c5d9cb7f19eab633070aa6f37186a13ac4bee621cf9aac3482"
     },
     {
       "path": "runtime-sdk/examples/snowtemple/full-audio.mjs",
@@ -6935,7 +7264,7 @@
     },
     {
       "path": "runtime-sdk/ios/app/GameAudio.m",
-      "sha256": "020f967784dd8d30b95934cc42b4d4f7c368c1ee0876b20c6fc4b1d53e43869e"
+      "sha256": "6a8b087433cbe2dd6d3c408c98e14cfdf6980f0221f657c9a14d7143f8fd773b"
     },
     {
       "path": "runtime-sdk/ios/glyphs.mjs",
@@ -7019,7 +7348,7 @@
     },
     {
       "path": "packages/engine/web/webgl2/WebGL2Host.ts",
-      "sha256": "19dc9716d391327c688d9844fe04bfc88f5bc33b7a6fcb9b440c8d376266e174"
+      "sha256": "5f09a3d7347583197f3a5cb01e14345abb4ecfed8f90676e08a6e45e8e4462a4"
     },
     {
       "path": "packages/engine/web/shared/sharedRetentionLedger.ts",
@@ -7035,15 +7364,15 @@
     },
     {
       "path": "packages/engine/web/webgl2/sharedWebGL2Options.ts",
-      "sha256": "ab0ac26fc8533b2c45954ea29c94d5b6329371f53cdb3a4ac9a674911b774ff4"
+      "sha256": "4133b5e93df0ec711311016827be91ba37baff00f5ccfc858b8e4cd4b30cb15f"
     },
     {
       "path": "packages/engine/web/webgl2/sharedWebGL2Shaders.ts",
-      "sha256": "9ed122261ac9508eeff0fc7430b44bc3f9385424f14f28c8b3fbb0e06cac4b8f"
+      "sha256": "32ec1f110b04c191f0f828ce85eedf299d99757e65132f0368692c5912cbe688"
     },
     {
       "path": "packages/engine/web/webgl2/webgl2Native.ts",
-      "sha256": "78ccde856bce536214d3d06e0baecab0220b52fdcfd38904493e9ec74259090e"
+      "sha256": "51330770bc80413e406391e64bcb48b079f9b1162d31f396fece986cafc7c7f5"
     },
     {
       "path": "packages/engine/web/webgl2/webgl2Types.ts",
@@ -7107,7 +7436,7 @@
     },
     {
       "path": "packages/engine/web/screen/screenClipGeometry.ts",
-      "sha256": "a1214fb5b3a3904a0710c17b4016bceca5d0d5c45c5c7fe1ea5fd7aa30bdf375"
+      "sha256": "5072c798ca06c21dbc2c343858e7e5d148dfc10b3b2c6204e16d39a546546e8e"
     },
     {
       "path": "packages/engine/web/text/BrowserTextEditor.ts",
@@ -7131,7 +7460,7 @@
     },
     {
       "path": "packages/engine/web/play/playActivation.ts",
-      "sha256": "03286dbc40a3aa965d3b0d1fc449bd050546b1707b9e186b575255eb214fef83"
+      "sha256": "7f2e18c844ca0a0b6a46e34bd2c21ac0c3dbdf1ee2293dc6f3e97a88ea0b88ad"
     },
     {
       "path": "tests/ui/ui-view-semantic-schema.test.mjs",
@@ -7143,11 +7472,11 @@
     },
     {
       "path": "packages/engine/web/play/playConfirm.ts",
-      "sha256": "cc87cb4a667cd800cbfa12591c992f28769dec1237f8e48a7e384120fce35cfb"
+      "sha256": "4ba7f8c7ab956493ffc7e60aed14319ee90311be29a7c26eac4da1434beff73c"
     },
     {
       "path": "tests/web/play-confirm.test.mjs",
-      "sha256": "c3dd4336ee16e75d5fb39f0ce5cc8b16f5cb62d52ecf9d903396dcd95ace76fd"
+      "sha256": "d632ced400a9c5d58ed9443ec3ca36908c009d1146ea3ddd1a0d6cb4550dbf8d"
     },
     {
       "path": "tests/ui/ui-view-tabs.test.mjs",
@@ -7223,7 +7552,7 @@
     },
     {
       "path": "packages/engine/web/play/BrowserPlay.ts",
-      "sha256": "9e63cd24906ecb3edcfd1f675efe753c703c79bf9c0bd43aaa5710d70d9d22d1"
+      "sha256": "d457e9d44bd4987e9a57e72886b994ab77143ec66a7bc5bf4a3b1be1a8adc8bd"
     },
     {
       "path": "packages/engine/web/play/playSfx.ts",
@@ -7231,7 +7560,7 @@
     },
     {
       "path": "tests/web/play.test.mjs",
-      "sha256": "794b98c7c12ce732f109ceddebdd1f1aa38b3b52b304485cec4e92dfdb679b5b"
+      "sha256": "2564af835e64d901327c2cb35fff4c8ae4ad822976a2ed93278de52d83bdb055"
     },
     {
       "path": "packages/engine/web/play/playWidgets.ts",
@@ -7263,7 +7592,7 @@
     },
     {
       "path": "packages/engine/web/play/playViewParts.ts",
-      "sha256": "9a271b15365df0b8373204582fa94fdb3b610b0facaedea2a64f2b22326ca417"
+      "sha256": "16c3bcf1dc1a4be4acd48a42b6d302d91f1fec32daa3203b0aac42f078503cf5"
     },
     {
       "path": "tests/world3d/play3d.test.mjs",
@@ -7295,7 +7624,7 @@
     },
     {
       "path": "tests/repository/pack-release.test.mjs",
-      "sha256": "9ba1f675faee377580c83504992fa749c53d82b668e120895637b8d6277cf096"
+      "sha256": "39e13727de9fe8c485bd8b6ec37301750ed7216db6fe6da40a2eafa45bd3806d"
     },
     {
       "path": "tests/cli/egret-notes.test.mjs",
@@ -7307,15 +7636,15 @@
     },
     {
       "path": "runtime-sdk/preview/pack.py",
-      "sha256": "255d5d3f96b177174d19819e9d12ed5693a15a442ea52999e7ce20eb7c39f316"
+      "sha256": "73c1fb374d569c45c4fd51e83f469fbae2ae771e0c35c229841c1ac104322815"
     },
     {
       "path": "runtime-sdk/preview/sources.mjs",
-      "sha256": "9fd4e51f3af8c90de3b201f7966cc0348a7cc5d2992897b30645a2084a6d8aa3"
+      "sha256": "d03c6b52a07d0cf2ceae8528a3655c97023642d74455132844ea0d836a9eaf9b"
     },
     {
       "path": "runtime-sdk/preview/verify.mjs",
-      "sha256": "2335f92cab9f8d63f792bc1178b440feb644f36cb577df2b3df3d004682e1b28"
+      "sha256": "4de8beadfc5bd7bf9c07019626007312de13b33a01838419b0870507014729dd"
     },
     {
       "path": "packages/engine/src/kit/saveShape.ts",
@@ -7335,7 +7664,7 @@
     },
     {
       "path": "tests/world3d/play3d-attached.test.mjs",
-      "sha256": "7c4214b4f8fc8c96505b8658c388a80e414ef8d99eaa7988be81dd404b862615"
+      "sha256": "032bb3e28eeea86e62cc7273095edaffe1250f2b0a7d799350fc9e55a0b5e4e7"
     },
     {
       "path": "tests/web/screen-control-report-browser.mjs",
@@ -7403,7 +7732,7 @@
     },
     {
       "path": "tests/repository/single-file.test.mjs",
-      "sha256": "f97771cacbd2d3bcdf92d5f0badf460c57c6d73c870142554531b55c3b8e819c"
+      "sha256": "4b9654ecc27ecea2cebfa2b49a9e8755c9b4d9fd3aa8b57e05fef362d0e6e4e3"
     },
     {
       "path": "tests/repository/llms.test.mjs",
@@ -7419,7 +7748,7 @@
     },
     {
       "path": "packages/engine/web/shared/staticGraphicsTexture.ts",
-      "sha256": "2cd1e4ed229cdb2f0757561e2ce21c08f335a68fa2778d1cc95250e1565f2e50"
+      "sha256": "76d4802b204c8f6ef886cf39d2f8f811145193910b62fae02f1b7c8b6a2bbf29"
     },
     {
       "path": "tests/animation/atlas-frame-admission.test.mjs",
@@ -7483,7 +7812,7 @@
     },
     {
       "path": "tests/repository/boundaries.test.mjs",
-      "sha256": "61d30becc9654eecaff5c168f4b138fc241815e4a31e455cbe66b4371cdb9eb5"
+      "sha256": "86d0351d08e21d9109abd21495f7b2cad1229fd42791726eff5086d143082863"
     },
     {
       "path": "tests/resources/resource-scene-assets.test.mjs",
@@ -7603,7 +7932,7 @@
     },
     {
       "path": "packages/engine/web/play/viewParts.ts",
-      "sha256": "4dd917dd886aa58f7bfeb8d91d02f7ec64fe19335d2dc749cb41fb92b082e968"
+      "sha256": "ea58121c5888e16ff818fd1b30d4c80d6ebbaf67013c81937baf87b4074ad20e"
     },
     {
       "path": "tests/ui/ui-view-parts.test.mjs",
@@ -7611,11 +7940,11 @@
     },
     {
       "path": "packages/engine/web/play/playView.ts",
-      "sha256": "6a850d4831915027ef8ae3234ab27ccc6b6a93dc1d8ba8807cd0c4725cbaf81f"
+      "sha256": "692e829d27657c65c84dcf9d292a87fc8030472af18fab2dd0f560bbbdcf81e4"
     },
     {
       "path": "tests/ui/ui-view.test.mjs",
-      "sha256": "8f548a6bb65ee0b15d35a14ff3a6f4428ba381d83f6d3d94a7629bb7fe696e43"
+      "sha256": "d959bf334284062a9786168f2e21e4f2130785add3bf89480f941f6d9db19bb9"
     },
     {
       "path": "tests/rendering/vector-mask.test.mjs",
@@ -7675,7 +8004,7 @@
     },
     {
       "path": "tests/native/wechat-minigame.test.mjs",
-      "sha256": "3caf1eaeec618d7928e222a44f858bc2d0bd7d0e9fc36fbf611dc3c505c294e3"
+      "sha256": "27c32fbcfcea61d144b3164b3b1f92a0b0f25f212c2a2e12636fe6e14832ceae"
     },
     {
       "path": "packages/engine/web/text/WechatKeyboardTextInput.ts",
@@ -7739,7 +8068,7 @@
     },
     {
       "path": "tests/world3d/world3d-overlay.test.mjs",
-      "sha256": "70e5bd628007b770b7563810960082c190ea683009182472f16193f238336758"
+      "sha256": "6a666d78da551d167b8ad3d44ec6e46a01ce2a6c686adc7278cd3a13a86ab2bc"
     },
     {
       "path": "tests/world3d/world3d-tiled-lights.test.mjs",
@@ -7788,6 +8117,630 @@
     {
       "path": "packages/engine/web/platform/BrowserFileExchange.ts",
       "sha256": "5c91c45ab24499978db74989bba5446ad0fe1792bd1478e1b6cce40c3470cd6b"
+    },
+    {
+      "path": "runtime-sdk/project/portable-images.mjs",
+      "sha256": "f253c03012878d64b1ddd4980e2c4e6c89d9284da7754e7aa5b1982ff1cbfffc"
+    },
+    {
+      "path": "runtime-sdk/android/src/audio_jni.c",
+      "sha256": "a61cb7425e318805d5f32c335e45e691ad6cd671288f9a9aa46661f4b67313b4"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerPcmAudio.java",
+      "sha256": "810ce06b0efa61b902d2885849200b83dabe2ace83a9c7d77ca8ea1c11098a09"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_reflection.rs",
+      "sha256": "98b7a9b4af9fa65e279db7757f952f6baf522861baeecfdbe48db4b551bf7bb8"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_reflection_target.rs",
+      "sha256": "2e01319d295c18ae06d724097611ef6824d33c4db547ecaa0773771fc5b8c8d4"
+    },
+    {
+      "path": "tools/egret-migrate/compat/eui-controls.mjs",
+      "sha256": "89dc304ac2a67300481dd04f103fd58138fe777014dcc1bf80195e32fc6a44b3"
+    },
+    {
+      "path": "tools/egret-migrate/compat/particles.mjs",
+      "sha256": "8090f609892ed6298785e666f2498903cfedad3bca16f2909e3f5f0f5398364c"
+    },
+    {
+      "path": "tools/egret-migrate/compat/eui-semantics.mjs",
+      "sha256": "9ad61d18ca7888dd33a3e8e146c91cf6eb8346f85f3687482c5e673c574d1d94"
+    },
+    {
+      "path": "tools/egret-migrate/ts-transform.mjs",
+      "sha256": "0e0ef4efde7947d5a38a6fc3784916ddea614e109e94909882425bd5e4e25003"
+    },
+    {
+      "path": "tools/egret-migrate/doctor.mjs",
+      "sha256": "b722ae763569fe3774b2804d05c9569b25eaad04dcd39dc50714a7dde7164fbe"
+    },
+    {
+      "path": "tools/egret-migrate/gap-report.mjs",
+      "sha256": "bf4a7c213532255ad73e7687cee93552a5eb21dcc0c90bdbb3d9aaa649d52630"
+    },
+    {
+      "path": "tools/egret-migrate/upgrade.mjs",
+      "sha256": "faa870cecd9d043be974d4696d2e15242d031124f286da35eb9f39e9a49190a8"
+    },
+    {
+      "path": "tests/cli/egret-migrate-agent-upgrade.test.mjs",
+      "sha256": "ec4f058d492c956f0d74b9b31c9712d2029a19578c2bb458751b13e503828389"
+    },
+    {
+      "path": "tools/pack-migrate-release.mjs",
+      "sha256": "9754517a6039ca4a3312b36784ba2fa0f54ddb090ebeabc9863e670d01e6b84e"
+    },
+    {
+      "path": "tests/publication/migrate-release.test.mjs",
+      "sha256": "5155c6c3a99d7f4434a26ee0dd1989aa31f4f39bd696346a42eafb3bf25d3ed8"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
+      "sha256": "3a0effaefa5988cb6385871c231605d744e2b21e0d808597a0e01a810bfa325f"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shader.rs",
+      "sha256": "5d6def333817afc56b1b6f82fcfe84da600b908839e91b33be4f24c95b609fba"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-reflection.mjs",
+      "sha256": "bca327fe1b7ae88817901487d9fb1609fb3639794befc84e621c249ca96c9b77"
+    },
+    {
+      "path": "tools/validate-knowledge-base.mjs",
+      "sha256": "9df9206c94fa952d5bab4764c241d0537cc34090d42b9be60e8b51aeab229ed1"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerAdaptiveDisplay.java",
+      "sha256": "d0ce9a861b1823fc211ff1e830fb08e04e9fe4e2f23b7a6370a85693cd6347e2"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerStaticFrame.java",
+      "sha256": "2facc3f75d79421362fa4cca5b944744b826b5a4206a8a998587104bf87a0ece"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-shadow-fixtures.mjs",
+      "sha256": "4ca44889f76e318cb29c2f8c93eae6f4f3410321fd2c085bc2ddb39fc4136d06"
+    },
+    {
+      "path": "runtime-sdk/ios/transparency-metal-fixtures.mjs",
+      "sha256": "132a43e81a2ba1ff19f4b5933552cd386f63b284a80df5d9278967d47cd6041e"
+    },
+    {
+      "path": "runtime-sdk/scene/project-clips.mjs",
+      "sha256": "34edb392308fe36fcdfaafb08598d0f463d942b2e9ff83c2f77d51bbabfb44a7"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_affine_clip.rs",
+      "sha256": "b0dc412c9264b30b51168f59869c4467836708cc7b11ffb43b9745f89fbad82b"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_clip.frag",
+      "sha256": "3f7177f7a4953c18823344664b84a17fd2d927f6708ade2f6b2e776f5083b376"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_gles.rs",
+      "sha256": "e70db6df91d3bcd0c1b1b27b7426cd47c6d388d1af953d622bae0957298a9e99"
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-probe.mjs",
+      "sha256": "e6b19f68420b493f68f008b3ef1610ffc239cf623a55e405e762c0fcfcdf4bf6"
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-fixtures.mjs",
+      "sha256": "ab4149a7a5d0f3ce7120ace8e1c3ff1113648ac034387488891c5eb0146365ea"
+    },
+    {
+      "path": "runtime-sdk/examples/alpha-mask-ui/game.mjs",
+      "sha256": "474dde194aeccd891c57f42725ad32d5f800aec972952d8054855f96e5b1b157"
+    },
+    {
+      "path": "runtime-sdk/ios/mask-metal-fixtures.mjs",
+      "sha256": "63ce10daf98e92fa7ba99a5171bd91a9cd3a23e17c76d9de6c4da9bd368dd603"
+    },
+    {
+      "path": "runtime-sdk/project/native-asset-reader.mjs",
+      "sha256": "281bf9fdffc43c59d5ca3dfba3016bcedc4161b6587ff84af35670692f91ff32"
+    },
+    {
+      "path": "runtime-sdk/scene/coded-color-frame.mjs",
+      "sha256": "116562a8c67b2817e23d0dbb8c0f929598d8f92c09896904ff9b435c7b425f19"
+    },
+    {
+      "path": "runtime-sdk/scene/coded-color-fixtures.mjs",
+      "sha256": "e266c637591888fe8ce22fdfd3868fa61d8c6a063ca9828ac2d3ebe5f62b89ca"
+    },
+    {
+      "path": "runtime-sdk/native/src/coded_color_frame.rs",
+      "sha256": "366da6b1e51d2773616dd8d8795f57025e6c83750821c67923406c5a84410a07"
+    },
+    {
+      "path": "runtime-sdk/ios/lighting-metal-fixtures.mjs",
+      "sha256": "9626a48f9e64f75048c3fdb7752b7d50555c7f497b2300f608837e2569346877"
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-maps.mjs",
+      "sha256": "f2d0796505b491ee8accc314855cc8576d77f11958c73faf4c3913e1943fd001"
+    },
+    {
+      "path": "runtime-sdk/ios/particle-metal-fixtures.mjs",
+      "sha256": "67c7da206c855b12864cc4de596d3e3384151e8015a066a5906a54e9bc784644"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-post.mjs",
+      "sha256": "10cb0f4ea4583951d33ef32ff778da624f82fd5a16aa18b4ddec4a6e248fe29c"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-post.test.mjs",
+      "sha256": "698078db66786dc6ecdcd5e6bf6d0212a5d4b2e1be03cba7e6f430c0bae814c2"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post.rs",
+      "sha256": "660f02f67da36dfc5e2a65fa06b03dbdc5d4b5f045fb7667594e45df3bf90c64"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_gles.rs",
+      "sha256": "ab07b220b7c5067dee76299b611168ba14fda70cd9cf168c50a266adc7f04f42"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_down.frag",
+      "sha256": "4d28935d80fc6604133d9cfc38d3fc1ac8320207e1b39cd7092aa1111c42d8b8"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_compose.frag",
+      "sha256": "c95fc11802667c96a163d14fc925971d475c65835e9fb01f15345c8cdd96282c"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_fxaa.frag",
+      "sha256": "a0cac1a826557d793aa00c193d6aef0beeb7f52757d8312d419fdb0cb1211ec3"
+    },
+    {
+      "path": "runtime-sdk/ios/reflection-metal-fixtures.mjs",
+      "sha256": "938bc06efe8ac5cc29d796a8b805d6af84cfd447e9ef22506cfba8bc0a238c67"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sampler_gles.rs",
+      "sha256": "4bc28ba794192b5c927eb4f81db9b49988e998f5594afb4ab7e047fb7ddf843d"
+    },
+    {
+      "path": "runtime-sdk/ios/sampler-metal-fixtures.mjs",
+      "sha256": "87af2866816251af3152aae7fa82601be62decdd5914d0929bbca0f675b49f90"
+    },
+    {
+      "path": "runtime-sdk/ios/composed-pipeline-metal-fixtures.mjs",
+      "sha256": "6ce602e5d52a364645622ea2ddcb8a358956d888dc19063d0cb6930d4b46c733"
+    },
+    {
+      "path": "runtime-sdk/ios/shadow-metal-fixtures.mjs",
+      "sha256": "b65d01a7d495c585b9098c479b333c21b2864531c162f9454db2a70c93d6e63f"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-shadows.test.mjs",
+      "sha256": "afabb1b42c8bac4b5de3626badfec0564c74e5882d964b2f101345ecc5debd46"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_lights.rs",
+      "sha256": "f102ca220274c21888619278b4ec18e2048df8099e046eb45c909ae04367cc0c"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_gles.rs",
+      "sha256": "4067b910b946081f261bb3449786dfaa734cbe84404460e3345bd9fe10944734"
+    },
+    {
+      "path": "runtime-sdk/ios/tiled-light-metal-fixtures.mjs",
+      "sha256": "4f35814ec8670379201b7b65036bb7d3dbfe92ec53833c09a611d477b4324745"
+    },
+    {
+      "path": "runtime-sdk/native/src/texture_etc2.rs",
+      "sha256": "3b4292177f9f734bd6cbbdca571d5f9eac4ecf1a4fc3f9570276390ee64e481c"
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_etc2.h",
+      "sha256": "7d5e00bcdc8af4ed89020e7345622904de57c51d60a2b3137f78a0391016ccb7"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/Etc2PagePacket.java",
+      "sha256": "707301f27c35f801c3ad91ff5c501b235dd0b869b64592233e2da10306427ee4"
+    },
+    {
+      "path": "runtime-sdk/project/world-etc2-packet.mjs",
+      "sha256": "6d81e35ff46074666f815cf8cb5ac323eb15710d6abd1bb1da4885772e7de414"
+    },
+    {
+      "path": "runtime-sdk/project/world-etc2-resource.mjs",
+      "sha256": "dfc77f8abb9893e1662d2e6e725a256c8c7a19b0aadd51ed7664fb96472d41d9"
+    },
+    {
+      "path": "runtime-sdk/ios/etc2-metal-fixtures.mjs",
+      "sha256": "243420cb192a98972cea3042c58f48b23b5a62e610f85c77b9f6cb9cc35cce8b"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewConfirm.ts",
+      "sha256": "0eb7a0c88720ca3aba704155947239f5104db912b3803304d073f268024cea45"
+    },
+    {
+      "path": "runtime-sdk/project/native-view-confirm.mjs",
+      "sha256": "e582184352701183975a214a6332d24fbbc7726de8031d68d839f14e8e48a155"
+    },
+    {
+      "path": "packages/engine/src/ui/gameView.ts",
+      "sha256": "e27a67c7f3cfae209c83d972a3a99f33bd0c329e927fd0d11ad85620d924e7ec"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewActivation.ts",
+      "sha256": "03286dbc40a3aa965d3b0d1fc449bd050546b1707b9e186b575255eb214fef83"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewGeometry.ts",
+      "sha256": "99ad19a06a7170181a4bd24614241d9b6dacc98f80476dd5523e0a8a1e79506d"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewHost.ts",
+      "sha256": "872207732de61f980f1f36e5e4006e410b3a317dfa21fb6ed3e09870121a996d"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewPainter.ts",
+      "sha256": "aaad54066af2e1c71ae929c54fde56ccd25f37d08e8f984084878c23d98ec86a"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewParts.ts",
+      "sha256": "594942b585392019803dd933a9e104ee91d534ce15637594192671e1aa1d9830"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewRuntime.ts",
+      "sha256": "329a7135a4d908a58d2d5c3eb4e75065f62d82f51adc4f7ed67e615fce6e1982"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewScroll.ts",
+      "sha256": "93efee2994e77b3c3c1cf06862357d6d9260e80c2e53bc33692d6120476ccf64"
+    },
+    {
+      "path": "packages/engine/src/ui/gameViewSession.ts",
+      "sha256": "e3c16cbc5bccc3e9388e3bcda90e2319b23fc7a44cb8c9fec0d0cd6bf10203d3"
+    },
+    {
+      "path": "packages/engine/src/ui/viewSession.ts",
+      "sha256": "9c7f0a33d24403e5e79aeb24d024a30a3ba52474044e37040104bc41b22b9fd2"
+    },
+    {
+      "path": "runtime-sdk/project/native-game-views.mjs",
+      "sha256": "7560bdd74566c8951a9d73ed7e2211118398467664e4a024bfa5c83bdc7ff304"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-depth-post.mjs",
+      "sha256": "30aaeebe028786c6ec1a24de627fb41c30e16421b4b5b1ae6da74f0261f69a07"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_depth_post.rs",
+      "sha256": "4b6c33b4af9e29bb43ecd57491479f17d8275b67155295943b00a092437fa5bf"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_ssao.frag",
+      "sha256": "462886d00ca42562260f7a2ade57ad9436ec7c131b0ab71d741973bdbe6f9afe"
+    },
+    {
+      "path": "packages/engine/src/input/gameDragDrop.ts",
+      "sha256": "e43b8389b2b023b5b9ec393ea3ce45ac475abe29e2fcdc1976151454955b9640"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-fog-sky.mjs",
+      "sha256": "3b37d038bd166bf87fbab2b79a2d57de5fb160302b0bdb23a363c0b0abb5a59f"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_fog_sky.rs",
+      "sha256": "2ceb6d2db8348ea3c8041cd656a87cd66b5a59dfdebd7df16891f3625304c757"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sky.vert",
+      "sha256": "fb49ab80d84b719e369de9e46c40c280dd9217c236c4d3e17bfbc7b46be029a4"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sky.frag",
+      "sha256": "2f769b8a5741da6367d494d450c03a3b9ea2d4e7676cc07b3093901e381b8e69"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerFramePacer.java",
+      "sha256": "39edbdf209f4554a0cd3fd7f12ee7136192d0c0513cc27e7f70302079cb88d3c"
+    },
+    {
+      "path": "runtime-sdk/project/native-world-pages.mjs",
+      "sha256": "c3c8eadc400235762796130b3916f01f6b28f8320e946e300773929b14ca08a1"
+    },
+    {
+      "path": "runtime-sdk/project/native-atlas-labels.mjs",
+      "sha256": "4d9c0491622931c63acef1634b3eb0b491d2043a6b46945ee95cfb8470ca13d8"
+    },
+    {
+      "path": "runtime-sdk/project/native-ui-host.mjs",
+      "sha256": "96ce98bafaa7d25978df01820f94eabb91ddc2a2bff866bb9c4abfff2c216dc3"
+    },
+    {
+      "path": "runtime-sdk/ios/composable-metal-fixtures.mjs",
+      "sha256": "53903cc94ce64c73bca8dae74c4accd0d163ef4ccbab0c2c2306b1ba855c1001"
+    },
+    {
+      "path": "runtime-sdk/project/editor-mailbox.mjs",
+      "sha256": "a78d36157cdd5af790cde999320ce952e352a8969f1e174cf8507ef2e59edd87"
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeTextEditor.m",
+      "sha256": "5089cb59ad1ffe95238dd0459a84dc65b8d601d40b7a294421bb6fcc620916c0"
+    },
+    {
+      "path": "runtime-sdk/project/portable-run-raster.mjs",
+      "sha256": "eb078cde5673ac31c1af0a8fec63f045569e5fac887e5a8836e7fd1928b34b1d"
+    },
+    {
+      "path": "runtime-sdk/ios/raster.mjs",
+      "sha256": "6b0d0e7014a2914a8fb07202e0829d4d7d169262cd8532c87c741263f0180b84"
+    },
+    {
+      "path": "runtime-sdk/ios/app/RunRaster.m",
+      "sha256": "4fa04b72fd2272ddad0065a06bcf32c64f79e6a83f16c0d26c177306531c5a8a"
+    },
+    {
+      "path": "runtime-sdk/ios/app/RunRasterBindings.m",
+      "sha256": "9f5de795c8b535b4abb460aee7ce1d9e85b73f1737235c54ee681873b81b8c08"
+    },
+    {
+      "path": "runtime-sdk/project/network-mailbox.mjs",
+      "sha256": "e15e473e795cb1ae7ff7366fe7141a2b92e04505b8a1b83ca69f136a45019155"
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeNetwork.m",
+      "sha256": "a308e5b21064ed946a57177be917a6c3916f3d323d0b0bc04ffd36bfbe7b0e9a"
+    },
+    {
+      "path": "runtime-sdk/project/native-audio.mjs",
+      "sha256": "34de2352919f997382d171dab05fd524dde98f8e79cd7d9993db18b6026a193c"
+    },
+    {
+      "path": "runtime-sdk/project/portable-viewport.mjs",
+      "sha256": "f580bc1146f04be2861f89c168e5e974c50975874409a05d0a664fc9d476e44c"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectViewport.java",
+      "sha256": "384a7f7581f769e4a14a144922bcbca5933772cb894089bb90afacbda58af34f"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-scene-scale.mjs",
+      "sha256": "126fb3a8480d76a84008a1cb04a1e5b8aa12f5c1cd6fb91df225cb6a48bca40f"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-scene-scale-fixtures.mjs",
+      "sha256": "f34077dc30ffc23563de68f37afbf12b5a34d495c9e003987253953438f61c54"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-ibl.mjs",
+      "sha256": "68c3c0e90d1284eca8c1e5aa182899499b909c9f5779fa3c5bbbd29a091fb6a4"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_ibl.rs",
+      "sha256": "3125fd9c2f2a64b6dd6c8ab366c60b0eab3f2acd44e81d5cee7815303e4ae588"
+    },
+    {
+      "path": "runtime-sdk/examples/instanced-rally/game.mjs",
+      "sha256": "8f28a21292954a8305e635f83d7696a0c0e1b329a5bdc7258eaac04856f1e8a6"
+    },
+    {
+      "path": "runtime-sdk/examples/instanced-rally/prepare.mjs",
+      "sha256": "697bfbcb187db3b2fceb24a445041f149d409f67950cb518440031af31906581"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_instance_upload.rs",
+      "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-instances.mjs",
+      "sha256": "a3c3452eb36ed60f8a95f2def4c976fb692913ae1dfd6b5d3e8fc13ecd1141aa"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-large-instances.test.mjs",
+      "sha256": "13f7f6fab9a602e5341e9e748dad137d63003716b3bf1a222a8d9a408f1d1355"
+    },
+    {
+      "path": "runtime-sdk/ios/large-instance-metal-fixtures.mjs",
+      "sha256": "b6d1726654da1fdb2161a3698af7fff8ba9036b59fb7747ca95de2d008c9d69d"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-metal-source.mjs",
+      "sha256": "37a3705b0924da052a682b96c33f90c6edeed4f5febcc950365ab65d272f6249"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-metal-hook-fixtures.mjs",
+      "sha256": "4f9ead13a2d9978e42f27c09399453ea6d2fda128c687ed7a8c65e2df8a02154"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_metal_source.rs",
+      "sha256": "c741495cb1a70dbdd06d1ffd499454eb24f269591a7497afc510d32f805d2e6f"
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/prepare.mjs",
+      "sha256": "d2982b3d2276db42686c0af8f03c19c5026a323eaa6f0f4986bd0f180db2ca8b"
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/game.mjs",
+      "sha256": "0892b3e53ec0000083c3a0bba64723bd9a5fe52272c40d1ccfd4f6eec14bbcf5"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerCanvasRaster.java",
+      "sha256": "c5c048fc0a159779f35c4e61492befe6f705085796539f326e505e1f2ba50f20"
+    },
+    {
+      "path": "runtime-sdk/project/native-paragraph-provider.mjs",
+      "sha256": "07b702d81e25321129148a8711d177428a371451f413ce22d7972af3913aca9c"
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/performance.mjs",
+      "sha256": "35dd96e130a16080a4746fc7239ae24f19d47833fbe1b8a55446bebe5372668d"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_segmented.rs",
+      "sha256": "fbde605e1ef6f4f04262c0efc9b06a620fcd440518b7bdb938c1ff1d2fb54a3c"
+    },
+    {
+      "path": "runtime-sdk/ios/segmented-metal-fixtures.mjs",
+      "sha256": "ef442da76972cf8f9ff005cc816d1118275d7b78440fc7dbd1386637d3578f6a"
+    },
+    {
+      "path": "packages/engine/rendering/world3d/ShadowPlan3D.ts",
+      "sha256": "80a4a400ca913aa6e9c7d5940cab46a1c44f93d72b28292af4cad1f922dafc55"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-shadows.mjs",
+      "sha256": "9b55f7df51978bccbae5ab6d6e17bd89a6437d7c92309ee3efdedcf3092007af"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_advanced_shadow.rs",
+      "sha256": "c0584d8fefd4c847ac2fbe2d298d2ce1d603c09b20fcddb08e76a522bb51d586"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_spine_tint.rs",
+      "sha256": "e3ac9a54651eb4d754d3f94d89d10bd86c1e9d69a885b6bd18ac76c164526f03"
+    },
+    {
+      "path": "runtime-sdk/scene/project-spine-tint-probe.mjs",
+      "sha256": "5521a9a5c35a47a913f96965801bce03ce0c3702b530f1eacee0e5e6b4244af6"
+    },
+    {
+      "path": "runtime-sdk/scene/project-spine-tint-fixtures.mjs",
+      "sha256": "6b3f174a2f04f0662566d10a7804910d8d9c93ca023428967b57efe21c43eef4"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_layer_gles.rs",
+      "sha256": "11d1f83f91ea46988a57163c98066a618372cab869c55de68738d4793ce983d7"
+    },
+    {
+      "path": "runtime-sdk/scene/project-layer-worldhud-fixtures.mjs",
+      "sha256": "157bcf6f821e11888ece99fa4ab31ec60d12c3b20291f03e4468679a4fa44e24"
+    },
+    {
+      "path": "runtime-sdk/scene/project-static-layers.mjs",
+      "sha256": "d8ddf82a539aad47737ec14a45229d34f900ebb5ce8f7fb936022964ea4ca9f7"
+    },
+    {
+      "path": "runtime-sdk/scene/project-static-layer-fixtures.mjs",
+      "sha256": "641fbb311d4b0db7e2d945d8c94a854f2b8db4ed8cda5f6783259cd0c153f951"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_layer_ffi.rs",
+      "sha256": "e9d77419762275d3e1f9cd1fe21affc46519a4e8c5e4bd4dc19acc44403f6c3a"
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_layers2d.h",
+      "sha256": "f3c172fee8ca1aff33d14f577047af40c86f7c4458244cddb12c3c9311c9a46b"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_layers.rs",
+      "sha256": "772be1991ef5b66003e80484ea1e5f31a9007cf9f2d6a2174b600455b00feecc"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-thin-transmission.mjs",
+      "sha256": "b389cf0f45496ecf1e2a23444475d2295d7a02e627d4c282c8d365d188245764"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_thin_transmission.rs",
+      "sha256": "f3f35a3838fe5d6d85214ee3ef7fcb594100cb1e8fd9a876d809be0c9af1e755"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-glsl-hooks.mjs",
+      "sha256": "2f389c24794d637535f9e6a533150e8b2dad4c464fdd1029ebe0d5f6b3c30455"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_glsl_hooks.rs",
+      "sha256": "8f23ff120b616969cf37c3c1a093d21ab71efcbbcfdfe52a739187a35e917cf1"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-uv-transform.mjs",
+      "sha256": "e4b64eaa11dcb1bf1ccada813d1a7da13b0a292b3dd2cbbd5c8389de87237a42"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-billboard.mjs",
+      "sha256": "7c29f3ad7471c6b10c76b6a58425e3dc34bd1495685236bbbedae6106b6b5fd2"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_surface_extensions.rs",
+      "sha256": "fefff3ec67cbde82b3f7e7c8e9c2f4e7df0fb816acb91ce01a725cf6e9c5d912"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-water.mjs",
+      "sha256": "d8b6ce594b048cc919a24865d54c42de8dc77f2f21776a022f2a533988284eb2"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water.rs",
+      "sha256": "0fa33808f55d3e1f4c572f3de27ddf5786ce042ac86b6909851a40f244b983d8"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water_target.rs",
+      "sha256": "adca87fcab97ff2fe841eb0fe325275b29bdd357b6c5bfde6a5da62f593bc3d7"
+    },
+    {
+      "path": "runtime-sdk/ios/water-metal-fixtures.mjs",
+      "sha256": "62be98ce722a823445dba7cb87b6d7fe3ba81b3afc523996afb44fe089e81b0f"
+    },
+    {
+      "path": "runtime-sdk/project/native-world3d-helpers.mjs",
+      "sha256": "fc3a1cb0fe3253a610d540561a6a8de5f386017c1026b3256c5c31db1c02d3c0"
+    },
+    {
+      "path": "tools/pack-rsdk-release.mjs",
+      "sha256": "1dd0ced23aa0a59acf8cbcab5876d4fbda5dac7a8a7dbc79adeef0d44e404460"
+    },
+    {
+      "path": "tools/rsdk-distribution/kit.mjs",
+      "sha256": "d293a62192e598e35a87567a089ba532af2b767bc6b2d9c25db70dfc7654840e"
+    },
+    {
+      "path": "tools/rsdk-distribution/extract.py",
+      "sha256": "427baa9abed57a2bd3d99ffb3920f276cab6b05f1e8b31c0add939dd01764f39"
+    },
+    {
+      "path": "runtime-sdk/examples/roll3d/shared.mjs",
+      "sha256": "a261de32b80706123f7f5a8cf9b2042f22098f24ea2806ce279cb416a8730bda"
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-assets.mjs",
+      "sha256": "c2d1e00e0edb8a8e1ee972c701ac368fd56c05b14e5337100d76a774ab62c7e4"
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-host.mjs",
+      "sha256": "c578b82d11894cc625e73dd46f072a426f4d3b392bfd88e2a6e67ad2ad472b86"
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser.mjs",
+      "sha256": "39c35b3afcf9b3e9e595f8a64e240abd4ac817ccaf97e9d0eb40d3854f01784b"
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/prepare-browser.mjs",
+      "sha256": "68235d88de84eaad496de2f7c990ca6569a7c302ad9d706e8603781884a175fc"
+    },
+    {
+      "path": "runtime-sdk/project/game-capabilities.mjs",
+      "sha256": "065724a82e6071223a9eab23b34a4e0510720e11e39720f28b25b6718a3ba6db"
+    },
+    {
+      "path": "runtime-sdk/project/native-play3d-session.mjs",
+      "sha256": "6d22e0657e6a2f4372e607e4332c59db6c7418a53616e372754c12dbf5572e76"
+    },
+    {
+      "path": "runtime-sdk/project/shared-game-capabilities.mjs",
+      "sha256": "f212d7131dc7d411491dd8ec9b5c94b47e7db7dc0980f551d0beb92205cd9359"
+    },
+    {
+      "path": "runtime-sdk/project/shared-game.mjs",
+      "sha256": "f16194a8b2704f931b2d6bf8cd143a5753b0d9cab66c9f1b00be8ce0c27cba8f"
+    },
+    {
+      "path": "runtime-sdk/android/player/build-kit-dependencies.mjs",
+      "sha256": "6833f9d5f9cf72d96d0067f4445d470767cf5eb032c9fbe957398dcb80141fe6"
+    },
+    {
+      "path": "runtime-sdk/project/trimmed-unicode-regex.mjs",
+      "sha256": "8f66579774af9d696ab4906a51b1efd8b494f072831f04c21743ea5609ffdd0b"
     }
   ],
   "historicalSemanticReview": {

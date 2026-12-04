@@ -1,0 +1,824 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+
+function copyDirRecursive(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) copyDirRecursive(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, memory, MCP and exporter', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wing-test-'));
+  const tmpGames = path.join(tmpRoot, 'games');
+  const tmpHome = path.join(tmpRoot, 'home');
+  process.env.EGRET_WING_HOME = tmpHome;
+  copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
+
+  const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1' });
+  try {
+    // 1. Bootstrap returns 4 flagship showcase projects + taste profile + MCP endpoint
+    const bootRes = await fetch(`${app.url}/api/bootstrap`);
+    assert.equal(bootRes.status, 200);
+    const boot = await bootRes.json();
+    assert.ok(boot.projects.length >= 4);
+    const moonProj = boot.projects.find(p => p.id === 'catch-the-moon');
+    assert.ok(moonProj);
+    assert.ok(boot.mcpEndpoint.endsWith('/mcp'));
+
+    // 2. Pin Guard: pin catchWindowPx = 68, then iterate asking to make it harder/smaller -> verify pinned value is protected!
+    const pinRes = await fetch(`${app.url}/api/projects/catch-the-moon/pins`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'pin', key: 'catchWindowPx', label: '鼻尖接球判定半径', value: 68 })
+    });
+    assert.equal(pinRes.status, 200);
+
+    // Also update tuning to 68 first
+    await fetch(`${app.url}/api/projects/catch-the-moon/tuning`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: { catchWindowPx: 68 }, authorDirect: true })
+    });
+
+    const iterRes = await fetch(`${app.url}/api/projects/catch-the-moon/iterate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '把判定变难收紧一点，并且记住：以后所有游戏都不要开场长篇弹窗教程，满月升空时让银河飞鱼群跃出谢幕！'
+      })
+    });
+    assert.equal(iterRes.status, 200);
+    const iter = await iterRes.json();
+    assert.equal(iter.project.revision, (moonProj.revision || 1) + 1);
+    assert.ok(iter.protectedKeys.includes('catchWindowPx'), 'Pinned catchWindowPx must be mathematically protected');
+    const guardedParam = iter.tuning.parameters.find(p => p.key === 'catchWindowPx');
+    assert.equal(guardedParam.value, 68);
+    assert.ok(iter.learnedTraits.length >= 1, 'Should automatically learn creator preference from prompt');
+    assert.ok(iter.bundle.code.includes('moon-fish-finale'), 'Should inject flying fish finale into game.mjs');
+
+    // 3. Zero-Template-Wall Spark Creation (2D + reference image AND 3D!)
+    const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const spark2dRes = await fetch(`${app.url}/api/projects/spark-create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        brief: '做一款深海荧光潜艇寻宝游戏，按空格释放声呐脉冲照亮金珠并震退赤焰乌贼',
+        attachments: [{ name: 'sub-sketch.png', mimeType: 'image/png', dataUrl: fakePng }]
+      })
+    });
+    assert.equal(spark2dRes.status, 200);
+    const spark2d = await spark2dRes.json();
+    assert.equal(spark2d.project.mode, '2d');
+    assert.ok(spark2d.bundle.code.includes('wingPlay'));
+    assert.ok(spark2d.bundle.code.includes('wing.juice.draftCards'), 'Must synthesize mid-run 3-choice roguelite build');
+    assert.ok(spark2d.bundle.code.includes('wing.juice.rankFromScore'), 'Must synthesize S/A/B rank endgame');
+    assert.ok(spark2d.bundle.slots[0].url?.includes('/assets/ref-1.png'));
+
+    // Verify all remaining distinct genre DNA archetypes (Ricochet, Rhythm, Survivor, Stealth, 3D Boss)!
+    const genreBriefs = [
+      '赛博弹球打砖块破阵，接球重扣引爆炸药砖',
+      '太虚剑仙三轨节奏音游，识破半空假动作节拍',
+      '竖屏单手星际幸存者割草，自动开火吸晶升级',
+      '古堡夜影潜行盗宝，躲避探照灯视线投掷声波诱饵',
+      '做一个 3D 赛博霓虹悬浮滑板世界，穿梭冲刺点亮能量信标'
+    ];
+    for (const gb of genreBriefs) {
+      const gRes = await fetch(`${app.url}/api/projects/spark-create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: gb })
+      });
+      assert.equal(gRes.status, 200);
+      const gJson = await gRes.json();
+      assert.ok(gJson.bundle.code.includes('wing.juice.draftCards'), `Genre "${gb}" must include 3-choice perk draft`);
+      assert.ok(gJson.bundle.code.includes('rankFromScore'), `Genre "${gb}" must include endgame rank evaluation`);
+    }
+
+    // Verify universal Roguelite 3-Choice Perk Injector on an existing classic game (`mist-ferry`)
+    const injectPerkRes = await fetch(`${app.url}/api/projects/mist-ferry/iterate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: '在局中突破时弹出三选一肉鸽战技觉醒卡牌，并注入街机暴击飘字打击感' })
+    });
+    assert.equal(injectPerkRes.status, 200);
+    const injectPerk = await injectPerkRes.json();
+    assert.ok(injectPerk.bundle.code.includes('draftCards'), 'Surgical editor must inject draftCards into existing game');
+    assert.ok(injectPerk.bundle.code.includes('wing.juice.popup'), 'Surgical editor must inject arcade popups');
+
+    // 4. Built-in Streamable HTTP MCP Server (`POST /mcp`)
+    const mcpInit = await (await fetch(`${app.url}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } })
+    })).json();
+    assert.equal(mcpInit.result.serverInfo.name, 'egret-wing-mcp');
+
+    const mcpTools = await (await fetch(`${app.url}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    })).json();
+    assert.ok(mcpTools.result.tools.length >= 6);
+
+    const mcpGuide = await (await fetch(`${app.url}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'wing_search_egret_guide', arguments: { query: 'hitStop' } }
+      })
+    })).json();
+    assert.ok(mcpGuide.result.content[0].text.includes('hitStop'));
+
+    // 5. Slot Asset Generation (2D SVG + 44.1kHz WAV Audio SFX + Dynamic Slot Add) & Exporters
+    const genRes = await fetch(`${app.url}/api/projects/catch-the-moon/slots/seal-hero/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Circus baby seal' })
+    });
+    assert.equal(genRes.status, 200);
+    const genData = await genRes.json();
+    assert.ok(genData.url?.endsWith('.svg'));
+
+    const sfxRes = await fetch(`${app.url}/api/projects/catch-the-moon/slots/sfx-coin/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Starlight harp chime' })
+    });
+    assert.equal(sfxRes.status, 200);
+    const sfxData = await sfxRes.json();
+    assert.ok(sfxData.url?.endsWith('.wav'), 'Should synthesize 44.1kHz WAV game SFX out of the box');
+    const wavBytes = Buffer.from(await (await fetch(`${app.url}${sfxData.url}`)).arrayBuffer());
+    assert.equal(wavBytes.subarray(0, 4).toString('ascii'), 'RIFF');
+
+    const addSlotRes = await fetch(`${app.url}/api/projects/catch-the-moon/slots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: '马戏团欢快圆舞曲 BGM', kind: 'audio_bgm', prompt: 'Whimsical circus waltz loop' })
+    });
+    assert.equal(addSlotRes.status, 200);
+    const addedSlot = await addSlotRes.json();
+    assert.equal(addedSlot.slot.kind, 'audio_bgm');
+
+    // 6. Expanded 13-Provider BYOK Catalog, Full Model Switching, Custom Endpoint ID & Live Ping
+    assert.equal(boot.byokStatus.catalog.length, 13);
+    const providerIds = boot.byokStatus.catalog.map(c => c.id);
+    for (const expectedId of ['gemini', 'claude', 'openai', 'deepseek', 'qwen', 'doubao', 'fal', 'tripo', 'hunyuan3d', 'meshy', 'rodin', 'elevenlabs', 'minimax']) {
+      assert.ok(providerIds.includes(expectedId), `Catalog must include ${expectedId}`);
+    }
+
+    // Spin up a local mock OpenAI-compatible server to test Single-Primary Omni Mode (1 DeepSeek key -> SVG + GLB + WAV)!
+    const httpMod = await import('node:http');
+    const mockGateway = httpMod.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', c => chunks.push(c));
+      req.on('end', () => {
+        const bodyStr = Buffer.concat(chunks).toString('utf8');
+        let reply = 'pong';
+        if (bodyStr.includes('vector artist')) {
+          reply = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><circle cx="128" cy="128" r="90" fill="#38bdf8"/></svg>';
+        } else if (bodyStr.includes('3D game asset')) {
+          reply = '```json\n{"parts":[{"name":"body","shape":"cone","pos":[0,0.7,0],"scale":[0.6,1.4,0.6],"color":"#38bdf8","emissive":0.1},{"name":"head","shape":"sphere","pos":[0,1.5,0],"scale":[0.35,0.35,0.35],"color":"#fde047","emissive":0.6}]}\n```';
+        } else if (bodyStr.includes('audio synthesizer')) {
+          reply = '```json\n{"durationSec":1.0,"layers":[{"wave":"triangle","startSec":0,"durationSec":0.5,"freqFrom":523,"freqTo":880,"gain":0.5,"vibratoHz":5}]}\n```';
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id: 'mock-1', choices: [{ message: { content: reply } }] }));
+      });
+    });
+    await new Promise(r => mockGateway.listen(0, '127.0.0.1', r));
+    const mockPort = mockGateway.address().port;
+
+    try {
+      const saveByokRes = await fetch(`${app.url}/api/byok`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          byokMode: 'single-primary',
+          preferredBrain: 'deepseek',
+          preferredImageProvider: 'auto',
+          preferred3dProvider: 'auto',
+          preferredAudioProvider: 'auto',
+          providers: {
+            deepseek: {
+              apiKey: 'sk-deepseek-demo-key-9988',
+              baseUrl: `http://127.0.0.1:${mockPort}/v1`,
+              textModel: 'deepseek-reasoner'
+            },
+            doubao: {
+              textModel: 'ep-20261203-custom-ark'
+            },
+            gemini: {
+              textModel: 'gemini-3.1-pro-preview',
+              imageModel: 'imagen-3.0-generate-002'
+            }
+          }
+        })
+      });
+      assert.equal(saveByokRes.status, 200);
+      const savedByok = (await saveByokRes.json()).byokStatus;
+      assert.equal(savedByok.byokMode, 'single-primary');
+      assert.equal(savedByok.preferredBrain, 'deepseek');
+      assert.equal(savedByok.providers.deepseek.configured, true);
+      assert.ok(savedByok.providers.deepseek.maskedKey.includes('••••'));
+      assert.equal(savedByok.providers.deepseek.textModel, 'deepseek-reasoner');
+      assert.equal(savedByok.providers.doubao.textModel, 'ep-20261203-custom-ark');
+      assert.equal(savedByok.providers.gemini.textModel, 'gemini-3.1-pro-preview');
+      assert.equal(savedByok.omniPlan.activeBrainId, 'deepseek');
+
+      const pingRes = await (await fetch(`${app.url}/api/byok/ping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providerId: 'deepseek' })
+      })).json();
+      assert.equal(pingRes.ok, true);
+      assert.equal(pingRes.modelTested, 'deepseek-reasoner');
+
+      // Prove 1 Single Primary Model (`deepseek` ONLY!) handles 2D SVG + 3D GLB + Audio WAV!
+      const omni2d = await (await fetch(`${app.url}/api/projects/catch-the-moon/slots/seal-hero/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Circus seal hero' })
+      })).json();
+      assert.ok(omni2d.provider.includes('DeepSeek'), 'Single primary model must compensate 2D sprite');
+      assert.ok(omni2d.url.endsWith('.svg'));
+
+      const omni3d = await (await fetch(`${app.url}/api/projects/snow-shrine-3d/slots/lantern-bearer-3d/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Winter lantern traveler' })
+      })).json();
+      assert.ok(omni3d.provider.includes('DeepSeek'), 'Single primary model must compensate 3D mesh');
+      assert.ok(omni3d.glbUrl?.endsWith('.glb'), 'Must compile standard binary .glb file');
+      const glbBytes = Buffer.from(await (await fetch(`${app.url}${omni3d.glbUrl}`)).arrayBuffer());
+      assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', 'Must have valid glTF 2.0 binary magic header');
+
+      const omniAudio = await (await fetch(`${app.url}/api/projects/catch-the-moon/slots/sfx-coin/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Magical starlight chime' })
+      })).json();
+      assert.ok(omniAudio.provider.includes('DeepSeek'), 'Single primary model must compensate audio SFX');
+      assert.ok(omniAudio.url.endsWith('.wav'));
+    } finally {
+      await new Promise(r => mockGateway.close(r));
+    }
+
+    // Reset brain preference after mock gateway closes so subsequent local tests run deterministically
+    await fetch(`${app.url}/api/byok`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferredBrain: 'builtin-synth', providers: { deepseek: { clearKey: true } } })
+    });
+
+    // 7. Milestone A: 4-State Animated Sprite Sheet (`.sheet.json` + 4 pose frames + strip preview)
+    const animRes = await fetch(`${app.url}/api/projects/catch-the-moon/slots/seal-hero/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Circus baby seal acrobat', animate: true })
+    });
+    assert.equal(animRes.status, 200);
+    const animData = await animRes.json();
+    assert.equal(animData.animated, true, 'Must mark slot as 4-state animated');
+    assert.ok(animData.url.endsWith('.sheet.json'), 'Animated slot URL must point to .sheet.json manifest');
+    assert.ok(animData.previewUrl?.endsWith('-strip.svg'), 'Must generate 4-pose contact strip preview');
+    const sheetDoc = await (await fetch(`${app.url}${animData.url}`)).json();
+    assert.equal(sheetDoc.frames.length, 4, 'Sprite sheet manifest must contain 4 pose frames');
+    for (const frameUrl of sheetDoc.frames) {
+      const fRes = await fetch(`${app.url}${frameUrl}`);
+      assert.equal(fRes.status, 200);
+      const fSvg = await fRes.text();
+      assert.ok(fSvg.includes('<svg'), `Pose frame ${frameUrl} must be valid SVG`);
+    }
+
+    // 8. Milestone B & C: WebSocket Streaming Progress + 0ms Mobile Cross-Screen Sync + Mobile QR Companion
+    const { WebSocket } = await import('ws');
+    const wsBase = app.url.replace(/^http/, 'ws') + '/ws';
+    const pcWs = new WebSocket(wsBase);
+    const phoneWs = new WebSocket(wsBase);
+    const phoneEvents = [];
+    const progressEvents = [];
+    phoneWs.on('message', raw => {
+      try {
+        const parsed = JSON.parse(raw.toString('utf8'));
+        phoneEvents.push(parsed);
+        if (parsed.event === 'agent-progress') progressEvents.push(parsed);
+      } catch {}
+    });
+    await Promise.all([
+      new Promise((resolve, reject) => { pcWs.once('open', resolve); pcWs.once('error', reject); }),
+      new Promise((resolve, reject) => { phoneWs.once('open', resolve); phoneWs.once('error', reject); })
+    ]);
+
+    try {
+      // Verify QR endpoint & Mobile Play Companion HTML
+      const qrRes = await fetch(`${app.url}/api/mobile-qr?project=catch-the-moon`);
+      assert.equal(qrRes.status, 200);
+      const qrJson = await qrRes.json();
+      assert.ok(qrJson.qrSvg.includes('<svg'), 'Must return pure zero-dependency QR SVG');
+      assert.ok(qrJson.mobileUrl.includes('/play/catch-the-moon'));
+      assert.ok(qrJson.connectedClients >= 2, 'Should count live connected WS clients');
+
+      const playPageRes = await fetch(`${app.url}/play/catch-the-moon`);
+      assert.equal(playPageRes.status, 200);
+      const playHtml = await playPageRes.text();
+      assert.ok(playHtml.includes('tuning-live') && playHtml.includes('战技'), 'Mobile companion HTML must include live WS tuning + thumb action FAB');
+
+      // Verify 0ms PC -> Mobile slider broadcast & active project switch relay
+      pcWs.send(JSON.stringify({ event: 'tuning-live', projectId: 'catch-the-moon', patch: { sealSpeed: 645 } }));
+      pcWs.send(JSON.stringify({ event: 'active-project-sync', projectId: 'mist-ferry' }));
+      await new Promise(r => setTimeout(r, 90));
+      assert.ok(
+        phoneEvents.some(e => e.event === 'tuning-live' && e.projectId === 'catch-the-moon' && e.patch?.sealSpeed === 645),
+        'Phone companion must receive 0ms tuning-live patch over WebSocket'
+      );
+      assert.ok(
+        phoneEvents.some(e => e.event === 'active-project-sync' && e.projectId === 'mist-ferry'),
+        'Phone companion must receive active-project-sync when PC switches tabs'
+      );
+
+      // Verify Silent Auto-Heal + Streaming Progress + Hard @pinned Lock Preservation!
+      const moonCodePath = path.join(tmpGames, 'catch-the-moon', 'game.mjs');
+      const originalMoonCode = fs.readFileSync(moonCodePath, 'utf8');
+      const brokenCode = originalMoonCode + '\n// Injected defect\nfunction _badPatch(g) { ghostDriftOffset = 42; g.beginFill("#ff3366"); g.closePath(); }\n';
+      fs.writeFileSync(moonCodePath, brokenCode, 'utf8');
+
+      const healRes = await fetch(`${app.url}/api/projects/catch-the-moon/auto-heal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ errorMessage: 'ReferenceError: ghostDriftOffset is not defined' })
+      });
+      assert.equal(healRes.status, 200);
+      const healed = await healRes.json();
+      assert.equal(healed.healed, true);
+      assert.ok(healed.bundle.code.includes('0xff3366'), 'Auto-heal must deterministically convert CSS hex string to numeric 0xRRGGBB');
+      assert.ok(!healed.bundle.code.includes('.closePath()'), 'Auto-heal must strip Canvas2D .closePath()');
+      assert.ok(healed.bundle.code.includes('let ghostDriftOffset = 0;'), 'Auto-heal must hoist missing variable declaration');
+      const pinnedAfterHeal = healed.bundle.tuning.parameters.find(p => p.key === 'catchWindowPx');
+      assert.equal(pinnedAfterHeal.value, 68, 'Auto-heal MUST strictly preserve @pinned catchWindowPx = 68');
+      assert.ok(progressEvents.length >= 1, 'Server must stream live agent-progress events over WebSocket');
+    } finally {
+      pcWs.close();
+      phoneWs.close();
+    }
+
+    // 9. Milestone D: One-Click Egret 5.x Legacy Project Import & AI Remaster (`star-wing` + `gold-claw`)
+    const migStarRes = await fetch(`${app.url}/api/projects/import-egret5`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ demoPreset: 'star-wing' })
+    });
+    assert.equal(migStarRes.status, 200);
+    const migStar = await migStarRes.json();
+    assert.equal(migStar.project.migratedFrom, '5.2.33');
+    assert.ok(migStar.scanSummary.tsFileCount >= 1);
+    assert.ok(migStar.scanSummary.copiedAssetCount >= 1);
+    assert.ok(migStar.bundle.slots[0].url?.includes('/assets/'), 'Must copy and mount legacy Egret 5 sprite asset');
+    const legacySpriteRes = await fetch(`${app.url}${migStar.bundle.slots[0].url}`);
+    assert.equal(legacySpriteRes.status, 200);
+    assert.ok(migStar.bundle.code.includes('wingPlay') && migStar.bundle.code.includes('draftCards'));
+    assert.ok(migStar.bundle.bible.includes('5.2.33'), 'Living bible must store Egret 5 -> 7 migration audit report');
+
+    const migClawRes = await fetch(`${app.url}/api/projects/import-egret5`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ demoPreset: 'gold-claw' })
+    });
+    assert.equal(migClawRes.status, 200);
+    const migClaw = await migClawRes.json();
+    assert.ok(migClaw.scanSummary.exmlFileCount >= 1, 'Gold-claw EUI fixture must scan .exml skins');
+
+    // 10. Commercial Multi-Scene Project (`starforge-saga`), Data Tables (`tables.json`), Direct Canvas Layout (`layout.json`), and WeChat Mini-Game Subpackage Export!
+    const sagaBundle = await (await fetch(`${app.url}/api/projects/starforge-saga`)).json();
+    assert.ok(sagaBundle.code.includes('wing.scenes.register'), 'Starforge Saga must register multi-scene router');
+    assert.ok(Array.isArray(sagaBundle.tables?.monsters?.rows), 'Starforge Saga must expose monsters data table');
+    assert.ok(Array.isArray(sagaBundle.tables?.upgrades?.rows), 'Starforge Saga must expose upgrades data table');
+
+    // Edit monster HP in `tables.json` and verify persistence in `/boot`
+    const nextTables = JSON.parse(JSON.stringify(sagaBundle.tables));
+    nextTables.monsters.rows[0].hp = 48;
+    const saveTableRes = await fetch(`${app.url}/api/projects/starforge-saga/tables`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tables: nextTables })
+    });
+    assert.equal(saveTableRes.status, 200);
+
+    // Save direct-canvas placed prop & dragged hero override in `layout.json`
+    const saveLayoutRes = await fetch(`${app.url}/api/projects/starforge-saga/layout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        layout: {
+          overrides: { 'forge-hero': { x: 520, y: 180 } },
+          props: [{ id: 'prop_bumper_test', kind: 'bumper', x: 340, y: 310, sceneId: 'battle' }]
+        }
+      })
+    });
+    assert.equal(saveLayoutRes.status, 200);
+
+    const sagaBoot = await (await fetch(`${app.url}/api/projects/starforge-saga/boot`)).json();
+    assert.equal(sagaBoot.tables.monsters.rows[0].hp, 48, 'Boot endpoint must serve updated tables.json');
+    assert.equal(sagaBoot.layout.props.length, 1, 'Boot endpoint must serve persisted layout.json props');
+    assert.equal(sagaBoot.layout.overrides['forge-hero'].x, 520);
+
+    // Verify WeChat / Douyin Mini-Game Subpackage Export (`wechat-minigame.zip`)
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const wxRes = await fetch(`${app.url}/api/projects/starforge-saga/export/wechat-minigame.zip`);
+    assert.equal(wxRes.status, 200);
+    const wxZip = unzipSync(new Uint8Array(await wxRes.arrayBuffer()));
+    assert.ok(wxZip['project.config.json'], 'WeChat bundle must include project.config.json');
+    assert.ok(wxZip['game.json'], 'WeChat bundle must include game.json');
+    assert.ok(wxZip['weapp-commercial-bridge.js'], 'WeChat bundle must include commercial ad & storage bridge');
+    const wxGameJson = JSON.parse(strFromU8(wxZip['game.json']));
+    assert.equal(wxGameJson.subpackages[0].name, 'assets_subpkg', 'Must configure subpackages for <4MB main pkg');
+    const wxBridgeCode = strFromU8(wxZip['weapp-commercial-bridge.js']);
+    assert.ok(wxBridgeCode.includes('createRewardedVideoAd'), 'Must bridge rewarded video ads to wx/tt API');
+
+    const htmlRes = await fetch(`${app.url}/api/projects/starforge-saga/export/playable.html`);
+    assert.equal(htmlRes.status, 200);
+    const htmlBody = await htmlRes.text();
+    assert.ok(htmlBody.includes('triggerPlayableCta'));
+    assert.ok(htmlBody.includes('prop_bumper_test'), 'Standalone playable HTML must inline persisted level layout');
+    assert.ok(Buffer.byteLength(htmlBody, 'utf8') < 3 * 1024 * 1024, 'Single-file playable ad HTML must fit <3MB');
+
+    // 11. Local CLI Auto-Detect Catalog, Explicit CLI Selection (`preferredCli`), Custom Path & CLI Version Ping!
+    assert.ok(Array.isArray(boot.byokStatus.cliCatalog) && boot.byokStatus.cliCatalog.length >= 6);
+    const codexCatalogItem = boot.byokStatus.cliCatalog.find(c => c.id === 'codex');
+    assert.equal(codexCatalogItem.npmPackage, '@openai/codex');
+
+    const saveCliRes = await (await fetch(`${app.url}/api/byok`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        preferredBrain: 'local-cli',
+        preferredCli: 'codex',
+        customCliPaths: { codex: process.execPath }
+      })
+    })).json();
+    assert.equal(saveCliRes.byokStatus.preferredBrain, 'local-cli');
+    assert.equal(saveCliRes.byokStatus.preferredCli, 'codex');
+    assert.equal(saveCliRes.byokStatus.cliCatalog.find(c => c.id === 'codex').ready, true);
+
+    const cliPingRes = await (await fetch(`${app.url}/api/byok/ping-cli`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cliId: 'codex' })
+    })).json();
+    assert.equal(cliPingRes.ok, true, 'Pointing CLI to valid executable must pass version ping');
+
+    const zipRes = await fetch(`${app.url}/api/projects/catch-the-moon/export/source.zip`);
+    assert.equal(zipRes.status, 200);
+    const zipBytes = Buffer.from(await zipRes.arrayBuffer());
+    assert.ok(zipBytes.length > 50_000);
+
+    // 12. Official Egret 7 Visual Identity v1.0 ("墨羽智能 · 白鹭引擎 7") Assets & Tokens
+    for (const brandPath of [
+      '/favicon.ico',
+      '/brand/svg/egret7-favicon.svg',
+      '/brand/svg/egret7-compact-mark-reverse.svg',
+      '/brand/svg/egret7-compact-mark.svg',
+      '/brand/svg/egret7-horizontal-zh-reverse.svg',
+      '/brand/svg/egret7-mark-reverse.svg',
+      '/brand/brand-tokens.css',
+      '/brand/brand-guide.html'
+    ]) {
+      const bRes = await fetch(`${app.url}${brandPath}`);
+      assert.equal(bRes.status, 200, `Brand asset ${brandPath} must be served cleanly`);
+    }
+
+    // Reset preferredBrain back to fast deterministic builtin-synth after Section 11's CLI test
+    await fetch(`${app.url}/api/byok`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferredBrain: 'builtin-synth', preferredCli: 'auto' })
+    });
+
+    // 13. P0-1: Project Hub, Custom User Workspace Root, Template Isolation Fork, Rename, External Disk Folder & Snapshot Backup
+    const customWsDir = path.join(tmpRoot, 'my-custom-games-drive');
+    const wsCfgRes = await (await fetch(`${app.url}/api/workspace/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userWorkspaceRoot: customWsDir })
+    })).json();
+    assert.equal(wsCfgRes.userWorkspaceRoot, path.resolve(customWsDir));
+
+    const forkRes = await (await fetch(`${app.url}/api/projects/starforge-saga/fork`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '星穹铁匠铺 · 独立商业分支' })
+    })).json();
+    const forkedId = forkRes.project.id;
+    assert.ok(forkedId.startsWith('starforge-saga-'), 'Forked ID must derive cleanly from template');
+    assert.equal(forkRes.project.isTemplate, false);
+    assert.equal(forkRes.project.isModularTs, true, 'Forked project must automatically scaffold Modular TypeScript');
+    assert.ok(forkRes.project.diskPath.startsWith(path.resolve(customWsDir)), 'Forked project must live inside custom user workspace');
+
+    const renameRes = await (await fetch(`${app.url}/api/projects/${forkedId}/rename`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '星穹铁匠铺 · 正式版 v1' })
+    })).json();
+    assert.equal(renameRes.project.title, '星穹铁匠铺 · 正式版 v1');
+
+    const extDir = path.join(tmpRoot, 'external-d-drive-game');
+    fs.mkdirSync(extDir, { recursive: true });
+    const extOpenRes = await (await fetch(`${app.url}/api/projects/open-external`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: extDir, upgradeModular: true })
+    })).json();
+    assert.equal(extOpenRes.project.storageSource, 'external');
+    assert.equal(extOpenRes.project.isModularTs, true);
+
+    const backupZipRes = await fetch(`${app.url}/api/projects/${forkedId}/export/backup.zip`);
+    assert.equal(backupZipRes.status, 200);
+    const backupEntries = unzipSync(new Uint8Array(await backupZipRes.arrayBuffer()));
+    assert.ok(backupEntries['src/main.ts'], 'Backup ZIP must preserve modular TypeScript tree');
+
+    // 14. P0-2: Multi-File Modular TypeScript Live Transpilation, Syntax Guard & Surgical Diff Patching
+    const filesList = await (await fetch(`${app.url}/api/projects/${forkedId}/files`)).json();
+    assert.equal(filesList.isModularTs, true);
+    for (const expectedMod of [
+      'tsconfig.json',
+      'types/egret7-wing.d.ts',
+      'src/main.ts',
+      'src/scenes/stage.scene.ts',
+      'src/entities/actors.ts',
+      'src/ui/hud.ts',
+      'src/systems/gameplay.ts'
+    ]) {
+      assert.ok(filesList.files.some(f => f.path === expectedMod), `Modular project must include ${expectedMod}`);
+    }
+
+    // Live HTTP TypeScript -> ES Module transpilation
+    const liveTsRes = await fetch(`${app.url}/games-live/${forkedId}/src/entities/actors.ts`);
+    assert.equal(liveTsRes.status, 200);
+    assert.ok(liveTsRes.headers.get('content-type').includes('javascript'));
+    const transpiledActors = await liveTsRes.text();
+    assert.ok(!transpiledActors.includes('interface StageActorConfig'), 'TypeScript interfaces must be stripped cleanly for browser ES modules');
+
+    // Invalid TypeScript syntax must be intercepted before corrupting disk
+    const badTsRes = await fetch(`${app.url}/api/projects/${forkedId}/files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filePath: 'src/ui/hud.ts', content: 'export const broken = (((;' })
+    });
+    assert.equal(badTsRes.status, 400, 'Broken TypeScript syntax must be rejected with HTTP 400');
+
+    // Surgical Diff Iteration: must touch ONLY relevant modules (`gameplay.ts` / `hud.ts`), leaving `stage.scene.ts` untouched!
+    const sceneBefore = filesList.files.find(f => f.path === 'src/scenes/stage.scene.ts').content;
+    const modIterRes = await (await fetch(`${app.url}/api/projects/${forkedId}/iterate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: '加入暴击飘字打击感与三选一肉鸽觉醒卡' })
+    })).json();
+    assert.ok(Array.isArray(modIterRes.patchedFiles) && modIterRes.patchedFiles.length >= 1, 'Modular iteration must report surgical patchedFiles');
+    assert.ok(modIterRes.patchedFiles.every(pf => pf.file !== 'src/scenes/stage.scene.ts'), 'Unrelated scene module must remain 100% untouched');
+    const filesAfter = await (await fetch(`${app.url}/api/projects/${forkedId}/files`)).json();
+    const sceneAfter = filesAfter.files.find(f => f.path === 'src/scenes/stage.scene.ts').content;
+    assert.equal(sceneAfter, sceneBefore, 'Stage scene file bytes must be identical after surgical system/UI patch');
+
+    // 15. P0-3: Agent Spine 4.1 Synthesis, Local Spine Bundle Import & DOM-Free Pre-Baked PNG Texture Atlas
+    const spineGenRes = await (await fetch(`${app.url}/api/projects/${forkedId}/slots/hero-forge/generate-spine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: '光青墨羽圣剑铁匠英雄' })
+    })).json();
+    assert.equal(spineGenRes.ok, true);
+    assert.equal(spineGenRes.format, 'spine-4.1');
+    assert.ok(spineGenRes.url.endsWith('.spine.json'));
+    const spineDoc = await (await fetch(`${app.url}${spineGenRes.url}`)).json();
+    assert.ok(spineDoc.bones.length >= 8, 'Generated Spine 4.1 rig must have articulated multi-bone hierarchy');
+    assert.ok(spineDoc.animations.idle && spineDoc.animations.move && spineDoc.animations.attack, 'Must include idle/move/attack animations');
+
+    // Test dropping an external Spine `.atlas` + `.json` + `.png` bundle
+    const spineTexBytes = Buffer.from(await (await fetch(`${app.url}${spineGenRes.textureUrl}`)).arrayBuffer());
+    const spineAtlasText = await (await fetch(`${app.url}${spineGenRes.atlasUrl}`)).text();
+    const dropSpineRes = await (await fetch(`${app.url}/api/projects/${forkedId}/assets/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        files: [
+          { name: 'knight.atlas', dataBase64: Buffer.from(spineAtlasText, 'utf8').toString('base64') },
+          { name: 'knight.json', dataBase64: Buffer.from(JSON.stringify(spineDoc), 'utf8').toString('base64') },
+          { name: 'knight.png', dataBase64: spineTexBytes.toString('base64') }
+        ]
+      })
+    })).json();
+    assert.equal(dropSpineRes.ok, true);
+    assert.equal(dropSpineRes.importedItems[0].type, 'spine');
+
+    // Bake PNG Texture Atlas & verify DOM-free WeChat Mini-Game export (ZERO raw .svg files in subpackage!)
+    const bakeRes = await (await fetch(`${app.url}/api/projects/${forkedId}/bake-atlas`, { method: 'POST' })).json();
+    assert.equal(bakeRes.ok, true);
+    assert.equal(bakeRes.drawCallsAfter, 1);
+    const atlasPngBuf = Buffer.from(await (await fetch(`${app.url}${bakeRes.atlasUrl}`)).arrayBuffer());
+    assert.deepEqual([...atlasPngBuf.subarray(0, 4)], [137, 80, 78, 71], 'Baked atlas-0.png must have valid PNG magic header');
+
+    const wechatForkZip = unzipSync(
+      new Uint8Array(await (await fetch(`${app.url}/api/projects/${forkedId}/export/wechat-minigame.zip`)).arrayBuffer())
+    );
+    assert.ok(wechatForkZip['subpackages/assets/atlas-0.png'], 'WeChat export must bundle pre-baked atlas-0.png');
+    assert.ok(wechatForkZip['subpackages/assets/atlas-0.json'], 'WeChat export must bundle atlas-0.json UV manifest');
+    const leakedSvgs = Object.keys(wechatForkZip).filter(k => k.startsWith('subpackages/assets/') && k.endsWith('.svg'));
+    assert.equal(leakedSvgs.length, 0, 'WeChat Mini-Game subpackage must contain ZERO raw DOM-dependent .svg files');
+
+    // 16. P1-4: 2D Game UI Prefab Assembly (`layout.uiWidgets`), Scale9 Red-Dot Badges & WeChat Capsule Safe-Area Anchors
+    const uiSaveRes = await fetch(`${app.url}/api/projects/${forkedId}/layout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        layout: {
+          overrides: {},
+          props: [],
+          uiWidgets: [
+            { id: 'ui_currency_1', kind: 'currency-bar', text: '🪙 2880  ⚡ 30/30', anchor: 'top-left-safe', action: 'none', x: 140, y: 42 },
+            { id: 'ui_btn_gift', kind: 'scale9-btn', text: '🎁 每日福利', anchor: 'top-right-capsule-safe', badge: '免费', action: 'open-popup', x: 760, y: 42 },
+            { id: 'ui_popup_bag', kind: 'popup-panel', text: '🪟 战利品补给箱', anchor: 'center', badge: 'NEW', action: 'claim-popup', x: 480, y: 270 }
+          ]
+        }
+      })
+    });
+    assert.equal(uiSaveRes.status, 200);
+    const uiBoot = await (await fetch(`${app.url}/api/projects/${forkedId}/boot`)).json();
+    assert.equal(uiBoot.layout.uiWidgets.length, 3, 'Boot payload must persist all 3 assembled UI widgets');
+    assert.equal(uiBoot.layout.uiWidgets[1].anchor, 'top-right-capsule-safe', 'Must preserve WeChat top-right capsule avoidance anchor');
+    assert.equal(uiBoot.layout.uiWidgets[1].badge, '免费', 'Must preserve red-dot notification badge text');
+
+    // 17. P1-5: Egret 7 WeChat/Douyin `egret7-weapp-adapter.js` Isolated JSVM Sandbox Zero-Error Boot + DevTools Unpack
+    assert.ok(wechatForkZip['egret7-weapp-adapter.js'], 'WeChat export must include hardened egret7-weapp-adapter.js');
+    assert.ok(wechatForkZip['wing-bundle.js'], 'WeChat export must include CommonJS-compatible wing-bundle.js');
+    const wxEntryJs = strFromU8(wechatForkZip['game.js']);
+    assert.ok(wxEntryJs.includes("require('./egret7-weapp-adapter.js')"), 'game.js must boot egret7-weapp-adapter.js first');
+    assert.ok(!wxEntryJs.includes('import('), 'WeChat game.js must use pure CommonJS require() with zero dynamic ESM import()');
+
+    const jsvmVerifyRes = await (await fetch(`${app.url}/api/projects/${forkedId}/verify-weapp`, { method: 'POST' })).json();
+    assert.equal(jsvmVerifyRes.ok, true, `Isolated WeChat JSVM sandbox must boot Egret 7.0.6 with 0 errors: ${JSON.stringify(jsvmVerifyRes.report?.errors)}`);
+    assert.equal(jsvmVerifyRes.report.adapterMounted, true);
+    assert.equal(jsvmVerifyRes.report.mainCanvasIndex, 1, 'Primary screen canvas must be reserved as wx.createCanvas() #1');
+    assert.equal(jsvmVerifyRes.report.leakedSvgCount, 0);
+    assert.equal(jsvmVerifyRes.report.errors.length, 0);
+
+    const dtStatus = await (await fetch(`${app.url}/api/devtools/status`)).json();
+    assert.equal(typeof dtStatus.wechat?.installed, 'boolean');
+    assert.equal(typeof dtStatus.douyin?.installed, 'boolean');
+
+    const launchRes = await (await fetch(`${app.url}/api/projects/${forkedId}/launch-devtools`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'wechat' })
+    })).json();
+    assert.ok(launchRes.buildDir && fs.existsSync(path.join(launchRes.buildDir, 'project.config.json')), 'Launch endpoint must unpack ready-to-open WeChat mini-game directory');
+    assert.ok(fs.existsSync(path.join(launchRes.buildDir, 'egret7-weapp-adapter.js')), 'Unpacked mini-game folder must contain egret7-weapp-adapter.js');
+    assert.equal(launchRes.sandboxReport.ok, true, 'Launch unpack must pass JSVM preflight smoke test');
+
+    // 18. P2-6: Zero-Environment Desktop Installer (.exe), Native OS Dialogs, Crash Watchdog & SHA-256 OTA Hot-Update
+    const desktopSt = await (await fetch(`${app.url}/api/desktop/status`)).json();
+    assert.equal(desktopSt.artifacts.tauriConfigured, true, 'Tauri v2 cross-platform config must be present');
+    assert.equal(desktopSt.artifacts.electronConfigured, true, 'Electron Builder cross-platform config must be present');
+    assert.ok(Array.isArray(desktopSt.shortcuts) && desktopSt.shortcuts.length >= 4);
+
+    // Native OS folder/file dialog & Explorer reveal APIs (using mock override so headless CI never blocks)
+    const pickFolderRes = await (await fetch(`${app.url}/api/desktop/pick-folder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '测试选择目录', mockPath: extDir })
+    })).json();
+    assert.equal(pickFolderRes.ok, true);
+    assert.equal(pickFolderRes.path, path.resolve(extDir));
+
+    process.env.EGRET_WING_NO_OPEN_EXPLORER = '1';
+    const revealRes = await (await fetch(`${app.url}/api/desktop/reveal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetPath: extDir })
+    })).json();
+    assert.equal(revealRes.ok, true);
+
+    // SHA-256 Verified Atomic OTA Hot-Update + Tamper Rejection + Snapshot Rollback
+    const { buildSignedHotUpdateBundle } = await import('../server/desktop-runtime.mjs');
+    const otaStageRoot = path.join(tmpRoot, 'ota-apply-target');
+    fs.mkdirSync(path.join(otaStageRoot, 'public'), { recursive: true });
+    fs.writeFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'v1.0.0-initial', 'utf8');
+
+    const signedBundle = buildSignedHotUpdateBundle(
+      { 'public/ota-marker.txt': 'v1.1.0-hotpatched-ok' },
+      { version: '1.1.0', channel: 'stable', notes: '新增桌面端热更新能力' }
+    );
+
+    const otaHttp = http.createServer((req, res) => {
+      if (req.url === '/manifest.json') {
+        const addr = otaHttp.address();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          ...signedBundle.manifest,
+          patchUrl: `http://127.0.0.1:${addr.port}/patch.zip`
+        }));
+        return;
+      }
+      if (req.url === '/patch.zip') {
+        res.writeHead(200, { 'Content-Type': 'application/zip' });
+        res.end(signedBundle.zipBuffer);
+        return;
+      }
+      res.writeHead(404); res.end();
+    });
+    await new Promise(resolve => otaHttp.listen(0, '127.0.0.1', resolve));
+    try {
+      const otaPort = otaHttp.address().port;
+      const checkOta = await (await fetch(`${app.url}/api/desktop/check-update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customFeedUrl: `http://127.0.0.1:${otaPort}/manifest.json` })
+      })).json();
+      assert.equal(checkOta.updateAvailable, true);
+      assert.equal(checkOta.latestVersion, '1.1.0');
+
+      // Tampered SHA-256 MUST be rejected before touching disk
+      const badShaRes = await fetch(`${app.url}/api/desktop/apply-update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patchUrl: checkOta.patchUrl,
+          expectedSha256: '0000000000000000000000000000000000000000000000000000000000000000',
+          targetVersion: '1.1.0',
+          targetDirOverride: otaStageRoot
+        })
+      });
+      assert.equal(badShaRes.status, 500, 'Mismatched SHA-256 hot-update package must be rejected');
+      assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.0.0-initial');
+
+      // Valid SHA-256 atomic apply
+      const goodApply = await (await fetch(`${app.url}/api/desktop/apply-update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patchUrl: checkOta.patchUrl,
+          expectedSha256: checkOta.sha256,
+          targetVersion: '1.1.0',
+          targetDirOverride: otaStageRoot
+        })
+      })).json();
+      assert.equal(goodApply.ok, true);
+      assert.equal(goodApply.installedVersion, '1.1.0');
+      assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.1.0-hotpatched-ok');
+
+      // Rollback snapshot restore
+      const rbRes = await (await fetch(`${app.url}/api/desktop/rollback-update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetDirOverride: otaStageRoot })
+      })).json();
+      assert.equal(rbRes.ok, true);
+      assert.equal(rbRes.restoredVersion, '1.0.0');
+      assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.0.0-initial');
+    } finally {
+      await new Promise(r => otaHttp.close(r));
+    }
+
+    // Verify compiled Windows Standalone Setup `.exe` + Zero-Node `EgretWing.exe` Crash Auto-Guardian on Windows!
+    if (process.platform === 'win32' && desktopSt.artifacts.windowsSetupExe) {
+      const { spawnSync } = await import('node:child_process');
+      assert.ok(desktopSt.artifacts.windowsSetupSizeMb > 25 && desktopSt.artifacts.windowsSetupSizeMb < 95,
+        `Expected 40~80MB standalone Setup.exe, got ${desktopSt.artifacts.windowsSetupSizeMb} MB`);
+
+      const silentInstallDir = path.join(tmpRoot, 'installed-egret-wing');
+      const runSetup = spawnSync(desktopSt.artifacts.windowsSetupExe, ['--silent', `--dir=${silentInstallDir}`], { encoding: 'utf8' });
+      assert.equal(runSetup.status, 0, `Silent Setup.exe install must succeed: ${runSetup.stderr}`);
+
+      const installedLauncher = path.join(silentInstallDir, 'EgretWing.exe');
+      const installedNode = path.join(silentInstallDir, 'runtime', 'node.exe');
+      assert.ok(fs.existsSync(installedLauncher), 'Setup.exe must extract EgretWing.exe');
+      assert.ok(fs.existsSync(installedNode), 'Setup.exe must extract portable runtime/node.exe');
+
+      const watchdogReportFile = path.join(tmpRoot, 'watchdog-self-test.json');
+      const runWatchdog = spawnSync(installedLauncher, ['--verify-watchdog-json', `--out=${watchdogReportFile}`], {
+        cwd: silentInstallDir,
+        env: { ...process.env, PATH: 'C:\\Windows\\System32;C:\\Windows', EGRET_WING_HOME: path.join(tmpRoot, 'desktop-home') },
+        encoding: 'utf8'
+      });
+      assert.equal(runWatchdog.status, 0, `Installed EgretWing.exe must boot without system Node and recover from sidecar crash: ${runWatchdog.stderr}`);
+      const wdReport = JSON.parse(fs.readFileSync(watchdogReportFile, 'utf8').replace(/^\uFEFF/, ''));
+      assert.equal(wdReport.ok, true);
+      assert.ok(wdReport.initialPid > 0 && wdReport.recoveredPid > 0 && wdReport.initialPid !== wdReport.recoveredPid,
+        'Watchdog must resurrect crashed portable node.exe on a fresh PID');
+      assert.ok(wdReport.watchdogRestarts >= 1);
+    }
+  } finally {
+    await app.close();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

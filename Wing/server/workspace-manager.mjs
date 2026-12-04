@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Egret Wing Workspace & Project Hub Manager (P0-1)
+ * - Strictly separates Official Read-Only Templates (`gamesRoot`) from User Projects (`userWorkspaceRoot` + arbitrary external disk paths like `D:\MyGames\...`)
+ * - Supports Forking templates (Copy-on-Write isolation), Opening any external folder on disk, Duplicating, Renaming, Deleting, and Automatic ZIP Snapshot Backups
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { zipSync, strToU8 } from 'fflate';
+import { getUserWingHome } from './memory-engine.mjs';
+
+export const OFFICIAL_TEMPLATE_IDS = [
+  'starforge-saga',
+  'catch-the-moon',
+  'mist-ferry',
+  'snow-shrine-3d',
+  'astral-orbit'
+];
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {}
+  return structuredClone(fallback);
+}
+
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, filePath);
+}
+
+export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups'])) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    if (skipNames.has(entry.name)) continue;
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursiveSync(s, d, skipNames);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+
+function slugifyId(prefix = 'wing-proj') {
+  const clean = String(prefix || 'wing-proj')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24) || 'wing-proj';
+  return `${clean}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function collectFilesForBackup(dir, relPrefix = '', out = {}) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'backups' || entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      collectFilesForBackup(full, rel, out);
+    } else if (entry.isFile()) {
+      out[rel] = fs.readFileSync(full);
+    }
+  }
+  return out;
+}
+
+export class WorkspaceManager {
+  constructor({ templatesRoot, protectTemplates = true }) {
+    this.templatesRoot = path.resolve(templatesRoot);
+    this.protectTemplates = protectTemplates;
+    this.homeDir = getUserWingHome();
+    this.configFile = path.join(this.homeDir, 'workspace.json');
+
+    const defaultProjectsRoot = path.join(this.homeDir, 'projects');
+    const cfg = readJsonSafe(this.configFile, {
+      schemaVersion: 1,
+      userWorkspaceRoot: defaultProjectsRoot,
+      externalProjects: [], // [{ id, path, addedAt }]
+      recentProjectIds: []
+    });
+    if (!cfg.userWorkspaceRoot) cfg.userWorkspaceRoot = defaultProjectsRoot;
+    if (!Array.isArray(cfg.externalProjects)) cfg.externalProjects = [];
+    if (!Array.isArray(cfg.recentProjectIds)) cfg.recentProjectIds = [];
+    fs.mkdirSync(cfg.userWorkspaceRoot, { recursive: true });
+    writeJsonAtomic(this.configFile, cfg);
+  }
+
+  getConfig() {
+    const defaultProjectsRoot = path.join(this.homeDir, 'projects');
+    return readJsonSafe(this.configFile, {
+      schemaVersion: 1,
+      userWorkspaceRoot: defaultProjectsRoot,
+      externalProjects: [],
+      recentProjectIds: []
+    });
+  }
+
+  saveConfig(next) {
+    writeJsonAtomic(this.configFile, next);
+    return next;
+  }
+
+  getUserWorkspaceRoot() {
+    const cfg = this.getConfig();
+    fs.mkdirSync(cfg.userWorkspaceRoot, { recursive: true });
+    return cfg.userWorkspaceRoot;
+  }
+
+  setUserWorkspaceRoot(targetDir) {
+    const resolved = path.resolve(String(targetDir || '').trim());
+    if (!resolved) throw new Error('工作区目录路径不能为空');
+    fs.mkdirSync(resolved, { recursive: true });
+    const cfg = this.getConfig();
+    cfg.userWorkspaceRoot = resolved;
+    this.saveConfig(cfg);
+    return {
+      userWorkspaceRoot: resolved,
+      catalog: this.listCatalog()
+    };
+  }
+
+  isOfficialTemplate(projectId) {
+    if (!OFFICIAL_TEMPLATE_IDS.includes(projectId)) return false;
+    const cfg = this.getConfig();
+    if (cfg.externalProjects.some(e => e.id === projectId && fs.existsSync(e.path))) return false;
+    const inUserWs = path.join(cfg.userWorkspaceRoot, projectId, 'wing.project.json');
+    if (fs.existsSync(inUserWs)) return false;
+    return fs.existsSync(path.join(this.templatesRoot, projectId, 'wing.project.json'));
+  }
+
+  resolveProject(projectId) {
+    if (!projectId) return null;
+    const cfg = this.getConfig();
+
+    // 1. Registered external project anywhere on disk (e.g. D:\MyGames\StarHero)
+    const ext = cfg.externalProjects.find(e => e.id === projectId);
+    if (ext && fs.existsSync(path.join(ext.path, 'wing.project.json'))) {
+      return {
+        id: projectId,
+        dir: path.resolve(ext.path),
+        storageSource: 'external',
+        isTemplate: false
+      };
+    }
+
+    // 2. User workspace directory (~/.egret-wing/projects/<id> or custom root)
+    const wsDir = path.join(cfg.userWorkspaceRoot, projectId);
+    if (fs.existsSync(path.join(wsDir, 'wing.project.json'))) {
+      return {
+        id: projectId,
+        dir: path.resolve(wsDir),
+        storageSource: 'workspace',
+        isTemplate: false
+      };
+    }
+
+    // 3. Templates / legacy gamesRoot directory
+    const tplDir = path.join(this.templatesRoot, projectId);
+    if (fs.existsSync(path.join(tplDir, 'wing.project.json'))) {
+      const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(projectId);
+      return {
+        id: projectId,
+        dir: path.resolve(tplDir),
+        storageSource: isOfficial ? 'template' : 'workspace-legacy',
+        isTemplate: isOfficial && this.protectTemplates
+      };
+    }
+
+    return null;
+  }
+
+  resolveProjectDir(projectId) {
+    const resolved = this.resolveProject(projectId);
+    return resolved ? resolved.dir : path.join(this.getUserWorkspaceRoot(), projectId);
+  }
+
+  decorateMeta(dir, storageSource, isTemplate) {
+    const metaPath = path.join(dir, 'wing.project.json');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const hasModularTs = fs.existsSync(path.join(dir, 'src', 'main.ts'));
+    const backupsDir = path.join(dir, '.wing', 'backups');
+    let backupCount = 0;
+    if (fs.existsSync(backupsDir)) {
+      backupCount = fs.readdirSync(backupsDir).filter(f => f.endsWith('.zip')).length;
+    }
+    return {
+      ...meta,
+      isTemplate: Boolean(isTemplate),
+      readOnly: Boolean(isTemplate),
+      storageSource,
+      diskPath: dir,
+      isModularTs: hasModularTs,
+      backupCount
+    };
+  }
+
+  listCatalog() {
+    const cfg = this.getConfig();
+    const seen = new Set();
+    const userProjects = [];
+    const templates = [];
+
+    // 1. External projects on arbitrary disk drives
+    for (const ext of cfg.externalProjects) {
+      const metaPath = path.join(ext.path, 'wing.project.json');
+      if (fs.existsSync(metaPath)) {
+        try {
+          const item = this.decorateMeta(path.resolve(ext.path), 'external', false);
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            userProjects.push(item);
+          }
+        } catch {}
+      }
+    }
+
+    // 2. User workspace projects
+    if (fs.existsSync(cfg.userWorkspaceRoot)) {
+      for (const name of fs.readdirSync(cfg.userWorkspaceRoot)) {
+        const dir = path.join(cfg.userWorkspaceRoot, name);
+        if (fs.existsSync(path.join(dir, 'wing.project.json'))) {
+          try {
+            const item = this.decorateMeta(path.resolve(dir), 'workspace', false);
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              userProjects.push(item);
+            }
+          } catch {}
+        }
+      }
+    }
+
+    // 3. Built-in templates & any non-official projects in templatesRoot
+    if (fs.existsSync(this.templatesRoot)) {
+      for (const name of fs.readdirSync(this.templatesRoot)) {
+        const dir = path.join(this.templatesRoot, name);
+        if (fs.existsSync(path.join(dir, 'wing.project.json'))) {
+          try {
+            const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(name);
+            const item = this.decorateMeta(
+              path.resolve(dir),
+              isOfficial ? 'template' : 'workspace',
+              isOfficial && this.protectTemplates
+            );
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              if (isOfficial) templates.push(item);
+              else userProjects.push(item);
+            }
+          } catch {}
+        }
+      }
+    }
+
+    userProjects.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    templates.sort((a, b) => OFFICIAL_TEMPLATE_IDS.indexOf(a.id) - OFFICIAL_TEMPLATE_IDS.indexOf(b.id));
+
+    return {
+      userWorkspaceRoot: cfg.userWorkspaceRoot,
+      userProjects,
+      templates,
+      allProjects: [...userProjects, ...templates]
+    };
+  }
+
+  /**
+   * Forks an official template (or existing project) into the user workspace or a custom parent folder on disk.
+   */
+  forkProject({ sourceId, newTitle = '', targetParentDir = '', onScaffoldModular = null }) {
+    const srcInfo = this.resolveProject(sourceId);
+    if (!srcInfo) throw new Error(`未找到源项目或模板: ${sourceId}`);
+
+    const srcMeta = JSON.parse(fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'), 'utf8'));
+    const parentRoot = targetParentDir
+      ? path.resolve(String(targetParentDir).trim())
+      : this.getUserWorkspaceRoot();
+    fs.mkdirSync(parentRoot, { recursive: true });
+
+    const newId = slugifyId(sourceId);
+    const destDir = path.join(parentRoot, newId);
+    copyDirRecursiveSync(srcInfo.dir, destDir);
+
+    const now = new Date().toISOString();
+    const cleanBaseTitle = String(srcMeta.title || sourceId).replace(/\s*·\s*副本.*$/, '');
+    const nextMeta = {
+      ...srcMeta,
+      id: newId,
+      title: String(newTitle || '').trim() || `${cleanBaseTitle} · 我的副本`,
+      forkedFrom: sourceId,
+      isTemplate: false,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now
+    };
+    fs.writeFileSync(path.join(destDir, 'wing.project.json'), JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
+
+    // If forked into an arbitrary external folder outside userWorkspaceRoot, register it!
+    if (path.resolve(parentRoot) !== path.resolve(this.getUserWorkspaceRoot())) {
+      const cfg = this.getConfig();
+      cfg.externalProjects = [
+        { id: newId, path: destDir, addedAt: now },
+        ...cfg.externalProjects.filter(e => e.id !== newId)
+      ];
+      this.saveConfig(cfg);
+    }
+
+    if (typeof onScaffoldModular === 'function') {
+      try {
+        onScaffoldModular(destDir, nextMeta);
+      } catch {}
+    }
+
+    this.saveSnapshotBackup(newId, '初始克隆基线');
+    return this.decorateMeta(destDir, targetParentDir ? 'external' : 'workspace', false);
+  }
+
+  renameProject({ projectId, newTitle }) {
+    const info = this.resolveProject(projectId);
+    if (!info) throw new Error(`未找到工程: ${projectId}`);
+    if (info.isTemplate) throw new Error('官方内置模板为只读保护状态，请先克隆为我的项目后再重命名');
+    const cleanTitle = String(newTitle || '').trim();
+    if (!cleanTitle) throw new Error('新项目名称不能为空');
+
+    const metaPath = path.join(info.dir, 'wing.project.json');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    meta.title = cleanTitle;
+    meta.updatedAt = new Date().toISOString();
+    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    return this.decorateMeta(info.dir, info.storageSource, false);
+  }
+
+  deleteUserProject(projectId) {
+    if (OFFICIAL_TEMPLATE_IDS.includes(projectId)) {
+      throw new Error('官方内置模板受只读保护，不可删除');
+    }
+    const info = this.resolveProject(projectId);
+    if (!info) throw new Error(`未找到工程: ${projectId}`);
+
+    const cfg = this.getConfig();
+    const wasExternal = cfg.externalProjects.some(e => e.id === projectId);
+    if (wasExternal) {
+      // Remove from external registry; if inside userWorkspaceRoot delete folder, otherwise safely unlink external folder unless requested
+      cfg.externalProjects = cfg.externalProjects.filter(e => e.id !== projectId);
+      this.saveConfig(cfg);
+    }
+    if (!wasExternal && fs.existsSync(info.dir)) {
+      fs.rmSync(info.dir, { recursive: true, force: true });
+    }
+    return this.listCatalog();
+  }
+
+  /**
+   * Opens an existing project folder anywhere on disk (e.g. D:\MyGames\HeroQuest).
+   * If the folder has `game.mjs` or `src/main.ts` without `wing.project.json`, initializes `wing.project.json` non-destructively.
+   */
+  openExternalFolder({ folderPath, onScaffoldModular = null }) {
+    const resolved = path.resolve(String(folderPath || '').trim());
+    if (!resolved || !fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+      throw new Error(`本地目录不存在或不可访问: ${folderPath}`);
+    }
+
+    const metaPath = path.join(resolved, 'wing.project.json');
+    let meta;
+    if (fs.existsSync(metaPath)) {
+      meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      // Avoid ID collision with official templates
+      if (OFFICIAL_TEMPLATE_IDS.includes(meta.id)) {
+        meta.id = slugifyId(meta.id);
+        fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+      }
+    } else {
+      const folderName = path.basename(resolved);
+      const id = slugifyId(folderName);
+      const now = new Date().toISOString();
+      meta = {
+        id,
+        title: folderName,
+        mode: '2d',
+        aspect: '16:9',
+        width: 960,
+        height: 540,
+        revision: 1,
+        brief: `从本地目录 ${resolved} 打开的外部工程`,
+        controlsHint: '方向键 / WASD 或鼠标触屏操作',
+        createdAt: now,
+        updatedAt: now
+      };
+      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+      if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
+        fs.writeFileSync(path.join(resolved, 'tuning.json'), JSON.stringify({ parameters: [] }, null, 2) + '\n', 'utf8');
+      }
+      if (!fs.existsSync(path.join(resolved, 'slots.json'))) {
+        fs.writeFileSync(path.join(resolved, 'slots.json'), JSON.stringify({ slots: [] }, null, 2) + '\n', 'utf8');
+      }
+      if (!fs.existsSync(path.join(resolved, 'game.mjs')) && !fs.existsSync(path.join(resolved, 'src', 'main.ts'))) {
+        fs.writeFileSync(
+          path.join(resolved, 'game.mjs'),
+          `import { wingPlay } from '/runtime/wing-sdk.mjs';\nawait wingPlay({ width: 960, height: 540 }, async (wing, game) => {\n  wing.juice.banner('✨ 本地工程已挂载', '${folderName}', '#65DCD1', 2.2);\n});\n`,
+          'utf8'
+        );
+      }
+    }
+
+    if (typeof onScaffoldModular === 'function') {
+      try {
+        onScaffoldModular(resolved, meta);
+      } catch {}
+    }
+
+    const cfg = this.getConfig();
+    cfg.externalProjects = [
+      { id: meta.id, path: resolved, addedAt: new Date().toISOString() },
+      ...cfg.externalProjects.filter(e => e.id !== meta.id && path.resolve(e.path) !== resolved)
+    ];
+    this.saveConfig(cfg);
+    return this.decorateMeta(resolved, 'external', false);
+  }
+
+  /**
+   * Creates an automatic timestamped ZIP snapshot inside `<projectDir>/.wing/backups/` (retains latest 10).
+   */
+  saveSnapshotBackup(projectId, label = '自动快照') {
+    const info = this.resolveProject(projectId);
+    if (!info || info.isTemplate) return null;
+    const backupsDir = path.join(info.dir, '.wing', 'backups');
+    fs.mkdirSync(backupsDir, { recursive: true });
+
+    const files = collectFilesForBackup(info.dir);
+    files['BACKUP_META.json'] = strToU8(JSON.stringify({
+      projectId,
+      label,
+      createdAt: new Date().toISOString()
+    }, null, 2));
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const fileName = `snapshot-${stamp}.zip`;
+    const zipBuf = Buffer.from(zipSync(files, { level: 6 }));
+    fs.writeFileSync(path.join(backupsDir, fileName), zipBuf);
+
+    // Keep latest 10 snapshots so disk usage stays tiny
+    const allSnaps = fs.readdirSync(backupsDir)
+      .filter(f => f.endsWith('.zip'))
+      .sort();
+    while (allSnaps.length > 10) {
+      const oldest = allSnaps.shift();
+      if (oldest) {
+        try { fs.unlinkSync(path.join(backupsDir, oldest)); } catch {}
+      }
+    }
+    return { fileName, bytes: zipBuf.length };
+  }
+
+  exportProjectBackupBuffer(projectId) {
+    const info = this.resolveProject(projectId);
+    if (!info) throw new Error(`未找到工程: ${projectId}`);
+    const files = collectFilesForBackup(info.dir);
+    return Buffer.from(zipSync(files, { level: 6 }));
+  }
+}

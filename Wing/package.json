@@ -1,0 +1,37 @@
+{
+  "name": "@egret/wing",
+  "version": "1.0.0",
+  "description": "Egret Wing — AI-Native All-in-One Game Creation Studio for Egret Engine 7",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "egret-wing": "./bin/egret-wing.mjs",
+    "egret-wing-mcp": "./bin/egret-wing-mcp.mjs"
+  },
+  "scripts": {
+    "dev": "node server/index.mjs --dev",
+    "start": "node bin/egret-wing.mjs",
+    "build": "vite build",
+    "build:desktop": "node scripts/build-desktop.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/wing-e2e.test.mjs",
+    "verify:browser": "node tests/verify-browser.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "playwright-core": "^1.50.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

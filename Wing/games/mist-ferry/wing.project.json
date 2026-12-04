@@ -1,0 +1,16 @@
+{
+  "id": "mist-ferry",
+  "title": "雾渡 · Mist Ferry",
+  "subtitle": "撑舟穿行迷雾航道，敲响铜钟可驱散浓雾照见礁石与渡客，却也会惊醒循声而来的水下河灵",
+  "mode": "2d",
+  "aspect": "16:9",
+  "width": 960,
+  "height": 540,
+  "genre": "stealth-navigation",
+  "brief": "我想撑船穿过雾。敲钟能看见航道和受困渡客，也会把水怪引来。救起渡客驶抵对岸灯楼。",
+  "controls": "方向键 / WASD 或鼠标/触屏牵引掌舵；按 空格（或点右上【鸣钟】）敲响船头铜钟驱雾探路，注意水下潜行的青鳞河灵！",
+  "engineVersion": "7.0.6",
+  "revision": 1,
+  "createdAt": "2026-12-03T06:05:00.000Z",
+  "updatedAt": "2026-12-03T06:05:00.000Z"
+}

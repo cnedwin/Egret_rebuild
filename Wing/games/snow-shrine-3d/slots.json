@@ -1,0 +1,25 @@
+{
+  "slots": [
+    {
+      "id": "lantern-bearer-3d",
+      "label": "提灯旅人 3D 模型 (GLB)",
+      "kind": "model3d",
+      "prompt": "Stylized low-poly winter traveler carrying a glowing warm brass lantern in a hooded cloak, game-ready 3D character mesh",
+      "url": null
+    },
+    {
+      "id": "shrine-torii-3d",
+      "label": "雪夜朱红鸟居神龛 3D 模型 (GLB)",
+      "kind": "model3d",
+      "prompt": "Snow-dusted crimson wooden Torii gate with hanging paper shide and warm stone lanterns, stylized game-ready PBR 3D prop",
+      "url": null
+    },
+    {
+      "id": "sfx-powerup",
+      "label": "点亮石灯结界风铃清音 (SFX)",
+      "kind": "audio_sfx",
+      "prompt": "Crisp Japanese wind chime furin with warm magical fire ignition whoosh in snowy night, game sound effect",
+      "url": null
+    }
+  ]
+}

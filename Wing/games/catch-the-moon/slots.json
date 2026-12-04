@@ -1,0 +1,34 @@
+{
+  "slots": [
+    {
+      "id": "seal-hero",
+      "label": "马戏团小海豹主角",
+      "kind": "sprite2d",
+      "prompt": "Cute stylized circus baby seal balancing a glowing starlight pearl on its nose, warm theatrical spotlight, dark midnight background, clean 2D game character art, isolated",
+      "url": "/games-live/catch-the-moon/assets/seal-hero-anim-1796306617475.sheet.json",
+      "lastProvider": "Wing 内置四态骨骼序列帧编译器 (Idle/Move/Action)",
+      "animated": true,
+      "previewUrl": "/games-live/catch-the-moon/assets/seal-hero-anim-1796306617475-strip.svg"
+    },
+    {
+      "id": "full-moon-emblem",
+      "label": "天幕满月徽章",
+      "kind": "sprite2d",
+      "prompt": "Luminous golden storybook full moon with subtle clouds and sparkles, warm cel-shaded illustration, isolated",
+      "url": "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306643499.sheet.json",
+      "lastProvider": "Wing 内置四态骨骼序列帧编译器 (Idle/Move/Action)",
+      "animated": true,
+      "previewUrl": "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-strip.svg"
+    },
+    {
+      "id": "sfx-coin",
+      "label": "鼻尖接月星尘清脆铃音 (SFX)",
+      "kind": "audio_sfx",
+      "prompt": "Magical whimsical circus chime and warm starlight harp glissando when catching a glowing moon pearl, crisp arcade game sound effect",
+      "url": "/games-live/catch-the-moon/assets/sfx-coin-studio-1796306688237.wav",
+      "lastProvider": "Wing Studio 内置 44.1kHz 游戏声学合成器",
+      "animated": false,
+      "previewUrl": null
+    }
+  ]
+}
