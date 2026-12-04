@@ -20,9 +20,17 @@ import {
   bundleModularTsProject
 } from './ts-modular.mjs';
 
+/**
+ * How a 3D game sets its light and air. Models write fog the way three.js does, as a colour with near and far, and a
+ * colour read as the thickness of the air hides the whole world.
+ */
+const LOOK_3D_RULE =
+  "`game.look('day'|'dusk'|'night'|'fog'|'snow')` or `game.look({ background, sky, ground, light, sun, sunIntensity, sunFrom: [x, y, z], fog })`, and nothing else: colours as 0xRRGGBB, `light` (0.9 by day) and `sunIntensity` (2.4 by day) from 0 to 16, and `fog` the thickness of the air, 0 clear, 0.02 a haze, 0.06 a fog, never a colour, near or far: the fog takes the `background` colour. `game.ground(size, color, y)` is a floor whose top is at `y` (0 unless given); what lies below it is hidden.";
+
 const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine 7.0.6).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
 The modules import Wing's runtime from '@egret/wing/runtime' and the engine's types from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`). A colour is a number, 0xRRGGBB; a duration is in seconds.
+In 3D: ${LOOK_3D_RULE}
 Return ONLY a single \`\`\`json ... \`\`\` block with:
 {
   "summary": "Brief Chinese summary of what changed",
@@ -57,6 +65,7 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
    - Feel & audio: \`game.hitStop(sec)\`, \`game.shake(amp, sec)\`, \`game.flash(color, sec)\`, \`game.burst(x, y, { color, count, speed, life, size })\`, \`game.tween(node).to({ ... }, sec, 'quadOut'|'backOut')\`, \`game.sfx.play('coin'|'hit'|'hurt'|'jump'|'powerup'|'pop'|'explosion'|'win'|'lose', { pitch })\`, \`game.music.play({ mood: 'calm'|'mystery'|'tense'|'battle'|'triumph', tempo, seed })\`.
 5. 3D \`wingPlay3d({ width: 960, height: 540, setup(game, wing), update(dt, game, wing) })\`:
    - \`game.look({...})\`, \`game.weather('snow'|'rain')\`, \`game.ground(size, color)\`, \`game.box(w,h,d,color,{x,y,z})\`, \`game.sphere(r,color,{x,y,z})\`, \`game.cylinder(r,h,color,{x,y,z})\`, \`game.cone(r,h,color,{x,y,z})\`, \`game.group([...], {x,y,z})\`, \`game.lamp(color, {x,y,z}, {intensity, range})\`, \`game.follow(target, {x,y,z,smooth})\`.
+   - ${LOOK_3D_RULE}
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.

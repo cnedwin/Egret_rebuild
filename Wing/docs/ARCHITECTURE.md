@@ -139,6 +139,8 @@ The creator's description defines the game: its setting, its controls and every 
 
 An offline game is named in the words of the description's first clause.
 
+The writing contract describes the parts of a 3D `game.look`. Models often write fog the way three.js does, as a colour with near and far. Read as the thickness of the air, such a colour hides the whole world behind the background, so the runtime keeps only the parts the engine reads. It leaves out any `fog` outside 0 to 1, and the stage reports what it left out. A draft card is shown by `title`, `name` or `label`, and `desc`, `description` or `detail`.
+
 ## 7. Asset slots
 
 A project's `slots.json` lists the art and sound a creator can replace from the "🎨 换美术音效" panel. Every slot is used by the game under the same id:

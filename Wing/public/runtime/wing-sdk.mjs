@@ -698,6 +698,36 @@ function createWingController(mode, initialConfig) {
     return typeof url === 'string' && (/\.(glb|gltf)(\?|#|$)/i.test(url) || url.startsWith('data:model/gltf'));
   }
 
+  /** The parts of a 3D look the engine reads. */
+  const LOOK_PARTS_3D = ['background', 'sky', 'ground', 'light', 'sun', 'sunIntensity', 'sunFrom', 'fog'];
+
+  /**
+   * A 3D look as the engine reads it. `fog` is how thick the air is, 0 to about 0.06; a model that writes fog the way
+   * three.js does gives it a colour, near and far, and a thickness of millions hides the whole world in the background
+   * colour. What the engine cannot read is left out and reported.
+   */
+  function readableLook3D(look) {
+    if (!look || typeof look !== 'object') return look;
+    const kept = {};
+    const left = [];
+    for (const [part, value] of Object.entries(look)) {
+      if (!LOOK_PARTS_3D.includes(part)) left.push(part);
+      else if (part === 'fog' && !(Number(value) >= 0 && Number(value) <= 1)) {
+        left.push(`fog: ${Number.isInteger(value) ? '0x' + value.toString(16).padStart(6, '0') : String(value)}`);
+      } else kept[part] = value;
+    }
+    if (left.length) {
+      const warning =
+        `game.look 没有采用 ${left.join('、')}：fog 是空气的浓度（0 清澈、0.02 薄雾、0.06 浓雾），雾的颜色就是 background；` +
+        `look 只认 ${LOOK_PARTS_3D.join('、')}`;
+      runtime.warnings.push(warning);
+      try {
+        console.warn('[Wing] ' + warning);
+      } catch {}
+    }
+    return kept;
+  }
+
   /** Takes a slot's model out of the world and releases what it loaded; the stand-in shows again. */
   function clearSlotModel(holder) {
     const g = runtime.rawGame;
@@ -1690,6 +1720,9 @@ function createWingController(mode, initialConfig) {
       get(target, prop) {
         if (prop === 'keys') return interceptor.keysProxy;
         if (prop === 'pointer') return interceptor.pointerProxy;
+        if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
+          return look => target.look(readableLook3D(look));
+        }
         if (prop === 'rect') {
           return (x, y, w, h, color, layer) => {
             const s = target.rect(x, y, w, h, color, layer);

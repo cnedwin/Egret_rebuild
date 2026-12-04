@@ -146,6 +146,8 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 离线生成的游戏以描述第一句中的词语命名。
 
+给 AI 的编写说明列出了 3D `game.look` 的各项。模型常按 three.js 的方式写雾：一个颜色，加上起止距离。这个颜色如果被当作空气的浓度，整个世界都会被背景色遮住，所以运行时只保留引擎认识的项，舍弃 0 到 1 之外的 `fog`，并在舞台上报告舍弃了什么。三选一卡片按 `title`、`name` 或 `label` 显示名称，按 `desc`、`description` 或 `detail` 显示说明。
+
 ## 7. 资产槽位
 
 项目的 `slots.json` 列出创作者可以在「🎨 换美术音效」面板中替换的美术和声音。每个槽位都由游戏以相同的 id 使用：

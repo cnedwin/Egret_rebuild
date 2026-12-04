@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the creator sees while AI works and when a game offers a choice: the run view of a new game shows its steps,
-// its clock and what the local agent reports, and a draft card shows its name and text whatever fields name them.
+// What the creator sees while AI works and in what it writes: the run view of a new game shows its steps, its clock and
+// what the local agent reports; a draft card shows its name and text whatever fields name them; and a 3D look with
+// fog written as a colour leaves the world in view.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,15 +18,15 @@ function tempDir(t, name) {
   return dir;
 }
 
-/** A workbench with its own home, the given AI settings and a copy of Catch the Moon, open in a browser page. */
-async function openWing(t, providers) {
+/** A workbench with its own home, the given AI settings and a copy of one template, open in a browser page. */
+async function openWing(t, providers, template = 'catch-the-moon') {
   const { chromium } = await import('playwright-core');
   const home = tempDir(t, 'progress-home');
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = home;
   if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   t.after(async () => {
@@ -101,15 +102,57 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'catch-the-moon');
 });
 
-test('a draft card shows its name and text whichever fields hold them', { skip }, async t => {
-  const page = await openWing(t);
-  await page.getByTestId('project-select').selectOption('catch-the-moon');
+/** Opens a project on the main stage and resolves with the stage's body once its game runs. */
+async function runningStage(page, projectId) {
+  await page.getByTestId('project-select').selectOption(projectId);
   const stage = page.frameLocator('[data-testid="main-stage-iframe"]').locator('body');
   for (let i = 0; i < 600; i++) {
-    const running = await stage.evaluate(() => Boolean(window.__wingController?.runtime.rawGame)).catch(() => false);
-    if (running) break;
+    const running = await stage
+      .evaluate(
+        (_, id) =>
+          new URLSearchParams(location.search).get('project') === id &&
+          Boolean(window.__wingController?.runtime.rawGame),
+        projectId
+      )
+      .catch(() => false);
+    if (running) return stage;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+  throw new Error('the stage never ran ' + projectId);
+}
+
+test('a 3D look written the way three.js writes fog keeps the world in view, and says so', { skip }, async t => {
+  const page = await openWing(t, undefined, 'snow-shrine-3d');
+  const stage = await runningStage(page, 'snow-shrine-3d');
+  const result = await stage.evaluate(() => {
+    const runtime = window.__wingController.runtime;
+    const given = [];
+    const look = runtime.rawGame.look;
+    runtime.rawGame.look = value => given.push(value);
+    try {
+      runtime.wrappedGame.look({
+        background: 0x101f36,
+        fog: 0x233d56,
+        fogNear: 28,
+        fogFar: 75,
+        ambient: 0.8,
+        light: 1.2
+      });
+      runtime.wrappedGame.look({ fog: 0.03 });
+      runtime.wrappedGame.look('dusk');
+    } finally {
+      runtime.rawGame.look = look;
+    }
+    return { given, warnings: runtime.warnings.filter(warning => warning.startsWith('game.look')) };
+  });
+  assert.deepEqual(result.given, [{ background: 0x101f36, light: 1.2 }, { fog: 0.03 }, 'dusk']);
+  assert.equal(result.warnings.length, 1);
+  assert.match(result.warnings[0], /^game\.look 没有采用 fog: 0x233d56、fogNear、fogFar、ambient：fog 是空气的浓度/);
+});
+
+test('a draft card shows its name and text whichever fields hold them', { skip }, async t => {
+  const page = await openWing(t);
+  const stage = await runningStage(page, 'catch-the-moon');
   const shown = await stage.evaluate(async () => {
     const picked = new Promise(resolve =>
       window.__wingController.wing.juice.draftCards(
