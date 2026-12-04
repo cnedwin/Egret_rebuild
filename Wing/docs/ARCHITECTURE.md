@@ -139,7 +139,16 @@ The creator's description defines the game: its setting, its controls and every 
 
 An offline game is named in the words of the description's first clause.
 
-The writing contract describes the parts of a 3D `game.look`. Models often write fog the way three.js does, as a colour with near and far. Read as the thickness of the air, such a colour hides the whole world behind the background, so the runtime keeps only the parts the engine reads. It leaves out any `fog` outside 0 to 1, and the stage reports what it left out. A draft card is shown by `title`, `name` or `label`, and `desc`, `description` or `detail`.
+### Keeping to Egret Engine 7
+
+Models know three.js and other engines far better than Egret Engine 7, and fill what they do not know with those habits. One generated game wrote its 3D look as `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`. The engine reads `fog` as the thickness of the air, so the colour hid the whole world behind the background. Wing keeps generated code to the engine in four steps:
+
+1. **The engine's own guide.** Every request to write or edit a game carries the engine's `llms.txt`, shipped with the engine Wing serves, as the authority for every engine call. Wing's own contract only adds what the guide does not cover, such as the parts of a 3D `game.look`.
+2. **A check against the engine's declarations.** `server/engine-check.mjs` checks what the AI wrote with TypeScript 7 against the declarations in `types/egret/` and `types/egret7-wing.d.ts`. It keeps the problems that concern the engine or Wing: a method the engine does not have, an option it does not read, a call with the wrong arguments, and values the types cannot refuse, such as a `fog` above 1. Problems in a game's own data are left to the game, and an edit answers only for the problems it adds.
+3. **Repair by the same writer.** The problems go back to the AI that wrote the code, with the code and the guide, and its patches are applied and checked again, for up to two rounds. The progress shows each check and each repair. What remains is named in the project's or the edit's `notice`.
+4. **The runtime.** A 3D `game.look` passes the engine only the parts it reads and leaves out any `fog` outside 0 to 1; the stage reports what it left out. A draft card is shown by `title`, `name` or `label`, and `desc`, `description` or `detail`.
+
+Without TypeScript, as in an installation without its runtime dependencies, Wing skips the check and the repair.
 
 ## 7. Asset slots
 

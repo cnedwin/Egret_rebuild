@@ -70,6 +70,8 @@ npm run build:desktop
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。
 
+TypeScript 7.0.2 同时也是运行时依赖：AI 写出的每个游戏和每次修改，服务端都会按引擎自己的类型声明检查一遍。桌面安装包因此带上了 TypeScript 及其 Windows x64 原生编译器，约 31 MB。
+
 `npm test` 中的 3 项浏览器测试只在 `WING_TEST_BROWSER_EXE` 指向 Chrome、Edge 等 Chromium 内核浏览器时运行，未设置时会跳过。凡是改动 `Wing/` 的提交，[Egret Wing 工作流](../.github/workflows/wing.yml) 都会在 Ubuntu（Chrome）和 Windows（Edge）上运行类型检查、构建和全部测试，包括浏览器测试。
 
 TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2d`、`@egret/3d` 导入引擎类型，类型检查依据的是引擎自己的声明。每个接口错误都带有稳定的 `code`。详见 [TypeScript 项目](./docs/ARCHITECTURE.zh-CN.md#4-typescript-项目) 和 [错误码](./docs/ARCHITECTURE.zh-CN.md#5-错误码)。

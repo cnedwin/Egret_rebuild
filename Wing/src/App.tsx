@@ -139,7 +139,7 @@ function formatElapsed(ms: number) {
 
 /** Which of the three steps a progress phase belongs to: understanding the request, the AI writing, checking and mounting. */
 function agentRunStep(phase: string | undefined) {
-  if (['mount', 'guard'].includes(phase || '')) return 2;
+  if (['check', 'mount', 'guard'].includes(phase || '')) return 2;
   if (['cli', 'cli-activity', 'llm', 'synth', 'retrieve', 'surgical', 'auto-heal'].includes(phase || '')) return 1;
   return 0;
 }

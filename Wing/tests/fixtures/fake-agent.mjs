@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// A stand-in for a local agent such as Codex or Claude Code. It records the arguments and the specification it was
-// given, then does what FAKE_AGENT_MODE says: fails, says it is not signed in, answers with the game in FAKE_AGENT_GAME
-// as plain text, or streams the events `codex exec --json` and Claude Code's `--output-format stream-json` write.
+// A stand-in for a local agent such as Codex or Claude Code. It records the arguments and the specification of each
+// call, one line each, then does what FAKE_AGENT_MODE says: fails, says it is not signed in, answers with the game in
+// FAKE_AGENT_GAME as plain text, or streams the events `codex exec --json` and Claude Code's `--output-format
+// stream-json` write. Asked to repair what Wing's engine check found, it answers with the patches in
+// FAKE_AGENT_FIX_FILE.
 import fs from 'node:fs';
 
 let specification = '';
@@ -10,7 +12,13 @@ for await (const chunk of process.stdin) specification += chunk;
 
 const args = process.argv.slice(2);
 if (process.env.FAKE_AGENT_LOG) {
-  fs.writeFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ args, specification }));
+  fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ args, specification }) + '\n');
+}
+
+if (process.env.FAKE_AGENT_FIX_FILE && specification.includes('PROBLEMS')) {
+  const patches = JSON.parse(fs.readFileSync(process.env.FAKE_AGENT_FIX_FILE, 'utf8'));
+  process.stdout.write('```json\n' + JSON.stringify({ patches }) + '\n```\n');
+  process.exit(0);
 }
 
 const mode = process.env.FAKE_AGENT_MODE;

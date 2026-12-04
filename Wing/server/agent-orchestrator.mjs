@@ -19,6 +19,94 @@ import {
   applyBuiltinModularSurgicalEdit,
   bundleModularTsProject
 } from './ts-modular.mjs';
+import {
+  checkGameEngineUse,
+  checkProjectEngineUse,
+  describeEngineProblems,
+  engineProblemKey
+} from './engine-check.mjs';
+
+/** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
+const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
+  path.resolve(import.meta.dirname, '..', 'vendor', bundle, 'llms.txt')
+);
+let engineGuide;
+
+/**
+ * The engine's guide as a part of a prompt. Models know three.js and other engines far better than Egret 7, and fill
+ * what they do not know with those habits; the guide is the authority for every engine call.
+ */
+export function engineGuideSection() {
+  if (engineGuide === undefined) {
+    const file = ENGINE_GUIDE_FILES.find(candidate => fs.existsSync(candidate));
+    engineGuide = file ? fs.readFileSync(file, 'utf8').trim() : '';
+  }
+  return engineGuide
+    ? `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${engineGuide}\n</egret_engine_guide>`
+    : '';
+}
+
+/** How many times Wing sends a writer what the engine check found before it shows the game as it is. */
+const ENGINE_REPAIR_ROUNDS = 2;
+
+const ENGINE_REPAIR_CONTRACT = `You are fixing a game written with Egret Engine 7 for Egret Wing. Wing checked it against the engine's own type declarations, and some of its calls do not match the engine. Fix each problem listed below the way the engine's guide says, and change nothing else.`;
+
+/** Applies search-and-replace patches to a text: the text with those that matched, or null when none did. */
+function patchText(text, patches) {
+  let next = text;
+  let applied = 0;
+  for (const patch of Array.isArray(patches) ? patches : []) {
+    if (typeof patch?.search !== 'string' || !patch.search || typeof patch.replace !== 'string') continue;
+    const at = next.indexOf(patch.search);
+    if (at < 0) continue;
+    next = next.slice(0, at) + patch.replace + next.slice(at + patch.search.length);
+    applied++;
+  }
+  return applied ? next : null;
+}
+
+/**
+ * The engine check and repair of a game written as one `game.mjs`: the problems go back to the writer with the code,
+ * which answers with patches to it. Problems in `known`, which the code had before an edit, are not the edit's.
+ */
+function gameMjsEngineReview(mode, known = []) {
+  const before = new Set(known.map(engineProblemKey));
+  return {
+    review: async parsed => {
+      const checked = await checkGameEngineUse(parsed.gameMjs, {
+        title: parsed.title,
+        mode: mode || parsed.mode || (String(parsed.gameMjs).includes('wingPlay3d') ? '3d' : '2d')
+      });
+      return { ...checked, problems: checked.problems.filter(found => !before.has(engineProblemKey(found))) };
+    },
+    prompt: (problems, parsed) =>
+      [
+        ENGINE_REPAIR_CONTRACT +
+          ' Answer with ONLY one ```json block: { "patches": [ { "search": "exact text of game.mjs, enough to be found once", "replace": "the corrected text" } ] }.' +
+          engineGuideSection(),
+        `PROBLEMS (each names the line in Wing's modular copy of the game; the source line shows where it is in game.mjs):\n${describeEngineProblems(problems)}`,
+        `GAME.MJS:\n\`\`\`js\n${parsed.gameMjs}\n\`\`\``
+      ].join('\n\n'),
+    apply: (fix, parsed) => {
+      const gameMjs = patchText(parsed.gameMjs, fix?.patches);
+      return gameMjs && !validateGeneratedMjs(gameMjs) ? { ...parsed, gameMjs } : null;
+    }
+  };
+}
+
+/** What the creator is told when the engine check still finds problems after the writer's repairs; empty otherwise. */
+function engineNotice(written) {
+  const problems = written.engineProblems || [];
+  if (!problems.length) return '';
+  const shown = problems.slice(0, 5).map(problem => `· ${problem.source.slice(0, 120)} —— ${problem.message}`);
+  return [
+    `⚠️ 按白鹭引擎 7 的类型声明检查，代码里还有 ${problems.length} 处调用与引擎接口不符（已请 AI 修正 ${ENGINE_REPAIR_ROUNDS} 轮）。游戏可以运行，但这些地方可能不会按预期工作：`,
+    ...shown,
+    problems.length > shown.length ? `· 还有 ${problems.length - shown.length} 处` : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 /**
  * How a 3D game sets its light and air. Models write fog the way three.js does, as a colour with near and far, and a
@@ -154,6 +242,10 @@ const OFFLINE_GENRE_NAMES = {
 /**
  * Runs the AI a creation or an edit may use, in the creator's order: each local agent, then a configured model. Returns
  * the first parsed answer `accept` takes, with the engine that wrote it, and how every other attempt ended.
+ *
+ * With `engine`, the answer is then checked against Egret Engine 7's declarations (`engine.review`). What the check
+ * finds goes back to the same writer (`engine.prompt`), whose fix is applied (`engine.apply`), for up to
+ * `ENGINE_REPAIR_ROUNDS` rounds; `engineProblems` is what remains.
  */
 async function runAiAttempts({
   byok,
@@ -167,9 +259,28 @@ async function runAiAttempts({
   attachments,
   accept,
   cliLabel,
-  llmLabel
+  llmLabel,
+  engine = null
 }) {
   const attempts = [];
+  // Checks an accepted answer against the engine and has its writer repair what the check finds.
+  const settle = async (parsed, writer) => {
+    if (!engine) return { parsed, engineProblems: [], engineChecked: false };
+    let current = parsed;
+    reportProgress('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
+    let result = await engine.review(current);
+    for (let round = 1; result.problems.length && round <= ENGINE_REPAIR_ROUNDS; round++) {
+      const label = `🔧 引擎检查发现 ${result.problems.length} 处调用与白鹭引擎 7 的接口不符，正在请 ${writer.name} 修正（第 ${round} 轮）…`;
+      const answer = await writer.write(engine.prompt(result.problems, current), label);
+      const fix = answer ? extractJsonFence(answer) : null;
+      const next = fix ? await engine.apply(fix, current) : null;
+      if (!next) break;
+      current = next;
+      reportProgress('check', '🔍 正在按白鹭引擎 7 的类型声明复查修正后的代码…');
+      result = await engine.review(current);
+    }
+    return { parsed: current, engineProblems: result.problems, engineChecked: result.checked };
+  };
   const brain = status.preferredBrain;
   if (brain === 'builtin-synth') return { attempts };
   const wantsCli = brain === 'auto' || brain === 'local-cli';
@@ -185,16 +296,28 @@ async function runAiAttempts({
     });
   }
   for (const cli of wantsCli ? localClis : []) {
-    reportProgress('cli', cliLabel(cli.name), { agent: cli.name });
-    const cliRes = await tryRunLocalAgentCli(cli.binaryPath, cli.id, cliPrompt, cwd, {
-      onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
-    });
+    const runCli = async (prompt, label) => {
+      reportProgress('cli', label, { agent: cli.name });
+      return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, cwd, {
+        onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+      });
+    };
+    const cliRes = await runCli(cliPrompt, cliLabel(cli.name));
     if (!cliRes.ok) {
       attempts.push({ name: cli.name, ran: true, detail: cliRes.error });
     } else {
       const parsed = extractJsonFence(cliRes.text);
-      const problem = parsed ? accept(parsed) : '没有返回游戏代码 JSON';
-      if (!problem) return { parsed, engineUsed: '本机 ' + cli.name, attempts };
+      const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
+      if (!problem) {
+        const settled = await settle(parsed, {
+          name: '本机 ' + cli.name,
+          write: async (prompt, label) => {
+            const res = await runCli(prompt, label);
+            return res.ok ? res.text : null;
+          }
+        });
+        return { ...settled, engineUsed: '本机 ' + cli.name, attempts };
+      }
       attempts.push({ name: cli.name, ran: true, detail: problem });
     }
   }
@@ -207,8 +330,26 @@ async function runAiAttempts({
     try {
       const llmRes = await byok.generateMultimodalText({ systemPrompt, userPrompt, attachments });
       const parsed = extractJsonFence(llmRes?.text);
-      const problem = parsed ? accept(parsed) : '没有返回游戏代码 JSON';
-      if (!problem) return { parsed, engineUsed: llmRes.provider, attempts };
+      const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
+      if (!problem) {
+        const settled = await settle(parsed, {
+          name: `主模型 (${picked})`,
+          write: async (prompt, label) => {
+            reportProgress('llm', label);
+            try {
+              const fixRes = await byok.generateMultimodalText({
+                systemPrompt: ENGINE_REPAIR_CONTRACT,
+                userPrompt: prompt,
+                attachments: []
+              });
+              return fixRes?.text || null;
+            } catch {
+              return null;
+            }
+          }
+        });
+        return { ...settled, engineUsed: llmRes.provider, attempts };
+      }
       attempts.push({ name: llmRes?.provider || picked, ran: true, detail: problem });
     } catch (error) {
       attempts.push({ name: picked, ran: true, detail: '请求失败：' + (error?.message || String(error)) });
@@ -683,12 +824,13 @@ export class AgentOrchestrator {
       status,
       localClis,
       reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
-      cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`,
+      cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${fullUserPrompt}`,
       cwd: this.gamesRoot,
-      systemPrompt: EGRET7_SYSTEM_CONTRACT,
+      systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
       userPrompt: fullUserPrompt,
       attachments,
       accept: parsed => validateGeneratedMjs(parsed.gameMjs),
+      engine: gameMjsEngineReview(null),
       cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
       llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
     });
@@ -696,7 +838,7 @@ export class AgentOrchestrator {
       spec = written.parsed;
       engineUsed = written.engineUsed;
     }
-    const aiNotice = fallbackNotice(written);
+    const aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
 
     // 2. When an AI was chosen or tried and none wrote the game, the creator is told; no other game takes its place.
     if (!spec) refuseWithoutAi(written.attempts, '按你的描述生成游戏');
@@ -859,14 +1001,16 @@ export class AgentOrchestrator {
         .filter(Boolean)
         .join('\n\n');
 
+      // An edit answers for what it changes: problems the project had before it are not its to repair.
+      const engineBefore = new Set((await checkProjectEngineUse(dir)).problems.map(engineProblemKey));
       const written = await runAiAttempts({
         byok: this.byok,
         status,
         localClis,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`,
+        cliPrompt: `${MODULAR_PATCH_CONTRACT}${engineGuideSection()}\n\n${modularPrompt}`,
         cwd: dir,
-        systemPrompt: MODULAR_PATCH_CONTRACT,
+        systemPrompt: MODULAR_PATCH_CONTRACT + engineGuideSection(),
         userPrompt: modularPrompt,
         attachments,
         accept: parsed => {
@@ -875,6 +1019,36 @@ export class AgentOrchestrator {
           if (!pOut.ok) return '补丁没能应用到模块上：' + (pOut.error || '内容不匹配');
           patchedFiles = pOut.patchedFiles;
           return null;
+        },
+        engine: {
+          review: async () => {
+            const checked = await checkProjectEngineUse(dir);
+            return {
+              ...checked,
+              problems: checked.problems.filter(found => !engineBefore.has(engineProblemKey(found)))
+            };
+          },
+          prompt: problems =>
+            [
+              ENGINE_REPAIR_CONTRACT +
+                ' Answer with ONLY one ```json block: { "patches": [ { "file": "src/…", "search": "exact existing text of that file", "replace": "the corrected text" } ] }.' +
+                engineGuideSection(),
+              `PROBLEMS:\n${describeEngineProblems(problems)}`,
+              ...[...new Set(problems.map(found => found.file))].map(file => {
+                let content = '';
+                try {
+                  content = fs.readFileSync(path.join(dir, file), 'utf8');
+                } catch {}
+                return `### ${file}\n\`\`\`ts\n${content}\n\`\`\``;
+              })
+            ].join('\n\n'),
+          apply: (fix, parsed) => {
+            if (!fix?.patches?.length) return null;
+            const fixed = applySurgicalPatches(dir, fix.patches);
+            if (!fixed.ok) return null;
+            patchedFiles = [...patchedFiles, ...(fixed.patchedFiles || [])];
+            return parsed;
+          }
         },
         cliLabel: name => `💻 正在通过本机 ${name} 生成局部模块 Diff 补丁…`,
         llmLabel: name => `✍️ 正在请求主模型 (${name}) 输出局部 Search-Replace 补丁…`
@@ -887,7 +1061,7 @@ export class AgentOrchestrator {
           keepBridge: true
         };
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
-        aiNotice = fallbackNotice(written);
+        aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -921,24 +1095,27 @@ export class AgentOrchestrator {
         .filter(Boolean)
         .join('\n\n');
 
+      const engineBefore = (await checkGameEngineUse(currentCode, { title: project.title, mode: project.mode }))
+        .problems;
       const written = await runAiAttempts({
         byok: this.byok,
         status,
         localClis,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`,
+        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${editPrompt}`,
         cwd: dir,
-        systemPrompt: EGRET7_SYSTEM_CONTRACT,
+        systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
         userPrompt: editPrompt,
         attachments,
         accept: parsed => validateGeneratedMjs(parsed.gameMjs),
+        engine: gameMjsEngineReview(project.mode, engineBefore),
         cliLabel: name => `💻 正在通过本机 ${name} 增量重构 game.mjs…`,
         llmLabel: name => `✍️ 正在由主模型 (${name}) 编写新机制代码…`
       });
       if (written.parsed) {
         result = written.parsed;
         engineUsed = written.engineUsed;
-        aiNotice = fallbackNotice(written);
+        aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -1091,7 +1268,7 @@ export class AgentOrchestrator {
     if (healedCode === brokenCode && this.byok.pickAvailableLlm()) {
       try {
         const llmFix = await this.byok.generateMultimodalText({
-          systemPrompt: EGRET7_SYSTEM_CONTRACT,
+          systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
           userPrompt: `以下代码在舞台运行时抛出错误：\n${errorMessage}\n\n请只修复该报错并保持所有玩法与 @pinned 参数不变，返回完整 JSON：\n\`\`\`js\n${brokenCode}\n\`\`\``
         });
         const parsed = extractJsonFence(llmFix?.text);

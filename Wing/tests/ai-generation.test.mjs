@@ -72,14 +72,19 @@ async function watchProgress(t, url) {
 
 /**
  * A local agent at a path of its own, which fails, is not signed in or answers with a game, and records what it was
- * given. Each agent carries its own mode, so two can run in one test.
+ * given. Each agent carries its own mode, so two can run in one test. `gameMjs` replaces the game it writes, and `fix`
+ * is the patches it answers with when Wing asks it to repair what the engine check found.
  */
-function fakeAgent(t, mode, name = 'codex') {
+function fakeAgent(t, mode, name = 'codex', { gameMjs, fix } = {}) {
   const dir = tempDir(t, 'ai-agent');
   const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
-  const log = path.join(dir, 'log.json');
+  const log = path.join(dir, 'log.jsonl');
   const game = path.join(dir, 'game.json');
   const env = { FAKE_AGENT_MODE: mode, FAKE_AGENT_LOG: log, FAKE_AGENT_GAME: game };
+  if (fix) {
+    env.FAKE_AGENT_FIX_FILE = path.join(dir, 'fix.json');
+    fs.writeFileSync(env.FAKE_AGENT_FIX_FILE, JSON.stringify(fix));
+  }
   let bin;
   if (process.platform === 'win32') {
     bin = path.join(dir, name + '.cmd');
@@ -99,11 +104,17 @@ function fakeAgent(t, mode, name = 'codex') {
       subtitle: '开船、下网、收集每一种鱼',
       controls: '方向键开船，空格下网',
       summary: '海边捕鱼的首玩版本',
-      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      gameMjs: gameMjs ?? fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
       slots: []
     })
   );
-  return { bin, given: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
+  const calls = () =>
+    fs
+      .readFileSync(log, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line));
+  return { bin, calls, given: () => calls()[0], answerFile: game };
 }
 
 test('the Codex and Claude apps install their agents where Wing finds the newest build', t => {
@@ -176,6 +187,10 @@ test('the chosen local agent writes the game from the creator description', asyn
   assert.equal(fs.existsSync(answerFile), false);
   assert.ok(given.specification.includes(FISHING_BRIEF));
   assert.ok(given.specification.includes("THE CREATOR'S DESCRIPTION DEFINES THE GAME"));
+  // The engine's own guide travels with every request, whole, as the authority for engine calls.
+  const guide = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'llms.txt'), 'utf8').trim();
+  assert.ok(given.specification.includes(`<egret_engine_guide>\n${guide}\n</egret_engine_guide>`));
+  assert.equal(agent.calls().length, 1, 'a game the engine check finds nothing in is not sent back');
   const tuning = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'tuning.json'), 'utf8'));
   assert.deepEqual(tuning, { schemaVersion: 1, parameters: [], presets: [] });
 });
@@ -208,6 +223,106 @@ for (const [id, name, notes] of [
     else assert.equal(written, 0);
   });
 }
+
+// A 3D game whose look is written the way three.js writes fog: a colour with near, which hides the whole world.
+const THREE_STYLE_LOOK = 'game.look({ fog: 0x233d56, fogNear: 28 });';
+const threeStyleGame = () =>
+  fs
+    .readFileSync(path.join(wingDir, 'games', 'snow-shrine-3d', 'game.mjs'), 'utf8')
+    .replace('setup(game, wing) {', `setup(game, wing) {\n    ${THREE_STYLE_LOOK}`);
+
+test('engine calls the engine refuses go back to their writer, and the game shows only when they are right', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', {
+    gameMjs: threeStyleGame(),
+    fix: [{ search: THREE_STYLE_LOOK, replace: "game.look('dusk');" }]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const progress = await watchProgress(t, wing.url);
+  const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(created.status, 200);
+  assert.equal(created.project.notice, undefined);
+
+  const [, repair] = agent.calls();
+  assert.equal(agent.calls().length, 2);
+  assert.ok(repair.specification.includes("'fogNear' does not exist in type 'PlayLook3D'"));
+  assert.ok(repair.specification.includes('0x233d56 hides the whole world'));
+  assert.ok(repair.specification.includes(THREE_STYLE_LOOK));
+  assert.ok(repair.specification.includes('<egret_engine_guide>'));
+  const scene = fs.readFileSync(
+    path.join(wing.gamesRoot, created.project.id, 'src', 'scenes', 'stage.scene.ts'),
+    'utf8'
+  );
+  assert.ok(scene.includes("game.look('dusk');"));
+  assert.ok(!scene.includes('fogNear'));
+
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.ok(progress.some(event => event.phase === 'check'));
+  assert.ok(
+    progress.some(
+      event => event.phase === 'cli' && /引擎检查发现 2 处调用与白鹭引擎 7 的接口不符/.test(event.detail) && event.agent
+    )
+  );
+});
+
+test('what a writer leaves wrong after its repairs is named in the notice', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', { gameMjs: threeStyleGame(), fix: [] });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(created.status, 200);
+  assert.equal(agent.calls().length, 2, 'a repair that changes nothing ends the rounds');
+  assert.match(created.project.notice, /^⚠️ 按白鹭引擎 7 的类型声明检查，代码里还有 2 处调用与引擎接口不符/);
+  assert.ok(created.project.notice.includes("'fogNear' does not exist in type 'PlayLook3D'"));
+});
+
+test('an edit is checked against the engine too, and asked only about what it changed', async t => {
+  const added = '\n    game.particles(3);';
+  const agent = fakeAgent(t, 'game', 'codex', {
+    fix: [{ file: 'src/scenes/stage.scene.ts', search: 'game.particles(3);', replace: 'game.shake(0.1, 0.2);' }]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(created.status, 200);
+  const sceneFile = path.join(wing.gamesRoot, created.project.id, 'src', 'scenes', 'stage.scene.ts');
+  // A problem the game had before the edit is the game's, not the edit's.
+  fs.writeFileSync(
+    sceneFile,
+    fs.readFileSync(sceneFile, 'utf8') +
+      '\nexport const before = { fogNear: 1 } satisfies import("@egret/3d").PlayLook3D;\n'
+  );
+
+  // The edit adds a call the engine does not have.
+  fs.writeFileSync(
+    agent.answerFile,
+    JSON.stringify({
+      summary: '加入粒子',
+      patches: [
+        { file: 'src/scenes/stage.scene.ts', search: 'setup(game, wing) {', replace: 'setup(game, wing) {' + added }
+      ]
+    })
+  );
+  const edit = await wing.call(`/api/projects/${created.project.id}/iterate`, { prompt: '加点粒子' });
+  assert.equal(edit.status, 200);
+  assert.equal(edit.notice, undefined);
+  const calls = agent.calls();
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].specification.includes("Property 'particles' does not exist on type 'PlayGame'"));
+  assert.ok(!calls[2].specification.includes("'fogNear' does not exist"));
+  const scene = fs.readFileSync(sceneFile, 'utf8');
+  assert.ok(!scene.includes('game.particles'));
+  assert.ok(scene.includes('game.shake(0.1, 0.2);'));
+});
 
 test('a local agent that fails makes no game, and the API says why', async t => {
   const agent = fakeAgent(t, 'fail');
