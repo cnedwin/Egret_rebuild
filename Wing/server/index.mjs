@@ -18,6 +18,7 @@ import {
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
+import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
@@ -64,6 +65,7 @@ const MIME_MAP = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
   '.glb': 'model/gltf-binary',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
@@ -205,6 +207,7 @@ export async function createWingServer(options = {}) {
       broadcast('agent-progress', progressEvt);
     }
   });
+  const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
   const audits = new Map();
 
   const mcp = createMcpDispatcher({
@@ -695,6 +698,71 @@ export async function createWingServer(options = {}) {
           projects: catalog.allProjects
         });
         return;
+      }
+
+      // Guided creation: the design document, then a pick at each step, then the game written from what was picked.
+      if (pathname === '/api/guided' && req.method === 'POST') {
+        const body = await readBodyJson(req, 60 * 1024 * 1024);
+        const draft = await guided.start({
+          brief: body.brief,
+          attachments: Array.isArray(body.attachments) ? body.attachments : [],
+          choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
+        });
+        sendJson(res, 200, { draft });
+        return;
+      }
+      const guidedFile = /^\/api\/guided\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
+      if (guidedFile && req.method === 'GET') {
+        const file = guided.file(guidedFile[1], guidedFile[2]);
+        if (!file) {
+          res.writeHead(404).end();
+          return;
+        }
+        // What an AI drew is shown, never run: an SVG opened on its own gets no script and no origin.
+        res.setHeader(
+          'Content-Security-Policy',
+          "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
+        );
+        serveStaticFile(res, file);
+        return;
+      }
+      const guidedMatch = /^\/api\/guided\/([^/]+)(?:\/(generate|upload|pick|build))?$/.exec(pathname);
+      if (guidedMatch) {
+        const [, draftId, action] = guidedMatch;
+        if (!action && req.method === 'GET') {
+          sendJson(res, 200, { draft: guided.get(draftId) });
+          return;
+        }
+        if (!action && req.method === 'DELETE') {
+          guided.load(draftId);
+          guided.discard(draftId);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (action && req.method === 'POST') {
+          const body = await readBodyJson(req, 60 * 1024 * 1024);
+          const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+          if (action === 'generate') {
+            const draft = await guided.generate(draftId, String(body.step), { notes: body.notes, attachments });
+            sendJson(res, 200, { draft });
+          } else if (action === 'upload') {
+            sendJson(res, 200, { draft: guided.upload(draftId, String(body.step), attachments) });
+          } else if (action === 'pick') {
+            sendJson(res, 200, { draft: guided.pick(draftId, String(body.step), body.option, { doc: body.doc }) });
+          } else {
+            const created = await guided.build(draftId);
+            workspace.saveSnapshotBackup(created.id, '分步创作新建基线');
+            const catalog = workspace.listCatalog();
+            broadcast('project-created', { project: created });
+            sendJson(res, 200, {
+              project: created,
+              bundle: loadProjectBundle(created.id),
+              workspace: catalog,
+              projects: catalog.allProjects
+            });
+          }
+          return;
+        }
       }
 
       if (pathname === '/api/projects/import-egret5' && req.method === 'POST') {
@@ -1370,6 +1438,10 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
+      if (err instanceof GuidedError) {
+        sendJson(res, err.status, { code: err.code, error: err.message });
+        return;
+      }
       if (err instanceof WingAiError) {
         // No AI could be reached (503), or every one that ran failed (502). Each attempt is listed for the creator.
         sendJson(res, err.code === 'AI_UNAVAILABLE' ? 503 : 502, {

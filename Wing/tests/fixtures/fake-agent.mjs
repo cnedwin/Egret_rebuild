@@ -33,8 +33,118 @@ if (mode === 'signed-out') {
   process.exit(1);
 }
 
-const answer = 'Here is the game.\n\n```json\n' + fs.readFileSync(process.env.FAKE_AGENT_GAME, 'utf8') + '\n```\n';
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
+
+// A step of a guided creation: a design document, or options. Run as Codex, it draws a picture for each option of a
+// picture step and reports it as `codex exec --json` does, by the file Codex kept it in; with
+// FAKE_AGENT_PICTURE_EVENTS=folder it says nothing of the file, which then lies only in the session's folder under
+// CODEX_HOME. Run as any other agent, it writes each picture as an SVG with a script in it.
+const GUIDED_STEPS = {
+  doc: 'write the game design document',
+  style: 'propose 5 clearly different art styles',
+  hero: 'design 3 versions of the main character',
+  cast: "design the game's other main characters",
+  mode: 'propose 3 to 5 ways the core play could work',
+  music: "propose 3 directions for the game's main background music"
+};
+const guidedStep = Object.keys(GUIDED_STEPS).find(step => specification.includes(GUIDED_STEPS[step]));
+if (guidedStep) {
+  const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');
+  const asCodex = args[0] === 'exec';
+  const count = { style: 5, hero: 3, cast: 3, mode: 4, music: 3 }[guidedStep] || 0;
+  const pictured = ['style', 'hero', 'cast'].includes(guidedStep);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40"><script>alert(1)</script><rect width="60" height="40" fill="#336699" onclick="alert(2)"/></svg>';
+  const options = Array.from({ length: count }, (_, index) => ({
+    name: `${{ style: '风格', hero: '主角', cast: '群像', mode: '玩法', music: '音乐' }[guidedStep]}${index + 1}`,
+    desc: `第 ${index + 1} 个选项`,
+    ...(guidedStep === 'style' ? { palette: ['#102030', '#f0c040', 'red'] } : {}),
+    ...(pictured ? { imagePrompt: `picture ${index + 1}` } : {}),
+    ...(pictured && !asCodex ? { svg } : {}),
+    ...(guidedStep === 'mode' ? { rules: '收集贝壳，避开浪花', controls: '方向键' } : {}),
+    ...(guidedStep === 'music'
+      ? {
+          prompt: 'calm seaside theme',
+          score: {
+            bpm: 90 + index * 20,
+            bars: 2,
+            tracks: [
+              {
+                instrument: 'pad',
+                notes: [
+                  [0, 8, 'C4'],
+                  [0, 8, 'E4']
+                ]
+              },
+              {
+                instrument: 'lead',
+                notes: [
+                  [0, 1, 'G4'],
+                  [1, 1, 'A4'],
+                  [2, 2, 'C5']
+                ]
+              },
+              { instrument: 'kick', notes: [[0], [2], [4], [6]] }
+            ]
+          }
+        }
+      : {})
+  }));
+  const others = Number(process.env.FAKE_AGENT_GUIDED_OTHERS ?? 2);
+  const reply =
+    guidedStep === 'doc'
+      ? {
+          title: specification.includes('加一个灯塔') ? '灯塔海湾' : '海湾拾贝',
+          doc: `## 一句话卖点\n在海湾里拾贝。\n\n## 核心玩法循环\n${'在退潮的沙滩上收集贝壳，躲开涨潮的浪花，换来新的工具。'.repeat(4)}`,
+          hero: { name: '小渔', desc: '戴草帽的孩子' },
+          others: [
+            { name: '老船长', desc: '指点航路的长者' },
+            { name: '寄居蟹王', desc: '守着珍珠的首领' }
+          ].slice(0, others)
+        }
+      : { options };
+  const answer = '```json\n' + JSON.stringify(reply) + '\n```\n';
+  if (!asCodex) {
+    process.stdout.write(answer);
+    process.exit(0);
+  }
+  const thread = `thread-${process.pid}`;
+  emit({ type: 'thread.started', thread_id: thread });
+  emit({ type: 'turn.started' });
+  if (pictured) {
+    const inFolder = process.env.FAKE_AGENT_PICTURE_EVENTS === 'folder';
+    const dir = inFolder
+      ? `${process.env.CODEX_HOME}/generated_images/${thread}`
+      : `${process.env.FAKE_AGENT_PICTURE_DIR}/${thread}`;
+    fs.mkdirSync(dir, { recursive: true });
+    for (let index = 0; index < count; index++) {
+      // The main character is drawn with a transparent background, as a 2D game's sprite needs.
+      const size = 8;
+      const rgba = Buffer.alloc(size * size * 4);
+      for (let at = 0; at < size * size; at++) {
+        const x = at % size;
+        const y = Math.floor(at / size);
+        const inside = x > 1 && x < 6 && y > 1 && y < 6;
+        rgba.set([40 * index, 120, 200, guidedStep === 'hero' && !inside ? 0 : 255], at * 4);
+      }
+      const file = `${dir}/exec-${index + 1}.png`;
+      fs.writeFileSync(file, encodeRgbaToPng(size, size, rgba));
+      emit({ type: 'item.started', item: { id: `picture-${index}`, type: 'image_generation' } });
+      emit({
+        type: 'item.completed',
+        item: { id: `picture-${index}`, type: 'image_generation', ...(inFolder ? {} : { saved_path: file }) }
+      });
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+  }
+  emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: answer } });
+  const file = args[args.indexOf('--output-last-message') + 1];
+  if (args.includes('--output-last-message') && file) fs.writeFileSync(file, answer);
+  emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
+  process.exit(0);
+}
+
+const answer = 'Here is the game.\n\n```json\n' + fs.readFileSync(process.env.FAKE_AGENT_GAME, 'utf8') + '\n```\n';
 // FAKE_AGENT_PAUSE_MS lets a test watch the events arrive one by one.
 const pause = () => new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_AGENT_PAUSE_MS) || 20));
 

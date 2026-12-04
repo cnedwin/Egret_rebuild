@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-04",
+  "en": {
+    "title": "Egret Wing can settle a new game step by step before it is written",
+    "body": "After describing a new game in Egret Wing, a creator chooses between one-click generation and guided creation. Guided creation starts with a design document the creator can edit or have rewritten. The creator then picks one of five art styles, each with a sample picture, one of three versions of the main character and of the other main characters, one of three to five ways to play, and one of three music directions to listen to. At every step the creator can write what to change or add pictures. The game is written from what was picked and takes the document's title. A main character drawn on a transparent background becomes the 2D game's main character, and the chosen music plays from the start. Codex draws the pictures with its image tool, and other agents draw them as SVG. The music is the AI's own short score, played by Wing's synthesizer."
+  },
+  "zh": {
+    "title": "Egret Wing 可以先分步确定新游戏的设定，再写出游戏",
+    "body": "在 Egret Wing 中写好新游戏的描述后，创作者可以选择一键生成或分步选择。分步选择从一份设定文档开始，创作者可以直接修改，也可以让 AI 重写。之后依次选择：五种美术风格之一（每种附一张样图），三版主角和三版其他主要角色各一版，三到五种玩法之一，以及可以试听的三种音乐方向之一。每一步都可以写下想改的地方或上传图片。游戏按这些选择写出，以设定文档中的名字命名。透明背景的主角图会直接成为 2D 游戏中的主角，选定的音乐在游戏打开后开始播放。图片由 Codex 用它的图像工具绘制，其他 Agent 以 SVG 绘制。音乐是 AI 写的短乐谱，由 Wing 的合成器演奏。"
+  }
+}

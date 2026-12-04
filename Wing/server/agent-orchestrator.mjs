@@ -200,6 +200,23 @@ function extractJsonFence(rawText) {
   }
 }
 
+/** What a model is told it is when it answers a step of a guided creation; the step's request follows. */
+const DESIGN_PARTNER_ROLE =
+  'You are the game design partner inside Egret Wing, the official game workbench of Egret Engine 7. Answer ONLY with the JSON code block the request asks for.';
+
+const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+
+/** A picture file as an attachment a model can look at; null for a file it cannot, such as an SVG. */
+function pictureAttachment(file) {
+  const mimeType = PICTURE_TYPES[path.extname(String(file)).toLowerCase()];
+  if (!mimeType || !fs.existsSync(file)) return null;
+  return {
+    name: path.basename(file),
+    mimeType,
+    dataUrl: `data:${mimeType};base64,${fs.readFileSync(file).toString('base64')}`
+  };
+}
+
 function validateGeneratedMjs(code) {
   if (typeof code !== 'string' || code.length < 180) return '生成的 game.mjs 过短';
   if (!code.includes('wingPlay')) return '生成的 game.mjs 未调用 wingPlay / wingPlay3d';
@@ -255,6 +272,10 @@ const OFFLINE_GENRE_NAMES = {
  * With `engine`, the answer is then checked against Egret Engine 7's declarations (`engine.review`). What the check
  * finds goes back to the same writer (`engine.prompt`), whose fix is applied (`engine.apply`), for up to
  * `ENGINE_REPAIR_ROUNDS` rounds; `engineProblems` is what remains.
+ *
+ * `cliPrompt` is the prompt of every local agent, or a function of the agent that gives its own. `images` are files
+ * of reference pictures the local agents look at; `pictures` in the result are the files of pictures the agent that
+ * answered drew.
  */
 async function runAiAttempts({
   byok,
@@ -269,7 +290,8 @@ async function runAiAttempts({
   accept,
   cliLabel,
   llmLabel,
-  engine = null
+  engine = null,
+  images = []
 }) {
   const attempts = [];
   // Checks an accepted answer against the engine and has its writer repair what the check finds.
@@ -314,11 +336,12 @@ async function runAiAttempts({
         watched ? `${prompt}\n\n${AGENT_NARRATION_RULE}` : prompt,
         cwd,
         {
+          images,
           onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
         }
       );
     };
-    const cliRes = await runCli(cliPrompt, cliLabel(cli.name));
+    const cliRes = await runCli(typeof cliPrompt === 'function' ? cliPrompt(cli) : cliPrompt, cliLabel(cli.name));
     if (!cliRes.ok) {
       attempts.push({ name: cli.name, ran: true, detail: cliRes.error });
     } else {
@@ -332,7 +355,7 @@ async function runAiAttempts({
             return res.ok ? res.text : null;
           }
         });
-        return { ...settled, engineUsed: '本机 ' + cli.name, attempts };
+        return { ...settled, engineUsed: '本机 ' + cli.name, attempts, pictures: cliRes.pictures || [] };
       }
       attempts.push({ name: cli.name, ran: true, detail: problem });
     }
@@ -364,7 +387,7 @@ async function runAiAttempts({
             }
           }
         });
-        return { ...settled, engineUsed: llmRes.provider, attempts };
+        return { ...settled, engineUsed: llmRes.provider, attempts, pictures: [] };
       }
       attempts.push({ name: llmRes?.provider || picked, ran: true, detail: problem });
     } catch (error) {
@@ -540,6 +563,14 @@ export function readAgentEvent(kind, event) {
       return said(headline(item.query) ? '上网搜索：' + headline(item.query) : '上网搜索');
     }
     if (event.type === 'item.started' && item.type === 'mcp_tool_call') return said('使用工具');
+    // A picture Codex drew with its image tool: Codex keeps the file and says where, or carries the picture itself.
+    if (item.type === 'image_generation' && event.type === 'item.started') return said('开始画一张图');
+    if (item.type === 'image_generation' && event.type === 'item.completed') {
+      const saved = item.saved_path ?? item.savedPath ?? item.path;
+      if (typeof saved === 'string' && saved) return { picture: { path: saved } };
+      if (typeof item.result === 'string' && item.result.length > 100) return { picture: { base64: item.result } };
+      return {};
+    }
     return {};
   }
   if (kind === 'claude') {
@@ -601,21 +632,62 @@ export function answerMilestones(text, seen) {
   return notes;
 }
 
+/** Where Codex keeps its own files, the pictures it draws among them. */
+function codexHome() {
+  return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+}
+
+/**
+ * The pictures a Codex session drew, oldest first, when its events did not say where they are: Codex keeps them in
+ * a folder named after the session.
+ */
+function codexSessionPictures(threadId) {
+  if (!threadId || !/^[\w-]+$/.test(threadId)) return [];
+  const dir = path.join(codexHome(), 'generated_images', threadId);
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter(name => /\.(png|jpe?g|webp)$/i.test(name))
+      .map(name => path.join(dir, name))
+      .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
  * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
  * agent, or one whose events cannot be read, answers in plain text.
+ *
+ * `images` are reference pictures the agent looks at: Codex receives them with its prompt, and any other agent is
+ * told where they are (Claude Code may read their folders). The answer carries `pictures`, the files of the pictures
+ * Codex drew with its image tool, in the order it drew them.
  */
-function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity } = {}) {
+function tryRunLocalAgentCli(
+  cliPath,
+  kind,
+  promptText,
+  cwd,
+  { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity, images = [] } = {}
+) {
   return new Promise(resolve => {
     const stdinInstruction = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
     const lastMessageFile =
       kind === 'codex'
         ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
         : null;
+    const references = images.filter(file => fs.existsSync(file));
+    if (references.length && kind !== 'codex') {
+      promptText += `\n\nReference pictures the creator chose; look at each one before you answer:\n${references
+        .map(file => '- ' + file)
+        .join('\n')}`;
+    }
     let args = [];
     if (kind === 'claude') {
       args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+      const folders = [...new Set(references.map(file => path.dirname(file)))];
+      if (folders.length) args.push('--add-dir', ...folders);
     } else if (kind === 'codex') {
       // Codex only reads the specification and answers: no repository check, no writes, no saved session.
       args = [
@@ -629,6 +701,8 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
         lastMessageFile,
         '-'
       ];
+      // Codex looks at raster pictures only; an SVG reference is left out.
+      for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
     } else if (kind === 'gemini' || kind === 'qwen') {
       args = ['-p', stdinInstruction];
     } else if (kind === 'opencode') {
@@ -651,6 +725,9 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
     let answer = '';
     let answerReadAt = 0;
     const milestones = new Set();
+    // The session Codex starts, and the pictures it says it drew.
+    let threadId = '';
+    const pictures = [];
     const report = ({ note, plan } = {}) => {
       if (!onActivity) return;
       if (note === lastNote) note = undefined;
@@ -676,7 +753,12 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
         plain += line + '\n';
         return;
       }
+      if (event.type === 'thread.started' && typeof event.thread_id === 'string') threadId = event.thread_id;
       const read = readAgentEvent(kind, event);
+      if (read.picture) {
+        pictures.push(read.picture);
+        report({ note: `画好第 ${pictures.length} 张图` });
+      }
       if (read.final !== undefined) final = read.final;
       if (read.failure) failure = read.failure;
       // The end of a streamed answer is read for what it adds since the last thousand characters.
@@ -705,6 +787,22 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
         fs.rm(lastMessageFile, { force: true }, () => {});
       }
       return fromFile.trim() ? fromFile : final.trim() ? final : plain;
+    };
+    // The files of the pictures drawn: where Codex said, a picture it carried written out, or its session's folder.
+    const takePictures = () => {
+      const files = pictures
+        .map((picture, index) => {
+          if (picture.path) return fs.existsSync(picture.path) ? picture.path : null;
+          const file = path.join(os.tmpdir(), `wing-picture-${process.pid}-${Date.now()}-${index}.png`);
+          try {
+            fs.writeFileSync(file, Buffer.from(picture.base64, 'base64'));
+            return file;
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+      return files.length ? files : kind === 'codex' ? codexSessionPictures(threadId) : [];
     };
     const nodeDir = path.dirname(process.execPath);
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
@@ -756,7 +854,7 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
         clearTimeout(timer);
         if (pending) readLine(pending);
         const text = takeAnswer();
-        if (code === 0 && text.trim()) resolve({ ok: true, text });
+        if (code === 0 && text.trim()) resolve({ ok: true, text, pictures: takePictures() });
         else resolve({ ok: false, error: agentFailure(code, failure, stderr, plain, stdout) });
       }
     });
@@ -966,7 +1064,44 @@ export class AgentOrchestrator {
     }
   }
 
-  async createProjectFromSpark({ brief, attachments = [], choices = {} }) {
+  /**
+   * Has the creator's AI answer one step of a guided creation: the design document, or the options of a step.
+   * `prompt(kind)` is the request for a writer of that kind, `'codex'`, `'claude'`, another agent or `'llm'`, since
+   * Codex draws pictures with its image tool and the others cannot. `images` are files of reference pictures. Returns
+   * what `runAiAttempts` returns; when no AI answered, the creator is told why.
+   */
+  async runDesignStep({ prompt, images = [], accept, label }) {
+    const written = await runAiAttempts({
+      byok: this.byok,
+      status: this.byok.getPublicStatus(),
+      localClis: this.byok.resolveLocalClis(),
+      reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
+      cliPrompt: cli => prompt(cli.id),
+      images,
+      cwd: this.gamesRoot,
+      systemPrompt: DESIGN_PARTNER_ROLE,
+      userPrompt: prompt('llm'),
+      attachments: images.map(pictureAttachment).filter(Boolean),
+      accept,
+      cliLabel: name => `💻 正在由本机 ${name} ${label}…`,
+      llmLabel: name => `✍️ 正在请主模型 (${name}) ${label}…`
+    });
+    if (written.parsed) return written;
+    refuseWithoutAi(written.attempts, label);
+    throw new WingAiError(
+      'AI_UNAVAILABLE',
+      '分步创作要由 AI 完成，现在没有可用的 AI。请在「AI 模型中心」连接 Codex、Claude Code 或模型 API 后再试，也可以改用一键生成。',
+      []
+    );
+  }
+
+  /**
+   * Writes a new game from the creator's description. A guided creation adds `guided`: what the creator settled step
+   * by step (`prompt`), the game's `title`, the chosen pictures the writer looks at (`images`), the main character's
+   * picture for a 2D game (`heroPicture`, used only when it has a transparent background), the theme music (`music`),
+   * the design document (`doc`) and the files kept in the game's `design` folder (`designFiles`).
+   */
+  async createProjectFromSpark({ brief, attachments = [], choices = {}, guided = null }) {
     const picked = creatorChoices(choices);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
     this.memory.learnFromUserPrompt(brief);
@@ -983,6 +1118,7 @@ export class AgentOrchestrator {
       memoryBrief,
       `创作者灵感简报：\n${brief}`,
       picked.prompt,
+      guided?.prompt || '',
       attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
       '先忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，不要换成别的玩法；再按适合这个玩法的方式加入成长、反馈和打击感。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
     ]
@@ -999,7 +1135,8 @@ export class AgentOrchestrator {
       cwd: this.gamesRoot,
       systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
       userPrompt: fullUserPrompt,
-      attachments,
+      attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
+      images: guided?.images || [],
       accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
       engine: gameMjsEngineReview(picked.dimension),
       cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
@@ -1029,6 +1166,8 @@ export class AgentOrchestrator {
 
     // A model may leave out the tuning; the project then starts with no sliders rather than an unreadable file.
     spec.tuning ??= { schemaVersion: 1, parameters: [], presets: [] };
+    // The name the creator settled in a guided creation is the game's name.
+    if (guided?.title) spec.title = guided.title;
     const projectId = slugifyId(spec.title, 'spark-game');
     const dir = path.join(this.getCreateRoot(), projectId);
     fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
@@ -1051,6 +1190,31 @@ export class AgentOrchestrator {
     // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
     const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
     if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
+    // A guided creation's main character, drawn on a transparent background, stands as a 2D game's main character
+    // unless an animation is to be made for it.
+    if (guided?.heroPicture && mode === '2d' && picked.animation !== 'spine' && picked.animation !== 'frames') {
+      const hero = slots.find(slot => slot.kind === 'sprite2d');
+      if (hero) {
+        const name = `${hero.id}-design${path.extname(guided.heroPicture) || '.png'}`;
+        fs.copyFileSync(guided.heroPicture, path.join(dir, 'assets', name));
+        Object.assign(hero, { url: `/games-live/${projectId}/assets/${name}`, lastProvider: '分步创作选定的主角设定' });
+      }
+    }
+    // The music a guided creation chose plays from the start, in a slot of its own.
+    if (guided?.music) {
+      const name = `theme-bgm${path.extname(guided.music) || '.wav'}`;
+      fs.copyFileSync(guided.music, path.join(dir, 'assets', name));
+      const theme = {
+        id: 'theme-bgm',
+        label: '主题音乐',
+        kind: 'audio_bgm',
+        prompt: guided.musicName || '主题音乐',
+        url: `/games-live/${projectId}/assets/${name}`
+      };
+      const at = slots.findIndex(slot => slot.id === theme.id);
+      if (at >= 0) slots[at] = theme;
+      else slots.push(theme);
+    }
 
     const projectMeta = {
       id: projectId,
@@ -1151,9 +1315,19 @@ export class AgentOrchestrator {
     // Automatically scaffold 4-directory Modular TypeScript architecture (`src/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
     upgradeProjectToModularTs(dir, projectMeta);
 
+    // What a guided creation settled stays with the game: its document and the chosen pictures and music.
+    if (guided?.designFiles?.length) {
+      const designDir = path.join(dir, 'design');
+      fs.mkdirSync(designDir, { recursive: true });
+      for (const { name, file, text } of guided.designFiles) {
+        if (typeof text === 'string') fs.writeFileSync(path.join(designDir, name), text, 'utf8');
+        else if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(designDir, name));
+      }
+    }
+    const bibleFacts = `- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`src/scenes\`, \`src/entities\`, \`src/ui\`, \`src/systems\`)\n- **生成引擎**：${engineUsed}\n`;
     this.memory.saveBible(
       projectId,
-      `# 《${projectMeta.title}》作品活体设定集\n\n- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`src/scenes\`, \`src/entities\`, \`src/ui\`, \`src/systems\`)\n- **生成引擎**：${engineUsed}\n`
+      `# 《${projectMeta.title}》作品活体设定集\n\n${guided?.doc ? `${guided.doc.trim()}\n\n---\n\n` : ''}${bibleFacts}`
     );
     this.memory.saveRevisionSnapshot(projectId, {
       revision: 1,

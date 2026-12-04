@@ -79,7 +79,8 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   });
   await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
   await page.getByPlaceholder(/例如/).fill('一个海边开船捕鱼的游戏，有收集和成就系统');
-  await page.getByRole('button', { name: /立即生成可玩首稿/ }).click();
+  await page.getByRole('button', { name: /开始生成/ }).click();
+  await page.getByTestId('spark-mode-quick').click();
 
   const run = page.getByTestId('spark-progress-banner');
   // Each state is waited for, not sampled: a slow machine sees the agent's events later, never in another order.
@@ -113,6 +114,128 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   // Once the game is written the window closes, the run view with it, and the workbench opens the new game.
   await run.waitFor({ state: 'detached', timeout: 60_000 });
   await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'catch-the-moon');
+});
+
+/** A Codex stand-in that answers each step of a guided creation, drawing its pictures, and then writes the game. */
+function guidedCodex(t) {
+  const dir = tempDir(t, 'guided-agent');
+  const game = path.join(dir, 'game.json');
+  fs.writeFileSync(
+    game,
+    JSON.stringify({
+      title: '别的名字',
+      subtitle: '退潮拾贝',
+      controls: '方向键移动',
+      summary: '海湾拾贝的首玩版本',
+      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      slots: [{ id: 'seal-hero', label: '主角', kind: 'sprite2d' }]
+    })
+  );
+  const env = { FAKE_AGENT_GAME: game, FAKE_AGENT_PICTURE_DIR: path.join(dir, 'pictures') };
+  const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
+  if (process.platform === 'win32') {
+    const bin = path.join(dir, 'codex.cmd');
+    const sets = Object.entries(env).map(([key, value]) => `@set "${key}=${value}"\r\n`);
+    fs.writeFileSync(bin, `${sets.join('')}@"${process.execPath}" "${script}" %*\r\n`);
+    return bin;
+  }
+  const bin = path.join(dir, 'codex');
+  const exports = Object.entries(env).map(([key, value]) => `${key}='${value}'`);
+  fs.writeFileSync(bin, `#!/bin/sh\nexport ${exports.join(' ')}\nexec "${process.execPath}" "${script}" "$@"\n`, {
+    mode: 0o755
+  });
+  return bin;
+}
+
+test('a guided creation walks the creator through each pick and opens the game made from them', { skip }, async t => {
+  const page = await openWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: guidedCodex(t) }
+  });
+  await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
+  await page.getByPlaceholder(/例如/).fill('一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花');
+  await page.getByRole('button', { name: /开始生成/ }).click();
+  // The creator is asked how the game is made; the guided way starts with the design document.
+  await page.getByTestId('spark-modes').waitFor();
+  await page.getByTestId('spark-mode-guided').click();
+  const title = page.getByTestId('guided-doc-title');
+  await page.waitForFunction(() => document.querySelector('[data-testid="guided-doc-title"]')?.value === '海湾拾贝');
+  await page.getByText('其他主要角色：老船长、寄居蟹王').waitFor();
+
+  // The creator's words rewrite the document.
+  await page.getByTestId('guided-notes').fill('加一个灯塔');
+  await page.getByTestId('guided-again').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="guided-doc-title"]')?.value === '灯塔海湾');
+  assert.equal(await title.inputValue(), '灯塔海湾');
+
+  // Five art styles, each with its picture; nothing goes on until one is picked.
+  const next = page.getByTestId('guided-next');
+  await next.click();
+  const options = page.locator('.guided-option');
+  await page.getByRole('heading', { name: '选择美术风格' }).waitFor();
+  await page.locator('[data-testid^="guided-option-style-"]').nth(4).waitFor();
+  assert.equal(await options.count(), 5);
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.guided-option img')].every(img => img.complete && img.naturalWidth > 0)
+  );
+  assert.equal(await next.isDisabled(), true);
+  // A sample picture opens large and closes again without picking it.
+  await page.getByRole('button', { name: '放大查看风格3' }).click();
+  await page
+    .getByTestId('guided-zoom')
+    .getByText(/^风格3：第 3 个选项/)
+    .waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('guided-zoom').waitFor({ state: 'detached' });
+  assert.equal(await options.nth(2).getAttribute('aria-checked'), 'false');
+  await options.nth(1).click();
+  assert.equal(await options.nth(1).getAttribute('aria-checked'), 'true');
+  await next.click();
+
+  // Three versions of the main character, then the other characters, where the creator's own picture is picked.
+  await page.getByRole('heading', { name: '选择主角设定' }).waitFor();
+  await page.locator('[data-testid^="guided-option-hero-"]').nth(2).waitFor();
+  await options.first().click();
+  await next.click();
+  await page.getByRole('heading', { name: '选择其他主要角色' }).waitFor();
+  await page.locator('[data-testid^="guided-option-cast-"]').nth(2).waitFor();
+  const sketch = path.join(tempDir(t, 'guided-sketch'), '我的草图.png');
+  const { encodeRgbaToPng } = await import('../server/atlas-baker.mjs');
+  fs.writeFileSync(sketch, encodeRgbaToPng(4, 4, Buffer.alloc(64, 180)));
+  await page.getByTestId('guided-upload').setInputFiles(sketch);
+  const mine = page.locator('.guided-option', { hasText: '我上传的图' });
+  await mine.click();
+  await next.click();
+
+  // Ways to play are written out; the music can be heard before it is picked.
+  await page.getByRole('heading', { name: '选择核心玩法' }).waitFor();
+  await page.getByText('玩法：收集贝壳，避开浪花').first().waitFor();
+  await options.first().click();
+  await next.click();
+  await page.getByRole('heading', { name: '选择音乐风格' }).waitFor();
+  await page.locator('.guided-option audio').nth(2).waitFor({ state: 'attached' });
+  const sources = await page.locator('.guided-option audio').evaluateAll(players => players.map(player => player.src));
+  assert.equal(sources.length, 3);
+  assert.ok(sources.every(source => /\/api\/guided\/g-[0-9a-f]+\/files\/music-1-\d\.wav$/.test(source)));
+  await options.nth(2).click();
+  await next.click();
+
+  // The summary shows what was picked; the earlier steps can be revisited with their picks kept.
+  const summary = page.getByTestId('guided-summary');
+  await summary.getByText('《灯塔海湾》').waitFor();
+  await summary.getByText('我上传的图').waitFor();
+  await page.locator('.guided-steps button', { hasText: '美术风格' }).click();
+  assert.equal(await options.nth(1).getAttribute('aria-checked'), 'true');
+  await page.locator('.guided-steps button', { hasText: '生成游戏' }).click();
+
+  // The game is written from the picks, and the workbench opens it.
+  await page.getByTestId('guided-build').click();
+  await page.getByTestId('guided').waitFor({ state: 'detached', timeout: 60_000 });
+  await page.waitForFunction(() => {
+    const select = document.querySelector('[data-testid="project-select"]');
+    return select.value !== 'catch-the-moon' && select.selectedOptions[0]?.textContent.includes('灯塔海湾');
+  });
 });
 
 /** Opens a project on the main stage and resolves with the stage's body once its game runs. */
