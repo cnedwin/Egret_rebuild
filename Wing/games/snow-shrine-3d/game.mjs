@@ -43,7 +43,15 @@ await wingPlay3d({
     wing.tag(torii, { id: 'torii-gate', label: '朱红山门鸟居', role: 'landmark' });
 
     // Snow-covered pine trees around perimeter
-    const pineCoords = [[-9, -3], [9, -3], [-11, -10], [11, -10], [-7, -16], [7, -16], [0, -19]];
+    const pineCoords = [
+      [-9, -3],
+      [9, -3],
+      [-11, -10],
+      [11, -10],
+      [-7, -16],
+      [7, -16],
+      [0, -19]
+    ];
     pineCoords.forEach(([px, pz], idx) => {
       const trunk = game.cylinder(0.18, 1.2, 0x451a03, { y: 0.6 });
       const c1 = game.cone(1.25, 1.8, 0x1e3a2f, { y: 1.7 });
@@ -59,12 +67,21 @@ await wingPlay3d({
     const flame = game.sphere(0.18, 0xffd166, { x: 0.42, y: 1.15, z: -0.25 });
     flame.glow = 3.2;
     hero = game.group([cloak, head, hat, flame], { x: 0, y: 0, z: 3.5 });
-    wing.tag(hero, { id: 'lantern-hero', label: '提灯雪山旅人', role: 'hero', tunableKeys: ['walkSpeed', 'dashBoost', 'lampRange'] });
-
-    heroLamp = game.lamp(0xffb74d, { x: 0, y: 1.8, z: 3.5 }, {
-      intensity: 6.5,
-      range: Number(wing.tune('lampRange', 9))
+    wing.tag(hero, {
+      id: 'lantern-hero',
+      label: '提灯雪山旅人',
+      role: 'hero',
+      tunableKeys: ['walkSpeed', 'dashBoost', 'lampRange']
     });
+
+    heroLamp = game.lamp(
+      0xffb74d,
+      { x: 0, y: 1.8, z: 3.5 },
+      {
+        intensity: 6.5,
+        range: Number(wing.tune('lampRange', 9))
+      }
+    );
 
     // 4 Frozen Stone Shrines
     const shrineSpots = [
@@ -92,16 +109,33 @@ await wingPlay3d({
       orb.glow = 2.6;
       orb.opacity = 0.85;
       const lamp = game.lamp(0x06b6d4, { x: w.cx, y: 1.4, z: w.cz }, { intensity: 3.5, range: 4.5 });
-      wing.tag(orb, { id: `frost-wisp-${idx + 1}`, label: `巡山霜灵 #${idx + 1}`, role: 'enemy', tunableKeys: ['wispSpeed'] });
+      wing.tag(orb, {
+        id: `frost-wisp-${idx + 1}`,
+        label: `巡山霜灵 #${idx + 1}`,
+        role: 'enemy',
+        tunableKeys: ['wispSpeed']
+      });
       wisps.push({ orb, lamp, ...w });
     });
 
     game.follow(hero, { x: 0, y: 5.6, z: 8.2, smooth: 6 });
 
-    warmthBar = game.bar({ x: 20, y: 50, width: 200, height: 14, value: 100, max: 100, color: 0xfbbf24, back: 0x1e293b });
+    warmthBar = game.bar({
+      x: 20,
+      y: 50,
+      width: 200,
+      height: 14,
+      value: 100,
+      max: 100,
+      color: 0xfbbf24,
+      back: 0x1e293b
+    });
     titleHud = game.text('神祠圣火 0 / 4 · 暖意 100%', { x: 20, y: 16, size: 20, color: 0xfef08a, bold: true });
     tipHud = game.text('方向键/WASD 提灯穿行雪山，空格冲刺避开青色霜灵，点亮全部 4 座石祠', {
-      x: 20, y: 504, size: 14, color: 0xcbd5e1
+      x: 20,
+      y: 504,
+      size: 14,
+      color: 0xcbd5e1
     });
 
     wing.onTune('snowAmount', v => game.weather('snow', { amount: Number(v) }));

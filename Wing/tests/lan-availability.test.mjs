@@ -13,8 +13,9 @@ async function workbench(t, getLanHosts) {
   process.env.EGRET_WING_HOME = home;
   let app;
   t.after(async () => {
-    try { await app?.close(); }
-    finally {
+    try {
+      await app?.close();
+    } finally {
       if (oldHome === undefined) delete process.env.EGRET_WING_HOME;
       else process.env.EGRET_WING_HOME = oldHome;
       fs.rmSync(root, { recursive: true, force: true });
@@ -57,7 +58,10 @@ test('QR retries discover the LAN and preserve the previous share and origin acr
   const { mobileUrl, qrSvg } = await first.json();
   const origin = new URL(mobileUrl).origin;
   assert.match(qrSvg, /<svg/);
-  const record = path.join(registry, fs.readdirSync(registry).find(name => name.endsWith('-lan.json')));
+  const record = path.join(
+    registry,
+    fs.readdirSync(registry).find(name => name.endsWith('-lan.json'))
+  );
   const saved = fs.readFileSync(record);
 
   for (const unavailable of [[], ['192.0.2.1']]) {

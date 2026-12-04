@@ -94,9 +94,14 @@ try {
 
   // 4. Test Zero-Template-Wall New Spark Creation from a brand-new unseen prompt!
   await page.getByTestId('open-new-spark').click();
-  await page.getByTestId('new-spark-textarea').fill('幽林萤火虫在夜色森林里穿行，按空格绽放金光点亮古树花苞并震开暗影蜘蛛');
+  await page
+    .getByTestId('new-spark-textarea')
+    .fill('幽林萤火虫在夜色森林里穿行，按空格绽放金光点亮古树花苞并震开暗影蜘蛛');
   const [created] = await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname === '/api/projects/spark-create' && response.request().method() === 'POST'),
+    page.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === '/api/projects/spark-create' && response.request().method() === 'POST'
+    ),
     page.getByTestId('new-spark-submit').click()
   ]);
   if (!created.ok()) throw new Error('Creating the new project failed: ' + created.status());
@@ -123,18 +128,24 @@ try {
   if (consoleErrors.length > 0) {
     throw new Error(`Page errors detected: ${consoleErrors.join('; ')}`);
   }
-  console.log(JSON.stringify({
-    ok: true,
-    screenshots: [
-      'wing-01-catch-the-moon.png',
-      'wing-02-split-compare.png',
-      'wing-03-snow-shrine-3d.png',
-      'wing-04-novel-spark-playable.png',
-      'wing-05-byok-13-providers.png',
-      'wing-06-single-primary-omni.png'
-    ],
-    consoleErrors: 0
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        screenshots: [
+          'wing-01-catch-the-moon.png',
+          'wing-02-split-compare.png',
+          'wing-03-snow-shrine-3d.png',
+          'wing-04-novel-spark-playable.png',
+          'wing-05-byok-13-providers.png',
+          'wing-06-single-primary-omni.png'
+        ],
+        consoleErrors: 0
+      },
+      null,
+      2
+    )
+  );
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

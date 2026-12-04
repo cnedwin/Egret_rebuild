@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Proactive Co-Director (主动副导演 · 深度可玩性与四人格区分度诊断版)
+ * Proactive Co-Director: diagnoses depth of play and how clearly the four player personas differ
  * Generates evidence-backed gameplay depth, skill-expression, feel, and spark-recall suggestions.
  */
 export function evaluateCoDirectorCards({ project, code = '', tuning, pins, sparks, lastAudit, tasteProfile }) {
@@ -9,7 +9,7 @@ export function evaluateCoDirectorCards({ project, code = '', tuning, pins, spar
   if (mode === 'quiet') return [];
 
   const rejectedTexts = new Set((tasteProfile?.rejectedPatterns || []).map(r => r.summary));
-  const pushCard = (card) => {
+  const pushCard = card => {
     if (!rejectedTexts.has(card.title)) cards.push(card);
   };
 
@@ -77,7 +77,8 @@ export function evaluateCoDirectorCards({ project, code = '', tuning, pins, spar
       badge: '🎴 构筑深度升维',
       title: '植入「三选一战技觉醒卡」，赋予每局不同流派重玩价值',
       reason: '副导演检测到当前版本尚无局内构筑分支，加入三选一进化卡可瞬间摆脱单调线性循环',
-      actionPrompt: '在局中连击或阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards），让玩家自由构筑强化流派！'
+      actionPrompt:
+        '在局中连击或阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards），让玩家自由构筑强化流派！'
     });
   }
 
@@ -97,7 +98,7 @@ export function evaluateCoDirectorCards({ project, code = '', tuning, pins, spar
   }
 
   // 5. Genre-specific signature climax suggestions
-  if ((mode === 'co-create' || cards.length < 4)) {
+  if (mode === 'co-create' || cards.length < 4) {
     if (project.id === 'catch-the-moon') {
       pushCard({
         id: 'cd-moon-evolution',

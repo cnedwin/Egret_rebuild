@@ -748,181 +748,210 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     let idCounter = 1;
     let detectedRegionWindowBytes = 16384;
     const aliveObjects = new WeakSet();
-    const makeHandle = () => { const obj = { id: idCounter++ }; aliveObjects.add(obj); return obj; };
-    const killHandle = (obj) => { if (obj && typeof obj === 'object') aliveObjects.delete(obj); };
-    const isAlive = (obj) => Boolean(obj && aliveObjects.has(obj));
+    const makeHandle = () => {
+      const obj = { id: idCounter++ };
+      aliveObjects.add(obj);
+      return obj;
+    };
+    const killHandle = obj => {
+      if (obj && typeof obj === 'object') aliveObjects.delete(obj);
+    };
+    const isAlive = obj => Boolean(obj && aliveObjects.has(obj));
 
-    const gl = new Proxy({
-      canvas: canvasObj,
-      drawingBufferWidth: canvasObj.width || 750,
-      drawingBufferHeight: canvasObj.height || 1334,
-      drawingBufferColorSpace: 'srgb',
-      INVALID_INDEX: 0xFFFFFFFF,
-      UNIFORM_OFFSET: 0x8A3B,
-      UNIFORM_BLOCK_DATA_SIZE: 0x8A40,
-      UNIFORM_BUFFER_OFFSET_ALIGNMENT: 0x8A34,
-      MAX_UNIFORM_BLOCK_SIZE: 0x8A30,
-      MAX_UNIFORM_BUFFER_BINDINGS: 0x8A2F,
-      MAX_VERTEX_UNIFORM_BLOCKS: 0x8A2B,
-      MAX_FRAGMENT_UNIFORM_BLOCKS: 0x8A2D,
-      MAX_VERTEX_ATTRIBS: 0x8869,
-      MAX_VIEWPORT_DIMS: 0x0D3A,
-      VERSION: 0x1F02,
-      SHADING_LANGUAGE_VERSION: 0x8B8C,
-      VENDOR: 0x1F00,
-      RENDERER: 0x1F01,
-      MAX_TEXTURE_SIZE: 0x0D33,
-      MAX_TEXTURE_IMAGE_UNITS: 0x8872,
-      COMPILE_STATUS: 0x8B81,
-      LINK_STATUS: 0x8B82,
-      DELETE_STATUS: 0x8B80,
-      LINEAR: 0x2601,
-      SRGB: 0x8C40,
-      UNSIGNED_NORMALIZED: 0x8C17,
-      FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: 0x8210,
-      FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE: 0x8211,
-      FRAMEBUFFER_ATTACHMENT_RED_SIZE: 0x8212,
-      FRAMEBUFFER_ATTACHMENT_GREEN_SIZE: 0x8213,
-      FRAMEBUFFER_ATTACHMENT_BLUE_SIZE: 0x8214,
-      FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE: 0x8215,
-      COLOR_ATTACHMENT0: 0x8CE0,
-      BACK: 0x0405,
-      NO_ERROR: 0,
-      FRAMEBUFFER_COMPLETE: 0x8CD5,
-      getFramebufferAttachmentParameter(_t, _att, pname) {
-        if (pname === 0x8210) return 0x2601;
-        if (pname === 0x8211) return 0x8C17;
-        return 8;
+    const gl = new Proxy(
+      {
+        canvas: canvasObj,
+        drawingBufferWidth: canvasObj.width || 750,
+        drawingBufferHeight: canvasObj.height || 1334,
+        drawingBufferColorSpace: 'srgb',
+        INVALID_INDEX: 0xffffffff,
+        UNIFORM_OFFSET: 0x8a3b,
+        UNIFORM_BLOCK_DATA_SIZE: 0x8a40,
+        UNIFORM_BUFFER_OFFSET_ALIGNMENT: 0x8a34,
+        MAX_UNIFORM_BLOCK_SIZE: 0x8a30,
+        MAX_UNIFORM_BUFFER_BINDINGS: 0x8a2f,
+        MAX_VERTEX_UNIFORM_BLOCKS: 0x8a2b,
+        MAX_FRAGMENT_UNIFORM_BLOCKS: 0x8a2d,
+        MAX_VERTEX_ATTRIBS: 0x8869,
+        MAX_VIEWPORT_DIMS: 0x0d3a,
+        VERSION: 0x1f02,
+        SHADING_LANGUAGE_VERSION: 0x8b8c,
+        VENDOR: 0x1f00,
+        RENDERER: 0x1f01,
+        MAX_TEXTURE_SIZE: 0x0d33,
+        MAX_TEXTURE_IMAGE_UNITS: 0x8872,
+        COMPILE_STATUS: 0x8b81,
+        LINK_STATUS: 0x8b82,
+        DELETE_STATUS: 0x8b80,
+        LINEAR: 0x2601,
+        SRGB: 0x8c40,
+        UNSIGNED_NORMALIZED: 0x8c17,
+        FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: 0x8210,
+        FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE: 0x8211,
+        FRAMEBUFFER_ATTACHMENT_RED_SIZE: 0x8212,
+        FRAMEBUFFER_ATTACHMENT_GREEN_SIZE: 0x8213,
+        FRAMEBUFFER_ATTACHMENT_BLUE_SIZE: 0x8214,
+        FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE: 0x8215,
+        COLOR_ATTACHMENT0: 0x8ce0,
+        BACK: 0x0405,
+        NO_ERROR: 0,
+        FRAMEBUFFER_COMPLETE: 0x8cd5,
+        getFramebufferAttachmentParameter(_t, _att, pname) {
+          if (pname === 0x8210) return 0x2601;
+          if (pname === 0x8211) return 0x8c17;
+          return 8;
+        },
+        getContextAttributes() {
+          return {
+            alpha: true,
+            antialias: false,
+            depth: false,
+            stencil: true,
+            premultipliedAlpha: true,
+            preserveDrawingBuffer: false,
+            ...requestedAttrs
+          };
+        },
+        getShaderPrecisionFormat() {
+          return { rangeMin: 127, rangeMax: 127, precision: 23 };
+        },
+        getParameter(p) {
+          if (p === 0x0d3a) return [4096, 4096];
+          if (p === 0x8a34) return 256;
+          if (p === 0x8a30) return 65536;
+          if (p === 0x0d33) return 4096;
+          if (p === 0x1f02) return 'WebGL 2.0 (WeChat JSVM Sandbox)';
+          return 32;
+        },
+        getExtension() {
+          return null;
+        },
+        getSupportedExtensions() {
+          return [];
+        },
+        createShader: makeHandle,
+        isShader: isAlive,
+        shaderSource(_sh, src) {
+          const m = /regions\[(\d+)\]/.exec(String(src || ''));
+          if (m) detectedRegionWindowBytes = Number(m[1]) * 16;
+        },
+        compileShader() {},
+        getShaderParameter(sh, pname) {
+          return pname === 0x8b80 ? !isAlive(sh) : true;
+        },
+        getShaderInfoLog() {
+          return '';
+        },
+        detachShader() {},
+        deleteShader: killHandle,
+        createProgram: makeHandle,
+        isProgram: isAlive,
+        attachShader() {},
+        linkProgram() {},
+        getProgramParameter(pr, pname) {
+          return pname === 0x8b80 ? !isAlive(pr) : true;
+        },
+        getProgramInfoLog() {
+          return '';
+        },
+        useProgram() {},
+        deleteProgram: killHandle,
+        getAttribLocation() {
+          return 0;
+        },
+        getUniformLocation: makeHandle,
+        getUniformBlockIndex(_prog, blockName) {
+          return blockName === 'RegionWindow' ? 1 : 0;
+        },
+        getActiveUniformBlockParameter(_prog, blockIdx) {
+          return blockIdx === 1 ? detectedRegionWindowBytes : 128;
+        },
+        getUniformIndices(_prog, names) {
+          return (names || []).map((_, idx) => idx);
+        },
+        getActiveUniforms(_prog, indices) {
+          return (indices || []).map((_, idx) => idx * 16);
+        },
+        uniformBlockBinding() {},
+        createBuffer: makeHandle,
+        isBuffer: isAlive,
+        bindBuffer() {},
+        bindBufferBase() {},
+        bufferData() {},
+        bufferSubData() {},
+        deleteBuffer: killHandle,
+        createVertexArray: makeHandle,
+        isVertexArray: isAlive,
+        bindVertexArray() {},
+        deleteVertexArray: killHandle,
+        enableVertexAttribArray() {},
+        vertexAttribPointer() {},
+        vertexAttribIPointer() {},
+        vertexAttribDivisor() {},
+        createTexture: makeHandle,
+        isTexture: isAlive,
+        activeTexture() {},
+        bindTexture() {},
+        texParameteri() {},
+        texImage2D() {},
+        texSubImage2D() {},
+        texStorage2D() {},
+        generateMipmap() {},
+        deleteTexture: killHandle,
+        pixelStorei() {},
+        createFramebuffer: makeHandle,
+        isFramebuffer: isAlive,
+        bindFramebuffer() {},
+        framebufferTexture2D() {},
+        checkFramebufferStatus() {
+          return 0x8cd5;
+        },
+        deleteFramebuffer: killHandle,
+        createRenderbuffer: makeHandle,
+        isRenderbuffer: isAlive,
+        bindRenderbuffer() {},
+        renderbufferStorage() {},
+        framebufferRenderbuffer() {},
+        deleteRenderbuffer: killHandle,
+        viewport() {},
+        scissor() {},
+        enable() {},
+        disable() {},
+        blendFunc() {},
+        blendFuncSeparate() {},
+        blendEquation() {},
+        blendEquationSeparate() {},
+        depthMask() {},
+        depthFunc() {},
+        colorMask() {},
+        cullFace() {},
+        frontFace() {},
+        clearColor() {},
+        clearDepth() {},
+        clearStencil() {},
+        clear() {},
+        drawArrays() {},
+        drawElements() {},
+        drawArraysInstanced() {},
+        drawElementsInstanced() {},
+        flush() {},
+        finish() {},
+        readPixels() {},
+        getError() {
+          return 0;
+        },
+        isContextLost() {
+          return false;
+        }
       },
-      getContextAttributes() {
-        return {
-          alpha: true,
-          antialias: false,
-          depth: false,
-          stencil: true,
-          premultipliedAlpha: true,
-          preserveDrawingBuffer: false,
-          ...requestedAttrs
-        };
-      },
-      getShaderPrecisionFormat() {
-        return { rangeMin: 127, rangeMax: 127, precision: 23 };
-      },
-      getParameter(p) {
-        if (p === 0x0D3A) return [4096, 4096];
-        if (p === 0x8A34) return 256;
-        if (p === 0x8A30) return 65536;
-        if (p === 0x0D33) return 4096;
-        if (p === 0x1F02) return 'WebGL 2.0 (WeChat JSVM Sandbox)';
-        return 32;
-      },
-      getExtension() { return null; },
-      getSupportedExtensions() { return []; },
-      createShader: makeHandle,
-      isShader: isAlive,
-      shaderSource(_sh, src) {
-        const m = /regions\[(\d+)\]/.exec(String(src || ''));
-        if (m) detectedRegionWindowBytes = Number(m[1]) * 16;
-      },
-      compileShader() {},
-      getShaderParameter(sh, pname) { return pname === 0x8B80 ? !isAlive(sh) : true; },
-      getShaderInfoLog() { return ''; },
-      detachShader() {},
-      deleteShader: killHandle,
-      createProgram: makeHandle,
-      isProgram: isAlive,
-      attachShader() {},
-      linkProgram() {},
-      getProgramParameter(pr, pname) { return pname === 0x8B80 ? !isAlive(pr) : true; },
-      getProgramInfoLog() { return ''; },
-      useProgram() {},
-      deleteProgram: killHandle,
-      getAttribLocation() { return 0; },
-      getUniformLocation: makeHandle,
-      getUniformBlockIndex(_prog, blockName) {
-        return blockName === 'RegionWindow' ? 1 : 0;
-      },
-      getActiveUniformBlockParameter(_prog, blockIdx) {
-        return blockIdx === 1 ? detectedRegionWindowBytes : 128;
-      },
-      getUniformIndices(_prog, names) {
-        return (names || []).map((_, idx) => idx);
-      },
-      getActiveUniforms(_prog, indices) {
-        return (indices || []).map((_, idx) => idx * 16);
-      },
-      uniformBlockBinding() {},
-      createBuffer: makeHandle,
-      isBuffer: isAlive,
-      bindBuffer() {},
-      bindBufferBase() {},
-      bufferData() {},
-      bufferSubData() {},
-      deleteBuffer: killHandle,
-      createVertexArray: makeHandle,
-      isVertexArray: isAlive,
-      bindVertexArray() {},
-      deleteVertexArray: killHandle,
-      enableVertexAttribArray() {},
-      vertexAttribPointer() {},
-      vertexAttribIPointer() {},
-      vertexAttribDivisor() {},
-      createTexture: makeHandle,
-      isTexture: isAlive,
-      activeTexture() {},
-      bindTexture() {},
-      texParameteri() {},
-      texImage2D() {},
-      texSubImage2D() {},
-      texStorage2D() {},
-      generateMipmap() {},
-      deleteTexture: killHandle,
-      pixelStorei() {},
-      createFramebuffer: makeHandle,
-      isFramebuffer: isAlive,
-      bindFramebuffer() {},
-      framebufferTexture2D() {},
-      checkFramebufferStatus() { return 0x8CD5; },
-      deleteFramebuffer: killHandle,
-      createRenderbuffer: makeHandle,
-      isRenderbuffer: isAlive,
-      bindRenderbuffer() {},
-      renderbufferStorage() {},
-      framebufferRenderbuffer() {},
-      deleteRenderbuffer: killHandle,
-      viewport() {},
-      scissor() {},
-      enable() {},
-      disable() {},
-      blendFunc() {},
-      blendFuncSeparate() {},
-      blendEquation() {},
-      blendEquationSeparate() {},
-      depthMask() {},
-      depthFunc() {},
-      colorMask() {},
-      cullFace() {},
-      frontFace() {},
-      clearColor() {},
-      clearDepth() {},
-      clearStencil() {},
-      clear() {},
-      drawArrays() {},
-      drawElements() {},
-      drawArraysInstanced() {},
-      drawElementsInstanced() {},
-      flush() {},
-      finish() {},
-      readPixels() {},
-      getError() { return 0; },
-      isContextLost() { return false; }
-    }, {
-      get(target, prop) {
-        if (prop in target) return target[prop];
-        if (typeof prop === 'string' && /^[A-Z0-9_]+$/.test(prop)) return 1;
-        return () => 0;
+      {
+        get(target, prop) {
+          if (prop in target) return target[prop];
+          if (typeof prop === 'string' && /^[A-Z0-9_]+$/.test(prop)) return 1;
+          return () => 0;
+        }
       }
-    });
+    );
     return gl;
   }
 
@@ -986,7 +1015,12 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
       safeArea: { left: 0, top: 47, right: 390, bottom: 810 }
     }),
     getMenuButtonBoundingClientRect: () => ({
-      top: 51, right: 380, bottom: 83, left: 293, width: 87, height: 32
+      top: 51,
+      right: 380,
+      bottom: 83,
+      left: 293,
+      width: 87,
+      height: 32
     }),
     createCanvas() {
       createdCanvasCount++;
@@ -1016,20 +1050,32 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
         onerror: null,
         set src(val) {
           this._src = val;
-          queueMicrotask(() => { if (typeof this.onload === 'function') this.onload(); });
+          queueMicrotask(() => {
+            if (typeof this.onload === 'function') this.onload();
+          });
         },
-        get src() { return this._src || ''; }
+        get src() {
+          return this._src || '';
+        }
       };
       return img;
     },
-    getStorageSync: (k) => storageMap.has(k) ? storageMap.get(k) : '',
+    getStorageSync: k => (storageMap.has(k) ? storageMap.get(k) : ''),
     setStorageSync: (k, v) => storageMap.set(k, v),
-    removeStorageSync: (k) => storageMap.delete(k),
+    removeStorageSync: k => storageMap.delete(k),
     clearStorageSync: () => storageMap.clear(),
-    onTouchStart: (fn) => { touchHandlers.start = fn; },
-    onTouchMove: (fn) => { touchHandlers.move = fn; },
-    onTouchEnd: (fn) => { touchHandlers.end = fn; },
-    onTouchCancel: (fn) => { touchHandlers.cancel = fn; },
+    onTouchStart: fn => {
+      touchHandlers.start = fn;
+    },
+    onTouchMove: fn => {
+      touchHandlers.move = fn;
+    },
+    onTouchEnd: fn => {
+      touchHandlers.end = fn;
+    },
+    onTouchCancel: fn => {
+      touchHandlers.cancel = fn;
+    },
     loadSubpackage({ complete, success }) {
       if (typeof success === 'function') success();
       if (typeof complete === 'function') complete();
@@ -1064,7 +1110,9 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
       log() {},
       info() {},
       warn() {},
-      error(...args) { runtimeErrors.push(args.map(a => a?.message || String(a)).join(' ')); }
+      error(...args) {
+        runtimeErrors.push(args.map(a => a?.message || String(a)).join(' '));
+      }
     },
     setTimeout,
     clearTimeout,
@@ -1121,7 +1169,7 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     const dir = path.posix.dirname(rel);
     const wrapped = `(function(module, exports, require) {\n${code}\n})`;
     const fn = vm.runInContext(wrapped, ctx, { filename: rel });
-    fn(mod, mod.exports, (childSpec) => customRequire(dir === '.' ? '' : dir, childSpec));
+    fn(mod, mod.exports, childSpec => customRequire(dir === '.' ? '' : dir, childSpec));
     return mod.exports;
   }
 
@@ -1132,7 +1180,11 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     for (let tick = 0; tick < 3; tick++) {
       const batch = rafQueue.splice(0, rafQueue.length);
       for (const fn of batch) {
-        try { fn(16.67 * (tick + 1)); } catch (e) { runtimeErrors.push(e?.message || String(e)); }
+        try {
+          fn(16.67 * (tick + 1));
+        } catch (e) {
+          runtimeErrors.push(e?.message || String(e));
+        }
       }
       await new Promise(r => setTimeout(r, 10));
     }
@@ -1171,10 +1223,9 @@ export function detectMiniGameDevTools(customPaths = {}) {
     path.join(process.env.LOCALAPPDATA || '', 'Programs', '微信web开发者工具', 'cli.bat')
   ].filter(Boolean);
 
-  const macWechatCandidates = [
-    customPaths.wechat,
-    '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'
-  ].filter(Boolean);
+  const macWechatCandidates = [customPaths.wechat, '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'].filter(
+    Boolean
+  );
 
   const winDouyinCandidates = [
     customPaths.douyin,
@@ -1182,10 +1233,9 @@ export function detectMiniGameDevTools(customPaths = {}) {
     'C:\\Program Files\\bytedanceide\\bytedanceide.exe'
   ].filter(Boolean);
 
-  const macDouyinCandidates = [
-    customPaths.douyin,
-    '/Applications/bytedanceide.app/Contents/MacOS/bytedanceide'
-  ].filter(Boolean);
+  const macDouyinCandidates = [customPaths.douyin, '/Applications/bytedanceide.app/Contents/MacOS/bytedanceide'].filter(
+    Boolean
+  );
 
   const wechatList = process.platform === 'win32' ? winWechatCandidates : macWechatCandidates;
   const douyinList = process.platform === 'win32' ? winDouyinCandidates : macDouyinCandidates;
@@ -1236,9 +1286,9 @@ export async function buildAndLaunchMiniGameDevTools({
   }
 
   // Launch WeChat / Douyin DevTools CLI (`cli.bat open --project <buildDir>`)
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(toolInfo.cliPath);
-    const execBin = useCmdShim ? (process.env.ComSpec || 'cmd.exe') : toolInfo.cliPath;
+    const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : toolInfo.cliPath;
     const baseArgs = platform === 'wechat' ? ['open', '--project', buildDir] : [buildDir];
     const execArgs = useCmdShim ? ['/d', '/c', toolInfo.cliPath, ...baseArgs] : baseArgs;
 
@@ -1260,8 +1310,12 @@ export async function buildAndLaunchMiniGameDevTools({
       }
     }, 6000);
 
-    child.stdout?.on('data', d => { outText += d.toString(); });
-    child.stderr?.on('data', d => { outText += d.toString(); });
+    child.stdout?.on('data', d => {
+      outText += d.toString();
+    });
+    child.stderr?.on('data', d => {
+      outText += d.toString();
+    });
     child.on('error', err => {
       if (!settled) {
         settled = true;
@@ -1291,9 +1345,10 @@ export async function buildAndLaunchMiniGameDevTools({
           cliPath: toolInfo.cliPath,
           sandboxReport,
           detected,
-          message: code === 0
-            ? `📲 已成功拉起${platform === 'douyin' ? '抖音' : '微信'}开发者工具并加载 ${buildDir}！`
-            : `✅ 工程已生成至 ${buildDir}（CLI 返回码 ${code}${portHint}，也可直接手动导入该目录）。`
+          message:
+            code === 0
+              ? `📲 已成功拉起${platform === 'douyin' ? '抖音' : '微信'}开发者工具并加载 ${buildDir}！`
+              : `✅ 工程已生成至 ${buildDir}（CLI 返回码 ${code}${portHint}，也可直接手动导入该目录）。`
         });
       }
     });

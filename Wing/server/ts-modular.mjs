@@ -344,7 +344,14 @@ export async function mountStageScene(): Promise<void> {
 
   const wingPlay3d = rawWingPlay3d;
 
-${bodyWithoutImport ? bodyWithoutImport.split('\n').map(l => '  ' + l).join('\n') : '  await wingPlay({ width: 960, height: 540 });'}
+${
+  bodyWithoutImport
+    ? bodyWithoutImport
+        .split('\n')
+        .map(l => '  ' + l)
+        .join('\n')
+    : '  await wingPlay({ width: 960, height: 540 });'
+}
 }
 `;
 
@@ -416,21 +423,18 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
 
   // Rewrite relative local imports (`from './...'` or `import './...'`) with fresh mtime query param
   const baseDir = path.dirname(filePath);
-  jsCode = jsCode.replace(
-    /((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g,
-    (full, pre, relSpec, post) => {
-      let target = path.resolve(baseDir, relSpec);
-      if (!fs.existsSync(target) && fs.existsSync(target + '.ts')) {
-        relSpec += '.ts';
-        target += '.ts';
-      }
-      if (target.startsWith(projectRootDir) && fs.existsSync(target)) {
-        const mtime = Math.floor(fs.statSync(target).mtimeMs);
-        return `${pre}${relSpec}?t=${mtime}${post}`;
-      }
-      return full;
+  jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
+    let target = path.resolve(baseDir, relSpec);
+    if (!fs.existsSync(target) && fs.existsSync(target + '.ts')) {
+      relSpec += '.ts';
+      target += '.ts';
     }
-  );
+    if (target.startsWith(projectRootDir) && fs.existsSync(target)) {
+      const mtime = Math.floor(fs.statSync(target).mtimeMs);
+      return `${pre}${relSpec}?t=${mtime}${post}`;
+    }
+    return full;
+  });
 
   return jsCode;
 }
@@ -442,7 +446,11 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
  */
 export function validateTypeScriptSyntax(fileName, sourceText) {
   try {
-    parse(transpileTypeScript(sourceText, fileName), { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+    parse(transpileTypeScript(sourceText, fileName), {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      allowHashBang: true
+    });
     return { ok: true, errors: [] };
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
@@ -517,11 +525,11 @@ export function bundleModularTsProject(projectDir) {
   if (needsWingPlay3d) sdkImports.push('wingPlay3d');
 
   const uniqueAliases = [...new Set(sdkAliases)];
-  return [
-    `import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`,
-    ...uniqueAliases,
-    ...orderedChunks
-  ].join('\n\n') + '\n';
+  return (
+    [`import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`, ...uniqueAliases, ...orderedChunks].join(
+      '\n\n'
+    ) + '\n'
+  );
 }
 
 /**
@@ -550,7 +558,7 @@ export function listProjectSourceFiles(projectDir) {
   }
   walk('');
   results.sort((a, b) => {
-    const rank = (p) => p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3;
+    const rank = p => (p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3);
     return rank(a.path) - rank(b.path) || a.path.localeCompare(b.path);
   });
   return results;
@@ -568,9 +576,18 @@ export function retrieveRelevantModules(projectDir, prompt = '', selectedEntity 
   const scored = allFiles.map(file => {
     let score = 1;
     if (file.path.includes('ui/') && /ui|hud|飘字|跳字|字号|按钮|弹窗|横幅|提示|颜色|banner|popup/.test(p)) score += 10;
-    if (file.path.includes('entities/') && /角色|主角|怪|敌|速度|大小|缩放|血量|护盾|hero|actor|boss|speed|scale/.test(p)) score += 10;
-    if (file.path.includes('systems/') && /肉鸽|三选一|卡牌|技能|流派|暴击|震|打击感|波次|得分|perk|combat|crit|juice/.test(p)) score += 12;
-    if (file.path.includes('scenes/') && /场景|关卡|背景|生成|机关|结算|铁匠|scene|stage|wave|spawn/.test(p)) score += 9;
+    if (
+      file.path.includes('entities/') &&
+      /角色|主角|怪|敌|速度|大小|缩放|血量|护盾|hero|actor|boss|speed|scale/.test(p)
+    )
+      score += 10;
+    if (
+      file.path.includes('systems/') &&
+      /肉鸽|三选一|卡牌|技能|流派|暴击|震|打击感|波次|得分|perk|combat|crit|juice/.test(p)
+    )
+      score += 12;
+    if (file.path.includes('scenes/') && /场景|关卡|背景|生成|机关|结算|铁匠|scene|stage|wave|spawn/.test(p))
+      score += 9;
     if (selectedEntity?.id && file.content.includes(selectedEntity.id)) score += 8;
     return { ...file, score };
   });
@@ -587,7 +604,11 @@ export function retrieveRelevantModules(projectDir, prompt = '', selectedEntity 
 }
 
 function normalizeWhitespaceLines(str) {
-  return String(str || '').replace(/\r\n/g, '\n').split('\n').map(l => l.trim()).join('\n');
+  return String(str || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(l => l.trim())
+    .join('\n');
 }
 
 /**
@@ -603,7 +624,9 @@ export function applySurgicalPatches(projectDir, patches = []) {
   const patchedFiles = [];
 
   for (const patch of patches) {
-    const relPath = String(patch.file || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const relPath = String(patch.file || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '');
     if (!relPath || relPath.includes('..')) {
       return { ok: false, error: `非法模块路径: ${relPath}`, patchedFiles: [] };
     }
@@ -622,12 +645,18 @@ export function applySurgicalPatches(projectDir, patches = []) {
     } else if (search) {
       // Fallback: line-trimmed fuzzy block match so minor indentation differences still hit cleanly
       const origLines = original.split('\n');
-      const searchLines = search.split('\n').map(l => l.trim()).filter(Boolean);
+      const searchLines = search
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
       if (searchLines.length > 0) {
         for (let i = 0; i <= origLines.length - searchLines.length; i++) {
           let match = true;
           for (let j = 0; j < searchLines.length; j++) {
-            if (origLines[i + j].trim() !== searchLines[j]) { match = false; break; }
+            if (origLines[i + j].trim() !== searchLines[j]) {
+              match = false;
+              break;
+            }
           }
           if (match) {
             const before = origLines.slice(0, i);
@@ -677,7 +706,9 @@ export function applySurgicalPatches(projectDir, patches = []) {
   const bridgePath = path.join(projectDir, 'game.mjs');
   if (fs.existsSync(bridgePath)) {
     const now = new Date();
-    try { fs.utimesSync(bridgePath, now, now); } catch {}
+    try {
+      fs.utimesSync(bridgePath, now, now);
+    } catch {}
   }
 
   return { ok: true, patchedFiles };
@@ -765,8 +796,9 @@ export function applyBuiltinModularSurgicalEdit({ projectDir, project, tuning, p
     patchedFiles: patchRes.patchedFiles || [],
     tuning: nextTuning,
     bundledCode: bundleModularTsProject(projectDir),
-    summary: touchedCount > 0
-      ? `⚡ **模块化局部 Diff 补丁已完成**（仅精准修改 ${touchedCount} 个模块，其余 ${untouchedCount} 个模块 0 触碰）：${notes.join('；')}。`
-      : `已完成针对「${selectedEntity?.label || project.title}」的参数微调：${notes.join('；') || '已同步至设定集'}。`
+    summary:
+      touchedCount > 0
+        ? `⚡ **模块化局部 Diff 补丁已完成**（仅精准修改 ${touchedCount} 个模块，其余 ${untouchedCount} 个模块 0 触碰）：${notes.join('；')}。`
+        : `已完成针对「${selectedEntity?.label || project.title}」的参数微调：${notes.join('；') || '已同步至设定集'}。`
   };
 }

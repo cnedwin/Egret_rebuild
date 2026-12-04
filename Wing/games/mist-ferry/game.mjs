@@ -31,9 +31,7 @@ await wingPlay({
       { wave: 'sine', from: 528, to: 524, seconds: 0.48, volume: 0.45 },
       { wave: 'triangle', from: 1056, to: 790, seconds: 0.35, volume: 0.22 }
     ]);
-    game.sfx.define('water-omen', [
-      { wave: 'sine', from: 135, to: 82, seconds: 0.35, volume: 0.42 }
-    ]);
+    game.sfx.define('water-omen', [{ wave: 'sine', from: 135, to: 82, seconds: 0.35, volume: 0.42 }]);
     game.music.play({ mood: 'mystery', tempo: 92, seed: 12 });
     game.music.intensity = 0.3;
 
@@ -43,7 +41,9 @@ await wingPlay({
         { offset: 0, color: 0x06131c },
         { offset: 0.5, color: 0x0b2230 },
         { offset: 1, color: 0x071824 }
-      ]).drawRect(0, 0, W, H).endFill();
+      ])
+        .drawRect(0, 0, W, H)
+        .endFill();
       // Start pier (left)
       g.beginFill(0x334155).drawRoundRect(16, 232, 74, 76, 8).endFill();
       g.beginFill(0xf59e0b, 0.8).drawCircle(80, 244, 5).drawCircle(80, 296, 5).endFill();
@@ -55,7 +55,9 @@ await wingPlay({
       g.beginRadialGradientFill(0, 0, 74, [
         { offset: 0, color: 0xfbbf24, alpha: 0.48 },
         { offset: 1, color: 0xfbbf24, alpha: 0 }
-      ]).drawCircle(0, 0, 74).endFill();
+      ])
+        .drawCircle(0, 0, 74)
+        .endFill();
       g.beginFill(0x475569).drawRoundRect(-28, -42, 56, 84, 10).endFill();
       g.beginFill(0xfef08a).drawCircle(0, 0, 13).endFill();
     });
@@ -65,8 +67,12 @@ await wingPlay({
 
     // Hidden rocky reefs (dim until revealed by bronze bell!)
     const reefSpots = [
-      [280, 170, 32], [320, 380, 36], [490, 265, 38],
-      [620, 145, 30], [655, 405, 34], [760, 255, 28]
+      [280, 170, 32],
+      [320, 380, 36],
+      [490, 265, 38],
+      [620, 145, 30],
+      [655, 405, 34],
+      [760, 255, 28]
     ];
     for (let i = 0; i < reefSpots.length; i++) {
       const [rx, ry, rr] = reefSpots[i];
@@ -83,7 +89,11 @@ await wingPlay({
     }
 
     // Stranded lantern passengers on tiny reed islets
-    const pSpots = [[255, 445], [515, 118], [725, 392]];
+    const pSpots = [
+      [255, 445],
+      [515, 118],
+      [725, 392]
+    ];
     for (let i = 0; i < pSpots.length; i++) {
       const [px, py] = pSpots[i];
       const p = game.sprite(g => {
@@ -91,7 +101,9 @@ await wingPlay({
         g.beginRadialGradientFill(0, -4, 28, [
           { offset: 0, color: 0x38bdf8, alpha: 0.65 },
           { offset: 1, color: 0x38bdf8, alpha: 0 }
-        ]).drawCircle(0, -4, 28).endFill();
+        ])
+          .drawCircle(0, -4, 28)
+          .endFill();
         g.beginFill(0xe0f2fe).drawCircle(0, -4, 7).endFill();
       });
       p.x = px;
@@ -124,7 +136,9 @@ await wingPlay({
         g.beginRadialGradientFill(0, 0, 40, [
           { offset: 0, color: 0x14b8a6, alpha: 0.5 },
           { offset: 1, color: 0x0f766e, alpha: 0 }
-        ]).drawCircle(0, 0, 40).endFill();
+        ])
+          .drawCircle(0, 0, 40)
+          .endFill();
         g.beginFill(0x0f766e, 0.92).drawEllipse(-26, -14, 52, 28).endFill();
         g.beginFill(0x5eead4).drawCircle(14, -5, 3.5).drawCircle(14, 5, 3.5).endFill();
       }
@@ -151,7 +165,9 @@ await wingPlay({
         g.beginRadialGradientFill(22, 0, 46, [
           { offset: 0, color: 0xfbbf24, alpha: 0.45 },
           { offset: 1, color: 0xfbbf24, alpha: 0 }
-        ]).drawCircle(22, 0, 46).endFill();
+        ])
+          .drawCircle(22, 0, 46)
+          .endFill();
         g.beginFill(0x78350f).drawEllipse(-26, -12, 52, 24).endFill();
         g.beginFill(0x451a03).drawRoundRect(-12, -9, 22, 18, 5).endFill();
         g.beginFill(0xfde047).drawCircle(20, 0, 5.5).endFill();
@@ -165,7 +181,9 @@ await wingPlay({
           { offset: 0, color: 0xcbd5e1, alpha: 0.24 },
           { offset: 0.65, color: 0x94a3b8, alpha: 0.12 },
           { offset: 1, color: 0x94a3b8, alpha: 0 }
-        ]).drawCircle(0, 0, 175).endFill();
+        ])
+          .drawCircle(0, 0, 175)
+          .endFill();
       });
       mist.x = 180 + ((i * 95) % 680);
       mist.y = 70 + ((i * 110) % 410);
@@ -173,10 +191,17 @@ await wingPlay({
     }
 
     hudText = game.text('渡客 0 / 3 · 按【空格】敲响铜钟照见暗礁与旅人', {
-      x: 20, y: 16, size: 18, color: 0xfef08a, bold: true
+      x: 20,
+      y: 16,
+      size: 18,
+      color: 0xfef08a,
+      bold: true
     });
     subText = game.text('钟声能破雾指路，却也会把雾渊里的青鳞河灵引向钟响之处…', {
-      x: 20, y: 504, size: 14, color: 0x94a3b8
+      x: 20,
+      y: 504,
+      size: 14,
+      color: 0x94a3b8
     });
 
     game.button('🔔 鸣钟探雾', { x: W - 92, y: 34, width: 136, height: 38, color: 0xb45309, size: 15 }, () => {
@@ -235,9 +260,12 @@ await wingPlay({
       bellWave.scaleY = 0.2;
       bellWave.alpha = 1;
       const targetScale = revealRadius / 48;
-      game.tween(bellWave).to({ scaleX: targetScale, scaleY: targetScale, alpha: 0 }, 0.75, 'quadOut').call(() => {
-        bellWave.visible = false;
-      });
+      game
+        .tween(bellWave)
+        .to({ scaleX: targetScale, scaleY: targetScale, alpha: 0 }, 0.75, 'quadOut')
+        .call(() => {
+          bellWave.visible = false;
+        });
 
       game.sfx.play('bronze-bell');
       game.music.intensity = 0.82;
@@ -288,9 +316,10 @@ await wingPlay({
         rescued++;
         game.sfx.play('powerup');
         game.burst(p.x, p.y, { color: 0x38bdf8, count: 18, speed: 170, life: 0.6 });
-        hudText.text = rescued >= totalPassengers
-          ? '✨ 三位渡客全部登船！快驶向右侧金色灯楼靠岸！'
-          : `渡客 ${rescued} / ${totalPassengers} 已登船 · 继续搜寻或鸣钟探路`;
+        hudText.text =
+          rescued >= totalPassengers
+            ? '✨ 三位渡客全部登船！快驶向右侧金色灯楼靠岸！'
+            : `渡客 ${rescued} / ${totalPassengers} 已登船 · 继续搜寻或鸣钟探路`;
         wing.emitEvent('hit', `救起第 ${rescued} 位受困渡客`);
       }
     }
@@ -360,7 +389,7 @@ await wingPlay({
     }
 
     wing.state({
-      phase: ended ? 'ended' : (beastChasing > 0 ? 'hunted' : 'sailing'),
+      phase: ended ? 'ended' : beastChasing > 0 ? 'hunted' : 'sailing',
       rescued,
       totalPassengers,
       ringsCount,

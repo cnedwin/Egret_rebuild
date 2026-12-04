@@ -17,17 +17,17 @@ const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
   let c = n;
   for (let k = 0; k < 8; k++) {
-    c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   }
   CRC_TABLE[n] = c >>> 0;
 }
 
 function crc32(buf) {
-  let c = 0xFFFFFFFF;
+  let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   }
-  return (c ^ 0xFFFFFFFF) >>> 0;
+  return (c ^ 0xffffffff) >>> 0;
 }
 
 function makePngChunk(typeAscii, dataBuf) {
@@ -145,12 +145,12 @@ export function decodePngToRgba(pngBuf) {
       const raw = inflated[srcOff + x] || 0;
       const a = x >= bpp ? unfiltered[dstOff + x - bpp] : 0;
       const b = y > 0 ? unfiltered[(y - 1) * rowBytes + x] : 0;
-      const c = (x >= bpp && y > 0) ? unfiltered[(y - 1) * rowBytes + x - bpp] : 0;
+      const c = x >= bpp && y > 0 ? unfiltered[(y - 1) * rowBytes + x - bpp] : 0;
       let val = raw;
-      if (filter === 1) val = (raw + a) & 0xFF;
-      else if (filter === 2) val = (raw + b) & 0xFF;
-      else if (filter === 3) val = (raw + ((a + b) >> 1)) & 0xFF;
-      else if (filter === 4) val = (raw + paethPredictor(a, b, c)) & 0xFF;
+      if (filter === 1) val = (raw + a) & 0xff;
+      else if (filter === 2) val = (raw + b) & 0xff;
+      else if (filter === 3) val = (raw + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) val = (raw + paethPredictor(a, b, c)) & 0xff;
       unfiltered[dstOff + x] = val;
     }
   }
@@ -180,7 +180,7 @@ export function decodePngToRgba(pngBuf) {
         rgba[dst] = palette[idx * 3] || 0;
         rgba[dst + 1] = palette[idx * 3 + 1] || 0;
         rgba[dst + 2] = palette[idx * 3 + 2] || 0;
-        rgba[dst + 3] = (trns && idx < trns.length) ? trns[idx] : 255;
+        rgba[dst + 3] = trns && idx < trns.length ? trns[idx] : 255;
       } else {
         const g = unfiltered[y * rowBytes + x];
         rgba[dst] = rgba[dst + 1] = rgba[dst + 2] = g;
@@ -395,7 +395,10 @@ function flattenSvgPath(dAttr, sx, sy) {
   let cur = [];
   let i = 0;
   let cmd = '';
-  let cx = 0, cy = 0, startX = 0, startY = 0;
+  let cx = 0,
+    cy = 0,
+    startX = 0,
+    startY = 0;
 
   const num = () => Number(tokens[i++] || 0);
 
@@ -482,14 +485,16 @@ export function rasterizeSvgToRgba(svgText, targetWidth = 128, targetHeight = 12
   const rgba = new Uint8Array(w * h * 4);
 
   const vbMatch = /viewBox=["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i.exec(svgText);
-  const vbW = vbMatch ? Number(vbMatch[3]) : (Number(getAttr(svgText, 'width')) || 128);
-  const vbH = vbMatch ? Number(vbMatch[4]) : (Number(getAttr(svgText, 'height')) || 128);
+  const vbW = vbMatch ? Number(vbMatch[3]) : Number(getAttr(svgText, 'width')) || 128;
+  const vbH = vbMatch ? Number(vbMatch[4]) : Number(getAttr(svgText, 'height')) || 128;
   const sx = w / Math.max(1, vbW);
   const sy = h / Math.max(1, vbH);
 
   // Extract gradient primary stop colors
   const gradients = new Map();
-  const gradBlocks = svgText.matchAll(/<(?:linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/(?:linearGradient|radialGradient)>/gi);
+  const gradBlocks = svgText.matchAll(
+    /<(?:linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/(?:linearGradient|radialGradient)>/gi
+  );
   for (const gm of gradBlocks) {
     const id = getAttr(gm[1], 'id');
     const firstStop = /stop-color=["']([^"']+)["']/i.exec(gm[2]);
@@ -529,7 +534,17 @@ export function rasterizeSvgToRgba(svgText, targetWidth = 128, targetHeight = 12
         for (let s = 0; s < steps; s++) {
           const a0 = (s / steps) * Math.PI * 2;
           const a1 = ((s + 1) / steps) * Math.PI * 2;
-          drawCapsuleSegment(rgba, w, h, cx + Math.cos(a0) * r * sx, cy + Math.sin(a0) * r * sy, cx + Math.cos(a1) * r * sx, cy + Math.sin(a1) * r * sy, strokeW, stroke);
+          drawCapsuleSegment(
+            rgba,
+            w,
+            h,
+            cx + Math.cos(a0) * r * sx,
+            cy + Math.sin(a0) * r * sy,
+            cx + Math.cos(a1) * r * sx,
+            cy + Math.sin(a1) * r * sy,
+            strokeW,
+            stroke
+          );
         }
       }
     } else if (type === 'ellipse') {
@@ -545,7 +560,10 @@ export function rasterizeSvgToRgba(svgText, targetWidth = 128, targetHeight = 12
       const y2 = Number(getAttr(attrs, 'y2') || 0) * sy;
       drawCapsuleSegment(rgba, w, h, x1, y1, x2, y2, strokeW, stroke);
     } else if (type === 'polygon') {
-      const ptsRaw = (getAttr(attrs, 'points') || '').trim().split(/[\s,]+/).map(Number);
+      const ptsRaw = (getAttr(attrs, 'points') || '')
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
       const pts = [];
       for (let k = 0; k + 1 < ptsRaw.length; k += 2) {
         pts.push({ x: ptsRaw[k] * sx, y: ptsRaw[k + 1] * sy });
@@ -675,7 +693,12 @@ export function bakeProjectTextureAtlas(projectDir, projectId = '') {
       try {
         const decoded = decodePngToRgba(fs.readFileSync(full));
         if (decoded.width <= 512 && decoded.height <= 512) {
-          sprites.push({ key: fname.replace(/\.png$/i, ''), width: decoded.width, height: decoded.height, rgba: decoded.rgba });
+          sprites.push({
+            key: fname.replace(/\.png$/i, ''),
+            width: decoded.width,
+            height: decoded.height,
+            rgba: decoded.rgba
+          });
         }
       } catch {}
     }
@@ -687,12 +710,14 @@ export function bakeProjectTextureAtlas(projectDir, projectId = '') {
     if (fs.existsSync(slotsPath)) {
       const slotsDoc = JSON.parse(fs.readFileSync(slotsPath, 'utf8'));
       const palette = ['#65DCD1', '#FBBF24', '#FB7185', '#34D399'];
-      (slotsDoc.slots || []).filter(s => s.kind !== 'audio' && s.kind !== 'mesh3d').forEach((s, idx) => {
-        const hex = palette[idx % palette.length];
-        const svg = `<svg viewBox="0 0 96 96"><rect x="10" y="14" width="76" height="68" rx="18" fill="${hex}"/><circle cx="34" cy="42" r="7" fill="#0B141B"/><circle cx="62" cy="42" r="7" fill="#0B141B"/></svg>`;
-        const { width, height, rgba } = rasterizeSvgToRgba(svg, 96, 96);
-        sprites.push({ key: s.id, width, height, rgba });
-      });
+      (slotsDoc.slots || [])
+        .filter(s => s.kind !== 'audio' && s.kind !== 'mesh3d')
+        .forEach((s, idx) => {
+          const hex = palette[idx % palette.length];
+          const svg = `<svg viewBox="0 0 96 96"><rect x="10" y="14" width="76" height="68" rx="18" fill="${hex}"/><circle cx="34" cy="42" r="7" fill="#0B141B"/><circle cx="62" cy="42" r="7" fill="#0B141B"/></svg>`;
+          const { width, height, rgba } = rasterizeSvgToRgba(svg, 96, 96);
+          sprites.push({ key: s.id, width, height, rgba });
+        });
     }
   }
 

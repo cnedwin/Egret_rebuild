@@ -21,7 +21,11 @@ for (const project of ['catch-the-moon', 'snow-shrine-3d']) {
     t.after(() => fs.rmSync(stage, { recursive: true, force: true }));
     const projectDir = path.join(stage, project);
     fs.cpSync(path.join(wing, 'games', project), projectDir, { recursive: true });
-    const options = { projectDir, vendorDir: path.join(wing, 'vendor'), sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs') };
+    const options = {
+      projectDir,
+      vendorDir: path.join(wing, 'vendor'),
+      sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
+    };
     const html = exportPlayableHtml(options);
     const embedded = JSON.parse(/id="egret-engine-notices">([^<]*)<\/script>/.exec(html)[1]);
     const archives = [exportProjectSourceZip(options), exportWechatMiniGameZip(options)].map(data => unzipSync(data));

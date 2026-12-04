@@ -47,11 +47,12 @@ export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups'])
 }
 
 function slugifyId(prefix = 'wing-proj') {
-  const clean = String(prefix || 'wing-proj')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 24) || 'wing-proj';
+  const clean =
+    String(prefix || 'wing-proj')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'wing-proj';
   return `${clean}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
@@ -150,7 +151,12 @@ export class WorkspaceManager {
     }
 
     // Only a single directory name can identify an unregistered project.
-    if (projectId === '.' || projectId === '..' || path.win32.basename(projectId) !== projectId || /[:\0]/.test(projectId)) {
+    if (
+      projectId === '.' ||
+      projectId === '..' ||
+      path.win32.basename(projectId) !== projectId ||
+      /[:\0]/.test(projectId)
+    ) {
       return null;
     }
 
@@ -301,9 +307,7 @@ export class WorkspaceManager {
     if (!srcInfo) throw new Error(`未找到源项目或模板: ${sourceId}`);
 
     const srcMeta = JSON.parse(fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'), 'utf8'));
-    const parentRoot = targetParentDir
-      ? path.resolve(String(targetParentDir).trim())
-      : this.getUserWorkspaceRoot();
+    const parentRoot = targetParentDir ? path.resolve(String(targetParentDir).trim()) : this.getUserWorkspaceRoot();
     fs.mkdirSync(parentRoot, { recursive: true });
 
     const newId = slugifyId(sourceId);
@@ -417,7 +421,11 @@ export class WorkspaceManager {
       };
       fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
       if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
-        fs.writeFileSync(path.join(resolved, 'tuning.json'), JSON.stringify({ parameters: [] }, null, 2) + '\n', 'utf8');
+        fs.writeFileSync(
+          path.join(resolved, 'tuning.json'),
+          JSON.stringify({ parameters: [] }, null, 2) + '\n',
+          'utf8'
+        );
       }
       if (!fs.existsSync(path.join(resolved, 'slots.json'))) {
         fs.writeFileSync(path.join(resolved, 'slots.json'), JSON.stringify({ slots: [] }, null, 2) + '\n', 'utf8');
@@ -456,11 +464,17 @@ export class WorkspaceManager {
     fs.mkdirSync(backupsDir, { recursive: true });
 
     const files = collectFilesForBackup(info.dir);
-    files['BACKUP_META.json'] = strToU8(JSON.stringify({
-      projectId,
-      label,
-      createdAt: new Date().toISOString()
-    }, null, 2));
+    files['BACKUP_META.json'] = strToU8(
+      JSON.stringify(
+        {
+          projectId,
+          label,
+          createdAt: new Date().toISOString()
+        },
+        null,
+        2
+      )
+    );
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = `snapshot-${stamp}.zip`;
@@ -468,13 +482,16 @@ export class WorkspaceManager {
     fs.writeFileSync(path.join(backupsDir, fileName), zipBuf);
 
     // Keep latest 10 snapshots so disk usage stays tiny
-    const allSnaps = fs.readdirSync(backupsDir)
+    const allSnaps = fs
+      .readdirSync(backupsDir)
       .filter(f => f.endsWith('.zip'))
       .sort();
     while (allSnaps.length > 10) {
       const oldest = allSnaps.shift();
       if (oldest) {
-        try { fs.unlinkSync(path.join(backupsDir, oldest)); } catch {}
+        try {
+          fs.unlinkSync(path.join(backupsDir, oldest));
+        } catch {}
       }
     }
     return { fileName, bytes: zipBuf.length };

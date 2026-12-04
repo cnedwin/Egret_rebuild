@@ -51,7 +51,9 @@ export async function buildWindowsDesktopPackages() {
   const version = pkg.version || '1.0.0';
   // The package carries the Node that runs this build as its runtime, so it must be the engine's Node.
   if (pkg.engines?.node && process.version !== 'v' + pkg.engines.node) {
-    throw new Error(`Build the desktop package with Node.js ${pkg.engines.node}, the engine's version; this is ${process.version}.`);
+    throw new Error(
+      `Build the desktop package with Node.js ${pkg.engines.node}, the engine's version; this is ${process.version}.`
+    );
   }
 
   // Ensure frontend dist/ exists
@@ -115,18 +117,22 @@ export async function buildWindowsDesktopPackages() {
   const launcherExe = path.join(stageDir, 'EgretWing.exe');
 
   console.log('🔨 [2/4] 正在编译原生 Win64 桌面客户端外壳 EgretWing.exe ...');
-  const cscLauncher = spawnSync(csc, [
-    '/nologo',
-    '/optimize+',
-    '/target:winexe',
-    '/platform:x64',
-    `/out:${launcherExe}`,
-    `/win32icon:${iconIco}`,
-    '/r:System.dll',
-    '/r:System.Drawing.dll',
-    '/r:System.Windows.Forms.dll',
-    launcherCs
-  ], { cwd: ROOT, encoding: 'utf8' });
+  const cscLauncher = spawnSync(
+    csc,
+    [
+      '/nologo',
+      '/optimize+',
+      '/target:winexe',
+      '/platform:x64',
+      `/out:${launcherExe}`,
+      `/win32icon:${iconIco}`,
+      '/r:System.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Windows.Forms.dll',
+      launcherCs
+    ],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
   if (cscLauncher.status !== 0) {
     throw new Error(`EgretWing.exe 编译失败:\n${cscLauncher.stdout}\n${cscLauncher.stderr}`);
   }
@@ -136,28 +142,34 @@ export async function buildWindowsDesktopPackages() {
     'Add-Type -AssemblyName System.IO.Compression.FileSystem',
     `[System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${payloadZip.replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`
   ].join('; ');
-  const zipRun = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', zipPs], { encoding: 'utf8' });
+  const zipRun = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', zipPs], {
+    encoding: 'utf8'
+  });
   if (zipRun.status !== 0 || !fs.existsSync(payloadZip)) {
     throw new Error(`payload.zip 压缩失败:\n${zipRun.stderr}`);
   }
 
   console.log(`🎁 [4/4] 正在编译单文件图形化安装包 EgretWing-Setup-${version}-x64.exe ...`);
   const setupCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingSetup.cs');
-  const cscSetup = spawnSync(csc, [
-    '/nologo',
-    '/optimize+',
-    '/target:winexe',
-    '/platform:x64',
-    `/out:${setupExe}`,
-    `/win32icon:${iconIco}`,
-    '/r:System.dll',
-    '/r:System.Drawing.dll',
-    '/r:System.Windows.Forms.dll',
-    '/r:System.IO.Compression.dll',
-    '/r:System.IO.Compression.FileSystem.dll',
-    `/resource:${payloadZip},EgretWing.Payload.zip`,
-    setupCs
-  ], { cwd: ROOT, encoding: 'utf8' });
+  const cscSetup = spawnSync(
+    csc,
+    [
+      '/nologo',
+      '/optimize+',
+      '/target:winexe',
+      '/platform:x64',
+      `/out:${setupExe}`,
+      `/win32icon:${iconIco}`,
+      '/r:System.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Windows.Forms.dll',
+      '/r:System.IO.Compression.dll',
+      '/r:System.IO.Compression.FileSystem.dll',
+      `/resource:${payloadZip},EgretWing.Payload.zip`,
+      setupCs
+    ],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
   if (cscSetup.status !== 0) {
     throw new Error(`Setup 安装包编译失败:\n${cscSetup.stdout}\n${cscSetup.stderr}`);
   }
@@ -184,7 +196,7 @@ export async function buildWindowsDesktopPackages() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  buildWindowsDesktopPackages().catch((err) => {
+  buildWindowsDesktopPackages().catch(err => {
     console.error('❌ 桌面打包失败:', err?.message || err);
     process.exit(1);
   });

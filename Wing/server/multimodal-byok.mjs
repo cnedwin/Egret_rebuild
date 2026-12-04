@@ -4,12 +4,12 @@
  *
  * Supported Ecosystems:
  *  - Code & Multimodal Vision Brains (6):
- *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · 阿里百炼 Qwen · 字节火山豆包 Doubao
+ *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
  *  - 2D Game Sprites & Concept Art (5):
  *      Google Gemini (Nano Banana / Imagen) · OpenAI (gpt-image-1 / DALL·E 3) · FAL.ai (Flux / Recraft V3)
- *      · 阿里通义万相 (Wanx 2.1) · 字节即梦 (Seedream 3.0)
+ *      · Alibaba Tongyi Wanxiang (Wanx 2.1) · ByteDance Jimeng (Seedream 3.0)
  *  - 3D Mesh / GLB Modeling (4):
- *      Tripo 3D · 腾讯混元 3D (Hunyuan 3D) · Meshy AI · Hyper3D Rodin
+ *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
  *  - Game SFX, Voice & BGM Music (2 + Studio WAV Synth):
  *      ElevenLabs (Sound Effects v2 / Multilingual TTS) · MiniMax (Speech-02 / Music-01)
  *
@@ -305,8 +305,8 @@ function buildDefaultProvidersState() {
   const out = {
     byokMode: 'single-primary', // 'single-primary' (1 Key Omni Mode) | 'specialist-matrix' (13-Provider Matrix)
     preferredBrain: 'auto', // 'auto' | 'local-cli' | 'gemini' | 'claude' | 'openai' | 'deepseek' | 'qwen' | 'doubao' | 'builtin-synth'
-    preferredCli: 'auto',   // 'auto' | 'claude' | 'codex' | 'gemini' | 'qwen' | 'opencode' | 'workbuddy' | 'custom'
-    customCliPaths: {},     // { [cliId]: 'D:\\path\\to\\codex.cmd' }
+    preferredCli: 'auto', // 'auto' | 'claude' | 'codex' | 'gemini' | 'qwen' | 'opencode' | 'workbuddy' | 'custom'
+    customCliPaths: {}, // { [cliId]: 'D:\\path\\to\\codex.cmd' }
     preferredImageProvider: 'auto', // 'auto' | 'openai' | 'gemini' | 'fal' | 'qwen' | 'doubao' | 'primary-brain' | 'procedural-hd'
     preferred3dProvider: 'auto', // 'auto' | 'tripo' | 'hunyuan3d' | 'meshy' | 'rodin' | 'primary-brain'
     preferredAudioProvider: 'auto' // 'auto' | 'elevenlabs' | 'minimax' | 'primary-brain' | 'procedural-wav'
@@ -383,14 +383,13 @@ export class MultimodalByokHub {
 
   loadRawConfig() {
     try {
-      const saved = fs.existsSync(this.configPath)
-        ? JSON.parse(fs.readFileSync(this.configPath, 'utf8'))
-        : {};
+      const saved = fs.existsSync(this.configPath) ? JSON.parse(fs.readFileSync(this.configPath, 'utf8')) : {};
       const merged = {
         byokMode: saved.byokMode || DEFAULT_PROVIDERS.byokMode,
         preferredBrain: saved.preferredBrain || DEFAULT_PROVIDERS.preferredBrain,
         preferredCli: saved.preferredCli || DEFAULT_PROVIDERS.preferredCli,
-        customCliPaths: (saved.customCliPaths && typeof saved.customCliPaths === 'object') ? { ...saved.customCliPaths } : {},
+        customCliPaths:
+          saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
         preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
         preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
         preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider
@@ -415,7 +414,7 @@ export class MultimodalByokHub {
   resolveSelectedCli(rawOverride = null) {
     const raw = rawOverride || this.loadRawConfig();
     const customMap = raw.customCliPaths || {};
-    const resolveItem = (item) => {
+    const resolveItem = item => {
       const customPath = String(customMap[item.id] || '').trim();
       const autoPath = detectCliBinary(item.bins);
       const binaryPath = customPath || autoPath || null;
@@ -424,7 +423,9 @@ export class MultimodalByokHub {
         customPath,
         detectedPath: autoPath,
         binaryPath,
-        available: Boolean(binaryPath && (customPath ? fs.existsSync(customPath) || !path.isAbsolute(customPath) : true))
+        available: Boolean(
+          binaryPath && (customPath ? fs.existsSync(customPath) || !path.isAbsolute(customPath) : true)
+        )
       };
     };
 
@@ -457,7 +458,7 @@ export class MultimodalByokHub {
     const started = Date.now();
     try {
       const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(bin);
-      const execBin = useCmdShim ? (process.env.ComSpec || 'cmd.exe') : bin;
+      const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : bin;
       const execArgs = useCmdShim ? ['/d', '/c', bin, '--version'] : ['--version'];
       const res = spawnSync(execBin, execArgs, {
         encoding: 'utf8',
@@ -466,9 +467,17 @@ export class MultimodalByokHub {
         windowsHide: true
       });
       const latencyMs = Date.now() - started;
-      const out = String(res.stdout || res.stderr || '').trim().split('\n')[0];
+      const out = String(res.stdout || res.stderr || '')
+        .trim()
+        .split('\n')[0];
       if (res.status === 0 || out) {
-        return { ok: true, cliId: item.id, binaryPath: bin, latencyMs, message: `本机 CLI 就绪 (${out || '已响应'}) · ${latencyMs}ms` };
+        return {
+          ok: true,
+          cliId: item.id,
+          binaryPath: bin,
+          latencyMs,
+          message: `本机 CLI 就绪 (${out || '已响应'}) · ${latencyMs}ms`
+        };
       }
       return { ok: false, cliId: item.id, binaryPath: bin, latencyMs, message: `调用失败 (退出码 ${res.status})` };
     } catch (err) {
@@ -484,9 +493,10 @@ export class MultimodalByokHub {
     const { spawn } = await import('node:child_process');
     const nodeDir = path.dirname(process.execPath);
     const bundledNpmCliJs = path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    const npmBinCandidates = process.platform === 'win32'
-      ? [path.join(nodeDir, 'npm.cmd'), detectCliBinary(['npm'])].filter(Boolean)
-      : [path.join(nodeDir, 'npm'), detectCliBinary(['npm'])].filter(Boolean);
+    const npmBinCandidates =
+      process.platform === 'win32'
+        ? [path.join(nodeDir, 'npm.cmd'), detectCliBinary(['npm'])].filter(Boolean)
+        : [path.join(nodeDir, 'npm'), detectCliBinary(['npm'])].filter(Boolean);
     const npmBin = npmBinCandidates.find(p => fs.existsSync(p)) || (process.platform === 'win32' ? 'npm.cmd' : 'npm');
     const childEnv = {
       ...process.env,
@@ -497,19 +507,19 @@ export class MultimodalByokHub {
       onProgress(`📦 正在通过本机 npm 自动安装 ${item.name} (${item.npmPackage})…`);
     }
 
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       let stdout = '';
       let stderr = '';
       let done = false;
       const installFlags = ['install', '-g', item.npmPackage, '--no-audit', '--no-fund'];
       const hasNpmCliJs = fs.existsSync(bundledNpmCliJs);
       const useCmdShim = !hasNpmCliJs && process.platform === 'win32' && !/\.exe$/i.test(npmBin);
-      const execBin = hasNpmCliJs
-        ? process.execPath
-        : (useCmdShim ? (process.env.ComSpec || 'cmd.exe') : npmBin);
+      const execBin = hasNpmCliJs ? process.execPath : useCmdShim ? process.env.ComSpec || 'cmd.exe' : npmBin;
       const execArgs = hasNpmCliJs
         ? [bundledNpmCliJs, ...installFlags]
-        : (useCmdShim ? ['/d', '/c', npmBin, ...installFlags] : installFlags);
+        : useCmdShim
+          ? ['/d', '/c', npmBin, ...installFlags]
+          : installFlags;
       const child = spawn(execBin, execArgs, {
         env: childEnv,
         windowsHide: true
@@ -517,13 +527,24 @@ export class MultimodalByokHub {
       const timer = setTimeout(() => {
         if (!done) {
           done = true;
-          try { child.kill(); } catch {}
-          resolve({ ok: false, cliId, message: `安装 ${item.npmPackage} 超时（120s），请检查网络连接后重试`, byokStatus: this.getPublicStatus() });
+          try {
+            child.kill();
+          } catch {}
+          resolve({
+            ok: false,
+            cliId,
+            message: `安装 ${item.npmPackage} 超时（120s），请检查网络连接后重试`,
+            byokStatus: this.getPublicStatus()
+          });
         }
       }, 120000);
 
-      child.stdout?.on('data', d => { stdout += d.toString(); });
-      child.stderr?.on('data', d => { stderr += d.toString(); });
+      child.stdout?.on('data', d => {
+        stdout += d.toString();
+      });
+      child.stderr?.on('data', d => {
+        stderr += d.toString();
+      });
       child.on('error', err => {
         if (!done) {
           done = true;
@@ -615,9 +636,10 @@ export class MultimodalByokHub {
 
     // Compute "One-Key Omni Coverage" summary so user sees how 1 Primary Model handles ALL 4 creative jobs!
     const brainOrder = ['gemini', 'claude', 'openai', 'deepseek', 'qwen', 'doubao'];
-    const activeBrainId = brainOrder.includes(raw.preferredBrain) && raw[raw.preferredBrain]?.apiKey
-      ? raw.preferredBrain
-      : brainOrder.find(id => raw[id]?.apiKey) || null;
+    const activeBrainId =
+      brainOrder.includes(raw.preferredBrain) && raw[raw.preferredBrain]?.apiKey
+        ? raw.preferredBrain
+        : brainOrder.find(id => raw[id]?.apiKey) || null;
     const activeBrainSpec = activeBrainId ? CATALOG_MAP.get(activeBrainId) : null;
     const hasLocalCli = Boolean(localAgents.claudeCode || localAgents.codex || localAgents.workBuddy);
 
@@ -642,7 +664,13 @@ export class MultimodalByokHub {
             : '由本机 CLI 或内置组合式引擎极速生成 Egret 7 代码'
         },
         image2d: {
-          badge: nativeImgId ? (nativeImgId === activeBrainId ? '同Key原生生图' : '专项生图已配') : activeBrainSpec ? '主模型代偿精绘' : '内置矢量绘师',
+          badge: nativeImgId
+            ? nativeImgId === activeBrainId
+              ? '同Key原生生图'
+              : '专项生图已配'
+            : activeBrainSpec
+              ? '主模型代偿精绘'
+              : '内置矢量绘师',
           detail: nativeImgId
             ? `复用 ${CATALOG_MAP.get(nativeImgId)?.name} (${raw[nativeImgId].imageModel}) 直出高清 PNG 精灵`
             : activeBrainSpec
@@ -724,10 +752,16 @@ export class MultimodalByokHub {
       next[spec.id] = {
         ...curP,
         ...(inc.baseUrl !== undefined ? { baseUrl: String(inc.baseUrl).trim() || spec.defaultBaseUrl } : {}),
-        ...(inc.textModel !== undefined && String(inc.textModel).trim() ? { textModel: String(inc.textModel).trim() } : {}),
-        ...(inc.imageModel !== undefined && String(inc.imageModel).trim() ? { imageModel: String(inc.imageModel).trim() } : {}),
+        ...(inc.textModel !== undefined && String(inc.textModel).trim()
+          ? { textModel: String(inc.textModel).trim() }
+          : {}),
+        ...(inc.imageModel !== undefined && String(inc.imageModel).trim()
+          ? { imageModel: String(inc.imageModel).trim() }
+          : {}),
         ...(inc.model3d !== undefined && String(inc.model3d).trim() ? { model3d: String(inc.model3d).trim() } : {}),
-        ...(inc.audioModel !== undefined && String(inc.audioModel).trim() ? { audioModel: String(inc.audioModel).trim() } : {}),
+        ...(inc.audioModel !== undefined && String(inc.audioModel).trim()
+          ? { audioModel: String(inc.audioModel).trim() }
+          : {}),
         apiKey: nextKey
       };
     }
@@ -748,10 +782,10 @@ export class MultimodalByokHub {
     }
     const raw = this.loadRawConfig();
     const cur = raw[providerId] || {};
-    const apiKey = (draft.apiKey && !String(draft.apiKey).includes('••••'))
-      ? String(draft.apiKey).trim()
-      : cur.apiKey;
-    const baseUrl = String(draft.baseUrl || cur.baseUrl || spec.defaultBaseUrl).trim().replace(/\/$/, '');
+    const apiKey = draft.apiKey && !String(draft.apiKey).includes('••••') ? String(draft.apiKey).trim() : cur.apiKey;
+    const baseUrl = String(draft.baseUrl || cur.baseUrl || spec.defaultBaseUrl)
+      .trim()
+      .replace(/\/$/, '');
     const textModel = String(draft.textModel || cur.textModel || spec.textModels?.[0]?.id || '').trim();
     const imageModel = String(draft.imageModel || cur.imageModel || spec.imageModels?.[0]?.id || '').trim();
     const model3d = String(draft.model3d || cur.model3d || spec.model3dList?.[0]?.id || '').trim();
@@ -762,14 +796,29 @@ export class MultimodalByokHub {
         const cli = detectCliBinary(['tripo']);
         if (cli) {
           try {
-            const ver = execFileSync(cli, ['--version'], { encoding: 'utf8', timeout: 4000, shell: process.platform === 'win32' }).trim();
-            return { ok: true, providerId, latencyMs: 12, modelTested: 'local-tripo-cli', message: `本机 Tripo CLI 已就绪 (${ver || cli})` };
+            const ver = execFileSync(cli, ['--version'], {
+              encoding: 'utf8',
+              timeout: 4000,
+              shell: process.platform === 'win32'
+            }).trim();
+            return {
+              ok: true,
+              providerId,
+              latencyMs: 12,
+              modelTested: 'local-tripo-cli',
+              message: `本机 Tripo CLI 已就绪 (${ver || cli})`
+            };
           } catch {
             // fallthrough
           }
         }
       }
-      return { ok: false, providerId, latencyMs: 0, message: `请先填入 ${spec.name} 的 API Key（环境变量 ${spec.envVar}）` };
+      return {
+        ok: false,
+        providerId,
+        latencyMs: 0,
+        message: `请先填入 ${spec.name} 的 API Key（环境变量 ${spec.envVar}）`
+      };
     }
 
     const t0 = Date.now();
@@ -784,7 +833,13 @@ export class MultimodalByokHub {
           const errTxt = (await res.text()).slice(0, 160);
           return { ok: false, providerId, latencyMs, modelTested: textModel, message: `HTTP ${res.status}: ${errTxt}` };
         }
-        return { ok: true, providerId, latencyMs, modelTested: textModel, message: `连通成功 (${latencyMs}ms · ${textModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: textModel,
+          message: `连通成功 (${latencyMs}ms · ${textModel})`
+        };
       }
 
       if (providerId === 'claude') {
@@ -804,9 +859,21 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          return { ok: false, providerId, latencyMs, modelTested: textModel, message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: textModel,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: textModel, message: `连通成功 (${latencyMs}ms · ${textModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: textModel,
+          message: `连通成功 (${latencyMs}ms · ${textModel})`
+        };
       }
 
       if (['openai', 'deepseek', 'qwen', 'doubao'].includes(providerId)) {
@@ -826,9 +893,21 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          return { ok: false, providerId, latencyMs, modelTested: textModel, message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: textModel,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: textModel, message: `连通成功 (${latencyMs}ms · ${textModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: textModel,
+          message: `连通成功 (${latencyMs}ms · ${textModel})`
+        };
       }
 
       if (providerId === 'fal') {
@@ -840,9 +919,21 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (res.status === 401 || res.status === 403) {
-          return { ok: false, providerId, latencyMs, modelTested: imageModel, message: `鉴权未通过 (HTTP ${res.status})` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: imageModel,
+            message: `鉴权未通过 (HTTP ${res.status})`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: imageModel, message: `鉴权有效 (${latencyMs}ms · ${imageModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: imageModel,
+          message: `鉴权有效 (${latencyMs}ms · ${imageModel})`
+        };
       }
 
       if (providerId === 'tripo') {
@@ -853,11 +944,23 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          return { ok: false, providerId, latencyMs, modelTested: model3d, message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: model3d,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+          };
         }
         const data = await res.json().catch(() => ({}));
         const bal = data?.data?.balance !== undefined ? ` · 余额 ${data.data.balance}` : '';
-        return { ok: true, providerId, latencyMs, modelTested: model3d, message: `连通成功 (${latencyMs}ms · ${model3d}${bal})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: model3d,
+          message: `连通成功 (${latencyMs}ms · ${model3d}${bal})`
+        };
       }
 
       if (providerId === 'meshy') {
@@ -868,9 +971,21 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          return { ok: false, providerId, latencyMs, modelTested: model3d, message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: model3d,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: model3d, message: `连通成功 (${latencyMs}ms · ${model3d})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: model3d,
+          message: `连通成功 (${latencyMs}ms · ${model3d})`
+        };
       }
 
       if (providerId === 'hunyuan3d' || providerId === 'rodin') {
@@ -884,7 +999,13 @@ export class MultimodalByokHub {
         if (res.status === 401 || res.status === 403) {
           return { ok: false, providerId, latencyMs, modelTested: model3d, message: `鉴权失败 (HTTP ${res.status})` };
         }
-        return { ok: true, providerId, latencyMs, modelTested: model3d, message: `网关可达且密钥已载入 (${latencyMs}ms · ${model3d})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: model3d,
+          message: `网关可达且密钥已载入 (${latencyMs}ms · ${model3d})`
+        };
       }
 
       if (providerId === 'elevenlabs') {
@@ -895,9 +1016,21 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          return { ok: false, providerId, latencyMs, modelTested: audioModel, message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: audioModel,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: audioModel, message: `连通成功 (${latencyMs}ms · ${audioModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: audioModel,
+          message: `连通成功 (${latencyMs}ms · ${audioModel})`
+        };
       }
 
       if (providerId === 'minimax') {
@@ -916,13 +1049,31 @@ export class MultimodalByokHub {
         });
         const latencyMs = Date.now() - t0;
         if (res.status === 401 || res.status === 403) {
-          return { ok: false, providerId, latencyMs, modelTested: audioModel, message: `鉴权失败 (HTTP ${res.status})` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: audioModel,
+            message: `鉴权失败 (HTTP ${res.status})`
+          };
         }
         const data = await res.json().catch(() => ({}));
         if (data?.base_resp?.status_code && data.base_resp.status_code !== 0 && data.base_resp.status_code === 1004) {
-          return { ok: false, providerId, latencyMs, modelTested: audioModel, message: `MiniMax 鉴权错误: ${data.base_resp.status_msg}` };
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: audioModel,
+            message: `MiniMax 鉴权错误: ${data.base_resp.status_msg}`
+          };
         }
-        return { ok: true, providerId, latencyMs, modelTested: audioModel, message: `连通成功 (${latencyMs}ms · ${audioModel})` };
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: audioModel,
+          message: `连通成功 (${latencyMs}ms · ${audioModel})`
+        };
       }
 
       return { ok: false, providerId, latencyMs: Date.now() - t0, message: '暂未定义该渠道探针' };
@@ -950,7 +1101,7 @@ export class MultimodalByokHub {
 
   /**
    * Multimodal Text & Egret 7 Code Generation across:
-   * Gemini · Anthropic Claude · OpenAI · DeepSeek · 阿里百炼 Qwen · 字节火山豆包 Doubao
+   * Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
    */
   async generateMultimodalText({ systemPrompt, userPrompt, attachments = [], providerOverride = null }) {
     const cfg = this.loadRawConfig();
@@ -1013,14 +1164,15 @@ export class MultimodalByokHub {
       return { provider: `Claude (${cfg.claude.textModel})`, text };
     }
 
-    // OpenAI-Compatible Family: OpenAI, DeepSeek, 阿里百炼 Qwen, 字节火山豆包 Doubao
+    // OpenAI-Compatible Family: OpenAI, DeepSeek, Alibaba Bailian Qwen, ByteDance Volcano Engine Doubao
     if (['openai', 'deepseek', 'qwen', 'doubao'].includes(provider)) {
       const pCfg = cfg[provider];
       const spec = CATALOG_MAP.get(provider);
       const modelId = pCfg.textModel;
-      const supportsVision = provider === 'openai'
-        || (provider === 'qwen' && /vl|omni|vision/i.test(modelId))
-        || (provider === 'doubao' && /seed-1-6|vision/i.test(modelId));
+      const supportsVision =
+        provider === 'openai' ||
+        (provider === 'qwen' && /vl|omni|vision/i.test(modelId)) ||
+        (provider === 'doubao' && /seed-1-6|vision/i.test(modelId));
 
       let userContent = userPrompt;
       if (supportsVision && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
@@ -1051,7 +1203,8 @@ export class MultimodalByokHub {
         },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error(`${spec?.name || provider} API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
+      if (!res.ok)
+        throw new Error(`${spec?.name || provider} API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
       const data = await res.json();
       const text = data?.choices?.[0]?.message?.content || '';
       return { provider: `${spec?.name || provider} (${modelId})`, text };
@@ -1076,19 +1229,18 @@ export class MultimodalByokHub {
     // =========================================================================
     if (kind === 'audio_sfx' || kind === 'audio_voice' || kind === 'audio_bgm') {
       const audioOrder = ['elevenlabs', 'minimax'];
-      const chosenAudio = providerOverride && providerOverride !== 'auto'
-        ? providerOverride
-        : cfg.preferredAudioProvider !== 'auto'
-          ? cfg.preferredAudioProvider
-          : (audioOrder.find(id => cfg[id]?.apiKey) || 'primary-brain');
+      const chosenAudio =
+        providerOverride && providerOverride !== 'auto'
+          ? providerOverride
+          : cfg.preferredAudioProvider !== 'auto'
+            ? cfg.preferredAudioProvider
+            : audioOrder.find(id => cfg[id]?.apiKey) || 'primary-brain';
 
       if (chosenAudio === 'elevenlabs' && cfg.elevenlabs?.apiKey) {
         const base = cfg.elevenlabs.baseUrl.replace(/\/$/, '');
         const model = cfg.elevenlabs.audioModel || 'eleven_text_to_sound_v2';
         const isSfx = kind === 'audio_sfx' || model === 'eleven_text_to_sound_v2';
-        const endpoint = isSfx
-          ? `${base}/sound-generation`
-          : `${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`;
+        const endpoint = isSfx ? `${base}/sound-generation` : `${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`;
         const body = isSfx
           ? { text: effectivePrompt, duration_seconds: 2.2, prompt_influence: 0.5 }
           : { text: effectivePrompt, model_id: model };
@@ -1158,7 +1310,8 @@ export class MultimodalByokHub {
       if (activeBrain && chosenAudio !== 'procedural-wav') {
         try {
           const brainRes = await this.generateMultimodalText({
-            systemPrompt: 'You are a master game audio synthesizer designer. Output ONLY a compact JSON object inside ```json ... ``` with schema: { "durationSec": number (0.8..3.2), "layers": [ { "wave": "sine"|"triangle"|"saw"|"square"|"noise", "startSec": number, "durationSec": number, "freqFrom": number (60..2400), "freqTo": number (60..2400), "gain": number (0.1..0.7), "vibratoHz": number (0..14) } ] } using 3 to 8 rich harmonic layers.',
+            systemPrompt:
+              'You are a master game audio synthesizer designer. Output ONLY a compact JSON object inside ```json ... ``` with schema: { "durationSec": number (0.8..3.2), "layers": [ { "wave": "sine"|"triangle"|"saw"|"square"|"noise", "startSec": number, "durationSec": number, "freqFrom": number (60..2400), "freqTo": number (60..2400), "gain": number (0.1..0.7), "vibratoHz": number (0..14) } ] } using 3 to 8 rich harmonic layers.',
             userPrompt: `Compose a rich ${kind === 'audio_bgm' ? 'loopable game background music motif' : 'crisp game sound effect (SFX)'} for: "${label}" — ${effectivePrompt}`
           });
           const recipe = extractJsonObjectFromText(brainRes?.text);
@@ -1189,15 +1342,16 @@ export class MultimodalByokHub {
     }
 
     // =========================================================================
-    // B. 3D MODEL SLOTS (`model3d`: Tripo · 腾讯混元 3D · Meshy AI · Hyper3D Rodin)
+    // B. 3D MODEL SLOTS (`model3d`: Tripo · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin)
     // =========================================================================
     if (kind === 'model3d') {
       const order3d = ['tripo', 'hunyuan3d', 'meshy', 'rodin'];
-      const chosen3d = providerOverride && providerOverride !== 'auto'
-        ? providerOverride
-        : cfg.preferred3dProvider !== 'auto'
-          ? cfg.preferred3dProvider
-          : order3d.find(id => cfg[id]?.apiKey);
+      const chosen3d =
+        providerOverride && providerOverride !== 'auto'
+          ? providerOverride
+          : cfg.preferred3dProvider !== 'auto'
+            ? cfg.preferred3dProvider
+            : order3d.find(id => cfg[id]?.apiKey);
 
       if (chosen3d === 'tripo' && cfg.tripo?.apiKey) {
         const createRes = await fetch(`${cfg.tripo.baseUrl.replace(/\/$/, '')}/task`, {
@@ -1308,7 +1462,8 @@ export class MultimodalByokHub {
       if (activeBrain3d) {
         try {
           const brain3dRes = await this.generateMultimodalText({
-            systemPrompt: 'You are a stylized low-poly 3D game asset technical artist. Compose the target 3D object using 5 to 12 articulated 3D primitives. Return ONLY JSON in ```json ... ``` with schema: { "parts": [ { "name": string, "shape": "box"|"sphere"|"cylinder"|"cone", "pos": [x, y, z], "scale": [sx, sy, sz], "color": "#RRGGBB", "emissive": number (0..1) } ] }. Center around origin, y>=0.',
+            systemPrompt:
+              'You are a stylized low-poly 3D game asset technical artist. Compose the target 3D object using 5 to 12 articulated 3D primitives. Return ONLY JSON in ```json ... ``` with schema: { "parts": [ { "name": string, "shape": "box"|"sphere"|"cylinder"|"cone", "pos": [x, y, z], "scale": [sx, sy, sz], "color": "#RRGGBB", "emissive": number (0..1) } ] }. Center around origin, y>=0.',
             userPrompt: `Design a stylized game-ready 3D asset for "${label}": ${effectivePrompt}`
           });
           const parsed3d = extractJsonObjectFromText(brain3dRes?.text);
@@ -1343,18 +1498,17 @@ export class MultimodalByokHub {
     }
 
     // =========================================================================
-    // C. 2D SPRITE & CONCEPT ART SLOTS (`sprite2d`: OpenAI · Gemini · FAL · 万相 · 即梦)
+    // C. 2D SPRITE & CONCEPT ART SLOTS (`sprite2d`: OpenAI · Gemini · FAL · Wanxiang · Jimeng)
     // =========================================================================
     const imageOrder = ['openai', 'gemini', 'fal', 'doubao', 'qwen'];
-    const targetImg = providerOverride && providerOverride !== 'auto'
-      ? providerOverride
-      : cfg.preferredImageProvider;
+    const targetImg = providerOverride && providerOverride !== 'auto' ? providerOverride : cfg.preferredImageProvider;
 
-    const candidateImgProviders = targetImg === 'procedural-hd'
-      ? []
-      : imageOrder.includes(targetImg) && cfg[targetImg]?.apiKey
-        ? [targetImg]
-        : imageOrder.filter(id => cfg[id]?.apiKey);
+    const candidateImgProviders =
+      targetImg === 'procedural-hd'
+        ? []
+        : imageOrder.includes(targetImg) && cfg[targetImg]?.apiKey
+          ? [targetImg]
+          : imageOrder.filter(id => cfg[id]?.apiKey);
 
     for (const imgProvider of candidateImgProviders) {
       // 1. OpenAI (`gpt-image-1` / `dall-e-3`)
@@ -1401,14 +1555,17 @@ export class MultimodalByokHub {
         const model = cfg.gemini.imageModel || 'gemini-2.5-flash-image';
         const base = cfg.gemini.baseUrl.replace(/\/$/, '');
         if (/^imagen-/i.test(model)) {
-          const res = await fetch(`${base}/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(cfg.gemini.apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              instances: [{ prompt: `High-craft 2D game sprite art: ${effectivePrompt}` }],
-              parameters: { sampleCount: 1, aspectRatio: '1:1' }
-            })
-          });
+          const res = await fetch(
+            `${base}/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(cfg.gemini.apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                instances: [{ prompt: `High-craft 2D game sprite art: ${effectivePrompt}` }],
+                parameters: { sampleCount: 1, aspectRatio: '1:1' }
+              })
+            }
+          );
           if (res.ok) {
             const data = await res.json();
             const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
@@ -1427,7 +1584,15 @@ export class MultimodalByokHub {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}` }] }],
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
+                    }
+                  ]
+                }
+              ],
               generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
             })
           });
@@ -1480,7 +1645,7 @@ export class MultimodalByokHub {
         }
       }
 
-      // 4. 字节即梦 / 火山方舟 Seedream (`doubao-seedream-3-0-t2i-250415`)
+      // 4. ByteDance Jimeng / Volcano Ark Seedream (`doubao-seedream-3-0-t2i-250415`)
       if (imgProvider === 'doubao') {
         const model = cfg.doubao.imageModel || 'doubao-seedream-3-0-t2i-250415';
         const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
@@ -1521,7 +1686,7 @@ export class MultimodalByokHub {
         }
       }
 
-      // 5. 阿里通义万相 (`wanx2.1-t2i-turbo` / `wanx2.1-t2i-plus` / `flux-merged`)
+      // 5. Alibaba Tongyi Wanxiang (`wanx2.1-t2i-turbo` / `wanx2.1-t2i-plus` / `flux-merged`)
       if (imgProvider === 'qwen') {
         const model = cfg.qwen.imageModel || 'wanx2.1-t2i-turbo';
         const dashApiRoot = (cfg.qwen.imageBaseUrl || 'https://dashscope.aliyuncs.com/api/v1').replace(/\/$/, '');
@@ -1577,7 +1742,8 @@ export class MultimodalByokHub {
     if (activeBrain2d && targetImg !== 'procedural-hd') {
       try {
         const svgRes = await this.generateMultimodalText({
-          systemPrompt: 'You are an award-winning 2D game character & icon vector artist. Output ONLY a complete, valid, self-contained `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">...</svg>` sprite with rich gradients, clean silhouette, expressive eyes/highlights, and transparent background (no full-canvas opaque rect, no <script>, no external URLs).',
+          systemPrompt:
+            'You are an award-winning 2D game character & icon vector artist. Output ONLY a complete, valid, self-contained `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">...</svg>` sprite with rich gradients, clean silhouette, expressive eyes/highlights, and transparent background (no full-canvas opaque rect, no <script>, no external URLs).',
           userPrompt: `Create a high-craft 256x256 game sprite SVG for "${label}": ${effectivePrompt}`
         });
         const svgMatch = /<svg[\s\S]*?<\/svg>/i.exec(svgRes?.text || '');
@@ -1622,11 +1788,17 @@ export class MultimodalByokHub {
     if (activeBrain) {
       try {
         const res = await this.generateMultimodalText({
-          systemPrompt: 'You are a 2D game character animator. Output ONLY a JSON object inside ```json ... ``` with field `"frames"`: an array of 4 complete `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">...</svg>` strings representing the SAME character in 4 poses: [0] Idle neutral, [1] Idle blink/bob, [2] Forward sprint/dash with speed lines, [3] Radiant skill/attack burst. Transparent background, no <script>.',
+          systemPrompt:
+            'You are a 2D game character animator. Output ONLY a JSON object inside ```json ... ``` with field `"frames"`: an array of 4 complete `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">...</svg>` strings representing the SAME character in 4 poses: [0] Idle neutral, [1] Idle blink/bob, [2] Forward sprint/dash with speed lines, [3] Radiant skill/attack burst. Transparent background, no <script>.',
           userPrompt: `Create a 4-frame animated 256x256 game sprite sequence for "${label}": ${effectivePrompt}`
         });
         const parsed = extractJsonObjectFromText(res?.text);
-        if (parsed && Array.isArray(parsed.frames) && parsed.frames.length >= 4 && parsed.frames.every(s => typeof s === 'string' && s.includes('<svg'))) {
+        if (
+          parsed &&
+          Array.isArray(parsed.frames) &&
+          parsed.frames.length >= 4 &&
+          parsed.frames.every(s => typeof s === 'string' && s.includes('<svg'))
+        ) {
           framesSvg = parsed.frames.slice(0, 4).map(s => s.replace(/<script[\s\S]*?<\/script>/gi, ''));
           providerLabel = `${res.provider} 主模型四态序列帧精绘 (4帧图集)`;
         }
@@ -1673,12 +1845,30 @@ export class MultimodalByokHub {
 
 function buildStylizedSvgSprite(slotId, label, prompt = '') {
   const lower = `${slotId} ${label} ${prompt}`.toLowerCase();
-  let primary = '#38bdf8', accent = '#fde047', deep = '#0f172a';
-  if (/moon|月|gold|灯|bell|钟/.test(lower)) { primary = '#facc15'; accent = '#fef08a'; deep = '#422006'; }
-  else if (/seal|海豹|penguin/.test(lower)) { primary = '#cbd5e1'; accent = '#fb7185'; deep = '#1e293b'; }
-  else if (/beast|河灵|怪|dragon|蛟/.test(lower)) { primary = '#2dd4bf'; accent = '#99f6e4'; deep = '#042f2e'; }
-  else if (/boat|ferry|船/.test(lower)) { primary = '#d97706'; accent = '#fde68a'; deep = '#451a03'; }
-  else if (/3d|isometric|灯人|shrine|祠/.test(lower)) { primary = '#fb7185'; accent = '#fde047'; deep = '#31102f'; }
+  let primary = '#38bdf8',
+    accent = '#fde047',
+    deep = '#0f172a';
+  if (/moon|月|gold|灯|bell|钟/.test(lower)) {
+    primary = '#facc15';
+    accent = '#fef08a';
+    deep = '#422006';
+  } else if (/seal|海豹|penguin/.test(lower)) {
+    primary = '#cbd5e1';
+    accent = '#fb7185';
+    deep = '#1e293b';
+  } else if (/beast|河灵|怪|dragon|蛟/.test(lower)) {
+    primary = '#2dd4bf';
+    accent = '#99f6e4';
+    deep = '#042f2e';
+  } else if (/boat|ferry|船/.test(lower)) {
+    primary = '#d97706';
+    accent = '#fde68a';
+    deep = '#451a03';
+  } else if (/3d|isometric|灯人|shrine|祠/.test(lower)) {
+    primary = '#fb7185';
+    accent = '#fde047';
+    deep = '#31102f';
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
@@ -1732,18 +1922,18 @@ function buildProceduralGameWav(slotId, label, prompt = '', kind = 'audio_sfx') 
       const localT = t % 0.4;
       const env = Math.exp(-localT * 4.2) * (1 - Math.exp(-localT * 80));
       const f = chordNotes[idx];
-      sample = (
-        0.55 * Math.sin(2 * Math.PI * f * t) +
-        0.28 * Math.sin(2 * Math.PI * (f * 0.5) * t) +
-        0.17 * Math.sin(2 * Math.PI * (f * 2) * t)
-      ) * env;
+      sample =
+        (0.55 * Math.sin(2 * Math.PI * f * t) +
+          0.28 * Math.sin(2 * Math.PI * (f * 0.5) * t) +
+          0.17 * Math.sin(2 * Math.PI * (f * 2) * t)) *
+        env;
     } else if (isBell) {
       const env = Math.exp(-t * 2.4) * (1 - Math.exp(-t * 140));
-      sample = (
-        0.52 * Math.sin(2 * Math.PI * 329.63 * t) +
-        0.30 * Math.sin(2 * Math.PI * 659.25 * t * 1.003) +
-        0.18 * Math.sin(2 * Math.PI * 987.77 * t)
-      ) * env;
+      sample =
+        (0.52 * Math.sin(2 * Math.PI * 329.63 * t) +
+          0.3 * Math.sin(2 * Math.PI * 659.25 * t * 1.003) +
+          0.18 * Math.sin(2 * Math.PI * 987.77 * t)) *
+        env;
     } else if (isLaser) {
       const sweepFreq = 880 * Math.exp(-t * 4.5) + 110;
       const env = Math.exp(-t * 5.2);
@@ -1769,11 +1959,11 @@ function buildProceduralGameWav(slotId, label, prompt = '', kind = 'audio_sfx') 
   header.write('WAVE', 8);
   header.write('fmt ', 12);
   header.writeUInt32LE(16, 16); // PCM chunk size
-  header.writeUInt16LE(1, 20);  // AudioFormat = 1 (PCM)
-  header.writeUInt16LE(1, 22);  // NumChannels = 1
+  header.writeUInt16LE(1, 20); // AudioFormat = 1 (PCM)
+  header.writeUInt16LE(1, 22); // NumChannels = 1
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(sampleRate * 2, 28); // ByteRate
-  header.writeUInt16LE(2, 32);  // BlockAlign
+  header.writeUInt16LE(2, 32); // BlockAlign
   header.writeUInt16LE(16, 34); // BitsPerSample
   header.write('data', 36);
   header.writeUInt32LE(pcm.length, 40);
@@ -1791,7 +1981,11 @@ function extractJsonObjectFromText(rawText) {
     const start = candidate.indexOf('{');
     const end = candidate.lastIndexOf('}');
     if (start >= 0 && end > start) {
-      try { return JSON.parse(candidate.slice(start, end + 1)); } catch { return null; }
+      try {
+        return JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        return null;
+      }
     }
     return null;
   }
@@ -1823,7 +2017,7 @@ function compileAcousticRecipeToWav(recipe, kind = 'audio_sfx') {
     for (let i = iStart; i < iEnd; i++) {
       const lt = (i - iStart) / sampleRate;
       const prog = lt / layerDur;
-      const freq = f0 * Math.pow(f1 / f0, prog) * (vibHz > 0 ? (1 + 0.025 * Math.sin(2 * Math.PI * vibHz * lt)) : 1);
+      const freq = f0 * Math.pow(f1 / f0, prog) * (vibHz > 0 ? 1 + 0.025 * Math.sin(2 * Math.PI * vibHz * lt) : 1);
       phase += (2 * Math.PI * freq) / sampleRate;
       const attack = Math.min(1, lt / 0.015);
       const decay = Math.exp(-prog * 3.4);
@@ -1831,7 +2025,7 @@ function compileAcousticRecipeToWav(recipe, kind = 'audio_sfx') {
 
       let osc = 0;
       if (wave === 'noise') {
-        osc = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 2 - 1;
+        osc = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 2 - 1;
       } else if (wave === 'square') {
         osc = Math.sin(phase) >= 0 ? 0.8 : -0.8;
       } else if (wave === 'saw') {
@@ -1872,39 +2066,91 @@ function buildParametric3dParts(slotId, label, prompt = '') {
   const lower = `${slotId} ${label} ${prompt}`.toLowerCase();
   if (/torii|鸟居|gate|门|shrine|祠/.test(lower)) {
     return [
-      { name: 'left_pillar', shape: 'cylinder', pos: [-0.9, 1.1, 0], scale: [0.16, 2.2, 0.16], color: '#dc2626', emissive: 0.05 },
-      { name: 'right_pillar', shape: 'cylinder', pos: [0.9, 1.1, 0], scale: [0.16, 2.2, 0.16], color: '#dc2626', emissive: 0.05 },
-      { name: 'top_kasagi', shape: 'box', pos: [0, 2.25, 0], scale: [2.6, 0.2, 0.28], color: '#b91c1c', emissive: 0.08 },
+      {
+        name: 'left_pillar',
+        shape: 'cylinder',
+        pos: [-0.9, 1.1, 0],
+        scale: [0.16, 2.2, 0.16],
+        color: '#dc2626',
+        emissive: 0.05
+      },
+      {
+        name: 'right_pillar',
+        shape: 'cylinder',
+        pos: [0.9, 1.1, 0],
+        scale: [0.16, 2.2, 0.16],
+        color: '#dc2626',
+        emissive: 0.05
+      },
+      {
+        name: 'top_kasagi',
+        shape: 'box',
+        pos: [0, 2.25, 0],
+        scale: [2.6, 0.2, 0.28],
+        color: '#b91c1c',
+        emissive: 0.08
+      },
       { name: 'sub_nuki', shape: 'box', pos: [0, 1.75, 0], scale: [2.1, 0.12, 0.16], color: '#ef4444', emissive: 0.05 },
-      { name: 'lantern_core', shape: 'sphere', pos: [0, 1.45, 0], scale: [0.22, 0.28, 0.22], color: '#fde047', emissive: 0.85 }
+      {
+        name: 'lantern_core',
+        shape: 'sphere',
+        pos: [0, 1.45, 0],
+        scale: [0.22, 0.28, 0.22],
+        color: '#fde047',
+        emissive: 0.85
+      }
     ];
   }
   return [
-    { name: 'cloak_body', shape: 'cone', pos: [0, 0.75, 0], scale: [0.65, 1.5, 0.65], color: '#1e3a8a', emissive: 0.05 },
+    {
+      name: 'cloak_body',
+      shape: 'cone',
+      pos: [0, 0.75, 0],
+      scale: [0.65, 1.5, 0.65],
+      color: '#1e3a8a',
+      emissive: 0.05
+    },
     { name: 'head', shape: 'sphere', pos: [0, 1.58, 0], scale: [0.34, 0.34, 0.34], color: '#fde68a', emissive: 0.08 },
     { name: 'hood_brim', shape: 'cone', pos: [0, 1.88, 0], scale: [0.52, 0.45, 0.52], color: '#3b82f6', emissive: 0.1 },
-    { name: 'lantern_arm', shape: 'box', pos: [0.48, 1.22, 0.18], scale: [0.42, 0.09, 0.09], color: '#92400e', emissive: 0 },
-    { name: 'lantern_glow', shape: 'sphere', pos: [0.68, 1.02, 0.18], scale: [0.22, 0.28, 0.22], color: '#facc15', emissive: 0.92 }
+    {
+      name: 'lantern_arm',
+      shape: 'box',
+      pos: [0.48, 1.22, 0.18],
+      scale: [0.42, 0.09, 0.09],
+      color: '#92400e',
+      emissive: 0
+    },
+    {
+      name: 'lantern_glow',
+      shape: 'sphere',
+      pos: [0.68, 1.02, 0.18],
+      scale: [0.22, 0.28, 0.22],
+      color: '#facc15',
+      emissive: 0.92
+    }
   ];
 }
 
 function render3dPartsPreviewSvg(parts, label) {
-  const items = (parts || []).slice(0, 12).map((p) => {
-    const [x = 0, y = 0.8, z = 0] = Array.isArray(p.pos) ? p.pos : [0, 0.8, 0];
-    const [sx = 0.5, sy = 0.5] = Array.isArray(p.scale) ? p.scale : [0.5, 0.5];
-    const cx = Math.round(128 + (x - z * 0.45) * 56);
-    const cy = Math.round(206 - y * 68 + z * 18);
-    const rw = Math.max(12, Math.round(sx * 48));
-    const rh = Math.max(12, Math.round(sy * 52));
-    const col = /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : '#38bdf8';
-    if (p.shape === 'sphere') {
-      return `<ellipse cx="${cx}" cy="${cy}" rx="${rw}" ry="${rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.45" stroke-width="2"/>`;
-    }
-    if (p.shape === 'cone') {
-      return `<polygon points="${cx},${cy - rh} ${cx + rw},${cy + rh} ${cx - rw},${cy + rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
-    }
-    return `<rect x="${cx - rw}" y="${cy - rh}" width="${rw * 2}" height="${rh * 2}" rx="5" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
-  }).join('\n  ');
+  const items = (parts || [])
+    .slice(0, 12)
+    .map(p => {
+      const [x = 0, y = 0.8, z = 0] = Array.isArray(p.pos) ? p.pos : [0, 0.8, 0];
+      const [sx = 0.5, sy = 0.5] = Array.isArray(p.scale) ? p.scale : [0.5, 0.5];
+      const cx = Math.round(128 + (x - z * 0.45) * 56);
+      const cy = Math.round(206 - y * 68 + z * 18);
+      const rw = Math.max(12, Math.round(sx * 48));
+      const rh = Math.max(12, Math.round(sy * 52));
+      const col = /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : '#38bdf8';
+      if (p.shape === 'sphere') {
+        return `<ellipse cx="${cx}" cy="${cy}" rx="${rw}" ry="${rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.45" stroke-width="2"/>`;
+      }
+      if (p.shape === 'cone') {
+        return `<polygon points="${cx},${cy - rh} ${cx + rw},${cy + rh} ${cx - rw},${cy + rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
+      }
+      return `<rect x="${cx - rw}" y="${cy - rh}" width="${rw * 2}" height="${rh * 2}" rx="5" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
+    })
+    .join('\n  ');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
@@ -1923,25 +2169,21 @@ function buildPrimitiveGeometry(shape = 'box') {
   if (shape === 'box') {
     const pos = new Float32Array([
       // Front
-      -0.5, -0.5,  0.5,   0.5, -0.5,  0.5,   0.5,  0.5,  0.5,  -0.5,  0.5,  0.5,
+      -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
       // Back
-       0.5, -0.5, -0.5,  -0.5, -0.5, -0.5,  -0.5,  0.5, -0.5,   0.5,  0.5, -0.5,
+      0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5,
       // Top
-      -0.5,  0.5,  0.5,   0.5,  0.5,  0.5,   0.5,  0.5, -0.5,  -0.5,  0.5, -0.5,
+      -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
       // Bottom
-      -0.5, -0.5, -0.5,   0.5, -0.5, -0.5,   0.5, -0.5,  0.5,  -0.5, -0.5,  0.5,
+      -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, -0.5, -0.5, 0.5,
       // Right
-       0.5, -0.5,  0.5,   0.5, -0.5, -0.5,   0.5,  0.5, -0.5,   0.5,  0.5,  0.5,
+      0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5,
       // Left
-      -0.5, -0.5, -0.5,  -0.5, -0.5,  0.5,  -0.5,  0.5,  0.5,  -0.5,  0.5, -0.5
+      -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5
     ]);
     const norm = new Float32Array([
-       0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
-       0, 0,-1,  0, 0,-1,  0, 0,-1,  0, 0,-1,
-       0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,
-       0,-1, 0,  0,-1, 0,  0,-1, 0,  0,-1, 0,
-       1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,
-      -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0
+      0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0,
+      -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0
     ]);
     const idx = new Uint16Array(36);
     for (let f = 0; f < 6; f++) {
@@ -2018,7 +2260,10 @@ function hexToRgb01(hex) {
  * Spec-Compliant glTF 2.0 Binary (`.glb`) Compiler — Zero External Dependencies!
  */
 function compilePartsToGlbBuffer(parts = []) {
-  const validParts = (Array.isArray(parts) && parts.length ? parts : buildParametric3dParts('prop', 'Prop')).slice(0, 16);
+  const validParts = (Array.isArray(parts) && parts.length ? parts : buildParametric3dParts('prop', 'Prop')).slice(
+    0,
+    16
+  );
   const binChunks = [];
   let byteOffset = 0;
 
@@ -2048,12 +2293,19 @@ function compilePartsToGlbBuffer(parts = []) {
     const shape = ['box', 'sphere', 'cylinder', 'cone'].includes(p.shape) ? p.shape : 'box';
     const geom = buildPrimitiveGeometry(shape);
 
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    let minX = Infinity,
+      minY = Infinity,
+      minZ = Infinity;
+    let maxX = -Infinity,
+      maxY = -Infinity,
+      maxZ = -Infinity;
     for (let i = 0; i < geom.pos.length; i += 3) {
-      minX = Math.min(minX, geom.pos[i]);     maxX = Math.max(maxX, geom.pos[i]);
-      minY = Math.min(minY, geom.pos[i + 1]); maxY = Math.max(maxY, geom.pos[i + 1]);
-      minZ = Math.min(minZ, geom.pos[i + 2]); maxZ = Math.max(maxZ, geom.pos[i + 2]);
+      minX = Math.min(minX, geom.pos[i]);
+      maxX = Math.max(maxX, geom.pos[i]);
+      minY = Math.min(minY, geom.pos[i + 1]);
+      maxY = Math.max(maxY, geom.pos[i + 1]);
+      minZ = Math.min(minZ, geom.pos[i + 2]);
+      maxZ = Math.max(maxZ, geom.pos[i + 2]);
     }
 
     const posBv = pushAlignedBuffer(geom.pos, 34962);
@@ -2102,15 +2354,18 @@ function compilePartsToGlbBuffer(parts = []) {
     const meshIdx = meshes.length;
     meshes.push({
       name: String(p.name || `part_${idx}`),
-      primitives: [{
-        attributes: { POSITION: posAcc, NORMAL: normAcc },
-        indices: idxAcc,
-        material: matIdx
-      }]
+      primitives: [
+        {
+          attributes: { POSITION: posAcc, NORMAL: normAcc },
+          indices: idxAcc,
+          material: matIdx
+        }
+      ]
     });
 
     const posArr = Array.isArray(p.pos) && p.pos.length === 3 ? p.pos.map(Number) : [0, 0.5, 0];
-    const scaleArr = Array.isArray(p.scale) && p.scale.length === 3 ? p.scale.map(v => Math.max(0.05, Number(v) || 1)) : [1, 1, 1];
+    const scaleArr =
+      Array.isArray(p.scale) && p.scale.length === 3 ? p.scale.map(v => Math.max(0.05, Number(v) || 1)) : [1, 1, 1];
     nodes.push({
       name: String(p.name || `node_${idx}`),
       mesh: meshIdx,
@@ -2133,16 +2388,14 @@ function compilePartsToGlbBuffer(parts = []) {
 
   const jsonBytes = Buffer.from(JSON.stringify(gltfJson), 'utf8');
   const jsonPad = (4 - (jsonBytes.length % 4)) % 4;
-  const jsonChunkData = jsonPad > 0
-    ? Buffer.concat([jsonBytes, Buffer.alloc(jsonPad, 0x20)])
-    : jsonBytes;
+  const jsonChunkData = jsonPad > 0 ? Buffer.concat([jsonBytes, Buffer.alloc(jsonPad, 0x20)]) : jsonBytes;
 
   const binChunkData = Buffer.concat(binChunks);
   const totalLength = 12 + 8 + jsonChunkData.length + 8 + binChunkData.length;
 
   const header = Buffer.alloc(12);
   header.writeUInt32LE(0x46546c67, 0); // 'glTF'
-  header.writeUInt32LE(2, 4);          // version 2
+  header.writeUInt32LE(2, 4); // version 2
   header.writeUInt32LE(totalLength, 8);
 
   const jsonChunkHeader = Buffer.alloc(8);
@@ -2158,26 +2411,43 @@ function compilePartsToGlbBuffer(parts = []) {
 
 function build4PoseAnimatedSvgFrames(slotId, label, prompt = '') {
   const lower = `${slotId} ${label} ${prompt}`.toLowerCase();
-  let primary = '#38bdf8', accent = '#fde047', deep = '#0f172a';
-  if (/moon|月|gold|灯|bell|钟/.test(lower)) { primary = '#facc15'; accent = '#fef08a'; deep = '#422006'; }
-  else if (/seal|海豹|penguin/.test(lower)) { primary = '#cbd5e1'; accent = '#fb7185'; deep = '#1e293b'; }
-  else if (/beast|河灵|怪|dragon|蛟/.test(lower)) { primary = '#2dd4bf'; accent = '#99f6e4'; deep = '#042f2e'; }
-  else if (/boat|ferry|船|潜艇|sub/.test(lower)) { primary = '#22d3ee'; accent = '#fde68a'; deep = '#164e63'; }
+  let primary = '#38bdf8',
+    accent = '#fde047',
+    deep = '#0f172a';
+  if (/moon|月|gold|灯|bell|钟/.test(lower)) {
+    primary = '#facc15';
+    accent = '#fef08a';
+    deep = '#422006';
+  } else if (/seal|海豹|penguin/.test(lower)) {
+    primary = '#cbd5e1';
+    accent = '#fb7185';
+    deep = '#1e293b';
+  } else if (/beast|河灵|怪|dragon|蛟/.test(lower)) {
+    primary = '#2dd4bf';
+    accent = '#99f6e4';
+    deep = '#042f2e';
+  } else if (/boat|ferry|船|潜艇|sub/.test(lower)) {
+    primary = '#22d3ee';
+    accent = '#fde68a';
+    deep = '#164e63';
+  }
 
-  const makeFrame = (poseIdx) => {
+  const makeFrame = poseIdx => {
     const dy = poseIdx === 1 ? 6 : poseIdx === 3 ? -8 : 0;
     const tilt = poseIdx === 2 ? 13 : poseIdx === 3 ? -4 : 0;
     const eyeH = poseIdx === 1 ? 2.2 : 9;
     const auraR = poseIdx === 3 ? 120 : 104;
-    const speedLines = poseIdx === 2
-      ? `<line x1="16" y1="88" x2="72" y2="88" stroke="${accent}" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+    const speedLines =
+      poseIdx === 2
+        ? `<line x1="16" y1="88" x2="72" y2="88" stroke="${accent}" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
          <line x1="8" y1="132" x2="64" y2="132" stroke="${primary}" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
          <line x1="22" y1="176" x2="76" y2="176" stroke="${accent}" stroke-width="4" stroke-linecap="round" opacity="0.75"/>`
-      : '';
-    const actionBurst = poseIdx === 3
-      ? `<circle cx="128" cy="120" r="112" fill="none" stroke="${accent}" stroke-width="7" stroke-dasharray="18 10"/>
+        : '';
+    const actionBurst =
+      poseIdx === 3
+        ? `<circle cx="128" cy="120" r="112" fill="none" stroke="${accent}" stroke-width="7" stroke-dasharray="18 10"/>
          <polygon points="128,8 144,48 188,48 152,74 166,116 128,90 90,116 104,74 68,48 112,48" fill="${accent}" opacity="0.42"/>`
-      : '';
+        : '';
     const leftWingY = poseIdx === 1 ? 146 : poseIdx === 2 ? 156 : poseIdx === 3 ? 98 : 138;
     const rightWingY = poseIdx === 1 ? 146 : poseIdx === 2 ? 122 : poseIdx === 3 ? 98 : 138;
 
@@ -2213,10 +2483,13 @@ function build4PoseAnimatedSvgFrames(slotId, label, prompt = '') {
 }
 
 function build4FrameContactStripSvg(framesSvg = []) {
-  const inner = framesSvg.slice(0, 4).map((f, idx) => {
-    const body = f.replace(/^<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
-    return `<g transform="translate(${idx * 128}, 0) scale(0.5)">${body}</g>`;
-  }).join('\n  ');
+  const inner = framesSvg
+    .slice(0, 4)
+    .map((f, idx) => {
+      const body = f.replace(/^<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
+      return `<g transform="translate(${idx * 128}, 0) scale(0.5)">${body}</g>`;
+    })
+    .join('\n  ');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="128" viewBox="0 0 512 128">
   <rect width="512" height="128" rx="10" fill="#070b14"/>
   ${inner}

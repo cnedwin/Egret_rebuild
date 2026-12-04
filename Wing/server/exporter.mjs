@@ -46,17 +46,18 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   }
 
   const is3D = project.mode === '3d' || rawCode.includes('wingPlay3d');
-  const engineJs = fs.readFileSync(
-    path.join(vendorDir, is3D ? 'egret3d/egret3d.js' : 'egret2d/egret2d.js'),
-    'utf8'
-  ).replace(/<\/script>/gi, '<\\/script>');
+  const engineJs = fs
+    .readFileSync(path.join(vendorDir, is3D ? 'egret3d/egret3d.js' : 'egret2d/egret2d.js'), 'utf8')
+    .replace(/<\/script>/gi, '<\\/script>');
 
-  const rawSdk = sdkPath && fs.existsSync(sdkPath)
-    ? fs.readFileSync(sdkPath, 'utf8')
-      .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
-      .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
-      .replace(/<\/script>/gi, '<\\/script>')
-    : '';
+  const rawSdk =
+    sdkPath && fs.existsSync(sdkPath)
+      ? fs
+          .readFileSync(sdkPath, 'utf8')
+          .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
+          .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
+          .replace(/<\/script>/gi, '<\\/script>')
+      : '';
 
   const standaloneGameCode = rawCode
     .replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '')
@@ -119,29 +120,39 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
   const is3D = project.mode === '3d';
   const files = engineNotices();
 
-  files['project.config.json'] = strToU8(JSON.stringify({
-    description: `${project.title} · Egret Engine 7.0.6 微信小游戏工程`,
-    packOptions: { ignore: [] },
-    setting: {
-      urlCheck: false,
-      es6: true,
-      enhance: true,
-      minified: true
-    },
-    compileType: 'game',
-    libVersion: '3.5.0',
-    appid: 'touristappid',
-    projectname: project.id
-  }, null, 2));
+  files['project.config.json'] = strToU8(
+    JSON.stringify(
+      {
+        description: `${project.title} · Egret Engine 7.0.6 微信小游戏工程`,
+        packOptions: { ignore: [] },
+        setting: {
+          urlCheck: false,
+          es6: true,
+          enhance: true,
+          minified: true
+        },
+        compileType: 'game',
+        libVersion: '3.5.0',
+        appid: 'touristappid',
+        projectname: project.id
+      },
+      null,
+      2
+    )
+  );
 
-  files['game.json'] = strToU8(JSON.stringify({
-    deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
-    showStatusBar: false,
-    networkTimeout: { request: 10000, downloadFile: 10000 },
-    subpackages: [
-      { name: 'assets_subpkg', root: 'subpackages/assets/' }
-    ]
-  }, null, 2));
+  files['game.json'] = strToU8(
+    JSON.stringify(
+      {
+        deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
+        showStatusBar: false,
+        networkTimeout: { request: 10000, downloadFile: 10000 },
+        subpackages: [{ name: 'assets_subpkg', root: 'subpackages/assets/' }]
+      },
+      null,
+      2
+    )
+  );
 
   files['weapp-commercial-bridge.js'] = strToU8(`// Egret Wing 微信/抖音小游戏商业化与存储自动桥接层
 (function() {
@@ -201,20 +212,24 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
   );
 
   // 3. Self-contained CommonJS-compatible Wing SDK + Modular Game Bundle (`wing-bundle.js`)
-  const rawSdk = sdkPath && fs.existsSync(sdkPath)
-    ? fs.readFileSync(sdkPath, 'utf8')
-        .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
-        .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
-    : '';
-  const bundledGameCode = bundleModularTsProject(projectDir)
-    .replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '');
+  const rawSdk =
+    sdkPath && fs.existsSync(sdkPath)
+      ? fs
+          .readFileSync(sdkPath, 'utf8')
+          .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
+          .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
+      : '';
+  const bundledGameCode = bundleModularTsProject(projectDir).replace(
+    /import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g,
+    ''
+  );
 
   files['wing-bundle.js'] = strToU8(
     `// Auto-compiled CommonJS Mini-Game Runtime & Stage Bundle (Zero ESM Dynamic Import Required)\n` +
-    `globalThis.__WING_STANDALONE_EGRET__ = true;\n` +
-    `if (typeof window !== 'undefined') window.__WING_STANDALONE_EGRET__ = true;\n` +
-    `${rawSdk}\n` +
-    `(async () => {\n${bundledGameCode}\n})().catch(err => console.error('[Egret7 MiniGame Boot Error]', err));\n`
+      `globalThis.__WING_STANDALONE_EGRET__ = true;\n` +
+      `if (typeof window !== 'undefined') window.__WING_STANDALONE_EGRET__ = true;\n` +
+      `${rawSdk}\n` +
+      `(async () => {\n${bundledGameCode}\n})().catch(err => console.error('[Egret7 MiniGame Boot Error]', err));\n`
   );
 
   // 4. Pure CommonJS `game.js` Entry Point (100% WeChat DevTools & Douyin IDE Compatible)
@@ -225,14 +240,18 @@ require('./weapp-commercial-bridge.js');
 require('./vendor/egret.js');
 
 const g = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
-g.__WING_INLINE_BOOT__ = ${JSON.stringify({
-    projectId: project.id,
-    seed: `wing-${project.id}`,
-    tuning: tuningMap,
-    slots: weappSlotMap,
-    tables: tablesDoc,
-    layout: layoutDoc
-  }, null, 2)};
+g.__WING_INLINE_BOOT__ = ${JSON.stringify(
+    {
+      projectId: project.id,
+      seed: `wing-${project.id}`,
+      tuning: tuningMap,
+      slots: weappSlotMap,
+      tables: tablesDoc,
+      layout: layoutDoc
+    },
+    null,
+    2
+  )};
 if (typeof window !== 'undefined') window.__WING_INLINE_BOOT__ = g.__WING_INLINE_BOOT__;
 
 const hostApi = typeof wx !== 'undefined' ? wx : (typeof tt !== 'undefined' ? tt : null);
@@ -249,17 +268,25 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
   files['tables.json'] = strToU8(JSON.stringify(tablesDoc, null, 2));
   files['layout.json'] = strToU8(JSON.stringify(layoutDoc, null, 2));
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));
-  files['slots.weapp.json'] = strToU8(JSON.stringify({ slots: weappSlotMap, atlas: 'subpackages/assets/atlas-0.json' }, null, 2));
+  files['slots.weapp.json'] = strToU8(
+    JSON.stringify({ slots: weappSlotMap, atlas: 'subpackages/assets/atlas-0.json' }, null, 2)
+  );
 
   // Place pre-baked PNG atlas & audio assets into `subpackages/assets/` (<4MB main package + ZERO raw .svg files!)
   const assetsDir = path.join(projectDir, 'assets');
-  files['subpackages/assets/manifest.json'] = strToU8(JSON.stringify({
-    subpackage: 'assets_subpkg',
-    engine: '7.0.6',
-    atlas: 'atlas-0.png',
-    spriteCount: bakedAtlas.spriteCount,
-    drawCallsAfter: 1
-  }, null, 2));
+  files['subpackages/assets/manifest.json'] = strToU8(
+    JSON.stringify(
+      {
+        subpackage: 'assets_subpkg',
+        engine: '7.0.6',
+        atlas: 'atlas-0.png',
+        spriteCount: bakedAtlas.spriteCount,
+        drawCallsAfter: 1
+      },
+      null,
+      2
+    )
+  );
   if (fs.existsSync(assetsDir)) {
     for (const f of fs.readdirSync(assetsDir)) {
       if (f.endsWith('.svg')) continue; // Never ship raw DOM-dependent .svg into WeChat/Douyin JSVM!
@@ -272,9 +299,9 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
 
   files['README-WECHAT.md'] = strToU8(
     `# 《${project.title}》微信 / 抖音小游戏商业发布包\n\n` +
-    `1. 打开 **微信开发者工具** 或 **抖音开发者工具**，点击「导入项目」并选择本解压目录；\n` +
-    `2. 首包已自动剥离重型美术音视频至 \`subpackages/assets/\`（严守首包 \`<4MB\` 规范）；\n` +
-    `3. 打开 \`weapp-commercial-bridge.js\` 将 \`AD_UNIT_ID\` 替换为你的真实流量主激励视频单元 ID 即可正式商业变现！\n`
+      `1. 打开 **微信开发者工具** 或 **抖音开发者工具**，点击「导入项目」并选择本解压目录；\n` +
+      `2. 首包已自动剥离重型美术音视频至 \`subpackages/assets/\`（严守首包 \`<4MB\` 规范）；\n` +
+      `3. 打开 \`weapp-commercial-bridge.js\` 将 \`AD_UNIT_ID\` 替换为你的真实流量主激励视频单元 ID 即可正式商业变现！\n`
   );
 
   return Buffer.from(zipSync(files, { level: 6 }));
@@ -309,17 +336,23 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
 
   files['AGENTS.md'] = strToU8(
     `# ${project.title} (Egret Engine 7.0.6 Commercial Project)\n\n` +
-    `- Entry & Scene Router: \`game.mjs\`\n` +
-    `- Data Tables (Monsters/Upgrades/Waves): \`tables.json\`\n` +
-    `- Visual Level Layout & Placed Props: \`layout.json\`\n` +
-    `- Live Feel Parameters: \`tuning.json\`\n` +
-    `- Engine API Reference: \`vendor/egret/llms.txt\`\n`
+      `- Entry & Scene Router: \`game.mjs\`\n` +
+      `- Data Tables (Monsters/Upgrades/Waves): \`tables.json\`\n` +
+      `- Visual Level Layout & Placed Props: \`layout.json\`\n` +
+      `- Live Feel Parameters: \`tuning.json\`\n` +
+      `- Engine API Reference: \`vendor/egret/llms.txt\`\n`
   );
 
-  files['wechat-minigame/game.json'] = strToU8(JSON.stringify({
-    deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
-    showStatusBar: false
-  }, null, 2));
+  files['wechat-minigame/game.json'] = strToU8(
+    JSON.stringify(
+      {
+        deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
+        showStatusBar: false
+      },
+      null,
+      2
+    )
+  );
 
   const brandDir = path.resolve(path.dirname(sdkPath), '..', 'brand');
   const favPath = path.join(brandDir, 'svg', 'egret7-favicon.svg');

@@ -22,10 +22,14 @@ function drawCrescent(g, side, activeGlow) {
     g.beginRadialGradientFill(0, 0, 56, [
       { offset: 0, color: 0xffd54f, alpha: 0.48 },
       { offset: 1, color: 0xffd54f, alpha: 0 }
-    ]).drawCircle(0, 0, 56).endFill();
+    ])
+      .drawCircle(0, 0, 56)
+      .endFill();
   }
   g.beginFill(c, alpha).drawCircle(0, 0, 30).endFill();
-  g.beginFill(0x090d1a, 1).drawCircle(side === 'left' ? 11 : -11, -6, 25).endFill();
+  g.beginFill(0x090d1a, 1)
+    .drawCircle(side === 'left' ? 11 : -11, -6, 25)
+    .endFill();
 }
 
 function drawSealHero(g) {
@@ -75,9 +79,7 @@ await wingPlay({
       { wave: 'triangle', from: 660, to: 990, seconds: 0.09, volume: 0.45 },
       { wave: 'sine', from: 990, to: 1320, seconds: 0.18, volume: 0.4 }
     ]);
-    game.sfx.define('whiff', [
-      { wave: 'saw', from: 260, to: 110, seconds: 0.22, volume: 0.38 }
-    ]);
+    game.sfx.define('whiff', [{ wave: 'saw', from: 260, to: 110, seconds: 0.22, volume: 0.38 }]);
     game.music.play({ mood: 'mystery', tempo: 108, seed: 7 });
     game.music.intensity = 0.35;
 
@@ -87,15 +89,28 @@ await wingPlay({
         { offset: 0, color: 0x1e293b, alpha: 0.9 },
         { offset: 0.65, color: 0x0f172a, alpha: 0.95 },
         { offset: 1, color: 0x060913, alpha: 1 }
-      ]).drawRect(0, 0, W, H).endFill();
+      ])
+        .drawRect(0, 0, W, H)
+        .endFill();
       // Stage floor
-      g.beginFill(0x161e31).drawEllipse(W / 2 - 360, 446, 720, 120).endFill();
+      g.beginFill(0x161e31)
+        .drawEllipse(W / 2 - 360, 446, 720, 120)
+        .endFill();
       g.lineStyle(2, 0x334155, 0.7).drawEllipse(W / 2 - 340, 452, 680, 96);
       // Left & Right velvet curtains
       g.lineStyle();
-      g.beginFill(0x4c0519).drawRect(0, 0, 92, H).drawRect(W - 92, 0, 92, H).endFill();
-      g.beginFill(0x881337, 0.75).drawRect(72, 0, 20, H).drawRect(W - 92, 0, 20, H).endFill();
-      g.beginFill(0xfbbf24, 0.75).drawRect(90, 0, 3, H).drawRect(W - 93, 0, 3, H).endFill();
+      g.beginFill(0x4c0519)
+        .drawRect(0, 0, 92, H)
+        .drawRect(W - 92, 0, 92, H)
+        .endFill();
+      g.beginFill(0x881337, 0.75)
+        .drawRect(72, 0, 20, H)
+        .drawRect(W - 92, 0, 20, H)
+        .endFill();
+      g.beginFill(0xfbbf24, 0.75)
+        .drawRect(90, 0, 3, H)
+        .drawRect(W - 93, 0, 3, H)
+        .endFill();
     });
     wing.tag(backdrop, { id: 'stage-curtains', label: '丝绒剧场黑幕', role: 'backdrop' });
 
@@ -121,7 +136,9 @@ await wingPlay({
           { offset: 0, color: 0xfef08a, alpha: 0.95 },
           { offset: 0.55, color: 0xfacc15, alpha: 0.45 },
           { offset: 1, color: 0xfacc15, alpha: 0 }
-        ]).drawCircle(0, 0, 88).endFill();
+        ])
+          .drawCircle(0, 0, 88)
+          .endFill();
         g.beginFill(0xfef9c3).drawCircle(0, 0, 44).endFill();
         g.beginFill(0xfde047, 0.45).drawCircle(-12, -10, 10).drawCircle(14, 8, 13).drawCircle(4, -18, 6).endFill();
       }
@@ -133,12 +150,22 @@ await wingPlay({
     leftMoon = game.sprite(g => drawCrescent(g, 'left', false));
     leftMoon.x = LEFT_X;
     leftMoon.y = 92;
-    wing.tag(leftMoon, { id: 'crescent-left', label: '左侧预告月牙', role: 'telegraph', tunableKeys: ['telegraphLeadSec'] });
+    wing.tag(leftMoon, {
+      id: 'crescent-left',
+      label: '左侧预告月牙',
+      role: 'telegraph',
+      tunableKeys: ['telegraphLeadSec']
+    });
 
     rightMoon = game.sprite(g => drawCrescent(g, 'right', false));
     rightMoon.x = RIGHT_X;
     rightMoon.y = 92;
-    wing.tag(rightMoon, { id: 'crescent-right', label: '右侧预告月牙', role: 'telegraph', tunableKeys: ['telegraphLeadSec'] });
+    wing.tag(rightMoon, {
+      id: 'crescent-right',
+      label: '右侧预告月牙',
+      role: 'telegraph',
+      tunableKeys: ['telegraphLeadSec']
+    });
 
     // Nose-height sweet-spot rings (visualizes exact catch height!)
     const drawTargetRing = (g, hot) => {
@@ -147,20 +174,32 @@ await wingPlay({
       g.lineStyle(hot ? 3 : 1.5, hot ? 0xfbbf24 : 0x38bdf8, hot ? 0.95 : 0.28);
       g.drawCircle(0, 0, r * 0.58);
       if (hot) {
-        g.beginFill(0xfbbf24, 0.14).drawCircle(0, 0, r * 0.58).endFill();
+        g.beginFill(0xfbbf24, 0.14)
+          .drawCircle(0, 0, r * 0.58)
+          .endFill();
       }
     };
     noseRingLeft = game.sprite(g => drawTargetRing(g, false));
     noseRingLeft.x = LEFT_X;
     noseRingLeft.y = NOSE_Y;
     noseRingLeft.__redraw = hot => drawTargetRing(noseRingLeft.graphics, hot);
-    wing.tag(noseRingLeft, { id: 'nose-zone-left', label: '左鼻尖接球环', role: 'sweetspot', tunableKeys: ['catchWindowPx'] });
+    wing.tag(noseRingLeft, {
+      id: 'nose-zone-left',
+      label: '左鼻尖接球环',
+      role: 'sweetspot',
+      tunableKeys: ['catchWindowPx']
+    });
 
     noseRingRight = game.sprite(g => drawTargetRing(g, false));
     noseRingRight.x = RIGHT_X;
     noseRingRight.y = NOSE_Y;
     noseRingRight.__redraw = hot => drawTargetRing(noseRingRight.graphics, hot);
-    wing.tag(noseRingRight, { id: 'nose-zone-right', label: '右鼻尖接球环', role: 'sweetspot', tunableKeys: ['catchWindowPx'] });
+    wing.tag(noseRingRight, {
+      id: 'nose-zone-right',
+      label: '右鼻尖接球环',
+      role: 'sweetspot',
+      tunableKeys: ['catchWindowPx']
+    });
 
     // Falling Starlight Pearl
     pearl = game.sprite(g => {
@@ -168,11 +207,18 @@ await wingPlay({
         { offset: 0, color: 0xffffff, alpha: 1 },
         { offset: 0.45, color: 0x7dd3fc, alpha: 0.85 },
         { offset: 1, color: 0x38bdf8, alpha: 0 }
-      ]).drawCircle(0, 0, 26).endFill();
+      ])
+        .drawCircle(0, 0, 26)
+        .endFill();
       g.beginFill(0xf8fafc).drawCircle(0, 0, 11).endFill();
     });
     pearl.visible = false;
-    wing.tag(pearl, { id: 'moon-pearl', label: '月光星珠', role: 'projectile', tunableKeys: ['ballFallSpeed', 'catchWindowPx'] });
+    wing.tag(pearl, {
+      id: 'moon-pearl',
+      label: '月光星珠',
+      role: 'projectile',
+      tunableKeys: ['ballFallSpeed', 'catchWindowPx']
+    });
 
     // Circus Seal Hero
     seal = wing.slot2d('seal-hero', {
@@ -195,17 +241,32 @@ await wingPlay({
 
     streakLabel = game.text('连击 0 / 3', { x: W / 2, y: 52, size: 18, color: 0xfde68a, align: 'center', bold: true });
     statusLabel = game.text('留意上方两侧月牙——哪边先弯，星珠就落向哪边', {
-      x: W / 2, y: 492, size: 17, color: 0xe2e8f0, align: 'center'
+      x: W / 2,
+      y: 492,
+      size: 17,
+      color: 0xe2e8f0,
+      align: 'center'
     });
     subHint = game.text('按 ← / → 或点击左/右幕布，等星珠落进鼻尖光环再出手', {
-      x: W / 2, y: 516, size: 13, color: 0x94a3b8, align: 'center'
+      x: W / 2,
+      y: 516,
+      size: 13,
+      color: 0x94a3b8,
+      align: 'center'
     });
 
     phase = 'cue-pause';
     chosenSide = 'left';
     timer = 0.55;
     pearlVy = 0;
-    wing.state({ phase, streak, targetStreak: Number(wing.tune('targetStreak', 3)), totalCatches, whiffs, moonRiseDone: false });
+    wing.state({
+      phase,
+      streak,
+      targetStreak: Number(wing.tune('targetStreak', 3)),
+      totalCatches,
+      whiffs,
+      moonRiseDone: false
+    });
   },
 
   update(dt, game, wing) {
@@ -220,7 +281,8 @@ await wingPlay({
       comboOrbs[i].visible = i < targetStreak;
       const offset = ((targetStreak - 1) * 28) / 2;
       comboOrbs[i].x = W / 2 - offset + i * 28;
-      comboOrbs[i].graphics.clear()
+      comboOrbs[i].graphics
+        .clear()
         .beginFill(i < streak ? 0xfacc15 : 0x334155)
         .drawCircle(0, 0, i < streak ? 8 : 6)
         .endFill();
@@ -234,8 +296,8 @@ await wingPlay({
       s.sprite.alpha = 0.25 + 0.45 * Math.abs(Math.sin(game.time * 1.8 + s.phase));
     }
     seal.scaleY = 1 + Math.sin(game.time * 4.2) * 0.025;
-    seal.x += ((W / 2 + sealLean * 125) - seal.x) * Math.min(1, dt * 14);
-    seal.rotation += ((sealLean * 12) - seal.rotation) * Math.min(1, dt * 12);
+    seal.x += (W / 2 + sealLean * 125 - seal.x) * Math.min(1, dt * 14);
+    seal.rotation += (sealLean * 12 - seal.rotation) * Math.min(1, dt * 12);
     sealLean *= Math.max(0, 1 - dt * 5);
 
     if (moonRiseDone) {
@@ -283,7 +345,8 @@ await wingPlay({
         activeMoon.rotation = chosenSide === 'left' ? -24 : 24;
         game.tween(activeMoon).to({ rotation: 0 }, leadSec * 0.85, 'elasticOut');
         game.sfx.play('crescent-cue', { pitch: chosenSide === 'left' ? 0.94 : 1.08 });
-        statusLabel.text = chosenSide === 'left' ? '🌙 左侧月牙弯下了！等星珠落到鼻尖再按 ←' : '🌙 右侧月牙弯下了！等星珠落到鼻尖再按 →';
+        statusLabel.text =
+          chosenSide === 'left' ? '🌙 左侧月牙弯下了！等星珠落到鼻尖再按 ←' : '🌙 右侧月牙弯下了！等星珠落到鼻尖再按 →';
         wing.emitEvent('cue', chosenSide === 'left' ? '左月牙弯下预告' : '右月牙弯下预告', { side: chosenSide });
       }
     } else if (phase === 'telegraph') {
@@ -394,10 +457,13 @@ await wingPlay({
           } else {
             // Bounce pearl gracefully upward and fade
             const bx = pearl.x;
-            game.tween(pearl).to({ x: W / 2, y: 70, alpha: 0 }, 0.34, 'quadOut').call(() => {
-              pearl.visible = false;
-              pearl.alpha = 1;
-            });
+            game
+              .tween(pearl)
+              .to({ x: W / 2, y: 70, alpha: 0 }, 0.34, 'quadOut')
+              .call(() => {
+                pearl.visible = false;
+                pearl.alpha = 1;
+              });
             statusLabel.text = `✨ 鼻尖稳稳接住！（${streak}/${targetStreak}）下一颗要重新看月牙判断！`;
             wing.emitEvent('hit', `鼻尖完美接球 (${streak}/${targetStreak})`, { side: chosenSide, x: bx });
             phase = 'cue-pause';

@@ -6,17 +6,15 @@
 
 const VERSION_SPECS = [
   null,
-  { totalCw: 26, ecCw: 7, align: [] },        // v1 (21x21, max 17 bytes)
-  { totalCw: 44, ecCw: 10, align: [6, 18] },  // v2 (25x25, max 32 bytes)
-  { totalCw: 70, ecCw: 15, align: [6, 22] },  // v3 (29x29, max 53 bytes)
+  { totalCw: 26, ecCw: 7, align: [] }, // v1 (21x21, max 17 bytes)
+  { totalCw: 44, ecCw: 10, align: [6, 18] }, // v2 (25x25, max 32 bytes)
+  { totalCw: 70, ecCw: 15, align: [6, 22] }, // v3 (29x29, max 53 bytes)
   { totalCw: 100, ecCw: 20, align: [6, 26] }, // v4 (33x33, max 78 bytes)
-  { totalCw: 134, ecCw: 26, align: [6, 30] }  // v5 (37x37, max 106 bytes)
+  { totalCw: 134, ecCw: 26, align: [6, 30] } // v5 (37x37, max 106 bytes)
 ];
 
 // Precomputed BCH(15,5) Format Info Strings for ECC Level L (01) across Masks 0..7
-const FORMAT_BITS_LEVEL_L = [
-  0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976
-];
+const FORMAT_BITS_LEVEL_L = [0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976];
 
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -69,7 +67,7 @@ function rsComputeRemainder(data, ecLen) {
 export function generateQrSvg(text, { dark = '#060913', light = '#ffffff', margin = 3 } = {}) {
   const bytes = Buffer.from(String(text || ''), 'utf8');
   let version = 1;
-  while (version <= 5 && bytes.length > (VERSION_SPECS[version].totalCw - VERSION_SPECS[version].ecCw - 2)) {
+  while (version <= 5 && bytes.length > VERSION_SPECS[version].totalCw - VERSION_SPECS[version].ecCw - 2) {
     version++;
   }
   if (version > 5) {
@@ -122,7 +120,8 @@ export function generateQrSvg(text, { dark = '#060913', light = '#ffffff', margi
   const drawFinder = (topR, leftC) => {
     for (let dr = -1; dr <= 7; dr++) {
       for (let dc = -1; dc <= 7; dc++) {
-        const r = topR + dr, c = leftC + dc;
+        const r = topR + dr,
+          c = leftC + dc;
         if (r < 0 || r >= size || c < 0 || c >= size) continue;
         const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
         const onRing = dr === 0 || dr === 6 || dc === 0 || dc === 6;
@@ -175,7 +174,7 @@ export function generateQrSvg(text, { dark = '#060913', light = '#ffffff', margi
   for (let right = size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
     for (let vert = 0; vert < size; vert++) {
-      const r = upward ? (size - 1 - vert) : vert;
+      const r = upward ? size - 1 - vert : vert;
       for (let j = 0; j < 2; j++) {
         const c = right - j;
         if (!isFunc[r][c]) {
@@ -203,7 +202,7 @@ export function generateQrSvg(text, { dark = '#060913', light = '#ffffff', margi
 
   // Write Format Information bits for Level L + Mask 0
   const fmt = FORMAT_BITS_LEVEL_L[maskId];
-  const fmtBit = (i) => (fmt >>> i) & 1;
+  const fmtBit = i => (fmt >>> i) & 1;
   // Top-left around finder
   for (let i = 0; i <= 5; i++) modules[8][i] = fmtBit(14 - i);
   modules[8][7] = fmtBit(8);

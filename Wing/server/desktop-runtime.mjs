@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 
 function runProcessCapture(exe, args, timeoutMs = 120_000) {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -31,13 +31,19 @@ function runProcessCapture(exe, args, timeoutMs = 120_000) {
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        try { child.kill(); } catch {}
+        try {
+          child.kill();
+        } catch {}
         resolve({ code: -2, stdout, stderr: 'Dialog timeout' });
       }
     }, timeoutMs);
 
-    child.stdout?.on('data', d => { stdout += d.toString('utf8'); });
-    child.stderr?.on('data', d => { stderr += d.toString('utf8'); });
+    child.stdout?.on('data', d => {
+      stdout += d.toString('utf8');
+    });
+    child.stderr?.on('data', d => {
+      stderr += d.toString('utf8');
+    });
     child.on('error', err => {
       if (!settled) {
         settled = true;
@@ -78,7 +84,9 @@ export async function pickNativeFolder({ title = '选择白鹭引擎 7 游戏项
       '$top.TopMost = $true',
       '$res = $dlg.ShowDialog($top)',
       'if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }'
-    ].filter(Boolean).join('; ');
+    ]
+      .filter(Boolean)
+      .join('; ');
 
     const out = await runProcessCapture('powershell.exe', ['-NoProfile', '-Sta', '-Command', psScript]);
     if (out.code === 0 && out.stdout) {
@@ -89,7 +97,10 @@ export async function pickNativeFolder({ title = '选择白鹭引擎 7 游戏项
 
   if (process.platform === 'darwin') {
     const safeTitle = String(title).replace(/"/g, '\\"');
-    const out = await runProcessCapture('osascript', ['-e', `POSIX path of (choose folder with prompt "${safeTitle}")`]);
+    const out = await runProcessCapture('osascript', [
+      '-e',
+      `POSIX path of (choose folder with prompt "${safeTitle}")`
+    ]);
     if (out.code === 0 && out.stdout) {
       return { ok: true, canceled: false, path: out.stdout.trim() };
     }
@@ -136,7 +147,10 @@ export async function pickNativeFiles({
 
     const out = await runProcessCapture('powershell.exe', ['-NoProfile', '-Sta', '-Command', psScript]);
     if (out.code === 0 && out.stdout) {
-      const files = out.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const files = out.stdout
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean);
       return { ok: true, canceled: files.length === 0, files };
     }
     return { ok: true, canceled: true, files: [] };
@@ -248,10 +262,10 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
 
   if (!globalThis.__EGRET_WING_CRASH_SHIELD__) {
     globalThis.__EGRET_WING_CRASH_SHIELD__ = true;
-    process.on('uncaughtException', (err) => {
+    process.on('uncaughtException', err => {
       recordShieldedError('uncaughtException', err);
     });
-    process.on('unhandledRejection', (reason) => {
+    process.on('unhandledRejection', reason => {
       recordShieldedError('unhandledRejection', reason);
     });
   }
@@ -384,7 +398,9 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
       }
     }
     const prevVersion = readPkgVersion();
-    rollbackMap['__ota_meta__.json'] = strToU8(JSON.stringify({ previousVersion: prevVersion, createdAt: new Date().toISOString() }));
+    rollbackMap['__ota_meta__.json'] = strToU8(
+      JSON.stringify({ previousVersion: prevVersion, createdAt: new Date().toISOString() })
+    );
     fs.writeFileSync(path.join(rollbackDir, 'rollback.zip'), Buffer.from(zipSync(rollbackMap, { level: 6 })));
 
     // Atomically write updated files

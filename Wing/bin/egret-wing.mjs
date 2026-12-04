@@ -26,10 +26,11 @@ console.log(`   无感 MCP 端点 : ${app.url}/mcp`);
 console.log(`========================================================\n`);
 
 if (!noOpen) {
-  const openCmd = process.platform === 'win32'
-    ? `start "" "${app.url}"`
-    : process.platform === 'darwin'
-      ? `open "${app.url}"`
-      : `xdg-open "${app.url}"`;
+  const openCmd =
+    process.platform === 'win32'
+      ? `start "" "${app.url}"`
+      : process.platform === 'darwin'
+        ? `open "${app.url}"`
+        : `xdg-open "${app.url}"`;
   exec(openCmd);
 }

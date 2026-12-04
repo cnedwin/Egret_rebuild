@@ -12,7 +12,13 @@ import { synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
 function walkFiles(dir, maxFiles = 250, out = []) {
   if (!fs.existsSync(dir) || out.length >= maxFiles) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'bin-debug' || entry.name === 'bin-release' || entry.name.startsWith('.')) continue;
+    if (
+      entry.name === 'node_modules' ||
+      entry.name === 'bin-debug' ||
+      entry.name === 'bin-release' ||
+      entry.name.startsWith('.')
+    )
+      continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walkFiles(full, maxFiles, out);
     else out.push(full);
@@ -37,13 +43,7 @@ export function createSampleEgret5Fixture(preset = 'star-wing') {
     compilerVersion: '5.2.33',
     template: {},
     target: { current: 'web' },
-    modules: [
-      { name: 'egret' },
-      { name: 'eui' },
-      { name: 'assetsmanager' },
-      { name: 'tween' },
-      { name: 'dragonBones' }
-    ]
+    modules: [{ name: 'egret' }, { name: 'eui' }, { name: 'assetsmanager' }, { name: 'tween' }, { name: 'dragonBones' }]
   };
   fs.writeFileSync(path.join(tmpDir, 'egretProperties.json'), JSON.stringify(egretProps, null, 2), 'utf8');
 
@@ -143,7 +143,9 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
       apiHits.eui += (src.match(/eui\.\w+/g) || []).length;
       apiHits.dragonBones += (src.match(/dragonBones\.\w+/g) || []).length;
 
-      const numMatches = src.matchAll(/(?:private|public|readonly|let|const)\s+([a-zA-Z0-9_]*(?:Speed|Radius|Hp|Window|Goal|Rate)[a-zA-Z0-9_]*)\s*(?::\s*number)?\s*=\s*([0-9]+(?:\.[0-9]+)?)/g);
+      const numMatches = src.matchAll(
+        /(?:private|public|readonly|let|const)\s+([a-zA-Z0-9_]*(?:Speed|Radius|Hp|Window|Goal|Rate)[a-zA-Z0-9_]*)\s*(?::\s*number)?\s*=\s*([0-9]+(?:\.[0-9]+)?)/g
+      );
       for (const m of numMatches) {
         if (extractedConsts.length < 4) {
           extractedConsts.push({ name: m[1], value: Number(m[2]) });
@@ -200,7 +202,8 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
 
     const slots = (spec.slots || []).map((s, idx) => {
       if (idx === 0 && firstImg) return { ...s, url: firstImg.url, lastProvider: '白鹭 5 原工程资产无损迁入' };
-      if (s.kind?.startsWith('audio') && firstAudio) return { ...s, url: firstAudio.url, lastProvider: '白鹭 5 原工程音效无损迁入' };
+      if (s.kind?.startsWith('audio') && firstAudio)
+        return { ...s, url: firstAudio.url, lastProvider: '白鹭 5 原工程音效无损迁入' };
       return s;
     });
 
@@ -236,9 +239,13 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
       `- **迁移管线**：${cliMigrateNote}`,
       `- **AST 扫描统计**：\`${tsFiles.length}\` 个 TypeScript 源码文件、\`${exmlFiles.length}\` 个 EUI \`.exml\` 皮肤、无损搬迁 \`${copiedAssets.length}\` 份美术/音频资产`,
       `- **API 语义映射摘要**：显示对象 (\`${apiHits.display}\` 处) · 位图/RES (\`${apiHits.bitmapRes}\` 处) · Tween 缓动 (\`${apiHits.tween}\` 处) · 触摸事件 (\`${apiHits.touchEvent}\` 处) · EUI 组件 (\`${apiHits.eui}\` 处)`,
-      extractedConsts.length ? `- **自动提取原工程手感常量**：${extractedConsts.map(c => `\`${c.name}=${c.value}\``).join('、')}` : '',
+      extractedConsts.length
+        ? `- **自动提取原工程手感常量**：${extractedConsts.map(c => `\`${c.name}=${c.value}\``).join('、')}`
+        : '',
       '- **AI 现代化体验升级**：已在保留原角色资产的基础上，自动升级为 60FPS WebGL2 因果舞台，补齐「极限反制 + 三选一肉鸽构筑 + 终幕首领战 + 动态四态呼吸动作」！'
-    ].filter(Boolean).join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     memory.saveBible(projectId, reportMd);
     memory.saveRevisionSnapshot(projectId, {

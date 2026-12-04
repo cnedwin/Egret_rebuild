@@ -20,18 +20,22 @@ import {
 } from './atlas-baker.mjs';
 
 function sanitizeFileStem(name) {
-  return String(name || 'asset')
-    .replace(/\.[^.]+$/, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 36) || 'asset';
+  return (
+    String(name || 'asset')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36) || 'asset'
+  );
 }
 
 /**
  * Parses both Spine 3.8 (`xy: x, y` / `size: w, h`) and Spine 4.x (`bounds: x, y, w, h`) `.atlas` files.
  */
 export function parseSpineAtlasText(atlasText) {
-  const lines = String(atlasText || '').replace(/\r\n/g, '\n').split('\n');
+  const lines = String(atlasText || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n');
   const pages = [];
   let currentPage = null;
   let currentRegion = null;
@@ -131,7 +135,8 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
   if (byok && typeof byok.pickAvailableLlm === 'function' && byok.pickAvailableLlm()) {
     try {
       const llmRes = await byok.generateMultimodalText({
-        systemPrompt: 'Output ONLY JSON: {"armorHex":"#RRGGBB","trimHex":"#RRGGBB","capeHex":"#RRGGBB","visorHex":"#RRGGBB","weaponHex":"#RRGGBB","weaponKind":"blade|staff|shield"}',
+        systemPrompt:
+          'Output ONLY JSON: {"armorHex":"#RRGGBB","trimHex":"#RRGGBB","capeHex":"#RRGGBB","visorHex":"#RRGGBB","weaponHex":"#RRGGBB","weaponKind":"blade|staff|shield"}',
         userPrompt: `Design Spine 2D character color palette for: ${p}`
       });
       const match = /\{[\s\S]*\}/.exec(llmRes?.text || '');
@@ -155,13 +160,13 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
   const sheetRgba = new Uint8Array(sheetW * sheetH * 4);
 
   const regions = {
-    head:   { x: 8,   y: 8,   width: 64, height: 64 },
-    torso:  { x: 80,  y: 8,   width: 64, height: 76 },
-    cape:   { x: 152, y: 8,   width: 88, height: 96 },
-    arm_l:  { x: 8,   y: 92,  width: 36, height: 60 },
-    arm_r:  { x: 52,  y: 92,  width: 36, height: 60 },
-    leg_l:  { x: 96,  y: 96,  width: 36, height: 64 },
-    leg_r:  { x: 140, y: 96,  width: 36, height: 64 },
+    head: { x: 8, y: 8, width: 64, height: 64 },
+    torso: { x: 80, y: 8, width: 64, height: 76 },
+    cape: { x: 152, y: 8, width: 88, height: 96 },
+    arm_l: { x: 8, y: 92, width: 36, height: 60 },
+    arm_r: { x: 52, y: 92, width: 36, height: 60 },
+    leg_l: { x: 96, y: 96, width: 36, height: 64 },
+    leg_r: { x: 140, y: 96, width: 36, height: 64 },
     weapon: { x: 184, y: 112, width: 60, height: 128 }
   };
 
@@ -170,9 +175,17 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
   drawFilledRoundRect(sheetRgba, sheetW, sheetH, 8 + 14, 8 + 26, 36, 14, 6, cDark);
   drawFilledEllipse(sheetRgba, sheetW, sheetH, 8 + 24, 8 + 33, 4.5, 4.5, cVisor);
   drawFilledEllipse(sheetRgba, sheetW, sheetH, 8 + 40, 8 + 33, 4.5, 4.5, cVisor);
-  drawFilledPolygon(sheetRgba, sheetW, sheetH, [
-    { x: 8 + 32, y: 8 + 3 }, { x: 8 + 22, y: 8 + 16 }, { x: 8 + 42, y: 8 + 16 }
-  ], cTrim);
+  drawFilledPolygon(
+    sheetRgba,
+    sheetW,
+    sheetH,
+    [
+      { x: 8 + 32, y: 8 + 3 },
+      { x: 8 + 22, y: 8 + 16 },
+      { x: 8 + 42, y: 8 + 16 }
+    ],
+    cTrim
+  );
 
   // 2. Torso (armored chestplate + glowing neural core)
   drawFilledRoundRect(sheetRgba, sheetW, sheetH, 80 + 10, 8 + 8, 44, 60, 14, cArmor);
@@ -180,13 +193,19 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
   drawFilledEllipse(sheetRgba, sheetW, sheetH, 80 + 32, 8 + 34, 8, 8, cTrim);
 
   // 3. Cape (flowing heroic mantle)
-  drawFilledPolygon(sheetRgba, sheetW, sheetH, [
-    { x: 152 + 24, y: 8 + 6 },
-    { x: 152 + 64, y: 8 + 6 },
-    { x: 152 + 82, y: 8 + 88 },
-    { x: 152 + 44, y: 8 + 76 },
-    { x: 152 + 8,  y: 8 + 90 }
-  ], cCape);
+  drawFilledPolygon(
+    sheetRgba,
+    sheetW,
+    sheetH,
+    [
+      { x: 152 + 24, y: 8 + 6 },
+      { x: 152 + 64, y: 8 + 6 },
+      { x: 152 + 82, y: 8 + 88 },
+      { x: 152 + 44, y: 8 + 76 },
+      { x: 152 + 8, y: 8 + 90 }
+    ],
+    cCape
+  );
 
   // 4. Arms & Legs
   drawFilledRoundRect(sheetRgba, sheetW, sheetH, 8 + 8, 92 + 6, 20, 48, 9, cArmor);
@@ -205,13 +224,19 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
     drawFilledRoundRect(sheetRgba, sheetW, sheetH, 184 + 16, 112 + 34, 28, 52, 10, cCape);
   } else {
     // Radiant energy blade
-    drawFilledPolygon(sheetRgba, sheetW, sheetH, [
-      { x: 184 + 30, y: 112 + 4 },
-      { x: 184 + 43, y: 112 + 32 },
-      { x: 184 + 39, y: 112 + 92 },
-      { x: 184 + 21, y: 112 + 92 },
-      { x: 184 + 17, y: 112 + 32 }
-    ], cWeapon);
+    drawFilledPolygon(
+      sheetRgba,
+      sheetW,
+      sheetH,
+      [
+        { x: 184 + 30, y: 112 + 4 },
+        { x: 184 + 43, y: 112 + 32 },
+        { x: 184 + 39, y: 112 + 92 },
+        { x: 184 + 21, y: 112 + 92 },
+        { x: 184 + 17, y: 112 + 32 }
+      ],
+      cWeapon
+    );
     drawFilledRoundRect(sheetRgba, sheetW, sheetH, 184 + 12, 112 + 90, 36, 9, 4, cTrim);
     drawFilledRoundRect(sheetRgba, sheetW, sheetH, 184 + 25, 112 + 98, 10, 22, 4, cDark);
   }
@@ -316,36 +341,146 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
     animations: {
       idle: {
         bones: {
-          hip: { translate: [{ time: 0, y: 0 }, { time: 0.6, y: -3.5 }, { time: 1.2, y: 0 }] },
-          head: { rotate: [{ time: 0, value: -2 }, { time: 0.6, value: 3 }, { time: 1.2, value: -2 }] },
-          cape: { rotate: [{ time: 0, value: -4 }, { time: 0.6, value: 6 }, { time: 1.2, value: -4 }] },
-          arm_l: { rotate: [{ time: 0, value: 8 }, { time: 0.6, value: -6 }, { time: 1.2, value: 8 }] },
-          arm_r: { rotate: [{ time: 0, value: -8 }, { time: 0.6, value: 6 }, { time: 1.2, value: -8 }] }
+          hip: {
+            translate: [
+              { time: 0, y: 0 },
+              { time: 0.6, y: -3.5 },
+              { time: 1.2, y: 0 }
+            ]
+          },
+          head: {
+            rotate: [
+              { time: 0, value: -2 },
+              { time: 0.6, value: 3 },
+              { time: 1.2, value: -2 }
+            ]
+          },
+          cape: {
+            rotate: [
+              { time: 0, value: -4 },
+              { time: 0.6, value: 6 },
+              { time: 1.2, value: -4 }
+            ]
+          },
+          arm_l: {
+            rotate: [
+              { time: 0, value: 8 },
+              { time: 0.6, value: -6 },
+              { time: 1.2, value: 8 }
+            ]
+          },
+          arm_r: {
+            rotate: [
+              { time: 0, value: -8 },
+              { time: 0.6, value: 6 },
+              { time: 1.2, value: -8 }
+            ]
+          }
         }
       },
       move: {
         bones: {
-          hip: { translate: [{ time: 0, y: 0 }, { time: 0.15, y: -5 }, { time: 0.3, y: 0 }, { time: 0.45, y: -5 }, { time: 0.6, y: 0 }] },
-          torso: { rotate: [{ time: 0, value: 8 }, { time: 0.3, value: 11 }, { time: 0.6, value: 8 }] },
-          cape: { rotate: [{ time: 0, value: -18 }, { time: 0.3, value: -28 }, { time: 0.6, value: -18 }] },
-          leg_l: { rotate: [{ time: 0, value: 32 }, { time: 0.3, value: -32 }, { time: 0.6, value: 32 }] },
-          leg_r: { rotate: [{ time: 0, value: -32 }, { time: 0.3, value: 32 }, { time: 0.6, value: -32 }] },
-          arm_l: { rotate: [{ time: 0, value: -28 }, { time: 0.3, value: 28 }, { time: 0.6, value: -28 }] },
-          arm_r: { rotate: [{ time: 0, value: 24 }, { time: 0.3, value: -20 }, { time: 0.6, value: 24 }] }
+          hip: {
+            translate: [
+              { time: 0, y: 0 },
+              { time: 0.15, y: -5 },
+              { time: 0.3, y: 0 },
+              { time: 0.45, y: -5 },
+              { time: 0.6, y: 0 }
+            ]
+          },
+          torso: {
+            rotate: [
+              { time: 0, value: 8 },
+              { time: 0.3, value: 11 },
+              { time: 0.6, value: 8 }
+            ]
+          },
+          cape: {
+            rotate: [
+              { time: 0, value: -18 },
+              { time: 0.3, value: -28 },
+              { time: 0.6, value: -18 }
+            ]
+          },
+          leg_l: {
+            rotate: [
+              { time: 0, value: 32 },
+              { time: 0.3, value: -32 },
+              { time: 0.6, value: 32 }
+            ]
+          },
+          leg_r: {
+            rotate: [
+              { time: 0, value: -32 },
+              { time: 0.3, value: 32 },
+              { time: 0.6, value: -32 }
+            ]
+          },
+          arm_l: {
+            rotate: [
+              { time: 0, value: -28 },
+              { time: 0.3, value: 28 },
+              { time: 0.6, value: -28 }
+            ]
+          },
+          arm_r: {
+            rotate: [
+              { time: 0, value: 24 },
+              { time: 0.3, value: -20 },
+              { time: 0.6, value: 24 }
+            ]
+          }
         }
       },
       attack: {
         bones: {
-          torso: { rotate: [{ time: 0, value: -12 }, { time: 0.12, value: 18 }, { time: 0.36, value: 0 }] },
-          arm_r: { rotate: [{ time: 0, value: -65 }, { time: 0.12, value: 58 }, { time: 0.36, value: -8 }] },
-          weapon: { rotate: [{ time: 0, value: -30 }, { time: 0.12, value: 42 }, { time: 0.36, value: 0 }] },
-          cape: { rotate: [{ time: 0, value: 12 }, { time: 0.15, value: -32 }, { time: 0.36, value: -4 }] }
+          torso: {
+            rotate: [
+              { time: 0, value: -12 },
+              { time: 0.12, value: 18 },
+              { time: 0.36, value: 0 }
+            ]
+          },
+          arm_r: {
+            rotate: [
+              { time: 0, value: -65 },
+              { time: 0.12, value: 58 },
+              { time: 0.36, value: -8 }
+            ]
+          },
+          weapon: {
+            rotate: [
+              { time: 0, value: -30 },
+              { time: 0.12, value: 42 },
+              { time: 0.36, value: 0 }
+            ]
+          },
+          cape: {
+            rotate: [
+              { time: 0, value: 12 },
+              { time: 0.15, value: -32 },
+              { time: 0.36, value: -4 }
+            ]
+          }
         }
       },
       hit: {
         bones: {
-          hip: { translate: [{ time: 0, x: 0 }, { time: 0.08, x: -8 }, { time: 0.25, x: 0 }] },
-          torso: { rotate: [{ time: 0, value: 0 }, { time: 0.08, value: -18 }, { time: 0.25, value: 0 }] }
+          hip: {
+            translate: [
+              { time: 0, x: 0 },
+              { time: 0.08, x: -8 },
+              { time: 0.25, x: 0 }
+            ]
+          },
+          torso: {
+            rotate: [
+              { time: 0, value: 0 },
+              { time: 0.08, value: -18 },
+              { time: 0.25, value: 0 }
+            ]
+          }
         }
       }
     },
@@ -373,8 +508,7 @@ export async function generateAgentSpineCharacter({ projectId, projectDir, slotI
 }
 
 function decodeIncomingFileBuffer(fileObj) {
-  const b64 = String(fileObj.dataBase64 || fileObj.dataUrl || '')
-    .replace(/^data:[^;]+;base64,/, '');
+  const b64 = String(fileObj.dataBase64 || fileObj.dataUrl || '').replace(/^data:[^;]+;base64,/, '');
   return Buffer.from(b64, 'base64');
 }
 
@@ -397,9 +531,7 @@ export function importLocalDroppedAssets({
   const assetsDir = path.join(projectDir, 'assets');
   fs.mkdirSync(assetsDir, { recursive: true });
   const slotsPath = path.join(projectDir, 'slots.json');
-  const slotsDoc = fs.existsSync(slotsPath)
-    ? JSON.parse(fs.readFileSync(slotsPath, 'utf8'))
-    : { slots: [] };
+  const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
 
   const stamp = Date.now().toString(36);
   const byExt = {
@@ -461,7 +593,10 @@ export function importLocalDroppedAssets({
     };
     fs.writeFileSync(path.join(assetsDir, savedSpineName), JSON.stringify(rawSpineJson, null, 2) + '\n', 'utf8');
 
-    const slotId = targetSlotId || (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' || s.kind === 'spine2d')?.id || `spine-${stem}`;
+    const slotId =
+      targetSlotId ||
+      (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' || s.kind === 'spine2d')?.id ||
+      `spine-${stem}`;
     const animNames = Object.keys(rawSpineJson.animations || {});
     const slot = upsertSlot({
       id: slotId,
@@ -498,7 +633,11 @@ export function importLocalDroppedAssets({
         frameUrls.push(`/games-live/${projectId}/assets/${subName}`);
       });
       const sheetName = `${stem}-${stamp}.sheet.json`;
-      fs.writeFileSync(path.join(assetsDir, sheetName), JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(
+        path.join(assetsDir, sheetName),
+        JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n',
+        'utf8'
+      );
       const slotId = targetSlotId || (slotsDoc.slots || []).find(s => s.kind === 'sprite2d')?.id || `atlas-${stem}`;
       const slot = upsertSlot({
         id: slotId,
@@ -523,7 +662,11 @@ export function importLocalDroppedAssets({
       frameUrls.push(`/games-live/${projectId}/assets/${fname}`);
     });
     const sheetName = `${stem}-${stamp}.sheet.json`;
-    fs.writeFileSync(path.join(assetsDir, sheetName), JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(
+      path.join(assetsDir, sheetName),
+      JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n',
+      'utf8'
+    );
     const slotId = targetSlotId || (slotsDoc.slots || []).find(s => s.kind === 'sprite2d')?.id || `seq-${stem}`;
     const slot = upsertSlot({
       id: slotId,
@@ -541,7 +684,9 @@ export function importLocalDroppedAssets({
       const fname = `${stem}-${stamp}${ext}`;
       fs.writeFileSync(path.join(assetsDir, fname), decodeIncomingFileBuffer(imgFile));
       const assetUrl = `/games-live/${projectId}/assets/${fname}`;
-      const fallbackHeroSlot = !dropStagePos ? (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' && !s.url)?.id : null;
+      const fallbackHeroSlot = !dropStagePos
+        ? (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' && !s.url)?.id
+        : null;
       const slotId = targetSlotId || fallbackHeroSlot || `sprite-${stem}-${stamp.slice(-3)}`;
       const slot = upsertSlot({
         id: slotId,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = 960;
@@ -37,7 +38,7 @@ await wingPlay({
     ensureSaveInitialized(wing);
 
     // =========================================================================
-    // SCENE 1: 🏠 星穹铁匠铺（跨局养成与战前整备主城）
+    // SCENE 1: 🏠 the Starforge smithy, the hub for progress kept across runs and preparation before a battle
     // =========================================================================
     let campHero = null;
     let campHud = null;
@@ -56,13 +57,17 @@ await wingPlay({
           gr.beginLinearGradientFill(0, 0, 0, H, [
             { offset: 0, color: 0x131d3b },
             { offset: 1, color: 0x070b16 }
-          ]).drawRect(0, 0, W, H).endFill();
+          ])
+            .drawRect(0, 0, W, H)
+            .endFill();
           gr.beginFill(0x1e293b, 0.75).drawRoundRect(320, 74, 320, 178, 20).endFill();
           gr.lineStyle(2, 0x38bdf8, 0.35).drawRoundRect(320, 74, 320, 178, 20);
           gr.beginRadialGradientFill(480, 185, 110, [
             { offset: 0, color: 0xf59e0b, alpha: 0.42 },
             { offset: 1, color: 0xf59e0b, alpha: 0 }
-          ]).drawCircle(480, 185, 110).endFill();
+          ])
+            .drawCircle(480, 185, 110)
+            .endFill();
           gr.beginFill(0x334155).drawRoundRect(432, 214, 96, 22, 6).endFill();
           gr.beginFill(0x64748b).drawRoundRect(446, 198, 68, 18, 5).endFill();
         });
@@ -90,7 +95,11 @@ await wingPlay({
 
         campHud = g.text('', { x: W / 2, y: 20, size: 20, color: 0xfef08a, bold: true, align: 'center' });
         g.text('点击锻造卡消耗星币永久强化属性（或按数字键 1 / 2 / 3），按【空格】立即出征裂隙！', {
-          x: W / 2, y: 50, size: 12.5, color: 0x94a3b8, align: 'center'
+          x: W / 2,
+          y: 50,
+          size: 12.5,
+          color: 0x94a3b8,
+          align: 'center'
         });
 
         const upgrades = w.table('upgrades', DEFAULT_UPGRADES);
@@ -124,7 +133,13 @@ await wingPlay({
           });
           panel.x = cx;
           panel.y = cy;
-          w.tag(panel, { id: `forge-card-${row.id}`, label: `锻造台:${row.name}`, role: 'ui-card', width: 252, height: 136 });
+          w.tag(panel, {
+            id: `forge-card-${row.id}`,
+            label: `锻造台:${row.name}`,
+            role: 'ui-card',
+            width: 252,
+            height: 136
+          });
 
           const titleTxt = g.text('', { x: cx, y: cy - 48, size: 16, color: 0xf8fafc, bold: true, align: 'center' });
           const statTxt = g.text('', { x: cx, y: cy - 20, size: 12, color: 0x94a3b8, align: 'center' });
@@ -149,34 +164,64 @@ await wingPlay({
             refreshCampUi();
           };
 
-          const btn = g.button('⚒️ 锻造升级', {
-            x: cx, y: cy + 32, width: 196, height: 38, color: 0x0284c7, textColor: 0xffffff, size: 13.5
-          }, doUpgrade);
+          const btn = g.button(
+            '⚒️ 锻造升级',
+            {
+              x: cx,
+              y: cy + 32,
+              width: 196,
+              height: 38,
+              color: 0x0284c7,
+              textColor: 0xffffff,
+              size: 13.5
+            },
+            doUpgrade
+          );
 
           campCardRefs.push({ row, titleTxt, statTxt, btn, doUpgrade });
         });
 
-        g.button('📺 免费领 +150 星币补给', {
-          x: 295, y: 478, width: 240, height: 44, color: 0x854d0e, textColor: 0xfef08a, size: 14
-        }, () => {
-          w.commercial.rewardedAd({
-            placement: '铁匠铺军需官星币补给',
-            rewardText: '+150 🪙 星币',
-            onReward: () => {
-              w.save.add('coins', 150);
-              g.burst(295, 460, { color: 0xfde047, count: 24, speed: 220, life: 0.5 });
-              w.juice.popup(295, 435, '+150 🪙 补给到账！', { color: 0xfde047, size: 18 });
-              refreshCampUi();
-            }
-          });
-        });
+        g.button(
+          '📺 免费领 +150 星币补给',
+          {
+            x: 295,
+            y: 478,
+            width: 240,
+            height: 44,
+            color: 0x854d0e,
+            textColor: 0xfef08a,
+            size: 14
+          },
+          () => {
+            w.commercial.rewardedAd({
+              placement: '铁匠铺军需官星币补给',
+              rewardText: '+150 🪙 星币',
+              onReward: () => {
+                w.save.add('coins', 150);
+                g.burst(295, 460, { color: 0xfde047, count: 24, speed: 220, life: 0.5 });
+                w.juice.popup(295, 435, '+150 🪙 补给到账！', { color: 0xfde047, size: 18 });
+                refreshCampUi();
+              }
+            });
+          }
+        );
 
-        g.button(`⚔️ 出征第 ${w.save.get('chapter', 1)} 章裂隙讨伐`, {
-          x: 645, y: 478, width: 280, height: 46, color: 0x059669, textColor: 0xffffff, size: 15
-        }, () => {
-          w.commercial.track('stage_start', { chapter: w.save.get('chapter', 1) });
-          void w.scenes.goto('battle');
-        });
+        g.button(
+          `⚔️ 出征第 ${w.save.get('chapter', 1)} 章裂隙讨伐`,
+          {
+            x: 645,
+            y: 478,
+            width: 280,
+            height: 46,
+            color: 0x059669,
+            textColor: 0xffffff,
+            size: 15
+          },
+          () => {
+            w.commercial.track('stage_start', { chapter: w.save.get('chapter', 1) });
+            void w.scenes.goto('battle');
+          }
+        );
 
         w.onTable('upgrades', () => refreshCampUi());
         refreshCampUi();
@@ -196,7 +241,7 @@ await wingPlay({
     });
 
     // =========================================================================
-    // SCENE 2: ⚔️ 裂隙讨伐战（配表驱动怪物波次 + 擦弹弹反 + 肉鸽三选一 + 广告复活）
+    // SCENE 2: ⚔️ the Rift battle: table-driven waves, graze and parry, a roguelite pick of three, revive by rewarded ad
     // =========================================================================
     let hero = null;
     let enemies = [];
@@ -247,7 +292,9 @@ await wingPlay({
           gr.beginLinearGradientFill(0, 0, W, H, [
             { offset: 0, color: 0x0f172a },
             { offset: 1, color: 0x1e1035 }
-          ]).drawRect(0, 0, W, H).endFill();
+          ])
+            .drawRect(0, 0, W, H)
+            .endFill();
           gr.lineStyle(1, 0x38bdf8, 0.12);
           for (let x = 64; x < W; x += 64) gr.moveTo(x, 0).lineTo(x, H);
           for (let y = 64; y < H; y += 64) gr.moveTo(0, y).lineTo(W, y);
@@ -273,14 +320,28 @@ await wingPlay({
         hpBar = g.bar({ x: 18, y: 46, width: 180, height: 11, value: hp, max: maxHp, color: 0x34d399, back: 0x1e293b });
         battleHud = g.text('', { x: 18, y: 15, size: 17, color: 0xf8fafc, bold: true });
 
-        g.button('🏠 撤退回铁匠铺', {
-          x: W - 92, y: 28, width: 146, height: 32, color: 0x1e293b, textColor: 0xcbd5e1, size: 12
-        }, () => {
-          void w.scenes.goto('camp');
-        });
+        g.button(
+          '🏠 撤退回铁匠铺',
+          {
+            x: W - 92,
+            y: 28,
+            width: 146,
+            height: 32,
+            color: 0x1e293b,
+            textColor: 0xcbd5e1,
+            size: 12
+          },
+          () => {
+            void w.scenes.goto('camp');
+          }
+        );
 
         g.text('方向键/触屏移动自动挥斩 · 按【空格】释放圣光弹反盾把敌弹反射轰杀首领！', {
-          x: W / 2, y: H - 20, size: 12, color: 0x94a3b8, align: 'center'
+          x: W / 2,
+          y: H - 20,
+          size: 12,
+          color: 0x94a3b8,
+          align: 'center'
         });
 
         const ch = w.save.get('chapter', 1);
@@ -297,17 +358,23 @@ await wingPlay({
         const chapterScale = 1 + (ch - 1) * 0.22;
 
         const swordDmg = 18 + w.save.get('swordLv', 1) * 12;
-        const parryRad = Number(w.tune('parryRadius', 125)) + (w.save.get('shieldLv', 1) - 1) * 18 + (perks.novaParry ? 42 : 0);
+        const parryRad =
+          Number(w.tune('parryRadius', 125)) + (w.save.get('shieldLv', 1) - 1) * 18 + (perks.novaParry ? 42 : 0);
         const moveSpd = Number(w.tune('baseHeroSpeed', 245)) + (w.save.get('bootLv', 1) - 1) * 22;
         const slashRate = Number(w.tune('slashRate', 1.8));
         const goldMul = Number(w.tune('goldMultiplier', 1.5));
 
         const axis = g.keys.axis();
-        let vx = axis.x, vy = axis.y;
+        let vx = axis.x,
+          vy = axis.y;
         if (g.pointer.down && g.pointer.y > 62) {
-          const dx = g.pointer.x - hero.x, dy = g.pointer.y - hero.y;
+          const dx = g.pointer.x - hero.x,
+            dy = g.pointer.y - hero.y;
           const d = Math.hypot(dx, dy);
-          if (d > 10) { vx = dx / d; vy = dy / d; }
+          if (d > 10) {
+            vx = dx / d;
+            vy = dy / d;
+          }
         }
         hero.x = Math.max(32, Math.min(W - 32, hero.x + vx * moveSpd * dt));
         hero.y = Math.max(76, Math.min(H - 36, hero.y + vy * moveSpd * dt));
@@ -320,9 +387,13 @@ await wingPlay({
             gr.lineStyle(3.5, 0xfef08a, 0.95).drawCircle(0, 0, parryRad);
             gr.beginFill(0x38bdf8, 0.16).drawCircle(0, 0, parryRad).endFill();
           });
-          ring.x = hero.x; ring.y = hero.y;
-          ring.scaleX = 0.35; ring.scaleY = 0.35;
-          g.tween(ring).to({ scaleX: 1, scaleY: 1, alpha: 0 }, 0.24, 'quadOut').call(() => g.remove(ring));
+          ring.x = hero.x;
+          ring.y = hero.y;
+          ring.scaleX = 0.35;
+          ring.scaleY = 0.35;
+          g.tween(ring)
+            .to({ scaleX: 1, scaleY: 1, alpha: 0 }, 0.24, 'quadOut')
+            .call(() => g.remove(ring));
 
           let reflected = 0;
           for (const b of bullets) {
@@ -330,7 +401,8 @@ await wingPlay({
               b.reflected = true;
               b.vx = -b.vx * 2.1;
               b.vy = -b.vy * 2.1;
-              const bx = b.sp.x, by = b.sp.y;
+              const bx = b.sp.x,
+                by = b.sp.y;
               g.remove(b.sp);
               b.sp = g.circle(bx, by, 9, 0xfef08a);
               reflected++;
@@ -352,7 +424,10 @@ await wingPlay({
           let bestD = 99999;
           for (const en of enemies) {
             const d = Math.hypot(en.sp.x - hero.x, en.sp.y - hero.y);
-            if (d < bestD) { bestD = d; nearest = en; }
+            if (d < bestD) {
+              bestD = d;
+              nearest = en;
+            }
           }
           if (nearest) {
             const baseAng = Math.atan2(nearest.sp.y - hero.y, nearest.sp.x - hero.x);
@@ -361,7 +436,8 @@ await wingPlay({
               const proj = g.sprite(gr => {
                 gr.beginFill(0x67e8f9).drawRoundRect(-12, -4, 24, 8, 4).endFill();
               });
-              proj.x = hero.x; proj.y = hero.y;
+              proj.x = hero.x;
+              proj.y = hero.y;
               proj.rotation = (ang * 180) / Math.PI;
               slashes.push({ sp: proj, vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520, dmg: swordDmg, life: 1.1 });
             }
@@ -373,15 +449,25 @@ await wingPlay({
           wave = 2;
           if (!draftShown) {
             draftShown = true;
-            w.juice.draftCards('🎴 星穹剑卫 · 局内战技觉醒', [
-              { id: 'twin', icon: '⚔️', tag: '双生剑气', name: '分影双星斩', desc: '每次挥斩同时射出 2 道追踪星芒剑气' },
-              { id: 'nova', icon: '🛡️', tag: '弹反扩域', name: '圣耀新星盾', desc: '空格完美弹反半径额外扩大 +42px' },
-              { id: 'vamp', icon: '💖', tag: '续航汲取', name: '星魂汲取刃', desc: '每次击破魔物恢复 8 点生命值' }
-            ], (picked) => {
-              if (picked.id === 'twin') perks.twinSlash = true;
-              if (picked.id === 'nova') perks.novaParry = true;
-              if (picked.id === 'vamp') perks.vampiric = true;
-            });
+            w.juice.draftCards(
+              '🎴 星穹剑卫 · 局内战技觉醒',
+              [
+                {
+                  id: 'twin',
+                  icon: '⚔️',
+                  tag: '双生剑气',
+                  name: '分影双星斩',
+                  desc: '每次挥斩同时射出 2 道追踪星芒剑气'
+                },
+                { id: 'nova', icon: '🛡️', tag: '弹反扩域', name: '圣耀新星盾', desc: '空格完美弹反半径额外扩大 +42px' },
+                { id: 'vamp', icon: '💖', tag: '续航汲取', name: '星魂汲取刃', desc: '每次击破魔物恢复 8 点生命值' }
+              ],
+              picked => {
+                if (picked.id === 'twin') perks.twinSlash = true;
+                if (picked.id === 'nova') perks.novaParry = true;
+                if (picked.id === 'vamp') perks.vampiric = true;
+              }
+            );
           }
         } else if (kills >= 11 && wave === 2 && !bossRef) {
           wave = 3;
@@ -410,7 +496,12 @@ await wingPlay({
             isBoss: true
           };
           enemies.push(bossRef);
-          w.juice.banner(`👑 终幕首领 · ${bossRow.name}`, `生命值 ${bossMax}（可在右侧「数值配表」实时修改！）`, '#e879f9', 1.8);
+          w.juice.banner(
+            `👑 终幕首领 · ${bossRow.name}`,
+            `生命值 ${bossMax}（可在右侧「数值配表」实时修改！）`,
+            '#e879f9',
+            1.8
+          );
         }
 
         spawnCd -= dt;
@@ -430,7 +521,8 @@ await wingPlay({
               gr.beginFill(0xfecdd3).drawCircle(0, -3, 5).endFill();
             }
           });
-          eSp.x = sx; eSp.y = sy;
+          eSp.x = sx;
+          eSp.y = sy;
           enemies.push({
             row,
             sp: eSp,
@@ -476,7 +568,12 @@ await wingPlay({
               hp = Math.min(maxHp, hp + 8);
               hpBar.value = hp;
             }
-            g.burst(en.sp.x, en.sp.y, { color: en.isBoss ? 0xe879f9 : 0xfacc15, count: en.isBoss ? 36 : 14, speed: 240, life: 0.5 });
+            g.burst(en.sp.x, en.sp.y, {
+              color: en.isBoss ? 0xe879f9 : 0xfacc15,
+              count: en.isBoss ? 36 : 14,
+              speed: 240,
+              life: 0.5
+            });
             g.sfx.play('coin', { pitch: en.isBoss ? 0.9 : 1.2 });
             w.juice.popup(en.sp.x, en.sp.y - 18, `+${gained}🪙`, { color: 0xfde047, size: en.isBoss ? 22 : 16 });
             const wasBoss = en.isBoss;
@@ -500,7 +597,8 @@ await wingPlay({
             continue;
           }
 
-          const dx = hero.x - en.sp.x, dy = hero.y - en.sp.y;
+          const dx = hero.x - en.sp.x,
+            dy = hero.y - en.sp.y;
           const dist = Math.max(1, Math.hypot(dx, dy));
           if (en.isBoss) {
             en.sp.x = W / 2 + Math.sin(g.time * 1.4) * 240;
@@ -601,7 +699,7 @@ await wingPlay({
     });
 
     // =========================================================================
-    // SCENE 3: 🏆 战利品结算（S级评价 + 激励视频双倍星币 + 返城养成闭环）
+    // SCENE 3: 🏆 loot results: S-rank grading, star coins doubled by rewarded video, and the return to the smithy
     // =========================================================================
     let doubledClaimed = false;
     wing.scenes.register('result', {
@@ -615,46 +713,88 @@ await wingPlay({
           gr.beginLinearGradientFill(0, 0, 0, H, [
             { offset: 0, color: 0x172554 },
             { offset: 1, color: 0x070b16 }
-          ]).drawRect(0, 0, W, H).endFill();
+          ])
+            .drawRect(0, 0, W, H)
+            .endFill();
           gr.beginFill(0x0f172a, 0.92).drawRoundRect(230, 78, 500, 380, 20).endFill();
           gr.lineStyle(2, 0xfacc15, 0.55).drawRoundRect(230, 78, 500, 380, 20);
         });
 
         const rankInfo = w.juice.rankFromScore(lastBattleSummary.score, 900, lastBattleSummary.hpPct);
-        g.text(lastBattleSummary.victory ? `🏆 第 ${lastBattleSummary.chapter} 章讨伐大捷！` : '🛡️ 战术撤退 · 战利品已保全', {
-          x: W / 2, y: 112, size: 24, color: 0xfef08a, bold: true, align: 'center'
-        });
+        g.text(
+          lastBattleSummary.victory ? `🏆 第 ${lastBattleSummary.chapter} 章讨伐大捷！` : '🛡️ 战术撤退 · 战利品已保全',
+          {
+            x: W / 2,
+            y: 112,
+            size: 24,
+            color: 0xfef08a,
+            bold: true,
+            align: 'center'
+          }
+        );
         g.text(`本局评级：${rankInfo.label}`, {
-          x: W / 2, y: 162, size: 20, color: rankInfo.color, bold: true, align: 'center'
+          x: W / 2,
+          y: 162,
+          size: 20,
+          color: rankInfo.color,
+          bold: true,
+          align: 'center'
         });
 
-        const goldTxt = g.text(`本局入库星币：+${lastBattleSummary.earnedGold} 🪙（金库总计 ${w.save.get('coins', 0)} 🪙）`, {
-          x: W / 2, y: 215, size: 15, color: 0xe2e8f0, align: 'center'
-        });
+        const goldTxt = g.text(
+          `本局入库星币：+${lastBattleSummary.earnedGold} 🪙（金库总计 ${w.save.get('coins', 0)} 🪙）`,
+          {
+            x: W / 2,
+            y: 215,
+            size: 15,
+            color: 0xe2e8f0,
+            align: 'center'
+          }
+        );
 
         const bonusAmt = Math.max(50, lastBattleSummary.earnedGold);
-        const adBtn = g.button(`📺 看激励视频再领双倍红利 (+${bonusAmt} 🪙)`, {
-          x: W / 2, y: 300, width: 340, height: 48, color: 0xca8a04, textColor: 0x0f172a, size: 14.5
-        }, () => {
-          if (doubledClaimed) return;
-          w.commercial.rewardedAd({
-            placement: '章节结算双倍星币大奖',
-            rewardText: `额外 +${bonusAmt} 🪙 星币`,
-            onReward: () => {
-              doubledClaimed = true;
-              const total = w.save.add('coins', bonusAmt);
-              goldTxt.text = `🎉 双倍已到账：+${lastBattleSummary.earnedGold + bonusAmt} 🪙（金库总计 ${total} 🪙）`;
-              if (adBtn?.label) adBtn.label.text = '✅ 已领取双倍战利品';
-              g.burst(W / 2, 260, { color: 0xfde047, count: 36, speed: 260, life: 0.6 });
-            }
-          });
-        });
+        const adBtn = g.button(
+          `📺 看激励视频再领双倍红利 (+${bonusAmt} 🪙)`,
+          {
+            x: W / 2,
+            y: 300,
+            width: 340,
+            height: 48,
+            color: 0xca8a04,
+            textColor: 0x0f172a,
+            size: 14.5
+          },
+          () => {
+            if (doubledClaimed) return;
+            w.commercial.rewardedAd({
+              placement: '章节结算双倍星币大奖',
+              rewardText: `额外 +${bonusAmt} 🪙 星币`,
+              onReward: () => {
+                doubledClaimed = true;
+                const total = w.save.add('coins', bonusAmt);
+                goldTxt.text = `🎉 双倍已到账：+${lastBattleSummary.earnedGold + bonusAmt} 🪙（金库总计 ${total} 🪙）`;
+                if (adBtn?.label) adBtn.label.text = '✅ 已领取双倍战利品';
+                g.burst(W / 2, 260, { color: 0xfde047, count: 36, speed: 260, life: 0.6 });
+              }
+            });
+          }
+        );
 
-        g.button('🏠 返回星穹铁匠铺升级神装 (Space)', {
-          x: W / 2, y: 374, width: 340, height: 46, color: 0x0284c7, textColor: 0xffffff, size: 14.5
-        }, () => {
-          void w.scenes.goto('camp');
-        });
+        g.button(
+          '🏠 返回星穹铁匠铺升级神装 (Space)',
+          {
+            x: W / 2,
+            y: 374,
+            width: 340,
+            height: 46,
+            color: 0x0284c7,
+            textColor: 0xffffff,
+            size: 14.5
+          },
+          () => {
+            void w.scenes.goto('camp');
+          }
+        );
 
         w.state({ scene: 'result', ...lastBattleSummary, coins: w.save.get('coins', 0) });
       },
