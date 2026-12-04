@@ -271,13 +271,32 @@ function createWingController(mode, initialConfig) {
   let thumbCanvas = null;
   let thumbCtx = null;
 
+  let pixelProbe = null;
+
+  /** Whether a canvas shows anything now, read from a small copy of it. */
+  function showsPixels(layer) {
+    if (!pixelProbe) {
+      pixelProbe = document.createElement('canvas');
+      pixelProbe.width = 24;
+      pixelProbe.height = 14;
+    }
+    const probe = pixelProbe.getContext('2d', { willReadFrequently: true });
+    probe.clearRect(0, 0, 24, 14);
+    probe.drawImage(layer, 0, 0, 24, 14);
+    const data = probe.getImageData(0, 0, 24, 14).data;
+    for (let at = 3; at < data.length; at += 4) if (data[at] > 8) return true;
+    return false;
+  }
+
   /**
    * Draws the stage as the player sees it into `ctx`, `width` by `height`: every canvas on the page that is not marked
    * `data-wing-overlay`, in document order, where it shows over the game's canvas. A 3D game draws its world on a
-   * canvas of its own under the game's canvas.
+   * canvas of its own under the game's canvas. Returns `'drawn'`, `'blank'` when no canvas showed anything, or false
+   * when there is no stage to draw.
    *
-   * The engine does not keep its drawing buffer, so a canvas reads as blank except right after the engine has drawn a
-   * frame: call this from the frame itself, after it is drawn, or from an animation frame callback.
+   * The engine does not keep its drawing buffer, so a canvas reads as blank except once the engine has drawn a frame
+   * into it. A WebGPU host may present a frame after the animation frame that asked for it: `captureStage` waits for a
+   * frame that shows something.
    */
   function drawStage(ctx, width, height) {
     const canvas = runtime.rawGame?.canvas;
@@ -288,13 +307,15 @@ function createWingController(mode, initialConfig) {
     const sy = height / frame.height;
     ctx.fillStyle = '#0B141B';
     ctx.fillRect(0, 0, width, height);
+    let showing = false;
     for (const layer of document.querySelectorAll('canvas')) {
       if (layer.dataset.wingOverlay !== undefined || !layer.width || !layer.height) continue;
       const box = layer.getBoundingClientRect();
       if (!box.width || !box.height) continue;
+      if (!showing) showing = showsPixels(layer);
       ctx.drawImage(layer, (box.left - frame.left) * sx, (box.top - frame.top) * sy, box.width * sx, box.height * sy);
     }
-    return true;
+    return showing ? 'drawn' : 'blank';
   }
 
   /** Waits for the next animation frame, whose callbacks run after the engine has drawn it. */
@@ -305,9 +326,35 @@ function createWingController(mode, initialConfig) {
   }
 
   /**
+   * The stage as the player sees it, `width` by `height`, from the first of the next `frames` animation frames whose
+   * canvases show something; the last one tried when none does. Null when there is no stage to draw.
+   */
+  async function captureStage(width, height, frames = 12) {
+    const picture = document.createElement('canvas');
+    picture.width = width;
+    picture.height = height;
+    const ctx = picture.getContext('2d');
+    for (let tries = 0; tries < frames; tries++) {
+      await afterNextFrame();
+      const drawn = drawStage(ctx, width, height);
+      if (!drawn) return null;
+      if (drawn === 'drawn') return picture;
+    }
+    return picture;
+  }
+
+  /** The size of a timeline picture: 288 wide, as tall as the stage's shape makes it. */
+  function thumbSize() {
+    const canvas = runtime.rawGame.canvas;
+    const width = 288;
+    return [width, Math.max(54, Math.min(512, Math.round((width * canvas.height) / Math.max(1, canvas.width))))];
+  }
+
+  /**
    * Keeps a small picture of the stage on the timeline, with the frame, time and state it is called at. Called while
-   * the engine updates a frame, it draws once that frame is drawn, before the browser shows it; called at any other
-   * time, it draws after the next frame. Resolves to the picture, or null when none could be drawn.
+   * the engine updates a frame, it draws once that frame is drawn, before the browser shows it, and keeps nothing when
+   * the frame reads as blank; called at any other time, it waits for a frame that shows something. Resolves to the
+   * picture, or null when none could be drawn.
    */
   function captureThumb(eventLabel = null) {
     if (!runtime.rawGame?.canvas || typeof document === 'undefined' || globalThis.__EGRET7_WEAPP_ADAPTED__) {
@@ -319,24 +366,32 @@ function createWingController(mode, initialConfig) {
       state: { ...runtime.latestState },
       event: eventLabel
     };
-    const drawn = runtime.inFrame ? Promise.resolve() : afterNextFrame();
-    return drawn.then(() => keepThumb(taken));
+    if (runtime.inFrame) return Promise.resolve().then(() => keepThumb(taken));
+    const [width, height] = thumbSize();
+    return captureStage(width, height).then(picture => (picture ? keepPicture(taken, picture) : null));
   }
 
-  /** Draws the stage into a timeline picture now and keeps it; null when it cannot be drawn. */
+  /** Draws the stage into a timeline picture now and keeps it; null when it cannot be drawn or shows nothing. */
   function keepThumb(taken) {
     try {
-      const canvas = runtime.rawGame.canvas;
-      const width = 288;
-      const height = Math.max(54, Math.min(512, Math.round((width * canvas.height) / Math.max(1, canvas.width))));
+      const [width, height] = thumbSize();
       if (!thumbCanvas) {
         thumbCanvas = document.createElement('canvas');
         thumbCtx = thumbCanvas.getContext('2d');
       }
       thumbCanvas.width = width;
       thumbCanvas.height = height;
-      if (!drawStage(thumbCtx, width, height)) return null;
-      const dataUrl = thumbCanvas.toDataURL('image/jpeg', 0.62);
+      if (drawStage(thumbCtx, width, height) !== 'drawn') return null;
+      return keepPicture(taken, thumbCanvas);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps a picture of the stage on the timeline, the latest 32 of them. */
+  function keepPicture(taken, picture) {
+    try {
+      const dataUrl = picture.toDataURL('image/jpeg', 0.62);
       const snap = { ...taken, dataUrl };
       runtime.snapshots.push(snap);
       if (runtime.snapshots.length > 32) runtime.snapshots.shift();
@@ -2521,6 +2576,7 @@ function createWingController(mode, initialConfig) {
     },
     drawStage,
     afterNextFrame,
+    captureStage,
     /** Keeps a timeline picture of the next frame, and resolves to it with the inputs and state that led to it. */
     async captureNow(label = '手动快照') {
       const snap = await captureThumb(label);

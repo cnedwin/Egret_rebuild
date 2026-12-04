@@ -512,20 +512,17 @@
 
     /**
      * The frame the creator marked, as the player sees it, with the marks drawn in: a JPEG data URL at the stage's
-     * design width, at most 1280 pixels. Called after the engine has drawn a frame.
+     * design width, at most 1280 pixels. The stage is read from the next frame that shows something.
      */
-    function composeMarkedFrame() {
+    async function composeMarkedFrame() {
       const ctrl = window.__wingController;
       const rect = gameRect();
-      if (!ctrl?.drawStage || !rect) return null;
+      if (!ctrl?.captureStage || !rect) return null;
       const width = Math.min(1280, Math.max(320, Math.round(ctrl.runtime.designWidth || rect.width)));
       const height = Math.round((width * rect.height) / rect.width);
-      const frame = document.createElement('canvas');
-      frame.width = width;
-      frame.height = height;
-      const ctx = frame.getContext('2d');
-      if (!ctrl.drawStage(ctx, width, height)) return null;
-      paintMarks(ctx, 0, 0, width, height, width / rect.width);
+      const frame = await ctrl.captureStage(width, height);
+      if (!frame) return null;
+      paintMarks(frame.getContext('2d'), 0, 0, width, height, width / rect.width);
       return {
         image: frame.toDataURL('image/jpeg', 0.9),
         width,
@@ -858,8 +855,7 @@
         renderMarks();
         reportMarks();
       } else if (msg.type === 'capture-marked') {
-        await ctrl.afterNextFrame();
-        const frame = composeMarkedFrame();
+        const frame = await composeMarkedFrame();
         window.parent.postMessage({
           source: 'egret-wing-stage',
           type: 'marked-frame',
