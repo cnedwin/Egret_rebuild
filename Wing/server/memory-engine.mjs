@@ -117,6 +117,38 @@ export class MemoryEngine {
     return cur;
   }
 
+  /**
+   * What the creator did with a gameplay gene, kept across projects: adopting it counts +1, dismissing it -1. A gene
+   * at -2 or below is no longer offered.
+   */
+  voteGene(geneId, delta) {
+    const cur = this.getTasteProfile();
+    const votes = { ...(cur.geneVotes || {}) };
+    votes[geneId] = Math.max(-5, Math.min(5, (Number(votes[geneId]) || 0) + delta));
+    const next = { ...cur, geneVotes: votes, updatedAt: new Date().toISOString() };
+    writeJsonAtomic(this.tasteFile, next);
+    return next;
+  }
+
+  /** The gameplay genes a project adopted and dismissed. */
+  getProjectGenes(projectId) {
+    const kept = readJsonSafe(path.join(this.projectWingDir(projectId), 'genes.json'), {});
+    return {
+      adopted: Array.isArray(kept.adopted) ? kept.adopted : [],
+      dismissed: Array.isArray(kept.dismissed) ? kept.dismissed : []
+    };
+  }
+
+  /** Remembers that a project adopted or dismissed a gene; it is not offered to the project again. */
+  recordProjectGene(projectId, geneId, outcome) {
+    const kept = this.getProjectGenes(projectId);
+    const list = outcome === 'adopted' ? kept.adopted : kept.dismissed;
+    if (!list.includes(geneId)) list.push(geneId);
+    fs.mkdirSync(this.projectWingDir(projectId), { recursive: true });
+    writeJsonAtomic(path.join(this.projectWingDir(projectId), 'genes.json'), kept);
+    return kept;
+  }
+
   recordRejectedSuggestion(projectId, summary) {
     const cur = this.getTasteProfile();
     cur.rejectedPatterns = [

@@ -23,6 +23,11 @@ Wing/
 │   ├── agent-orchestrator.mjs    # AI 创意合成、局部迭代与静默自愈编排器
 │   ├── guided-creation.mjs       # 分步创作：设定文档、美术、角色、玩法与音乐的逐步选择
 │   ├── score-synth.mjs           # 把 AI 写的短乐谱演奏成循环 WAV
+│   ├── canvas-marks.mjs          # 暂停画面上的批注：校验后随修改请求交给 AI
+│   ├── game-studio.mjs           # 工作区：Agent 在自己的文件夹里写新游戏，经过检查和试玩
+│   ├── engine-knowledge.mjs      # 交给 AI 阅读的引擎文档、指南卡片和示例游戏
+│   ├── gameplay-genes.mjs        # 玩法基因：按适合的游戏类型分类的机制，作为建议提供给创作者
+│   ├── playtest.mjs              # 在无界面的 Edge 或 Chrome 中试玩游戏并截图
 │   ├── multimodal-byok.mjs       # 13 家多模态厂商网关与本地 CLI 自动检测/安装管理器
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) 工程扫描与升维迁移器
@@ -34,7 +39,7 @@ Wing/
 │   ├── main.tsx                  # 前端挂载入口
 │   └── styles.css                # 遵循《白鹭引擎 7 视觉规范 v1.0》的深/浅双主题样式表
 ├── public/
-│   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、安全区参考线、快照回溯）
+│   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、画面批注、安全区参考线、快照回溯）
 │   ├── mobile-play.html          # 手机扫码触屏试玩伴侣页（0ms WebSocket 同步滑块）
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
@@ -75,6 +80,7 @@ Wing/
 | | `POST /api/projects/:id/fork` / `open-external` / `rename` | 克隆母版副本、挂载本地磁盘工程、重命名 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
+| 修改游戏 | `POST /api/projects/:id/iterate` | 按创作者的要求修改游戏，可附带暂停画面上的批注 |
 | 多模块 TS | `GET/POST /api/projects/:id/files` | 列出与保存模块（含 TS 语法门禁与快照） |
 | | `POST /api/projects/:id/upgrade-modular` | 一键升级为四目录模块化 TypeScript 工程 |
 | 资产与图集 | `POST /api/projects/:id/assets/import` | 拖拽导入图片/音频/Spine 4.x 资源 |
@@ -115,7 +121,8 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `MODULE_PATH_INVALID` | 400 | 模块路径为空，或用 `..` 跳出了目录。 |
 | `MODULE_PATH_OUTSIDE` | 400 | 模块路径指向项目之外。 |
 | `MODULE_SYNTAX` | 400 | TypeScript 模块无法解析，说明中给出行号和列号。 |
-| `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件。 |
+| `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件；修改游戏需要一句话，或至少一个批注钉上的说明。 |
+| `MARKS_INVALID` | 400 | 修改请求附带的批注无法使用：截图不是它声明的 PNG 或 JPEG、批注钉超过 12 个，或者什么都没画。 |
 | `REVISION_NOT_FOUND` | 404 | 项目没有这个历史版本。 |
 | `SLOT_NOT_FOUND` | 404 | 项目没有这个资产槽位。 |
 | `SLOT_KIND_INVALID` | 400 | 新槽位在这款游戏里不会显示：3D 游戏里的图片或骨骼，或 2D 游戏里的 3D 模型。 |
@@ -142,7 +149,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
-   Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
+   新游戏由 Codex 和 Claude Code 在自己的文件夹里编写（见[工作区](#工作区)）。其他 Agent 和所有修改都以一条消息作答。这时 Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
 2. 配置了 API 密钥的模型。
 
 `GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
@@ -158,7 +165,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 新建游戏窗口还提供几个选项：2D 或 3D，横屏或竖屏，2D 游戏还可以选主角的动画方式（静态图、四态序列帧或 Spine 骨骼）。请求以 `choices` 带上这些选择，编写者必须遵守。写出的游戏维度与所选不符时会被拒绝，并改由下一个编写者尝试。选择序列帧或 Spine 时，Wing 会在游戏打开前为主角（第一个图片槽位）生成动画。没有 AI 时，离线玩法也会按所选的维度和方向生成。
 
-游戏由创作者的描述决定：题材、操作和描述中提到的每个系统。Wing 要求的深度（成长、反馈、打击感）只在适合这款游戏的地方加入。
+游戏由创作者的描述决定：题材、核心场景、操作和描述中提到的每个系统。Wing 要求编写者做出这款游戏的一个完整切片：3 秒内可玩，场景经过设计，主角有分量感和状态，有两三种其他角色或物体，美术风格统一，并且有声音。描述没有要求的东西一律不加：不加首领、波次、三选一卡片或评级。适合这款游戏的玩法基因改为作为建议提供给创作者（见[玩法基因](#玩法基因)）。
 
 - **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。失败的 Agent 以它自己的原话报告，取自标准错误或标准输出。
 - **前面的 AI 失败，后面的 AI 写出了游戏。** 项目或修改带有 `notice`，说明前面每个 AI 失败的原因，以及这次由哪个 AI 编写。例如 Claude 桌面应用自带的 Claude Code 只在应用自己的会话中登录；单独运行时，它回复 `Not logged in · Please run /login`。
@@ -171,7 +178,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 模型对 three.js 等引擎远比对白鹭引擎 7 熟悉，不了解的地方会按那些引擎的习惯去填。曾有一个生成的游戏把 3D 外观写成 `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`。引擎把 `fog` 读作空气的浓度，这个颜色值就让整个世界被背景色遮住了。Wing 分四步让生成的代码贴合引擎：
 
-1. **引擎自带的指南。** 每次请 AI 编写或修改游戏，都附上引擎自带的 `llms.txt`（随 Wing 所用的引擎一同发布），作为一切引擎调用的依据。Wing 自己的编写说明只补充指南没有涵盖的内容，例如 3D `game.look` 的各项。
+1. **引擎自带的指南，以及更深入的资料。** 每次请 AI 编写或修改游戏，都附上引擎自带的 `llms.txt`（随 Wing 所用的引擎一同发布），作为一切引擎调用的依据。Wing 自己的编写说明只补充指南没有涵盖的内容，例如 3D `game.look` 的各项。在工作区里编写的 Agent 还能阅读 `play` 和 `play3d` 的完整文档、指南卡片和示例游戏（`server/engine-knowledge.mjs`）；以一条消息编写新游戏的模型会收到这类游戏的配方卡片，以及配方要求先读的卡片。
 2. **按引擎的类型声明检查。** `server/engine-check.mjs` 用 TypeScript 7，按 `types/egret/` 和 `types/egret7-wing.d.ts` 中的声明检查 AI 写出的代码，只保留与引擎或 Wing 有关的问题：引擎没有的方法、引擎不认识的选项、参数不对的调用，以及类型无法拒绝的取值，例如大于 1 的 `fog`。游戏自己数据里的问题留给游戏本身；修改只对它新引入的问题负责。
 3. **由原来的 AI 修正。** 问题连同代码和指南交回给写出这段代码的 AI，应用它给出的补丁后再检查一次，最多两轮。进度显示每次检查和每次修正。仍未解决的问题写在项目或修改的 `notice` 中。
 4. **运行时。** 3D `game.look` 只把引擎认识的项传给引擎，舍弃 0 到 1 之外的 `fog`，并在舞台上报告舍弃了什么。三选一卡片按 `title`、`name` 或 `label` 显示名称，按 `desc`、`description` 或 `detail` 显示说明。
@@ -199,13 +206,49 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 分步创作保存在 Wing 主目录的 `guided/` 下，直到游戏写成或创作者放弃。分步创作需要 AI；没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝。
 
+### 工作区
+
+用一条消息交出整个游戏的 AI 是在盲写：它不能把游戏拆成模块，不能画素材，也不能运行游戏、看到画面。这样写出的游戏是一行很长的代码，所有角色都由基本形状拼成。所以 Codex 和 Claude Code 改为像开发者一样，在自己的文件夹里编写新游戏（`server/game-studio.mjs`）：
+
+1. **文件夹。** 任务写在 `AGENTS.md` 中，给 Claude Code 的同一份写在 `CLAUDE.md` 中。任务包括描述、创作者的选择、分步创作确定的设定、Wing 记住的创作者偏好，以及完成标准。`.wing/studio/` 下放着引擎的 `llms.txt`、文档、指南卡片和示例游戏（`engine/`），Wing 的玩法基因（`genes.md`），以及创作者的参考图。此外还有引擎的类型声明和一个起始的 `src/main.ts`。
+2. **Agent 编写。** Codex 在这个文件夹里以 `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` 运行；Claude Code 以 `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS` 运行。两者都不在工具之外执行命令。Agent 把游戏写成 `src/` 下的模块，把图画进 `assets/`，并在 `wing.game.json` 中说明游戏：名字、文案、游戏类型、适合的基因和槽位。
+3. **美术。** 每张图都是一个槽位（`{ id, label, kind, file, cutout? }`），代码用 `game.image(wing.asset(id), …)` 按需绘制任意多次。Codex 用它的图像工具画图；它画了但没存进文件夹的图，按画的顺序依次放进缺少文件的槽位。标记了 `cutout` 的槽位，图片纯洋红色的背景会被去掉。Claude Code 画 SVG，只保留其中的形状。
+4. **检查。** Wing 按引擎的类型声明检查代码，并把发现的问题接着交给同一个 Agent 会话，做法见[贴合白鹭引擎 7](#贴合白鹭引擎-7)。
+5. **试玩。** Wing 在无界面的 Edge 或 Chrome 中按游戏的舞台尺寸试玩（`server/playtest.mjs`，由 `playwright-core` 驱动）。它截三张图：一张在任何操作之前；一张在按住方向键、WASD 和空格，并在舞台上点击和拖动时；一张在几秒之后。然后把这些截图接着交给同一个 Agent 会话：Codex 通过 `--image` 收到，Claude Code 从文件夹中读取。同时交去的还有页面报错、帧率、游戏通过 `wing.state` 报告的状态、它的事件，以及画面变化了多少。Agent 修正看到的问题，或者回答 DONE。每次修改后都重新试玩，默认 2 轮；「AI 模型中心」的设置可以用 `studioReviewRounds` 改为 0 到 4 轮。没有浏览器时跳过试玩，游戏按写好的样子显示。
+6. **游戏。** 这个文件夹去掉任务文件和 `.wing/studio/` 后成为项目。Agent 没有写完游戏时，Wing 在同一会话中再请它完成一次；仍未写完则不创建游戏，并删除它的文件夹。
+
+Agent 编写期间，舞台以工作名 `studio-<id>` 运行这个文件夹，试玩打开的就是它。在「AI 模型中心」的设置中写 `"studio": false`，所有 Agent 都改为以一条消息作答。
+
+### 玩法基因
+
+Wing 的玩法基因（`server/gameplay-genes.mjs`）是能加深游戏的机制，每个都标明适合哪些游戏类型。完美弹反、擦弹回能、反弹连锁、连击狂热、视野诱敌和环绕武器来自 Wing 的离线玩法；三幕递进、首领决战、三选一构筑、图鉴、稀有度、升级、委托、分支选择等是相应类型游戏的常见机制。
+
+- 不经创作者同意，不把任何基因写进游戏。编写游戏的 AI 挑出最适合的两到四个，并逐一说明理由；项目把它们存为 `genes`，把游戏类型存为 `gameGenre`。
+- 副导演在右侧每次提供两个建议。编写者挑的排在前面，然后是描述所属游戏类型的基因。
+- 点「一键试做」会把这个基因作为一次修改发出。这款游戏不再推荐它，创作者的偏好中这个基因加一票。
+- 忽略一个基因，会把它从这款游戏的建议中移除，并减一票。累计两票反对的基因，在所有游戏中都不再推荐。
+
+票数存在偏好档案的 `geneVotes` 中；每个项目采用和忽略过的基因存在项目的 `.wing/genes.json` 中。
+
+### 暂停画面上的批注
+
+游戏暂停时，创作者可以用画笔圈出或指向画面上的东西，也可以用钉子工具放置编号批注钉，最多 12 个。对话区列出每个钉、它下面的对象，以及一个填写「这里要改什么」的输入框；批注可以逐笔撤销，也可以全部清除。按 Esc 退出画笔或钉子工具。批注只属于暂停的那一帧：游戏继续、重开或重新加载时会被清除。
+
+从对话区带着批注发出的修改请求附带 `marks`：画上批注的那一帧（JPEG data URL）、它的尺寸和时间点、圈画的笔数，以及每个钉的舞台坐标、钉下的对象和说明。
+
+- **画面。** 引擎不保留绘制缓冲，在两帧之间读取画布只会得到空白。舞台在动画帧回调中、引擎画完之后合成画面，取页面上的所有画布；3D 游戏的世界画在单独的一块画布上。时间轴快照和 Alt+Space 截取的灵感瞬间也按同样的方式截取。
+- **请求。** `server/canvas-marks.mjs` 校验批注，并告诉 AI 这一帧在什么时间点标注，以及每个钉的位置、钉下的对象和说明。它还说明红线和编号钉是创作者加的标注，不是游戏内容。
+- **图片。** 带批注的画面和这次修改附带的每张图片会写入为这次修改创建的临时文件夹。Codex 通过 `--image` 收到图片；Claude Code 会被告知图片的位置，并可以读取所在文件夹；模型以附件形式收到图片。修改写完后，临时文件夹即被删除。
+
+修改请求需要一句话，或至少一个批注钉上的说明；无法使用的批注以 `MARKS_INVALID` 拒绝。这两项检查都在复制模板之前进行。
+
 ## 7. 资产槽位
 
 项目的 `slots.json` 列出创作者可以在「🎨 换美术音效」面板中替换的美术和声音。每个槽位都由游戏以相同的 id 使用：
 
 | 类型 | 游戏中的用法 | 替换后改变什么 |
 | --- | --- | --- |
-| `sprite2d`、`spine2d` | `wing.slot2d(id, …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。 |
+| `sprite2d`、`spine2d` | `wing.slot2d(id, …)`；需要多次绘制的图片用 `game.image(wing.asset(id), …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。通过 `wing.asset` 绘制的图片，舞台会重新加载来显示新图。 |
 | `model3d` | `wing.slot3d(id, { fallback, … })` | `.glb` 或 `.gltf` 模型，缩放到替身的包围盒内并跟随替身。游戏仍然移动替身、用替身做判定。 |
 | `audio_sfx` | `game.sfx.play(name)` | 播放该文件，代替槽位 `sounds` 中列出的每个声音；没有 `sounds` 的 `sfx-<name>` 槽位替换 `<name>`。其他声音不变。 |
 | `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 背景音乐，游戏打开后循环播放；浏览器要求玩家先操作时，在第一次点击、触摸或按键时开始播放。 |
@@ -217,6 +260,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 - 写成 `type` 的类型和写成 `description` 的描述，分别按 `kind` 和 `prompt` 读取。
 - 没有类型的槽位：如果列出了声音，或者名为 `sfx-…`、`…-bgm`，就是声音槽位；否则在 3D 游戏里是模型，在 2D 游戏里是图片。
 - 新建游戏时，槽位会与代码对齐：图片或模型槽位的类型以代码中的用法为准，代码没有用到的槽位会被去掉，代码用到却没有声明的槽位会被补上。
+- 在工作区里写成的游戏，用 `file` 指明每张图在 `assets/` 中的文件；以一条消息写成的游戏可以用 `svg` 给出图片，Wing 只保留其中的形状并存进 `assets/`。两种情况下，槽位都指向保存好的文件。
 
 新增一个在游戏里不会显示的槽位（3D 游戏里的图片或骨骼，2D 游戏里的模型）会以 `SLOT_KIND_INVALID` 拒绝。面板只提供游戏能显示的类型；遇到游戏无法显示的槽位，会在该槽位上给出提示。
 

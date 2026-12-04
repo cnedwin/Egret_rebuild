@@ -698,6 +698,99 @@ button:disabled {
   gap: 8px;
 }
 
+.marks-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 59, 48, 0.08);
+  border: 1px solid rgba(255, 59, 48, 0.42);
+  font-size: 11.5px;
+}
+
+.marks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--text-main);
+}
+
+.marks-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.marks-actions button {
+  padding: 1px 8px;
+  font-size: 11px;
+}
+
+.mark-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mark-pin-badge {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  /* The colours of the pin drawn on the stage, in either theme, so a number reads as the same pin. */
+  color: #0b141b;
+  background: #fbbf24;
+  border: 1.5px solid #0b141b;
+}
+
+.mark-pin-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mark-pin-entity {
+  color: var(--gold-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark-pin-body input {
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.mark-pin-body input:focus {
+  border-color: var(--cyan-primary);
+}
+
+.mark-pin-remove {
+  flex: none;
+  padding: 0 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.marks-hint {
+  color: var(--text-muted);
+}
+
 .selected-entity-chip {
   display: flex;
   align-items: center;

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "In Egret Wing, Codex and Claude Code write a new game in a folder of their own and see it played",
+    "body": "Codex and Claude Code now write a new game in Egret Wing the way a developer would. Each works in a folder of its own that holds the task, the engine's documents, its guide cards, a recipe for each kind of game and complete example games. The agent writes the game as modules, draws its art into assets and lists it as replaceable slots. Wing then checks the code against the engine's declarations and plays the game in a headless Edge or Chrome. It sends the agent the pictures, errors and state it saw, and the agent fixes the game, for two rounds by default. New games no longer get a boss, waves, pick-of-three cards or a score rank unless the description asks for them. Instead, the agent picks the gameplay genes that fit the game, and the co-director offers them on the right. Trying a gene or dismissing one tunes later suggestions to the creator's taste. A model writing a game in one message now reads the recipe for its kind of game and can draw its art as SVG."
+  },
+  "zh": {
+    "title": "Egret Wing 中的 Codex 和 Claude Code 在自己的文件夹里写新游戏，并能看到试玩画面",
+    "body": "在 Egret Wing 中，Codex 和 Claude Code 现在像开发者一样编写新游戏。它们各自在一个文件夹里工作，里面有任务说明、引擎文档、指南卡片、各类游戏的配方和完整的示例游戏。Agent 把游戏写成多个模块，把美术画进 assets 并登记为可替换的槽位。之后 Wing 按引擎的类型声明检查代码，在无界面的 Edge 或 Chrome 中试玩游戏，把看到的截图、报错和状态交给 Agent，由 Agent 修正游戏，默认两轮。新游戏不再默认加入首领、波次、三选一卡片或评级，除非描述要求。改为由 Agent 挑出适合这款游戏的玩法基因，副导演在右侧提供这些建议；创作者试做或忽略某个基因，之后的建议会随之调整。以一条消息编写游戏的模型现在也能读到这类游戏的配方，并可以用 SVG 画出美术。"
+  }
+}

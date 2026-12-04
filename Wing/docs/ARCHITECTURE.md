@@ -23,6 +23,11 @@ Wing/
 │   ├── agent-orchestrator.mjs    # AI game synthesis, surgical iteration & silent auto-heal
 │   ├── guided-creation.mjs       # Step-by-step creation: design document, art, characters, play and music picks
 │   ├── score-synth.mjs           # Plays a short score an AI wrote as a looping WAV
+│   ├── canvas-marks.mjs          # Marks drawn on the paused stage, checked and handed to the AI with an edit
+│   ├── game-studio.mjs           # The studio: an agent writes a new game in a folder of its own, checked and playtested
+│   ├── engine-knowledge.mjs      # The engine's documents, guide cards and example games an AI reads
+│   ├── gameplay-genes.mjs        # Gameplay genes: mechanics tied to the kinds of game they suit, offered to the creator
+│   ├── playtest.mjs              # Plays a game in a headless Edge or Chrome and keeps pictures of it
 │   ├── multimodal-byok.mjs       # 13-provider BYOK gateway & local CLI auto-detect/install manager
 │   ├── memory-engine.mjs         # 4-layer living memory, @pinned locks & revision history
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) project scanner & remaster pipeline
@@ -34,7 +39,7 @@ Wing/
 │   ├── main.tsx                  # Frontend mount entry
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
-│   ├── stage.html                # Isolated WebGL2 stage host (reticles, safe-area guide, scrub overlay)
+│   ├── stage.html                # Isolated WebGL2 stage host (reticles, marks, safe-area guide, scrub overlay)
 │   ├── mobile-play.html          # Mobile scan-to-play companion (0ms WebSocket slider sync)
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
@@ -73,6 +78,7 @@ Wing/
 | Workspace & Hub | `GET /api/bootstrap`, `POST /api/projects/:id/fork`, `open-external`, `rename` | Manage user workspace, fork templates, mount disk folders |
 | New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
 | Guided creation | `POST /api/guided`, `GET`/`DELETE /api/guided/:id`, `POST /api/guided/:id/generate`, `upload`, `pick`, `build`, `GET /api/guided/:id/files/:name` | Settle a new game step by step, then write it |
+| Edits | `POST /api/projects/:id/iterate` | Change a game as the creator asks, with what they marked on the paused stage |
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
@@ -108,7 +114,8 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `MODULE_PATH_INVALID` | 400 | The module path is empty or climbs out with `..`. |
 | `MODULE_PATH_OUTSIDE` | 400 | The module path resolves outside the project. |
 | `MODULE_SYNTAX` | 400 | The TypeScript module does not parse; the message names the line and column. |
-| `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file. |
+| `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file; an edit needs a sentence or a note on a pin. |
+| `MARKS_INVALID` | 400 | The marks of an edit cannot be used: the picture is not the PNG or JPEG it says, there are more than 12 pins, or nothing is drawn. |
 | `REVISION_NOT_FOUND` | 404 | The project has no such revision. |
 | `SLOT_NOT_FOUND` | 404 | The project has no such asset slot. |
 | `SLOT_KIND_INVALID` | 400 | The new slot would show nothing in this game: a picture or skeleton in a 3D game, or a model in a 2D one. |
@@ -135,7 +142,7 @@ A new game and an edit are written by the creator's AI, in this order:
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
-   Codex runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -`: it reads the specification on standard input, writes no files of the project, streams its events and leaves its answer in a temporary file. Claude Code runs as `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages`. An agent has 30 minutes.
+   A new game is written by Codex and Claude Code in a folder of their own (see [The studio](#the-studio)). Every other agent, and every edit, answers in one message. Codex then runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -`: it reads the specification on standard input, writes no files of the project, streams its events and leaves its answer in a temporary file. Claude Code runs as `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages`. An agent has 30 minutes.
 2. A model with an API key.
 
 `GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
@@ -151,7 +158,7 @@ The new-game window and the chat show the steps, the time taken, a moving bar, t
 
 The new-game window also offers picks: 2D or 3D, landscape or portrait, and for a 2D game how its main character moves (a still picture, four frames or a Spine skeleton). The request carries them as `choices`, and the writer is told to follow them. A game of the other dimension than the one picked is refused, and the next writer tries. With frames or Spine, Wing makes the animation for the main character, the first picture slot, before the game opens. Without AI, the offline genres follow the dimension and orientation picked.
 
-The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
+The creator's description defines the game: its setting, its core scene, its controls and every system it names. The writer is asked for a vertical slice of that game: playable within 3 seconds, a crafted scene, a main character with weight and states, two or three other kinds of actor, art in one style, and sound. Nothing the description does not ask for is added: no boss, waves, pick-of-three cards or score rank. The gameplay genes that fit the game are offered to the creator instead (see [Gameplay genes](#gameplay-genes)).
 
 - **The chosen AI is missing or fails.** The request fails with `AI_UNAVAILABLE` or `AI_GENERATION_FAILED` and makes or changes nothing. A failed agent is reported in its own words, from standard error or standard output.
 - **An earlier AI fails and a later one writes the game.** The project or edit carries a `notice` that says why each earlier AI failed and which one wrote it. The Claude Code inside the Claude desktop app, for one, is signed in only for the app's own sessions; run on its own, it answers `Not logged in · Please run /login`.
@@ -164,7 +171,7 @@ An offline game is named in the words of the description's first clause.
 
 Models know three.js and other engines far better than Egret Engine 7, and fill what they do not know with those habits. One generated game wrote its 3D look as `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`. The engine reads `fog` as the thickness of the air, so the colour hid the whole world behind the background. Wing keeps generated code to the engine in four steps:
 
-1. **The engine's own guide.** Every request to write or edit a game carries the engine's `llms.txt`, shipped with the engine Wing serves, as the authority for every engine call. Wing's own contract only adds what the guide does not cover, such as the parts of a 3D `game.look`.
+1. **The engine's own guide, and beyond it.** Every request to write or edit a game carries the engine's `llms.txt`, shipped with the engine Wing serves, as the authority for every engine call. Wing's own contract only adds what the guide does not cover, such as the parts of a 3D `game.look`. An agent in the studio also reads the documents of `play` and `play3d` in full, the guide's cards and example games (`server/engine-knowledge.mjs`). A model writing a new game in one message gets the recipe card of the game's kind and the cards that recipe says to read first.
 2. **A check against the engine's declarations.** `server/engine-check.mjs` checks what the AI wrote with TypeScript 7 against the declarations in `types/egret/` and `types/egret7-wing.d.ts`. It keeps the problems that concern the engine or Wing: a method the engine does not have, an option it does not read, a call with the wrong arguments, and values the types cannot refuse, such as a `fog` above 1. Problems in a game's own data are left to the game, and an edit answers only for the problems it adds.
 3. **Repair by the same writer.** The problems go back to the AI that wrote the code, with the code and the guide, and its patches are applied and checked again, for up to two rounds. The progress shows each check and each repair. What remains is named in the project's or the edit's `notice`.
 4. **The runtime.** A 3D `game.look` passes the engine only the parts it reads and leaves out any `fog` outside 0 to 1; the stage reports what it left out. A draft card is shown by `title`, `name` or `label`, and `desc`, `description` or `detail`.
@@ -192,13 +199,49 @@ At every step the creator may write what they want changed and add pictures, and
 
 A guided creation is kept under `guided/` in Wing's home, until its game is written or the creator abandons it. It needs an AI: with none, it is refused with `AI_UNAVAILABLE`.
 
+### The studio
+
+An AI that answers with a whole game in one message writes blind: it cannot split the game into modules, draw its art, run it or see it. Its games came out as one long line of code with every figure made of plain shapes. So Codex and Claude Code write a new game in a folder of their own, as a developer would (`server/game-studio.mjs`):
+
+1. **The folder.** It holds the task as `AGENTS.md`, and as `CLAUDE.md` for Claude Code. The task carries the description, the creator's picks, a guided creation's settled design, Wing's memory of the creator's taste, and what done means. Under `.wing/studio/` lie the engine's `llms.txt`, its documents, the guide's cards and example games (`engine/`), Wing's gameplay genes (`genes.md`) and the creator's reference pictures. The engine's type declarations and a starting `src/main.ts` complete it.
+2. **The agent writes.** Codex runs as `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` in the folder; Claude Code as `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS`. Neither runs commands outside its tools. The agent writes the game as modules under `src/`, draws its pictures into `assets/` and describes the game in `wing.game.json`: its title, words, kind of game, the genes that fit it and its slots.
+3. **The art.** Each picture is a slot (`{ id, label, kind, file, cutout? }`), drawn in code with `game.image(wing.asset(id), …)` as often as needed. Codex draws with its image tool. A picture it drew and did not save in the folder takes the next slot whose file is missing, in the order drawn. A slot marked `cutout` loses its flat magenta background. Claude Code writes SVG, which keeps its shapes only.
+4. **Checks.** Wing checks the code against the engine's declarations and continues the agent's session with what it found, as in [Keeping to Egret Engine 7](#keeping-to-egret-engine-7).
+5. **Playtests.** Wing plays the game in a headless Edge or Chrome (`server/playtest.mjs`, driven by `playwright-core`) at its stage size. It keeps a picture before any input, one while arrow keys, WASD and space are held and the stage is tapped and dragged, and one a few seconds later. It continues the agent's session with the pictures (Codex receives them with `--image`; Claude Code reads them from the folder), the page's errors, the frame rate, what the game reported through `wing.state`, its events and how much the picture changed. The agent fixes what it saw, or answers DONE. The game is played again after each change, for 2 rounds unless AI Center's settings give `studioReviewRounds` (0 to 4). Without a browser, the playtests are skipped and the game shows as written.
+6. **The game.** The folder becomes the project, without the task files and `.wing/studio/`. An agent that leaves the game unwritten is asked once more in the same session; if it still has not written it, no game is made and its folder is removed.
+
+While the agent writes, the stage plays the folder under a working name, `studio-<id>`, which the playtests open. `"studio": false` in AI Center's settings has every agent answer in one message instead.
+
+### Gameplay genes
+
+Wing's gameplay genes (`server/gameplay-genes.mjs`) are mechanics that deepen a game. Each is tied to the kinds of game it suits: perfect parry, graze, ricochet chains, combo fever, a vision-cone lure and orbiting weapons come from Wing's offline genres; three acts, a boss, a pick of three, a collection book, rarity tiers, an upgrade shop, quests, branching choices and more are common to games of their kinds.
+
+- No gene is built into a game unasked. The AI that writes a game picks two to four that fit it, each with a reason, and the project keeps them as `genes` with its kind of game as `gameGenre`.
+- The co-director offers two at a time on the right. The writer's picks come first, then the genes of the game's kinds as its description names them.
+- Trying one sends its change as an edit. The game is not offered it again, and the gene gains a vote in the creator's taste.
+- Dismissing one removes it from this game's suggestions and costs it a vote. A gene at two votes against is offered in no game.
+
+The votes are `geneVotes` in the taste profile; a project's adopted and dismissed genes are kept in its `.wing/genes.json`.
+
+### Marks on the paused stage
+
+While the game is paused, the creator can circle or point at things with the pen, and put numbered pins with the pin tool, up to 12. The chat lists each pin with the object it stands on and a field for what should change there; marks can be undone one at a time or cleared. Escape leaves either tool. Marks belong to the paused frame: they are cleared when the game runs on, restarts or reloads.
+
+An edit sent from the chat with marks carries `marks`: the frame with the marks drawn into it as a JPEG data URL, its size and time, the number of strokes, and for each pin its stage coordinates, the object under it and its note.
+
+- **The frame.** The engine does not keep its drawing buffer, so a canvas read between frames is blank. The stage draws the frame in an animation frame callback, after the engine has drawn, from every canvas of the page; a 3D game draws its world on a canvas of its own. The timeline's pictures and the moment captured with Alt+Space are drawn the same way.
+- **The request.** `server/canvas-marks.mjs` checks the marks and tells the AI when the frame was marked and, pin by pin, where the pin stands, what it stands on and what its note says. It also says that the lines and pins are the creator's marks, not part of the game.
+- **The pictures.** The marked frame and each picture attached to the edit are written to a temporary folder for the edit. Codex receives them with `--image`, Claude Code is told where they are and may read their folder, and a model receives them as attachments. The folder is removed once the edit is written.
+
+An edit needs a sentence or a note on at least one pin, and marks that cannot be used are refused with `MARKS_INVALID`. Both are checked before a template is copied to be changed.
+
 ## 7. Asset slots
 
 A project's `slots.json` lists the art and sound a creator can replace from the "🎨 换美术音效" panel. Every slot is used by the game under the same id:
 
 | Kind | Used by the game as | What replacing it changes |
 | --- | --- | --- |
-| `sprite2d`, `spine2d` | `wing.slot2d(id, …)` | The picture, frame sheet or Spine rig drawn in the slot's place. |
+| `sprite2d`, `spine2d` | `wing.slot2d(id, …)`, or `game.image(wing.asset(id), …)` for a picture drawn as often as needed | The picture, frame sheet or Spine rig drawn in the slot's place. For a picture drawn through `wing.asset`, the stage loads again to show it. |
 | `model3d` | `wing.slot3d(id, { fallback, … })` | A `.glb` or `.gltf` model, fitted into the stand-in's box and following it. The game keeps moving and testing the stand-in. |
 | `audio_sfx` | `game.sfx.play(name)` | The file plays instead of each sound in the slot's `sounds`; a slot `sfx-<name>` without `sounds` replaces `<name>`. Other sounds are unchanged. |
 | `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped from when the game opens. A browser that waits for the player starts it at the first click, touch or key. |
@@ -210,6 +253,7 @@ A slot is `{ id, label, kind, prompt, sounds? }`. A 3D game uses `model3d` slots
 - A kind written as `type` and a prompt written as `description` are read as `kind` and `prompt`.
 - A slot of no kind is a sound when it names sounds or is called `sfx-…` or `…-bgm`; otherwise it is a model in a 3D game and a picture in a 2D one.
 - When a game is created, its slots are made to agree with its code. A picture or model slot takes the kind the code uses it as, a slot the code does not use is dropped, and a slot the code uses without declaring it is added.
+- A game written in the studio names each picture's `file` in `assets/`. A game written in one message may give a picture as `svg`, which Wing saves in `assets/` with its shapes only. Either way the slot points at the saved file.
 
 Adding a slot that would show nothing in the game, a picture or skeleton in a 3D game or a model in a 2D one, is refused with `SLOT_KIND_INVALID`. The panel offers only the kinds the game can show, and warns at a slot whose kind the game cannot show.
 

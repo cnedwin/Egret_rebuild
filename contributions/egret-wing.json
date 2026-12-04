@@ -834,6 +834,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/canvas-marks.mjs",
+      "originRole": "First-party handling of the marks a creator draws on the paused Egret Wing stage: checks them, tells the AI what each pin says and hands it the marked frame with the edit."
+    },
+    {
       "path": "Wing/server/codirector.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -846,6 +850,10 @@
       "originRole": "First-party check of AI-written games against Egret Engine 7's own declarations with TypeScript 7, keeping the problems that concern the engine or Wing for the writer to repair."
     },
     {
+      "path": "Wing/server/engine-knowledge.mjs",
+      "originRole": "First-party selection of the Egret Engine 7 documents, guide cards and example games an AI reads while it writes a game in Wing, and their copy into a packaged Wing."
+    },
+    {
       "path": "Wing/server/engine-notices.mjs",
       "originRole": "First-party Egret Wing helper that carries the unmodified engine distribution notices from the source checkout into standalone products."
     },
@@ -854,8 +862,16 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/game-studio.mjs",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
       "path": "Wing/server/gameplay-dna-library.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/gameplay-genes.mjs",
+      "originRole": "First-party catalogue of gameplay genes tied to the kinds of game they suit, ranked by fit and by the creator's adoptions and dismissals."
     },
     {
       "path": "Wing/server/guided-creation.mjs",
@@ -884,6 +900,10 @@
     {
       "path": "Wing/server/play-preview.mjs",
       "originRole": "First-party Egret Wing read-only preview host that isolates game playback from the local editing service."
+    },
+    {
+      "path": "Wing/server/playtest.mjs",
+      "originRole": "First-party playtest that plays a Wing game in a headless Edge or Chrome as a new player would and keeps pictures and what the page reported."
     },
     {
       "path": "Wing/server/project-types/egret7-wing.d.ts",
@@ -934,12 +954,20 @@
       "originRole": "First-party regression that every template and offline-genre asset slot is used by its game, and that model and sound replacements reach the running stage and exports."
     },
     {
+      "path": "Wing/tests/canvas-marks.test.mjs",
+      "originRole": "First-party regression for marks on the paused stage: marks checked, the marked frame and attached pictures handed to the agent and removed after, and in a browser the pen, pins, notes and the frame sent with the edit."
+    },
+    {
       "path": "Wing/tests/export-notices.test.mjs",
       "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
     {
       "path": "Wing/tests/fixtures/fake-agent.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/game-studio.test.mjs",
+      "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },
     {
       "path": "Wing/tests/guided-creation.test.mjs",

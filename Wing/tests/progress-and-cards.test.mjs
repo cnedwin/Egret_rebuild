@@ -24,7 +24,9 @@ async function openWing(t, providers, template = 'catch-the-moon') {
   const home = tempDir(t, 'progress-home');
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = home;
-  if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
+  // These cases are of the agents that answer in one message; tests/game-studio.test.mjs covers the studio.
+  if (providers)
+    fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify({ studio: false, ...providers }));
   const gamesRoot = path.join(home, 'games');
   fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });

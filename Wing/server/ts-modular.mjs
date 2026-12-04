@@ -56,7 +56,8 @@ export const ENGINE_DECLARATIONS = [
  */
 const WRITTEN_WING_DTS = new Set([
   '1f8084cbe02bbc9cd362f9491487be5375d15651673d3db71aa5a90854f2f9c3',
-  '0e645629a5caffc74b1dc6531c454a9ef54b6f1b1eb17130885837bc69d3ffec'
+  '0e645629a5caffc74b1dc6531c454a9ef54b6f1b1eb17130885837bc69d3ffec',
+  '4f14c85589d0f92b61a649857de80bb47265206fd37d0b64112597726b952b36'
 ]);
 
 /** The `tsconfig.json` earlier Wing versions wrote, replaced on the same terms. */
