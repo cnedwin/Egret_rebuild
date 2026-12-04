@@ -87,13 +87,21 @@ export async function buildWindowsDesktopPackages() {
     }
   }
 
-  // Copy ONLY the runtime node_modules, each with its own licence: `ws`, `fflate`, `acorn`, and `esbuild` with the
-  // binary for this platform, which the server uses to transpile TypeScript.
-  for (const modName of ['ws', 'fflate', 'acorn', 'esbuild', `@esbuild/${process.platform}-${process.arch}`]) {
-    const from = path.join(ROOT, 'node_modules', modName);
-    if (!fs.existsSync(from)) throw new Error(`node_modules/${modName} is missing: run npm ci first`);
-    copyDirRecursive(from, path.join(stageDir, 'node_modules', modName));
-  }
+  // Copy ONLY the server's runtime packages and those they depend on, each with its own licence: `ws`, `fflate`, and
+  // `acorn` and `sucrase`, which read and transpile TypeScript. A dependency resolves as Node resolves it: from the
+  // package's own node_modules first, then from the top level.
+  const copied = new Set();
+  const copyRuntimePackage = (name, fromDir = ROOT) => {
+    const nested = path.join(fromDir, 'node_modules', name);
+    const source = fs.existsSync(nested) ? nested : path.join(ROOT, 'node_modules', name);
+    if (copied.has(source)) return;
+    if (!fs.existsSync(source)) throw new Error(`node_modules/${name} is missing: run npm ci first`);
+    copied.add(source);
+    copyDirRecursive(source, path.join(stageDir, path.relative(ROOT, source)));
+    const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) copyRuntimePackage(dependency, source);
+  };
+  for (const name of ['ws', 'fflate', 'acorn', 'sucrase']) copyRuntimePackage(name);
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');

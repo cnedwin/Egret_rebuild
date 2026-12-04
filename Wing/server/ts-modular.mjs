@@ -2,28 +2,37 @@
 /**
  * Egret Wing Multi-File Modular TypeScript & Surgical Diff Patch Engine (P0-2)
  * - Scaffolds structured modular projects (`src/main.ts`, `src/scenes/`, `src/entities/`, `src/ui/`, `src/systems/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
- * - Real-time `<2ms` TypeScript -> ES Module transpiler (esbuild) with automatic cache-busting imports for live browser stage
+ * - Real-time `<2ms` TypeScript -> ES Module transpiler (sucrase) with automatic cache-busting imports for live browser stage
  * - Topological multi-file bundler for standalone Playable HTML & WeChat/Douyin Mini-Game export
  * - Module Retriever + Search-Replace Surgical Diff Patcher (updates only the relevant 1-2 `.ts` modules instead of rewriting 2,000+ line monolithic files)
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { transformSync } from 'esbuild';
+import { parse } from 'acorn';
+import { transform } from 'sucrase';
 
 const transpileCache = new Map();
 
 /**
- * One TypeScript module as an ES2022 module. Types are removed and an import used only as a type is dropped, as tsc
- * does. TypeScript 7, which checks Wing's own types, offers no per-file transpiler, so esbuild does this; it is the
- * version the engine's single-file packer uses. No output format is named: with one, esbuild would gather every
- * `export` into a list at the end, and the bundler below reads `export` where each declaration stands.
+ * One TypeScript module as JavaScript, the rest of the module as written. Types are removed, an import used only as a
+ * type is dropped as tsc drops it, and enums and parameter properties become JavaScript. Comments and layout stay:
+ * the bundle below becomes a project's `game.mjs` on rollback and its exported source, so a developer's comments
+ * and licence lines must survive. TypeScript 7, which checks Wing's own types, offers no per-file transpiler.
+ * A module that cannot be read throws a SyntaxError that names the position.
  */
 function transpileTypeScript(sourceText, fileName) {
-  return transformSync(sourceText, {
-    loader: fileName.endsWith('.tsx') ? 'tsx' : 'ts',
-    target: 'es2022',
-    sourcefile: fileName
-  }).code;
+  try {
+    return transform(sourceText, {
+      transforms: fileName.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+      filePath: fileName,
+      // Modern syntax is left for the browser; only TypeScript is taken away.
+      disableESTransforms: true
+    }).code;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    // sucrase prefixes the file it was given; the caller knows which file it is.
+    throw new SyntaxError(error.message.replace(/^Error transforming [^:]*: /, ''), { cause: error });
+  }
 }
 
 export const EGRET7_WING_DTS = `// Official Egret Engine 7.0.6 + Wing Commercial Runtime Ambient Declarations
@@ -373,6 +382,20 @@ await mountStageScene();
 }
 
 /**
+ * A module edited into a broken state outside Wing still reaches the stage and the bundle: as a statement that throws
+ * the SyntaxError, naming the file and the position, where the module would have run.
+ */
+function transpileOrReport(sourceText, filePath, projectRootDir) {
+  try {
+    return transpileTypeScript(sourceText, path.basename(filePath));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const where = path.relative(projectRootDir, filePath).replace(/\\/g, '/');
+    return `throw new SyntaxError(${JSON.stringify(where + ': ' + error.message)});\n`;
+  }
+}
+
+/**
  * Transpiles a `.ts` or `.mjs` module on-the-fly for live browser ES-module loading,
  * appending `?t=<mtimeMs>` to local relative imports so hot-reload never hits stale browser cache!
  */
@@ -386,7 +409,7 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
     if (transpileCache.has(cacheKey)) {
       jsCode = transpileCache.get(cacheKey);
     } else {
-      jsCode = transpileTypeScript(rawSource, path.basename(filePath));
+      jsCode = transpileOrReport(rawSource, filePath, projectRootDir);
       transpileCache.set(cacheKey, jsCode);
     }
   }
@@ -414,15 +437,16 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
 
 /**
  * Validates TypeScript syntax diagnostics on source code before applying surgical patches.
+ * sucrase reads the TypeScript; acorn then reads the JavaScript it leaves, strictly, since sucrase lets some
+ * malformed JavaScript through. sucrase keeps every position, so a reported line and column are the source's.
  */
 export function validateTypeScriptSyntax(fileName, sourceText) {
   try {
-    transpileTypeScript(sourceText, fileName);
+    parse(transpileTypeScript(sourceText, fileName), { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
     return { ok: true, errors: [] };
   } catch (error) {
-    // esbuild reports what it could not read as a list; anything else is a fault of the transpiler itself.
-    if (!Array.isArray(error?.errors)) throw error;
-    return { ok: false, errors: error.errors.map(message => message.text) };
+    if (!(error instanceof SyntaxError)) throw error;
+    return { ok: false, errors: [error.message] };
   }
 }
 
@@ -449,7 +473,7 @@ export function bundleModularTsProject(projectDir) {
     visited.add(norm);
 
     const raw = fs.readFileSync(norm, 'utf8');
-    const transpiled = norm.endsWith('.ts') ? transpileTypeScript(raw, path.basename(norm)) : raw;
+    const transpiled = norm.endsWith('.ts') ? transpileOrReport(raw, norm, projectDir) : raw;
 
     // Discover local relative imports first (depth-first topological order)
     const importRegex = /^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm;
