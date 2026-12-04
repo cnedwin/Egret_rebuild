@@ -83,15 +83,179 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
     const forkResponse = await fetch(app.url + '/api/projects/catch-the-moon/fork', { method: 'POST' });
     const { project: fork } = await forkResponse.json();
     await fetch(app.url + '/api/mobile-qr?project=' + encodeURIComponent(fork.id));
-    const forkBoot = await (await fetch(mobile.origin + '/games-live/' + fork.id + '/boot.json')).json();
-    const sheet = await (await fetch(mobile.origin + forkBoot.slots['seal-hero'])).json();
-    assert.equal((await fetch(mobile.origin + sheet.frames[0])).status, 200);
+    const templateDir = path.join(gamesRoot, 'catch-the-moon');
+    const inherited = JSON.parse(fs.readFileSync(path.join(fork.diskPath, 'slots.json'), 'utf8')).slots[0].url;
+    const sheetFile = path.join(fork.diskPath, 'assets', path.basename(inherited));
+    const frameName = path.basename(JSON.parse(fs.readFileSync(sheetFile, 'utf8')).frames[0]);
+    const forkFrame = '<svg xmlns="http://www.w3.org/2000/svg"><title>Fork frame</title></svg>';
+    fs.writeFileSync(path.join(fork.diskPath, 'assets', frameName), forkFrame);
+    async function checkForkAssets() {
+      for (const origin of [previewOrigin, mobile.origin]) {
+        const base = '/games-live/' + fork.id + '/';
+        const boot = await (await fetch(origin + base + 'boot.json')).json();
+        assert.ok(boot.slots['seal-hero'].startsWith(base + 'assets/'));
+        const sheet = await (await fetch(origin + boot.slots['seal-hero'])).json();
+        assert.ok(sheet.frames[0].startsWith(base + 'assets/'));
+        assert.equal(await (await fetch(origin + sheet.frames[0])).text(), forkFrame);
+      }
+    }
+    await checkForkAssets();
+    fs.renameSync(templateDir, path.join(tmpRoot, 'removed-template'));
+    await checkForkAssets();
     assert.equal((await fetch(mobile.origin + '/games-live/catch-the-moon/game.mjs')).status, 404);
     const next = await fetch(app.url + '/api/mobile-qr?project=mist-ferry');
     assert.equal(next.status, 200);
     assert.equal((await fetch(mobile.origin + '/games-live/mist-ferry/boot.json')).status, 200);
     assert.equal((await fetch(mobile.origin + '/games-live/catch-the-moon/boot.json')).status, 404);
   } finally {
+    await app?.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Stage modules follow same-project imports outside src', async t => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-shared-module-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+  const home = path.join(tmpRoot, 'home');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  t.after(() => { if (previousHome === undefined) delete process.env.EGRET_WING_HOME; else process.env.EGRET_WING_HOME = previousHome; });
+  const gamesRoot = path.join(tmpRoot, 'games');
+  const dir = path.join(gamesRoot, 'example');
+  for (const folder of ['src', 'shared/math', 'private', '.wing', 'node_modules/pkg', 'backups', 'nested', 'unrelated']) {
+    fs.mkdirSync(path.join(dir, folder), { recursive: true });
+  }
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), '{"id":"example"}');
+  fs.writeFileSync(path.join(dir, 'game.mjs'), "import './src/main.ts';");
+  fs.writeFileSync(path.join(dir, 'src/main.ts'), "export { score } from '../shared/score.ts';");
+  fs.writeFileSync(path.join(dir, 'shared/score.ts'), "export { score } from './math/score.ts';");
+  fs.writeFileSync(path.join(dir, 'shared/math/score.ts'), 'export const score: number = 42;');
+  fs.writeFileSync(path.join(dir, 'nested/wing.project.json'), '{"id":"other"}');
+  for (const relative of ['private/notes.js', '.wing/notes.js', 'node_modules/pkg/notes.js', 'backups/notes.js', 'nested/notes.js', 'unrelated/notes.js']) {
+    fs.writeFileSync(path.join(dir, relative), 'export const note = 1;');
+  }
+  const outside = path.join(tmpRoot, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'score.ts'), 'export const score = 1;');
+  fs.symlinkSync(outside, path.join(dir, 'src/linked'), 'junction');
+  const app = await createWingServer({ gamesRoot, homeDir: home, port: 0 });
+  try {
+    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+    const { mobileUrl } = await (await fetch(app.url + '/api/mobile-qr?project=example')).json();
+    for (const origin of [previewOrigin, new URL(mobileUrl).origin]) {
+      const base = origin + '/games-live/example/';
+      for (const name of ['game.mjs', 'src/main.ts', 'shared/score.ts', 'shared/math/score.ts']) {
+        const response = await fetch(base + name);
+        assert.equal(response.status, 200, name);
+        if (name === 'shared/math/score.ts') assert.match(await response.text(), /export const score = 42/);
+      }
+      for (const relative of ['src/linked/score.ts', 'private/notes.js', '.wing/notes.js', 'node_modules/pkg/notes.js', 'backups/notes.js', 'nested/notes.js', 'unrelated/notes.js']) {
+        assert.equal((await fetch(base + relative)).status, 404, relative);
+      }
+    }
+  } finally { await app.close(); }
+});
+
+test('Preview origins survive restart and retain their reservations during conflicts', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-origin-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  const gamesRoot = path.join(tmpRoot, 'games');
+  copyDirRecursive(path.join(ROOT_DIR, 'games/catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+  const start = () => createWingServer({ gamesRoot, port: 0 });
+  async function origins(app) {
+    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+    const qr = await fetch(app.url + '/api/mobile-qr?project=catch-the-moon');
+    assert.equal(qr.status, 200);
+    return [previewOrigin, new URL((await qr.json()).mobileUrl).origin];
+  }
+  let app;
+  let other;
+  let blocker;
+  try {
+    app = await start();
+    const saved = await origins(app);
+    await app.close();
+    app = undefined;
+    const secondRoot = path.join(tmpRoot, 'second-games');
+    copyDirRecursive(gamesRoot, secondRoot);
+    other = await createWingServer({ gamesRoot: secondRoot, port: 0 });
+    const independent = await origins(other);
+    assert.ok(independent.every(origin => !saved.includes(origin)));
+
+    for (const [role, origin] of saved.entries()) {
+      const { hostname, port } = new URL(origin);
+      blocker = http.createServer();
+      await new Promise((resolve, reject) => blocker.once('error', reject).listen(Number(port), hostname, resolve));
+      if (role === 0) {
+        await assert.rejects(start(), error => error.message.includes(origin));
+      } else {
+        app = await start();
+        const qr = await fetch(app.url + '/api/mobile-qr?project=catch-the-moon');
+        assert.equal(qr.status, 409);
+        assert.ok((await qr.json()).error.includes(origin));
+      }
+      await new Promise(resolve => blocker.close(resolve));
+      blocker = undefined;
+    }
+    assert.deepEqual(await origins(app), saved);
+    await app.close();
+    app = await start();
+    assert.deepEqual(await origins(app), saved);
+  } finally {
+    if (blocker) await new Promise(resolve => blocker.close(resolve));
+    await app?.close();
+    await other?.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Desktop and phone games restore SDK saves after restarting Wing', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run Chromium'
+}, async () => {
+  const { chromium } = await import('playwright-core');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-save-restart-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  const gamesRoot = path.join(tmpRoot, 'games');
+  copyDirRecursive(path.join(ROOT_DIR, 'games/catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+  let app;
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+    const desktop = await browser.newPage();
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    let savedOrigins;
+    for (const firstRun of [true, false]) {
+      app = await createWingServer({ gamesRoot, port: 0 });
+      const { mobileUrl } = await (await fetch(app.url + '/api/mobile-qr?project=catch-the-moon')).json();
+      await desktop.goto(app.url);
+      await desktop.getByTestId('project-select').selectOption('catch-the-moon');
+      await phone.goto(mobileUrl);
+      const origins = [];
+      for (const [page, frame, value] of [[desktop, '[data-testid="main-stage-iframe"]', 21], [phone, '#stage-frame', 42]]) {
+        const canvas = page.frameLocator(frame).locator('canvas').first();
+        await canvas.waitFor({ state: 'visible' });
+        const result = await canvas.evaluate((_, { firstRun, value }) => {
+          const save = window.__wingController.wing.save;
+          if (firstRun) save.set('checkpoint', value);
+          return { origin: location.origin, checkpoint: save.get('checkpoint') };
+        }, { firstRun, value });
+        assert.equal(result.checkpoint, value);
+        origins.push(result.origin);
+        await page.goto('about:blank');
+      }
+      if (firstRun) savedOrigins = origins;
+      else assert.deepEqual(origins, savedOrigins);
+      await app.close();
+      app = undefined;
+    }
+  } finally {
+    await browser?.close();
     await app?.close();
     if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
     else process.env.EGRET_WING_HOME = previousHome;
@@ -130,6 +294,16 @@ test('Main and comparison frames run games on the read-only origin', {
       }, app.url);
       assert.deepEqual(state, { origin: previewOrigin, previewStatus: 404, canReadWorkbench: false });
     }
+    // An edit from another client must reach the already-running stage through the editor socket.
+    const updated = page.waitForRequest(request =>
+      request.url().startsWith(previewOrigin + '/games-live/catch-the-moon/assets/seal-hero-upload-'));
+    const upload = await fetch(app.url + '/api/projects/catch-the-moon/slots/seal-hero/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>').toString('base64') })
+    });
+    assert.equal(upload.status, 200);
+    await updated;
     await page.getByTestId('btn-pause-resume').click();
     await page.frameLocator('[data-testid="main-stage-iframe"]').locator('#inspect-layer.active').waitFor({ state: 'attached' });
   } finally {

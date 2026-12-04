@@ -334,7 +334,7 @@ export default function App() {
     }
     syncDraftFromByokStatus(data.byokStatus || null);
     setMcpEndpoint(data.mcpEndpoint || '');
-    if (data.projects?.length && !data.projects.some((p: ProjectMeta) => p.id === activeId)) {
+    if (data.projects?.length && !data.projects.some((p: ProjectMeta) => p.id === activeIdRef.current)) {
       setActiveId(data.projects[0].id);
     }
   }
@@ -884,6 +884,7 @@ export default function App() {
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent Progress!
   useEffect(() => {
+    if (!previewOrigin) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${location.host}/ws`);
     wsRef.current = ws;
@@ -913,7 +914,7 @@ export default function App() {
       if (wsRef.current === ws) wsRef.current = null;
       ws.close();
     };
-  }, []);
+  }, [previewOrigin]);
 
   async function openMobileQrModal() {
     setMobileModal(true);

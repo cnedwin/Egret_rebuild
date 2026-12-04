@@ -24,7 +24,7 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_write_game',
-    description: '原子化更新白鹭 7 游戏的 game.mjs 与可选 tuning.json，自动执行 @pinned 人工保留锁校验、创建可回滚快照并触发舞台热刷新。',
+    description: '更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -38,7 +38,7 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_patch_tuning',
-    description: '零重载实时更新指定游戏的 tuning.json 手感滑块数值（受 @pinned 保护锁约束）。',
+    description: '更新 tuning.json 中未锁定的手感参数。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -81,21 +81,13 @@ export const WING_MCP_TOOLS = [
   }
 ];
 
-export function createMcpDispatcher({ gamesRoot, memory, orchestrator, llmsTxtPath, onProjectMutated }) {
-  function listProjects() {
-    if (!fs.existsSync(gamesRoot)) return [];
-    return fs.readdirSync(gamesRoot)
-      .map(id => path.join(gamesRoot, id, 'wing.project.json'))
-      .filter(p => fs.existsSync(p))
-      .map(p => JSON.parse(fs.readFileSync(p, 'utf8')));
-  }
-
+export function createMcpDispatcher({ workspace, ensureWritableTarget, memory, orchestrator, llmsTxtPath, onProjectMutated }) {
   async function callTool(name, args = {}) {
     if (name === 'wing_list_projects') {
-      return { projects: listProjects() };
+      return { projects: workspace.listCatalog().allProjects };
     }
     if (name === 'wing_get_project') {
-      const dir = path.join(gamesRoot, args.projectId);
+      const { dir } = workspace.requireProject(args.projectId);
       const project = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
       const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
       const gameMjs = fs.readFileSync(path.join(dir, 'game.mjs'), 'utf8');
@@ -103,29 +95,30 @@ export function createMcpDispatcher({ gamesRoot, memory, orchestrator, llmsTxtPa
       return { project, tuning, gameMjs, memoryBrief };
     }
     if (name === 'wing_write_game') {
-      const dir = path.join(gamesRoot, args.projectId);
+      if (typeof args.gameMjs !== 'string') throw new Error('gameMjs must be a string');
+      const { id: projectId, dir, autoForked } = ensureWritableTarget(args.projectId);
       const metaPath = path.join(dir, 'wing.project.json');
       const tuningPath = path.join(dir, 'tuning.json');
       const codePath = path.join(dir, 'game.mjs');
       const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
       const curTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
-      const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(args.projectId, args.tuning || curTuning);
+      const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(projectId, args.tuning || curTuning);
       const nextRev = (project.revision || 1) + 1;
       const nextMeta = { ...project, revision: nextRev, updatedAt: new Date().toISOString() };
       fs.writeFileSync(codePath, args.gameMjs, 'utf8');
       fs.writeFileSync(tuningPath, JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
       fs.writeFileSync(metaPath, JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
-      memory.saveRevisionSnapshot(args.projectId, {
+      memory.saveRevisionSnapshot(projectId, {
         revision: nextRev,
         summary: args.summary || `MCP 写入修订 r${nextRev}`,
         code: args.gameMjs,
         tuning: tuningDoc
       });
-      onProjectMutated?.(args.projectId, 'code-updated');
-      return { ok: true, revision: nextRev, protectedKeys };
+      onProjectMutated?.(projectId, 'code-updated');
+      return { ok: true, projectId, autoForked, revision: nextRev, protectedKeys };
     }
     if (name === 'wing_patch_tuning') {
-      const dir = path.join(gamesRoot, args.projectId);
+      const { id: projectId, dir, autoForked } = ensureWritableTarget(args.projectId);
       const tuningPath = path.join(dir, 'tuning.json');
       const curTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
       const patched = {
@@ -136,24 +129,26 @@ export function createMcpDispatcher({ gamesRoot, memory, orchestrator, llmsTxtPa
             : p
         ))
       };
-      const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(args.projectId, patched);
+      const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(projectId, patched);
       fs.writeFileSync(tuningPath, JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
-      onProjectMutated?.(args.projectId, 'tuning-updated', tuningDoc);
-      return { ok: true, tuning: tuningDoc, protectedKeys };
+      onProjectMutated?.(projectId, 'tuning-updated', tuningDoc);
+      return { ok: true, projectId, autoForked, tuning: tuningDoc, protectedKeys };
     }
     if (name === 'wing_capture_spark') {
+      const target = args.projectId ? ensureWritableTarget(args.projectId) : null;
+      const projectId = target?.id ?? null;
       const spark = memory.captureSpark({
-        projectId: args.projectId || null,
+        projectId,
         text: args.text,
         scene: args.scene || 'MCP 外部灵感注入'
       });
-      onProjectMutated?.(args.projectId || null, 'spark-captured', spark);
-      return { ok: true, spark };
+      onProjectMutated?.(projectId, 'spark-captured', spark);
+      return { ok: true, projectId, autoForked: target?.autoForked ?? false, spark };
     }
     if (name === 'wing_create_from_spark') {
       const project = await orchestrator.createProjectFromSpark({ brief: args.brief });
       onProjectMutated?.(project.id, 'project-created', project);
-      return { ok: true, project };
+      return { ok: true, projectId: project.id, project };
     }
     if (name === 'wing_search_egret_guide') {
       const text = fs.existsSync(llmsTxtPath) ? fs.readFileSync(llmsTxtPath, 'utf8') : '';

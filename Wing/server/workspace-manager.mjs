@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
+import { upgradeProjectToModularTs } from './ts-modular.mjs';
 
 export const OFFICIAL_TEMPLATE_IDS = [
   'starforge-saga',
@@ -134,7 +135,7 @@ export class WorkspaceManager {
   }
 
   resolveProject(projectId) {
-    if (!projectId) return null;
+    if (typeof projectId !== 'string' || !projectId) return null;
     const cfg = this.getConfig();
 
     // 1. Registered external project anywhere on disk (e.g. D:\MyGames\StarHero)
@@ -146,6 +147,11 @@ export class WorkspaceManager {
         storageSource: 'external',
         isTemplate: false
       };
+    }
+
+    // Only a single directory name can identify an unregistered project.
+    if (projectId === '.' || projectId === '..' || path.win32.basename(projectId) !== projectId || /[:\0]/.test(projectId)) {
+      return null;
     }
 
     // 2. User workspace directory (~/.egret-wing/projects/<id> or custom root)
@@ -172,6 +178,25 @@ export class WorkspaceManager {
     }
 
     return null;
+  }
+
+  requireProject(projectId) {
+    // Match the manifest ID exactly even when the filesystem ignores case.
+    const info = this.resolveProject(projectId);
+    if (!info || readJsonSafe(path.join(info.dir, 'wing.project.json'), null)?.id !== projectId) {
+      throw new Error(`未找到工程: ${projectId}`);
+    }
+    return info;
+  }
+
+  ensureWritableTarget(projectId, onFork) {
+    const project = this.requireProject(projectId);
+    if (!project.isTemplate) {
+      return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
+    }
+    const forked = this.forkProject({ sourceId: project.id, onScaffoldModular: upgradeProjectToModularTs });
+    onFork?.(project.id, forked);
+    return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
   }
 
   resolveProjectDir(projectId) {

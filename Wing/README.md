@@ -38,6 +38,8 @@
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built workbench carry the engine distribution notices.
 
+The workbench remembers each local and mobile play address so the same browser can reopen that project's saves after a restart. If the saved address is busy, free the port and reopen the preview. Keep the same browser profile and, on mobile, the same network address. When editing a built-in template through MCP, use the returned project ID for subsequent edits to the personal copy.
+
 ```bash
 cd Wing
 npm ci

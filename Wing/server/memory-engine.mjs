@@ -74,9 +74,7 @@ export class MemoryEngine {
   }
 
   projectWingDir(projectId) {
-    const dir = path.join(this.resolveBaseProjectDir(projectId), '.wing');
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
+    return path.join(this.resolveBaseProjectDir(projectId), '.wing');
   }
 
   getTasteProfile() {
@@ -216,6 +214,7 @@ export class MemoryEngine {
 
   saveBible(projectId, content) {
     const file = path.join(this.projectWingDir(projectId), 'bible.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, String(content || ''), 'utf8');
     return content;
   }

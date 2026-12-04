@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
+import ts from 'typescript';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -30,6 +32,57 @@ function projectFile(dir, relative) {
   return candidate;
 }
 
+const moduleExtension = /\.(?:[cm]?js|tsx?)$/i;
+
+function publicModule(dir, file) {
+  if (!moduleExtension.test(file) || /\.d\.ts$/i.test(file)) return null;
+  const parts = file.split('/');
+  if (!parts.every(validSegment) || parts.some(p => /^(?:private|node_modules|backups|assets)$/i.test(p))) return null;
+  let parent = dir;
+  for (const part of parts.slice(0, -1)) {
+    parent = path.join(parent, part);
+    if (fs.existsSync(path.join(parent, 'wing.project.json'))) return null;
+  }
+  return projectFile(dir, file);
+}
+
+// Other project directories expose only runtime modules reachable from the entry.
+function importsModule(dir, requested, entryCode) {
+  const pending = ['game.mjs'];
+  const visited = new Set();
+  while (pending.length) {
+    const file = pending.pop();
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const target = publicModule(dir, file);
+    if (!target) continue;
+    if (file === requested) return true;
+    const code = (file === 'game.mjs' && entryCode) || transpileModuleForLiveStage(target, dir);
+    for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
+      if (!fileName.startsWith('./') && !fileName.startsWith('../')) continue;
+      const relative = decodeURIComponent(fileName.split(/[?#]/, 1)[0]);
+      pending.push(path.posix.join(path.posix.dirname(file), relative));
+    }
+  }
+  return false;
+}
+
+function readAssetJson(dir, projectId, target) {
+  const meta = projectFile(dir, 'wing.project.json');
+  const forked = meta && JSON.parse(fs.readFileSync(meta, 'utf8')).forkedFrom;
+  const text = fs.readFileSync(target, 'utf8');
+  if (!forked) return JSON.parse(text);
+  // Older copies and copies of copies may still name the original asset owner.
+  return JSON.parse(text, (_, value) => typeof value === 'string'
+    ? value.replace(/^\/games-live\/[^/]+\/assets\//, () => '/games-live/' + encodeURIComponent(projectId) + '/assets/')
+    : value);
+}
+
+export function projectSlots(dir, projectId) {
+  const file = projectFile(dir, 'slots.json');
+  return file ? readAssetJson(dir, projectId, file) : { slots: [] };
+}
+
 function readRevision(dir, rev) {
   if (!rev) return undefined;
   const file = projectFile(dir, '.wing/revisions.json');
@@ -44,7 +97,7 @@ export function projectBoot(dir, projectId, revision) {
     return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback;
   }
   const tuning = revision?.tuning ?? read('tuning.json', {});
-  const slots = read('slots.json', {});
+  const slots = projectSlots(dir, projectId);
   return {
     projectId,
     tuning: Object.fromEntries((tuning.parameters || []).map(p => [p.key, p.value])),
@@ -55,13 +108,73 @@ export function projectBoot(dir, projectId, revision) {
   };
 }
 
-export async function startPreview({ host, publicDir, resolveProject, resolveAssetProject = resolveProject, withHistory = false, frameAncestors = () => [], serveStaticFile, sendJson }) {
+function readAddress(file) {
+  const address = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof address?.host !== 'string' || !Number.isInteger(address.port) || address.port < 1 || address.port > 65535) {
+    throw new Error('Invalid saved preview address in ' + file);
+  }
+  return address;
+}
+
+function listen(server, host, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}
+
+async function bindPreview(server, hosts, record, workbenchPort) {
+  const registry = path.dirname(record);
+  fs.mkdirSync(registry, { recursive: true });
+  if (fs.existsSync(record)) {
+    const { host, port } = readAddress(record);
+    const origin = 'http://' + host + ':' + port;
+    try {
+      if (!hosts.includes(host)) throw new Error('Network address is unavailable');
+      await listen(server, host, port);
+    } catch (cause) {
+      throw new Error('Cannot use saved preview origin ' + origin + '. Restore its address or free its port to keep the game saves. ' + cause.message, { cause });
+    }
+    return origin;
+  }
+
+  const host = hosts[0];
+  // Keep inactive instances' saved origins reserved as well as active sockets.
+  const reserved = new Set();
+  for (const name of fs.readdirSync(registry)) {
+    if (!name.endsWith('.json')) continue;
+    const address = readAddress(path.join(registry, name));
+    if (address.host === host) reserved.add(address.port);
+  }
+  if (host === '127.0.0.1') reserved.add(workbenchPort);
+  for (;;) {
+    await listen(server, host, 0);
+    const port = server.address().port;
+    if (!reserved.has(port)) {
+      const temp = record + '.' + randomUUID() + '.tmp';
+      try {
+        fs.writeFileSync(temp, JSON.stringify({ host, port }) + '\n', { flag: 'wx', flush: true });
+        // Publish a complete first assignment without replacing a concurrent winner.
+        fs.linkSync(temp, record);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
+      return 'http://' + host + ':' + port;
+    }
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+export async function startPreview({ hosts, originFile, workbenchPort, publicDir, resolveProject, withHistory = false, frameAncestors = () => [], serveStaticFile, sendJson }) {
   const server = http.createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     try {
       res.setHeader('Content-Security-Policy', "frame-ancestors 'self' " + frameAncestors().join(' '));
-      if (!acceptsAuthority(req, [host])) { res.writeHead(403).end(); return; }
+      if (!acceptsAuthority(req, [req.socket.localAddress])) { res.writeHead(403).end(); return; }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
       const url = new URL(req.url, 'http://localhost');
       const route = decodeURIComponent(url.pathname).slice(1);
@@ -71,21 +184,25 @@ export async function startPreview({ host, publicDir, resolveProject, resolveAss
         return serveStaticFile(res, path.join(publicDir, 'mobile-play.html'));
       }
       if (prefix === 'games-live' && validSegment(id) && parts.every(validSegment)) {
-        const dir = parts[0] === 'assets' ? resolveAssetProject(id) : resolveProject(id);
+        const dir = resolveProject(id);
         const file = parts.join('/');
         if (dir && file === 'boot.json') {
           return sendJson(res, 200, projectBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev'))));
         }
-        const gameModule = file === 'game.mjs' || (parts[0] === 'src' && /\.(?:[cm]?js|tsx?)$/i.test(file));
+        const modulePath = dir && publicModule(dir, file);
+        const revision = modulePath && withHistory && readRevision(dir, url.searchParams.get('rev'));
+        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file, revision?.code));
         const asset = parts[0] === 'assets' && /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
-          const target = projectFile(dir, file);
+          const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
-            const revision = withHistory && file === 'game.mjs' && readRevision(dir, url.searchParams.get('rev'));
-            const code = revision?.code || transpileModuleForLiveStage(target, dir);
+            const code = (file === 'game.mjs' && revision?.code) || transpileModuleForLiveStage(target, dir);
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;
+          }
+          if (target && /\.(?:sheet|spine)\.json$/i.test(file)) {
+            return sendJson(res, 200, readAssetJson(dir, id, target));
           }
           if (target) return serveStaticFile(res, target);
         }
@@ -96,9 +213,16 @@ export async function startPreview({ host, publicDir, resolveProject, resolveAss
     }
   });
 
+  let url;
+  try {
+    url = await bindPreview(server, hosts, originFile, workbenchPort);
+  } catch (error) {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    throw error;
+  }
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024, verifyClient: ({ req }, done) => {
     const id = new URL(req.url, 'http://localhost').searchParams.get('project');
-    done(acceptsAuthority(req, [host]) && validSegment(id) && Boolean(resolveProject(id)), 403);
+    done(acceptsAuthority(req, [req.socket.localAddress]) && validSegment(id) && Boolean(resolveProject(id)), 403);
   } });
   wss.on('connection', (client, req) => {
     client.projectId = new URL(req.url, 'http://localhost').searchParams.get('project');
@@ -106,12 +230,8 @@ export async function startPreview({ host, publicDir, resolveProject, resolveAss
     client.on('message', () => client.close(1008, 'Read-only preview'));
   });
 
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, host, resolve);
-  });
   return {
-    url: 'http://' + host + ':' + server.address().port,
+    url,
     wss,
     broadcast(event, { projectId, patch, slotId, url, reason }) {
       let payload;
