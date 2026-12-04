@@ -153,6 +153,12 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   // The asset panel of a 3D game adds 3D models and sounds, never a 2D sprite.
   await runningStage(page, 'snow-shrine-3d');
   await page.getByRole('button', { name: /换美术音效/ }).click();
+  await page.getByText('🎨 3D 模型与音效槽位').waitFor();
+  assert.equal(
+    await page.getByTestId('asset-file-input').getAttribute('accept'),
+    '.mp3,.wav,.ogg,.m4a',
+    'a 3D game takes no 2D pictures or skeletons by drop'
+  );
   await page.getByRole('button', { name: /新增槽位/ }).click();
   const kinds = await page
     .getByTestId('new-slot-kind')

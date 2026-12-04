@@ -3580,16 +3580,29 @@ export default function App() {
                     {importingAssets ? '⏳ 正在解析并挂载资产…' : '📥 拖入或点选本地资产即刻上台（支持批量多选）'}
                   </strong>
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
-                    <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
-                    <strong>MP3/WAV</strong> 音乐音效
+                    {projectIs3d ? (
+                      <>
+                        这是 3D 游戏：这里支持 <strong>MP3/WAV</strong> 音乐音效；3D 模型请在下方的 3D
+                        模型槽位上用「本地上传」放入 <code>.glb</code> 文件。
+                      </>
+                    ) : (
+                      <>
+                        原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
+                        <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
+                        <strong>MP3/WAV</strong> 音乐音效
+                      </>
+                    )}
                   </span>
                   <input
                     type="file"
                     data-testid="asset-file-input"
                     hidden
                     multiple
-                    accept=".png,.webp,.jpg,.jpeg,.svg,.json,.atlas,.mp3,.wav,.ogg,.m4a"
+                    accept={
+                      projectIs3d
+                        ? '.mp3,.wav,.ogg,.m4a'
+                        : '.png,.webp,.jpg,.jpeg,.svg,.json,.atlas,.mp3,.wav,.ogg,.m4a'
+                    }
                     onChange={e => {
                       if (e.target.files?.length) {
                         void handleDroppedLocalFiles(e.target.files, null);
@@ -3601,7 +3614,7 @@ export default function App() {
 
                 <div className="section-card">
                   <div className="section-title">
-                    <span>🎨 渐进式多模态与 Spine 骨骼资产槽</span>
+                    <span>{projectIs3d ? '🎨 3D 模型与音效槽位' : '🎨 渐进式多模态与 Spine 骨骼资产槽'}</span>
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -3616,8 +3629,9 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相
-                    / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。
+                    {projectIs3d
+                      ? '每个 3D 模型与音效先由游戏里的几何体和合成音立即可玩，随时用 3D 模型服务（混元3D / Tripo / Meshy 等）或上传 .glb 替换，模型会缩放到原来的形体大小并跟随它。'
+                      : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
 
                   {newSlotOpen && (
@@ -3901,7 +3915,7 @@ export default function App() {
                             <input
                               type="file"
                               hidden
-                              accept={isAudio ? 'audio/*' : is3d ? '.glb,image/*' : 'image/*'}
+                              accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
                               onChange={e => {
                                 const f = e.target.files?.[0];
                                 e.target.value = '';
