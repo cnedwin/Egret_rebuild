@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// play3d: what it refuses before it touches a page, the things of its world as plain numbers, and the tests of
-// overlap a game stands a ball on a floor with. What needs a page is played in a browser by examples/play/verify.mjs.
+// play3d: what it refuses before it touches a page, the looks it refuses, the things of its world as plain numbers, and
+// the tests of overlap a game stands a ball on a floor with. What needs a page is played in a browser by
+// examples/play/verify.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAY_LOOKS_3D, play3d, PlayLamp3D, PlayThing3D } from '@egret/engine/webgl2/world3d';
 import { Mesh3D, Object3D, createBoxGeometry3D, createStandardMaterial3D } from '@egret/engine/world3d';
 import {
+  chosenLook3D,
   fovForAspect3D,
   modelBox3D,
   overlap3D,
@@ -366,4 +368,42 @@ test('P3D12 below keepWidthBelow the camera keeps its angle from side to side; a
   // Never 180 degrees or more, and a view of no width keeps the angle set.
   assert.equal(fovForAspect3D(55, 0.001, 1), 170);
   assert.equal(fovForAspect3D(55, 0, 1), 55);
+});
+
+// Break caught: take a colour as the thickness of the fog, as three.js writes fog, and hide the whole world behind the
+// background; or take a colour as a strength and light it white.
+test('P3D13 a look the world could not be shown by is refused, and the message says which part', () => {
+  for (const name of Object.keys(PLAY_LOOKS_3D)) assert.equal(chosenLook3D(name), PLAY_LOOKS_3D[name]);
+  for (const fine of [
+    { fog: 0 },
+    { fog: 0.06 },
+    { fog: 1 },
+    { background: 0x101f36, light: 16, sunIntensity: 0 },
+    { fogNear: 28, ambient: 0.8 }
+  ]) {
+    assert.equal(chosenLook3D(fine), fine, JSON.stringify(fine));
+  }
+  for (const [bad, why] of [
+    [
+      { background: 0x101f36, fog: 0x233d56, fogNear: 28, fogFar: 75 },
+      /^fog is how thick the air is, 0 to 1 .*background$/
+    ],
+    [{ fog: 1.5 }, /^fog is how thick/],
+    [{ fog: -0.01 }, /^fog is how thick/],
+    [{ fog: Number.NaN }, /^fog is how thick/],
+    [{ fog: '0.02' }, /^fog is how thick/],
+    [{ light: 0x2a3550 }, /^light is how strong the light is, 0 to 16 .*sky$/],
+    [{ sunIntensity: 17 }, /^sunIntensity is how strong the light is, 0 to 16 .*sun$/],
+    ['dawn', /^look is 'day'/],
+    [null, /^look is 'day'/]
+  ]) {
+    let error;
+    try {
+      chosenLook3D(bad);
+    } catch (cause) {
+      error = cause;
+    }
+    assert.equal(error?.code, 'PLAY_OPTIONS_INVALID', JSON.stringify(bad));
+    assert.match(error.cause.message, why);
+  }
 });

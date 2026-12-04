@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-04",
+  "en": {
+    "title": "A 3D look refuses a fog that would hide the world",
+    "body": "play3d's game.look now refuses a fog outside 0 to 1 with PLAY_OPTIONS_INVALID, as it already refuses a light or sun strength outside 0 to 16. A colour given as the fog, as other engines write fog, was read as its thickness and hid the whole world behind the background without an error. The message names the part and says the fog's colour is the background. Egret Wing's copy of the engine carries the change."
+  },
+  "zh": {
+    "title": "3D 观感拒绝会遮住整个世界的雾",
+    "body": "play3d 的 game.look 现在会以 PLAY_OPTIONS_INVALID 拒绝超出 0 到 1 的 fog，与它已有的、对超出 0 到 16 的光照或太阳强度的拒绝一致。过去把颜色当作 fog 传入（其他引擎的雾就是这样写的），会被读作雾的浓度，整个世界被背景色遮住，却没有任何报错。错误消息会指出是哪一项，并说明雾色就是背景色。Egret Wing 自带的引擎副本也包含这项改动。"
+  }
+}
