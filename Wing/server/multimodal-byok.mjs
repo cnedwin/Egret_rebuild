@@ -1160,6 +1160,19 @@ export class MultimodalByokHub {
     return null;
   }
 
+  /** Whether a picture model is configured: one `generateSlotAsset` would draw a picture with, not a built-in shape. */
+  imageProviderAvailable() {
+    const cfg = this.loadRawConfig();
+    if (cfg.preferredImageProvider === 'procedural-hd') return false;
+    return ['openai', 'gemini', 'fal', 'doubao', 'qwen'].some(id => cfg[id]?.apiKey);
+  }
+
+  /** Whether a music model is configured: MiniMax composes music; the other sound providers make effects and voices. */
+  musicProviderAvailable() {
+    const cfg = this.loadRawConfig();
+    return Boolean(cfg.minimax?.apiKey) && ['auto', 'minimax', undefined].includes(cfg.preferredAudioProvider);
+  }
+
   /**
    * Multimodal Text & Egret 7 Code Generation across:
    * Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao

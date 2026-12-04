@@ -21,6 +21,8 @@ Wing/
 │   ├── exporter.mjs              # 微信/抖音小游戏分包 ZIP、单文件买量 HTML 与源码包导出
 │   ├── desktop-runtime.mjs       # 原生系统文件对话框、异常防护盾与 SHA-256 原子 OTA 热更新
 │   ├── agent-orchestrator.mjs    # AI 创意合成、局部迭代与静默自愈编排器
+│   ├── guided-creation.mjs       # 分步创作：设定文档、美术、角色、玩法与音乐的逐步选择
+│   ├── score-synth.mjs           # 把 AI 写的短乐谱演奏成循环 WAV
 │   ├── multimodal-byok.mjs       # 13 家多模态厂商网关与本地 CLI 自动检测/安装管理器
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) 工程扫描与升维迁移器
@@ -71,6 +73,8 @@ Wing/
 | --- | --- | --- |
 | 工作区与项目 | `GET /api/bootstrap` / `GET /api/workspace` | 初始化工作台、项目目录与工作区配置 |
 | | `POST /api/projects/:id/fork` / `open-external` / `rename` | 克隆母版副本、挂载本地磁盘工程、重命名 |
+| 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
+| 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
 | 多模块 TS | `GET/POST /api/projects/:id/files` | 列出与保存模块（含 TS 语法门禁与快照） |
 | | `POST /api/projects/:id/upgrade-modular` | 一键升级为四目录模块化 TypeScript 工程 |
 | 资产与图集 | `POST /api/projects/:id/assets/import` | 拖拽导入图片/音频/Spine 4.x 资源 |
@@ -121,6 +125,13 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `UPDATE_WRITES_DISABLED` | 403 | 应用或回滚桌面更新的功能已停用。 |
 | `AI_UNAVAILABLE` | 503 | 选定用来编写游戏或修改的 AI 没有安装，或没有 API 密钥。 |
 | `AI_GENERATION_FAILED` | 502 | 运行过的 AI 都没能写出游戏或修改。 |
+| `GUIDED_NOT_FOUND` | 404 | 没有这个 ID 的分步创作；它可能已经生成了游戏，或已被放弃。 |
+| `GUIDED_STEP_INVALID` | 400 | 分步创作没有这一步。 |
+| `GUIDED_NOT_READY` | 409 | 前面的步骤还没有确定、这一步已被跳过，或在还有步骤未完成时要求生成游戏。 |
+| `GUIDED_BUSY` | 409 | AI 还在回答同一个分步创作的上一个请求。 |
+| `GUIDED_OPTION_INVALID` | 400 | 这一步没有这个选项；创作者自己上传的图只能在图片步骤中选用。 |
+| `GUIDED_UPLOAD_EMPTY` | 400 | 上传到这一步的内容中没有 PNG、JPEG、WebP 或 GIF 图片。 |
+| `GUIDED_DOC_EMPTY` | 400 | 确认的设定文档是空的。 |
 | `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |
 
 ## 6. AI 生成
@@ -167,6 +178,27 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 没有 TypeScript 时（例如安装时缺少运行时依赖），Wing 跳过检查和修正。
 
+### 分步创作
+
+写好描述后，新建游戏窗口会询问游戏怎么生成。**一键生成**按上文的方式直接写出游戏。**分步选择**先一步步确定设定，每一步都由创作者的 AI 按上文的顺序回答：
+
+| 步骤 | AI 提供什么 | 创作者做什么 |
+| --- | --- | --- |
+| 设定文档 | 一份 Markdown 文档：卖点、世界观、核心玩法循环、操作、成长、角色、节奏、美术和声音。文档写明主角，以及至多三个其他主要角色。 | 修改游戏名和正文，或要求重写。 |
+| 美术风格 | 五种风格，每种有配色和一张游戏画面样图。 | 选一种，或选自己上传的图。 |
+| 主角 | 按选定风格画的三版主角。2D 游戏的主角图都是透明背景。 | 选一版，或选自己上传的图。 |
+| 其他角色 | 三版其他主要角色的合影，比例与主角一致。文档中没有其他主要角色时跳过。 | 选一版，或选自己上传的图。 |
+| 核心玩法 | 三到五种玩法，第一种是文档本身的玩法。 | 选一种。 |
+| 音乐 | 三种主题音乐方向，每种都能试听。 | 选一种。 |
+
+每一步，创作者都可以写下想改的地方、上传参考图，然后让 AI 重新给出这一步的内容。每个请求都带上之前已确定的设定，并附上选定的图片：Codex 通过 `--image` 收到图片；Claude Code 会被告知图片的位置，并可以读取所在文件夹；模型以附件形式收到图片。改选某一步会让依赖它的步骤重新给出：换美术风格会重新给出角色和音乐，换主角会重新给出其他角色，换核心玩法会重新给出音乐，修改设定文档会重新给出之后的所有步骤。
+
+- **图片。** Codex 用它的图像生成工具画图，Wing 从 Codex 报告的保存位置取图；没有报告时，从 `CODEX_HOME/generated_images` 下该会话的文件夹中取。其他编写者会被要求给出 SVG，Wing 去掉其中的脚本、事件处理和外部链接后保存。如果配置了图像模型，则改由图像模型按每个选项的描述画图。图片在提供时带有沙箱化的 Content-Security-Policy。
+- **音乐。** 每个方向都附有一段短乐谱，由 `server/score-synth.mjs` 演奏成循环的 WAV：主旋律、拨弦、钟琴、铺底、弦乐、贝斯和三种鼓，最长 40 秒。配置了 MiniMax 密钥时，改由 MiniMax 按该方向的描述作曲。
+- **游戏。** 编写者会收到设定文档、每一步的选择和选定的图片，游戏以设定文档中的名字命名。透明背景的主角图会成为 2D 游戏的第一个图片槽位，除非要为主角生成序列帧或骨骼。选定的音乐成为 `theme-bgm` 槽位。设定文档和选定的文件保存在游戏的 `design` 文件夹中，设定文档同时成为它的作品设定集。
+
+分步创作保存在 Wing 主目录的 `guided/` 下，直到游戏写成或创作者放弃。分步创作需要 AI；没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝。
+
 ## 7. 资产槽位
 
 项目的 `slots.json` 列出创作者可以在「🎨 换美术音效」面板中替换的美术和声音。每个槽位都由游戏以相同的 id 使用：
@@ -176,7 +208,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `sprite2d`、`spine2d` | `wing.slot2d(id, …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。 |
 | `model3d` | `wing.slot3d(id, { fallback, … })` | `.glb` 或 `.gltf` 模型，缩放到替身的包围盒内并跟随替身。游戏仍然移动替身、用替身做判定。 |
 | `audio_sfx` | `game.sfx.play(name)` | 播放该文件，代替槽位 `sounds` 中列出的每个声音；没有 `sounds` 的 `sfx-<name>` 槽位替换 `<name>`。其他声音不变。 |
-| `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 循环播放的背景音乐。 |
+| `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 背景音乐，游戏打开后循环播放；浏览器要求玩家先操作时，在第一次点击、触摸或按键时开始播放。 |
 
 舞台启动数据带有 `slots`（每个槽位的文件；模型槽位给出模型本身，而不是模型的预览图）和 `sounds`（每个音效槽位替换的声音）。可试玩导出带有同样的数据，每个文件按自己的类型内联，例如 `audio/wav` 或 `model/gltf-binary`。
 

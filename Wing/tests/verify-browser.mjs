@@ -103,12 +103,13 @@ try {
   await page
     .getByTestId('new-spark-textarea')
     .fill('幽林萤火虫在夜色森林里穿行，按空格绽放金光点亮古树花苞并震开暗影蜘蛛');
+  await page.getByTestId('new-spark-submit').click();
   const [created] = await Promise.all([
     page.waitForResponse(
       response =>
         new URL(response.url()).pathname === '/api/projects/spark-create' && response.request().method() === 'POST'
     ),
-    page.getByTestId('new-spark-submit').click()
+    page.getByTestId('spark-mode-quick').click()
   ]);
   if (!created.ok()) throw new Error('Creating the new project failed: ' + created.status());
   const { project } = await created.json();

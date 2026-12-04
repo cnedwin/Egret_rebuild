@@ -166,6 +166,500 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
   }
 ];
 
+/** The steps of a guided creation, as the workbench shows them; the last writes the game. */
+type GuidedStepKey = 'doc' | 'style' | 'hero' | 'cast' | 'mode' | 'music' | 'build';
+type GuidedOptionStep = 'style' | 'hero' | 'cast' | 'mode' | 'music';
+
+interface GuidedOption {
+  id: string;
+  name: string;
+  desc: string;
+  imageUrl?: string;
+  audioUrl?: string;
+  palette?: string[];
+  rules?: string;
+  controls?: string;
+  upload?: boolean;
+}
+
+interface GuidedStepState {
+  options: GuidedOption[];
+  uploads: GuidedOption[];
+  picked: string | null;
+  notes: string;
+}
+
+interface GuidedPerson {
+  name: string;
+  desc: string;
+}
+
+/** A guided creation as the server describes it: what is settled, what each step offers and what is still missing. */
+interface GuidedDraft {
+  id: string;
+  brief: string;
+  doc: { title: string; text: string; hero: GuidedPerson; others: GuidedPerson[] } | null;
+  docConfirmed: boolean;
+  docNotes: string;
+  docUploads: GuidedOption[];
+  briefUploads: GuidedOption[];
+  steps: Record<GuidedOptionStep, GuidedStepState>;
+  skipped: string[];
+  missing: string[];
+  ready: boolean;
+}
+
+const GUIDED_STEPS: { key: GuidedStepKey; label: string; title: string; hint: string; wait: string }[] = [
+  {
+    key: 'doc',
+    label: '设定文档',
+    title: '游戏设定文档',
+    hint: '读一读 AI 写的设定，可以直接修改；也可以写下补充要求，让 AI 按它重写。',
+    wait: 'AI 正在写游戏设定文档，通常要一两分钟。'
+  },
+  {
+    key: 'style',
+    label: '美术风格',
+    title: '选择美术风格',
+    hint: '选一种美术风格，它的样图会作为后面所有画面的参考。也可以上传你自己的风格参考图并选它。',
+    wait: 'AI 正在构思 5 种美术风格并逐张画出样图，通常要几分钟。'
+  },
+  {
+    key: 'hero',
+    label: '主角',
+    title: '选择主角设定',
+    hint: '三版主角都按选定的美术风格画出。2D 游戏里，透明背景的主角图会直接成为游戏中的主角。',
+    wait: 'AI 正在按选定的风格画 3 版主角，通常要几分钟。'
+  },
+  {
+    key: 'cast',
+    label: '其他角色',
+    title: '选择其他主要角色',
+    hint: '每一版都把其他主要角色画在一起，比例和主角一致。',
+    wait: 'AI 正在按选定的风格和主角画 3 版其他主要角色，通常要几分钟。'
+  },
+  {
+    key: 'mode',
+    label: '核心玩法',
+    title: '选择核心玩法',
+    hint: '第一种是设定文档里的玩法，其余是它的不同做法。',
+    wait: 'AI 正在构思 3 到 5 种核心玩法，通常要一两分钟。'
+  },
+  {
+    key: 'music',
+    label: '音乐',
+    title: '选择音乐风格',
+    hint: '试听后选一种，它会成为游戏的背景音乐，游戏打开后自动循环播放。',
+    wait: 'AI 正在构思 3 种音乐风格并谱写试听小样，通常要一两分钟。'
+  },
+  {
+    key: 'build',
+    label: '生成游戏',
+    title: '按你的选择生成游戏',
+    hint: '确认下面的设定。AI 会按它们编写可玩的游戏，选定的图片和音乐都会用上。',
+    wait: 'AI 正在按你选定的设定编写游戏，通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。'
+  }
+];
+
+const GUIDED_ORDER = GUIDED_STEPS.map(step => step.key);
+
+/** The first step a guided creation has not settled: where the creator comes back to it. */
+function firstOpenGuidedStep(draft: GuidedDraft): GuidedStepKey {
+  return GUIDED_ORDER.find(step => draft.missing.includes(step)) ?? 'build';
+}
+
+/** The step after or before `step`, past a step the draft skips. */
+function guidedNeighbour(step: GuidedStepKey, draft: GuidedDraft, by: 1 | -1): GuidedStepKey {
+  let at = GUIDED_ORDER.indexOf(step) + by;
+  while (GUIDED_ORDER[at] && draft.skipped.includes(GUIDED_ORDER[at])) at += by;
+  return GUIDED_ORDER[Math.max(0, Math.min(GUIDED_ORDER.length - 1, at))];
+}
+
+/** The option a step has settled on, one of the creator's own pictures included. */
+function guidedChosen(draft: GuidedDraft, step: GuidedOptionStep) {
+  const state = draft.steps[step];
+  return [...state.options, ...state.uploads].find(option => option.id === state.picked) ?? null;
+}
+
+/**
+ * A guided creation, step by step: the design document, then a pick from what the AI offers for the art style, the
+ * main character, the other main characters, the core play and the music, then the game. At each step the creator may
+ * write what they want changed or add pictures and have the AI offer again. `call` sends a request, showing `running`
+ * while the AI works when it is given what the creator waits for.
+ */
+function GuidedWizard({
+  draft,
+  busy,
+  running,
+  call,
+  onBuilt,
+  onDiscard
+}: {
+  draft: GuidedDraft;
+  busy: boolean;
+  running: React.ReactNode;
+  call: (path: string, body: unknown, wait?: string) => Promise<any>;
+  onBuilt: (data: any) => void;
+  onDiscard: () => void;
+}) {
+  const opening = firstOpenGuidedStep(draft);
+  const [view, setView] = useState<GuidedStepKey>(opening);
+  const [selected, setSelected] = useState<string | null>(
+    opening === 'doc' || opening === 'build' ? null : draft.steps[opening].picked
+  );
+  const [notes, setNotes] = useState(
+    opening === 'doc' ? draft.docNotes : opening === 'build' ? '' : draft.steps[opening].notes
+  );
+  const [docTitle, setDocTitle] = useState(draft.doc?.title ?? '');
+  const [docText, setDocText] = useState(draft.doc?.text ?? '');
+  const [error, setError] = useState('');
+  // A picture the creator opened to look at closely.
+  const [zoomed, setZoomed] = useState<GuidedOption | null>(null);
+  useEffect(() => {
+    if (!zoomed) return;
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setZoomed(null);
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [zoomed]);
+  const base = `/api/guided/${draft.id}`;
+  const step = GUIDED_STEPS.find(item => item.key === view)!;
+  const optionStep = view !== 'doc' && view !== 'build' ? (view as GuidedOptionStep) : null;
+  const state = optionStep ? draft.steps[optionStep] : null;
+  const pictureStep = view === 'style' || view === 'hero' || view === 'cast';
+  const furthest = GUIDED_ORDER.indexOf(firstOpenGuidedStep(draft));
+
+  // What a step shows when it is opened or offered anew: its pick, the creator's words and the document.
+  const show = (next: GuidedStepKey, from: GuidedDraft) => {
+    setView(next);
+    setSelected(next === 'doc' || next === 'build' ? null : from.steps[next].picked);
+    setNotes(next === 'doc' ? from.docNotes : next === 'build' ? '' : from.steps[next].notes);
+    setDocTitle(from.doc?.title ?? '');
+    setDocText(from.doc?.text ?? '');
+    setError('');
+  };
+  const send = async (path: string, body: unknown, wait?: string) => {
+    setError('');
+    try {
+      return await call(path, body, wait);
+    } catch (err: any) {
+      setError(err?.message || '请求失败');
+      return null;
+    }
+  };
+  const offerAgain = async () => {
+    const doc = view === 'doc' ? { doc: { title: docTitle, text: docText } } : {};
+    const data = await send(`${base}/generate`, { step: view, notes, ...doc }, step.wait);
+    if (data) show(view, data.draft);
+  };
+  const goOn = async () => {
+    let next = draft;
+    if (view === 'doc') {
+      const data = await send(`${base}/pick`, { step: 'doc', doc: { title: docTitle, text: docText } });
+      if (!data) return;
+      next = data.draft;
+    } else if (optionStep) {
+      const data = await send(`${base}/pick`, { step: optionStep, option: selected });
+      if (!data) return;
+      next = data.draft;
+    }
+    const following = guidedNeighbour(view, next, 1);
+    show(following, next);
+    if (following !== 'build' && following !== 'doc' && !next.steps[following].options.length) {
+      const wait = GUIDED_STEPS.find(item => item.key === following)!.wait;
+      const data = await send(`${base}/generate`, { step: following }, wait);
+      if (data) show(following, data.draft);
+    }
+  };
+  const addPictures = async (files: File[]) => {
+    if (!files.length) return;
+    const attachments = await Promise.all(files.map(fileToAttachment));
+    await send(`${base}/upload`, { step: view, attachments });
+  };
+  const build = async () => {
+    const data = await send(`${base}/build`, {}, step.wait);
+    if (data) onBuilt(data);
+  };
+
+  const card = (option: GuidedOption) => {
+    const active = selected === option.id;
+    const pick = () => !busy && setSelected(option.id);
+    return (
+      <div
+        key={option.id}
+        role="radio"
+        tabIndex={0}
+        aria-checked={active}
+        data-testid={`guided-option-${option.id}`}
+        className={`guided-option ${active ? 'active' : ''} ${pictureStep ? 'pictured' : ''}`}
+        onClick={pick}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            pick();
+          }
+        }}
+      >
+        {pictureStep &&
+          (option.imageUrl ? (
+            <span className="guided-option-picture">
+              <img src={option.imageUrl} alt={option.name} onDoubleClick={() => setZoomed(option)} />
+              <button
+                type="button"
+                className="guided-zoom-button"
+                aria-label={`放大查看${option.name}`}
+                title="放大查看"
+                onClick={e => {
+                  e.stopPropagation();
+                  setZoomed(option);
+                }}
+              >
+                🔍
+              </button>
+            </span>
+          ) : (
+            <div className="guided-option-blank">没有画出样图</div>
+          ))}
+        <strong>
+          {active ? '✓ ' : ''}
+          {option.name}
+        </strong>
+        {option.desc && <span>{option.desc}</span>}
+        {option.palette && option.palette.length > 0 && (
+          <span className="guided-swatches" aria-label="配色">
+            {option.palette.map(color => (
+              <i key={color} style={{ background: color }} />
+            ))}
+          </span>
+        )}
+        {option.rules && <span>玩法：{option.rules}</span>}
+        {option.controls && <span>操作：{option.controls}</span>}
+        {view === 'music' &&
+          (option.audioUrl ? (
+            <audio controls preload="none" src={option.audioUrl} onClick={e => e.stopPropagation()} />
+          ) : (
+            <span className="guided-option-blank">没有生成试听</span>
+          ))}
+      </div>
+    );
+  };
+
+  const summary = (label: string, chosen: GuidedOption | null, extra?: React.ReactNode) => (
+    <div className="guided-summary-row">
+      <span className="guided-summary-label">{label}</span>
+      {chosen?.imageUrl && <img src={chosen.imageUrl} alt={chosen.name} />}
+      <span>
+        <strong>{chosen?.name ?? '—'}</strong>
+        {chosen?.desc ? `：${chosen.desc}` : ''}
+      </span>
+      {extra}
+    </div>
+  );
+
+  const references = view === 'doc' ? draft.docUploads : !pictureStep && state ? state.uploads : [];
+
+  return (
+    <div className="guided" data-testid="guided">
+      <ol className="guided-steps">
+        {GUIDED_STEPS.map((item, index) => {
+          const skipped = draft.skipped.includes(item.key);
+          const settled = !skipped && item.key !== 'build' && !draft.missing.includes(item.key);
+          const reachable = !skipped && index <= furthest && !busy;
+          return (
+            <li
+              key={item.key}
+              className={`${item.key === view ? 'active' : ''} ${settled ? 'done' : ''} ${skipped ? 'skipped' : ''}`}
+            >
+              <button type="button" disabled={!reachable} onClick={() => show(item.key, draft)}>
+                {skipped ? '–' : settled ? '✓' : index + 1} {item.label}
+                {skipped ? '（无）' : ''}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="guided-head">
+        <h3>{step.title}</h3>
+        <p>{step.hint}</p>
+      </div>
+
+      {busy ? (
+        running
+      ) : (
+        <>
+          {view === 'doc' && draft.doc && (
+            <div className="guided-doc">
+              <input
+                data-testid="guided-doc-title"
+                className="field-input"
+                value={docTitle}
+                maxLength={24}
+                onChange={e => setDocTitle(e.target.value)}
+                aria-label="游戏名"
+              />
+              <textarea
+                data-testid="guided-doc-text"
+                className="field-textarea"
+                rows={14}
+                value={docText}
+                onChange={e => setDocText(e.target.value)}
+                aria-label="设定文档"
+              />
+              <div className="guided-cast-line">
+                主角：{draft.doc.hero.name || '—'}
+                {draft.doc.others.length
+                  ? `；其他主要角色：${draft.doc.others.map(other => other.name).join('、')}`
+                  : '；没有其他主要角色，将跳过「其他角色」这一步'}
+              </div>
+            </div>
+          )}
+
+          {state && (
+            <div
+              className={`guided-options ${pictureStep ? 'pictured' : ''}`}
+              role="radiogroup"
+              aria-label={step.title}
+            >
+              {state.options.map(card)}
+              {pictureStep && state.uploads.map(card)}
+              {!state.options.length && (
+                <div className="guided-empty">
+                  这一步还没有可选的内容。
+                  <button type="button" onClick={offerAgain}>
+                    让 AI 给出选项
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {view === 'build' && (
+            <div className="guided-summary" data-testid="guided-summary">
+              <div className="guided-summary-row">
+                <span className="guided-summary-label">游戏名</span>
+                <strong>《{draft.doc?.title}》</strong>
+              </div>
+              {summary('美术风格', guidedChosen(draft, 'style'))}
+              {summary('主角', guidedChosen(draft, 'hero'))}
+              {!draft.skipped.includes('cast') && summary('其他角色', guidedChosen(draft, 'cast'))}
+              {summary('核心玩法', guidedChosen(draft, 'mode'))}
+              {summary(
+                '音乐',
+                guidedChosen(draft, 'music'),
+                guidedChosen(draft, 'music')?.audioUrl && (
+                  <audio controls preload="none" src={guidedChosen(draft, 'music')!.audioUrl} />
+                )
+              )}
+            </div>
+          )}
+
+          {references.length > 0 && (
+            <div className="guided-references">
+              你附上的参考图：
+              {references.map(option => (
+                <img key={option.id} src={option.imageUrl} alt={option.desc} title={option.desc} />
+              ))}
+            </div>
+          )}
+
+          {view !== 'build' && (
+            <div className="guided-extra">
+              <textarea
+                data-testid="guided-notes"
+                className="field-textarea"
+                rows={2}
+                placeholder={
+                  view === 'doc'
+                    ? '补充要求（可选）：比如「加一个灯塔」「节奏再紧张一些」'
+                    : '补充要求（可选）：比如「主角换成女孩」「颜色再明亮一些」'
+                }
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+              />
+              <div className="guided-extra-actions">
+                <label className="guided-upload">
+                  🖼 上传参考图
+                  <input
+                    type="file"
+                    hidden
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    data-testid="guided-upload"
+                    onChange={async e => {
+                      const files = Array.from(e.target.files || []);
+                      e.target.value = '';
+                      await addPictures(files);
+                    }}
+                  />
+                </label>
+                <button type="button" data-testid="guided-again" onClick={offerAgain}>
+                  {view === 'doc' ? '✍️ 按补充重写' : '🔄 按补充重新生成'}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {error && !busy && (
+        <div className="guided-error" role="alert" data-testid="guided-error">
+          ⚠️ {error}
+        </div>
+      )}
+
+      {zoomed?.imageUrl && (
+        <div
+          className="guided-zoom"
+          role="dialog"
+          aria-label={zoomed.name}
+          data-testid="guided-zoom"
+          onClick={() => setZoomed(null)}
+        >
+          <img src={zoomed.imageUrl} alt={zoomed.name} />
+          <span>
+            {zoomed.name}
+            {zoomed.desc ? `：${zoomed.desc}` : ''}（点击任意处或按 Esc 关闭）
+          </span>
+        </div>
+      )}
+
+      <div className="guided-nav">
+        <button
+          type="button"
+          disabled={busy || view === 'doc'}
+          onClick={() => show(guidedNeighbour(view, draft, -1), draft)}
+        >
+          ← 上一步
+        </button>
+        <button type="button" className="guided-discard" disabled={busy} onClick={onDiscard}>
+          放弃分步创作
+        </button>
+        {view === 'build' ? (
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="guided-build"
+            disabled={busy || !draft.ready}
+            onClick={build}
+          >
+            🚀 按这些设定生成游戏
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="guided-next"
+            disabled={busy || (view === 'doc' ? !docText.trim() : !selected)}
+            onClick={goOn}
+          >
+            确认，下一步 →
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The kind of a new slot as the game can use it: a picture in a 2D game is a model in a 3D one, and back. */
 function slotKindFor(kind: string, is3d: boolean) {
   if (kind.startsWith('audio')) return kind;
@@ -396,6 +890,12 @@ export default function App() {
   });
   const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
+  // The new-game window: the description, then the choice of one-click or guided creation, then a guided creation.
+  const [sparkStage, setSparkStage] = useState<'form' | 'choose' | 'guided'>('form');
+  const [guidedDraft, setGuidedDraft] = useState<GuidedDraft | null>(null);
+  // What the creator waits for while the AI works on a guided creation; empty when it does not.
+  const [guidedWait, setGuidedWait] = useState<string>('');
+  const [guidedStartError, setGuidedStartError] = useState<string>('');
 
   const [quickSparkOpen, setQuickSparkOpen] = useState<boolean>(false);
   const [quickSparkText, setQuickSparkText] = useState<string>('');
@@ -1319,8 +1819,68 @@ export default function App() {
     }
   }
 
-  async function handleCreateFromSpark(e: React.FormEvent) {
-    e.preventDefault();
+  /** Sends a request of a guided creation; given `wait`, shows the run view until the AI has answered. */
+  async function guidedCall(route: string, body: unknown, wait?: string) {
+    if (wait) {
+      setGuidedWait(wait);
+      setAgentRun(startAgentRun());
+      setAgentProgress({ phase: 'analyze', detail: '✨ 正在整理你已经确定的设定…' });
+    }
+    try {
+      const res = await fetch(route, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '请求失败');
+      if (data.draft) setGuidedDraft(data.draft);
+      return data;
+    } finally {
+      if (wait) {
+        setGuidedWait('');
+        setAgentProgress(null);
+        setAgentRun(null);
+      }
+    }
+  }
+
+  async function startGuidedCreation() {
+    if (!newSparkBrief.trim() || guidedWait) return;
+    setSparkStage('guided');
+    setGuidedStartError('');
+    try {
+      await guidedCall(
+        '/api/guided',
+        { brief: newSparkBrief.trim(), attachments: newSparkFiles, choices: sparkChoices },
+        GUIDED_STEPS[0].wait
+      );
+    } catch (err: any) {
+      setGuidedStartError(err?.message || '设定文档没有写成');
+    }
+  }
+
+  async function discardGuidedCreation() {
+    if (guidedDraft) {
+      await fetch(`/api/guided/${guidedDraft.id}`, { method: 'DELETE' }).catch(() => {});
+    }
+    setGuidedDraft(null);
+    setGuidedStartError('');
+    setSparkStage('form');
+  }
+
+  function finishGuidedCreation(data: any) {
+    setProjects(data.projects || []);
+    setNewSparkModal(false);
+    setNewSparkBrief('');
+    setNewSparkFiles([]);
+    setGuidedDraft(null);
+    setSparkStage('form');
+    setActiveId(data.project.id);
+    notify(data.project.notice || `🚀 《${data.project.title}》已按你的设定生成！`, data.project.notice ? 12000 : 4000);
+  }
+
+  async function handleCreateFromSpark() {
     if (!newSparkBrief.trim() || creatingGame) return;
     setCreatingGame(true);
     setSparkError('');
@@ -1342,6 +1902,7 @@ export default function App() {
       setNewSparkModal(false);
       setNewSparkBrief('');
       setNewSparkFiles([]);
+      setSparkStage('form');
       setActiveId(data.project.id);
       if (data.project.notice) {
         notify(data.project.notice, 12000);
@@ -4026,310 +4587,416 @@ export default function App() {
       {/* MODAL 1: Unified New Game / Import Egret 5 Launchpad */}
       {newSparkModal && (
         <div className="modal-backdrop" onClick={() => setNewSparkModal(false)}>
-          <div className="modal-card" style={{ width: 'min(680px, 100%)' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            style={{ width: sparkStage === 'guided' ? 'min(1040px, 100%)' : 'min(680px, 100%)' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h2>✨ 新建或导入作品</h2>
+              <h2>{sparkStage === 'guided' ? '🧭 分步创作新游戏' : '✨ 新建或导入作品'}</h2>
               <button type="button" onClick={() => setNewSparkModal(false)}>
                 ✕
               </button>
             </div>
 
-            <div className="segmented" style={{ alignSelf: 'flex-start' }}>
-              <button
-                type="button"
-                className={createModalTab === 'spark' ? 'active' : ''}
-                onClick={() => setCreateModalTab('spark')}
-              >
-                ✨ 一句话做新游戏
-              </button>
-              <button
-                type="button"
-                data-testid="tab-import-egret5"
-                className={createModalTab === 'egret5' ? 'active' : ''}
-                onClick={() => setCreateModalTab('egret5')}
-              >
-                🔄 导入白鹭 5 老工程升维重制
-              </button>
-            </div>
-
-            {createModalTab === 'spark' ? (
-              <>
-                <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  写下一句话想法，由 AI 按你的描述编写白鹭 7.0.6 可玩游戏、手感滑块与数值配表（
-                  <code>tables.json</code>）。
-                </p>
-                <div
-                  data-testid="spark-writer"
-                  style={{
-                    display: 'flex',
-                    gap: 8,
-                    alignItems: 'center',
-                    fontSize: 12.5,
-                    lineHeight: 1.5,
-                    color: byokStatus?.gameWriters?.length ? 'var(--text-secondary)' : 'var(--gold-text)'
-                  }}
-                >
-                  <span style={{ flex: 1 }}>
-                    {byokStatus?.gameWriters?.length
-                      ? `将由 ${byokStatus.gameWriters[0].name} 按你的描述编写${
-                          byokStatus.gameWriters.length > 1
-                            ? `；它不可用时依次改用 ${byokStatus.gameWriters
-                                .slice(1)
-                                .map((writer: { name: string }) => writer.name)
-                                .join('、')}`
-                            : ''
-                        }。`
-                      : byokStatus?.preferredBrain === 'builtin-synth'
-                        ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
-                        : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'
-                          ? '⚠️ 还没有连接 AI：只能套用六种内置玩法之一，生成的游戏不会是你描述的内容。'
-                          : '⚠️ 你在「AI 模型中心」选定的 AI 现在不可用，生成会失败。请安装它、填写它的路径或 API 密钥。'}
-                  </span>
-                  <button type="button" style={{ fontSize: 11.5 }} onClick={openByokSettings}>
-                    AI 模型中心
-                  </button>
-                </div>
-                <form onSubmit={handleCreateFromSpark} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <textarea
-                    data-testid="new-spark-textarea"
-                    className="field-textarea"
-                    rows={4}
-                    placeholder="例如：做一款深海荧光潜艇游戏，发射声呐脉冲照亮深渊宝藏，同时震退偷袭的巨型赤焰乌贼！（加“3D”或“竖屏”可直出对应形态）"
-                    value={newSparkBrief}
-                    onChange={e => setNewSparkBrief(e.target.value)}
-                  />
-
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief(
-                          '深海荧光潜艇寻宝，贴近鱼雷触发极限擦弹，按空格释放超频声呐把敌弹完美弹反轰向深海克拉肯巨兽'
-                        )
-                      }
-                    >
-                      ⚡ 弹反首领战：深渊荧光潜艇
-                    </button>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief(
-                          '赛博棱镜魔法弹球破阵，接球瞬间按空格打出烈焰重扣引爆炸药晶砖，三选一分裂多球击败主核'
-                        )
-                      }
-                    >
-                      🎯 物理弹球破阵：赛博棱镜扣杀
-                    </button>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief('古风剑仙铸剑音律对决，三轨迎击星拍识破半空变轨假动作，攒满狂热双倍连斩')
-                      }
-                    >
-                      🎵 假动作音游：太虚剑律连斩
-                    </button>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief(
-                          '竖屏单手星际机甲幸存者，自动索敌配合环绕飞刃割草吸晶，升级三选一天降落雷决战母舰'
-                        )
-                      }
-                    >
-                      📱 竖屏肉鸽割草：星际幸存者
-                    </button>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief(
-                          '夜色古堡侠盗潜行夺宝，躲入树丛隐身并投掷声波诱饵引开扇形视线守卫，夺取三枚秘宝逃脱'
-                        )
-                      }
-                    >
-                      🕵️ 视野潜行博弈：夜影声波盗宝
-                    </button>
-                    <button
-                      type="button"
-                      style={{ fontSize: 11.5 }}
-                      onClick={() =>
-                        setNewSparkBrief(
-                          '做一个 3D 熔炉剑卫立体圣域世界，无敌帧冲刺唤醒四座圣坛获赐福，迎战红圈蓄力曜石巨像首领'
-                        )
-                      }
-                    >
-                      🧊 3D 立体首领战：熔炉巨像圣域
-                    </button>
-                  </div>
-
-                  <div className="spark-choices" data-testid="spark-choices">
-                    {SPARK_CHOICE_GROUPS.map(group => {
-                      const off = group.key === 'animation' && sparkChoices.dimension === '3d';
-                      return (
-                        <div key={group.key} className="spark-choice-row" role="radiogroup" aria-label={group.label}>
-                          <span className="spark-choice-label">{group.label}</span>
-                          {group.options.map(([value, text]) => (
-                            <button
-                              key={value}
-                              type="button"
-                              role="radio"
-                              aria-checked={sparkChoices[group.key] === value}
-                              data-testid={`spark-choice-${group.key}-${value}`}
-                              className={`spark-choice ${sparkChoices[group.key] === value && !off ? 'active' : ''}`}
-                              disabled={creatingGame || off}
-                              onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
-                            >
-                              {text}
-                            </button>
-                          ))}
-                          {off && <span className="spark-choice-hint">3D 游戏用 3D 模型，没有 2D 序列帧和骨骼</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {newSparkFiles.length > 0 && (
-                    <div className="attachment-grid">
-                      {newSparkFiles.map((f, i) => (
-                        <span key={i} className="att-chip">
-                          📎 {f.name}
-                          <button
-                            type="button"
-                            style={{ border: 'none', background: 'transparent', padding: '0 4px' }}
-                            onClick={() => setNewSparkFiles(list => list.filter((_, idx) => idx !== i))}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {sparkError && !creatingGame && (
-                    <div
-                      data-testid="spark-error"
-                      role="alert"
-                      style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--rose-alert)', whiteSpace: 'pre-wrap' }}
-                    >
-                      ⚠️ {sparkError}
-                    </div>
-                  )}
-
-                  {creatingGame && (
+            {sparkStage === 'guided' ? (
+              guidedDraft ? (
+                <GuidedWizard
+                  key={guidedDraft.id}
+                  draft={guidedDraft}
+                  busy={Boolean(guidedWait)}
+                  running={
                     <AgentRunView
-                      testId="spark-progress-banner"
+                      testId="guided-progress"
                       progress={agentProgress}
                       run={agentRun}
                       now={clockNow}
-                      fallback="⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…"
-                      hint="AI 写一个完整的游戏通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。"
+                      fallback="✨ AI 正在工作…"
+                      hint={guidedWait}
                     />
-                  )}
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label
-                      style={{
-                        cursor: 'pointer',
-                        padding: '7px 12px',
-                        borderRadius: 8,
-                        fontSize: 12.5,
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border-subtle)'
-                      }}
-                    >
-                      🖼 添加参考图 / 短视频（可选）
-                      <input
-                        type="file"
-                        hidden
-                        multiple
-                        accept="image/*,video/*"
-                        onChange={async e => {
-                          const files = Array.from(e.target.files || []);
-                          e.target.value = '';
-                          const read = await Promise.all(files.map(fileToAttachment));
-                          setNewSparkFiles(prev => [...prev, ...read]);
-                        }}
-                      />
-                    </label>
-
-                    <button
-                      type="submit"
-                      data-testid="new-spark-submit"
-                      className="btn-primary"
-                      disabled={creatingGame || !newSparkBrief.trim()}
-                      style={{ padding: '8px 18px' }}
-                    >
-                      {creatingGame ? '正在合成可玩舞台…' : '🚀 立即生成可玩首稿'}
+                  }
+                  call={guidedCall}
+                  onBuilt={finishGuidedCreation}
+                  onDiscard={() => void discardGuidedCreation()}
+                />
+              ) : guidedWait ? (
+                <div className="guided" data-testid="guided">
+                  <div className="guided-head">
+                    <h3>{GUIDED_STEPS[0].title}</h3>
+                    <p>AI 先按你的描述写出游戏设定文档，之后你可以修改它，再一步步选择美术、角色、玩法和音乐。</p>
+                  </div>
+                  <AgentRunView
+                    testId="guided-progress"
+                    progress={agentProgress}
+                    run={agentRun}
+                    now={clockNow}
+                    fallback="✨ AI 正在工作…"
+                    hint={guidedWait}
+                  />
+                </div>
+              ) : (
+                <div className="guided" data-testid="guided">
+                  <div className="guided-error" role="alert" data-testid="guided-error">
+                    ⚠️ {guidedStartError || '设定文档没有写成'}
+                  </div>
+                  <div className="guided-nav">
+                    <button type="button" onClick={() => setSparkStage('choose')}>
+                      ← 返回
+                    </button>
+                    <button type="button" className="btn-primary" onClick={() => void startGuidedCreation()}>
+                      重试
                     </button>
                   </div>
-                </form>
-              </>
+                </div>
+              )
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                  自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
-                  <code>.exml</code>，迁入原版贴图并升维为 60FPS Egret 7.0.6 舞台。
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    type="text"
-                    className="field-input"
-                    placeholder="输入本地白鹭 5 项目文件夹路径（如 D:\EgretProjects\StarFighter_v5）"
-                    value={migratePath}
-                    onChange={e => setMigratePath(e.target.value)}
-                  />
+              <>
+                <div className="segmented" style={{ alignSelf: 'flex-start' }}>
                   <button
                     type="button"
-                    className="btn-primary"
-                    disabled={migrating || !migratePath.trim()}
-                    onClick={async () => {
-                      await handleImportEgret5({ sourcePath: migratePath.trim() });
-                      setNewSparkModal(false);
-                    }}
-                    style={{ whiteSpace: 'nowrap' }}
+                    className={createModalTab === 'spark' ? 'active' : ''}
+                    onClick={() => setCreateModalTab('spark')}
                   >
-                    {migrating ? '迁移中…' : '🚀 导入目录'}
-                  </button>
-                </div>
-                <div className="migrate-demo-grid">
-                  <button
-                    type="button"
-                    className="migrate-demo-card"
-                    disabled={migrating}
-                    onClick={async () => {
-                      await handleImportEgret5({ demoPreset: 'star-wing' });
-                      setNewSparkModal(false);
-                    }}
-                  >
-                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
-                      🚀 一键体验：《雷霆星翼》Egret 5.2 样板
-                    </strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                      自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
-                    </span>
+                    ✨ 一句话做新游戏
                   </button>
                   <button
                     type="button"
-                    className="migrate-demo-card"
-                    disabled={migrating}
-                    onClick={async () => {
-                      await handleImportEgret5({ demoPreset: 'gold-claw' });
-                      setNewSparkModal(false);
-                    }}
+                    data-testid="tab-import-egret5"
+                    className={createModalTab === 'egret5' ? 'active' : ''}
+                    onClick={() => setCreateModalTab('egret5')}
                   >
-                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
-                      ⛏️ 一键体验：《黄金星钩》EUI 样板
-                    </strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                      剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
-                    </span>
+                    🔄 导入白鹭 5 老工程升维重制
                   </button>
                 </div>
-              </div>
+
+                {createModalTab === 'spark' ? (
+                  <>
+                    <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      写下一句话想法，由 AI 按你的描述编写白鹭 7.0.6 可玩游戏、手感滑块与数值配表（
+                      <code>tables.json</code>）。
+                    </p>
+                    <div
+                      data-testid="spark-writer"
+                      style={{
+                        display: 'flex',
+                        gap: 8,
+                        alignItems: 'center',
+                        fontSize: 12.5,
+                        lineHeight: 1.5,
+                        color: byokStatus?.gameWriters?.length ? 'var(--text-secondary)' : 'var(--gold-text)'
+                      }}
+                    >
+                      <span style={{ flex: 1 }}>
+                        {byokStatus?.gameWriters?.length
+                          ? `将由 ${byokStatus.gameWriters[0].name} 按你的描述编写${
+                              byokStatus.gameWriters.length > 1
+                                ? `；它不可用时依次改用 ${byokStatus.gameWriters
+                                    .slice(1)
+                                    .map((writer: { name: string }) => writer.name)
+                                    .join('、')}`
+                                : ''
+                            }。`
+                          : byokStatus?.preferredBrain === 'builtin-synth'
+                            ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
+                            : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'
+                              ? '⚠️ 还没有连接 AI：只能套用六种内置玩法之一，生成的游戏不会是你描述的内容。'
+                              : '⚠️ 你在「AI 模型中心」选定的 AI 现在不可用，生成会失败。请安装它、填写它的路径或 API 密钥。'}
+                      </span>
+                      <button type="button" style={{ fontSize: 11.5 }} onClick={openByokSettings}>
+                        AI 模型中心
+                      </button>
+                    </div>
+                    <form
+                      onSubmit={e => {
+                        // The description is ready: the creator chooses how the game is made.
+                        e.preventDefault();
+                        if (newSparkBrief.trim() && !creatingGame) setSparkStage('choose');
+                      }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+                    >
+                      <textarea
+                        data-testid="new-spark-textarea"
+                        className="field-textarea"
+                        rows={4}
+                        placeholder="例如：做一款深海荧光潜艇游戏，发射声呐脉冲照亮深渊宝藏，同时震退偷袭的巨型赤焰乌贼！（加“3D”或“竖屏”可直出对应形态）"
+                        value={newSparkBrief}
+                        onChange={e => setNewSparkBrief(e.target.value)}
+                      />
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief(
+                              '深海荧光潜艇寻宝，贴近鱼雷触发极限擦弹，按空格释放超频声呐把敌弹完美弹反轰向深海克拉肯巨兽'
+                            )
+                          }
+                        >
+                          ⚡ 弹反首领战：深渊荧光潜艇
+                        </button>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief(
+                              '赛博棱镜魔法弹球破阵，接球瞬间按空格打出烈焰重扣引爆炸药晶砖，三选一分裂多球击败主核'
+                            )
+                          }
+                        >
+                          🎯 物理弹球破阵：赛博棱镜扣杀
+                        </button>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief('古风剑仙铸剑音律对决，三轨迎击星拍识破半空变轨假动作，攒满狂热双倍连斩')
+                          }
+                        >
+                          🎵 假动作音游：太虚剑律连斩
+                        </button>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief(
+                              '竖屏单手星际机甲幸存者，自动索敌配合环绕飞刃割草吸晶，升级三选一天降落雷决战母舰'
+                            )
+                          }
+                        >
+                          📱 竖屏肉鸽割草：星际幸存者
+                        </button>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief(
+                              '夜色古堡侠盗潜行夺宝，躲入树丛隐身并投掷声波诱饵引开扇形视线守卫，夺取三枚秘宝逃脱'
+                            )
+                          }
+                        >
+                          🕵️ 视野潜行博弈：夜影声波盗宝
+                        </button>
+                        <button
+                          type="button"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() =>
+                            setNewSparkBrief(
+                              '做一个 3D 熔炉剑卫立体圣域世界，无敌帧冲刺唤醒四座圣坛获赐福，迎战红圈蓄力曜石巨像首领'
+                            )
+                          }
+                        >
+                          🧊 3D 立体首领战：熔炉巨像圣域
+                        </button>
+                      </div>
+
+                      <div className="spark-choices" data-testid="spark-choices">
+                        {SPARK_CHOICE_GROUPS.map(group => {
+                          const off = group.key === 'animation' && sparkChoices.dimension === '3d';
+                          return (
+                            <div
+                              key={group.key}
+                              className="spark-choice-row"
+                              role="radiogroup"
+                              aria-label={group.label}
+                            >
+                              <span className="spark-choice-label">{group.label}</span>
+                              {group.options.map(([value, text]) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={sparkChoices[group.key] === value}
+                                  data-testid={`spark-choice-${group.key}-${value}`}
+                                  className={`spark-choice ${sparkChoices[group.key] === value && !off ? 'active' : ''}`}
+                                  disabled={creatingGame || off}
+                                  onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
+                                >
+                                  {text}
+                                </button>
+                              ))}
+                              {off && (
+                                <span className="spark-choice-hint">3D 游戏用 3D 模型，没有 2D 序列帧和骨骼</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {newSparkFiles.length > 0 && (
+                        <div className="attachment-grid">
+                          {newSparkFiles.map((f, i) => (
+                            <span key={i} className="att-chip">
+                              📎 {f.name}
+                              <button
+                                type="button"
+                                style={{ border: 'none', background: 'transparent', padding: '0 4px' }}
+                                onClick={() => setNewSparkFiles(list => list.filter((_, idx) => idx !== i))}
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {sparkError && !creatingGame && (
+                        <div
+                          data-testid="spark-error"
+                          role="alert"
+                          style={{
+                            fontSize: 12.5,
+                            lineHeight: 1.5,
+                            color: 'var(--rose-alert)',
+                            whiteSpace: 'pre-wrap'
+                          }}
+                        >
+                          ⚠️ {sparkError}
+                        </div>
+                      )}
+
+                      {creatingGame && (
+                        <AgentRunView
+                          testId="spark-progress-banner"
+                          progress={agentProgress}
+                          run={agentRun}
+                          now={clockNow}
+                          fallback="⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…"
+                          hint="AI 写一个完整的游戏通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。"
+                        />
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label
+                          style={{
+                            cursor: 'pointer',
+                            padding: '7px 12px',
+                            borderRadius: 8,
+                            fontSize: 12.5,
+                            background: 'var(--bg-elevated)',
+                            border: '1px solid var(--border-subtle)'
+                          }}
+                        >
+                          🖼 添加参考图 / 短视频（可选）
+                          <input
+                            type="file"
+                            hidden
+                            multiple
+                            accept="image/*,video/*"
+                            onChange={async e => {
+                              const files = Array.from(e.target.files || []);
+                              e.target.value = '';
+                              const read = await Promise.all(files.map(fileToAttachment));
+                              setNewSparkFiles(prev => [...prev, ...read]);
+                            }}
+                          />
+                        </label>
+
+                        <button
+                          type="submit"
+                          data-testid="new-spark-submit"
+                          className="btn-primary"
+                          disabled={creatingGame || !newSparkBrief.trim() || sparkStage === 'choose'}
+                          style={{ padding: '8px 18px' }}
+                        >
+                          {creatingGame ? '正在合成可玩舞台…' : '🚀 开始生成'}
+                        </button>
+                      </div>
+
+                      {sparkStage === 'choose' && !creatingGame && (
+                        <div className="spark-modes" data-testid="spark-modes" role="group" aria-label="生成方式">
+                          <button
+                            type="button"
+                            className="spark-mode"
+                            data-testid="spark-mode-quick"
+                            onClick={() => void handleCreateFromSpark()}
+                          >
+                            <strong>⚡ 一键生成</strong>
+                            <span>AI 按你的描述直接写出可玩的游戏，通常几分钟。</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="spark-mode"
+                            data-testid="spark-mode-guided"
+                            onClick={() => void startGuidedCreation()}
+                          >
+                            <strong>🧭 分步选择</strong>
+                            <span>
+                              先出游戏设定文档，再依次选美术风格（5 张样图）、主角（3 版）、其他主要角色、核心玩法（3 到
+                              5 种）和音乐（3 首试听），最后按你的选择生成游戏。每一步都能补充文字或上传图片。
+                            </span>
+                          </button>
+                          <button type="button" className="spark-modes-back" onClick={() => setSparkStage('form')}>
+                            ← 返回修改描述
+                          </button>
+                        </div>
+                      )}
+                    </form>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                      自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
+                      <code>.exml</code>，迁入原版贴图并升维为 60FPS Egret 7.0.6 舞台。
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        type="text"
+                        className="field-input"
+                        placeholder="输入本地白鹭 5 项目文件夹路径（如 D:\EgretProjects\StarFighter_v5）"
+                        value={migratePath}
+                        onChange={e => setMigratePath(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={migrating || !migratePath.trim()}
+                        onClick={async () => {
+                          await handleImportEgret5({ sourcePath: migratePath.trim() });
+                          setNewSparkModal(false);
+                        }}
+                        style={{ whiteSpace: 'nowrap' }}
+                      >
+                        {migrating ? '迁移中…' : '🚀 导入目录'}
+                      </button>
+                    </div>
+                    <div className="migrate-demo-grid">
+                      <button
+                        type="button"
+                        className="migrate-demo-card"
+                        disabled={migrating}
+                        onClick={async () => {
+                          await handleImportEgret5({ demoPreset: 'star-wing' });
+                          setNewSparkModal(false);
+                        }}
+                      >
+                        <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
+                          🚀 一键体验：《雷霆星翼》Egret 5.2 样板
+                        </strong>
+                        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="migrate-demo-card"
+                        disabled={migrating}
+                        onClick={async () => {
+                          await handleImportEgret5({ demoPreset: 'gold-claw' });
+                          setNewSparkModal(false);
+                        }}
+                      >
+                        <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
+                          ⛏️ 一键体验：《黄金星钩》EUI 样板
+                        </strong>
+                        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

@@ -21,6 +21,8 @@ Wing/
 │   ├── exporter.mjs              # WeChat/Douyin subpackage ZIP, Playable Ad HTML & source ZIP exporter
 │   ├── desktop-runtime.mjs       # Native OS file/folder dialogs, crash shield & SHA-256 OTA updater
 │   ├── agent-orchestrator.mjs    # AI game synthesis, surgical iteration & silent auto-heal
+│   ├── guided-creation.mjs       # Step-by-step creation: design document, art, characters, play and music picks
+│   ├── score-synth.mjs           # Plays a short score an AI wrote as a looping WAV
 │   ├── multimodal-byok.mjs       # 13-provider BYOK gateway & local CLI auto-detect/install manager
 │   ├── memory-engine.mjs         # 4-layer living memory, @pinned locks & revision history
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) project scanner & remaster pipeline
@@ -69,6 +71,8 @@ Wing/
 | Domain | Endpoints | Purpose |
 | --- | --- | --- |
 | Workspace & Hub | `GET /api/bootstrap`, `POST /api/projects/:id/fork`, `open-external`, `rename` | Manage user workspace, fork templates, mount disk folders |
+| New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
+| Guided creation | `POST /api/guided`, `GET`/`DELETE /api/guided/:id`, `POST /api/guided/:id/generate`, `upload`, `pick`, `build`, `GET /api/guided/:id/files/:name` | Settle a new game step by step, then write it |
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
@@ -114,6 +118,13 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `UPDATE_WRITES_DISABLED` | 403 | Applying or rolling back a desktop update is disabled. |
 | `AI_UNAVAILABLE` | 503 | The AI chosen to write a game or an edit is not installed or has no API key. |
 | `AI_GENERATION_FAILED` | 502 | Every AI that ran failed to write the game or the edit. |
+| `GUIDED_NOT_FOUND` | 404 | No guided creation has that ID; it may have written its game or been abandoned. |
+| `GUIDED_STEP_INVALID` | 400 | A guided creation has no such step. |
+| `GUIDED_NOT_READY` | 409 | An earlier step is not settled, the step is skipped, or a step is still open when the game is asked for. |
+| `GUIDED_BUSY` | 409 | The AI is still answering an earlier request of the same guided creation. |
+| `GUIDED_OPTION_INVALID` | 400 | The step has no such option; the creator's own pictures can be picked only in picture steps. |
+| `GUIDED_UPLOAD_EMPTY` | 400 | An upload to a step held no PNG, JPEG, WebP or GIF picture. |
+| `GUIDED_DOC_EMPTY` | 400 | The design document was confirmed empty. |
 | `INTERNAL_ERROR` | 500 | An unexpected failure; the message says what failed. |
 
 ## 6. AI generation
@@ -160,6 +171,27 @@ Models know three.js and other engines far better than Egret Engine 7, and fill 
 
 Without TypeScript, as in an installation without its runtime dependencies, Wing skips the check and the repair.
 
+### Guided creation
+
+After the description, the new-game window asks how the game is made. **One-click** writes it at once, as above. **Step by step** settles it first, one step at a time, each answered by the creator's AI in the order above:
+
+| Step | What the AI offers | What the creator does |
+| --- | --- | --- |
+| Design document | A Markdown document: selling point, world, core loop, controls, progression, characters, pacing, art and sound. It names the main character and up to three other main characters. | Edits the title and text, or asks for a rewrite. |
+| Art style | Five styles, each with a palette and a sample picture of a moment of the game. | Picks one, or their own picture. |
+| Main character | Three versions in the chosen style. In a 2D game, each is drawn on a transparent background. | Picks one, or their own picture. |
+| Other characters | Three versions of the other main characters together, at the main character's scale. Skipped when the document names none. | Picks one, or their own picture. |
+| Core play | Three to five ways to play; the first is the document's own. | Picks one. |
+| Music | Three directions for the theme, each to be heard. | Picks one. |
+
+At every step the creator may write what they want changed and add pictures, and have the step offered again. Each request carries what was settled before it, and the chosen pictures go with it: Codex receives them with `--image`, Claude Code is told where they are and may read their folder, and a model receives them as attachments. Picking differently sends back the steps that depend on the pick: a new style sends back the characters and the music, a new main character the other characters, a new core play the music, and an edited document everything after it.
+
+- **Pictures.** Codex draws them with its image generation tool, and Wing takes each from where Codex says it kept it or, failing that, from the session's folder under `CODEX_HOME/generated_images`. Another writer is asked for SVG, which Wing keeps without scripts, event handlers or outside links. A configured picture model draws from each option's prompt instead. Pictures are served with a sandboxing Content-Security-Policy.
+- **Music.** Each direction comes with a short score, which `server/score-synth.mjs` plays as a looping WAV: lead, pluck, bell, pad, strings, bass and three drums, at most 40 seconds. With a MiniMax key, MiniMax composes from the direction's prompt instead.
+- **The game.** The writer is given the document, every pick and the chosen pictures, and the game takes the document's title. A main character drawn on a transparent background becomes a 2D game's first picture slot, unless frames or a skeleton are to be made for it. The music becomes the `theme-bgm` slot. The document and the chosen files are kept in the game's `design` folder, and the document becomes its living bible.
+
+A guided creation is kept under `guided/` in Wing's home, until its game is written or the creator abandons it. It needs an AI: with none, it is refused with `AI_UNAVAILABLE`.
+
 ## 7. Asset slots
 
 A project's `slots.json` lists the art and sound a creator can replace from the "🎨 换美术音效" panel. Every slot is used by the game under the same id:
@@ -169,7 +201,7 @@ A project's `slots.json` lists the art and sound a creator can replace from the 
 | `sprite2d`, `spine2d` | `wing.slot2d(id, …)` | The picture, frame sheet or Spine rig drawn in the slot's place. |
 | `model3d` | `wing.slot3d(id, { fallback, … })` | A `.glb` or `.gltf` model, fitted into the stand-in's box and following it. The game keeps moving and testing the stand-in. |
 | `audio_sfx` | `game.sfx.play(name)` | The file plays instead of each sound in the slot's `sounds`; a slot `sfx-<name>` without `sounds` replaces `<name>`. Other sounds are unchanged. |
-| `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped. |
+| `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped from when the game opens. A browser that waits for the player starts it at the first click, touch or key. |
 
 The stage boot carries `slots` (each slot's file; for a model slot, its model rather than the model's preview picture) and `sounds` (the sounds each audio slot names). A playable export carries the same, each file inlined under its own type, such as `audio/wav` or `model/gltf-binary`.
 

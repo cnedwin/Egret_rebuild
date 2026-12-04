@@ -164,6 +164,30 @@ function createWingController(mode, initialConfig) {
   /** 3D slots: the stand-in the game moves, and the model that follows it once the slot holds one. */
   const modelHolders = new Map();
   let bgmAudioEl = null;
+  /**
+   * Plays a music slot in a loop, in place of any music playing. A browser lets a page make sound only after the player
+   * has touched it, so music refused at first starts on the first click, touch or key.
+   */
+  function playBgm(url) {
+    if (typeof Audio === 'undefined') return;
+    try {
+      if (bgmAudioEl) bgmAudioEl.pause();
+      const music = new Audio(url);
+      music.loop = true;
+      music.volume = 0.42;
+      bgmAudioEl = music;
+      music.play().catch(() => {
+        if (typeof window === 'undefined') return;
+        const start = () => {
+          window.removeEventListener('pointerdown', start, true);
+          window.removeEventListener('keydown', start, true);
+          if (bgmAudioEl === music) music.play().catch(() => {});
+        };
+        window.addEventListener('pointerdown', start, true);
+        window.addEventListener('keydown', start, true);
+      });
+    } catch {}
+  }
   const entities = new Map();
   const spawnedPropActors = [];
   const spawnedUiWidgets = [];
@@ -495,15 +519,7 @@ function createWingController(mode, initialConfig) {
         }
       } else {
         audioSlotUrls.set(slotId, url);
-        if (typeof Audio !== 'undefined' && slotId.endsWith('-bgm')) {
-          try {
-            if (bgmAudioEl) bgmAudioEl.pause();
-            bgmAudioEl = new Audio(url);
-            bgmAudioEl.loop = true;
-            bgmAudioEl.volume = 0.42;
-            bgmAudioEl.play().catch(() => {});
-          } catch {}
-        }
+        if (slotId.endsWith('-bgm')) playBgm(url);
       }
       postToWorkbench('slot-applied', { slotId, url });
       return;
@@ -1698,6 +1714,8 @@ function createWingController(mode, initialConfig) {
     for (const [initSlotId, initUrl] of Object.entries(slots)) {
       if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
+        // A game's music slot plays from the start.
+        if (initSlotId.endsWith('-bgm')) playBgm(initUrl);
       }
     }
     rawGame.sfx.play = (name, opts) => {
