@@ -90,20 +90,28 @@ export async function buildWindowsDesktopPackages() {
   }
 
   // Copy ONLY the server's runtime packages and those they depend on, each with its own licence: `ws`, `fflate`, and
-  // `acorn` and `sucrase`, which read and transpile TypeScript. A dependency resolves as Node resolves it: from the
-  // package's own node_modules first, then from the top level.
+  // `acorn` and `sucrase`, which read and transpile TypeScript, and `typescript`, which checks generated games against
+  // the engine's declarations. A dependency resolves as Node resolves it: from the package's own node_modules first,
+  // then from the top level. An optional dependency is copied where it is installed: TypeScript 7's compiler for this
+  // platform is one.
   const copied = new Set();
-  const copyRuntimePackage = (name, fromDir = ROOT) => {
+  const copyRuntimePackage = (name, fromDir = ROOT, optional = false) => {
     const nested = path.join(fromDir, 'node_modules', name);
     const source = fs.existsSync(nested) ? nested : path.join(ROOT, 'node_modules', name);
     if (copied.has(source)) return;
-    if (!fs.existsSync(source)) throw new Error(`node_modules/${name} is missing: run npm ci first`);
+    if (!fs.existsSync(source)) {
+      if (optional) return;
+      throw new Error(`node_modules/${name} is missing: run npm ci first`);
+    }
     copied.add(source);
     copyDirRecursive(source, path.join(stageDir, path.relative(ROOT, source)));
     const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
     for (const dependency of Object.keys(manifest.dependencies ?? {})) copyRuntimePackage(dependency, source);
+    for (const dependency of Object.keys(manifest.optionalDependencies ?? {})) {
+      copyRuntimePackage(dependency, source, true);
+    }
   };
-  for (const name of ['ws', 'fflate', 'acorn', 'sucrase']) copyRuntimePackage(name);
+  for (const name of ['ws', 'fflate', 'acorn', 'sucrase', 'typescript']) copyRuntimePackage(name);
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');

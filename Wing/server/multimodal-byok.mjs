@@ -332,6 +332,45 @@ function maskSecret(s) {
   return `${s.slice(0, 4)}••••••••${s.slice(-4)}`;
 }
 
+/** The folders directly inside a folder, or none when it cannot be read. */
+function subfolders(dir) {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => path.join(dir, entry.name));
+  } catch {
+    // A folder that is missing or unreadable holds no agent.
+    return [];
+  }
+}
+
+/**
+ * The agent a desktop app installed outside PATH, newest build first. On Windows the Codex app keeps its command line
+ * at %LOCALAPPDATA%/OpenAI/Codex/bin/<build>/codex.exe, and the Claude app keeps Claude Code at
+ * %LOCALAPPDATA%/Claude-Data/<profile>/claude-code/<version>/<build>/claude.exe.
+ */
+export function findAppBundledCli(name, localAppData = process.env.LOCALAPPDATA) {
+  if (process.platform !== 'win32' || !localAppData) return null;
+  const candidates = [];
+  if (name === 'codex') {
+    for (const build of subfolders(path.join(localAppData, 'OpenAI', 'Codex', 'bin'))) {
+      candidates.push(path.join(build, 'codex.exe'));
+    }
+  } else if (name === 'claude') {
+    for (const profile of subfolders(path.join(localAppData, 'Claude-Data'))) {
+      for (const version of subfolders(path.join(profile, 'claude-code'))) {
+        for (const build of subfolders(version)) candidates.push(path.join(build, 'claude.exe'));
+      }
+    }
+  }
+  const found = candidates
+    .filter(file => fs.existsSync(file))
+    .map(file => ({ file, time: fs.statSync(file).mtimeMs }))
+    .sort((a, b) => b.time - a.time);
+  return found[0]?.file ?? null;
+}
+
 function detectCliBinary(names) {
   if (!Array.isArray(names) || names.length === 0) return null;
   const home = process.env.USERPROFILE || process.env.HOME || '';
@@ -360,6 +399,10 @@ function detectCliBinary(names) {
         if (fs.existsSync(candidate)) return candidate;
       }
     }
+  }
+  for (const name of names) {
+    const bundled = findAppBundledCli(name);
+    if (bundled) return bundled;
   }
   return null;
 }
@@ -411,7 +454,8 @@ export class MultimodalByokHub {
     }
   }
 
-  resolveSelectedCli(rawOverride = null) {
+  /** The local agents Wing runs, in order: the one chosen in AI Center, or with `auto` every installed one. */
+  resolveLocalClis(rawOverride = null) {
     const raw = rawOverride || this.loadRawConfig();
     const customMap = raw.customCliPaths || {};
     const resolveItem = item => {
@@ -433,9 +477,9 @@ export class MultimodalByokHub {
     const pref = raw.preferredCli || 'auto';
     if (pref !== 'auto') {
       const target = items.find(i => i.id === pref);
-      return target && target.available ? target : null;
+      return target && target.available ? [target] : [];
     }
-    return items.find(i => i.available) || null;
+    return items.filter(i => i.available);
   }
 
   async pingLocalCli({ cliId, customPath = '' }) {
@@ -582,6 +626,22 @@ export class MultimodalByokHub {
     });
   }
 
+  /**
+   * The AI that write a new game or an edit, in the order the orchestrator tries them: the local agent, then a model
+   * with an API key. An empty list means only the offline genres remain.
+   */
+  listGameWriters(raw = this.loadRawConfig()) {
+    const brain = raw.preferredBrain || 'auto';
+    if (brain === 'builtin-synth') return [];
+    const writers = [];
+    if (brain === 'auto' || brain === 'local-cli') {
+      for (const cli of this.resolveLocalClis(raw)) writers.push({ kind: 'local-cli', id: cli.id, name: cli.name });
+    }
+    const llm = this.pickAvailableLlm();
+    if (llm) writers.push({ kind: 'cloud', id: llm, name: CATALOG_MAP.get(llm)?.name || llm });
+    return writers;
+  }
+
   getPublicStatus() {
     const raw = this.loadRawConfig();
     const customMap = raw.customCliPaths || {};
@@ -704,6 +764,7 @@ export class MultimodalByokHub {
       preferredImageProvider: raw.preferredImageProvider,
       preferred3dProvider: raw.preferred3dProvider,
       preferredAudioProvider: raw.preferredAudioProvider,
+      gameWriters: this.listGameWriters(raw),
       omniPlan,
       catalog: PROVIDER_CATALOG,
       cliCatalog: cliCatalogStatus,

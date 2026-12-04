@@ -113,7 +113,7 @@
             postStage({ type: 'tuning-patch', patch: msg.patch });
             statusEl.textContent = '🎛️ 已同步电脑滑块微调';
           } else if (msg.event === 'slot-updated' && msg.projectId === currentProject) {
-            postStage({ type: 'slot-update', slotId: msg.slotId, url: msg.url });
+            postStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
           } else if (msg.event === 'project-updated' && msg.projectId === currentProject) {
             if (msg.reason !== 'tuning-updated') mountProject(currentProject);
           }

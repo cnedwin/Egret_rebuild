@@ -102,6 +102,183 @@ function fileToAttachment(file: File): Promise<AttachmentItem> {
   });
 }
 
+interface AgentProgress {
+  phase: string;
+  detail: string;
+}
+
+/**
+ * A creation or an edit while it runs: when it began, the local agent at work, what that agent has reported in plain
+ * words and the plan it laid out, step by step.
+ */
+interface AgentRun {
+  startedAt: number;
+  agent: string | null;
+  agentStartedAt: number | null;
+  chars: number;
+  lastActivityAt: number | null;
+  notes: { at: number; text: string }[];
+  plan: { text: string; done: boolean }[] | null;
+}
+
+/** How many of an agent's latest reports the run view keeps. */
+const AGENT_RUN_NOTES = 6;
+
+/** After this long without a report, the run view says the agent may be thinking at length. */
+const AGENT_QUIET_MS = 60_000;
+
+/** What the creator picks for a new game; `auto` leaves it to the description. */
+interface SparkChoices {
+  dimension: 'auto' | '2d' | '3d';
+  orientation: 'auto' | 'landscape' | 'portrait';
+  animation: 'auto' | 'static' | 'frames' | 'spine';
+}
+
+/** The picks the new-game window offers, as groups of buttons. */
+const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [string, string][] }[] = [
+  {
+    key: 'dimension',
+    label: '维度',
+    options: [
+      ['auto', '自动'],
+      ['2d', '2D'],
+      ['3d', '3D']
+    ]
+  },
+  {
+    key: 'orientation',
+    label: '画面',
+    options: [
+      ['auto', '自动'],
+      ['landscape', '横屏 16:9'],
+      ['portrait', '竖屏 9:16']
+    ]
+  },
+  {
+    key: 'animation',
+    label: '主角动画',
+    options: [
+      ['auto', '自动'],
+      ['static', '静态图'],
+      ['frames', '四态序列帧'],
+      ['spine', 'Spine 骨骼']
+    ]
+  }
+];
+
+/** The kind of a new slot as the game can use it: a picture in a 2D game is a model in a 3D one, and back. */
+function slotKindFor(kind: string, is3d: boolean) {
+  if (kind.startsWith('audio')) return kind;
+  return is3d ? 'model3d' : 'sprite2d';
+}
+
+function startAgentRun(): AgentRun {
+  return {
+    startedAt: Date.now(),
+    agent: null,
+    agentStartedAt: null,
+    chars: 0,
+    lastActivityAt: null,
+    notes: [],
+    plan: null
+  };
+}
+
+/** Minutes and seconds, as 03:07, or hours too once a run passes an hour. */
+function formatElapsed(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/** Which of the three steps a progress phase belongs to: understanding the request, the AI writing, checking and mounting. */
+function agentRunStep(phase: string | undefined) {
+  if (['check', 'animate', 'mount', 'guard'].includes(phase || '')) return 2;
+  if (['cli', 'cli-activity', 'llm', 'synth', 'retrieve', 'surgical', 'auto-heal'].includes(phase || '')) return 1;
+  return 0;
+}
+
+/**
+ * What a creation or an edit is doing while the creator waits: the steps, the time it has taken, a moving bar and, for
+ * a local agent, how long it has worked, how much it has written and its latest reports.
+ */
+function AgentRunView({
+  progress,
+  run,
+  now,
+  fallback,
+  hint,
+  testId
+}: {
+  progress: AgentProgress | null;
+  run: AgentRun | null;
+  now: number;
+  fallback: string;
+  hint?: string;
+  testId: string;
+}) {
+  const step = agentRunStep(progress?.phase);
+  const quietFor = run?.agentStartedAt ? now - (run.lastActivityAt ?? run.agentStartedAt) : 0;
+  const plan = run?.plan ?? null;
+  const planNext = plan ? plan.findIndex(planned => !planned.done) : -1;
+  return (
+    <div className="agent-run" data-testid={testId} role="status" aria-live="polite">
+      <ol className="agent-run-steps">
+        {['理解需求', 'AI 编写', '校验并上台'].map((label, index) => (
+          <li key={label} className={index < step ? 'done' : index === step ? 'active' : ''}>
+            {index < step ? '✓' : index === step ? '●' : '○'} {label}
+          </li>
+        ))}
+      </ol>
+      <div className="agent-run-head">
+        <span className="agent-progress-dot" />
+        <span className="agent-run-detail">{progress?.detail || fallback}</span>
+        {run && (
+          <span className="agent-run-clock" data-testid={`${testId}-clock`} title="已用时间">
+            {formatElapsed(now - run.startedAt)}
+          </span>
+        )}
+      </div>
+      <div className="agent-run-bar" aria-hidden="true">
+        <span />
+      </div>
+      {run?.agent && run.agentStartedAt && (
+        <div className="agent-run-meta" data-testid={`${testId}-agent`}>
+          {run.agent} 已工作 {formatElapsed(now - run.agentStartedAt)}
+          {plan ? ` · 已完成 ${plan.filter(planned => planned.done).length}/${plan.length} 步` : ''}
+          {run.chars > 0 ? ` · 已写 ${run.chars.toLocaleString()} 个字符` : ''}
+          {quietFor > AGENT_QUIET_MS ? ' · 一分钟以上没有新动态，AI 可能在长时间思考，这很正常' : ''}
+        </div>
+      )}
+      {plan && (
+        <ol className="agent-run-plan" data-testid={`${testId}-plan`}>
+          {plan.map((planned, index) => (
+            <li key={`${index}-${planned.text}`} className={planned.done ? 'done' : index === planNext ? 'active' : ''}>
+              <span className="agent-run-mark">{planned.done ? '✓' : index === planNext ? '●' : '○'}</span>
+              <span>{planned.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {run && run.notes.length > 0 && (
+        <ul className="agent-run-log" data-testid={`${testId}-log`}>
+          {run.notes.map((note, index) => (
+            <li key={`${note.at}-${note.text}`} className={index === run.notes.length - 1 ? 'active' : 'done'}>
+              <time>{formatElapsed(note.at - run.startedAt)}</time>
+              <span className="agent-run-mark">{index === run.notes.length - 1 ? '●' : '✓'}</span>
+              <span>{note.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint && <div className="agent-run-hint">{hint}</div>}
+    </div>
+  );
+}
+
 export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeId, setActiveId] = useState<string>('starforge-saga');
@@ -212,6 +389,12 @@ export default function App() {
   const [newSparkModal, setNewSparkModal] = useState<boolean>(false);
   const [newSparkBrief, setNewSparkBrief] = useState<string>('');
   const [newSparkFiles, setNewSparkFiles] = useState<AttachmentItem[]>([]);
+  const [sparkChoices, setSparkChoices] = useState<SparkChoices>({
+    dimension: 'auto',
+    orientation: 'auto',
+    animation: 'auto'
+  });
+  const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
 
   const [quickSparkOpen, setQuickSparkOpen] = useState<boolean>(false);
@@ -254,13 +437,25 @@ export default function App() {
   const [migratePath, setMigratePath] = useState<string>('');
   const [migrateTitle, setMigrateTitle] = useState<string>('');
   const [migrating, setMigrating] = useState<boolean>(false);
-  const [agentProgress, setAgentProgress] = useState<{ phase: string; detail: string } | null>(null);
+  const [agentProgress, setAgentProgress] = useState<AgentProgress | null>(null);
+  const [agentRun, setAgentRun] = useState<AgentRun | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [autoHealing, setAutoHealing] = useState<boolean>(false);
+  const agentRunning = creatingGame || iterating || autoHealing;
+  // While AI works, the run view's clocks move every second.
+  useEffect(() => {
+    if (!agentRunning) return;
+    setClockNow(Date.now());
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [agentRunning]);
   const [newTasteText, setNewTasteText] = useState<string>('');
   const [bibleDraft, setBibleDraft] = useState<string>('');
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
   const [newSlotOpen, setNewSlotOpen] = useState<boolean>(false);
+  // A 3D game shows 3D models and plays sounds; 2D pictures and skeletons belong to 2D games.
+  const projectIs3d = bundle?.project?.mode === '3d';
   const [newSlotForm, setNewSlotForm] = useState<{ label: string; kind: string; prompt: string }>({
     label: '',
     kind: 'sprite2d',
@@ -323,9 +518,9 @@ export default function App() {
   const healAttemptsRef = useRef<Record<string, number>>({});
   const autoHealingRef = useRef<boolean>(false);
 
-  function notify(msg: string) {
+  function notify(msg: string, durationMs = 4200) {
     setToast(msg);
-    window.setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), 4200);
+    window.setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), durationMs);
   }
 
   const [previewOrigin, setPreviewOrigin] = useState('');
@@ -773,6 +968,7 @@ export default function App() {
     if (!projectId || autoHealingRef.current) return;
     autoHealingRef.current = true;
     setAutoHealing(true);
+    setAgentRun(startAgentRun());
     setAgentProgress({
       phase: 'auto-heal',
       detail: '🩹 捕获舞台脚本小瑕疵，正在后台静默自愈修复（严格保留 📌 锁定手感）…'
@@ -801,6 +997,7 @@ export default function App() {
       autoHealingRef.current = false;
       setAutoHealing(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -965,10 +1162,51 @@ export default function App() {
         } else if (msg.event === 'project-updated' && msg.projectId === curId) {
           void loadProject(curId, msg.reason !== 'tuning-updated');
         } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
-          postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.url });
+          postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
         } else if (msg.event === 'agent-progress') {
           if (!msg.projectId || msg.projectId === curId) {
-            setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
+            const at = Date.now();
+            if (msg.phase === 'cli-activity') {
+              // What the local agent reports while it writes: the run view's count, last sign of life, log and plan.
+              setAgentRun(run =>
+                run
+                  ? {
+                      ...run,
+                      chars: Number.isFinite(msg.chars) ? msg.chars : run.chars,
+                      lastActivityAt: at,
+                      notes: msg.note
+                        ? [...run.notes, { at, text: String(msg.note) }].slice(-AGENT_RUN_NOTES)
+                        : run.notes,
+                      plan: Array.isArray(msg.plan)
+                        ? msg.plan.map((planned: { text?: unknown; done?: unknown }) => ({
+                            text: String(planned?.text ?? ''),
+                            done: Boolean(planned?.done)
+                          }))
+                        : run.plan
+                    }
+                  : run
+              );
+            } else {
+              setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
+              if (msg.phase === 'cli') {
+                // Each local agent tried starts its own clock, count, log and plan.
+                setAgentRun(run =>
+                  run
+                    ? {
+                        ...run,
+                        agent: msg.agent || null,
+                        agentStartedAt: at,
+                        chars: 0,
+                        lastActivityAt: null,
+                        notes: [],
+                        plan: null
+                      }
+                    : run
+                );
+              } else if (msg.phase === 'llm') {
+                setAgentRun(run => (run ? { ...run, agent: null, agentStartedAt: null } : run));
+              }
+            }
           }
         }
       } catch {}
@@ -1039,6 +1277,7 @@ export default function App() {
     const prompt = (customPrompt ?? chatText).trim();
     if (!prompt || iterating || !activeId) return;
     setIterating(true);
+    setAgentRun(startAgentRun());
     setAgentProgress({ phase: 'context', detail: '🧠 正在读取作品活体记忆、设定集与 📌 锁定手感参数…' });
     if (!customPrompt) setChatText('');
     try {
@@ -1054,6 +1293,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
+      if (data.notice) notify(data.notice, 12000);
       setChatAttachments([]);
       if (data.tasteProfile) setTasteProfile(data.tasteProfile);
       if (syncAutoFork(data)) {
@@ -1061,16 +1301,21 @@ export default function App() {
       }
       setBundle(data.bundle);
       setStageReloadToken(t => t + 1);
-      if (data.protectedKeys?.length) {
+      if (data.notice) {
+        // The notice about the missing AI stays on screen; the revision toast would replace it.
+      } else if (data.protectedKeys?.length) {
         notify(`🛡️ 已升级至 r${data.project.revision}，并自动守护锁定参数: ${data.protectedKeys.join(', ')}`);
       } else {
         notify(`✨ 已更新至修订 r${data.project.revision}！可点击「⏪ 重放刚才 5s」对比手感`);
       }
     } catch (err: any) {
-      notify(`⚠️ ${err?.message || '请求出错'}`);
+      // The request was not carried out, so the creator keeps what they typed.
+      if (!customPrompt) setChatText(prompt);
+      notify(`⚠️ ${err?.message || '请求出错'}`, 12000);
     } finally {
       setIterating(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -1078,6 +1323,8 @@ export default function App() {
     e.preventDefault();
     if (!newSparkBrief.trim() || creatingGame) return;
     setCreatingGame(true);
+    setSparkError('');
+    setAgentRun(startAgentRun());
     setAgentProgress({ phase: 'analyze', detail: '✨ 正在解析游戏核心玩法循环与流派 DNA…' });
     try {
       const res = await fetch('/api/projects/spark-create', {
@@ -1085,7 +1332,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brief: newSparkBrief.trim(),
-          attachments: newSparkFiles
+          attachments: newSparkFiles,
+          choices: sparkChoices
         })
       });
       const data = await res.json();
@@ -1095,12 +1343,18 @@ export default function App() {
       setNewSparkBrief('');
       setNewSparkFiles([]);
       setActiveId(data.project.id);
-      notify(`🚀 新灵感《${data.project.title}》首玩已就绪！`);
+      if (data.project.notice) {
+        notify(data.project.notice, 12000);
+      } else {
+        notify(`🚀 新灵感《${data.project.title}》首玩已就绪！`);
+      }
     } catch (err: any) {
-      notify(`⚠️ ${err?.message || '生成失败'}`);
+      // The window stays open with the description, and the reason stays beside it.
+      setSparkError(err?.message || '生成失败');
     } finally {
       setCreatingGame(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -1349,16 +1603,24 @@ export default function App() {
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '生成失败');
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      // A template stays as it is: the asset went into a copy, which the stage now runs.
+      const forked = syncAutoFork(data);
+      if (!forked) {
+        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        if (data.url) postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+      }
+      const where = forked ? '（官方模板受保护，已放进你的副本并切换过去）' : '';
       if (data.url) {
-        postToStage({ type: 'slot-update', slotId, url: data.url });
         notify(
           data.animated
-            ? '🎬 四态动态序列帧（待机/呼吸/疾行/爆发）已合成并零重启热挂载上场！'
-            : `🎨 已通过 ${data.provider} 生成并热替换上场！`
+            ? `🎬 四态动态序列帧已合成并替换上场${where}`
+            : /内置/.test(data.provider || '')
+              ? `🎨 没有连接生成素材的 AI，${data.provider}按名称做了一份示意素材并替换上场${where}。在「AI 模型中心」连接后可按描述生成。`
+              : `🎨 已通过 ${data.provider} 生成并替换上场${where}`,
+          8000
         );
       } else {
-        notify(`✨ ${data.message || '已提交生成任务'}`);
+        notify(`✨ ${data.message || '已提交生成任务'}${where}`);
       }
     } catch (err: any) {
       notify(`⚠️ ${err?.message || '资产生成失败'}`);
@@ -1373,14 +1635,20 @@ export default function App() {
     const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newSlotForm)
+      body: JSON.stringify({ ...newSlotForm, kind: slotKindFor(newSlotForm.kind, projectIs3d) })
     });
     const data = await res.json();
     if (res.ok) {
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      if (!syncAutoFork(data)) setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: 'sprite2d', prompt: '' });
       setNewSlotOpen(false);
-      notify(`➕ 已新增资产槽位「${data.slot?.label}」`);
+      // A slot changes the game only once its code uses it.
+      notify(
+        `➕ 已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在对话框里说「把「${data.slot?.label}」用到游戏里」。`,
+        9000
+      );
+    } else {
+      notify(`⚠️ ${data.error || '新增槽位失败'}`, 9000);
     }
   }
 
@@ -1395,8 +1663,10 @@ export default function App() {
         }
       );
       const data = await res.json();
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
-      postToStage({ type: 'slot-update', slotId, url: null });
+      if (!syncAutoFork(data)) {
+        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        postToStage({ type: 'slot-update', slotId, url: null });
+      }
       notify('已恢复程序化原生默认资产');
       return;
     }
@@ -1410,9 +1680,16 @@ export default function App() {
       }
     );
     const data = await res.json();
-    setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
-    postToStage({ type: 'slot-update', slotId, url: data.url });
-    notify(`🖼️ 已将「${file.name}」零重启热挂载至舞台！`);
+    if (!res.ok) {
+      notify(`⚠️ ${data.error || '上传失败'}`);
+      return;
+    }
+    const forked = syncAutoFork(data);
+    if (!forked) {
+      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+    }
+    notify(`🖼️ 已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
   }
 
   function updateProviderDraft(providerId: string, patch: Record<string, any>) {
@@ -2751,10 +3028,13 @@ export default function App() {
                   </div>
                 ))}
                 {(iterating || autoHealing) && (
-                  <div className="agent-progress-pill" data-testid="agent-progress-banner">
-                    <span className="agent-progress-dot" />
-                    <span>{agentProgress?.detail || '⚡ 智能体正在推演与合成舞台代码…'}</span>
-                  </div>
+                  <AgentRunView
+                    testId="agent-progress-banner"
+                    progress={agentProgress}
+                    run={agentRun}
+                    now={clockNow}
+                    fallback="⚡ 智能体正在推演与合成舞台代码…"
+                  />
                 )}
                 <div ref={chatEndRef} />
               </div>
@@ -3300,16 +3580,29 @@ export default function App() {
                     {importingAssets ? '⏳ 正在解析并挂载资产…' : '📥 拖入或点选本地资产即刻上台（支持批量多选）'}
                   </strong>
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
-                    <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
-                    <strong>MP3/WAV</strong> 音乐音效
+                    {projectIs3d ? (
+                      <>
+                        这是 3D 游戏：这里支持 <strong>MP3/WAV</strong> 音乐音效；3D 模型请在下方的 3D
+                        模型槽位上用「本地上传」放入 <code>.glb</code> 文件。
+                      </>
+                    ) : (
+                      <>
+                        原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
+                        <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
+                        <strong>MP3/WAV</strong> 音乐音效
+                      </>
+                    )}
                   </span>
                   <input
                     type="file"
                     data-testid="asset-file-input"
                     hidden
                     multiple
-                    accept=".png,.webp,.jpg,.jpeg,.svg,.json,.atlas,.mp3,.wav,.ogg,.m4a"
+                    accept={
+                      projectIs3d
+                        ? '.mp3,.wav,.ogg,.m4a'
+                        : '.png,.webp,.jpg,.jpeg,.svg,.json,.atlas,.mp3,.wav,.ogg,.m4a'
+                    }
                     onChange={e => {
                       if (e.target.files?.length) {
                         void handleDroppedLocalFiles(e.target.files, null);
@@ -3321,7 +3614,7 @@ export default function App() {
 
                 <div className="section-card">
                   <div className="section-title">
-                    <span>🎨 渐进式多模态与 Spine 骨骼资产槽</span>
+                    <span>{projectIs3d ? '🎨 3D 模型与音效槽位' : '🎨 渐进式多模态与 Spine 骨骼资产槽'}</span>
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -3336,8 +3629,9 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相
-                    / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。
+                    {projectIs3d
+                      ? '每个 3D 模型与音效先由游戏里的几何体和合成音立即可玩，随时用 3D 模型服务（混元3D / Tripo / Meshy 等）或上传 .glb 替换，模型会缩放到原来的形体大小并跟随它。'
+                      : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
 
                   {newSlotOpen && (
@@ -3357,11 +3651,15 @@ export default function App() {
                         />
                         <select
                           className="field-select"
-                          value={newSlotForm.kind}
+                          data-testid="new-slot-kind"
+                          value={slotKindFor(newSlotForm.kind, projectIs3d)}
                           onChange={e => setNewSlotForm({ ...newSlotForm, kind: e.target.value })}
                         >
-                          <option value="sprite2d">🖼 2D 精灵</option>
-                          <option value="model3d">🧊 3D 网格</option>
+                          {projectIs3d ? (
+                            <option value="model3d">🧊 3D 模型</option>
+                          ) : (
+                            <option value="sprite2d">🖼 2D 精灵</option>
+                          )}
                           <option value="audio_sfx">🔊 游戏音效</option>
                           <option value="audio_bgm">🎵 关卡配乐</option>
                         </select>
@@ -3420,7 +3718,11 @@ export default function App() {
                             {slot.animated
                               ? '🎬 四态动态帧运行中'
                               : slot.url
-                                ? '● 已挂载贴图'
+                                ? isAudio
+                                  ? '● 已替换音效'
+                                  : is3d
+                                    ? '● 已替换模型'
+                                    : '● 已挂载贴图'
                                 : slot.taskId
                                   ? '⏳ 云端建模中'
                                   : isAudio || is3d
@@ -3428,6 +3730,17 @@ export default function App() {
                                     : '○ 呼吸步态动态基底'}
                           </span>
                         </div>
+
+                        {!isAudio && is3d !== projectIs3d && (
+                          <div
+                            data-testid={`slot-mismatch-${slot.id}`}
+                            style={{ fontSize: 11, color: 'var(--gold-text)' }}
+                          >
+                            {projectIs3d
+                              ? '⚠️ 这是 3D 游戏：2D 图片、序列帧和骨骼不会出现在画面里，请改用 3D 模型槽位。'
+                              : '⚠️ 这是 2D 游戏：3D 模型不会出现在画面里，请改用 2D 精灵槽位。'}
+                          </div>
+                        )}
 
                         {slot.animated && slot.previewUrl && !isAudio && (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -3459,6 +3772,22 @@ export default function App() {
                               padding: 4
                             }}
                           />
+                        )}
+
+                        {isAudio && (
+                          <div
+                            style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+                            data-testid={`slot-sounds-${slot.id}`}
+                          >
+                            替换游戏里的声音：
+                            {Array.isArray(slot.sounds) && slot.sounds.length
+                              ? slot.sounds.join('、')
+                              : String(slot.id).startsWith('sfx-')
+                                ? String(slot.id).slice(4)
+                                : String(slot.id).endsWith('-bgm')
+                                  ? '背景音乐'
+                                  : '没有指定，不会替换游戏里的声音'}
+                          </div>
                         )}
 
                         {slot.url && isAudio && (
@@ -3532,7 +3861,13 @@ export default function App() {
                             disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
                             onClick={() => handleGenerateSlot(slot.id, slot.prompt, false)}
                           >
-                            {slotGenerating === slot.id ? '生成中…' : isAudio ? '🎵 生成并热挂载' : '✨ 生成静态贴图'}
+                            {slotGenerating === slot.id
+                              ? '生成中…'
+                              : isAudio
+                                ? '🎵 生成并热挂载'
+                                : is3d
+                                  ? '🧊 生成 3D 模型'
+                                  : '✨ 生成静态贴图'}
                           </button>
 
                           {!isAudio && !is3d && (
@@ -3580,7 +3915,7 @@ export default function App() {
                             <input
                               type="file"
                               hidden
-                              accept={isAudio ? 'audio/*' : is3d ? '.glb,image/*' : 'image/*'}
+                              accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
                               onChange={e => {
                                 const f = e.target.files?.[0];
                                 e.target.value = '';
@@ -3705,7 +4040,7 @@ export default function App() {
                 className={createModalTab === 'spark' ? 'active' : ''}
                 onClick={() => setCreateModalTab('spark')}
               >
-                ✨ 一句话做新游戏（零模板墙）
+                ✨ 一句话做新游戏
               </button>
               <button
                 type="button"
@@ -3720,9 +4055,40 @@ export default function App() {
             {createModalTab === 'spark' ? (
               <>
                 <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  写下一句话想法，无需挑选模板，直接合成 60FPS 白鹭 7.0.6 可玩舞台、专属手感滑块与独立数值配表（
+                  写下一句话想法，由 AI 按你的描述编写白鹭 7.0.6 可玩游戏、手感滑块与数值配表（
                   <code>tables.json</code>）。
                 </p>
+                <div
+                  data-testid="spark-writer"
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: byokStatus?.gameWriters?.length ? 'var(--text-secondary)' : 'var(--gold-text)'
+                  }}
+                >
+                  <span style={{ flex: 1 }}>
+                    {byokStatus?.gameWriters?.length
+                      ? `将由 ${byokStatus.gameWriters[0].name} 按你的描述编写${
+                          byokStatus.gameWriters.length > 1
+                            ? `；它不可用时依次改用 ${byokStatus.gameWriters
+                                .slice(1)
+                                .map((writer: { name: string }) => writer.name)
+                                .join('、')}`
+                            : ''
+                        }。`
+                      : byokStatus?.preferredBrain === 'builtin-synth'
+                        ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
+                        : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'
+                          ? '⚠️ 还没有连接 AI：只能套用六种内置玩法之一，生成的游戏不会是你描述的内容。'
+                          : '⚠️ 你在「AI 模型中心」选定的 AI 现在不可用，生成会失败。请安装它、填写它的路径或 API 密钥。'}
+                  </span>
+                  <button type="button" style={{ fontSize: 11.5 }} onClick={openByokSettings}>
+                    AI 模型中心
+                  </button>
+                </div>
                 <form onSubmit={handleCreateFromSpark} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <textarea
                     data-testid="new-spark-textarea"
@@ -3800,6 +4166,32 @@ export default function App() {
                     </button>
                   </div>
 
+                  <div className="spark-choices" data-testid="spark-choices">
+                    {SPARK_CHOICE_GROUPS.map(group => {
+                      const off = group.key === 'animation' && sparkChoices.dimension === '3d';
+                      return (
+                        <div key={group.key} className="spark-choice-row" role="radiogroup" aria-label={group.label}>
+                          <span className="spark-choice-label">{group.label}</span>
+                          {group.options.map(([value, text]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              role="radio"
+                              aria-checked={sparkChoices[group.key] === value}
+                              data-testid={`spark-choice-${group.key}-${value}`}
+                              className={`spark-choice ${sparkChoices[group.key] === value && !off ? 'active' : ''}`}
+                              disabled={creatingGame || off}
+                              onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
+                            >
+                              {text}
+                            </button>
+                          ))}
+                          {off && <span className="spark-choice-hint">3D 游戏用 3D 模型，没有 2D 序列帧和骨骼</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   {newSparkFiles.length > 0 && (
                     <div className="attachment-grid">
                       {newSparkFiles.map((f, i) => (
@@ -3817,11 +4209,25 @@ export default function App() {
                     </div>
                   )}
 
-                  {creatingGame && (
-                    <div className="agent-progress-pill" data-testid="spark-progress-banner">
-                      <span className="agent-progress-dot" />
-                      <span>{agentProgress?.detail || '⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…'}</span>
+                  {sparkError && !creatingGame && (
+                    <div
+                      data-testid="spark-error"
+                      role="alert"
+                      style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--rose-alert)', whiteSpace: 'pre-wrap' }}
+                    >
+                      ⚠️ {sparkError}
                     </div>
+                  )}
+
+                  {creatingGame && (
+                    <AgentRunView
+                      testId="spark-progress-banner"
+                      progress={agentProgress}
+                      run={agentRun}
+                      now={clockNow}
+                      fallback="⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…"
+                      hint="AI 写一个完整的游戏通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。"
+                    />
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -8,9 +8,10 @@
  *  3) Built-in 6-Genre Deep Gameplay DNA Engine (`server/gameplay-dna-library.mjs`: Counter-Parry / Ricochet / Rhythm Feint / Survivor / Stealth / 3D Boss!)
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
+import { inferRichGameBlueprint, synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
 import {
   upgradeProjectToModularTs,
   retrieveRelevantModules,
@@ -18,10 +19,114 @@ import {
   applyBuiltinModularSurgicalEdit,
   bundleModularTsProject
 } from './ts-modular.mjs';
+import {
+  checkGameEngineUse,
+  checkProjectEngineUse,
+  describeEngineProblems,
+  engineProblemKey
+} from './engine-check.mjs';
+import { reconcileSlots } from './play-preview.mjs';
+import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
+
+/** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
+const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
+  path.resolve(import.meta.dirname, '..', 'vendor', bundle, 'llms.txt')
+);
+let engineGuide;
+
+/**
+ * The engine's guide as a part of a prompt. Models know three.js and other engines far better than Egret 7, and fill
+ * what they do not know with those habits; the guide is the authority for every engine call.
+ */
+export function engineGuideSection() {
+  if (engineGuide === undefined) {
+    const file = ENGINE_GUIDE_FILES.find(candidate => fs.existsSync(candidate));
+    engineGuide = file ? fs.readFileSync(file, 'utf8').trim() : '';
+  }
+  return engineGuide
+    ? `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${engineGuide}\n</egret_engine_guide>`
+    : '';
+}
+
+/** How many times Wing sends a writer what the engine check found before it shows the game as it is. */
+const ENGINE_REPAIR_ROUNDS = 2;
+
+/**
+ * What an agent whose events Wing streams is asked while it works: the creator watches its plan and its steps, in
+ * Chinese and in their words, rather than its commands.
+ */
+const AGENT_NARRATION_RULE = `WHILE YOU WORK, the creator watches your progress. They read Chinese, not code. First lay out your work as 4 to 8 short steps in Chinese with your plan tool (update_plan in Codex, TodoWrite in Claude Code), in the creator's words, such as「搭建海湾与沙滩场景」「设计八种鱼和它们的稀有度」「编写下网与捕获判定」「加入图鉴与成就」, and mark each step done as you finish it. Before each step, write one short line in Chinese saying what you are doing for the game. Never describe commands, files or tools to the creator. Only your final message holds the JSON block.`;
+
+const ENGINE_REPAIR_CONTRACT = `You are fixing a game written with Egret Engine 7 for Egret Wing. Wing checked it against the engine's own type declarations, and some of its calls do not match the engine. Fix each problem listed below the way the engine's guide says, and change nothing else.`;
+
+/** Applies search-and-replace patches to a text: the text with those that matched, or null when none did. */
+function patchText(text, patches) {
+  let next = text;
+  let applied = 0;
+  for (const patch of Array.isArray(patches) ? patches : []) {
+    if (typeof patch?.search !== 'string' || !patch.search || typeof patch.replace !== 'string') continue;
+    const at = next.indexOf(patch.search);
+    if (at < 0) continue;
+    next = next.slice(0, at) + patch.replace + next.slice(at + patch.search.length);
+    applied++;
+  }
+  return applied ? next : null;
+}
+
+/**
+ * The engine check and repair of a game written as one `game.mjs`: the problems go back to the writer with the code,
+ * which answers with patches to it. Problems in `known`, which the code had before an edit, are not the edit's.
+ */
+function gameMjsEngineReview(mode, known = []) {
+  const before = new Set(known.map(engineProblemKey));
+  return {
+    review: async parsed => {
+      const checked = await checkGameEngineUse(parsed.gameMjs, {
+        title: parsed.title,
+        mode: mode || parsed.mode || (String(parsed.gameMjs).includes('wingPlay3d') ? '3d' : '2d')
+      });
+      return { ...checked, problems: checked.problems.filter(found => !before.has(engineProblemKey(found))) };
+    },
+    prompt: (problems, parsed) =>
+      [
+        ENGINE_REPAIR_CONTRACT +
+          ' Answer with ONLY one ```json block: { "patches": [ { "search": "exact text of game.mjs, enough to be found once", "replace": "the corrected text" } ] }.' +
+          engineGuideSection(),
+        `PROBLEMS (each names the line in Wing's modular copy of the game; the source line shows where it is in game.mjs):\n${describeEngineProblems(problems)}`,
+        `GAME.MJS:\n\`\`\`js\n${parsed.gameMjs}\n\`\`\``
+      ].join('\n\n'),
+    apply: (fix, parsed) => {
+      const gameMjs = patchText(parsed.gameMjs, fix?.patches);
+      return gameMjs && !validateGeneratedMjs(gameMjs) ? { ...parsed, gameMjs } : null;
+    }
+  };
+}
+
+/** What the creator is told when the engine check still finds problems after the writer's repairs; empty otherwise. */
+function engineNotice(written) {
+  const problems = written.engineProblems || [];
+  if (!problems.length) return '';
+  const shown = problems.slice(0, 5).map(problem => `· ${problem.source.slice(0, 120)} —— ${problem.message}`);
+  return [
+    `⚠️ 按白鹭引擎 7 的类型声明检查，代码里还有 ${problems.length} 处调用与引擎接口不符（已请 AI 修正 ${ENGINE_REPAIR_ROUNDS} 轮）。游戏可以运行，但这些地方可能不会按预期工作：`,
+    ...shown,
+    problems.length > shown.length ? `· 还有 ${problems.length - shown.length} 处` : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * How a 3D game sets its light and air. Models write fog the way three.js does, as a colour with near and far, and a
+ * colour read as the thickness of the air hides the whole world.
+ */
+const LOOK_3D_RULE =
+  "`game.look('day'|'dusk'|'night'|'fog'|'snow')` or `game.look({ background, sky, ground, light, sun, sunIntensity, sunFrom: [x, y, z], fog })`, and nothing else: colours as 0xRRGGBB, `light` (0.9 by day) and `sunIntensity` (2.4 by day) from 0 to 16, and `fog` the thickness of the air, 0 clear, 0.02 a haze, 0.06 a fog, never a colour, near or far: the fog takes the `background` colour. `game.ground(size, color, y)` is a floor whose top is at `y` (0 unless given); what lies below it is hidden.";
 
 const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine 7.0.6).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
 The modules import Wing's runtime from '@egret/wing/runtime' and the engine's types from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`). A colour is a number, 0xRRGGBB; a duration is in seconds.
+In 3D: ${LOOK_3D_RULE}
 Return ONLY a single \`\`\`json ... \`\`\` block with:
 {
   "summary": "Brief Chinese summary of what changed",
@@ -38,10 +143,12 @@ Return ONLY a single \`\`\`json ... \`\`\` block with:
 const EGRET7_SYSTEM_CONTRACT = `You are the **Master Indie Game Director & Lead Gameplay Engineer** inside **Egret Wing** (powered by **Egret Engine 7.0.6**).
 Your mission is to NEVER output shallow "touch 10 static circles" toy demos. Every game you create or evolve MUST feel like an addictive, skill-expressive, replayable commercial mini-hit!
 
-MANDATORY 5-PILLAR ANTI-TOY GAME DESIGN STANDARD:
+THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, its controls and every system it names (for example sailing and netting fish, catch rarity tiers, a collection book, achievements). Never replace it with another genre. The pillars below are a depth toolkit: use each one only where it fits the described game, in the form that suits it (a fishing game escalates through rarer catches and new waters, not through a boss).
+
+DEPTH TOOLKIT, WHERE IT FITS THE DESCRIBED GAME:
 1. **Skill-Expressive Risk/Reward Counterplay**: Give the player an active skill ceiling (e.g. Perfect Parry reflecting enemy shots, Near-Miss Graze cooldown refund, Power-Smash timing, Mid-Air Feint reading, Vision-Cone Sonic Decoy lure, or Orbit+Main-Weapon synergy).
 2. **3-Act Flow Escalation**: Wave 1 (fast <1s onboarding feedback) -> Wave 2 (mixed elite enemies with fair warning telegraphs) -> Wave 3 (Named Multi-Attack Boss Finale with HP bar & stun/break window!).
-3. **Mid-Run Build Variety (Roguelite 3-Choice Perk Draft)**: At Wave/Level transition, call \`wing.juice.draftCards(title, [card1, card2, card3], card => ...)\` so every run builds differently!
+3. **Mid-Run Build Variety (Roguelite 3-Choice Perk Draft)**: At Wave/Level transition, call \`wing.juice.draftCards(title, [card1, card2, card3], card => ...)\` so every run builds differently! Each card is \`{ id, title, desc, icon? }\`: \`title\` is the name shown on the card and \`desc\` the line under it. The draft pauses the game until the player picks.
 4. **Full 60FPS Game Feel (\`wing.juice\` + Egret 7 Feel)**: Combine \`game.hitStop(0.05)\`, \`game.shake(6, 0.2)\`, \`wing.juice.popup(x, y, '+150 PERFECT!', { color: 0xfde047 })\`, \`wing.juice.squash(node, 1.3, 0.72)\`, \`wing.juice.trail(x, y, { color })\`, \`wing.juice.telegraphRing(x, y, r, sec, onFire)\`, \`wing.juice.telegraphBeam(x1,y1,x2,y2, sec, onFire)\`, \`wing.juice.banner(title, sub)\`, escalating SFX \`pitch\`, dynamic \`game.music.intensity\`, and \`wing.juice.rankFromScore(score, parScore, hp)\` (\`SSS/S/A/B\` medal + \`game.save('bestScore', ...)\`).
 5. **Dual Input Ergonomics**: Always support BOTH keyboard (\`game.keys.axis()\`, \`pressed('space')\`) AND mouse/touch (\`game.pointer.down/x/y\`).
 
@@ -54,9 +161,12 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
    - Feel & audio: \`game.hitStop(sec)\`, \`game.shake(amp, sec)\`, \`game.flash(color, sec)\`, \`game.burst(x, y, { color, count, speed, life, size })\`, \`game.tween(node).to({ ... }, sec, 'quadOut'|'backOut')\`, \`game.sfx.play('coin'|'hit'|'hurt'|'jump'|'powerup'|'pop'|'explosion'|'win'|'lose', { pitch })\`, \`game.music.play({ mood: 'calm'|'mystery'|'tense'|'battle'|'triumph', tempo, seed })\`.
 5. 3D \`wingPlay3d({ width: 960, height: 540, setup(game, wing), update(dt, game, wing) })\`:
    - \`game.look({...})\`, \`game.weather('snow'|'rain')\`, \`game.ground(size, color)\`, \`game.box(w,h,d,color,{x,y,z})\`, \`game.sphere(r,color,{x,y,z})\`, \`game.cylinder(r,h,color,{x,y,z})\`, \`game.cone(r,h,color,{x,y,z})\`, \`game.group([...], {x,y,z})\`, \`game.lamp(color, {x,y,z}, {intensity, range})\`, \`game.follow(target, {x,y,z,smooth})\`.
+   - ${LOOK_3D_RULE}
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
-   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`.
+   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.
+   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"? }\`: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` and \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`sprite2d\` or \`spine2d\` slot, and a 2D game no \`model3d\` slot.
+   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\`, a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
    \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...] }\``;
@@ -99,14 +209,426 @@ function validateGeneratedMjs(code) {
   return null;
 }
 
-function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) {
+/** How long a local agent may take to write a whole game or a patch before Wing stops it. */
+const AGENT_CLI_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** How often, at most, the count of what an agent has written is reported while it writes. */
+const AGENT_ACTIVITY_INTERVAL_MS = 1000;
+
+/**
+ * No AI wrote what the creator asked for: the chosen AI is missing, or it ran and failed. Wing reports this instead of
+ * building another game in its place. `attempts` says, for each AI, how it ended.
+ */
+export class WingAiError extends Error {
+  constructor(code, message, attempts) {
+    super(message);
+    this.name = 'WingAiError';
+    this.code = code;
+    this.attempts = attempts;
+  }
+}
+
+/** The names of the local agents, as the creator chose them. */
+const LOCAL_AGENT_NAMES = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  qwen: 'Qwen Code',
+  opencode: 'OpenCode',
+  workbuddy: 'CodeBuddy'
+};
+
+/** The offline genres, as the reply names the one a brief fell into. */
+const OFFLINE_GENRE_NAMES = {
+  'counter-pulse': '弹反擂台',
+  'ricochet-prism': '弹射破阵',
+  'telegraph-catcher': '节奏接落',
+  'survivor-swarm': '幸存者割草',
+  'stealth-sonar': '潜行声呐',
+  'world3d-arena': '3D 首领战'
+};
+
+/**
+ * Runs the AI a creation or an edit may use, in the creator's order: each local agent, then a configured model. Returns
+ * the first parsed answer `accept` takes, with the engine that wrote it, and how every other attempt ended.
+ *
+ * With `engine`, the answer is then checked against Egret Engine 7's declarations (`engine.review`). What the check
+ * finds goes back to the same writer (`engine.prompt`), whose fix is applied (`engine.apply`), for up to
+ * `ENGINE_REPAIR_ROUNDS` rounds; `engineProblems` is what remains.
+ */
+async function runAiAttempts({
+  byok,
+  status,
+  localClis,
+  reportProgress,
+  cliPrompt,
+  cwd,
+  systemPrompt,
+  userPrompt,
+  attachments,
+  accept,
+  cliLabel,
+  llmLabel,
+  engine = null
+}) {
+  const attempts = [];
+  // Checks an accepted answer against the engine and has its writer repair what the check finds.
+  const settle = async (parsed, writer) => {
+    if (!engine) return { parsed, engineProblems: [], engineChecked: false };
+    let current = parsed;
+    reportProgress('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
+    let result = await engine.review(current);
+    for (let round = 1; result.problems.length && round <= ENGINE_REPAIR_ROUNDS; round++) {
+      const label = `🔧 引擎检查发现 ${result.problems.length} 处调用与白鹭引擎 7 的接口不符，正在请 ${writer.name} 修正（第 ${round} 轮）…`;
+      const answer = await writer.write(engine.prompt(result.problems, current), label);
+      const fix = answer ? extractJsonFence(answer) : null;
+      const next = fix ? await engine.apply(fix, current) : null;
+      if (!next) break;
+      current = next;
+      reportProgress('check', '🔍 正在按白鹭引擎 7 的类型声明复查修正后的代码…');
+      result = await engine.review(current);
+    }
+    return { parsed: current, engineProblems: result.problems, engineChecked: result.checked };
+  };
+  const brain = status.preferredBrain;
+  if (brain === 'builtin-synth') return { attempts };
+  const wantsCli = brain === 'auto' || brain === 'local-cli';
+  if (brain === 'local-cli' && !localClis.length) {
+    const wanted =
+      status.preferredCli && status.preferredCli !== 'auto'
+        ? LOCAL_AGENT_NAMES[status.preferredCli] || status.preferredCli
+        : '本机 AI 命令行工具';
+    attempts.push({
+      name: wanted,
+      ran: false,
+      detail: '在本机没有找到：请安装它，或在「AI 模型中心」填写它的可执行文件路径'
+    });
+  }
+  for (const cli of wantsCli ? localClis : []) {
+    const runCli = async (prompt, label) => {
+      reportProgress('cli', label, { agent: cli.name });
+      const watched = cli.id === 'codex' || cli.id === 'claude';
+      return tryRunLocalAgentCli(
+        cli.binaryPath,
+        cli.id,
+        watched ? `${prompt}\n\n${AGENT_NARRATION_RULE}` : prompt,
+        cwd,
+        {
+          onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+        }
+      );
+    };
+    const cliRes = await runCli(cliPrompt, cliLabel(cli.name));
+    if (!cliRes.ok) {
+      attempts.push({ name: cli.name, ran: true, detail: cliRes.error });
+    } else {
+      const parsed = extractJsonFence(cliRes.text);
+      const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
+      if (!problem) {
+        const settled = await settle(parsed, {
+          name: '本机 ' + cli.name,
+          write: async (prompt, label) => {
+            const res = await runCli(prompt, label);
+            return res.ok ? res.text : null;
+          }
+        });
+        return { ...settled, engineUsed: '本机 ' + cli.name, attempts };
+      }
+      attempts.push({ name: cli.name, ran: true, detail: problem });
+    }
+  }
+  const picked = byok.pickAvailableLlm();
+  if (!picked && brain !== 'auto' && brain !== 'local-cli') {
+    attempts.push({ name: brain, ran: false, detail: '没有配置 API 密钥' });
+  }
+  if (picked) {
+    reportProgress('llm', llmLabel(picked));
+    try {
+      const llmRes = await byok.generateMultimodalText({ systemPrompt, userPrompt, attachments });
+      const parsed = extractJsonFence(llmRes?.text);
+      const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
+      if (!problem) {
+        const settled = await settle(parsed, {
+          name: `主模型 (${picked})`,
+          write: async (prompt, label) => {
+            reportProgress('llm', label);
+            try {
+              const fixRes = await byok.generateMultimodalText({
+                systemPrompt: ENGINE_REPAIR_CONTRACT,
+                userPrompt: prompt,
+                attachments: []
+              });
+              return fixRes?.text || null;
+            } catch {
+              return null;
+            }
+          }
+        });
+        return { ...settled, engineUsed: llmRes.provider, attempts };
+      }
+      attempts.push({ name: llmRes?.provider || picked, ran: true, detail: problem });
+    } catch (error) {
+      attempts.push({ name: picked, ran: true, detail: '请求失败：' + (error?.message || String(error)) });
+    }
+  }
+  return { attempts };
+}
+
+/**
+ * What the creator picked for a new game, as far as the request names it: `dimension` `'2d'` or `'3d'`, `orientation`
+ * `'landscape'` or `'portrait'`, and for a 2D game how its main character moves, `animation` `'static'`, `'frames'` or
+ * `'spine'`. `prompt` is what the writer is told of it; an unknown or missing pick leaves the choice to the brief.
+ */
+export function creatorChoices(choices = {}) {
+  const dimension = ['2d', '3d'].includes(choices?.dimension) ? choices.dimension : undefined;
+  const orientation = ['landscape', 'portrait'].includes(choices?.orientation) ? choices.orientation : undefined;
+  const animation =
+    dimension !== '3d' && ['static', 'frames', 'spine'].includes(choices?.animation) ? choices.animation : undefined;
+  const hero = '把主角作为 slots 中的第一个槽位，在代码里用 wing.slot2d 使用它';
+  const lines = [
+    dimension === '3d' &&
+      '3D 游戏：用 wingPlay3d 编写；美术槽位用 model3d，通过 wing.slot3d 使用；不要 sprite2d 或 spine2d 槽位。',
+    dimension === '2d' &&
+      '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
+    orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
+    orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
+    animation === 'spine' && `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 会为它生成骨骼。`,
+    animation === 'frames' && `主角有序列帧动画：${hero}，kind 为 sprite2d；Wing 会为它生成待机、行走和动作的四态帧。`,
+    animation === 'static' && `主角用一张静态图：${hero}，kind 为 sprite2d。`
+  ].filter(Boolean);
+  return {
+    dimension,
+    orientation,
+    animation,
+    prompt: lines.length ? '创作者在新建时的选择（必须遵守）：\n' + lines.map(line => '- ' + line).join('\n') : ''
+  };
+}
+
+/** Why a game does not have the dimension the creator chose; null when it does or nothing was chosen. */
+function dimensionProblem(code, dimension) {
+  const is3d = String(code ?? '').includes('wingPlay3d');
+  if (dimension === '3d' && !is3d) return '你选择了 3D 游戏，写出来的却是 2D 游戏（没有用 wingPlay3d）';
+  if (dimension === '2d' && is3d) return '你选择了 2D 游戏，写出来的却是 3D 游戏（用了 wingPlay3d）';
+  return null;
+}
+
+/** What the creator is told when a later AI wrote what an earlier one could not; empty otherwise. */
+function fallbackNotice(written) {
+  if (!written.parsed || !written.attempts.length) return '';
+  const reasons = written.attempts.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  return `ℹ️ ${reasons}。这次由${written.engineUsed}编写。`;
+}
+
+/** Raises the error that tells the creator no AI wrote the game, when an AI was chosen or tried. */
+function refuseWithoutAi(attempts, what) {
+  if (!attempts.length) return;
+  const ran = attempts.some(attempt => attempt.ran);
+  const reasons = attempts.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  throw new WingAiError(
+    ran ? 'AI_GENERATION_FAILED' : 'AI_UNAVAILABLE',
+    `${what}没有完成，因为 AI 不可用（${reasons}）。Wing 没有用离线模板代替你的描述；处理好后再试一次。`,
+    attempts
+  );
+}
+
+/**
+ * Why a local agent wrote nothing, in its own words: the first of `outputs` that says anything. An agent may print its
+ * error on either stream: Claude Code, for one, answers "Not logged in · Please run /login" on standard output.
+ */
+export function agentFailure(code, ...outputs) {
+  const first = outputs.map(output => String(output ?? '').trim()).find(Boolean) || '';
+  const said = first.split('\n').slice(-3).join(' ').trim().slice(0, 300);
+  if (/not logged in|please run \/login|codex login|log ?in required|unauthori[sz]ed/i.test(said)) {
+    return `没有登录（它的回复：“${said}”）。请先用它登录，或在「AI 模型中心」改选其他 AI`;
+  }
+  if (code === 0) return '没有输出任何内容';
+  return said ? `运行失败（退出码 ${code}）：${said}` : `运行失败：退出码 ${code}`;
+}
+
+/** The first line of what an agent says, without Markdown marks. */
+function headline(text) {
+  const line =
+    String(text ?? '')
+      .split('\n')
+      .map(part => part.trim())
+      .find(Boolean) || '';
+  return line
+    .replace(/^#+\s*/, '')
+    .replace(/\*\*|__|`/g, '')
+    .slice(0, 120);
+}
+
+const CJK = /[㐀-鿿]/u;
+
+/** What the creator is told while an agent thinks in words they may not read. */
+const THINKING_NOTE = '正在构思玩法与画面';
+
+/**
+ * What a command an agent runs does, in plain words. The command itself, its shell and its paths are never shown: a
+ * file is named only when it lies outside the hidden folders an agent keeps its own things in.
+ */
+export function describeAgentCommand(command) {
+  let text = String(command ?? '');
+  const wrapped = /\s-(?:Command|c)\s+(['"])([\s\S]*)\1\s*$/i.exec(text);
+  if (wrapped) text = wrapped[2];
+  const file = /([\w-]+(?:\.[\w-]+)*\.(?:md|txt|mjs|cjs|js|ts|json|html|css))(?=['"\s]|$)/i.exec(text)?.[1];
+  const named = file && !/(?:^|[\\/])\.[\w-]+[\\/]/.test(text) ? `「${file}」` : '';
+  if (/\b(?:Get-Content|gc|cat|type|head|tail|more|less|sed)\b/i.test(text)) return '查阅资料' + named;
+  if (/\b(?:rg|grep|Select-String|sls|findstr)\b/i.test(text)) return '搜索资料';
+  if (/\b(?:Get-ChildItem|gci|ls|dir|find|tree)\b/i.test(text)) return '浏览文件夹';
+  if (/\b(?:node|npm|npx|pnpm|tsc)\b/i.test(text)) return '试运行检查';
+  return '做一项准备工作';
+}
+
+/** What a tool Claude Code uses does, in plain words. */
+function describeClaudeTool(block) {
+  const input = block.input || {};
+  if (block.name === 'Bash' || block.name === 'PowerShell') return describeAgentCommand(input.command);
+  if (block.name === 'Read') return describeAgentCommand(`cat "${input.file_path ?? ''}"`);
+  if (block.name === 'Grep' || block.name === 'Glob') return '搜索资料';
+  if (block.name === 'WebSearch') return headline(input.query) ? '上网搜索：' + headline(input.query) : '上网搜索';
+  if (block.name === 'WebFetch') return '查阅网页';
+  return '使用工具';
+}
+
+/** A line the agent wrote for the creator: Chinese, and not its answer. */
+function narration(text) {
+  const line = headline(text);
+  return line && CJK.test(line) && !/[{}`]/.test(line) ? line : '';
+}
+
+/** What an agent's thinking tells the creator: its first line when it thinks in Chinese, otherwise that it thinks. */
+function thinking(text) {
+  const line = headline(text);
+  return line && CJK.test(line) ? '构思：' + line : THINKING_NOTE;
+}
+
+/** An agent's plan as steps: Codex's to-do list or Claude Code's TodoWrite. */
+function planSteps(items, done) {
+  const steps = (Array.isArray(items) ? items : [])
+    .map(item => ({ text: headline(item?.text ?? item?.content), done: done(item) }))
+    .filter(step => step.text);
+  return steps.length ? steps : undefined;
+}
+
+/**
+ * Reads one event of a local agent's JSON stream: lines the creator can watch (`notes`), the agent's plan (`plan`),
+ * text it has just written (`delta`), its final answer (`final`) or why it stopped (`failure`). Codex writes `codex
+ * exec --json` events and Claude Code `--output-format stream-json` events; any other event reads as nothing. What the
+ * creator reads is plain: an agent's commands are described, never shown.
+ */
+export function readAgentEvent(kind, event) {
+  if (!event || typeof event !== 'object') return {};
+  const said = line => (line ? { notes: [line] } : {});
+  if (kind === 'codex') {
+    const item = event.item || {};
+    if (event.type === 'turn.started') return said('开始构思这款游戏');
+    if (event.type === 'turn.failed') return { failure: String(event.error?.message || '这一轮没有完成') };
+    if (event.type === 'error') return { failure: String(event.message || '出错了') };
+    if (item.type === 'todo_list' && event.type?.startsWith('item.')) {
+      const plan = planSteps(item.items, step => Boolean(step?.completed));
+      return plan ? { plan } : {};
+    }
+    if (event.type === 'item.completed' && item.type === 'reasoning') return said(thinking(item.text));
+    if (event.type === 'item.completed' && item.type === 'agent_message') {
+      return { final: String(item.text ?? ''), ...said(narration(item.text)) };
+    }
+    if (event.type === 'item.started' && item.type === 'command_execution') {
+      return said(describeAgentCommand(item.command));
+    }
+    if (event.type === 'item.started' && item.type === 'web_search') {
+      return said(headline(item.query) ? '上网搜索：' + headline(item.query) : '上网搜索');
+    }
+    if (event.type === 'item.started' && item.type === 'mcp_tool_call') return said('使用工具');
+    return {};
+  }
+  if (kind === 'claude') {
+    if (event.type === 'system' && event.subtype === 'init') return said('开始构思这款游戏');
+    if (event.type === 'stream_event') {
+      // Thinking is told as it begins: the whole message, its thinking included, arrives only after it is written.
+      if (event.event?.type === 'content_block_start' && event.event.content_block?.type === 'thinking') {
+        return said(THINKING_NOTE);
+      }
+      const delta = event.event?.delta;
+      return delta?.type === 'text_delta' ? { delta: String(delta.text ?? '') } : {};
+    }
+    if (event.type === 'assistant') {
+      const notes = [];
+      let plan;
+      for (const block of event.message?.content || []) {
+        if (block.type === 'text') notes.push(narration(block.text));
+        else if (block.type === 'tool_use' && block.name === 'TodoWrite') {
+          plan = planSteps(block.input?.todos, step => step?.status === 'completed');
+        } else if (block.type === 'tool_use') notes.push(describeClaudeTool(block));
+      }
+      const kept = notes.filter(Boolean);
+      return { ...(kept.length ? { notes: kept } : {}), ...(plan ? { plan } : {}) };
+    }
+    if (event.type === 'result') {
+      return event.is_error
+        ? { failure: String(event.result || event.subtype || '出错了') }
+        : { final: String(event.result ?? '') };
+    }
+  }
+  return {};
+}
+
+/** How many lines of game code apart Wing tells the creator how far an answer it watches being written has got. */
+const CODE_LINES_STEP = 40;
+
+/**
+ * Milestones of an answer that arrives as it is written, as Claude Code streams it: the game's name, the code begun and
+ * how many lines of it, the feel settings and the replaceable art. `seen` keeps what was told.
+ */
+export function answerMilestones(text, seen) {
+  const notes = [];
+  const once = (key, note) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    notes.push(note);
+  };
+  const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,40})"/.exec(text);
+  if (title) once('title', `定下游戏名《${title[1].replace(/\\(.)/g, '$1')}》`);
+  const code = text.indexOf('"gameMjs"');
+  if (code >= 0) {
+    once('code', '开始写游戏代码');
+    const lines = text.slice(code).split('\\n').length - 1;
+    const reached = Math.floor(lines / CODE_LINES_STEP) * CODE_LINES_STEP;
+    if (reached > 0) once('lines-' + reached, `游戏代码已写到第 ${reached} 行`);
+  }
+  if (/"tuning"\s*:/.test(text)) once('tuning', '设定手感参数');
+  if (/"slots"\s*:/.test(text)) once('slots', '列出可替换的美术与音效');
+  return notes;
+}
+
+/**
+ * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
+ * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
+ * agent, or one whose events cannot be read, answers in plain text.
+ */
+function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity } = {}) {
   return new Promise(resolve => {
     const stdinInstruction = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+    const lastMessageFile =
+      kind === 'codex'
+        ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
+        : null;
     let args = [];
     if (kind === 'claude') {
-      args = ['-p', stdinInstruction, '--output-format', 'text'];
+      args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     } else if (kind === 'codex') {
-      args = ['exec', '-'];
+      // Codex only reads the specification and answers: no repository check, no writes, no saved session.
+      args = [
+        'exec',
+        '--skip-git-repo-check',
+        '--sandbox',
+        'read-only',
+        '--ephemeral',
+        '--json',
+        '--output-last-message',
+        lastMessageFile,
+        '-'
+      ];
     } else if (kind === 'gemini' || kind === 'qwen') {
       args = ['-p', stdinInstruction];
     } else if (kind === 'opencode') {
@@ -117,6 +639,73 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) 
     let stdout = '';
     let stderr = '';
     let settled = false;
+    // What the event stream says: the plain lines among it, the text written so far, the answer and any failure.
+    let pending = '';
+    let plain = '';
+    let written = 0;
+    let final = '';
+    let failure = '';
+    let reportedAt = 0;
+    let lastNote = '';
+    // The answer as it streams in, read for milestones every thousand characters or so.
+    let answer = '';
+    let answerReadAt = 0;
+    const milestones = new Set();
+    const report = ({ note, plan } = {}) => {
+      if (!onActivity) return;
+      if (note === lastNote) note = undefined;
+      const now = Date.now();
+      if (!note && !plan && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
+      reportedAt = now;
+      if (note) lastNote = note;
+      try {
+        onActivity({ chars: written, ...(note ? { note } : {}), ...(plan ? { plan } : {}) });
+      } catch {}
+    };
+    const streams = kind === 'codex' || kind === 'claude';
+    const readLine = line => {
+      // An event is a line holding one object with a `type`; a game written as one line of JSON is not one.
+      let event = null;
+      if (streams && line.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(line);
+          if (typeof parsed?.type === 'string') event = parsed;
+        } catch {}
+      }
+      if (!event) {
+        plain += line + '\n';
+        return;
+      }
+      const read = readAgentEvent(kind, event);
+      if (read.final !== undefined) final = read.final;
+      if (read.failure) failure = read.failure;
+      // The end of a streamed answer is read for what it adds since the last thousand characters.
+      if (read.final !== undefined && answer.length > answerReadAt) {
+        answerReadAt = answer.length;
+        for (const note of answerMilestones(answer, milestones)) report({ note });
+      }
+      if (read.plan) report({ plan: read.plan });
+      for (const note of read.notes || []) report({ note });
+      if (read.delta) {
+        written += read.delta.length;
+        answer += read.delta;
+        if (answer.length - answerReadAt >= 1000) {
+          answerReadAt = answer.length;
+          for (const note of answerMilestones(answer, milestones)) report({ note });
+        }
+        report();
+      }
+    };
+    const takeAnswer = () => {
+      let fromFile = '';
+      if (lastMessageFile) {
+        try {
+          fromFile = fs.readFileSync(lastMessageFile, 'utf8');
+        } catch {}
+        fs.rm(lastMessageFile, { force: true }, () => {});
+      }
+      return fromFile.trim() ? fromFile : final.trim() ? final : plain;
+    };
     const nodeDir = path.dirname(process.execPath);
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
     const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
@@ -137,28 +726,38 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) 
         try {
           child.kill();
         } catch {}
-        resolve({ ok: false, error: 'Local Agent CLI timeout' });
+        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+        resolve({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
       }
     }, timeoutMs);
-    child.stdout?.on('data', d => {
-      stdout += d.toString();
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', chunk => {
+      stdout += chunk;
+      pending += chunk;
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) readLine(line);
     });
-    child.stderr?.on('data', d => {
-      stderr += d.toString();
+    child.stderr?.on('data', chunk => {
+      stderr += chunk;
     });
     child.on('error', err => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        resolve({ ok: false, error: err.message });
+        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+        resolve({ ok: false, error: '无法启动：' + err.message });
       }
     });
     child.on('close', code => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        if (code === 0 && stdout.trim()) resolve({ ok: true, text: stdout });
-        else resolve({ ok: false, error: stderr.slice(0, 200) || `exit ${code}` });
+        if (pending) readLine(pending);
+        const text = takeAnswer();
+        if (code === 0 && text.trim()) resolve({ ok: true, text });
+        else resolve({ ok: false, error: agentFailure(code, failure, stderr, plain, stdout) });
       }
     });
   });
@@ -355,15 +954,20 @@ export class AgentOrchestrator {
     return this.gamesRoot;
   }
 
-  reportProgress(projectId, phase, detail) {
+  /**
+   * Tells the workbench where a creation or an edit is. A local agent's phase `cli` names the `agent`; while it works,
+   * `cli-activity` reports the characters it has written (`chars`) and, now and then, what it is doing (`note`).
+   */
+  reportProgress(projectId, phase, detail, extra = {}) {
     if (typeof this.onProgress === 'function') {
       try {
-        this.onProgress({ projectId: projectId || null, phase, detail, timestamp: Date.now() });
+        this.onProgress({ ...extra, projectId: projectId || null, phase, detail, timestamp: Date.now() });
       } catch {}
     }
   }
 
-  async createProjectFromSpark({ brief, attachments = [] }) {
+  async createProjectFromSpark({ brief, attachments = [], choices = {} }) {
+    const picked = creatorChoices(choices);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
     this.memory.learnFromUserPrompt(brief);
     const memoryBrief = this.memory.buildAgentMemoryBrief(null);
@@ -371,68 +975,60 @@ export class AgentOrchestrator {
 
     let spec = null;
     let engineUsed = 'Wing 内置六流派高深度合成引擎 (三幕波次 + 肉鸽三选一 + 首领战)';
+    let offlineNotice = '';
 
-    const cliPaths = status.localAgents.paths;
-    const chosenCli = this.byok.resolveSelectedCli();
+    const localClis = this.byok.resolveLocalClis();
 
     const fullUserPrompt = [
       memoryBrief,
       `创作者灵感简报：\n${brief}`,
+      picked.prompt,
       attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
-      '请先在脑中完成【核心反制博弈 + 三幕波次递进 + wing.juice.draftCards 三选一肉鸽构筑 + 带预警的终幕首领战 + 暴击飘字/果冻挤压打击感】主策设计，然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
+      '先忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，不要换成别的玩法；再按适合这个玩法的方式加入成长、反馈和打击感。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    // 1. Try local Agent CLI if installed & preferredBrain allows (strictly honors preferredCli!)
-    if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
-      this.reportProgress(null, 'cli', `💻 正在无感调度本机 ${chosenCli.name} 编排三幕关卡与首领战代码…`);
-      const cliRes = await tryRunLocalAgentCli(
-        chosenCli.binaryPath,
-        chosenCli.id,
-        `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`,
-        this.gamesRoot
-      );
-      if (cliRes.ok) {
-        const parsed = extractJsonFence(cliRes.text);
-        if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
-          spec = parsed;
-          engineUsed = `本机 ${chosenCli.name}（主策级五维深度契约）`;
-        }
-      }
+    // 1. The creator's AI writes the game: the local agent, then a configured model.
+    const written = await runAiAttempts({
+      byok: this.byok,
+      status,
+      localClis,
+      reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
+      cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${fullUserPrompt}`,
+      cwd: this.gamesRoot,
+      systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
+      userPrompt: fullUserPrompt,
+      attachments,
+      accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
+      engine: gameMjsEngineReview(picked.dimension),
+      cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
+      llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
+    });
+    if (written.parsed) {
+      spec = written.parsed;
+      engineUsed = written.engineUsed;
     }
+    const aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
 
-    // 2. Try Single-Primary / BYOK Cloud Multimodal API
-    if (!spec) {
-      const picked = this.byok.pickAvailableLlm();
-      if (picked) {
-        this.reportProgress(null, 'llm', `✍️ 正在请求主模型 (${picked}) 编写白鹭 7.0.6 完整舞台源码…`);
-      }
-      try {
-        const llmRes = await this.byok.generateMultimodalText({
-          systemPrompt: EGRET7_SYSTEM_CONTRACT,
-          userPrompt: fullUserPrompt,
-          attachments
-        });
-        if (llmRes?.text) {
-          const parsed = extractJsonFence(llmRes.text);
-          if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
-            spec = parsed;
-            engineUsed = `${llmRes.provider} 主模型直驱合成`;
-          }
-        }
-      } catch {
-        // Gracefully fall back to built-in deep gameplay DNA synthesizer
-      }
-    }
+    // 2. When an AI was chosen or tried and none wrote the game, the creator is told; no other game takes its place.
+    if (!spec) refuseWithoutAi(written.attempts, '按你的描述生成游戏');
 
-    // 3. Always-Ready Built-in 6-Genre Deep Gameplay DNA Synthesizer!
+    // 3. With no AI at all, the offline genres keep Wing playable, and the reply says the game is not the one described.
     if (!spec) {
-      this.reportProgress(null, 'synth', '📐 正在合成六大高深度玩法基因（反制博弈 + 肉鸽三选一 + 首领战）…');
-      spec = synthesizeDeepPlayableFromSpark(brief, attachments);
+      this.reportProgress(null, 'synth', '📐 没有可用的 AI，正在用离线玩法模板生成可玩版本…');
+      spec = synthesizeDeepPlayableFromSpark(brief, attachments, picked);
+      if (status.preferredBrain !== 'builtin-synth') {
+        const genre = OFFLINE_GENRE_NAMES[inferRichGameBlueprint(brief, attachments, picked).archetype] || '离线模板';
+        offlineNotice =
+          `⚠️ 这次没有可用的 AI：本机没有找到 Claude Code、Codex 等命令行工具，也没有配置模型 API 密钥，所以用的是离线模板。` +
+          `离线模板只有六种固定玩法，这次套用的是「${genre}」，和你的描述不同。在「AI 模型中心」连接 AI 后，可以用同一句话重新生成。`;
+      }
     }
     this.reportProgress(null, 'mount', '🚀 静态契约校验通过，正在挂载至 60FPS 因果舞台…');
 
+    // A model may leave out the tuning; the project then starts with no sliders rather than an unreadable file.
+    spec.tuning ??= { schemaVersion: 1, parameters: [], presets: [] };
     const projectId = slugifyId(spec.title, 'spark-game');
     const dir = path.join(this.getCreateRoot(), projectId);
     fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
@@ -449,19 +1045,27 @@ export class AgentOrchestrator {
       }
     });
 
-    const slots = (spec.slots || []).map((s, idx) => ({
-      ...s,
-      url: s.url || (idx === 0 && savedAttachments[0] ? savedAttachments[0] : null)
-    }));
+    // The code decides what the game is: a 3D game calls wingPlay3d, and its slots are what its code uses them as.
+    const mode = String(spec.gameMjs).includes('wingPlay3d') ? '3d' : '2d';
+    const slots = reconcileSlots(spec.slots, spec.gameMjs, mode);
+    // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
+    const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
+    if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
 
     const projectMeta = {
       id: projectId,
       title: spec.title || '灵感新作',
       subtitle: spec.subtitle || brief.slice(0, 50),
-      mode: spec.mode || (spec.gameMjs.includes('wingPlay3d') ? '3d' : '2d'),
-      aspect: spec.aspect || '16:9',
-      width: spec.width || 960,
-      height: spec.height || 540,
+      mode,
+      // An orientation the creator picked decides the stage's shape over what the writer gave.
+      aspect:
+        picked.orientation === 'portrait'
+          ? '9:16'
+          : picked.orientation === 'landscape'
+            ? '16:9'
+            : spec.aspect || '16:9',
+      width: picked.orientation === 'portrait' ? 450 : picked.orientation === 'landscape' ? 960 : spec.width || 960,
+      height: picked.orientation === 'portrait' ? 800 : picked.orientation === 'landscape' ? 540 : spec.height || 540,
       genre: 'custom-spark',
       brief,
       controls: spec.controls || '方向键 / WASD 或触屏操作，空格触发核心反制战技',
@@ -491,6 +1095,56 @@ export class AgentOrchestrator {
       JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
       'utf8'
     );
+    // The animation the creator picked is made for the main character, the first picture slot, before the game opens.
+    let animationNotice = '';
+    if (picked.animation === 'spine' || picked.animation === 'frames') {
+      const hero = slots.find(slot => slot.kind === 'sprite2d' || slot.kind === 'spine2d');
+      if (!hero) {
+        animationNotice = '⚠️ 游戏里没有可以做动画的 2D 主角槽位，所以没有生成动画。';
+      } else {
+        const spine = picked.animation === 'spine';
+        this.reportProgress(
+          null,
+          'animate',
+          spine ? `🦴 正在为「${hero.label}」生成 Spine 骨骼动画…` : `🎬 正在为「${hero.label}」生成四态序列帧…`
+        );
+        try {
+          const prompt = hero.prompt || hero.label || hero.id;
+          if (spine) {
+            const rig = await generateAgentSpineCharacter({
+              projectId,
+              projectDir: dir,
+              slotId: hero.id,
+              prompt,
+              byok: this.byok
+            });
+            Object.assign(hero, {
+              kind: 'spine2d',
+              url: rig.url,
+              previewUrl: rig.previewUrl,
+              animated: true,
+              lastProvider: rig.provider,
+              spineMeta: { animations: rig.animations, boneCount: rig.boneCount }
+            });
+          } else {
+            const sheet = await this.byok.generateAnimatedSheet({
+              slotId: hero.id,
+              label: hero.label,
+              prompt,
+              projectDir: dir
+            });
+            Object.assign(hero, {
+              url: sheet.url,
+              previewUrl: sheet.previewUrl ?? null,
+              animated: true,
+              lastProvider: sheet.provider
+            });
+          }
+        } catch (error) {
+          animationNotice = `⚠️ 「${hero.label}」的动画没有生成：${error?.message || error}。可以稍后在「换美术音效」里重新生成。`;
+        }
+      }
+    }
     fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
 
@@ -507,14 +1161,20 @@ export class AgentOrchestrator {
       code: bundleModularTsProject(dir),
       tuning: spec.tuning
     });
+    const notice = [offlineNotice || aiNotice, animationNotice].filter(Boolean).join('\n\n');
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
-      text: `${spec.summary || '高可玩度首玩版本已生成！'}\n\n- **驱动内核**：${engineUsed}\n- **模块化工程**：已自动生成 \`src/{scenes,entities,ui,systems}/*.ts\` + \`types/egret7-wing.d.ts\`\n- **操作博弈**：${projectMeta.controls}`,
-      meta: { engineUsed, revision: 1, isModularTs: true }
+      text: [
+        notice,
+        `${spec.summary || '高可玩度首玩版本已生成！'}\n\n- **驱动内核**：${engineUsed}\n- **模块化工程**：已自动生成 \`src/{scenes,entities,ui,systems}/*.ts\` + \`types/egret7-wing.d.ts\`\n- **操作博弈**：${projectMeta.controls}`
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      meta: { engineUsed, revision: 1, isModularTs: true, offline: Boolean(offlineNotice) }
     });
 
-    return { ...projectMeta, isModularTs: true };
+    return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
   }
 
   async iterateProject({ projectId, prompt, selectedEntity = null, attachments = [], sparkId = null }) {
@@ -546,7 +1206,8 @@ export class AgentOrchestrator {
     let patchedFiles = [];
     let engineUsed = isModular ? 'Wing 模块化局部 Diff 补丁引擎' : 'Wing 实时因果增量引擎';
     const status = this.byok.getPublicStatus();
-    const chosenCli = this.byok.resolveSelectedCli();
+    const localClis = this.byok.resolveLocalClis();
+    let aiNotice = '';
 
     if (isModular) {
       // === MODULAR TYPESCRIPT SURGICAL DIFF PATCH PIPELINE (P0-2) ===
@@ -569,62 +1230,70 @@ export class AgentOrchestrator {
         .filter(Boolean)
         .join('\n\n');
 
-      if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
-        this.reportProgress(projectId, 'cli', `💻 正在通过本机 ${chosenCli.name} 生成局部模块 Diff 补丁…`);
-        const cliRes = await tryRunLocalAgentCli(
-          chosenCli.binaryPath,
-          chosenCli.id,
-          `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`,
-          dir
-        );
-        if (cliRes.ok) {
-          const parsed = extractJsonFence(cliRes.text);
-          if (parsed?.patches?.length) {
-            const pOut = applySurgicalPatches(dir, parsed.patches);
-            if (pOut.ok) {
-              patchedFiles = pOut.patchedFiles;
-              result = {
-                summary: parsed.summary || `已局部热更新 ${patchedFiles.map(f => f.file).join(', ')}`,
-                tuning: parsed.tuning || currentTuning,
-                gameMjs: bundleModularTsProject(dir),
-                keepBridge: true
-              };
-              engineUsed = `本机 ${chosenCli.name} (局部 Diff 补丁)`;
-            }
+      // An edit answers for what it changes: problems the project had before it are not its to repair.
+      const engineBefore = new Set((await checkProjectEngineUse(dir)).problems.map(engineProblemKey));
+      const written = await runAiAttempts({
+        byok: this.byok,
+        status,
+        localClis,
+        reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
+        cliPrompt: `${MODULAR_PATCH_CONTRACT}${engineGuideSection()}\n\n${modularPrompt}`,
+        cwd: dir,
+        systemPrompt: MODULAR_PATCH_CONTRACT + engineGuideSection(),
+        userPrompt: modularPrompt,
+        attachments,
+        accept: parsed => {
+          if (!parsed?.patches?.length) return '没有返回模块补丁';
+          const pOut = applySurgicalPatches(dir, parsed.patches);
+          if (!pOut.ok) return '补丁没能应用到模块上：' + (pOut.error || '内容不匹配');
+          patchedFiles = pOut.patchedFiles;
+          return null;
+        },
+        engine: {
+          review: async () => {
+            const checked = await checkProjectEngineUse(dir);
+            return {
+              ...checked,
+              problems: checked.problems.filter(found => !engineBefore.has(engineProblemKey(found)))
+            };
+          },
+          prompt: problems =>
+            [
+              ENGINE_REPAIR_CONTRACT +
+                ' Answer with ONLY one ```json block: { "patches": [ { "file": "src/…", "search": "exact existing text of that file", "replace": "the corrected text" } ] }.' +
+                engineGuideSection(),
+              `PROBLEMS:\n${describeEngineProblems(problems)}`,
+              ...[...new Set(problems.map(found => found.file))].map(file => {
+                let content = '';
+                try {
+                  content = fs.readFileSync(path.join(dir, file), 'utf8');
+                } catch {}
+                return `### ${file}\n\`\`\`ts\n${content}\n\`\`\``;
+              })
+            ].join('\n\n'),
+          apply: (fix, parsed) => {
+            if (!fix?.patches?.length) return null;
+            const fixed = applySurgicalPatches(dir, fix.patches);
+            if (!fixed.ok) return null;
+            patchedFiles = [...patchedFiles, ...(fixed.patchedFiles || [])];
+            return parsed;
           }
-        }
-      }
-
-      if (!result) {
-        const picked = this.byok.pickAvailableLlm();
-        if (picked) {
-          this.reportProgress(projectId, 'llm', `✍️ 正在请求主模型 (${picked}) 输出局部 Search-Replace 补丁…`);
-          try {
-            const llmRes = await this.byok.generateMultimodalText({
-              systemPrompt: MODULAR_PATCH_CONTRACT,
-              userPrompt: modularPrompt,
-              attachments
-            });
-            const parsed = extractJsonFence(llmRes?.text);
-            if (parsed?.patches?.length) {
-              const pOut = applySurgicalPatches(dir, parsed.patches);
-              if (pOut.ok) {
-                patchedFiles = pOut.patchedFiles;
-                result = {
-                  summary: parsed.summary || `已局部热更新 ${patchedFiles.map(f => f.file).join(', ')}`,
-                  tuning: parsed.tuning || currentTuning,
-                  gameMjs: bundleModularTsProject(dir),
-                  keepBridge: true
-                };
-                engineUsed = `${llmRes.provider} (局部 Diff 补丁)`;
-              }
-            }
-          } catch {}
-        }
-      }
-
-      if (!result) {
-        this.reportProgress(projectId, 'surgical', '⚡ 正在应用内置 TypeScript 局部模块补丁器…');
+        },
+        cliLabel: name => `💻 正在通过本机 ${name} 生成局部模块 Diff 补丁…`,
+        llmLabel: name => `✍️ 正在请求主模型 (${name}) 输出局部 Search-Replace 补丁…`
+      });
+      if (written.parsed) {
+        result = {
+          summary: written.parsed.summary || `已局部热更新 ${patchedFiles.map(f => f.file).join(', ')}`,
+          tuning: written.parsed.tuning || currentTuning,
+          gameMjs: bundleModularTsProject(dir),
+          keepBridge: true
+        };
+        engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
+        aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
+      } else {
+        refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         const modOut = applyBuiltinModularSurgicalEdit({
           projectDir: dir,
           project,
@@ -637,7 +1306,8 @@ export class AgentOrchestrator {
           summary: modOut.summary,
           tuning: modOut.tuning,
           gameMjs: modOut.bundledCode,
-          keepBridge: true
+          keepBridge: true,
+          offline: true
         };
       }
     } else {
@@ -654,53 +1324,40 @@ export class AgentOrchestrator {
         .filter(Boolean)
         .join('\n\n');
 
-      if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
-        this.reportProgress(projectId, 'cli', `💻 正在通过本机 ${chosenCli.name} 增量重构 game.mjs…`);
-        const cliRes = await tryRunLocalAgentCli(
-          chosenCli.binaryPath,
-          chosenCli.id,
-          `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`,
-          dir
-        );
-        if (cliRes.ok) {
-          const parsed = extractJsonFence(cliRes.text);
-          if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
-            result = parsed;
-            engineUsed = `本机 ${chosenCli.name}`;
-          }
-        }
-      }
-
-      if (!result) {
-        const picked = this.byok.pickAvailableLlm();
-        if (picked) {
-          this.reportProgress(projectId, 'llm', `✍️ 正在由主模型 (${picked}) 编写新机制代码…`);
-        }
-        try {
-          const llmRes = await this.byok.generateMultimodalText({
-            systemPrompt: EGRET7_SYSTEM_CONTRACT,
-            userPrompt: editPrompt,
-            attachments
-          });
-          if (llmRes?.text) {
-            const parsed = extractJsonFence(llmRes.text);
-            if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
-              result = parsed;
-              engineUsed = llmRes.provider;
-            }
-          }
-        } catch {}
-      }
-
-      if (!result) {
-        this.reportProgress(projectId, 'surgical', '⚡ 正在应用实时因果增量修改器…');
-        result = applyBuiltinSurgicalEdit({
-          project,
-          code: currentCode,
-          tuning: currentTuning,
-          prompt,
-          selectedEntity
-        });
+      const engineBefore = (await checkGameEngineUse(currentCode, { title: project.title, mode: project.mode }))
+        .problems;
+      const written = await runAiAttempts({
+        byok: this.byok,
+        status,
+        localClis,
+        reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
+        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${editPrompt}`,
+        cwd: dir,
+        systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
+        userPrompt: editPrompt,
+        attachments,
+        accept: parsed => validateGeneratedMjs(parsed.gameMjs),
+        engine: gameMjsEngineReview(project.mode, engineBefore),
+        cliLabel: name => `💻 正在通过本机 ${name} 增量重构 game.mjs…`,
+        llmLabel: name => `✍️ 正在由主模型 (${name}) 编写新机制代码…`
+      });
+      if (written.parsed) {
+        result = written.parsed;
+        engineUsed = written.engineUsed;
+        aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
+      } else {
+        refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
+        result = {
+          ...applyBuiltinSurgicalEdit({
+            project,
+            code: currentCode,
+            tuning: currentTuning,
+            prompt,
+            selectedEntity
+          }),
+          offline: true
+        };
       }
     }
 
@@ -744,7 +1401,13 @@ export class AgentOrchestrator {
       extraNotes.push(`🧬 已自动提炼并记住你的长期偏好：「${learnedTraits.join('；')}」`);
     }
 
-    const replyText = [result.summary, ...extraNotes].filter(Boolean).join('\n\n');
+    // Without an AI only built-in tuning ran; the reply says so rather than reporting the request as done.
+    const offlineNotice =
+      result.offline && status.preferredBrain !== 'builtin-synth'
+        ? `⚠️ 没有可用的 AI，这次只做了内置的参数调整，你的要求需要 AI 才能实现。在「AI 模型中心」连接 Claude Code、Codex 或模型 API 密钥后再试。`
+        : '';
+    const notice = offlineNotice || aiNotice;
+    const replyText = [notice, result.summary, ...extraNotes].filter(Boolean).join('\n\n');
     this.memory.appendChatMessage(projectId, {
       role: 'user',
       text: selectedEntity ? `[🎯 指向 ${selectedEntity.label}] ${prompt}` : prompt
@@ -752,7 +1415,14 @@ export class AgentOrchestrator {
     const assistantMsg = this.memory.appendChatMessage(projectId, {
       role: 'assistant',
       text: replyText,
-      meta: { engineUsed, revision: nextRev, protectedKeys, learnedTraits, patchedFiles }
+      meta: {
+        engineUsed,
+        revision: nextRev,
+        protectedKeys,
+        learnedTraits,
+        patchedFiles,
+        offline: Boolean(result.offline)
+      }
     });
 
     return {
@@ -762,7 +1432,8 @@ export class AgentOrchestrator {
       protectedKeys,
       learnedTraits,
       patchedFiles,
-      engineUsed
+      engineUsed,
+      ...(notice ? { notice } : {})
     };
   }
 
@@ -826,7 +1497,7 @@ export class AgentOrchestrator {
     if (healedCode === brokenCode && this.byok.pickAvailableLlm()) {
       try {
         const llmFix = await this.byok.generateMultimodalText({
-          systemPrompt: EGRET7_SYSTEM_CONTRACT,
+          systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
           userPrompt: `以下代码在舞台运行时抛出错误：\n${errorMessage}\n\n请只修复该报错并保持所有玩法与 @pinned 参数不变，返回完整 JSON：\n\`\`\`js\n${brokenCode}\n\`\`\``
         });
         const parsed = extractJsonFence(llmFix?.text);

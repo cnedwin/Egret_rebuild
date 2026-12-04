@@ -7,7 +7,7 @@
  *  1. Zero-reload live `wing.tune(key, fallback)` reactive parameters + `@pinned` awareness
  *  2. Live Entity Graph & `StageSourceMap` for direct canvas click-to-inspect (2D & 3D)
  *  3. 15-second Causal Time-Rewind Ring Buffer (snapshots, event markers, deterministic input replay)
- *  4. Progressive Multimodal Asset Slots (`wing.slot2d` / `wing.slot3d`) with live hot-swap
+ *  4. Progressive Multimodal Asset Slots (`wing.slot2d` / `wing.slot3d` / sounds) with live hot-swap
  *  5. Built-in 3-Persona Automated Playtest Harness for the Proactive Co-Director
  */
 
@@ -159,6 +159,10 @@ function createWingController(mode, initialConfig) {
   const tableListeners = new Map();
   const slotHolders = new Map();
   const audioSlotUrls = new Map();
+  /** The sounds an audio slot replaces, when its definition names them; `sfx-<name>` replaces `<name>` otherwise. */
+  const slotSounds = { ...(initialConfig.sounds || {}) };
+  /** 3D slots: the stand-in the game moves, and the model that follows it once the slot holds one. */
+  const modelHolders = new Map();
   let bgmAudioEl = null;
   const entities = new Map();
   const spawnedPropActors = [];
@@ -234,7 +238,8 @@ function createWingController(mode, initialConfig) {
     errors: [],
     warnings: [],
     inputInterceptor: null,
-    project3D: null
+    project3D: null,
+    loadGltf: null
   };
 
   let thumbCanvas = null;
@@ -472,10 +477,14 @@ function createWingController(mode, initialConfig) {
     return pngBlobUrl;
   }
 
+  /** A sound file, by its name or, inside an exported page, by its data type. */
+  function isAudioUrl(url) {
+    return typeof url === 'string' && (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url) || url.startsWith('data:audio/'));
+  }
+
   async function applySlot2D(slotId, url) {
     slots[slotId] = url;
-    const isAudioUrl = typeof url === 'string' && /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url);
-    if (isAudioUrl || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
+    if (isAudioUrl(url) || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
       if (!url) {
         audioSlotUrls.delete(slotId);
         if (slotId.endsWith('-bgm') && bgmAudioEl) {
@@ -670,6 +679,127 @@ function createWingController(mode, initialConfig) {
     }
   }
 
+  /** The sounds an audio slot replaces. */
+  function soundsOfSlot(slotId) {
+    const named = slotSounds[slotId];
+    if (Array.isArray(named) && named.length) return named;
+    return slotId.startsWith('sfx-') ? [slotId.slice(4)] : [];
+  }
+
+  /** The file that stands in for a sound the game plays, when an audio slot replaces it. */
+  function replacementForSound(name) {
+    for (const [slotId, url] of audioSlotUrls) {
+      if (url && soundsOfSlot(slotId).includes(name)) return url;
+    }
+    return null;
+  }
+
+  function isModelUrl(url) {
+    return typeof url === 'string' && (/\.(glb|gltf)(\?|#|$)/i.test(url) || url.startsWith('data:model/gltf'));
+  }
+
+  /** The parts of a 3D look the engine reads. */
+  const LOOK_PARTS_3D = ['background', 'sky', 'ground', 'light', 'sun', 'sunIntensity', 'sunFrom', 'fog'];
+
+  /**
+   * A 3D look as the engine reads it. `fog` is how thick the air is, 0 to about 0.06; a model that writes fog the way
+   * three.js does gives it a colour, near and far, and a thickness of millions hides the whole world in the background
+   * colour. What the engine cannot read is left out and reported.
+   */
+  function readableLook3D(look) {
+    if (!look || typeof look !== 'object') return look;
+    const kept = {};
+    const left = [];
+    for (const [part, value] of Object.entries(look)) {
+      if (!LOOK_PARTS_3D.includes(part)) left.push(part);
+      else if (part === 'fog' && !(Number(value) >= 0 && Number(value) <= 1)) {
+        left.push(`fog: ${Number.isInteger(value) ? '0x' + value.toString(16).padStart(6, '0') : String(value)}`);
+      } else kept[part] = value;
+    }
+    if (left.length) {
+      const warning =
+        `game.look 没有采用 ${left.join('、')}：fog 是空气的浓度（0 清澈、0.02 薄雾、0.06 浓雾），雾的颜色就是 background；` +
+        `look 只认 ${LOOK_PARTS_3D.join('、')}`;
+      runtime.warnings.push(warning);
+      try {
+        console.warn('[Wing] ' + warning);
+      } catch {}
+    }
+    return kept;
+  }
+
+  /** Takes a slot's model out of the world and releases what it loaded; the stand-in shows again. */
+  function clearSlotModel(holder) {
+    const g = runtime.rawGame;
+    if (holder.model) {
+      try {
+        g?.remove(holder.model);
+      } catch {}
+      holder.model = null;
+    }
+    if (holder.asset) {
+      try {
+        holder.asset.dispose();
+      } catch {}
+      holder.asset = null;
+    }
+    if (holder.placeholder && !holder.placeholder.removed) holder.placeholder.visible = true;
+  }
+
+  /** Places a slot's model where its stand-in is: the same middle, standing on the same ground, turned the same way. */
+  function followStandIn(holder) {
+    const ph = holder.placeholder;
+    const model = holder.model;
+    if (!ph || !model || ph.removed || model.removed) return;
+    const phScale = Number(ph.scale) || 1;
+    const k = holder.fit * phScale;
+    const mid = (thing, axis) => Number(thing['middle' + axis]) || 0;
+    model.scale = k;
+    model.x = ph.x + mid(ph, 'X') * phScale - mid(model, 'X') * k;
+    model.z = ph.z + mid(ph, 'Z') * phScale - mid(model, 'Z') * k;
+    model.y = ph.y + (mid(ph, 'Y') - ph.halfY) * phScale - (mid(model, 'Y') - model.halfY) * k;
+    model.rotationY = ph.rotationY;
+  }
+
+  async function applySlot3D(slotId, url) {
+    slots[slotId] = url;
+    const holder = modelHolders.get(slotId);
+    const g = runtime.rawGame;
+    if (!holder || !g) return;
+    const ticket = ++holder.ticket;
+    clearSlotModel(holder);
+    if (!isModelUrl(url)) {
+      // A picture, such as a model's preview, cannot stand in a 3D world; the game keeps its own shapes.
+      if (url) runtime.warnings.push(`资产槽 ${slotId} 需要 .glb 或 .gltf 模型，收到的是 ${url}`);
+      postToWorkbench('slot-applied', { slotId, url: null });
+      return;
+    }
+    if (!runtime.loadGltf) {
+      runtime.warnings.push(`资产槽 ${slotId}：当前引擎不能加载 glTF 模型`);
+      return;
+    }
+    try {
+      const asset = await runtime.loadGltf(url);
+      if (ticket !== holder.ticket || holder.placeholder.removed) {
+        asset.dispose();
+        return;
+      }
+      const model = g.add(asset.scene, { x: holder.placeholder.x, y: holder.placeholder.y, z: holder.placeholder.z });
+      const ph = holder.placeholder;
+      const ratios = [ph.halfX / model.halfX, ph.halfY / model.halfY, ph.halfZ / model.halfZ].filter(
+        ratio => Number.isFinite(ratio) && ratio > 0
+      );
+      holder.fit = ratios.length ? Math.min(...ratios) : 1;
+      holder.asset = asset;
+      holder.model = model;
+      followStandIn(holder);
+      ph.visible = false;
+      postToWorkbench('slot-applied', { slotId, url });
+    } catch (err) {
+      runtime.warnings.push(`资产槽 ${slotId} 的模型加载失败: ${err?.message || err}`);
+    }
+  }
+
   const wing = {
     get mode() {
       return runtime.mode;
@@ -736,6 +866,33 @@ function createWingController(mode, initialConfig) {
         void applySlot2D(slotId, slots[slotId]);
       }
       return container;
+    },
+    /**
+     * A replaceable 3D model. The game moves and tests the stand-in it returns, made by `fallback` or a box of the
+     * given size; once the slot holds a .glb or .gltf model, the model is fitted into the stand-in's box and follows it.
+     */
+    slot3d(slotId, opts = {}) {
+      const g = runtime.rawGame;
+      const x = opts.x ?? 0;
+      const y = opts.y ?? 0;
+      const z = opts.z ?? 0;
+      const placeholder = opts.fallback
+        ? opts.fallback()
+        : g.box(opts.width ?? 1, opts.height ?? 1, opts.depth ?? 1, opts.color ?? 0x38bdf8, { x, y, z });
+      registerEntity(placeholder, {
+        id: opts.id || slotId,
+        label: opts.label || slotId,
+        role: opts.role || 'actor',
+        kind: 'slot3d',
+        slotId,
+        tunableKeys: opts.tunableKeys || [],
+        source: parseCallerLine()
+      });
+      const previous = modelHolders.get(slotId);
+      if (previous) clearSlotModel(previous);
+      modelHolders.set(slotId, { placeholder, model: null, asset: null, fit: 1, ticket: 0 });
+      if (slots[slotId]) void applySlot3D(slotId, slots[slotId]);
+      return placeholder;
     },
     emitEvent(kind, label, extra = {}) {
       if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
@@ -927,10 +1084,20 @@ function createWingController(mode, initialConfig) {
           'background:rgba(4,8,19,0.82);backdrop-filter:blur(7px);padding:18px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
         ].join(';');
 
+        // Games name a card by `title` (the declared field), `name` or `label` and describe it by `desc` or
+        // `description`: models write all of these, so the card shows whichever it has.
+        const escape = value =>
+          String(value ?? '').replace(
+            /[&<>"']/g,
+            ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+          );
+        const cardName = card => String(card?.title ?? card?.name ?? card?.label ?? card?.id ?? '');
+        const cardText = card => String(card?.desc ?? card?.description ?? card?.detail ?? '');
+
         const header = document.createElement('div');
         header.style.cssText = 'text-align:center';
         header.innerHTML =
-          `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${title || '🎴 战技觉醒 · 三选一构筑'}</div>` +
+          `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${escape(title || '🎴 战技觉醒 · 三选一构筑')}</div>` +
           `<div style="font-size:12px;color:#94a3b8;margin-top:4px">点击卡片或按键盘【1 / 2 / 3】立即进化流派并继续激战</div>`;
         overlay.appendChild(header);
 
@@ -942,7 +1109,7 @@ function createWingController(mode, initialConfig) {
           try {
             runtime.rawGame?.sfx?.play('powerup', { pitch: 1.08 });
           } catch {}
-          wing.emitEvent('milestone', `构筑觉醒：${card.name}`);
+          wing.emitEvent('milestone', `构筑觉醒：${cardName(card)}`);
           if (onSelect) onSelect(card, idx);
         };
 
@@ -964,11 +1131,11 @@ function createWingController(mode, initialConfig) {
           };
           btn.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <span style="font-size:22px">${card.icon || '⚡'}</span>
-              <span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35)">键 [${idx + 1}] · ${card.tag || '战技强化'}</span>
+              <span style="font-size:22px">${escape(card.icon || '⚡')}</span>
+              <span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35)">键 [${idx + 1}] · ${escape(card.tag || '战技强化')}</span>
             </div>
-            <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${card.name}</div>
-            <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${card.desc}</div>
+            <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${escape(cardName(card))}</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${escape(cardText(card))}</div>
           `;
           btn.onclick = ev => {
             ev.stopPropagation();
@@ -1529,23 +1696,19 @@ function createWingController(mode, initialConfig) {
 
     const origSfxPlay = rawGame.sfx.play.bind(rawGame.sfx);
     for (const [initSlotId, initUrl] of Object.entries(slots)) {
-      if (initUrl && /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(initUrl)) {
+      if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
       }
     }
     rawGame.sfx.play = (name, opts) => {
       try {
-        if (
-          typeof Audio !== 'undefined' &&
-          audioSlotUrls.size > 0 &&
-          ['coin', 'hit', 'powerup', 'pop', 'win'].includes(name)
-        ) {
-          const customUrl = audioSlotUrls.get(`sfx-${name}`) || Array.from(audioSlotUrls.values())[0];
-          if (customUrl) {
-            const clip = new Audio(customUrl);
-            clip.volume = 0.65;
-            clip.play().catch(() => {});
-          }
+        const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
+        if (replacement) {
+          // The slot's file plays in place of the game's own sound, at the volume the game asked for.
+          const clip = new Audio(replacement);
+          clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1)));
+          clip.play().catch(() => {});
+          return undefined;
         }
         return origSfxPlay(name, opts);
       } catch {
@@ -1557,6 +1720,9 @@ function createWingController(mode, initialConfig) {
       get(target, prop) {
         if (prop === 'keys') return interceptor.keysProxy;
         if (prop === 'pointer') return interceptor.pointerProxy;
+        if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
+          return look => target.look(readableLook3D(look));
+        }
         if (prop === 'rect') {
           return (x, y, w, h, color, layer) => {
             const s = target.rect(x, y, w, h, color, layer);
@@ -1690,6 +1856,11 @@ function createWingController(mode, initialConfig) {
           return async () => {
             entities.clear();
             slotHolders.clear();
+            for (const holder of modelHolders.values()) {
+              holder.ticket++;
+              clearSlotModel(holder);
+            }
+            modelHolders.clear();
             entitySeq = 1;
             if (!runtime.replaying) {
               runtime.currentRunInputs = [];
@@ -1740,6 +1911,10 @@ function createWingController(mode, initialConfig) {
 
     if (runtime.frameCount % SNAPSHOT_STRIDE === 0 && runtime.rawGame?.canvas) {
       captureThumb(runtime.rawGame.canvas, null);
+    }
+
+    for (const holder of modelHolders.values()) {
+      if (holder.model) followStandIn(holder);
     }
 
     // Step Organic Multi-State Character Rig & 4-State Sprite Sheet Animator (Zero Stiff Cardboard Cutouts!)
@@ -2241,7 +2416,7 @@ function createWingController(mode, initialConfig) {
       return JSON.parse(JSON.stringify(layout));
     },
     setSlot(slotId, url) {
-      return applySlot2D(slotId, url);
+      return modelHolders.has(slotId) ? applySlot3D(slotId, url) : applySlot2D(slotId, url);
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
@@ -2530,12 +2705,17 @@ export async function wingPlay3d(options) {
   const boot = await fetchInitialProjectBoot();
   const egret3d =
     typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d
-      ? { play3d: window.Egret.play3d, projectToViewport3D: window.Egret.projectToViewport3D }
+      ? {
+          play3d: window.Egret.play3d,
+          projectToViewport3D: window.Egret.projectToViewport3D,
+          loadGltfFromUrl3D: window.Egret.loadGltfFromUrl3D
+        }
       : await import('/vendor/egret/egret3d.mjs');
   const ctrl = createWingController('3d', boot);
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;
+  ctrl.runtime.loadGltf = egret3d.loadGltfFromUrl3D || null;
 
   let wrappedGame = null;
   const userSetup = options.setup;

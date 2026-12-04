@@ -2,7 +2,7 @@
 // The engine's own types are imported from `@egret/2d` and `@egret/3d`: Wing copies the engine's declarations into
 // types/egret/ and tsconfig.json maps both names there. Wing replaces this file only while it is as Wing wrote it.
 import type { CancellationSignal, DisplayObject, Graphics, PlayGame, PlayOptions, Sprite } from '@egret/2d';
-import type { Play3DGame, Play3DOptions } from '@egret/3d';
+import type { Play3DGame, Play3DOptions, PlayThing3D } from '@egret/3d';
 
 /** A value a tuning parameter holds. */
 export type WingTuneValue = number | string | boolean;
@@ -30,6 +30,24 @@ export interface WingSlotOptions extends WingEntityMeta {
   readonly height?: number;
   readonly layer?: Sprite;
   readonly fallbackDraw?: (graphics: Graphics) => void;
+}
+
+/**
+ * A replaceable 3D model. The game moves and tests the stand-in; a .glb or .gltf model put in the slot is fitted into
+ * the stand-in's box, stands on its ground and follows it.
+ */
+export interface WingSlot3dOptions extends WingEntityMeta {
+  readonly x?: number;
+  readonly y?: number;
+  readonly z?: number;
+  /** The size of the box that stands in when there is no `fallback`, in world units; 1 unless given. */
+  readonly width?: number;
+  readonly height?: number;
+  readonly depth?: number;
+  /** The box's colour as a number, 0xRRGGBB. */
+  readonly color?: number;
+  /** Makes the stand-in from the game's own shapes, such as a group, in place of the box. */
+  readonly fallback?: () => PlayThing3D;
 }
 
 export interface WingPopupOptions {
@@ -145,6 +163,7 @@ export interface WingContext<Game = PlayGame> {
   ): () => void;
   tag<Node extends object>(node: Node, meta?: WingEntityMeta): Node;
   slot2d(slotId: string, options?: WingSlotOptions): Sprite;
+  slot3d(slotId: string, options?: WingSlot3dOptions): PlayThing3D;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

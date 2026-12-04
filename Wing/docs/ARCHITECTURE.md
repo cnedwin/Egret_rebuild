@@ -95,7 +95,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 ## 5. Errors
 
-Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one.
+Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one. The two AI errors also carry `attempts`, one `{ name, ran, detail }` for each AI that was chosen or tried.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -107,8 +107,80 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file. |
 | `REVISION_NOT_FOUND` | 404 | The project has no such revision. |
 | `SLOT_NOT_FOUND` | 404 | The project has no such asset slot. |
+| `SLOT_KIND_INVALID` | 400 | The new slot would show nothing in this game: a picture or skeleton in a 3D game, or a model in a 2D one. |
 | `UPLOAD_DATA_INVALID` | 400 | An upload is not a base64 data URL. |
 | `LAN_UNAVAILABLE` | 409 | No local network address can share the preview. |
 | `LAN_PREVIEW_FAILED` | 409 | The network preview could not start. |
 | `UPDATE_WRITES_DISABLED` | 403 | Applying or rolling back a desktop update is disabled. |
+| `AI_UNAVAILABLE` | 503 | The AI chosen to write a game or an edit is not installed or has no API key. |
+| `AI_GENERATION_FAILED` | 502 | Every AI that ran failed to write the game or the edit. |
 | `INTERNAL_ERROR` | 500 | An unexpected failure; the message says what failed. |
+
+## 6. AI generation
+
+A new game and an edit are written by the creator's AI, in this order:
+
+1. The local agents, when AI Center allows them (`auto` or `local-cli`). An agent chosen in AI Center runs alone; with `auto`, every installed agent runs in turn until one writes the game. For each agent, a path set in AI Center comes first. Otherwise Wing looks on `PATH` and, on Windows, where the Codex and Claude desktop apps install their agents, newest build first:
+   - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
+   - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
+
+   Codex runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -`: it reads the specification on standard input, writes no files of the project, streams its events and leaves its answer in a temporary file. Claude Code runs as `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages`. An agent has 30 minutes.
+2. A model with an API key.
+
+`GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
+
+While a creation or an edit runs, the editor socket's `agent-progress` messages say where it is. A local agent's turn begins with phase `cli`, which names the `agent`. While it works, phase `cli-activity` carries `chars`, the characters it has written so far. From time to time it also carries `note`, a line in plain words, and `plan`, the agent's steps, each with `text` and `done`:
+
+- Codex and Claude Code are asked to lay out their work as a plan in Chinese with their plan tools, and to say each step in one Chinese line.
+- A command an agent runs is described by what it does, such as reading a document, searching or looking through a folder. The command, its shell and its paths are never shown.
+- Thinking in another language reads as "正在构思玩法与画面".
+- Claude Code streams its answer, and Wing tells its milestones as they arrive: the game's name, the code begun, every 40 lines of it, the feel settings and the replaceable art.
+
+The new-game window and the chat show the steps, the time taken, a moving bar, the agent's plan as a checklist and its latest lines.
+
+The new-game window also offers picks: 2D or 3D, landscape or portrait, and for a 2D game how its main character moves (a still picture, four frames or a Spine skeleton). The request carries them as `choices`, and the writer is told to follow them. A game of the other dimension than the one picked is refused, and the next writer tries. With frames or Spine, Wing makes the animation for the main character, the first picture slot, before the game opens. Without AI, the offline genres follow the dimension and orientation picked.
+
+The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
+
+- **The chosen AI is missing or fails.** The request fails with `AI_UNAVAILABLE` or `AI_GENERATION_FAILED` and makes or changes nothing. A failed agent is reported in its own words, from standard error or standard output.
+- **An earlier AI fails and a later one writes the game.** The project or edit carries a `notice` that says why each earlier AI failed and which one wrote it. The Claude Code inside the Claude desktop app, for one, is signed in only for the app's own sessions; run on its own, it answers `Not logged in · Please run /login`.
+- **No AI is connected at all.** Wing makes a game from one of its six offline genres. The project carries `notice`, which names the genre and says it is not the game described. An edit made without AI carries a `notice` too.
+- **Offline templates are chosen in AI Center.** Wing uses the genres without a notice.
+
+An offline game is named in the words of the description's first clause.
+
+### Keeping to Egret Engine 7
+
+Models know three.js and other engines far better than Egret Engine 7, and fill what they do not know with those habits. One generated game wrote its 3D look as `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`. The engine reads `fog` as the thickness of the air, so the colour hid the whole world behind the background. Wing keeps generated code to the engine in four steps:
+
+1. **The engine's own guide.** Every request to write or edit a game carries the engine's `llms.txt`, shipped with the engine Wing serves, as the authority for every engine call. Wing's own contract only adds what the guide does not cover, such as the parts of a 3D `game.look`.
+2. **A check against the engine's declarations.** `server/engine-check.mjs` checks what the AI wrote with TypeScript 7 against the declarations in `types/egret/` and `types/egret7-wing.d.ts`. It keeps the problems that concern the engine or Wing: a method the engine does not have, an option it does not read, a call with the wrong arguments, and values the types cannot refuse, such as a `fog` above 1. Problems in a game's own data are left to the game, and an edit answers only for the problems it adds.
+3. **Repair by the same writer.** The problems go back to the AI that wrote the code, with the code and the guide, and its patches are applied and checked again, for up to two rounds. The progress shows each check and each repair. What remains is named in the project's or the edit's `notice`.
+4. **The runtime.** A 3D `game.look` passes the engine only the parts it reads and leaves out any `fog` outside 0 to 1; the stage reports what it left out. A draft card is shown by `title`, `name` or `label`, and `desc`, `description` or `detail`.
+
+Without TypeScript, as in an installation without its runtime dependencies, Wing skips the check and the repair.
+
+## 7. Asset slots
+
+A project's `slots.json` lists the art and sound a creator can replace from the "🎨 换美术音效" panel. Every slot is used by the game under the same id:
+
+| Kind | Used by the game as | What replacing it changes |
+| --- | --- | --- |
+| `sprite2d`, `spine2d` | `wing.slot2d(id, …)` | The picture, frame sheet or Spine rig drawn in the slot's place. |
+| `model3d` | `wing.slot3d(id, { fallback, … })` | A `.glb` or `.gltf` model, fitted into the stand-in's box and following it. The game keeps moving and testing the stand-in. |
+| `audio_sfx` | `game.sfx.play(name)` | The file plays instead of each sound in the slot's `sounds`; a slot `sfx-<name>` without `sounds` replaces `<name>`. Other sounds are unchanged. |
+| `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped. |
+
+The stage boot carries `slots` (each slot's file; for a model slot, its model rather than the model's preview picture) and `sounds` (the sounds each audio slot names). A playable export carries the same, each file inlined under its own type, such as `audio/wav` or `model/gltf-binary`.
+
+A slot is `{ id, label, kind, prompt, sounds? }`. A 3D game uses `model3d` slots and sounds; `sprite2d` and `spine2d` slots belong to 2D games. Wing reads a slot in a few forms an AI might write it:
+
+- A kind written as `type` and a prompt written as `description` are read as `kind` and `prompt`.
+- A slot of no kind is a sound when it names sounds or is called `sfx-…` or `…-bgm`; otherwise it is a model in a 3D game and a picture in a 2D one.
+- When a game is created, its slots are made to agree with its code. A picture or model slot takes the kind the code uses it as, a slot the code does not use is dropped, and a slot the code uses without declaring it is added.
+
+Adding a slot that would show nothing in the game, a picture or skeleton in a 3D game or a model in a 2D one, is refused with `SLOT_KIND_INVALID`. The panel offers only the kinds the game can show, and warns at a slot whose kind the game cannot show.
+
+An official template is protected. Its first change makes one copy in the workspace; the change lands there and the workbench switches to the copy, so later changes go to the same copy.
+
+Without an art or sound service, Wing makes a placeholder from the slot's name: a vector picture, a synthesized sound or a parametric model. The workbench says so when it puts the placeholder on the stage.

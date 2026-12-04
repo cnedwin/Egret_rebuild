@@ -39,8 +39,12 @@ await wingPlay3d({
     const pRight = game.cylinder(0.18, 3.6, 0xb91c1c, { x: 2.1, y: 1.8, z: -2.2 });
     const beamTop = game.box(5.4, 0.32, 0.42, 0xdc2626, { x: 0, y: 3.65, z: -2.2 });
     const beamSub = game.box(4.6, 0.22, 0.3, 0x991b1b, { x: 0, y: 2.95, z: -2.2 });
-    const torii = game.group([pLeft, pRight, beamTop, beamSub], { x: 0, y: 0, z: 0 });
-    wing.tag(torii, { id: 'torii-gate', label: '朱红山门鸟居', role: 'landmark' });
+    wing.slot3d('shrine-torii-3d', {
+      id: 'torii-gate',
+      label: '朱红山门鸟居',
+      role: 'landmark',
+      fallback: () => game.group([pLeft, pRight, beamTop, beamSub], { x: 0, y: 0, z: 0 })
+    });
 
     // Snow-covered pine trees around perimeter
     const pineCoords = [
@@ -66,12 +70,12 @@ await wingPlay3d({
     const hat = game.cone(0.42, 0.28, 0xf59e0b, { y: 1.68 });
     const flame = game.sphere(0.18, 0xffd166, { x: 0.42, y: 1.15, z: -0.25 });
     flame.glow = 3.2;
-    hero = game.group([cloak, head, hat, flame], { x: 0, y: 0, z: 3.5 });
-    wing.tag(hero, {
+    hero = wing.slot3d('lantern-bearer-3d', {
       id: 'lantern-hero',
       label: '提灯雪山旅人',
       role: 'hero',
-      tunableKeys: ['walkSpeed', 'dashBoost', 'lampRange']
+      tunableKeys: ['walkSpeed', 'dashBoost', 'lampRange'],
+      fallback: () => game.group([cloak, head, hat, flame], { x: 0, y: 0, z: 3.5 })
     });
 
     heroLamp = game.lamp(

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
+import { normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
@@ -21,25 +22,43 @@ function readJsonIfExists(filePath, fallback) {
   return fallback;
 }
 
+/** A project's slots as Wing reads them, whatever an AI called their parts. */
+function readSlots(projectDir, mode) {
+  const doc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  return { ...doc, slots: normalizeSlots(doc.slots, mode) };
+}
+
 export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
-  const slotsDoc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  const slotsDoc = readSlots(projectDir, project.mode);
   const rawCode = bundleModularTsProject(projectDir);
 
   const tuningMap = {};
   for (const p of tuningDoc.parameters || []) tuningMap[p.key] = p.value;
 
+  // Each slot's file travels inside the page, with the type the runtime reads it by: a picture, a sound or a model.
+  const inlineMime = {
+    '.svg': 'image/svg+xml',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.wav': 'audio/wav',
+    '.mp3': 'audio/mpeg',
+    '.ogg': 'audio/ogg',
+    '.m4a': 'audio/mp4',
+    '.glb': 'model/gltf-binary'
+  };
   const inlineSlots = {};
   for (const s of slotsDoc.slots || []) {
-    if (s.url && s.url.startsWith('/games-live/') && !s.url.endsWith('.sheet.json')) {
-      const rel = s.url.split('/assets/')[1];
+    const url = slotStageUrl(s);
+    if (url && url.startsWith('/games-live/') && !url.endsWith('.sheet.json')) {
+      const rel = url.split('/assets/')[1];
       const diskFile = rel ? path.join(projectDir, 'assets', rel) : null;
       if (diskFile && fs.existsSync(diskFile)) {
-        const ext = path.extname(diskFile).toLowerCase();
-        const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.jpg' ? 'image/jpeg' : 'image/png';
+        const mime = inlineMime[path.extname(diskFile).toLowerCase()] || 'image/png';
         inlineSlots[s.id] = `data:${mime};base64,${fs.readFileSync(diskFile).toString('base64')}`;
       }
     }
@@ -68,6 +87,7 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: inlineSlots,
+    sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc
   };
@@ -189,11 +209,12 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
 
   // Pre-bake all `.svg` & loose sprites into standard `atlas-0.png` + `.baked.png` (100% WeChat/Douyin JSVM DOM-free!)
   const bakedAtlas = bakeProjectTextureAtlas(projectDir, project.id);
-  const slotsDoc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  const slotsDoc = readSlots(projectDir, project.mode);
   const weappSlotMap = {};
   for (const s of slotsDoc.slots || []) {
-    if (typeof s.url === 'string' && s.url.includes('/assets/')) {
-      let rel = s.url.split('/assets/')[1];
+    const url = slotStageUrl(s);
+    if (typeof url === 'string' && url.includes('/assets/')) {
+      let rel = url.split('/assets/')[1];
       if (bakedAtlas.bakedSvgMap?.[rel]) rel = bakedAtlas.bakedSvgMap[rel];
       weappSlotMap[s.id] = `subpackages/assets/${rel}`;
     }
@@ -246,6 +267,7 @@ g.__WING_INLINE_BOOT__ = ${JSON.stringify(
       seed: `wing-${project.id}`,
       tuning: tuningMap,
       slots: weappSlotMap,
+      sounds: slotSoundMap(slotsDoc.slots),
       tables: tablesDoc,
       layout: layoutDoc
     },

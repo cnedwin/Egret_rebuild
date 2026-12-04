@@ -56,6 +56,8 @@ npm run build:desktop
 
 Wing uses the engine's toolchain: Node.js 26.7.0, and TypeScript 7.0.2 for the typecheck. TypeScript 7 offers no per-file transpiler, so the server removes the types of game modules with sucrase 3.35.1, which keeps their comments and layout, and reads the JavaScript left with acorn 8.19.0, the version the engine uses, to check it and find its imports. `npm run build:desktop` refuses any other Node, because the package carries the Node that builds it as its runtime.
 
+TypeScript 7.0.2 is also a runtime dependency. The server checks every game and edit an AI writes against the engine's own declarations, and the desktop package carries TypeScript with its native compiler for Windows x64, about 31 MB.
+
 The three browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
 
 A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).

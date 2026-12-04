@@ -1063,18 +1063,52 @@ input[type="range"] {
   padding: 4px 6px;
 }
 
-.agent-progress-pill {
+/* What the creator picks for a new game: rows of small buttons, one of each row chosen. */
+.spark-choices {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spark-choice-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
+  gap: 6px;
   font-size: 12px;
-  font-weight: 500;
+}
+
+.spark-choice-label {
+  width: 4.5em;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.spark-choice {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spark-choice.active {
+  border-color: var(--cyan-primary);
   background: var(--cyan-glow);
-  border: 1px solid var(--border-bright);
   color: var(--text-main);
-  animation: pulseGlow 1.8s ease-in-out infinite;
+  font-weight: 600;
+}
+
+.spark-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.spark-choice-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
 .agent-progress-dot {
@@ -1085,9 +1119,188 @@ input[type="range"] {
   background: var(--cyan-primary);
 }
 
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.88; }
-  50% { opacity: 1; }
+/* A creation or an edit while it runs: steps, clock, a moving bar and the agent's latest reports. */
+.agent-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  background: var(--cyan-glow);
+  border: 1px solid var(--border-bright);
+  color: var(--text-main);
+}
+
+.agent-run-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-steps li.done {
+  color: var(--cyan-primary);
+}
+
+.agent-run-steps li.active {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.agent-run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.agent-run-head .agent-progress-dot {
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.agent-run-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-run-clock {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--cyan-primary);
+}
+
+.agent-run-bar {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.agent-run-bar span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -35%;
+  width: 35%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--cyan-primary), transparent);
+  animation: agentRunSweep 1.6s ease-in-out infinite;
+}
+
+.agent-run-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-log li {
+  display: flex;
+  gap: 8px;
+  animation: agentRunNote 0.35s ease-out;
+}
+
+.agent-run-log li:last-child {
+  color: var(--text-main);
+}
+
+.agent-run-log time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--cyan-primary);
+}
+
+/* The agent's plan, step by step: done steps ticked, the one under way pulsing, the rest waiting. */
+.agent-run-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: var(--radius-md);
+  background: rgba(8, 14, 24, 0.35);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.agent-run-plan li {
+  display: flex;
+  gap: 8px;
+  animation: agentRunNote 0.35s ease-out;
+}
+
+.agent-run-plan li.done {
+  color: var(--cyan-primary);
+}
+
+.agent-run-plan li.active {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.agent-run-mark {
+  flex-shrink: 0;
+  width: 1em;
+  text-align: center;
+}
+
+.agent-run-log li.done .agent-run-mark {
+  color: var(--cyan-primary);
+}
+
+.agent-run-plan li.active .agent-run-mark,
+.agent-run-log li.active .agent-run-mark {
+  color: var(--cyan-primary);
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.agent-run-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+@keyframes agentRunDot {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+
+@keyframes agentRunSweep {
+  from { left: -35%; }
+  to { left: 100%; }
+}
+
+@keyframes agentRunNote {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-run-head .agent-progress-dot,
+  .agent-run-bar span,
+  .agent-run-log li,
+  .agent-run-plan li,
+  .agent-run-mark {
+    animation: none !important;
+  }
 }
 
 .qr-layout {

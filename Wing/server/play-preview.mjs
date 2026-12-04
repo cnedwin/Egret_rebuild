@@ -138,7 +138,95 @@ function readAssetJson(dir, projectId, target) {
 
 export function projectSlots(dir, projectId) {
   const file = projectFile(dir, 'slots.json');
-  return file ? readAssetJson(dir, projectId, file) : { slots: [] };
+  if (!file) return { slots: [] };
+  const doc = readAssetJson(dir, projectId, file);
+  const meta = projectFile(dir, 'wing.project.json');
+  const mode = meta ? JSON.parse(fs.readFileSync(meta, 'utf8')).mode : undefined;
+  return { ...doc, slots: normalizeSlots(doc.slots, mode) };
+}
+
+/** The kinds of slot Wing knows: a picture, a Spine skeleton, a 3D model, a sound and a piece of music. */
+export const SLOT_KINDS = ['sprite2d', 'spine2d', 'model3d', 'audio_sfx', 'audio_bgm'];
+
+const literal = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A slot as Wing reads it, whatever an AI called its parts: the kind may come as `type` and the prompt as
+ * `description`. A slot of no known kind is a sound when it names sounds or is called `sfx-…` or `…-bgm`, and
+ * otherwise a model in a 3D game and a picture in a 2D one.
+ */
+export function normalizeSlot(slot, mode = '2d') {
+  if (!slot || typeof slot !== 'object') return slot;
+  const { type, description, ...rest } = slot;
+  const id = String(slot.id ?? '');
+  const kind =
+    [slot.kind, type].find(value => SLOT_KINDS.includes(value)) ??
+    (/-bgm$/.test(id)
+      ? 'audio_bgm'
+      : Array.isArray(slot.sounds) || /^sfx-|-sfx$/.test(id)
+        ? 'audio_sfx'
+        : mode === '3d'
+          ? 'model3d'
+          : 'sprite2d');
+  return {
+    ...rest,
+    ...(type !== undefined && !SLOT_KINDS.includes(type) ? { type } : {}),
+    kind,
+    prompt: slot.prompt || description || slot.label || id
+  };
+}
+
+/** Every slot of a list as Wing reads it. */
+export function normalizeSlots(slots, mode) {
+  return (Array.isArray(slots) ? slots : []).map(slot => normalizeSlot(slot, mode));
+}
+
+/**
+ * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
+ * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; one the code never uses is dropped, as
+ * is a sound slot none of whose sounds the code names, and a slot the code uses without declaring it is added.
+ */
+export function reconcileSlots(slots, code, mode) {
+  const text = String(code ?? '');
+  const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
+  const usedAs = id => {
+    const call = name => new RegExp(`\\.${name}\\(\\s*['"\`]${literal(id)}['"\`]`).test(text);
+    return call('slot3d') ? 'model3d' : call('slot2d') ? 'sprite2d' : null;
+  };
+  const kept = [];
+  for (const slot of normalizeSlots(slots, mode)) {
+    if (!slot || typeof slot !== 'object' || !slot.id) continue;
+    if (slot.kind === 'audio_bgm') kept.push(slot);
+    else if (slot.kind === 'audio_sfx') {
+      const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
+      if (sounds.some(quoted)) kept.push(slot);
+    } else {
+      const used = usedAs(slot.id);
+      if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });
+    }
+  }
+  for (const [, dimension, id, options = ''] of text.matchAll(
+    /\.slot(2d|3d)\(\s*['"`]([^'"`]+)['"`]\s*(?:,\s*\{([^}]*))?/g
+  )) {
+    if (kept.some(slot => slot.id === id)) continue;
+    const label = /label\s*:\s*['"`]([^'"`]+)['"`]/.exec(options)?.[1] || id;
+    kept.push({ id, label, kind: dimension === '3d' ? 'model3d' : 'sprite2d', prompt: label, url: null });
+  }
+  return kept;
+}
+
+/** The file a slot puts on the stage: for a 3D slot, its model rather than the model's preview picture. */
+export function slotStageUrl(slot) {
+  return slot.kind === 'model3d' && slot.glbUrl ? slot.glbUrl : slot.url || null;
+}
+
+/** The sounds each audio slot names as the ones it replaces; a slot `sfx-<name>` that names none replaces `<name>`. */
+export function slotSoundMap(slots) {
+  return Object.fromEntries(
+    (slots || [])
+      .filter(slot => Array.isArray(slot.sounds) && slot.sounds.length)
+      .map(slot => [slot.id, slot.sounds.map(String)])
+  );
 }
 
 function readRevision(dir, rev) {
@@ -160,7 +248,10 @@ export function projectBoot(dir, projectId, revision) {
   return {
     projectId,
     tuning: Object.fromEntries((tuning.parameters || []).map(p => [p.key, p.value])),
-    slots: Object.fromEntries((slots.slots || []).filter(s => s.url).map(s => [s.id, s.url])),
+    slots: Object.fromEntries(
+      (slots.slots || []).filter(slot => slotStageUrl(slot)).map(slot => [slot.id, slotStageUrl(slot)])
+    ),
+    sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
     seed: 'wing-' + projectId

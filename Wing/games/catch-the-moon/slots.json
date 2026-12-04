@@ -24,6 +24,9 @@
       "id": "sfx-coin",
       "label": "鼻尖接月星尘清脆铃音 (SFX)",
       "kind": "audio_sfx",
+      "sounds": [
+        "moon-catch"
+      ],
       "prompt": "Magical whimsical circus chime and warm starlight harp glissando when catching a glowing moon pearl, crisp arcade game sound effect",
       "url": "/games-live/catch-the-moon/assets/sfx-coin-studio-1796306688237.wav",
       "lastProvider": "Wing Studio 内置 44.1kHz 游戏声学合成器",

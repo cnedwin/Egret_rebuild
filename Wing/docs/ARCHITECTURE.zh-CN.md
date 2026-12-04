@@ -102,7 +102,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 ## 5. 错误码
 
-工作台接口的每个错误都是 `{ code, error }`：`code` 是稳定的错误码，供程序判断；`error` 是给人看的说明。MCP 工具出错时，如有 Wing 错误码，会放在 JSON-RPC 的 `data.code` 中。
+工作台接口的每个错误都是 `{ code, error }`：`code` 是稳定的错误码，供程序判断；`error` 是给人看的说明。MCP 工具出错时，如有 Wing 错误码，会放在 JSON-RPC 的 `data.code` 中。两个 AI 错误还带有 `attempts`：每个选定或尝试过的 AI 各一项 `{ name, ran, detail }`。
 
 | 错误码 | 状态码 | 含义 |
 | --- | --- | --- |
@@ -114,8 +114,80 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件。 |
 | `REVISION_NOT_FOUND` | 404 | 项目没有这个历史版本。 |
 | `SLOT_NOT_FOUND` | 404 | 项目没有这个资产槽位。 |
+| `SLOT_KIND_INVALID` | 400 | 新槽位在这款游戏里不会显示：3D 游戏里的图片或骨骼，或 2D 游戏里的 3D 模型。 |
 | `UPLOAD_DATA_INVALID` | 400 | 上传内容不是 base64 data URL。 |
 | `LAN_UNAVAILABLE` | 409 | 没有可用来共享预览的局域网地址。 |
 | `LAN_PREVIEW_FAILED` | 409 | 局域网预览无法启动。 |
 | `UPDATE_WRITES_DISABLED` | 403 | 应用或回滚桌面更新的功能已停用。 |
+| `AI_UNAVAILABLE` | 503 | 选定用来编写游戏或修改的 AI 没有安装，或没有 API 密钥。 |
+| `AI_GENERATION_FAILED` | 502 | 运行过的 AI 都没能写出游戏或修改。 |
 | `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |
+
+## 6. AI 生成
+
+新游戏和修改都由创作者的 AI 编写，顺序如下：
+
+1. 本机 Agent，前提是「AI 模型中心」允许使用（`auto` 或 `local-cli`）。在「AI 模型中心」选定的 Agent 单独运行；选择 `auto` 时，已安装的 Agent 依次运行，直到其中一个写出游戏。每个 Agent 优先使用在「AI 模型中心」填写的路径；否则 Wing 在 `PATH` 中查找，在 Windows 上还会到 Codex 和 Claude 桌面应用安装 Agent 的位置查找，取最新的构建：
+   - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
+   - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
+
+   Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
+2. 配置了 API 密钥的模型。
+
+`GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
+
+生成或修改进行时，编辑器 WebSocket 的 `agent-progress` 消息说明进展。本机 Agent 开始工作时发出阶段 `cli`，其中 `agent` 是它的名称。工作期间，阶段 `cli-activity` 带有 `chars`（到目前为止写出的字符数）；它还不时带有 `note`（一行通俗的说明）和 `plan`（Agent 的计划步骤，每步有 `text` 和 `done`）：
+
+- Codex 和 Claude Code 会被要求用各自的计划工具，以中文列出工作步骤，并在每一步前用一行中文说明在做什么。
+- Agent 运行的命令只按用途描述，例如查阅资料、搜索资料或浏览文件夹；命令本身、所用的命令行程序和路径都不会显示。
+- 用其他语言进行的思考显示为“正在构思玩法与画面”。
+- Claude Code 的答案是流式写出的，Wing 会随之报告里程碑：游戏名、开始写代码、每写满 40 行、手感参数和可替换的美术。
+
+新建游戏窗口和对话区显示步骤、已用时间、移动的进度条、以清单形式呈现的 Agent 计划，以及它最近的几条说明。
+
+新建游戏窗口还提供几个选项：2D 或 3D，横屏或竖屏，2D 游戏还可以选主角的动画方式（静态图、四态序列帧或 Spine 骨骼）。请求以 `choices` 带上这些选择，编写者必须遵守。写出的游戏维度与所选不符时会被拒绝，并改由下一个编写者尝试。选择序列帧或 Spine 时，Wing 会在游戏打开前为主角（第一个图片槽位）生成动画。没有 AI 时，离线玩法也会按所选的维度和方向生成。
+
+游戏由创作者的描述决定：题材、操作和描述中提到的每个系统。Wing 要求的深度（成长、反馈、打击感）只在适合这款游戏的地方加入。
+
+- **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。失败的 Agent 以它自己的原话报告，取自标准错误或标准输出。
+- **前面的 AI 失败，后面的 AI 写出了游戏。** 项目或修改带有 `notice`，说明前面每个 AI 失败的原因，以及这次由哪个 AI 编写。例如 Claude 桌面应用自带的 Claude Code 只在应用自己的会话中登录；单独运行时，它回复 `Not logged in · Please run /login`。
+- **完全没有连接 AI。** Wing 用六种离线玩法之一生成游戏。项目带有 `notice`，说明套用的玩法，并说明它不是所描述的游戏。没有 AI 时做的修改也带有 `notice`。
+- **在「AI 模型中心」选择了离线模板。** Wing 直接使用这些玩法，不附加提示。
+
+离线生成的游戏以描述第一句中的词语命名。
+
+### 贴合白鹭引擎 7
+
+模型对 three.js 等引擎远比对白鹭引擎 7 熟悉，不了解的地方会按那些引擎的习惯去填。曾有一个生成的游戏把 3D 外观写成 `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`。引擎把 `fog` 读作空气的浓度，这个颜色值就让整个世界被背景色遮住了。Wing 分四步让生成的代码贴合引擎：
+
+1. **引擎自带的指南。** 每次请 AI 编写或修改游戏，都附上引擎自带的 `llms.txt`（随 Wing 所用的引擎一同发布），作为一切引擎调用的依据。Wing 自己的编写说明只补充指南没有涵盖的内容，例如 3D `game.look` 的各项。
+2. **按引擎的类型声明检查。** `server/engine-check.mjs` 用 TypeScript 7，按 `types/egret/` 和 `types/egret7-wing.d.ts` 中的声明检查 AI 写出的代码，只保留与引擎或 Wing 有关的问题：引擎没有的方法、引擎不认识的选项、参数不对的调用，以及类型无法拒绝的取值，例如大于 1 的 `fog`。游戏自己数据里的问题留给游戏本身；修改只对它新引入的问题负责。
+3. **由原来的 AI 修正。** 问题连同代码和指南交回给写出这段代码的 AI，应用它给出的补丁后再检查一次，最多两轮。进度显示每次检查和每次修正。仍未解决的问题写在项目或修改的 `notice` 中。
+4. **运行时。** 3D `game.look` 只把引擎认识的项传给引擎，舍弃 0 到 1 之外的 `fog`，并在舞台上报告舍弃了什么。三选一卡片按 `title`、`name` 或 `label` 显示名称，按 `desc`、`description` 或 `detail` 显示说明。
+
+没有 TypeScript 时（例如安装时缺少运行时依赖），Wing 跳过检查和修正。
+
+## 7. 资产槽位
+
+项目的 `slots.json` 列出创作者可以在「🎨 换美术音效」面板中替换的美术和声音。每个槽位都由游戏以相同的 id 使用：
+
+| 类型 | 游戏中的用法 | 替换后改变什么 |
+| --- | --- | --- |
+| `sprite2d`、`spine2d` | `wing.slot2d(id, …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。 |
+| `model3d` | `wing.slot3d(id, { fallback, … })` | `.glb` 或 `.gltf` 模型，缩放到替身的包围盒内并跟随替身。游戏仍然移动替身、用替身做判定。 |
+| `audio_sfx` | `game.sfx.play(name)` | 播放该文件，代替槽位 `sounds` 中列出的每个声音；没有 `sounds` 的 `sfx-<name>` 槽位替换 `<name>`。其他声音不变。 |
+| `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 循环播放的背景音乐。 |
+
+舞台启动数据带有 `slots`（每个槽位的文件；模型槽位给出模型本身，而不是模型的预览图）和 `sounds`（每个音效槽位替换的声音）。可试玩导出带有同样的数据，每个文件按自己的类型内联，例如 `audio/wav` 或 `model/gltf-binary`。
+
+槽位的格式是 `{ id, label, kind, prompt, sounds? }`。3D 游戏使用 `model3d` 槽位和声音槽位；`sprite2d` 和 `spine2d` 槽位属于 2D 游戏。AI 可能把槽位写成几种不同的形式，Wing 都能读懂：
+
+- 写成 `type` 的类型和写成 `description` 的描述，分别按 `kind` 和 `prompt` 读取。
+- 没有类型的槽位：如果列出了声音，或者名为 `sfx-…`、`…-bgm`，就是声音槽位；否则在 3D 游戏里是模型，在 2D 游戏里是图片。
+- 新建游戏时，槽位会与代码对齐：图片或模型槽位的类型以代码中的用法为准，代码没有用到的槽位会被去掉，代码用到却没有声明的槽位会被补上。
+
+新增一个在游戏里不会显示的槽位（3D 游戏里的图片或骨骼，2D 游戏里的模型）会以 `SLOT_KIND_INVALID` 拒绝。面板只提供游戏能显示的类型；遇到游戏无法显示的槽位，会在该槽位上给出提示。
+
+官方模板受保护。第一次修改会在工作区生成一份副本，修改写入副本，工作台切换到副本，之后的修改都写入同一份副本。
+
+没有连接美术或声音服务时，Wing 按槽位名称生成示意素材：矢量图片、合成音效或参数化模型。工作台把示意素材放上舞台时会说明这一点。
