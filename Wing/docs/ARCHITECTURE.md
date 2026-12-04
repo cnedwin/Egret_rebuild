@@ -23,6 +23,7 @@ Wing/
 │   ├── agent-orchestrator.mjs    # AI game synthesis, surgical iteration & silent auto-heal
 │   ├── guided-creation.mjs       # Step-by-step creation: design document, art, characters, play and music picks
 │   ├── score-synth.mjs           # Plays a short score an AI wrote as a looping WAV
+│   ├── canvas-marks.mjs          # Marks drawn on the paused stage, checked and handed to the AI with an edit
 │   ├── multimodal-byok.mjs       # 13-provider BYOK gateway & local CLI auto-detect/install manager
 │   ├── memory-engine.mjs         # 4-layer living memory, @pinned locks & revision history
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) project scanner & remaster pipeline
@@ -34,7 +35,7 @@ Wing/
 │   ├── main.tsx                  # Frontend mount entry
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
-│   ├── stage.html                # Isolated WebGL2 stage host (reticles, safe-area guide, scrub overlay)
+│   ├── stage.html                # Isolated WebGL2 stage host (reticles, marks, safe-area guide, scrub overlay)
 │   ├── mobile-play.html          # Mobile scan-to-play companion (0ms WebSocket slider sync)
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
@@ -73,6 +74,7 @@ Wing/
 | Workspace & Hub | `GET /api/bootstrap`, `POST /api/projects/:id/fork`, `open-external`, `rename` | Manage user workspace, fork templates, mount disk folders |
 | New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
 | Guided creation | `POST /api/guided`, `GET`/`DELETE /api/guided/:id`, `POST /api/guided/:id/generate`, `upload`, `pick`, `build`, `GET /api/guided/:id/files/:name` | Settle a new game step by step, then write it |
+| Edits | `POST /api/projects/:id/iterate` | Change a game as the creator asks, with what they marked on the paused stage |
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
@@ -108,7 +110,8 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `MODULE_PATH_INVALID` | 400 | The module path is empty or climbs out with `..`. |
 | `MODULE_PATH_OUTSIDE` | 400 | The module path resolves outside the project. |
 | `MODULE_SYNTAX` | 400 | The TypeScript module does not parse; the message names the line and column. |
-| `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file. |
+| `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file; an edit needs a sentence or a note on a pin. |
+| `MARKS_INVALID` | 400 | The marks of an edit cannot be used: the picture is not the PNG or JPEG it says, there are more than 12 pins, or nothing is drawn. |
 | `REVISION_NOT_FOUND` | 404 | The project has no such revision. |
 | `SLOT_NOT_FOUND` | 404 | The project has no such asset slot. |
 | `SLOT_KIND_INVALID` | 400 | The new slot would show nothing in this game: a picture or skeleton in a 3D game, or a model in a 2D one. |
@@ -191,6 +194,18 @@ At every step the creator may write what they want changed and add pictures, and
 - **The game.** The writer is given the document, every pick and the chosen pictures, and the game takes the document's title. A main character drawn on a transparent background becomes a 2D game's first picture slot, unless frames or a skeleton are to be made for it. The music becomes the `theme-bgm` slot. The document and the chosen files are kept in the game's `design` folder, and the document becomes its living bible.
 
 A guided creation is kept under `guided/` in Wing's home, until its game is written or the creator abandons it. It needs an AI: with none, it is refused with `AI_UNAVAILABLE`.
+
+### Marks on the paused stage
+
+While the game is paused, the creator can circle or point at things with the pen, and put numbered pins with the pin tool, up to 12. The chat lists each pin with the object it stands on and a field for what should change there; marks can be undone one at a time or cleared. Escape leaves either tool. Marks belong to the paused frame: they are cleared when the game runs on, restarts or reloads.
+
+An edit sent from the chat with marks carries `marks`: the frame with the marks drawn into it as a JPEG data URL, its size and time, the number of strokes, and for each pin its stage coordinates, the object under it and its note.
+
+- **The frame.** The engine does not keep its drawing buffer, so a canvas read between frames is blank. The stage draws the frame in an animation frame callback, after the engine has drawn, from every canvas of the page; a 3D game draws its world on a canvas of its own. The timeline's pictures and the moment captured with Alt+Space are drawn the same way.
+- **The request.** `server/canvas-marks.mjs` checks the marks and tells the AI when the frame was marked and, pin by pin, where the pin stands, what it stands on and what its note says. It also says that the lines and pins are the creator's marks, not part of the game.
+- **The pictures.** The marked frame and each picture attached to the edit are written to a temporary folder for the edit. Codex receives them with `--image`, Claude Code is told where they are and may read their folder, and a model receives them as attachments. The folder is removed once the edit is written.
+
+An edit needs a sentence or a note on at least one pin, and marks that cannot be used are refused with `MARKS_INVALID`. Both are checked before a template is copied to be changed.
 
 ## 7. Asset slots
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// A stand-in for a local agent such as Codex or Claude Code. It records the arguments and the specification of each
-// call, one line each, then does what FAKE_AGENT_MODE says: fails, says it is not signed in, answers with the game in
-// FAKE_AGENT_GAME as plain text, or streams the events `codex exec --json` and Claude Code's `--output-format
-// stream-json` write. Asked to repair what Wing's engine check found, it answers with the patches in
+// A stand-in for a local agent such as Codex or Claude Code. It records the arguments, the specification and the
+// pictures handed to each call, one line each, then does what FAKE_AGENT_MODE says: fails, says it is not signed in,
+// answers with the game in FAKE_AGENT_GAME as plain text, or streams the events `codex exec --json` and Claude Code's
+// `--output-format stream-json` write. Asked to repair what Wing's engine check found, it answers with the patches in
 // FAKE_AGENT_FIX_FILE.
 import fs from 'node:fs';
 
@@ -12,7 +12,11 @@ for await (const chunk of process.stdin) specification += chunk;
 
 const args = process.argv.slice(2);
 if (process.env.FAKE_AGENT_LOG) {
-  fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ args, specification }) + '\n');
+  // The pictures Codex is handed with --image, and how large each file is while the agent runs (-1: missing).
+  const pictures = args.flatMap((arg, index) =>
+    args[index - 1] === '--image' ? [{ file: arg, bytes: fs.existsSync(arg) ? fs.statSync(arg).size : -1 }] : []
+  );
+  fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ args, specification, pictures }) + '\n');
 }
 
 if (process.env.FAKE_AGENT_FIX_FILE && specification.includes('PROBLEMS')) {

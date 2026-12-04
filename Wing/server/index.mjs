@@ -19,6 +19,7 @@ import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
+import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
@@ -831,14 +832,22 @@ export async function createWingServer(options = {}) {
 
       const iterateMatch = /^\/api\/projects\/([^/]+)\/iterate$/.exec(pathname);
       if (iterateMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(iterateMatch[1]);
         const body = await readBodyJson(req);
+        // A request Wing refuses leaves a template as it was: it is checked before a template is copied to be changed.
+        const marks = readCanvasMarks(body.marks);
+        const prompt = String(body.prompt || '').trim();
+        if (!prompt && !marks?.pins.some(pin => pin.note)) {
+          sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请写一句要改什么，或在批注钉旁写下说明。' });
+          return;
+        }
+        const target = ensureWritableTarget(iterateMatch[1]);
         const out = await orchestrator.iterateProject({
           projectId: target.id,
-          prompt: String(body.prompt || '').trim(),
+          prompt,
           selectedEntity: body.selectedEntity || null,
           attachments: Array.isArray(body.attachments) ? body.attachments : [],
-          sparkId: body.sparkId || null
+          sparkId: body.sparkId || null,
+          marks
         });
         workspace.saveSnapshotBackup(target.id, `迭代 r${out.project.revision}`);
         broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
@@ -1438,7 +1447,7 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
-      if (err instanceof GuidedError) {
+      if (err instanceof GuidedError || err instanceof CanvasMarksError) {
         sendJson(res, err.status, { code: err.code, error: err.message });
         return;
       }

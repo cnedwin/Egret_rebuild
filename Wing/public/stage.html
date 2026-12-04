@@ -66,6 +66,17 @@
     #inspect-layer.active.dragging {
       cursor: grabbing;
     }
+    #inspect-layer.active.marking {
+      cursor: crosshair;
+    }
+    #marks-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 51;
+      pointer-events: none;
+    }
     .edit-top-hint {
       position: fixed;
       top: 10px;
@@ -250,12 +261,14 @@
     <div id="scrub-badge">⏪ 历史回溯帧</div>
   </div>
   <div id="inspect-layer" data-testid="stage-inspect-layer"></div>
+  <canvas id="marks-canvas" data-wing-overlay data-testid="stage-marks"></canvas>
 
   <script type="module">
     const params = new URLSearchParams(location.search);
     const projectId = params.get('project') || 'catch-the-moon';
     const rev = params.get('t') || Date.now();
     const inspectLayer = document.getElementById('inspect-layer');
+    const marksCanvas = document.getElementById('marks-canvas');
     const scrubOverlay = document.getElementById('scrub-overlay');
     const scrubImg = document.getElementById('scrub-img');
     const scrubBadge = document.getElementById('scrub-badge');
@@ -292,6 +305,10 @@
       if (editTool.startsWith('place:')) {
         const kind = editTool.slice('place:'.length);
         hint.textContent = `➕ 点击画布任意位置放置【${PROP_LABELS[kind] || kind}】（按住 Shift 可连续放置）`;
+      } else if (editTool === 'mark:pen') {
+        hint.textContent = '✏️ 圈画：按住拖动，圈出或指向要改的地方 · Esc 退出';
+      } else if (editTool === 'mark:pin') {
+        hint.textContent = `📍 钉批注：点一下放一个编号钉，在右侧写这里要改什么（最多 ${MAX_PINS} 个）· Esc 退出`;
       } else if (ctrl.runtime.mode === '3d') {
         hint.textContent = '🎯 3D 舞台编辑态：点击任意三维实体即可选中并在右侧对话定向修改';
       } else {
@@ -359,7 +376,7 @@
         inspectLayer.appendChild(el);
       };
 
-      if (hoverBox && hoverBox.id !== lockedEntityId) drawBox(hoverBox, false);
+      if (hoverBox && hoverBox.id !== lockedEntityId && editTool !== 'mark:pen') drawBox(hoverBox, false);
       if (lockedEntityId) {
         const found = boxes.find(x => x.id === lockedEntityId);
         if (found) drawBox(found, true);
@@ -379,10 +396,185 @@
       return hits[0];
     }
 
+    // Marks the creator draws on the paused stage: strokes, and numbered pins the workbench writes a note for. Points
+    // are fractions of the game's canvas, so the marks follow it when the page resizes.
+    const MAX_PINS = 12;
+    let marks = []; // { kind: 'stroke', points: [[fx, fy], …] } | { kind: 'pin', id, fx, fy, entity }
+    let drawing = null;
+    let pinSerial = 0;
+
+    function gameRect() {
+      const canvas = window.__wingController?.runtime?.rawGame?.canvas;
+      const rect = canvas?.getBoundingClientRect();
+      return rect && rect.width && rect.height ? rect : null;
+    }
+
+    function toFraction(clientX, clientY) {
+      const rect = gameRect();
+      return rect ? [(clientX - rect.left) / rect.width, (clientY - rect.top) / rect.height] : null;
+    }
+
+    /** Draws the marks over a frame `width` by `height` pixels at `left, top`; `unit` pixels make one CSS pixel. */
+    function paintMarks(ctx, left, top, width, height, unit) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const mark of marks) {
+        if (mark.kind !== 'stroke') continue;
+        for (const [color, lineWidth] of [['rgba(11, 20, 27, 0.7)', 7], ['#ff3b30', 4]]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineWidth * unit;
+          ctx.beginPath();
+          mark.points.forEach(([fx, fy], index) => {
+            const x = left + fx * width;
+            const y = top + fy * height;
+            if (index) ctx.lineTo(x, y);
+            else ctx.moveTo(x, y);
+          });
+          // A single touch is drawn as a dot.
+          if (mark.points.length === 1) ctx.lineTo(left + mark.points[0][0] * width + 0.01, top + mark.points[0][1] * height);
+          ctx.stroke();
+        }
+      }
+      let n = 0;
+      for (const mark of marks) {
+        if (mark.kind !== 'pin') continue;
+        n++;
+        // A teardrop whose tip is the pinned point; its head hangs below the point near the top edge.
+        const x = left + mark.fx * width;
+        const y = top + mark.fy * height;
+        const r = 12 * unit;
+        const up = y - 3 * r >= top;
+        const cy = up ? y - 1.9 * r : y + 1.9 * r;
+        const tip = up ? Math.PI / 2 : -Math.PI / 2;
+        ctx.beginPath();
+        ctx.arc(x, cy, r, tip + 0.45, tip - 0.45);
+        ctx.lineTo(x, y);
+        ctx.closePath();
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#0B141B';
+        ctx.lineWidth = 2.5 * unit;
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0B141B';
+        ctx.font = `700 ${13 * unit}px Inter, system-ui, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(n), x, cy + 0.5 * unit);
+      }
+      ctx.restore();
+    }
+
+    function renderMarks() {
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.round(window.innerWidth * dpr);
+      const height = Math.round(window.innerHeight * dpr);
+      if (marksCanvas.width !== width || marksCanvas.height !== height) {
+        marksCanvas.width = width;
+        marksCanvas.height = height;
+      }
+      const ctx = marksCanvas.getContext('2d');
+      ctx.clearRect(0, 0, width, height);
+      const rect = gameRect();
+      if (rect && marks.length) paintMarks(ctx, rect.left * dpr, rect.top * dpr, rect.width * dpr, rect.height * dpr, dpr);
+    }
+
+    /** Tells the workbench how many strokes there are and where each pin stands, in stage design coordinates. */
+    function reportMarks() {
+      const ctrl = window.__wingController;
+      const designWidth = ctrl?.runtime?.designWidth || 960;
+      const designHeight = ctrl?.runtime?.designHeight || 540;
+      let n = 0;
+      const pins = marks
+        .filter(mark => mark.kind === 'pin')
+        .map(mark => ({
+          id: mark.id,
+          n: ++n,
+          x: Math.round(mark.fx * designWidth),
+          y: Math.round(mark.fy * designHeight),
+          entity: mark.entity
+        }));
+      window.parent.postMessage({
+        source: 'egret-wing-stage',
+        type: 'marks-changed',
+        strokes: marks.filter(mark => mark.kind === 'stroke').length,
+        pins
+      }, '*');
+    }
+
+    function clearMarks() {
+      drawing = null;
+      if (!marks.length) return;
+      marks = [];
+      renderMarks();
+      reportMarks();
+    }
+
+    /**
+     * The frame the creator marked, as the player sees it, with the marks drawn in: a JPEG data URL at the stage's
+     * design width, at most 1280 pixels. Called after the engine has drawn a frame.
+     */
+    function composeMarkedFrame() {
+      const ctrl = window.__wingController;
+      const rect = gameRect();
+      if (!ctrl?.drawStage || !rect) return null;
+      const width = Math.min(1280, Math.max(320, Math.round(ctrl.runtime.designWidth || rect.width)));
+      const height = Math.round((width * rect.height) / rect.width);
+      const frame = document.createElement('canvas');
+      frame.width = width;
+      frame.height = height;
+      const ctx = frame.getContext('2d');
+      if (!ctrl.drawStage(ctx, width, height)) return null;
+      paintMarks(ctx, 0, 0, width, height, width / rect.width);
+      return {
+        image: frame.toDataURL('image/jpeg', 0.9),
+        width,
+        height,
+        time: Number((ctrl.runtime.rawGame?.time || 0).toFixed(1))
+      };
+    }
+
+    function leaveMarkTool() {
+      if (!editTool.startsWith('mark:')) return;
+      editTool = 'move';
+      drawing = null;
+      inspectLayer.classList.remove('marking');
+      renderReticles();
+      window.parent.postMessage({ source: 'egret-wing-stage', type: 'edit-tool-changed', tool: editTool }, '*');
+    }
+
+    window.addEventListener('resize', renderMarks);
+
     inspectLayer.addEventListener('pointerdown', (e) => {
       const ctrl = window.__wingController;
       if (!ctrl || !inspectLayer.classList.contains('active')) return;
       e.preventDefault();
+
+      if (editTool === 'mark:pen') {
+        const at = toFraction(e.clientX, e.clientY);
+        if (at) {
+          drawing = { kind: 'stroke', points: [at] };
+          marks.push(drawing);
+          renderMarks();
+        }
+        return;
+      }
+      if (editTool === 'mark:pin') {
+        const at = toFraction(e.clientX, e.clientY);
+        if (at && marks.filter(mark => mark.kind === 'pin').length < MAX_PINS) {
+          const hit = pickAt(e.clientX, e.clientY);
+          marks.push({
+            kind: 'pin',
+            id: `pin-${++pinSerial}`,
+            fx: at[0],
+            fy: at[1],
+            entity: hit ? { id: hit.id, label: hit.label, source: hit.source, role: hit.role } : null
+          });
+          renderMarks();
+          reportMarks();
+        }
+        return;
+      }
 
       if (editTool.startsWith('place:')) {
         const kind = editTool.slice('place:'.length);
@@ -433,6 +625,18 @@
       const ctrl = window.__wingController;
       if (!ctrl || !inspectLayer.classList.contains('active')) return;
 
+      if (drawing) {
+        const rect = gameRect();
+        const at = toFraction(e.clientX, e.clientY);
+        const last = drawing.points[drawing.points.length - 1];
+        if (rect && at && Math.hypot((at[0] - last[0]) * rect.width, (at[1] - last[1]) * rect.height) >= 3) {
+          drawing.points.push(at);
+          renderMarks();
+        }
+        return;
+      }
+      if (editTool === 'mark:pen') return;
+
       if (dragState) {
         if (dragState.mode === 'move') {
           const { x, y } = clientToStageCoords(e.clientX, e.clientY);
@@ -454,6 +658,11 @@
     });
 
     window.addEventListener('pointerup', () => {
+      if (drawing) {
+        drawing = null;
+        reportMarks();
+        return;
+      }
       if (!dragState) return;
       const ctrl = window.__wingController;
       const finished = dragState;
@@ -474,6 +683,11 @@
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
         window.parent.postMessage({ source: 'egret-wing-stage', type: 'hotkey-spark' }, '*');
+        return;
+      }
+      if (e.key === 'Escape' && editTool.startsWith('mark:')) {
+        e.preventDefault();
+        leaveMarkTool();
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && lockedEntityId && inspectLayer.classList.contains('active')) {
@@ -507,6 +721,7 @@
       } else if (msg.type === 'switch-scene') {
         scrubOverlay.classList.remove('visible');
         inspectLayer.classList.remove('active');
+        clearMarks();
         ctrl.setPaused(false);
         await ctrl.switchScene(msg.sceneId);
       } else if (msg.type === 'grant-test-save') {
@@ -524,8 +739,10 @@
         inspectLayer.classList.toggle('active', active);
         if (!active) {
           editTool = 'move';
-          inspectLayer.classList.remove('placing');
+          inspectLayer.classList.remove('placing', 'marking');
         }
+        // Marks belong to the frame they were drawn on; once the game runs on they no longer point at anything.
+        if (!msg.paused) clearMarks();
         renderReticles();
       } else if (msg.type === 'set-inspect') {
         inspectLayer.classList.toggle('active', !!msg.inspect);
@@ -533,8 +750,10 @@
         renderReticles();
       } else if (msg.type === 'set-edit-tool') {
         editTool = msg.tool || 'move';
+        drawing = null;
         inspectLayer.classList.add('active');
         inspectLayer.classList.toggle('placing', editTool.startsWith('place:'));
+        inspectLayer.classList.toggle('marking', editTool.startsWith('mark:'));
         ctrl.setPaused(true);
         renderReticles();
       } else if (msg.type === 'set-safe-guide') {
@@ -615,16 +834,40 @@
         }
       } else if (msg.type === 'restart') {
         scrubOverlay.classList.remove('visible');
-        inspectLayer.classList.remove('active', 'placing');
+        inspectLayer.classList.remove('active', 'placing', 'marking');
+        editTool = 'move';
+        clearMarks();
         lockedEntityId = null;
         ctrl.setPaused(false);
         await ctrl.runtime.rawGame?.restart();
       } else if (msg.type === 'replay-recent') {
         scrubOverlay.classList.remove('visible');
-        inspectLayer.classList.remove('active', 'placing');
+        inspectLayer.classList.remove('active', 'placing', 'marking');
+        editTool = 'move';
+        clearMarks();
         await ctrl.replayRecentInputs(msg.seconds || 5, msg.inputs || null);
+      } else if (msg.type === 'marks-undo') {
+        drawing = null;
+        marks.pop();
+        renderMarks();
+        reportMarks();
+      } else if (msg.type === 'marks-clear') {
+        clearMarks();
+      } else if (msg.type === 'marks-remove') {
+        marks = marks.filter(mark => mark.id !== msg.id);
+        renderMarks();
+        reportMarks();
+      } else if (msg.type === 'capture-marked') {
+        await ctrl.afterNextFrame();
+        const frame = composeMarkedFrame();
+        window.parent.postMessage({
+          source: 'egret-wing-stage',
+          type: 'marked-frame',
+          requestId: msg.requestId,
+          ...(frame || { error: '没能读取舞台画面' })
+        }, '*');
       } else if (msg.type === 'capture-moment') {
-        const captured = ctrl.captureNow(msg.label || '灵感瞬间');
+        const captured = await ctrl.captureNow(msg.label || '灵感瞬间');
         window.parent.postMessage({
           source: 'egret-wing-stage',
           type: 'moment-captured',

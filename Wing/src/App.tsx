@@ -88,6 +88,31 @@ interface AttachmentItem {
   dataUrl: string;
 }
 
+/** A numbered pin the creator put on the paused stage; `x`, `y` are stage design coordinates. */
+interface MarkPin {
+  id: string;
+  n: number;
+  x: number;
+  y: number;
+  entity: { id?: string; label: string; source?: string; role?: string } | null;
+}
+
+/** What is drawn on the paused stage: how many strokes, and the pins in the order they are numbered. */
+interface StageMarks {
+  strokes: number;
+  pins: MarkPin[];
+}
+
+const NO_MARKS: StageMarks = { strokes: 0, pins: [] };
+
+/** The frame the stage captured with the marks drawn into it. */
+interface MarkedFrame {
+  image: string;
+  width: number;
+  height: number;
+  time: number;
+}
+
 function fileToAttachment(file: File): Promise<AttachmentItem> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -878,6 +903,10 @@ export default function App() {
   const [chatAttachments, setChatAttachments] = useState<AttachmentItem[]>([]);
   const [iterating, setIterating] = useState<boolean>(false);
   const [auditing, setAuditing] = useState<boolean>(false);
+  // Marks on the paused stage; the stage keeps the strokes and pins, the workbench the note of each pin.
+  const [marks, setMarks] = useState<StageMarks>(NO_MARKS);
+  const [markNotes, setMarkNotes] = useState<Record<string, string>>({});
+  const markFrameWaiters = useRef(new Map<string, (frame: Partial<MarkedFrame> & { error?: string }) => void>());
 
   // Modals
   const [newSparkModal, setNewSparkModal] = useState<boolean>(false);
@@ -1509,6 +1538,9 @@ export default function App() {
       if (!d || d.source !== 'egret-wing-stage') return;
       if (d.type === 'ready') {
         setStageError('');
+        // A stage that has just loaded has nothing drawn on it.
+        setMarks(NO_MARKS);
+        setMarkNotes({});
         if (Array.isArray(d.scenes)) setScenes(d.scenes);
         if (d.currentScene !== undefined) setCurrentScene(d.currentScene);
         if (pendingForkUiRestoreRef.current) {
@@ -1583,6 +1615,17 @@ export default function App() {
       } else if (d.type === 'moment-captured') {
         setCapturedMoment(d.captured || null);
         setQuickSparkOpen(true);
+      } else if (d.type === 'marks-changed') {
+        const pins: MarkPin[] = Array.isArray(d.pins) ? d.pins : [];
+        setMarks({ strokes: Number(d.strokes) || 0, pins });
+        // A removed pin takes its note with it.
+        setMarkNotes(notes =>
+          Object.fromEntries(Object.entries(notes).filter(([id]) => pins.some(pin => pin.id === id)))
+        );
+      } else if (d.type === 'marked-frame') {
+        markFrameWaiters.current.get(String(d.requestId))?.(d);
+      } else if (d.type === 'edit-tool-changed') {
+        setEditTool(typeof d.tool === 'string' ? d.tool : 'move');
       } else if (d.type === 'hotkey-spark') {
         openQuickSparkCapture();
       } else if (d.type === 'runtime-error') {
@@ -1773,14 +1816,60 @@ export default function App() {
     setQuickSparkOpen(true);
   }
 
+  /** Asks the stage for the frame it shows with the marks drawn into it, once the engine has drawn the next frame. */
+  function captureMarkedFrame(): Promise<MarkedFrame> {
+    const requestId = `marks-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        markFrameWaiters.current.delete(requestId);
+        reject(new Error('没能截取舞台画面：请让舞台保持可见后再提交'));
+      }, 5000);
+      markFrameWaiters.current.set(requestId, frame => {
+        window.clearTimeout(timer);
+        markFrameWaiters.current.delete(requestId);
+        if (typeof frame.image === 'string' && frame.image) resolve(frame as MarkedFrame);
+        else reject(new Error(`没能截取舞台画面：${frame.error || '舞台没有返回画面'}`));
+      });
+      postToStage({ type: 'capture-marked', requestId });
+    });
+  }
+
+  const hasMarks = marks.strokes > 0 || marks.pins.length > 0;
+  const hasMarkNote = marks.pins.some(pin => (markNotes[pin.id] || '').trim());
+
+  /** Chooses what a press on the paused stage does; with the pen or the pin, the chat shows the marks and their notes. */
+  function chooseEditTool(tool: string) {
+    setEditTool(tool);
+    postToStage({ type: 'set-edit-tool', tool });
+    if (tool.startsWith('mark:')) setDockTab('chat');
+  }
+
+  // Escape leaves the pen or the pin wherever the keyboard is; the stage handles it when it has the focus.
+  useEffect(() => {
+    if (!editTool.startsWith('mark:')) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setEditTool('move');
+      postToStage({ type: 'set-edit-tool', tool: 'move' });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editTool, previewOrigin]);
+
   async function handleSendIterate(customPrompt?: string, sparkId?: string) {
     const prompt = (customPrompt ?? chatText).trim();
-    if (!prompt || iterating || !activeId) return;
+    // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
+    const withMarks = customPrompt === undefined && hasMarks;
+    if ((!prompt && !(withMarks && hasMarkNote)) || iterating || !activeId) return;
     setIterating(true);
     setAgentRun(startAgentRun());
-    setAgentProgress({ phase: 'context', detail: '🧠 正在读取作品活体记忆、设定集与 📌 锁定手感参数…' });
+    setAgentProgress({
+      phase: 'context',
+      detail: withMarks ? '📸 正在截取带批注的画面…' : '🧠 正在读取作品活体记忆、设定集与 📌 锁定手感参数…'
+    });
     if (!customPrompt) setChatText('');
     try {
+      const frame = withMarks ? await captureMarkedFrame() : null;
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/iterate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1788,13 +1877,31 @@ export default function App() {
           prompt,
           selectedEntity,
           attachments: chatAttachments,
-          sparkId: sparkId || null
+          sparkId: sparkId || null,
+          ...(frame
+            ? {
+                marks: {
+                  ...frame,
+                  strokes: marks.strokes,
+                  pins: marks.pins.map(pin => ({
+                    x: pin.x,
+                    y: pin.y,
+                    entity: pin.entity,
+                    note: (markNotes[pin.id] || '').trim()
+                  }))
+                }
+              }
+            : {})
         })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
       if (data.notice) notify(data.notice, 12000);
       setChatAttachments([]);
+      if (frame) {
+        postToStage({ type: 'marks-clear' });
+        setMarkNotes({});
+      }
       if (data.tasteProfile) setTasteProfile(data.tasteProfile);
       if (syncAutoFork(data)) {
         return;
@@ -3061,6 +3168,7 @@ export default function App() {
                     setInspectMode(next);
                     setEditTool('move');
                     if (!next) setActiveScrubIdx(null);
+                    if (!next && hasMarks) notify('✏️ 继续玩后画面变了，这一帧上的圈画和批注已清除');
                     postToStage({ type: 'set-paused', paused: next, inspect: next });
                   }}
                 >
@@ -3116,12 +3224,27 @@ export default function App() {
                       type="button"
                       data-testid="btn-point-inspect"
                       className={editTool === 'move' ? 'btn-inspect-active' : ''}
-                      onClick={() => {
-                        setEditTool('move');
-                        postToStage({ type: 'set-edit-tool', tool: 'move' });
-                      }}
+                      onClick={() => chooseEditTool('move')}
                     >
                       ✋ 拖拽/缩放
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-mark-pen"
+                      className={editTool === 'mark:pen' ? 'btn-inspect-active' : ''}
+                      title="在画面上按住拖动，圈出或指向要改的地方"
+                      onClick={() => chooseEditTool('mark:pen')}
+                    >
+                      ✏️ 圈画
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-mark-pin"
+                      className={editTool === 'mark:pin' ? 'btn-inspect-active' : ''}
+                      title="点一下放一个编号钉，在右侧写这里要改什么"
+                      onClick={() => chooseEditTool('mark:pin')}
+                    >
+                      📍 钉批注
                     </button>
 
                     {bundle?.project?.mode !== '3d' && (
@@ -3601,6 +3724,76 @@ export default function App() {
               </div>
 
               <div className="chat-composer">
+                {hasMarks && (
+                  <div className="marks-panel" data-testid="marks-panel">
+                    <div className="marks-head">
+                      <span>
+                        ✏️ 画面批注
+                        {marks.strokes > 0 && ` · 圈画 ${marks.strokes} 笔`}
+                        {marks.pins.length > 0 && ` · ${marks.pins.length} 个钉`}
+                      </span>
+                      <span className="marks-actions">
+                        <button
+                          type="button"
+                          data-testid="marks-undo"
+                          disabled={iterating}
+                          onClick={() => postToStage({ type: 'marks-undo' })}
+                        >
+                          ↶ 撤销
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="marks-clear"
+                          disabled={iterating}
+                          onClick={() => postToStage({ type: 'marks-clear' })}
+                        >
+                          清除
+                        </button>
+                      </span>
+                    </div>
+                    {marks.pins.map(pin => (
+                      <div key={pin.id} className="mark-pin-row">
+                        <span className="mark-pin-badge">{pin.n}</span>
+                        <div className="mark-pin-body">
+                          {pin.entity && <span className="mark-pin-entity">🎯 {pin.entity.label}</span>}
+                          <input
+                            data-testid={`mark-note-${pin.n}`}
+                            value={markNotes[pin.id] || ''}
+                            maxLength={300}
+                            disabled={iterating}
+                            placeholder="这里要改什么…"
+                            onChange={e => {
+                              const note = e.target.value;
+                              setMarkNotes(notes => ({ ...notes, [pin.id]: note }));
+                            }}
+                            onKeyDown={e => {
+                              // Enter that picks a word of an input method is not a request to submit.
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                void handleSendIterate();
+                              }
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="mark-pin-remove"
+                          aria-label={`删除钉 ${pin.n}`}
+                          disabled={iterating}
+                          onClick={() => postToStage({ type: 'marks-remove', id: pin.id })}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                    <div className="marks-hint">
+                      {hasMarkNote || chatText.trim()
+                        ? '提交时，带圈画和编号钉的画面截图会和这些说明一起交给 AI。'
+                        : '在钉旁或下面的输入框写一句要改什么，再提交。'}
+                    </div>
+                  </div>
+                )}
+
                 {selectedEntity && (
                   <div className="selected-entity-chip">
                     <span>
@@ -3725,10 +3918,10 @@ export default function App() {
                       type="button"
                       data-testid="chat-send"
                       className="btn-primary"
-                      disabled={iterating || !chatText.trim()}
+                      disabled={iterating || (!chatText.trim() && !(hasMarks && hasMarkNote))}
                       onClick={() => void handleSendIterate()}
                     >
-                      {iterating ? '进化中…' : '发送 ↗'}
+                      {iterating ? '进化中…' : hasMarks ? '提交批注 ↗' : '发送 ↗'}
                     </button>
                   </div>
                 </div>

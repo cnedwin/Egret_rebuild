@@ -23,6 +23,7 @@ Wing/
 │   ├── agent-orchestrator.mjs    # AI 创意合成、局部迭代与静默自愈编排器
 │   ├── guided-creation.mjs       # 分步创作：设定文档、美术、角色、玩法与音乐的逐步选择
 │   ├── score-synth.mjs           # 把 AI 写的短乐谱演奏成循环 WAV
+│   ├── canvas-marks.mjs          # 暂停画面上的批注：校验后随修改请求交给 AI
 │   ├── multimodal-byok.mjs       # 13 家多模态厂商网关与本地 CLI 自动检测/安装管理器
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
 │   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) 工程扫描与升维迁移器
@@ -34,7 +35,7 @@ Wing/
 │   ├── main.tsx                  # 前端挂载入口
 │   └── styles.css                # 遵循《白鹭引擎 7 视觉规范 v1.0》的深/浅双主题样式表
 ├── public/
-│   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、安全区参考线、快照回溯）
+│   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、画面批注、安全区参考线、快照回溯）
 │   ├── mobile-play.html          # 手机扫码触屏试玩伴侣页（0ms WebSocket 同步滑块）
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
@@ -75,6 +76,7 @@ Wing/
 | | `POST /api/projects/:id/fork` / `open-external` / `rename` | 克隆母版副本、挂载本地磁盘工程、重命名 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
+| 修改游戏 | `POST /api/projects/:id/iterate` | 按创作者的要求修改游戏，可附带暂停画面上的批注 |
 | 多模块 TS | `GET/POST /api/projects/:id/files` | 列出与保存模块（含 TS 语法门禁与快照） |
 | | `POST /api/projects/:id/upgrade-modular` | 一键升级为四目录模块化 TypeScript 工程 |
 | 资产与图集 | `POST /api/projects/:id/assets/import` | 拖拽导入图片/音频/Spine 4.x 资源 |
@@ -115,7 +117,8 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `MODULE_PATH_INVALID` | 400 | 模块路径为空，或用 `..` 跳出了目录。 |
 | `MODULE_PATH_OUTSIDE` | 400 | 模块路径指向项目之外。 |
 | `MODULE_SYNTAX` | 400 | TypeScript 模块无法解析，说明中给出行号和列号。 |
-| `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件。 |
+| `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件；修改游戏需要一句话，或至少一个批注钉上的说明。 |
+| `MARKS_INVALID` | 400 | 修改请求附带的批注无法使用：截图不是它声明的 PNG 或 JPEG、批注钉超过 12 个，或者什么都没画。 |
 | `REVISION_NOT_FOUND` | 404 | 项目没有这个历史版本。 |
 | `SLOT_NOT_FOUND` | 404 | 项目没有这个资产槽位。 |
 | `SLOT_KIND_INVALID` | 400 | 新槽位在这款游戏里不会显示：3D 游戏里的图片或骨骼，或 2D 游戏里的 3D 模型。 |
@@ -198,6 +201,18 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 - **游戏。** 编写者会收到设定文档、每一步的选择和选定的图片，游戏以设定文档中的名字命名。透明背景的主角图会成为 2D 游戏的第一个图片槽位，除非要为主角生成序列帧或骨骼。选定的音乐成为 `theme-bgm` 槽位。设定文档和选定的文件保存在游戏的 `design` 文件夹中，设定文档同时成为它的作品设定集。
 
 分步创作保存在 Wing 主目录的 `guided/` 下，直到游戏写成或创作者放弃。分步创作需要 AI；没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝。
+
+### 暂停画面上的批注
+
+游戏暂停时，创作者可以用画笔圈出或指向画面上的东西，也可以用钉子工具放置编号批注钉，最多 12 个。对话区列出每个钉、它下面的对象，以及一个填写「这里要改什么」的输入框；批注可以逐笔撤销，也可以全部清除。按 Esc 退出画笔或钉子工具。批注只属于暂停的那一帧：游戏继续、重开或重新加载时会被清除。
+
+从对话区带着批注发出的修改请求附带 `marks`：画上批注的那一帧（JPEG data URL）、它的尺寸和时间点、圈画的笔数，以及每个钉的舞台坐标、钉下的对象和说明。
+
+- **画面。** 引擎不保留绘制缓冲，在两帧之间读取画布只会得到空白。舞台在动画帧回调中、引擎画完之后合成画面，取页面上的所有画布；3D 游戏的世界画在单独的一块画布上。时间轴快照和 Alt+Space 截取的灵感瞬间也按同样的方式截取。
+- **请求。** `server/canvas-marks.mjs` 校验批注，并告诉 AI 这一帧在什么时间点标注，以及每个钉的位置、钉下的对象和说明。它还说明红线和编号钉是创作者加的标注，不是游戏内容。
+- **图片。** 带批注的画面和这次修改附带的每张图片会写入为这次修改创建的临时文件夹。Codex 通过 `--image` 收到图片；Claude Code 会被告知图片的位置，并可以读取所在文件夹；模型以附件形式收到图片。修改写完后，临时文件夹即被删除。
+
+修改请求需要一句话，或至少一个批注钉上的说明；无法使用的批注以 `MARKS_INVALID` 拒绝。这两项检查都在复制模板之前进行。
 
 ## 7. 资产槽位
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing lets a creator circle and pin notes on the paused game",
+    "body": "While a game is paused in Egret Wing, a creator can circle or point at things with a pen and put numbered pins on the stage, writing what should change at each pin. The marks go with the next request in the chat: the AI is shown the paused frame with the marks drawn in and told what each pin says and what it stands on. Codex and Claude Code now also see the pictures attached to a request. The timeline pictures and the moment captured with Alt+Space now show the game, where they were blank before."
+  },
+  "zh": {
+    "title": "Egret Wing 可以在暂停的游戏画面上圈画并钉批注",
+    "body": "在 Egret Wing 中暂停游戏后，创作者可以用画笔圈出或指向画面上的东西，放置编号批注钉，并在每个钉旁写下这里要改什么。这些批注随对话区的下一条修改请求一起发出：AI 会看到画上批注的那一帧，并得知每个钉的说明和钉下的对象。Codex 和 Claude Code 现在也能看到修改请求附带的图片。时间轴快照和 Alt+Space 截取的灵感瞬间现在会显示游戏画面，之前它们是空白的。"
+  }
+}

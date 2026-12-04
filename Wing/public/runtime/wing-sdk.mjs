@@ -250,6 +250,8 @@ function createWingController(mode, initialConfig) {
     modalPaused: false,
     lowEndSim: false,
     inspectMode: false,
+    // True while the engine runs a frame's update; the frame is drawn before the work queued meanwhile runs.
+    inFrame: false,
     selectedEntityId: null,
     replaying: false,
     replayQueue: [],
@@ -269,25 +271,73 @@ function createWingController(mode, initialConfig) {
   let thumbCanvas = null;
   let thumbCtx = null;
 
-  function captureThumb(canvas, eventLabel = null) {
-    if (!canvas || typeof document === 'undefined' || globalThis.__EGRET7_WEAPP_ADAPTED__) return null;
+  /**
+   * Draws the stage as the player sees it into `ctx`, `width` by `height`: every canvas on the page that is not marked
+   * `data-wing-overlay`, in document order, where it shows over the game's canvas. A 3D game draws its world on a
+   * canvas of its own under the game's canvas.
+   *
+   * The engine does not keep its drawing buffer, so a canvas reads as blank except right after the engine has drawn a
+   * frame: call this from the frame itself, after it is drawn, or from an animation frame callback.
+   */
+  function drawStage(ctx, width, height) {
+    const canvas = runtime.rawGame?.canvas;
+    if (!canvas || typeof document === 'undefined') return false;
+    const frame = canvas.getBoundingClientRect();
+    if (!frame.width || !frame.height) return false;
+    const sx = width / frame.width;
+    const sy = height / frame.height;
+    ctx.fillStyle = '#0B141B';
+    ctx.fillRect(0, 0, width, height);
+    for (const layer of document.querySelectorAll('canvas')) {
+      if (layer.dataset.wingOverlay !== undefined || !layer.width || !layer.height) continue;
+      const box = layer.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      ctx.drawImage(layer, (box.left - frame.left) * sx, (box.top - frame.top) * sy, box.width * sx, box.height * sy);
+    }
+    return true;
+  }
+
+  /** Waits for the next animation frame, whose callbacks run after the engine has drawn it. */
+  function afterNextFrame() {
+    return new Promise(resolve =>
+      typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : resolve()
+    );
+  }
+
+  /**
+   * Keeps a small picture of the stage on the timeline, with the frame, time and state it is called at. Called while
+   * the engine updates a frame, it draws once that frame is drawn, before the browser shows it; called at any other
+   * time, it draws after the next frame. Resolves to the picture, or null when none could be drawn.
+   */
+  function captureThumb(eventLabel = null) {
+    if (!runtime.rawGame?.canvas || typeof document === 'undefined' || globalThis.__EGRET7_WEAPP_ADAPTED__) {
+      return Promise.resolve(null);
+    }
+    const taken = {
+      frame: runtime.frameCount,
+      time: Number((runtime.rawGame?.time || 0).toFixed(2)),
+      state: { ...runtime.latestState },
+      event: eventLabel
+    };
+    const drawn = runtime.inFrame ? Promise.resolve() : afterNextFrame();
+    return drawn.then(() => keepThumb(taken));
+  }
+
+  /** Draws the stage into a timeline picture now and keeps it; null when it cannot be drawn. */
+  function keepThumb(taken) {
     try {
+      const canvas = runtime.rawGame.canvas;
+      const width = 288;
+      const height = Math.max(54, Math.min(512, Math.round((width * canvas.height) / Math.max(1, canvas.width))));
       if (!thumbCanvas) {
         thumbCanvas = document.createElement('canvas');
-        thumbCanvas.width = 288;
-        thumbCanvas.height = 162;
         thumbCtx = thumbCanvas.getContext('2d');
       }
-      thumbCtx.clearRect(0, 0, 288, 162);
-      thumbCtx.drawImage(canvas, 0, 0, 288, 162);
+      thumbCanvas.width = width;
+      thumbCanvas.height = height;
+      if (!drawStage(thumbCtx, width, height)) return null;
       const dataUrl = thumbCanvas.toDataURL('image/jpeg', 0.62);
-      const snap = {
-        frame: runtime.frameCount,
-        time: Number((runtime.rawGame?.time || 0).toFixed(2)),
-        dataUrl,
-        state: { ...runtime.latestState },
-        event: eventLabel
-      };
+      const snap = { ...taken, dataUrl };
       runtime.snapshots.push(snap);
       if (runtime.snapshots.length > 32) runtime.snapshots.shift();
       return snap;
@@ -933,7 +983,7 @@ function createWingController(mode, initialConfig) {
       }
       runtime.latestEvent = ev;
       if (runtime.rawGame?.canvas && ['milestone', 'hit', 'miss', 'bell', 'win', 'fail'].includes(kind)) {
-        captureThumb(runtime.rawGame.canvas, label);
+        captureThumb(label);
       }
       postToWorkbench('timeline-event', { event: ev });
     },
@@ -1896,6 +1946,12 @@ function createWingController(mode, initialConfig) {
   }
 
   function stepInstrumentation(dt) {
+    if (!runtime.inFrame) {
+      runtime.inFrame = true;
+      queueMicrotask(() => {
+        runtime.inFrame = false;
+      });
+    }
     runtime.frameCount++;
     runtime.fpsAccum += dt > 0 ? dt : 1 / 60;
     runtime.fpsFrames++;
@@ -1928,7 +1984,7 @@ function createWingController(mode, initialConfig) {
     }
 
     if (runtime.frameCount % SNAPSHOT_STRIDE === 0 && runtime.rawGame?.canvas) {
-      captureThumb(runtime.rawGame.canvas, null);
+      captureThumb(null);
     }
 
     for (const holder of modelHolders.values()) {
@@ -2457,8 +2513,11 @@ function createWingController(mode, initialConfig) {
         boxes: getEntityScreenBoxes()
       };
     },
-    captureNow(label = '手动快照') {
-      const snap = runtime.rawGame?.canvas ? captureThumb(runtime.rawGame.canvas, label) : null;
+    drawStage,
+    afterNextFrame,
+    /** Keeps a timeline picture of the next frame, and resolves to it with the inputs and state that led to it. */
+    async captureNow(label = '手动快照') {
+      const snap = await captureThumb(label);
       return {
         snapshot: snap,
         recentInputs: runtime.currentRunInputs.slice(-300),

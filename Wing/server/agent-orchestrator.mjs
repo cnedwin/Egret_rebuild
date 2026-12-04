@@ -27,6 +27,7 @@ import {
 } from './engine-check.mjs';
 import { reconcileSlots } from './play-preview.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
+import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 
 /** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
 const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
@@ -1351,7 +1352,29 @@ export class AgentOrchestrator {
     return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
   }
 
-  async iterateProject({ projectId, prompt, selectedEntity = null, attachments = [], sparkId = null }) {
+  /**
+   * Changes a game as the creator asks. `marks` are what the creator drew on the paused stage (`readCanvasMarks`):
+   * the AI is shown the marked frame and told what each pin says. The picture, and each picture the creator attached,
+   * reach a local agent as files that are removed once the edit is written.
+   */
+  async iterateProject({ attachments = [], marks = null, ...request }) {
+    const pictures = prepareEditPictures({ marks, attachments });
+    try {
+      return await this.writeEdit({ ...request, marks, attachments: pictures.attachments, images: pictures.images });
+    } finally {
+      pictures.dispose();
+    }
+  }
+
+  async writeEdit({
+    projectId,
+    prompt,
+    selectedEntity = null,
+    attachments = [],
+    images = [],
+    sparkId = null,
+    marks = null
+  }) {
     const dir = this.resolveDir(projectId);
     const metaPath = path.join(dir, 'wing.project.json');
     const tuningPath = path.join(dir, 'tuning.json');
@@ -1363,7 +1386,10 @@ export class AgentOrchestrator {
     const currentTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
     const currentCode = isModular ? bundleModularTsProject(dir) : fs.readFileSync(codePath, 'utf8');
 
-    const learnedTraits = this.memory.learnFromUserPrompt(prompt);
+    // What the AI is asked: the creator's words, then what the marks on the stage say.
+    const instruction = [prompt, markedPrompt(marks)].filter(Boolean).join('\n\n');
+    const notes = markNotes(marks);
+    const learnedTraits = this.memory.learnFromUserPrompt([prompt, ...notes].filter(Boolean).join('\n'));
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
 
     const existingRevs = this.memory.getRevisions(projectId);
@@ -1385,7 +1411,7 @@ export class AgentOrchestrator {
 
     if (isModular) {
       // === MODULAR TYPESCRIPT SURGICAL DIFF PATCH PIPELINE (P0-2) ===
-      const retrieved = retrieveRelevantModules(dir, prompt, selectedEntity);
+      const retrieved = retrieveRelevantModules(dir, instruction, selectedEntity || pinnedEntity(marks));
       this.reportProgress(
         projectId,
         'retrieve',
@@ -1399,7 +1425,7 @@ export class AgentOrchestrator {
         `检索命中的相关模块源码：\n` +
           retrieved.selectedFiles.map(f => `### ${f.path}\n\`\`\`ts\n${f.content}\n\`\`\``).join('\n\n'),
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
-        `用户迭代指令：\n${prompt}`
+        `用户迭代指令：\n${instruction}`
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -1416,6 +1442,7 @@ export class AgentOrchestrator {
         systemPrompt: MODULAR_PATCH_CONTRACT + engineGuideSection(),
         userPrompt: modularPrompt,
         attachments,
+        images,
         accept: parsed => {
           if (!parsed?.patches?.length) return '没有返回模块补丁';
           const pOut = applySurgicalPatches(dir, parsed.patches);
@@ -1472,7 +1499,7 @@ export class AgentOrchestrator {
           projectDir: dir,
           project,
           tuning: currentTuning,
-          prompt,
+          prompt: instruction,
           selectedEntity
         });
         patchedFiles = modOut.patchedFiles || [];
@@ -1492,7 +1519,7 @@ export class AgentOrchestrator {
         selectedEntity ? `用户在暂停画布上点选的目标对象：${JSON.stringify(selectedEntity)}` : '',
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
         `当前 game.mjs：\n\`\`\`js\n${currentCode}\n\`\`\``,
-        `用户的修改与升维指令：\n${prompt}`,
+        `用户的修改与升维指令：\n${instruction}`,
         '请善用 wing.juice (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore)，在不破坏已有核心循环与所有 @pinned 锁定参数的前提下完成修改，返回完整 JSON（包含 summary, gameMjs, tuning）。'
       ]
         .filter(Boolean)
@@ -1510,6 +1537,7 @@ export class AgentOrchestrator {
         systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
         userPrompt: editPrompt,
         attachments,
+        images,
         accept: parsed => validateGeneratedMjs(parsed.gameMjs),
         engine: gameMjsEngineReview(project.mode, engineBefore),
         cliLabel: name => `💻 正在通过本机 ${name} 增量重构 game.mjs…`,
@@ -1527,7 +1555,7 @@ export class AgentOrchestrator {
             project,
             code: currentCode,
             tuning: currentTuning,
-            prompt,
+            prompt: instruction,
             selectedEntity
           }),
           offline: true
@@ -1558,7 +1586,7 @@ export class AgentOrchestrator {
 
     this.memory.saveRevisionSnapshot(projectId, {
       revision: nextRev,
-      summary: result.summary || prompt.slice(0, 40),
+      summary: result.summary || (prompt || notes.join('；')).slice(0, 40),
       code: result.gameMjs,
       tuning: guardedTuning
     });
@@ -1582,9 +1610,20 @@ export class AgentOrchestrator {
         : '';
     const notice = offlineNotice || aiNotice;
     const replyText = [notice, result.summary, ...extraNotes].filter(Boolean).join('\n\n');
+    const marked = marks
+      ? `[✏️ 画面批注：${[marks.pins.length && `${marks.pins.length} 个钉`, marks.strokes && `${marks.strokes} 笔圈画`]
+          .filter(Boolean)
+          .join('、')}]`
+      : '';
     this.memory.appendChatMessage(projectId, {
       role: 'user',
-      text: selectedEntity ? `[🎯 指向 ${selectedEntity.label}] ${prompt}` : prompt
+      text: [
+        selectedEntity ? `[🎯 指向 ${selectedEntity.label}]` : '',
+        marked,
+        [prompt, ...notes].filter(Boolean).join('\n')
+      ]
+        .filter(Boolean)
+        .join(' ')
     });
     const assistantMsg = this.memory.appendChatMessage(projectId, {
       role: 'assistant',
