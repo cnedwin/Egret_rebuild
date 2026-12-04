@@ -54,4 +54,6 @@ npm test
 npm run build:desktop
 ```
 
+The three browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
+
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.
