@@ -130,10 +130,12 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
-   Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral -` 运行：它从标准输入读取规格，不写任何文件。Agent 最多运行 15 分钟。
+   Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
 2. 配置了 API 密钥的模型。
 
 `GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
+
+生成或修改进行时，编辑器 WebSocket 的 `agent-progress` 消息说明进展。本机 Agent 开始工作时发出阶段 `cli`，其中 `agent` 是它的名称。工作期间，阶段 `cli-activity` 带有 `chars`（到目前为止写出的字符数），并不时带有 `note`（它正在做什么：思考、查看文件或使用工具）。新建游戏窗口和对话区显示步骤、已用时间、移动的进度条和 Agent 最近的动态。
 
 游戏由创作者的描述决定：题材、操作和描述中提到的每个系统。Wing 要求的深度（成长、反馈、打击感）只在适合这款游戏的地方加入。
 

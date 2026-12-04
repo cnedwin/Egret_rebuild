@@ -123,10 +123,12 @@ A new game and an edit are written by the creator's AI, in this order:
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
-   Codex runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral -`: it reads the specification on standard input and writes no files. An agent has 15 minutes.
+   Codex runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -`: it reads the specification on standard input, writes no files of the project, streams its events and leaves its answer in a temporary file. Claude Code runs as `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages`. An agent has 30 minutes.
 2. A model with an API key.
 
 `GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
+
+While a creation or an edit runs, the editor socket's `agent-progress` messages say where it is. A local agent's turn begins with phase `cli`, which names the `agent`. While it works, phase `cli-activity` carries `chars`, the characters it has written so far, and from time to time `note`, what it is doing: thinking, reading a file or using a tool. The new-game window and the chat show the steps, the time taken, a moving bar and the agent's latest reports.
 
 The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
 

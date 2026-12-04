@@ -2,10 +2,10 @@
   "date": "2026-12-04",
   "en": {
     "title": "Wing builds the game you describe, or tells you why it cannot",
-    "body": "Egret Wing now finds the Codex and Claude Code agents that the desktop apps install on Windows, and gives a local agent 15 minutes to write a game. The creator's description defines the game; Wing no longer turns every idea into a boss arena. When the chosen AI is missing or fails, Wing makes nothing and reports AI_UNAVAILABLE or AI_GENERATION_FAILED with the reason. With several local agents installed, Wing tries each in turn and reports why an earlier one failed, in that agent's own words, such as a Claude Code that is not signed in. With no AI connected, the new-game window says so before anything is made, and the offline game names the genre it used. Offline games are named in the creator's own words."
+    "body": "Egret Wing now finds the Codex and Claude Code agents that the desktop apps install on Windows, and gives a local agent 30 minutes to write a game. While it writes, the new-game window and the chat show the steps, the time taken and what the agent reports. The creator's description defines the game; Wing no longer turns every idea into a boss arena. When the chosen AI is missing or fails, Wing makes nothing and reports AI_UNAVAILABLE or AI_GENERATION_FAILED with the reason. With several local agents installed, Wing tries each in turn and reports why an earlier one failed, in that agent's own words, such as a Claude Code that is not signed in. With no AI connected, the new-game window says so before anything is made, and the offline game names the genre it used. Offline games are named in the creator's own words, and draft cards show the names and text a model gives them."
   },
   "zh": {
     "title": "Wing 按你的描述生成游戏，做不到时说明原因",
-    "body": "Egret Wing 现在能找到 Windows 上 Codex 和 Claude 桌面应用自带的命令行 Agent，并给本机 Agent 15 分钟来编写游戏。游戏由创作者的描述决定，不再把每个想法都做成首领战。选定的 AI 不可用或失败时，Wing 不生成任何内容，并以 AI_UNAVAILABLE 或 AI_GENERATION_FAILED 说明原因。装有多个本机 Agent 时，Wing 依次尝试，并用 Agent 自己的原话说明前一个失败的原因，例如 Claude Code 没有登录。没有连接 AI 时，新建游戏窗口会在生成前提示；离线生成的游戏会说明套用的玩法。离线游戏改用创作者自己的词语命名。"
+    "body": "Egret Wing 现在能找到 Windows 上 Codex 和 Claude 桌面应用自带的命令行 Agent，并给本机 Agent 30 分钟来编写游戏。编写期间，新建游戏窗口和对话区会显示步骤、已用时间和 Agent 报告的进展。游戏由创作者的描述决定，不再把每个想法都做成首领战。选定的 AI 不可用或失败时，Wing 不生成任何内容，并以 AI_UNAVAILABLE 或 AI_GENERATION_FAILED 说明原因。装有多个本机 Agent 时，Wing 依次尝试，并用 Agent 自己的原话说明前一个失败的原因，例如 Claude Code 没有登录。没有连接 AI 时，新建游戏窗口会在生成前提示；离线生成的游戏会说明套用的玩法。离线游戏改用创作者自己的词语命名；三选一卡片会显示模型给出的名称和说明。"
   }
 }

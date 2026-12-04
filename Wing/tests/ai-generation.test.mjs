@@ -50,7 +50,24 @@ async function startWing(t, providers) {
     });
     return { status: res.status, ...(await res.json()) };
   };
-  return { call, gamesRoot, projects: () => fs.readdirSync(gamesRoot).sort() };
+  return { call, url: app.url, gamesRoot, projects: () => fs.readdirSync(gamesRoot).sort() };
+}
+
+/** Collects the progress the workbench is sent, as the editor's socket receives it. */
+async function watchProgress(t, url) {
+  const { WebSocket } = await import('ws');
+  const socket = new WebSocket(url.replace(/^http/, 'ws') + '/ws', { origin: url });
+  const progress = [];
+  socket.on('message', raw => {
+    const message = JSON.parse(raw);
+    if (message.event === 'agent-progress') progress.push(message);
+  });
+  await new Promise((resolve, reject) => {
+    socket.once('open', resolve);
+    socket.once('error', reject);
+  });
+  t.after(() => socket.close());
+  return progress;
 }
 
 /**
@@ -144,12 +161,53 @@ test('the chosen local agent writes the game from the creator description', asyn
   assert.equal(created.project.synthesizedBy, '本机 OpenAI Codex CLI');
   assert.equal(created.project.notice, undefined);
   const given = agent.given();
-  assert.deepEqual(given.args, ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '-']);
+  const [answerFile] = given.args.splice(given.args.indexOf('--output-last-message') + 1, 1);
+  assert.deepEqual(given.args, [
+    'exec',
+    '--skip-git-repo-check',
+    '--sandbox',
+    'read-only',
+    '--ephemeral',
+    '--json',
+    '--output-last-message',
+    '-'
+  ]);
+  assert.equal(path.dirname(answerFile), os.tmpdir());
+  assert.equal(fs.existsSync(answerFile), false);
   assert.ok(given.specification.includes(FISHING_BRIEF));
   assert.ok(given.specification.includes("THE CREATOR'S DESCRIPTION DEFINES THE GAME"));
   const tuning = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'tuning.json'), 'utf8'));
   assert.deepEqual(tuning, { schemaVersion: 1, parameters: [], presets: [] });
 });
+
+for (const [id, name, notes] of [
+  ['codex', 'OpenAI Codex CLI', ['开始编写', '思考：Designing fish tiers', '查看：ls docs']],
+  ['claude', 'Claude Code CLI', ['开始编写', '思考：Laying out the harbour']]
+]) {
+  test(`what ${name} is doing reaches the workbench while it writes`, async t => {
+    const agent = fakeAgent(t, id + '-events', id);
+    const wing = await startWing(t, {
+      preferredBrain: 'local-cli',
+      preferredCli: id,
+      customCliPaths: { [id]: agent.bin }
+    });
+    const progress = await watchProgress(t, wing.url);
+    const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+    assert.equal(created.status, 200);
+    assert.equal(created.project.title, '海边捕鱼图鉴');
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const start = progress.find(event => event.phase === 'cli');
+    assert.equal(start.agent, name);
+    const activity = progress.filter(event => event.phase === 'cli-activity');
+    assert.ok(activity.every(event => event.agent === name && Number.isInteger(event.chars)));
+    assert.deepEqual(activity.map(event => event.note).filter(Boolean), notes);
+    // Codex sends its answer whole; Claude Code streams it, and the count grows as it writes.
+    const written = activity.at(-1).chars;
+    if (id === 'claude') assert.ok(written > 1000, `${written} characters`);
+    else assert.equal(written, 0);
+  });
+}
 
 test('a local agent that fails makes no game, and the API says why', async t => {
   const agent = fakeAgent(t, 'fail');

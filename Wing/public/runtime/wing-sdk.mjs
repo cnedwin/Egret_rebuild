@@ -1054,10 +1054,20 @@ function createWingController(mode, initialConfig) {
           'background:rgba(4,8,19,0.82);backdrop-filter:blur(7px);padding:18px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
         ].join(';');
 
+        // Games name a card by `title` (the declared field), `name` or `label` and describe it by `desc` or
+        // `description`: models write all of these, so the card shows whichever it has.
+        const escape = value =>
+          String(value ?? '').replace(
+            /[&<>"']/g,
+            ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+          );
+        const cardName = card => String(card?.title ?? card?.name ?? card?.label ?? card?.id ?? '');
+        const cardText = card => String(card?.desc ?? card?.description ?? card?.detail ?? '');
+
         const header = document.createElement('div');
         header.style.cssText = 'text-align:center';
         header.innerHTML =
-          `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${title || '🎴 战技觉醒 · 三选一构筑'}</div>` +
+          `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${escape(title || '🎴 战技觉醒 · 三选一构筑')}</div>` +
           `<div style="font-size:12px;color:#94a3b8;margin-top:4px">点击卡片或按键盘【1 / 2 / 3】立即进化流派并继续激战</div>`;
         overlay.appendChild(header);
 
@@ -1069,7 +1079,7 @@ function createWingController(mode, initialConfig) {
           try {
             runtime.rawGame?.sfx?.play('powerup', { pitch: 1.08 });
           } catch {}
-          wing.emitEvent('milestone', `构筑觉醒：${card.name}`);
+          wing.emitEvent('milestone', `构筑觉醒：${cardName(card)}`);
           if (onSelect) onSelect(card, idx);
         };
 
@@ -1091,11 +1101,11 @@ function createWingController(mode, initialConfig) {
           };
           btn.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <span style="font-size:22px">${card.icon || '⚡'}</span>
-              <span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35)">键 [${idx + 1}] · ${card.tag || '战技强化'}</span>
+              <span style="font-size:22px">${escape(card.icon || '⚡')}</span>
+              <span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35)">键 [${idx + 1}] · ${escape(card.tag || '战技强化')}</span>
             </div>
-            <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${card.name}</div>
-            <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${card.desc}</div>
+            <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${escape(cardName(card))}</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${escape(cardText(card))}</div>
           `;
           btn.onclick = ev => {
             ev.stopPropagation();

@@ -8,6 +8,7 @@
  *  3) Built-in 6-Genre Deep Gameplay DNA Engine (`server/gameplay-dna-library.mjs`: Counter-Parry / Ricochet / Rhythm Feint / Survivor / Stealth / 3D Boss!)
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { inferRichGameBlueprint, synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
@@ -43,7 +44,7 @@ THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, it
 DEPTH TOOLKIT, WHERE IT FITS THE DESCRIBED GAME:
 1. **Skill-Expressive Risk/Reward Counterplay**: Give the player an active skill ceiling (e.g. Perfect Parry reflecting enemy shots, Near-Miss Graze cooldown refund, Power-Smash timing, Mid-Air Feint reading, Vision-Cone Sonic Decoy lure, or Orbit+Main-Weapon synergy).
 2. **3-Act Flow Escalation**: Wave 1 (fast <1s onboarding feedback) -> Wave 2 (mixed elite enemies with fair warning telegraphs) -> Wave 3 (Named Multi-Attack Boss Finale with HP bar & stun/break window!).
-3. **Mid-Run Build Variety (Roguelite 3-Choice Perk Draft)**: At Wave/Level transition, call \`wing.juice.draftCards(title, [card1, card2, card3], card => ...)\` so every run builds differently!
+3. **Mid-Run Build Variety (Roguelite 3-Choice Perk Draft)**: At Wave/Level transition, call \`wing.juice.draftCards(title, [card1, card2, card3], card => ...)\` so every run builds differently! Each card is \`{ id, title, desc, icon? }\`: \`title\` is the name shown on the card and \`desc\` the line under it. The draft pauses the game until the player picks.
 4. **Full 60FPS Game Feel (\`wing.juice\` + Egret 7 Feel)**: Combine \`game.hitStop(0.05)\`, \`game.shake(6, 0.2)\`, \`wing.juice.popup(x, y, '+150 PERFECT!', { color: 0xfde047 })\`, \`wing.juice.squash(node, 1.3, 0.72)\`, \`wing.juice.trail(x, y, { color })\`, \`wing.juice.telegraphRing(x, y, r, sec, onFire)\`, \`wing.juice.telegraphBeam(x1,y1,x2,y2, sec, onFire)\`, \`wing.juice.banner(title, sub)\`, escalating SFX \`pitch\`, dynamic \`game.music.intensity\`, and \`wing.juice.rankFromScore(score, parScore, hp)\` (\`SSS/S/A/B\` medal + \`game.save('bestScore', ...)\`).
 5. **Dual Input Ergonomics**: Always support BOTH keyboard (\`game.keys.axis()\`, \`pressed('space')\`) AND mouse/touch (\`game.pointer.down/x/y\`).
 
@@ -103,7 +104,10 @@ function validateGeneratedMjs(code) {
 }
 
 /** How long a local agent may take to write a whole game or a patch before Wing stops it. */
-const AGENT_CLI_TIMEOUT_MS = 15 * 60 * 1000;
+const AGENT_CLI_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** How often, at most, the count of what an agent has written is reported while it writes. */
+const AGENT_ACTIVITY_INTERVAL_MS = 1000;
 
 /**
  * No AI wrote what the creator asked for: the chosen AI is missing, or it ran and failed. Wing reports this instead of
@@ -172,8 +176,10 @@ async function runAiAttempts({
     });
   }
   for (const cli of wantsCli ? localClis : []) {
-    reportProgress('cli', cliLabel(cli.name));
-    const cliRes = await tryRunLocalAgentCli(cli.binaryPath, cli.id, cliPrompt, cwd);
+    reportProgress('cli', cliLabel(cli.name), { agent: cli.name });
+    const cliRes = await tryRunLocalAgentCli(cli.binaryPath, cli.id, cliPrompt, cwd, {
+      onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+    });
     if (!cliRes.ok) {
       attempts.push({ name: cli.name, ran: true, detail: cliRes.error });
     } else {
@@ -222,11 +228,12 @@ function refuseWithoutAi(attempts, what) {
 }
 
 /**
- * Why a local agent wrote nothing, in its own words. An agent may print its error on either stream: Claude Code, for
- * one, answers "Not logged in · Please run /login" on standard output.
+ * Why a local agent wrote nothing, in its own words: the first of `outputs` that says anything. An agent may print its
+ * error on either stream: Claude Code, for one, answers "Not logged in · Please run /login" on standard output.
  */
-export function agentFailure(code, stderr, stdout) {
-  const said = (String(stderr).trim() || String(stdout).trim()).split('\n').slice(-3).join(' ').trim().slice(0, 300);
+export function agentFailure(code, ...outputs) {
+  const first = outputs.map(output => String(output ?? '').trim()).find(Boolean) || '';
+  const said = first.split('\n').slice(-3).join(' ').trim().slice(0, 300);
   if (/not logged in|please run \/login|codex login|log ?in required|unauthori[sz]ed/i.test(said)) {
     return `没有登录（它的回复：“${said}”）。请先用它登录，或在「AI 模型中心」改选其他 AI`;
   }
@@ -234,15 +241,96 @@ export function agentFailure(code, stderr, stdout) {
   return said ? `运行失败（退出码 ${code}）：${said}` : `运行失败：退出码 ${code}`;
 }
 
-function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_CLI_TIMEOUT_MS) {
+/** The first line of what an agent says, without Markdown marks. */
+function headline(text) {
+  const line =
+    String(text ?? '')
+      .split('\n')
+      .map(part => part.trim())
+      .find(Boolean) || '';
+  return line
+    .replace(/^#+\s*/, '')
+    .replace(/\*\*|__|`/g, '')
+    .slice(0, 120);
+}
+
+/**
+ * Reads one event of a local agent's JSON stream: a line the creator can watch (`note`), text the agent has just
+ * written (`delta`), its final answer (`final`) or why it stopped (`failure`). Codex writes `codex exec --json` events
+ * and Claude Code `--output-format stream-json` events; any other event reads as nothing.
+ */
+export function readAgentEvent(kind, event) {
+  if (!event || typeof event !== 'object') return {};
+  const noted = (label, text) => (headline(text) ? { note: label + headline(text) } : {});
+  if (kind === 'codex') {
+    const item = event.item || {};
+    if (event.type === 'turn.started') return { note: '开始编写' };
+    if (event.type === 'turn.failed') return { failure: String(event.error?.message || '这一轮没有完成') };
+    if (event.type === 'error') return { failure: String(event.message || '出错了') };
+    if (event.type === 'item.completed' && item.type === 'reasoning') return noted('思考：', item.text);
+    if (event.type === 'item.completed' && item.type === 'agent_message') return { final: String(item.text ?? '') };
+    if (event.type === 'item.started' && item.type === 'command_execution') return noted('查看：', item.command);
+    if (event.type === 'item.started' && item.type === 'web_search') return noted('搜索：', item.query);
+    if (event.type === 'item.started' && item.type === 'mcp_tool_call') {
+      return noted('使用工具：', [item.server, item.tool].filter(Boolean).join('.'));
+    }
+    return {};
+  }
+  if (kind === 'claude') {
+    if (event.type === 'system' && event.subtype === 'init') return { note: '开始编写' };
+    if (event.type === 'stream_event') {
+      const delta = event.event?.delta;
+      return delta?.type === 'text_delta' ? { delta: String(delta.text ?? '') } : {};
+    }
+    if (event.type === 'assistant') {
+      const notes = (event.message?.content || [])
+        .map(block =>
+          block.type === 'thinking'
+            ? noted('思考：', block.thinking).note
+            : block.type === 'tool_use'
+              ? noted('使用工具：', block.name).note
+              : null
+        )
+        .filter(Boolean);
+      return notes.length ? { note: notes.join('；') } : {};
+    }
+    if (event.type === 'result') {
+      return event.is_error
+        ? { failure: String(event.result || event.subtype || '出错了') }
+        : { final: String(event.result ?? '') };
+    }
+  }
+  return {};
+}
+
+/**
+ * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
+ * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
+ * agent, or one whose events cannot be read, answers in plain text.
+ */
+function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity } = {}) {
   return new Promise(resolve => {
     const stdinInstruction = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+    const lastMessageFile =
+      kind === 'codex'
+        ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
+        : null;
     let args = [];
     if (kind === 'claude') {
-      args = ['-p', stdinInstruction, '--output-format', 'text'];
+      args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     } else if (kind === 'codex') {
       // Codex only reads the specification and answers: no repository check, no writes, no saved session.
-      args = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '-'];
+      args = [
+        'exec',
+        '--skip-git-repo-check',
+        '--sandbox',
+        'read-only',
+        '--ephemeral',
+        '--json',
+        '--output-last-message',
+        lastMessageFile,
+        '-'
+      ];
     } else if (kind === 'gemini' || kind === 'qwen') {
       args = ['-p', stdinInstruction];
     } else if (kind === 'opencode') {
@@ -253,6 +341,52 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_C
     let stdout = '';
     let stderr = '';
     let settled = false;
+    // What the event stream says: the plain lines among it, the text written so far, the answer and any failure.
+    let pending = '';
+    let plain = '';
+    let written = 0;
+    let final = '';
+    let failure = '';
+    let reportedAt = 0;
+    const report = note => {
+      if (!onActivity) return;
+      const now = Date.now();
+      if (!note && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
+      reportedAt = now;
+      try {
+        onActivity({ chars: written, ...(note ? { note } : {}) });
+      } catch {}
+    };
+    const streams = kind === 'codex' || kind === 'claude';
+    const readLine = line => {
+      // An event is a line holding one object with a `type`; a game written as one line of JSON is not one.
+      let event = null;
+      if (streams && line.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(line);
+          if (typeof parsed?.type === 'string') event = parsed;
+        } catch {}
+      }
+      if (!event) {
+        plain += line + '\n';
+        return;
+      }
+      const read = readAgentEvent(kind, event);
+      if (read.delta) written += read.delta.length;
+      if (read.final !== undefined) final = read.final;
+      if (read.failure) failure = read.failure;
+      if (read.note || read.delta) report(read.note);
+    };
+    const takeAnswer = () => {
+      let fromFile = '';
+      if (lastMessageFile) {
+        try {
+          fromFile = fs.readFileSync(lastMessageFile, 'utf8');
+        } catch {}
+        fs.rm(lastMessageFile, { force: true }, () => {});
+      }
+      return fromFile.trim() ? fromFile : final.trim() ? final : plain;
+    };
     const nodeDir = path.dirname(process.execPath);
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
     const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
@@ -273,19 +407,27 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_C
         try {
           child.kill();
         } catch {}
+        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
         resolve({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
       }
     }, timeoutMs);
-    child.stdout?.on('data', d => {
-      stdout += d.toString();
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', chunk => {
+      stdout += chunk;
+      pending += chunk;
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) readLine(line);
     });
-    child.stderr?.on('data', d => {
-      stderr += d.toString();
+    child.stderr?.on('data', chunk => {
+      stderr += chunk;
     });
     child.on('error', err => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
         resolve({ ok: false, error: '无法启动：' + err.message });
       }
     });
@@ -293,8 +435,10 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_C
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        if (code === 0 && stdout.trim()) resolve({ ok: true, text: stdout });
-        else resolve({ ok: false, error: agentFailure(code, stderr, stdout) });
+        if (pending) readLine(pending);
+        const text = takeAnswer();
+        if (code === 0 && text.trim()) resolve({ ok: true, text });
+        else resolve({ ok: false, error: agentFailure(code, failure, stderr, plain, stdout) });
       }
     });
   });
@@ -491,10 +635,14 @@ export class AgentOrchestrator {
     return this.gamesRoot;
   }
 
-  reportProgress(projectId, phase, detail) {
+  /**
+   * Tells the workbench where a creation or an edit is. A local agent's phase `cli` names the `agent`; while it works,
+   * `cli-activity` reports the characters it has written (`chars`) and, now and then, what it is doing (`note`).
+   */
+  reportProgress(projectId, phase, detail, extra = {}) {
     if (typeof this.onProgress === 'function') {
       try {
-        this.onProgress({ projectId: projectId || null, phase, detail, timestamp: Date.now() });
+        this.onProgress({ ...extra, projectId: projectId || null, phase, detail, timestamp: Date.now() });
       } catch {}
     }
   }
@@ -525,7 +673,7 @@ export class AgentOrchestrator {
       byok: this.byok,
       status,
       localClis,
-      reportProgress: (phase, detail) => this.reportProgress(null, phase, detail),
+      reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
       cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`,
       cwd: this.gamesRoot,
       systemPrompt: EGRET7_SYSTEM_CONTRACT,
@@ -706,7 +854,7 @@ export class AgentOrchestrator {
         byok: this.byok,
         status,
         localClis,
-        reportProgress: (phase, detail) => this.reportProgress(projectId, phase, detail),
+        reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
         cliPrompt: `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`,
         cwd: dir,
         systemPrompt: MODULAR_PATCH_CONTRACT,
@@ -768,7 +916,7 @@ export class AgentOrchestrator {
         byok: this.byok,
         status,
         localClis,
-        reportProgress: (phase, detail) => this.reportProgress(projectId, phase, detail),
+        reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
         cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`,
         cwd: dir,
         systemPrompt: EGRET7_SYSTEM_CONTRACT,

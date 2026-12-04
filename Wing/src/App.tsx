@@ -102,6 +102,112 @@ function fileToAttachment(file: File): Promise<AttachmentItem> {
   });
 }
 
+interface AgentProgress {
+  phase: string;
+  detail: string;
+}
+
+/** A creation or an edit while it runs: when it began, the local agent at work and what that agent has reported. */
+interface AgentRun {
+  startedAt: number;
+  agent: string | null;
+  agentStartedAt: number | null;
+  chars: number;
+  lastActivityAt: number | null;
+  notes: { at: number; text: string }[];
+}
+
+/** How many of an agent's latest reports the run view keeps. */
+const AGENT_RUN_NOTES = 6;
+
+/** After this long without a report, the run view says the agent may be thinking at length. */
+const AGENT_QUIET_MS = 60_000;
+
+function startAgentRun(): AgentRun {
+  return { startedAt: Date.now(), agent: null, agentStartedAt: null, chars: 0, lastActivityAt: null, notes: [] };
+}
+
+/** Minutes and seconds, as 03:07, or hours too once a run passes an hour. */
+function formatElapsed(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/** Which of the three steps a progress phase belongs to: understanding the request, the AI writing, checking and mounting. */
+function agentRunStep(phase: string | undefined) {
+  if (['mount', 'guard'].includes(phase || '')) return 2;
+  if (['cli', 'cli-activity', 'llm', 'synth', 'retrieve', 'surgical', 'auto-heal'].includes(phase || '')) return 1;
+  return 0;
+}
+
+/**
+ * What a creation or an edit is doing while the creator waits: the steps, the time it has taken, a moving bar and, for
+ * a local agent, how long it has worked, how much it has written and its latest reports.
+ */
+function AgentRunView({
+  progress,
+  run,
+  now,
+  fallback,
+  hint,
+  testId
+}: {
+  progress: AgentProgress | null;
+  run: AgentRun | null;
+  now: number;
+  fallback: string;
+  hint?: string;
+  testId: string;
+}) {
+  const step = agentRunStep(progress?.phase);
+  const quietFor = run?.agentStartedAt ? now - (run.lastActivityAt ?? run.agentStartedAt) : 0;
+  return (
+    <div className="agent-run" data-testid={testId} role="status" aria-live="polite">
+      <ol className="agent-run-steps">
+        {['理解需求', 'AI 编写', '校验并上台'].map((label, index) => (
+          <li key={label} className={index < step ? 'done' : index === step ? 'active' : ''}>
+            {index < step ? '✓' : index === step ? '●' : '○'} {label}
+          </li>
+        ))}
+      </ol>
+      <div className="agent-run-head">
+        <span className="agent-progress-dot" />
+        <span className="agent-run-detail">{progress?.detail || fallback}</span>
+        {run && (
+          <span className="agent-run-clock" data-testid={`${testId}-clock`} title="已用时间">
+            {formatElapsed(now - run.startedAt)}
+          </span>
+        )}
+      </div>
+      <div className="agent-run-bar" aria-hidden="true">
+        <span />
+      </div>
+      {run?.agent && run.agentStartedAt && (
+        <div className="agent-run-meta" data-testid={`${testId}-agent`}>
+          {run.agent} 已工作 {formatElapsed(now - run.agentStartedAt)}
+          {run.chars > 0 ? ` · 已写 ${run.chars.toLocaleString()} 个字符` : ''}
+          {quietFor > AGENT_QUIET_MS ? ' · 一分钟以上没有新动态，AI 可能在长时间思考，这很正常' : ''}
+        </div>
+      )}
+      {run && run.notes.length > 0 && (
+        <ul className="agent-run-log" data-testid={`${testId}-log`}>
+          {run.notes.map(note => (
+            <li key={`${note.at}-${note.text}`}>
+              <time>{formatElapsed(note.at - run.startedAt)}</time>
+              <span>{note.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint && <div className="agent-run-hint">{hint}</div>}
+    </div>
+  );
+}
+
 export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeId, setActiveId] = useState<string>('starforge-saga');
@@ -255,8 +361,18 @@ export default function App() {
   const [migratePath, setMigratePath] = useState<string>('');
   const [migrateTitle, setMigrateTitle] = useState<string>('');
   const [migrating, setMigrating] = useState<boolean>(false);
-  const [agentProgress, setAgentProgress] = useState<{ phase: string; detail: string } | null>(null);
+  const [agentProgress, setAgentProgress] = useState<AgentProgress | null>(null);
+  const [agentRun, setAgentRun] = useState<AgentRun | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [autoHealing, setAutoHealing] = useState<boolean>(false);
+  const agentRunning = creatingGame || iterating || autoHealing;
+  // While AI works, the run view's clocks move every second.
+  useEffect(() => {
+    if (!agentRunning) return;
+    setClockNow(Date.now());
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [agentRunning]);
   const [newTasteText, setNewTasteText] = useState<string>('');
   const [bibleDraft, setBibleDraft] = useState<string>('');
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
@@ -774,6 +890,7 @@ export default function App() {
     if (!projectId || autoHealingRef.current) return;
     autoHealingRef.current = true;
     setAutoHealing(true);
+    setAgentRun(startAgentRun());
     setAgentProgress({
       phase: 'auto-heal',
       detail: '🩹 捕获舞台脚本小瑕疵，正在后台静默自愈修复（严格保留 📌 锁定手感）…'
@@ -802,6 +919,7 @@ export default function App() {
       autoHealingRef.current = false;
       setAutoHealing(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -969,7 +1087,41 @@ export default function App() {
           postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
         } else if (msg.event === 'agent-progress') {
           if (!msg.projectId || msg.projectId === curId) {
-            setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
+            const at = Date.now();
+            if (msg.phase === 'cli-activity') {
+              // What the local agent reports while it writes: the run view's count, last sign of life and log.
+              setAgentRun(run =>
+                run
+                  ? {
+                      ...run,
+                      chars: Number.isFinite(msg.chars) ? msg.chars : run.chars,
+                      lastActivityAt: at,
+                      notes: msg.note
+                        ? [...run.notes, { at, text: String(msg.note) }].slice(-AGENT_RUN_NOTES)
+                        : run.notes
+                    }
+                  : run
+              );
+            } else {
+              setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
+              if (msg.phase === 'cli') {
+                // Each local agent tried starts its own clock, count and log.
+                setAgentRun(run =>
+                  run
+                    ? {
+                        ...run,
+                        agent: msg.agent || null,
+                        agentStartedAt: at,
+                        chars: 0,
+                        lastActivityAt: null,
+                        notes: []
+                      }
+                    : run
+                );
+              } else if (msg.phase === 'llm') {
+                setAgentRun(run => (run ? { ...run, agent: null, agentStartedAt: null } : run));
+              }
+            }
           }
         }
       } catch {}
@@ -1040,6 +1192,7 @@ export default function App() {
     const prompt = (customPrompt ?? chatText).trim();
     if (!prompt || iterating || !activeId) return;
     setIterating(true);
+    setAgentRun(startAgentRun());
     setAgentProgress({ phase: 'context', detail: '🧠 正在读取作品活体记忆、设定集与 📌 锁定手感参数…' });
     if (!customPrompt) setChatText('');
     try {
@@ -1077,6 +1230,7 @@ export default function App() {
     } finally {
       setIterating(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -1085,6 +1239,7 @@ export default function App() {
     if (!newSparkBrief.trim() || creatingGame) return;
     setCreatingGame(true);
     setSparkError('');
+    setAgentRun(startAgentRun());
     setAgentProgress({ phase: 'analyze', detail: '✨ 正在解析游戏核心玩法循环与流派 DNA…' });
     try {
       const res = await fetch('/api/projects/spark-create', {
@@ -1113,6 +1268,7 @@ export default function App() {
     } finally {
       setCreatingGame(false);
       setAgentProgress(null);
+      setAgentRun(null);
     }
   }
 
@@ -2780,10 +2936,13 @@ export default function App() {
                   </div>
                 ))}
                 {(iterating || autoHealing) && (
-                  <div className="agent-progress-pill" data-testid="agent-progress-banner">
-                    <span className="agent-progress-dot" />
-                    <span>{agentProgress?.detail || '⚡ 智能体正在推演与合成舞台代码…'}</span>
-                  </div>
+                  <AgentRunView
+                    testId="agent-progress-banner"
+                    progress={agentProgress}
+                    run={agentRun}
+                    now={clockNow}
+                    fallback="⚡ 智能体正在推演与合成舞台代码…"
+                  />
                 )}
                 <div ref={chatEndRef} />
               </div>
@@ -3914,10 +4073,14 @@ export default function App() {
                   )}
 
                   {creatingGame && (
-                    <div className="agent-progress-pill" data-testid="spark-progress-banner">
-                      <span className="agent-progress-dot" />
-                      <span>{agentProgress?.detail || '⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…'}</span>
-                    </div>
+                    <AgentRunView
+                      testId="spark-progress-banner"
+                      progress={agentProgress}
+                      run={agentRun}
+                      now={clockNow}
+                      fallback="⚡ 正在架构深度玩法循环与 60FPS 白鹭 7 舞台…"
+                      hint="AI 写一个完整的游戏通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。"
+                    />
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

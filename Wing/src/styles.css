@@ -1063,20 +1063,6 @@ input[type="range"] {
   padding: 4px 6px;
 }
 
-.agent-progress-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--cyan-glow);
-  border: 1px solid var(--border-bright);
-  color: var(--text-main);
-  animation: pulseGlow 1.8s ease-in-out infinite;
-}
-
 .agent-progress-dot {
   width: 8px;
   height: 8px;
@@ -1085,9 +1071,141 @@ input[type="range"] {
   background: var(--cyan-primary);
 }
 
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.88; }
-  50% { opacity: 1; }
+/* A creation or an edit while it runs: steps, clock, a moving bar and the agent's latest reports. */
+.agent-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  background: var(--cyan-glow);
+  border: 1px solid var(--border-bright);
+  color: var(--text-main);
+}
+
+.agent-run-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-steps li.done {
+  color: var(--cyan-primary);
+}
+
+.agent-run-steps li.active {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.agent-run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.agent-run-head .agent-progress-dot {
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.agent-run-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-run-clock {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--cyan-primary);
+}
+
+.agent-run-bar {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.agent-run-bar span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -35%;
+  width: 35%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--cyan-primary), transparent);
+  animation: agentRunSweep 1.6s ease-in-out infinite;
+}
+
+.agent-run-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.agent-run-log li {
+  display: flex;
+  gap: 8px;
+  animation: agentRunNote 0.35s ease-out;
+}
+
+.agent-run-log li:last-child {
+  color: var(--text-main);
+}
+
+.agent-run-log time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--cyan-primary);
+}
+
+.agent-run-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+@keyframes agentRunDot {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+
+@keyframes agentRunSweep {
+  from { left: -35%; }
+  to { left: 100%; }
+}
+
+@keyframes agentRunNote {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-run-head .agent-progress-dot,
+  .agent-run-bar span,
+  .agent-run-log li {
+    animation: none;
+  }
 }
 
 .qr-layout {
