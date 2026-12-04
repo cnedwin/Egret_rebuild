@@ -304,6 +304,13 @@ export async function createWingServer(options = {}) {
         res.writeHead(400).end();
         return;
       }
+      // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
+      // game previews. Opening the page there moves it to localhost on the same port, the same loopback server.
+      if (req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document' && req.headers.host.startsWith('[')) {
+        const { port: hostPort } = new URL('http://' + req.headers.host);
+        res.writeHead(307, { Location: `http://localhost:${hostPort}${req.url}` }).end();
+        return;
+      }
 
       // 1. Streamable HTTP MCP Endpoint (`/mcp`)
       if (pathname === '/mcp' && req.method === 'POST') {
@@ -1347,7 +1354,8 @@ export async function createWingServer(options = {}) {
     withHistory: true,
     frameAncestors() {
       const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
-      return localHosts.flatMap(name => ports.map(p => `http://${name}:${p}`));
+      // CSP has no syntax for an IPv6 literal; a page opened at [::1] moves to localhost before it frames a game.
+      return localHosts.filter(name => !name.startsWith('[')).flatMap(name => ports.map(p => `http://${name}:${p}`));
     }
   });
   try {
@@ -1377,7 +1385,8 @@ export async function createWingServer(options = {}) {
     server,
     wss,
     port: boundPort,
-    url: `http://${host === '::1' ? '[::1]' : host}:${boundPort}`,
+    // Bound to ::1, the workbench is opened at localhost: a page at [::1] cannot frame its game previews.
+    url: `http://${host === '::1' ? 'localhost' : host}:${boundPort}`,
     memory,
     byok,
     orchestrator,
