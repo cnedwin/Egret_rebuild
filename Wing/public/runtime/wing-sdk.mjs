@@ -280,6 +280,28 @@ function createWingController(mode, initialConfig) {
     }
   }
 
+  /**
+   * Adds a listener under a key, as the engine's subscriptions do: each call is a subscription of its own, the returned
+   * function ends it once, and `options.signal` ends it when it aborts. A signal already aborted adds nothing.
+   */
+  function subscribe(listeners, key, listener, { signal } = {}) {
+    if (signal?.aborted) return () => {};
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    const entry = value => listener(value);
+    listeners.get(key).add(entry);
+    const unsubscribe = () => {
+      listeners.get(key)?.delete(entry);
+      signal?.removeEventListener('abort', unsubscribe);
+    };
+    signal?.addEventListener('abort', unsubscribe, { once: true });
+    return unsubscribe;
+  }
+
+  /** A colour number, 0xRRGGBB, as CSS. */
+  function cssColor(color) {
+    return '#' + (Math.trunc(color) & 0xffffff).toString(16).padStart(6, '0');
+  }
+
   function registerEntity(node, meta = {}) {
     if (!node || typeof node !== 'object') return node;
     const existingId = node.__wingEntityId;
@@ -661,10 +683,8 @@ function createWingController(mode, initialConfig) {
       }
       return fallback;
     },
-    onTune(key, fn) {
-      if (!tuneListeners.has(key)) tuneListeners.set(key, new Set());
-      tuneListeners.get(key).add(fn);
-      return () => tuneListeners.get(key)?.delete(fn);
+    onTune(key, listener, options) {
+      return subscribe(tuneListeners, key, listener, options);
     },
     tag(node, meta = {}) {
       return registerEntity(node, { ...meta, source: parseCallerLine() });
@@ -780,17 +800,17 @@ function createWingController(mode, initialConfig) {
           }
         } catch {}
       },
-      squash(node, sx = 1.28, sy = 0.74, sec = 0.16) {
+      squash(node, sx = 1.28, sy = 0.74, seconds = 0.16) {
         const g = runtime.rawGame;
         if (!g || !node) return;
         try {
           if (runtime.mode === '3d') {
             node.scale = sx;
-            if (g.tween) g.tween(node).to({ scale: 1 }, sec, 'backOut');
+            if (g.tween) g.tween(node).to({ scale: 1 }, seconds, 'backOut');
           } else {
             node.scaleX = sx;
             node.scaleY = sy;
-            if (g.tween) g.tween(node).to({ scaleX: 1, scaleY: 1 }, sec, 'backOut');
+            if (g.tween) g.tween(node).to({ scaleX: 1, scaleY: 1 }, seconds, 'backOut');
           }
         } catch {}
       },
@@ -809,10 +829,16 @@ function createWingController(mode, initialConfig) {
             });
         } catch {}
       },
-      telegraphRing(x, y, radius = 48, durationSec = 0.65, onFire = null) {
+      telegraphRing(x, y, radius = 48, durationSeconds = 0.65, onFire = null) {
         const g = runtime.rawGame;
         if (!g || runtime.mode !== '2d') {
-          activeTelegraphs.push({ elapsed: 0, duration: Math.max(0.1, durationSec), ring: null, inner: null, onFire });
+          activeTelegraphs.push({
+            elapsed: 0,
+            duration: Math.max(0.1, durationSeconds),
+            ring: null,
+            inner: null,
+            onFire
+          });
           return;
         }
         const outer = g.sprite(gr => {
@@ -828,16 +854,16 @@ function createWingController(mode, initialConfig) {
         inner.y = y;
         activeTelegraphs.push({
           elapsed: 0,
-          duration: Math.max(0.12, durationSec),
+          duration: Math.max(0.12, durationSeconds),
           outer,
           inner,
           onFire
         });
       },
-      telegraphBeam(x1, y1, x2, y2, durationSec = 0.55, onFire = null) {
+      telegraphBeam(x1, y1, x2, y2, durationSeconds = 0.55, onFire = null) {
         const g = runtime.rawGame;
         if (!g || runtime.mode !== '2d') {
-          activeTelegraphs.push({ elapsed: 0, duration: Math.max(0.1, durationSec), onFire });
+          activeTelegraphs.push({ elapsed: 0, duration: Math.max(0.1, durationSeconds), onFire });
           return;
         }
         const beam = g.sprite(gr => {
@@ -846,13 +872,15 @@ function createWingController(mode, initialConfig) {
         });
         activeTelegraphs.push({
           elapsed: 0,
-          duration: Math.max(0.12, durationSec),
+          duration: Math.max(0.12, durationSeconds),
           outer: beam,
           inner: null,
           onFire
         });
       },
-      banner(title, subtitle = '', accentCss = '#fde047', holdSec = 1.6) {
+      banner(title, subtitle = '', accentColor = 0xfde047, holdSeconds = 1.6) {
+        // A colour is a number, 0xRRGGBB, as everywhere in the engine; a CSS colour string is still read.
+        const accentCss = typeof accentColor === 'number' ? cssColor(accentColor) : String(accentColor);
         if (typeof document === 'undefined' || runtime.replaying) return;
         try {
           const el = document.createElement('div');
@@ -879,7 +907,7 @@ function createWingController(mode, initialConfig) {
                 } catch {}
               }, 280);
             },
-            Math.max(600, holdSec * 1000)
+            Math.max(600, holdSeconds * 1000)
           );
         } catch {}
       },
@@ -960,8 +988,8 @@ function createWingController(mode, initialConfig) {
         };
         window.addEventListener('keydown', activeDraftKeyHandler);
       },
-      rankFromScore(score, parScore = 1000, hpPct = 100) {
-        const ratio = (Number(score) || 0) / Math.max(1, parScore) + (hpPct >= 80 ? 0.2 : 0);
+      rankFromScore(score, parScore = 1000, healthPercent = 100) {
+        const ratio = (Number(score) || 0) / Math.max(1, parScore) + (healthPercent >= 80 ? 0.2 : 0);
         if (ratio >= 1.45) return { rank: 'SSS', label: 'SSS · 神乎其技', color: 0xfde047 };
         if (ratio >= 1.1) return { rank: 'S', label: 'S · 王牌大师', color: 0xfacc15 };
         if (ratio >= 0.8) return { rank: 'A', label: 'A · 游刃有余', color: 0x38bdf8 };
@@ -981,10 +1009,8 @@ function createWingController(mode, initialConfig) {
       postToWorkbench('tables-discovered', { tables: JSON.parse(JSON.stringify(tables)) });
       return fallbackRows;
     },
-    onTable(tableId, fn) {
-      if (!tableListeners.has(tableId)) tableListeners.set(tableId, new Set());
-      tableListeners.get(tableId).add(fn);
-      return () => tableListeners.get(tableId)?.delete(fn);
+    onTable(tableId, listener, options) {
+      return subscribe(tableListeners, tableId, listener, options);
     },
 
     // =========================================================================

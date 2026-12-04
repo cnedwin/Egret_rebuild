@@ -1,0 +1,182 @@
+// Types for an Egret Wing game, written by Egret Wing. Import them as `@egret/wing/runtime`.
+// The engine's own types are imported from `@egret/2d` and `@egret/3d`: Wing copies the engine's declarations into
+// types/egret/ and tsconfig.json maps both names there. Wing replaces this file only while it is as Wing wrote it.
+import type { CancellationSignal, DisplayObject, Graphics, PlayGame, PlayOptions, Sprite } from '@egret/2d';
+import type { Play3DGame, Play3DOptions } from '@egret/3d';
+
+/** A value a tuning parameter holds. */
+export type WingTuneValue = number | string | boolean;
+
+/** Ends a subscription when the signal aborts, as the engine's subscriptions do. */
+export interface WingSubscriptionOptions {
+  readonly signal?: CancellationSignal;
+}
+
+/** What the workbench shows for an object it can select and tune. */
+export interface WingEntityMeta {
+  readonly id?: string;
+  readonly label?: string;
+  readonly role?: string;
+  readonly kind?: string;
+  readonly tunableKeys?: readonly string[];
+  readonly [field: string]: unknown;
+}
+
+/** A replaceable art slot: a placeholder drawn until the workbench gives the slot an image or a Spine rig. */
+export interface WingSlotOptions extends WingEntityMeta {
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly layer?: Sprite;
+  readonly fallbackDraw?: (graphics: Graphics) => void;
+}
+
+export interface WingPopupOptions {
+  /** A colour as a number, 0xRRGGBB. */
+  readonly color?: number;
+  readonly size?: number;
+  readonly scale?: number;
+  readonly rise?: number;
+  /** Where a 3D game shows the text on screen. */
+  readonly screenX?: number;
+  readonly screenY?: number;
+}
+
+export interface WingTrailOptions {
+  readonly color?: number;
+  readonly alpha?: number;
+  readonly radius?: number;
+  /** Seconds. */
+  readonly life?: number;
+}
+
+export interface WingDraftCard {
+  readonly id: string;
+  readonly icon?: string;
+  readonly title?: string;
+  readonly name?: string;
+  readonly desc: string;
+}
+
+export interface WingRank {
+  readonly rank: string;
+  readonly label: string;
+  readonly color: number;
+}
+
+export interface WingJuice {
+  popup(x: number, y: number, text: string, options?: WingPopupOptions): void;
+  squash(node: DisplayObject, scaleX?: number, scaleY?: number, seconds?: number): void;
+  trail(x: number, y: number, options?: WingTrailOptions): void;
+  telegraphRing(x: number, y: number, radius?: number, durationSeconds?: number, onFire?: () => void): void;
+  telegraphBeam(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    durationSeconds?: number,
+    onFire?: () => void
+  ): void;
+  /** `accentColor` is a number, 0xRRGGBB; a CSS colour string is still read. */
+  banner(title: string, subtitle?: string, accentColor?: number | string, holdSeconds?: number): void;
+  /** Each card comes back to `onSelect` as it was given, with any fields of its own. */
+  draftCards<Card extends WingDraftCard>(
+    title: string,
+    cards: readonly Card[],
+    onSelect?: (card: Card, index: number) => void
+  ): void;
+  rankFromScore(score: number, parScore?: number, healthPercent?: number): WingRank;
+}
+
+export interface WingScene<Game = PlayGame> {
+  readonly label?: string;
+  readonly icon?: string;
+  setup?(game: Game, wing: WingContext<Game>): void | Promise<void>;
+  update?(seconds: number, game: Game, wing: WingContext<Game>): void;
+}
+
+export interface WingSceneSummary {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string;
+}
+
+export interface WingScenes<Game = PlayGame> {
+  register(id: string, scene: WingScene<Game>): void;
+  start(defaultSceneId: string, game?: Game): Promise<void>;
+  goto(sceneId: string): Promise<void>;
+  step(seconds: number, game?: Game): void;
+  readonly current: string | null;
+  list(): WingSceneSummary[];
+}
+
+export interface WingSave {
+  get<T = number>(key: string, fallback?: T): T;
+  set<T>(key: string, value: T): T;
+  add(key: string, delta?: number, fallback?: number): number;
+  all(): Record<string, unknown>;
+  reset(): void;
+}
+
+export interface WingRewardedAdOptions {
+  readonly placement?: string;
+  readonly rewardText?: string;
+  readonly onReward?: () => void;
+  readonly onSkip?: () => void;
+}
+
+export interface WingCommercial {
+  track(eventName: string, props?: Record<string, unknown>): void;
+  rewardedAd(options?: WingRewardedAdOptions): void;
+}
+
+/** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */
+export interface WingContext<Game = PlayGame> {
+  readonly mode: '2d' | '3d';
+  readonly slots: Readonly<Record<string, string | null>>;
+  tune<T extends WingTuneValue = number>(key: string, fallback?: T): T;
+  onTune(key: string, listener: (value: WingTuneValue) => void, options?: WingSubscriptionOptions): () => void;
+  table<Row = Record<string, unknown>>(tableId: string, fallbackRows?: Row[]): Row[];
+  onTable<Row = Record<string, unknown>>(
+    tableId: string,
+    listener: (rows: Row[]) => void,
+    options?: WingSubscriptionOptions
+  ): () => void;
+  tag<Node extends object>(node: Node, meta?: WingEntityMeta): Node;
+  slot2d(slotId: string, options?: WingSlotOptions): Sprite;
+  emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
+  state(patch: Record<string, unknown>): void;
+  readonly juice: WingJuice;
+  readonly scenes: WingScenes<Game>;
+  readonly save: WingSave;
+  readonly commercial: WingCommercial;
+}
+
+export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 'setup' | 'update'> {
+  /** 960 unless given. */
+  readonly width?: number;
+  /** 540 unless given. */
+  readonly height?: number;
+  readonly setup?: (game: PlayGame, wing: WingContext<PlayGame>) => void | Promise<void>;
+  readonly update?: (seconds: number, game: PlayGame, wing: WingContext<PlayGame>) => void;
+}
+
+export interface WingPlay3dOptions extends Omit<Play3DOptions, 'width' | 'height' | 'setup' | 'update'> {
+  readonly width?: number;
+  readonly height?: number;
+  readonly setup?: (game: Play3DGame, wing: WingContext<Play3DGame>) => void | Promise<void>;
+  readonly update?: (seconds: number, game: Play3DGame, wing: WingContext<Play3DGame>) => void;
+}
+
+/** The engine's `play`, with Wing's context passed beside the game. */
+export function wingPlay(options: WingPlayOptions): Promise<PlayGame>;
+/** The engine's `play3d`, with Wing's context passed beside the game. */
+export function wingPlay3d(options: WingPlay3dOptions): Promise<Play3DGame>;
+
+/** @deprecated Import `Graphics` from `@egret/2d`. */
+export type EgretGraphics = Graphics;
+/** @deprecated Import `DisplayObject` from `@egret/2d`. */
+export type EgretDisplayObject = DisplayObject;
+/** @deprecated Import `PlayGame` from `@egret/2d`. */
+export type EgretGameHandle = PlayGame;

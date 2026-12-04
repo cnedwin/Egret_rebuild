@@ -878,6 +878,10 @@
       "originRole": "First-party Egret Wing read-only preview host that isolates game playback from the local editing service."
     },
     {
+      "path": "Wing/server/project-types/egret7-wing.d.ts",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/server/qr-svg.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -914,11 +918,19 @@
       "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
     {
+      "path": "Wing/tests/fixtures/legacy-egret7-wing.d.ts",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/tests/lan-availability.test.mjs",
       "originRole": "First-party regression for sharing a game after an offline start."
     },
     {
       "path": "Wing/tests/loopback-origins.test.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/project-types.test.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {

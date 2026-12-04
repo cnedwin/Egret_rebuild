@@ -81,3 +81,41 @@ Wing/
 | | `POST /api/desktop/pick-folder` / `pick-files` / `reveal` | 唤起系统原生目录/文件选择框与资源管理器 |
 | | `POST /api/desktop/check-update` | 只读查询可用的更新 |
 | 无感 MCP | `POST /mcp` | 标准 Streamable HTTP MCP 服务端点 |
+
+---
+
+## 4. TypeScript 项目
+
+模块化项目按名称导入 Wing 运行时和引擎的类型：
+
+```ts
+import { wingPlay } from '@egret/wing/runtime';
+import type { WingContext } from '@egret/wing/runtime';
+import type { DisplayObject, PlayGame } from '@egret/2d';
+```
+
+- `types/egret/` 存放引擎自己的类型声明，复制自 Wing 所用的 `egret2d` 和 `egret3d` 发行包。Wing 让它们始终与该版本引擎一致，不把它们列为项目文件；导出源码 ZIP 时会一并带上。
+- `types/egret7-wing.d.ts` 声明 Wing 运行时：`wingPlay`、`wingPlay3d` 和 `WingContext`，类型基于引擎的 `PlayGame`、`Play3DGame`、`DisplayObject` 和 `Graphics`。`tsconfig.json` 把 `@egret/wing/runtime`、`@egret/2d` 和 `@egret/3d` 映射到这些文件，所以 `tsc --noEmit` 检查的就是项目实际运行的那个引擎。
+- 在舞台上，Wing 从 `/runtime/wing-sdk.mjs` 加载 `@egret/wing/runtime`，从自带的引擎副本加载从 `@egret/2d` 或 `@egret/3d` 导入的值。仍然导入 `/runtime/wing-sdk.mjs` 的项目照常可用。
+- Wing 运行时沿用引擎的约定：颜色是数字 `0xRRGGBB`，时长以秒计。`onTune` 和 `onTable` 返回结束订阅的函数，并接受 `{ signal }`，与引擎的订阅一致。
+- 旧版 Wing 创建的项目会在下次打开时补上这些文件；如果它的 `types/egret7-wing.d.ts` 或 `tsconfig.json` 被改过，则保持原样。`EgretGraphics`、`EgretDisplayObject` 和 `EgretGameHandle` 作为已弃用的名称保留，分别对应 `Graphics`、`DisplayObject` 和 `PlayGame`。
+
+## 5. 错误码
+
+工作台接口的每个错误都是 `{ code, error }`：`code` 是稳定的错误码，供程序判断；`error` 是给人看的说明。MCP 工具出错时，如有 Wing 错误码，会放在 JSON-RPC 的 `data.code` 中。
+
+| 错误码 | 状态码 | 含义 |
+| --- | --- | --- |
+| `PROJECT_NOT_FOUND` | 404 | 没有这个 ID 的项目。 |
+| `PROJECT_DELETE_REFUSED` | 400 | 项目不能删除，说明中给出原因。 |
+| `MODULE_PATH_INVALID` | 400 | 模块路径为空，或用 `..` 跳出了目录。 |
+| `MODULE_PATH_OUTSIDE` | 400 | 模块路径指向项目之外。 |
+| `MODULE_SYNTAX` | 400 | TypeScript 模块无法解析，说明中给出行号和列号。 |
+| `PROMPT_EMPTY` | 400 | 新建游戏需要一句描述或一个参考文件。 |
+| `REVISION_NOT_FOUND` | 404 | 项目没有这个历史版本。 |
+| `SLOT_NOT_FOUND` | 404 | 项目没有这个资产槽位。 |
+| `UPLOAD_DATA_INVALID` | 400 | 上传内容不是 base64 data URL。 |
+| `LAN_UNAVAILABLE` | 409 | 没有可用来共享预览的局域网地址。 |
+| `LAN_PREVIEW_FAILED` | 409 | 局域网预览无法启动。 |
+| `UPDATE_WRITES_DISABLED` | 403 | 应用或回滚桌面更新的功能已停用。 |
+| `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |

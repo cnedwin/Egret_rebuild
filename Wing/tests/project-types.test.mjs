@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+// A modular project is typed by the engine's own declarations: what Wing writes into it, what TypeScript 7 accepts
+// and refuses there, how an earlier Wing's files are replaced, and how the runtime and errors keep the engine's terms.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { unzipSync } from 'fflate';
+import { exportProjectSourceZip } from '../server/exporter.mjs';
+import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
+import { createWingServer } from '../server/index.mjs';
+import {
+  bundleModularTsProject,
+  DEFAULT_TSCONFIG,
+  EGRET7_WING_DTS,
+  ensureTsToolingFiles,
+  listProjectSourceFiles,
+  transpileModuleForLiveStage,
+  upgradeProjectToModularTs
+} from '../server/ts-modular.mjs';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const tsc = path.join(wingDir, 'node_modules', 'typescript', 'bin', 'tsc');
+
+function tempDir(t, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** A modular project made from game code, as Wing makes one from a template or a spark. */
+function scaffold(dir, code, meta) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'game.mjs'), code);
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify(meta));
+  upgradeProjectToModularTs(dir, meta);
+  return dir;
+}
+
+/** The TypeScript 7 diagnostics of a project, as `file(line,col): error TSnnnn` lines. */
+function typeCheck(dir) {
+  const run = spawnSync(process.execPath, [tsc, '-p', dir], { encoding: 'utf8' });
+  return (run.stdout + run.stderr).split('\n').filter(line => line.includes('error TS'));
+}
+
+test('every template and every generated genre scaffolds into a project TypeScript 7 accepts', t => {
+  const root = tempDir(t, 'project-types');
+  const games = path.join(wingDir, 'games');
+  for (const id of fs.readdirSync(games)) {
+    const meta = JSON.parse(fs.readFileSync(path.join(games, id, 'wing.project.json'), 'utf8'));
+    const dir = scaffold(path.join(root, id), fs.readFileSync(path.join(games, id, 'game.mjs'), 'utf8'), meta);
+    assert.deepEqual(typeCheck(dir), [], id);
+  }
+  for (const brief of ['3D 山谷 巨像首领', '弹反 剑客', '弹球 打砖块', '潜行 探照灯', '节奏 接住', '幸存者 割草']) {
+    const spec = synthesizeDeepPlayableFromSpark(brief);
+    const dir = scaffold(path.join(root, 'spark-' + brief.length + '-' + brief.charCodeAt(0)), spec.gameMjs, {
+      id: 'spark',
+      title: spec.title ?? brief,
+      mode: spec.mode ?? '2d'
+    });
+    assert.deepEqual(typeCheck(dir), [], brief);
+  }
+});
+
+test("the engine's types refuse what the hand-written ones let through", t => {
+  const dir = scaffold(tempDir(t, 'project-types-refuse'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n", {
+    id: 'probe',
+    title: 'Probe'
+  });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'probe.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'await wingPlay({',
+      '  setup(game, wing) {',
+      '    game.sprite(g => g.beginLinearGradientFill(0, 0, 0, 10, [[0, 0x112233]]));',
+      '    game.particles.burst(1, 2);',
+      "    wing.juice.banner('title', 'subtitle', 0x112233, '2');",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const errors = typeCheck(dir).map(line => line.replace(/^.*probe\.ts/, 'probe.ts'));
+  assert.deepEqual(
+    errors.map(line => line.slice(0, line.indexOf(':', line.indexOf('error')))),
+    ['probe.ts(4,62): error TS2322', 'probe.ts(5,10): error TS2339', 'probe.ts(6,54): error TS2345']
+  );
+});
+
+test("an earlier Wing's type file and tsconfig are replaced, a developer's are kept", t => {
+  const root = tempDir(t, 'project-types-migrate');
+  const legacyTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'legacy-egret7-wing.d.ts'), 'utf8');
+  const legacyConfig = JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        allowImportingTsExtensions: true,
+        noEmit: true,
+        strict: false,
+        skipLibCheck: true,
+        types: []
+      },
+      include: ['src/**/*', 'types/**/*']
+    },
+    null,
+    2
+  );
+  const project = (name, types, config) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(path.join(dir, 'types'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'types', 'egret7-wing.d.ts'), types);
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), config);
+    ensureTsToolingFiles(dir);
+    return {
+      types: fs.readFileSync(path.join(dir, 'types', 'egret7-wing.d.ts'), 'utf8'),
+      config: fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'),
+      engine: fs.readdirSync(path.join(dir, 'types', 'egret')).sort()
+    };
+  };
+  const written = project('written', legacyTypes, legacyConfig);
+  assert.equal(written.types, EGRET7_WING_DTS);
+  assert.deepEqual(JSON.parse(written.config), DEFAULT_TSCONFIG);
+  assert.deepEqual(written.engine, ['egret2d.ambient.d.ts', 'egret2d.d.ts', 'egret3d.ambient.d.ts', 'egret3d.d.ts']);
+  const edited = project(
+    'edited',
+    legacyTypes + '// mine\n',
+    legacyConfig.replace('"strict": false', '"strict": true')
+  );
+  assert.equal(edited.types, legacyTypes + '// mine\n');
+  assert.equal(JSON.parse(edited.config).compilerOptions.strict, true);
+  // The engine's declarations follow the engine Wing serves, whoever changed them.
+  fs.writeFileSync(path.join(root, 'edited', 'types', 'egret', 'egret2d.d.ts'), 'stale');
+  ensureTsToolingFiles(path.join(root, 'edited'));
+  assert.deepEqual(
+    fs.readFileSync(path.join(root, 'edited', 'types', 'egret', 'egret2d.d.ts')),
+    fs.readFileSync(path.join(wingDir, 'vendor', 'egret2d', 'egret2d.d.ts'))
+  );
+});
+
+test("the engine's declarations travel with a project's source but are not among its files", t => {
+  const dir = scaffold(tempDir(t, 'project-types-export'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n", {
+    id: 'probe',
+    title: 'Probe'
+  });
+  assert.deepEqual(
+    listProjectSourceFiles(dir)
+      .filter(file => file.path.startsWith('types/'))
+      .map(file => file.path),
+    ['types/egret7-wing.d.ts']
+  );
+  const zip = unzipSync(
+    exportProjectSourceZip({
+      projectDir: dir,
+      vendorDir: path.join(wingDir, 'vendor'),
+      sdkPath: path.join(wingDir, 'public', 'runtime', 'wing-sdk.mjs')
+    })
+  );
+  for (const name of ['egret2d.d.ts', 'egret2d.ambient.d.ts', 'egret3d.d.ts', 'egret3d.ambient.d.ts']) {
+    assert.ok(zip['types/egret/' + name], name);
+  }
+});
+
+test('the stage loads the bare names from Wing, and the bundler takes the runtime by either name', t => {
+  const dir = tempDir(t, 'project-types-served');
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      "import type { PlayGame } from '@egret/2d';",
+      "import { createRandom } from '@egret/3d';",
+      'const roll = createRandom(1);',
+      'await wingPlay({ setup(game: PlayGame) { console.log(game.width, roll); } });',
+      ''
+    ].join('\n')
+  );
+  const live = transpileModuleForLiveStage(path.join(dir, 'src', 'main.ts'), dir);
+  assert.match(live, /^import \{ wingPlay \} from '\/runtime\/wing-sdk\.mjs';$/m);
+  assert.match(live, /^import \{ createRandom \} from '\/vendor\/egret\/egret3d\.mjs';$/m);
+  assert.doesNotMatch(live, /@egret\/|PlayGame/);
+  assert.match(bundleModularTsProject(dir), /^import \{ wingPlay \} from '\/runtime\/wing-sdk\.mjs';$/m);
+});
+
+test('every error the workbench API returns has a stable code beside its message', async t => {
+  const home = tempDir(t, 'project-types-errors');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
+  const app = await createWingServer({ homeDir: home, gamesRoot: path.join(wingDir, 'games'), port: 0 });
+  try {
+    const call = async (route, body) => {
+      const res = await fetch(app.url + route, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const missing = await call('/api/projects/no-such-project');
+    assert.equal(missing.status, 404);
+    assert.equal(missing.code, 'PROJECT_NOT_FOUND');
+    assert.equal(typeof missing.error, 'string');
+    const broken = await call('/api/projects/catch-the-moon/files', {
+      filePath: 'src/main.ts',
+      content: 'const a: = 1;\n'
+    });
+    assert.equal(broken.status, 400);
+    assert.equal(broken.code, 'MODULE_SYNTAX');
+    assert.match(broken.error, /Unexpected token \(1:10\)/);
+  } finally {
+    await app.close();
+  }
+});
+
+test('a subscription ends once, by its own function or by its signal, and each one is its own', async t => {
+  const listeners = [];
+  const previous = {
+    window: globalThis.window,
+    standalone: globalThis.__WING_STANDALONE_EGRET__,
+    egret: globalThis.Egret
+  };
+  const page = { location: { search: '' }, addEventListener: () => {}, postMessage: () => {} };
+  page.parent = page;
+  page.__WING_INLINE_BOOT__ = { tuning: { speed: 1 }, slots: {}, tables: {}, layout: {} };
+  globalThis.window = page;
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play: () => {} },
+    time: 0
+  };
+  globalThis.Egret = {
+    async play(options) {
+      await options.setup(game);
+      return game;
+    }
+  };
+  t.after(() => {
+    globalThis.window = previous.window;
+    globalThis.__WING_STANDALONE_EGRET__ = previous.standalone;
+    globalThis.Egret = previous.egret;
+  });
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  let wing;
+  await wingPlay({
+    setup(_game, context) {
+      wing = context;
+    }
+  });
+  const seen = [];
+  const listener = value => seen.push(value);
+  const stop = wing.onTune('speed', listener);
+  const controller = new AbortController();
+  wing.onTune('speed', listener, { signal: controller.signal });
+  const aborted = new AbortController();
+  aborted.abort();
+  wing.onTune('speed', listener, { signal: aborted.signal });
+  page.__wingController.patchTuning({ speed: 2 });
+  assert.deepEqual(seen, [2, 2]);
+  stop();
+  stop();
+  page.__wingController.patchTuning({ speed: 3 });
+  assert.deepEqual(seen, [2, 2, 3]);
+  controller.abort();
+  page.__wingController.patchTuning({ speed: 4 });
+  assert.deepEqual(seen, [2, 2, 3]);
+  listeners.length = 0;
+});

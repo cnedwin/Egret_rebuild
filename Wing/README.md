@@ -58,4 +58,6 @@ Wing uses the engine's toolchain: Node.js 26.7.0, and TypeScript 7.0.2 for the t
 
 The three browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
 
+A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).
+
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.

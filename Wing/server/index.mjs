@@ -24,6 +24,7 @@ import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
 import { WorkspaceManager } from './workspace-manager.mjs';
 import {
+  refreshTsToolingFiles,
   upgradeProjectToModularTs,
   validateTypeScriptSyntax,
   listProjectSourceFiles,
@@ -232,6 +233,8 @@ export async function createWingServer(options = {}) {
     const dir = resolved.dir;
     const metaFile = path.join(dir, 'wing.project.json');
     if (!fs.existsSync(metaFile)) return null;
+    // A modular project written by an earlier Wing gets the current engine declarations and types.
+    if (!resolved.isTemplate) refreshTsToolingFiles(dir);
     const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tablesFile = path.join(dir, 'tables.json');
@@ -419,7 +422,7 @@ export async function createWingServer(options = {}) {
         req.method === 'POST' &&
         (pathname === '/api/desktop/apply-update' || pathname === '/api/desktop/rollback-update')
       ) {
-        sendJson(res, 403, { ok: false, error: desktop.otaWriteDisabledReason });
+        sendJson(res, 403, { ok: false, code: 'UPDATE_WRITES_DISABLED', error: desktop.otaWriteDisabledReason });
         return;
       }
 
@@ -547,20 +550,20 @@ export async function createWingServer(options = {}) {
           .replace(/\\/g, '/')
           .replace(/^\/+/, '');
         if (!relPath || relPath.includes('..')) {
-          sendJson(res, 400, { error: '非法模块文件路径' });
+          sendJson(res, 400, { code: 'MODULE_PATH_INVALID', error: '非法模块文件路径' });
           return;
         }
         const content = String(body.content ?? '');
         if (relPath.endsWith('.ts')) {
           const check = validateTypeScriptSyntax(relPath, content);
           if (!check.ok) {
-            sendJson(res, 400, { error: `TypeScript 语法错误: ${check.errors[0]}` });
+            sendJson(res, 400, { code: 'MODULE_SYNTAX', error: `TypeScript 语法错误: ${check.errors[0]}` });
             return;
           }
         }
         const absFile = path.resolve(target.dir, relPath);
         if (!absFile.startsWith(path.resolve(target.dir))) {
-          sendJson(res, 400, { error: '越界路径访问被拒绝' });
+          sendJson(res, 400, { code: 'MODULE_PATH_OUTSIDE', error: '越界路径访问被拒绝' });
           return;
         }
         fs.mkdirSync(path.dirname(absFile), { recursive: true });
@@ -673,7 +676,7 @@ export async function createWingServer(options = {}) {
       if (pathname === '/api/projects/spark-create' && req.method === 'POST') {
         const body = await readBodyJson(req);
         if (!body.brief || !String(body.brief).trim()) {
-          sendJson(res, 400, { error: '请输入一句话游戏灵感或拖入参考素材' });
+          sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请输入一句话游戏灵感或拖入参考素材' });
           return;
         }
         const created = await orchestrator.createProjectFromSpark({
@@ -740,7 +743,7 @@ export async function createWingServer(options = {}) {
           broadcast('project-created', { deletedId: projectId });
           sendJson(res, 200, { deletedId: projectId, workspace: catalog, projects: catalog.allProjects });
         } catch (err) {
-          sendJson(res, 400, { error: err?.message || String(err) });
+          sendJson(res, 400, { code: 'PROJECT_DELETE_REFUSED', error: err?.message || String(err) });
         }
         return;
       }
@@ -749,7 +752,7 @@ export async function createWingServer(options = {}) {
       if (projDetailMatch && req.method === 'GET') {
         const bundle = loadProjectBundle(projDetailMatch[1]);
         if (!bundle) {
-          sendJson(res, 404, { error: '工程不存在' });
+          sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '工程不存在' });
           return;
         }
         sendJson(res, 200, bundle);
@@ -848,7 +851,7 @@ export async function createWingServer(options = {}) {
         const targetRev = Number(body.revision);
         const snap = memory.getRevisions(projectId).find(r => r.revision === targetRev);
         if (!snap) {
-          sendJson(res, 404, { error: '未找到指定历史修订快照' });
+          sendJson(res, 404, { code: 'REVISION_NOT_FOUND', error: '未找到指定历史修订快照' });
           return;
         }
         const dir = target.dir;
@@ -918,7 +921,7 @@ export async function createWingServer(options = {}) {
         const slotsDoc = projectSlots(target.dir, target.id);
         const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
         if (!slot) {
-          sendJson(res, 404, { error: '未找到指定资产槽位' });
+          sendJson(res, 404, { code: 'SLOT_NOT_FOUND', error: '未找到指定资产槽位' });
           return;
         }
         const prompt = body.prompt || slot.prompt || slot.label;
@@ -976,7 +979,7 @@ export async function createWingServer(options = {}) {
         const slotsDoc = projectSlots(target.dir, target.id);
         const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
         if (!slot) {
-          sendJson(res, 404, { error: '未找到指定资产槽位' });
+          sendJson(res, 404, { code: 'SLOT_NOT_FOUND', error: '未找到指定资产槽位' });
           return;
         }
 
@@ -986,7 +989,7 @@ export async function createWingServer(options = {}) {
         } else {
           const m = /^data:([^;]+);base64,(.+)$/s.exec(body.dataUrl || '');
           if (!m) {
-            sendJson(res, 400, { error: '无效文件数据' });
+            sendJson(res, 400, { code: 'UPLOAD_DATA_INVALID', error: '无效文件数据' });
             return;
           }
           const mime = m[1].toLowerCase();
@@ -1288,7 +1291,7 @@ export async function createWingServer(options = {}) {
           }
           lanPreview = await lanStarting;
         } catch (error) {
-          sendJson(res, 409, { error: error.message });
+          sendJson(res, 409, { code: 'LAN_PREVIEW_FAILED', error: error.message });
           return;
         }
         const address = new URL(lanPreview.url);
@@ -1342,7 +1345,7 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
-      sendJson(res, 500, { error: err?.message || String(err) });
+      sendJson(res, 500, { code: 'INTERNAL_ERROR', error: err?.message || String(err) });
     }
   }
 

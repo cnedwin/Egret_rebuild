@@ -6,6 +6,7 @@
  * - Topological multi-file bundler for standalone Playable HTML & WeChat/Douyin Mini-Game export
  * - Module Retriever + Search-Replace Surgical Diff Patcher (updates only the relevant 1-2 `.ts` modules instead of rewriting 2,000+ line monolithic files)
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
@@ -35,111 +36,52 @@ function transpileTypeScript(sourceText, fileName) {
   }
 }
 
-export const EGRET7_WING_DTS = `// Official Egret Engine 7.0.6 + Wing Commercial Runtime Ambient Declarations
-// Enables full IntelliSense & tsc --noEmit verification in Cursor / VS Code
+/**
+ * The types Wing writes into a project as `types/egret7-wing.d.ts`: Wing's runtime, typed against the engine's own
+ * declarations, which Wing copies from its vendored engine into `types/egret/`.
+ */
+export const EGRET7_WING_DTS = fs.readFileSync(new URL('./project-types/egret7-wing.d.ts', import.meta.url), 'utf8');
 
-export interface EgretGraphics {
-  clear(): EgretGraphics;
-  beginFill(color: number, alpha?: number): EgretGraphics;
-  beginLinearGradientFill(x0: number, y0: number, x1: number, y1: number, stops: Array<[number, number, number?]>): EgretGraphics;
-  beginRadialGradientFill(x: number, y: number, radius: number, stops: Array<[number, number, number?]>): EgretGraphics;
-  lineStyle(thickness: number, color?: number, alpha?: number): EgretGraphics;
-  drawRect(x: number, y: number, width: number, height: number): EgretGraphics;
-  drawRoundRect(x: number, y: number, width: number, height: number, rx: number, ry?: number): EgretGraphics;
-  drawCircle(x: number, y: number, radius: number): EgretGraphics;
-  drawEllipse(x: number, y: number, rx: number, ry: number): EgretGraphics;
-  drawPolygon(points: number[]): EgretGraphics;
-  moveTo(x: number, y: number): EgretGraphics;
-  lineTo(x: number, y: number): EgretGraphics;
-  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): EgretGraphics;
-  bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): EgretGraphics;
-  endFill(): EgretGraphics;
-}
+/** The engine's declarations a project's types read, from the bundles Wing serves. */
+export const ENGINE_DECLARATIONS = [
+  'egret2d/egret2d.d.ts',
+  'egret2d/egret2d.ambient.d.ts',
+  'egret3d/egret3d.d.ts',
+  'egret3d/egret3d.ambient.d.ts'
+];
 
-export interface EgretDisplayObject {
-  x: number;
-  y: number;
-  scaleX: number;
-  scaleY: number;
-  rotation: number;
-  alpha: number;
-  visible: boolean;
-  width?: number;
-  height?: number;
-  graphics?: EgretGraphics;
-  addChild?(child: any): any;
-  removeChild?(child: any): any;
-  setPose?(pose: 'idle' | 'move' | 'action' | 'hit' | string): void;
-  stepRig?(dt: number, opts?: { speed?: number; grounded?: boolean }): void;
-  [key: string]: any;
-}
+/**
+ * SHA-256 of every `types/egret7-wing.d.ts` an earlier Wing wrote. A project's copy that still has one of them is
+ * Wing's and is replaced; one a developer changed is left alone. Add the current file's digest here when it changes.
+ */
+const WRITTEN_WING_DTS = new Set(['1f8084cbe02bbc9cd362f9491487be5375d15651673d3db71aa5a90854f2f9c3']);
 
-export interface WingContext {
-  tune<T = number>(key: string, fallback?: T): T;
-  onTune(key: string, cb: (val: any) => void): () => void;
-  table<T = Record<string, any>>(sheetName: string, fallbackRows?: T[]): T[];
-  onTable(sheetName: string, cb: (rows: any[]) => void): () => void;
-  save: {
-    get<T = any>(key: string, fallback?: T): T;
-    set(key: string, value: any): any;
-    add(key: string, delta?: number, fallback?: number): number;
-    reset(): void;
-  };
-  scenes: {
-    register(id: string, def: { label?: string; icon?: string; setup?: (game: EgretGameHandle, wing: WingContext) => any; update?: (dt: number, game: EgretGameHandle, wing: WingContext) => void }): void;
-    start(defaultSceneId: string, game?: EgretGameHandle): Promise<void>;
-    goto(nextSceneId: string): Promise<void>;
-    step(dt: number, game?: EgretGameHandle): void;
-    readonly current: string | null;
-  };
-  commercial: {
-    track(eventName: string, props?: Record<string, any>): void;
-    rewardedAd(opts?: { placement?: string; rewardText?: string; onReward?: () => void; onSkip?: () => void }): void;
-  };
-  juice: {
-    popup(x: number, y: number, text: string, opts?: { color?: number; size?: number }): void;
-    banner(title: string, subtitle?: string, colorHex?: string, durationSec?: number): void;
-    squash(node: any, sx?: number, sy?: number, durationSec?: number): void;
-    trail(x: number, y: number, opts?: Record<string, any>): void;
-    telegraphRing(x: number, y: number, radius: number, durationSec: number, onFire?: () => void): void;
-    telegraphBeam(x1: number, y1: number, x2: number, y2: number, durationSec: number, onFire?: () => void): void;
-    draftCards(title: string, cards: Array<{ id: string; icon?: string; title?: string; name?: string; desc: string }>, onPick: (picked: any, index?: number) => void): void;
-    rankFromScore(score: number, parScore?: number, hpPct?: number): { rank: string; label: string; color: number };
-  };
-  slot2d(slotId: string, opts?: Record<string, any>): EgretDisplayObject;
-  tag(node: any, meta?: Record<string, any>): any;
-  emitEvent(kind: string, detail?: string): void;
-  [key: string]: any;
-}
+/** The `tsconfig.json` earlier Wing versions wrote, replaced on the same terms. */
+const WRITTEN_TSCONFIGS = new Set([
+  JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      strict: false,
+      skipLibCheck: true,
+      types: []
+    },
+    include: ['src/**/*', 'types/**/*']
+  })
+]);
 
-export interface EgretGameHandle {
-  width: number;
-  height: number;
-  time?: number;
-  pointer: { x: number; y: number; down: boolean; pressed?: boolean };
-  keys: { down(...names: string[]): boolean; pressed(...names: string[]): boolean; axis(): { x: number; y: number } };
-  particles: { burst(x: number, y: number, opts?: Record<string, any>): void };
-  music: { playPreset?(name: string): void; intensity: number };
-  sfx: { play(name: string, opts?: Record<string, any>): void };
-  shake(intensity?: number, duration?: number): void;
-  hitStop?(seconds?: number): void;
-  restart(): Promise<void>;
-  [key: string]: any;
-}
-
-declare module '/runtime/wing-sdk.mjs' {
-  export function wingPlay(options: {
-    width?: number;
-    height?: number;
-    background?: number;
-    seed?: string;
-    setup?: (game: EgretGameHandle, wing: WingContext) => Promise<void> | void;
-    update?: (dt: number, game: EgretGameHandle, wing: WingContext) => void;
-    [key: string]: any;
-  }): Promise<any>;
-  export function wingPlay3d(options: Record<string, any>): Promise<any>;
-}
-`;
+/**
+ * The bare names a TypeScript module imports, and the paths the browser loads them from. A type-only import is
+ * removed when the module is transpiled; a value import is served from Wing's own copy.
+ */
+const SERVED_MODULES = {
+  '@egret/wing/runtime': '/runtime/wing-sdk.mjs',
+  '@egret/2d': '/vendor/egret/egret2d.mjs',
+  '@egret/3d': '/vendor/egret/egret3d.mjs'
+};
 
 export const DEFAULT_TSCONFIG = {
   compilerOptions: {
@@ -150,25 +92,54 @@ export const DEFAULT_TSCONFIG = {
     noEmit: true,
     strict: false,
     skipLibCheck: true,
-    types: []
+    types: [],
+    paths: {
+      '@egret/wing/runtime': ['./types/egret7-wing.d.ts'],
+      '@egret/2d': ['./types/egret/egret2d.d.ts'],
+      '@egret/3d': ['./types/egret/egret3d.d.ts']
+    }
   },
   include: ['src/**/*', 'types/**/*']
 };
 
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+/** Projects whose tooling files this process has already brought up to date. */
+const toolingChecked = new Set();
+
 /**
- * Ensures `tsconfig.json` and `types/egret7-wing.d.ts` exist inside a project directory.
+ * Ensures `tsconfig.json`, `types/egret7-wing.d.ts` and the engine's declarations in `types/egret/` are current in a
+ * project directory. The engine's declarations always follow the engine Wing serves; the other two are written when
+ * missing and replaced only while they are as an earlier Wing wrote them.
  */
 export function ensureTsToolingFiles(projectDir) {
-  const typesDir = path.join(projectDir, 'types');
-  fs.mkdirSync(typesDir, { recursive: true });
-  const dtsPath = path.join(typesDir, 'egret7-wing.d.ts');
-  if (!fs.existsSync(dtsPath)) {
+  const engineDir = path.join(projectDir, 'types', 'egret');
+  fs.mkdirSync(engineDir, { recursive: true });
+  for (const file of ENGINE_DECLARATIONS) {
+    const source = fs.readFileSync(new URL('../vendor/' + file, import.meta.url));
+    const target = path.join(engineDir, path.basename(file));
+    if (!fs.existsSync(target) || !fs.readFileSync(target).equals(source)) fs.writeFileSync(target, source);
+  }
+  const dtsPath = path.join(projectDir, 'types', 'egret7-wing.d.ts');
+  if (!fs.existsSync(dtsPath) || WRITTEN_WING_DTS.has(sha256(fs.readFileSync(dtsPath, 'utf8')))) {
     fs.writeFileSync(dtsPath, EGRET7_WING_DTS, 'utf8');
   }
   const tsconfigPath = path.join(projectDir, 'tsconfig.json');
-  if (!fs.existsSync(tsconfigPath)) {
-    fs.writeFileSync(tsconfigPath, JSON.stringify(DEFAULT_TSCONFIG, null, 2) + '\n', 'utf8');
+  let writtenByWing = !fs.existsSync(tsconfigPath);
+  if (!writtenByWing) {
+    try {
+      writtenByWing = WRITTEN_TSCONFIGS.has(JSON.stringify(JSON.parse(fs.readFileSync(tsconfigPath, 'utf8'))));
+    } catch {
+      // A tsconfig.json that is not JSON is the developer's, and stays as it is.
+    }
   }
+  if (writtenByWing) fs.writeFileSync(tsconfigPath, JSON.stringify(DEFAULT_TSCONFIG, null, 2) + '\n', 'utf8');
+  toolingChecked.add(path.resolve(projectDir));
+}
+
+/** Brings a modular project's tooling files up to date once per process, when it is first read. */
+export function refreshTsToolingFiles(projectDir) {
+  if (toolingChecked.has(path.resolve(projectDir))) return;
+  if (fs.existsSync(path.join(projectDir, 'src', 'main.ts'))) ensureTsToolingFiles(projectDir);
 }
 
 /**
@@ -197,7 +168,8 @@ export function upgradeProjectToModularTs(projectDir, meta = null) {
 
   // 1. `src/entities/actors.ts`
   const actorsTs = `// 角色与舞台实体属性模块 (Entities Module)
-import type { WingContext, EgretDisplayObject } from '../../types/egret7-wing.d.ts';
+import type { DisplayObject } from '@egret/2d';
+import type { WingContext } from '@egret/wing/runtime';
 
 export interface StageActorConfig {
   speedMultiplier: number;
@@ -215,7 +187,7 @@ export function readActorStat(wing: WingContext, key: string, fallback: number):
   return Number(wing.tune(key, fallback)) * actorConfig.speedMultiplier;
 }
 
-export function applyActorVisualModifiers(node: EgretDisplayObject | null | undefined): void {
+export function applyActorVisualModifiers(node: DisplayObject | null | undefined): void {
   if (!node) return;
   if (actorConfig.scaleMultiplier !== 1.0) {
     node.scaleX = (node.scaleX || 1) * actorConfig.scaleMultiplier;
@@ -226,23 +198,24 @@ export function applyActorVisualModifiers(node: EgretDisplayObject | null | unde
 
   // 2. `src/ui/hud.ts`
   const hudTs = `// 界面提示、飘字与肉鸽选卡视图模块 (UI & HUD Module)
-import type { WingContext, EgretGameHandle } from '../../types/egret7-wing.d.ts';
+import type { PlayGame } from '@egret/2d';
+import type { WingContext } from '@egret/wing/runtime';
 
 export interface HudStyleConfig {
   comboPopupColor: number;
   comboPopupSize: number;
   enableCritPopups: boolean;
-  bannerAccentHex: string;
+  bannerAccentColor: number;
 }
 
 export const hudConfig: HudStyleConfig = {
   comboPopupColor: 0x65DCD1,
   comboPopupSize: 20,
   enableCritPopups: false,
-  bannerAccentHex: '#65DCD1'
+  bannerAccentColor: 0x65dcd1
 };
 
-export function emitArcadePopup(wing: WingContext, game: EgretGameHandle, label = '✨ 连击加成!'): void {
+export function emitArcadePopup(wing: WingContext, game: PlayGame, label = '✨ 连击加成!'): void {
   if (!hudConfig.enableCritPopups) return;
   const cx = Math.round((game.width || 960) * 0.5 + (Math.random() - 0.5) * 140);
   const cy = Math.round((game.height || 540) * 0.34);
@@ -255,7 +228,8 @@ export function emitArcadePopup(wing: WingContext, game: EgretGameHandle, label 
 
   // 3. `src/systems/gameplay.ts`
   const gameplayTs = `// 核心战斗、波次事件与局内流派系统模块 (Gameplay Systems Module)
-import type { WingContext, EgretGameHandle } from '../../types/egret7-wing.d.ts';
+import type { PlayGame } from '@egret/2d';
+import type { WingContext, WingTuneValue } from '@egret/wing/runtime';
 import { actorConfig } from '../entities/actors.ts';
 import { hudConfig, emitArcadePopup } from '../ui/hud.ts';
 
@@ -275,9 +249,9 @@ export const systemState: GameplaySystemState = {
   activePerkId: null
 };
 
-export function installModularSystems(wing: WingContext, game: EgretGameHandle): void {
+export function installModularSystems(wing: WingContext, game: PlayGame): void {
   const origTune = wing.tune.bind(wing);
-  wing.tune = <T = number>(key: string, fallback?: T): T => {
+  wing.tune = <T extends WingTuneValue = number>(key: string, fallback?: T): T => {
     const val = origTune(key, fallback);
     if (typeof val === 'number' && /speed|rate/i.test(key) && actorConfig.speedMultiplier !== 1.0) {
       return (val * actorConfig.speedMultiplier) as unknown as T;
@@ -312,7 +286,7 @@ export function installModularSystems(wing: WingContext, game: EgretGameHandle):
           }
           if (picked.id === 'aegis-ward') actorConfig.shieldCharges += 1;
           if (game?.music) game.music.intensity = 0.9;
-          wing.juice.banner('✨ 已觉醒：' + (picked.title || picked.name), picked.desc, hudConfig.bannerAccentHex, 1.5);
+          wing.juice.banner('✨ 已觉醒：' + picked.title, picked.desc, hudConfig.bannerAccentColor, 1.5);
         });
       }
     }
@@ -322,12 +296,13 @@ export function installModularSystems(wing: WingContext, game: EgretGameHandle):
 
   // 4. `src/scenes/stage.scene.ts` — wraps the project's stage implementation cleanly with exact `wingPlay(options)` signature
   const bodyWithoutImport = existingCode
-    .replace(/^\s*import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?\s*/m, '')
+    .replace(/^\s*import\s*\{[^}]+\}\s*from\s*['"](?:\/runtime\/wing-sdk\.mjs|@egret\/wing\/runtime)['"];?\s*/m, '')
     .trim();
 
   const stageSceneTs = `// 主舞台场景编排模块 (Stage Scene Module — ${projectMeta.title || projectMeta.id})
-import { wingPlay as rawWingPlay, wingPlay3d as rawWingPlay3d } from '/runtime/wing-sdk.mjs';
-import type { WingContext, EgretGameHandle } from '../../types/egret7-wing.d.ts';
+import { wingPlay as rawWingPlay, wingPlay3d as rawWingPlay3d } from '@egret/wing/runtime';
+import type { PlayGame } from '@egret/2d';
+import type { WingContext } from '@egret/wing/runtime';
 import { installModularSystems } from '../systems/gameplay.ts';
 
 export async function mountStageScene(): Promise<void> {
@@ -335,7 +310,7 @@ export async function mountStageScene(): Promise<void> {
     const origSetup = options?.setup;
     return rawWingPlay({
       ...options,
-      async setup(game: EgretGameHandle, wing: WingContext) {
+      async setup(game: PlayGame, wing: WingContext) {
         installModularSystems(wing, game);
         if (origSetup) await origSetup(game, wing);
       }
@@ -436,6 +411,12 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
     return full;
   });
 
+  // A bare name a module still imports for a value is loaded from Wing's own copy.
+  jsCode = jsCode.replace(
+    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d))(['"])/g,
+    (full, pre, name, post) => pre + SERVED_MODULES[name] + post
+  );
+
   return jsCode;
 }
 
@@ -489,7 +470,7 @@ export function bundleModularTsProject(projectDir) {
     while ((m = importRegex.exec(transpiled)) !== null) {
       const clause = (m[1] || '').trim();
       const spec = m[2];
-      if (spec === '/runtime/wing-sdk.mjs') {
+      if (spec === '/runtime/wing-sdk.mjs' || spec === '@egret/wing/runtime') {
         if (clause.includes('wingPlay3d')) needsWingPlay3d = true;
         if (/\bwingPlay\b/.test(clause)) needsWingPlay = true;
         // Handle `wingPlay as rawWingPlay` aliases cleanly
@@ -543,6 +524,7 @@ export function listProjectSourceFiles(projectDir) {
     for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
       if (entry.name === '.wing' || entry.name === 'assets' || entry.name === 'node_modules') continue;
       const rel = subDir ? `${subDir}/${entry.name}` : entry.name;
+      if (rel === 'types/egret') continue;
       if (entry.isDirectory()) {
         walk(rel);
       } else if (/\.(ts|mjs|js|json|md)$/i.test(entry.name)) {

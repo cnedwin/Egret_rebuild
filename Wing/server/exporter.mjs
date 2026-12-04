@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { bundleModularTsProject, listProjectSourceFiles } from './ts-modular.mjs';
+import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
@@ -323,6 +323,12 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   for (const sf of listProjectSourceFiles(projectDir)) {
     if (sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
       files[sf.path] = strToU8(sf.content);
+    }
+  }
+  // A modular project's types read the engine's declarations, so they travel with its source.
+  if (fs.existsSync(path.join(projectDir, 'src', 'main.ts'))) {
+    for (const file of ENGINE_DECLARATIONS) {
+      files['types/egret/' + path.basename(file)] = fs.readFileSync(path.join(vendorDir, file));
     }
   }
   files['runtime/wing-sdk.mjs'] = fs.readFileSync(sdkPath);

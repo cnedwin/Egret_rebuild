@@ -74,3 +74,41 @@ Wing/
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
 | Desktop & OTA | `GET /api/desktop/status`, `POST /api/desktop/pick-folder`, `check-update` | Native dialogs, watchdog status and read-only update discovery |
 | MCP | `POST /mcp` | Streamable HTTP JSON-RPC MCP endpoint |
+
+---
+
+## 4. TypeScript projects
+
+A modular project imports Wing's runtime and the engine's types by name:
+
+```ts
+import { wingPlay } from '@egret/wing/runtime';
+import type { WingContext } from '@egret/wing/runtime';
+import type { DisplayObject, PlayGame } from '@egret/2d';
+```
+
+- `types/egret/` holds the engine's own declarations, copied from the `egret2d` and `egret3d` bundles Wing serves. Wing keeps them as that engine and does not list them among the project's files; the source ZIP carries them.
+- `types/egret7-wing.d.ts` declares Wing's runtime: `wingPlay`, `wingPlay3d` and `WingContext`, typed with the engine's `PlayGame`, `Play3DGame`, `DisplayObject` and `Graphics`. `tsconfig.json` maps `@egret/wing/runtime`, `@egret/2d` and `@egret/3d` to these files, so `tsc --noEmit` checks a project against the engine it runs on.
+- On the stage, Wing loads `@egret/wing/runtime` from `/runtime/wing-sdk.mjs`, and a value imported from `@egret/2d` or `@egret/3d` from its own copy of the engine. A project that imports `/runtime/wing-sdk.mjs` keeps working.
+- Wing's runtime follows the engine's terms. A colour is a number, `0xRRGGBB`; a duration is in seconds. `onTune` and `onTable` return a function that ends the subscription and accept `{ signal }`, as the engine's subscriptions do.
+- A project made by an earlier Wing gets these files when it is next opened, unless its `types/egret7-wing.d.ts` or `tsconfig.json` was edited. `EgretGraphics`, `EgretDisplayObject` and `EgretGameHandle` remain as deprecated names for `Graphics`, `DisplayObject` and `PlayGame`.
+
+## 5. Errors
+
+Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `PROJECT_NOT_FOUND` | 404 | No project has that ID. |
+| `PROJECT_DELETE_REFUSED` | 400 | The project cannot be deleted; the message says why. |
+| `MODULE_PATH_INVALID` | 400 | The module path is empty or climbs out with `..`. |
+| `MODULE_PATH_OUTSIDE` | 400 | The module path resolves outside the project. |
+| `MODULE_SYNTAX` | 400 | The TypeScript module does not parse; the message names the line and column. |
+| `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file. |
+| `REVISION_NOT_FOUND` | 404 | The project has no such revision. |
+| `SLOT_NOT_FOUND` | 404 | The project has no such asset slot. |
+| `UPLOAD_DATA_INVALID` | 400 | An upload is not a base64 data URL. |
+| `LAN_UNAVAILABLE` | 409 | No local network address can share the preview. |
+| `LAN_PREVIEW_FAILED` | 409 | The network preview could not start. |
+| `UPDATE_WRITES_DISABLED` | 403 | Applying or rolling back a desktop update is disabled. |
+| `INTERNAL_ERROR` | 500 | An unexpected failure; the message says what failed. |
