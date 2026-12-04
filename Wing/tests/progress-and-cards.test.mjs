@@ -87,7 +87,10 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   const plan = run.getByTestId('spark-progress-banner-plan');
   await plan.getByText('搭建海湾与沙滩场景').waitFor();
   await run.locator('.agent-run-steps li.active', { hasText: 'AI 编写' }).waitFor();
-  await run.getByTestId('spark-progress-banner-agent').filter({ hasText: /^OpenAI Codex CLI 已工作 \d\d:\d\d/ }).waitFor();
+  await run
+    .getByTestId('spark-progress-banner-agent')
+    .filter({ hasText: /^OpenAI Codex CLI 已工作 \d\d:\d\d/ })
+    .waitFor();
   const clock = run.getByTestId('spark-progress-banner-clock');
   const first = await clock.innerText();
   assert.match(first, /^\d\d:\d\d$/);
