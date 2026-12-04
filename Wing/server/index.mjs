@@ -11,12 +11,13 @@ import {
   bindWorkbench,
   projectBoot,
   projectSlots,
+  slotStageUrl,
   startPreview,
   validSegment
 } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
-import { AgentOrchestrator } from './agent-orchestrator.mjs';
+import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
@@ -935,9 +936,13 @@ export async function createWingServer(options = {}) {
               projectDir: dir,
               providerOverride: body.provider || null
             });
-        // Rewrite URL if autoForked changed projectId
-        if (target.autoForked && typeof gen.url === 'string') {
-          gen.url = gen.url.replace(`/games-live/${path.basename(dir)}/`, `/games-live/${projectId}/`);
+        // Rewrite the files' addresses if autoForked changed projectId
+        if (target.autoForked) {
+          for (const key of ['url', 'glbUrl', 'previewUrl']) {
+            if (typeof gen[key] === 'string') {
+              gen[key] = gen[key].replace(`/games-live/${path.basename(dir)}/`, `/games-live/${projectId}/`);
+            }
+          }
         }
         slot.prompt = prompt;
         slot.lastProvider = gen.provider || slot.lastProvider || null;
@@ -946,6 +951,7 @@ export async function createWingServer(options = {}) {
         else if (!gen.animated) slot.previewUrl = null;
         if (gen.taskId) slot.taskId = gen.taskId;
         if (gen.glbUrl) slot.glbUrl = gen.glbUrl;
+        else if (gen.url) slot.glbUrl = null;
         if (gen.url) {
           slot.url = gen.url;
           broadcast('slot-updated', {
@@ -953,6 +959,7 @@ export async function createWingServer(options = {}) {
             slotId,
             url: gen.url,
             glbUrl: gen.glbUrl || null,
+            stageUrl: slotStageUrl(slot),
             animated: slot.animated,
             kind: slot.kind
           });
@@ -960,6 +967,7 @@ export async function createWingServer(options = {}) {
         fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
         sendJson(res, 200, {
           ...gen,
+          stageUrl: slotStageUrl(slot),
           projectId,
           autoForked: target.autoForked,
           slots: slotsDoc.slots,
@@ -983,6 +991,8 @@ export async function createWingServer(options = {}) {
           return;
         }
 
+        // A new file, or none, replaces whatever the slot held, a generated model included.
+        slot.glbUrl = null;
         if (body.clear) {
           slot.url = null;
           slot.taskId = null;
@@ -1016,11 +1026,12 @@ export async function createWingServer(options = {}) {
           slot.url = `/games-live/${projectId}/assets/${fname}`;
         }
         fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
-        broadcast('slot-updated', { projectId, slotId, url: slot.url, kind: slot.kind });
+        broadcast('slot-updated', { projectId, slotId, url: slot.url, stageUrl: slot.url, kind: slot.kind });
         sendJson(res, 200, {
           projectId,
           autoForked: target.autoForked,
           url: slot.url,
+          stageUrl: slot.url,
           slots: slotsDoc.slots,
           projects: target.autoForked ? listAllProjects() : undefined
         });
@@ -1345,6 +1356,15 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
+      if (err instanceof WingAiError) {
+        // No AI could be reached (503), or every one that ran failed (502). Each attempt is listed for the creator.
+        sendJson(res, err.code === 'AI_UNAVAILABLE' ? 503 : 502, {
+          code: err.code,
+          error: err.message,
+          attempts: err.attempts
+        });
+        return;
+      }
       sendJson(res, 500, { code: 'INTERNAL_ERROR', error: err?.message || String(err) });
     }
   }

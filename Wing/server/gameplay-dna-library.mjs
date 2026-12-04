@@ -139,12 +139,26 @@ export function inferRichGameBlueprint(brief, attachments = []) {
     archetype = 'survivor-swarm';
   }
 
+  // The game is named in the creator's own words: the first clause of the brief, without the request around it.
+  // A theme name stands in only when the brief offers no words. Quotes, braces and backslashes are left out, because
+  // the title is written into the generated game's source.
   const cleaned = text
-    .replace(/^(我想做|做一个|做一款|帮我做|设计一个|来个|关于|做个|做一只|竖屏单手|3D\s*)\s*/iu, '')
+    .replace(
+      /^(请)?\s*(帮我|给我)?\s*(我想要?|我要)?\s*(做|写|设计|生成|来)?\s*(一个|一款|一部|一只|个|款)?\s*(关于)?\s*/u,
+      ''
+    )
+    .replace(/^(please\s+)?((make|build|create|design)\s+(me\s+)?)?(a|an)\s+/iu, '')
     .trim();
-  const clause = cleaned.split(/[，。！？,.!?\s]/)[0] || '灵感新作';
-  const stripped = clause.replace(/(在.+里.*|游戏|世界|冒险)$/u, '').trim();
-  const shortTitle = stripped.length >= 2 && stripped.length <= 9 ? stripped : theme.name + '·' + clause.slice(0, 4);
+  const clause = (cleaned.split(/[，。！？；：,.!?;:\n]/u)[0] || '').trim();
+  const words = clause.replace(/['"`\\${}<>]/gu, '').trim();
+  // "猫的游戏" keeps its ending; a one-character name would not read as a title.
+  const bare = words.replace(/(的)?(小)?游戏$/u, '').trim();
+  const named = Array.from(bare).length >= 2 ? bare : words;
+  const shortTitle = !named
+    ? theme.name
+    : /[㐀-鿿]/u.test(named)
+      ? Array.from(named).slice(0, 16).join('')
+      : named.split(/\s+/).slice(0, 6).join(' ');
 
   return { theme, is3D, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl };
 }
@@ -1989,8 +2003,13 @@ await wingPlay3d({
     const body = game.cone(0.48, 1.32, ${theme.heroColor}, { y: 0.66 });
     const crown = game.sphere(0.28, ${theme.accentColor}, { y: 1.54 });
     crown.glow = 2.8;
-    hero = game.group([body, crown], { x: 0, y: 0, z: 5 });
-    wing.tag(hero, { id: 'spark-hero-3d', label: '${theme.heroNoun}', role: 'hero', tunableKeys: ['moveSpeed', 'dashPower'] });
+    hero = wing.slot3d('hero-3d-mesh', {
+      id: 'spark-hero-3d',
+      label: '${theme.heroNoun}',
+      role: 'hero',
+      tunableKeys: ['moveSpeed', 'dashPower'],
+      fallback: () => game.group([body, crown], { x: 0, y: 0, z: 5 })
+    });
     heroLamp = game.lamp(${theme.accentColor}, { x: 0, y: 2.2, z: 5 }, { intensity: 6.5, range: 10 });
 
     for (let i = 0; i < 4; i++) {
@@ -2204,12 +2223,13 @@ await wingPlay3d({
         label: `${theme.heroNoun} 3D 网格 (GLB)`,
         kind: 'model3d',
         prompt: `${brief}, ${theme.heroNoun}, stylized low-poly 3D game hero mesh`,
-        url: uploadedImgUrl
+        url: null
       },
       {
         id: 'sfx-coin',
         label: '圣坛共鸣重击音效',
         kind: 'audio_sfx',
+        sounds: ['powerup'],
         prompt: `Powerful magical crystal shrine resonance impact sound effect`,
         url: null
       }

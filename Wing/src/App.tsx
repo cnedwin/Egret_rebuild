@@ -212,6 +212,7 @@ export default function App() {
   const [newSparkModal, setNewSparkModal] = useState<boolean>(false);
   const [newSparkBrief, setNewSparkBrief] = useState<string>('');
   const [newSparkFiles, setNewSparkFiles] = useState<AttachmentItem[]>([]);
+  const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
 
   const [quickSparkOpen, setQuickSparkOpen] = useState<boolean>(false);
@@ -323,9 +324,9 @@ export default function App() {
   const healAttemptsRef = useRef<Record<string, number>>({});
   const autoHealingRef = useRef<boolean>(false);
 
-  function notify(msg: string) {
+  function notify(msg: string, durationMs = 4200) {
     setToast(msg);
-    window.setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), 4200);
+    window.setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), durationMs);
   }
 
   const [previewOrigin, setPreviewOrigin] = useState('');
@@ -965,7 +966,7 @@ export default function App() {
         } else if (msg.event === 'project-updated' && msg.projectId === curId) {
           void loadProject(curId, msg.reason !== 'tuning-updated');
         } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
-          postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.url });
+          postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
         } else if (msg.event === 'agent-progress') {
           if (!msg.projectId || msg.projectId === curId) {
             setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
@@ -1054,6 +1055,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
+      if (data.notice) notify(data.notice, 12000);
       setChatAttachments([]);
       if (data.tasteProfile) setTasteProfile(data.tasteProfile);
       if (syncAutoFork(data)) {
@@ -1061,13 +1063,17 @@ export default function App() {
       }
       setBundle(data.bundle);
       setStageReloadToken(t => t + 1);
-      if (data.protectedKeys?.length) {
+      if (data.notice) {
+        // The notice about the missing AI stays on screen; the revision toast would replace it.
+      } else if (data.protectedKeys?.length) {
         notify(`🛡️ 已升级至 r${data.project.revision}，并自动守护锁定参数: ${data.protectedKeys.join(', ')}`);
       } else {
         notify(`✨ 已更新至修订 r${data.project.revision}！可点击「⏪ 重放刚才 5s」对比手感`);
       }
     } catch (err: any) {
-      notify(`⚠️ ${err?.message || '请求出错'}`);
+      // The request was not carried out, so the creator keeps what they typed.
+      if (!customPrompt) setChatText(prompt);
+      notify(`⚠️ ${err?.message || '请求出错'}`, 12000);
     } finally {
       setIterating(false);
       setAgentProgress(null);
@@ -1078,6 +1084,7 @@ export default function App() {
     e.preventDefault();
     if (!newSparkBrief.trim() || creatingGame) return;
     setCreatingGame(true);
+    setSparkError('');
     setAgentProgress({ phase: 'analyze', detail: '✨ 正在解析游戏核心玩法循环与流派 DNA…' });
     try {
       const res = await fetch('/api/projects/spark-create', {
@@ -1095,9 +1102,14 @@ export default function App() {
       setNewSparkBrief('');
       setNewSparkFiles([]);
       setActiveId(data.project.id);
-      notify(`🚀 新灵感《${data.project.title}》首玩已就绪！`);
+      if (data.project.notice) {
+        notify(data.project.notice, 12000);
+      } else {
+        notify(`🚀 新灵感《${data.project.title}》首玩已就绪！`);
+      }
     } catch (err: any) {
-      notify(`⚠️ ${err?.message || '生成失败'}`);
+      // The window stays open with the description, and the reason stays beside it.
+      setSparkError(err?.message || '生成失败');
     } finally {
       setCreatingGame(false);
       setAgentProgress(null);
@@ -1349,16 +1361,24 @@ export default function App() {
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '生成失败');
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      // A template stays as it is: the asset went into a copy, which the stage now runs.
+      const forked = syncAutoFork(data);
+      if (!forked) {
+        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        if (data.url) postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+      }
+      const where = forked ? '（官方模板受保护，已放进你的副本并切换过去）' : '';
       if (data.url) {
-        postToStage({ type: 'slot-update', slotId, url: data.url });
         notify(
           data.animated
-            ? '🎬 四态动态序列帧（待机/呼吸/疾行/爆发）已合成并零重启热挂载上场！'
-            : `🎨 已通过 ${data.provider} 生成并热替换上场！`
+            ? `🎬 四态动态序列帧已合成并替换上场${where}`
+            : /内置/.test(data.provider || '')
+              ? `🎨 没有连接生成素材的 AI，${data.provider}按名称做了一份示意素材并替换上场${where}。在「AI 模型中心」连接后可按描述生成。`
+              : `🎨 已通过 ${data.provider} 生成并替换上场${where}`,
+          8000
         );
       } else {
-        notify(`✨ ${data.message || '已提交生成任务'}`);
+        notify(`✨ ${data.message || '已提交生成任务'}${where}`);
       }
     } catch (err: any) {
       notify(`⚠️ ${err?.message || '资产生成失败'}`);
@@ -1377,7 +1397,7 @@ export default function App() {
     });
     const data = await res.json();
     if (res.ok) {
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      if (!syncAutoFork(data)) setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: 'sprite2d', prompt: '' });
       setNewSlotOpen(false);
       notify(`➕ 已新增资产槽位「${data.slot?.label}」`);
@@ -1395,8 +1415,10 @@ export default function App() {
         }
       );
       const data = await res.json();
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
-      postToStage({ type: 'slot-update', slotId, url: null });
+      if (!syncAutoFork(data)) {
+        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        postToStage({ type: 'slot-update', slotId, url: null });
+      }
       notify('已恢复程序化原生默认资产');
       return;
     }
@@ -1410,9 +1432,16 @@ export default function App() {
       }
     );
     const data = await res.json();
-    setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
-    postToStage({ type: 'slot-update', slotId, url: data.url });
-    notify(`🖼️ 已将「${file.name}」零重启热挂载至舞台！`);
+    if (!res.ok) {
+      notify(`⚠️ ${data.error || '上传失败'}`);
+      return;
+    }
+    const forked = syncAutoFork(data);
+    if (!forked) {
+      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+    }
+    notify(`🖼️ 已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
   }
 
   function updateProviderDraft(providerId: string, patch: Record<string, any>) {
@@ -3420,7 +3449,11 @@ export default function App() {
                             {slot.animated
                               ? '🎬 四态动态帧运行中'
                               : slot.url
-                                ? '● 已挂载贴图'
+                                ? isAudio
+                                  ? '● 已替换音效'
+                                  : is3d
+                                    ? '● 已替换模型'
+                                    : '● 已挂载贴图'
                                 : slot.taskId
                                   ? '⏳ 云端建模中'
                                   : isAudio || is3d
@@ -3459,6 +3492,22 @@ export default function App() {
                               padding: 4
                             }}
                           />
+                        )}
+
+                        {isAudio && (
+                          <div
+                            style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+                            data-testid={`slot-sounds-${slot.id}`}
+                          >
+                            替换游戏里的声音：
+                            {Array.isArray(slot.sounds) && slot.sounds.length
+                              ? slot.sounds.join('、')
+                              : String(slot.id).startsWith('sfx-')
+                                ? String(slot.id).slice(4)
+                                : String(slot.id).endsWith('-bgm')
+                                  ? '背景音乐'
+                                  : '没有指定，不会替换游戏里的声音'}
+                          </div>
                         )}
 
                         {slot.url && isAudio && (
@@ -3532,7 +3581,13 @@ export default function App() {
                             disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
                             onClick={() => handleGenerateSlot(slot.id, slot.prompt, false)}
                           >
-                            {slotGenerating === slot.id ? '生成中…' : isAudio ? '🎵 生成并热挂载' : '✨ 生成静态贴图'}
+                            {slotGenerating === slot.id
+                              ? '生成中…'
+                              : isAudio
+                                ? '🎵 生成并热挂载'
+                                : is3d
+                                  ? '🧊 生成 3D 模型'
+                                  : '✨ 生成静态贴图'}
                           </button>
 
                           {!isAudio && !is3d && (
@@ -3705,7 +3760,7 @@ export default function App() {
                 className={createModalTab === 'spark' ? 'active' : ''}
                 onClick={() => setCreateModalTab('spark')}
               >
-                ✨ 一句话做新游戏（零模板墙）
+                ✨ 一句话做新游戏
               </button>
               <button
                 type="button"
@@ -3720,9 +3775,33 @@ export default function App() {
             {createModalTab === 'spark' ? (
               <>
                 <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  写下一句话想法，无需挑选模板，直接合成 60FPS 白鹭 7.0.6 可玩舞台、专属手感滑块与独立数值配表（
+                  写下一句话想法，由 AI 按你的描述编写白鹭 7.0.6 可玩游戏、手感滑块与数值配表（
                   <code>tables.json</code>）。
                 </p>
+                <div
+                  data-testid="spark-writer"
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: byokStatus?.gameWriters?.length ? 'var(--text-secondary)' : 'var(--gold-text)'
+                  }}
+                >
+                  <span style={{ flex: 1 }}>
+                    {byokStatus?.gameWriters?.length
+                      ? `将由 ${byokStatus.gameWriters.map((writer: { name: string }) => writer.name).join('（不可用时改用 ')}${'）'.repeat(byokStatus.gameWriters.length - 1)} 按你的描述编写。`
+                      : byokStatus?.preferredBrain === 'builtin-synth'
+                        ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
+                        : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'
+                          ? '⚠️ 还没有连接 AI：只能套用六种内置玩法之一，生成的游戏不会是你描述的内容。'
+                          : '⚠️ 你在「AI 模型中心」选定的 AI 现在不可用，生成会失败。请安装它、填写它的路径或 API 密钥。'}
+                  </span>
+                  <button type="button" style={{ fontSize: 11.5 }} onClick={openByokSettings}>
+                    AI 模型中心
+                  </button>
+                </div>
                 <form onSubmit={handleCreateFromSpark} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <textarea
                     data-testid="new-spark-textarea"
@@ -3814,6 +3893,16 @@ export default function App() {
                           </button>
                         </span>
                       ))}
+                    </div>
+                  )}
+
+                  {sparkError && !creatingGame && (
+                    <div
+                      data-testid="spark-error"
+                      role="alert"
+                      style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--rose-alert)', whiteSpace: 'pre-wrap' }}
+                    >
+                      ⚠️ {sparkError}
                     </div>
                   )}
 

@@ -64,7 +64,8 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_create_from_spark',
-    description: '零模板墙：直接从一句话灵感创建全新的白鹭引擎 7.0.6 可玩工程。',
+    description:
+      '按一句话描述创建白鹭引擎 7.0.6 可玩工程，由 Wing 连接的 AI 编写。所选 AI 不可用时返回 AI_UNAVAILABLE 或 AI_GENERATION_FAILED；完全没有连接 AI 时套用内置玩法之一，并在 project.notice 里说明。',
     inputSchema: {
       type: 'object',
       properties: { brief: { type: 'string' } },

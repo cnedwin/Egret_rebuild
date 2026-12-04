@@ -32,6 +32,12 @@ fs.mkdirSync(outDir, { recursive: true });
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wing-browser-'));
 const tmpGames = path.join(tmpRoot, 'games');
 process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+// The new game comes from the offline engine; an agent installed on this machine must not write it.
+fs.mkdirSync(process.env.EGRET_WING_HOME, { recursive: true });
+fs.writeFileSync(
+  path.join(process.env.EGRET_WING_HOME, 'providers.local.json'),
+  JSON.stringify({ preferredBrain: 'builtin-synth' })
+);
 copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
 
 const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1' });

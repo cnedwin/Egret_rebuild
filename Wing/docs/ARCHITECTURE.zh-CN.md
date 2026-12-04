@@ -102,7 +102,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 ## 5. 错误码
 
-工作台接口的每个错误都是 `{ code, error }`：`code` 是稳定的错误码，供程序判断；`error` 是给人看的说明。MCP 工具出错时，如有 Wing 错误码，会放在 JSON-RPC 的 `data.code` 中。
+工作台接口的每个错误都是 `{ code, error }`：`code` 是稳定的错误码，供程序判断；`error` 是给人看的说明。MCP 工具出错时，如有 Wing 错误码，会放在 JSON-RPC 的 `data.code` 中。两个 AI 错误还带有 `attempts`：每个选定或尝试过的 AI 各一项 `{ name, ran, detail }`。
 
 | 错误码 | 状态码 | 含义 |
 | --- | --- | --- |
@@ -118,4 +118,44 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `LAN_UNAVAILABLE` | 409 | 没有可用来共享预览的局域网地址。 |
 | `LAN_PREVIEW_FAILED` | 409 | 局域网预览无法启动。 |
 | `UPDATE_WRITES_DISABLED` | 403 | 应用或回滚桌面更新的功能已停用。 |
+| `AI_UNAVAILABLE` | 503 | 选定用来编写游戏或修改的 AI 没有安装，或没有 API 密钥。 |
+| `AI_GENERATION_FAILED` | 502 | 运行过的 AI 都没能写出游戏或修改。 |
 | `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |
+
+## 6. AI 生成
+
+新游戏和修改都由创作者的 AI 编写，顺序如下：
+
+1. 本机 Agent，前提是「AI 模型中心」允许使用（`auto` 或 `local-cli`）。优先使用在「AI 模型中心」填写的路径；否则 Wing 在 `PATH` 中查找，在 Windows 上还会到 Codex 和 Claude 桌面应用安装 Agent 的位置查找，取最新的构建：
+   - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
+   - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
+
+   Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral -` 运行：它从标准输入读取规格，不写任何文件。Agent 最多运行 15 分钟。
+2. 配置了 API 密钥的模型。
+
+`GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
+
+游戏由创作者的描述决定：题材、操作和描述中提到的每个系统。Wing 要求的深度（成长、反馈、打击感）只在适合这款游戏的地方加入。
+
+- **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。
+- **完全没有连接 AI。** Wing 用六种离线玩法之一生成游戏。项目带有 `notice`，说明套用的玩法，并说明它不是所描述的游戏。没有 AI 时做的修改也带有 `notice`。
+- **在「AI 模型中心」选择了离线模板。** Wing 直接使用这些玩法，不附加提示。
+
+离线生成的游戏以描述第一句中的词语命名。
+
+## 7. 资产槽位
+
+项目的 `slots.json` 列出创作者可以在「🎨 换美术音效」面板中替换的美术和声音。每个槽位都由游戏以相同的 id 使用：
+
+| 类型 | 游戏中的用法 | 替换后改变什么 |
+| --- | --- | --- |
+| `sprite2d`、`spine2d` | `wing.slot2d(id, …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。 |
+| `model3d` | `wing.slot3d(id, { fallback, … })` | `.glb` 或 `.gltf` 模型，缩放到替身的包围盒内并跟随替身。游戏仍然移动替身、用替身做判定。 |
+| `audio_sfx` | `game.sfx.play(name)` | 播放该文件，代替槽位 `sounds` 中列出的每个声音；没有 `sounds` 的 `sfx-<name>` 槽位替换 `<name>`。其他声音不变。 |
+| `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 循环播放的背景音乐。 |
+
+舞台启动数据带有 `slots`（每个槽位的文件；模型槽位给出模型本身，而不是模型的预览图）和 `sounds`（每个音效槽位替换的声音）。可试玩导出带有同样的数据，每个文件按自己的类型内联，例如 `audio/wav` 或 `model/gltf-binary`。
+
+官方模板受保护。第一次修改会在工作区生成一份副本，修改写入副本，工作台切换到副本，之后的修改都写入同一份副本。
+
+没有连接美术或声音服务时，Wing 按槽位名称生成示意素材：矢量图片、合成音效或参数化模型。工作台把示意素材放上舞台时会说明这一点。

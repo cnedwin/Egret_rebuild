@@ -388,6 +388,9 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
   const tmpGames = path.join(tmpRoot, 'games');
   const tmpHome = path.join(tmpRoot, 'home');
   process.env.EGRET_WING_HOME = tmpHome;
+  // These games come from the offline engine; an agent installed on the test machine must not write them.
+  fs.mkdirSync(tmpHome, { recursive: true });
+  fs.writeFileSync(path.join(tmpHome, 'providers.local.json'), JSON.stringify({ preferredBrain: 'builtin-synth' }));
   copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
 
   const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1', getLanHosts: testLanHosts });

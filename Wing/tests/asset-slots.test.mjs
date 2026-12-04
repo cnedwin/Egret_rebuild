@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exportPlayableHtml } from '../server/exporter.mjs';
+import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
+import { createWingServer } from '../server/index.mjs';
+import { projectBoot } from '../server/play-preview.mjs';
+
+const wing = fileURLToPath(new URL('../', import.meta.url));
+const games = path.join(wing, 'games');
+const briefs = ['3D 山谷 巨像首领', '弹反 剑客', '弹球 打砖块', '潜行 探照灯', '节奏 接住', '幸存者 割草'];
+
+function literal(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Why a slot would change nothing in its game, one line for each slot that would not. */
+function idleSlots(slots, code) {
+  const idle = [];
+  for (const slot of slots) {
+    const id = literal(slot.id);
+    if (slot.kind === 'sprite2d' || slot.kind === 'spine2d') {
+      if (!new RegExp(`\\.slot2d\\(\\s*['"]${id}['"]`).test(code))
+        idle.push(slot.id + ': the game makes no slot2d of it');
+    } else if (slot.kind === 'model3d') {
+      if (!new RegExp(`\\.slot3d\\(\\s*['"]${id}['"]`).test(code))
+        idle.push(slot.id + ': the game makes no slot3d of it');
+    } else if (slot.kind === 'audio_bgm' || slot.id.endsWith('-bgm')) {
+      // Background music plays on its own.
+    } else if (slot.kind === 'audio_sfx') {
+      const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
+      if (!sounds.length) idle.push(slot.id + ': it names no sound to replace');
+      for (const sound of sounds) {
+        if (!new RegExp(`sfx\\.play\\(\\s*['"]${literal(sound)}['"]`).test(code)) {
+          idle.push(slot.id + ': the game never plays ' + sound);
+        }
+      }
+    } else {
+      idle.push(slot.id + ': unknown kind ' + slot.kind);
+    }
+  }
+  return idle;
+}
+
+function gameCode(dir) {
+  return fs
+    .readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter(file => /\.(?:mjs|js|ts)$/.test(file) && !/\.d\.ts$/.test(file) && !file.split(/[\\/]/).includes('assets'))
+    .map(file => fs.readFileSync(path.join(dir, file), 'utf8'))
+    .join('\n');
+}
+
+test('every slot of every template and every offline genre changes something in its game', () => {
+  for (const id of fs.readdirSync(games)) {
+    const { slots = [] } = JSON.parse(fs.readFileSync(path.join(games, id, 'slots.json'), 'utf8'));
+    assert.ok(slots.length, id + ' declares slots');
+    assert.deepEqual(idleSlots(slots, gameCode(path.join(games, id))), [], id);
+  }
+  for (const brief of briefs) {
+    const spec = synthesizeDeepPlayableFromSpark(brief);
+    assert.ok(spec.slots.length, brief + ' declares slots');
+    assert.deepEqual(idleSlots(spec.slots, spec.gameMjs), [], brief);
+  }
+  // The check itself tells a slot the game uses from one it does not.
+  assert.deepEqual(
+    idleSlots(
+      [
+        { id: 'hero', kind: 'model3d' },
+        { id: 'sfx-coin', kind: 'audio_sfx' },
+        { id: 'sfx-hit', kind: 'audio_sfx', sounds: ['bell'] }
+      ],
+      "wing.slot2d('hero'); game.sfx.play('coin'); game.sfx.play('hit');"
+    ),
+    ['hero: the game makes no slot3d of it', 'sfx-hit: the game never plays bell']
+  );
+});
+
+function project(t, slots) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slots-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(path.join(games, 'snow-shrine-3d'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'lantern.glb'), 'glTF-model');
+  fs.writeFileSync(path.join(dir, 'assets', 'lantern-preview.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  fs.writeFileSync(path.join(dir, 'assets', 'chime.wav'), 'RIFF-sound');
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n');
+  return dir;
+}
+
+const assets = '/games-live/snow-shrine-3d/assets/';
+const declared = [
+  {
+    id: 'lantern-bearer-3d',
+    kind: 'model3d',
+    url: assets + 'lantern-preview.svg',
+    glbUrl: assets + 'lantern.glb'
+  },
+  { id: 'shrine-torii-3d', kind: 'model3d', url: null },
+  { id: 'sfx-powerup', kind: 'audio_sfx', sounds: ['powerup', 'jump'], url: assets + 'chime.wav' },
+  { id: 'sfx-coin', kind: 'audio_sfx', url: assets + 'chime.wav' }
+];
+
+test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {
+  const boot = projectBoot(project(t, declared), 'snow-shrine-3d');
+  assert.deepEqual(boot.slots, {
+    'lantern-bearer-3d': assets + 'lantern.glb',
+    'sfx-powerup': assets + 'chime.wav',
+    'sfx-coin': assets + 'chime.wav'
+  });
+  assert.deepEqual(boot.sounds, { 'sfx-powerup': ['powerup', 'jump'] });
+});
+
+test('an exported page carries a slot model and sound under their own types', t => {
+  const html = exportPlayableHtml({
+    projectDir: project(t, declared),
+    vendorDir: path.join(wing, 'vendor'),
+    sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
+  });
+  const boot = JSON.parse(/window\.__WING_INLINE_BOOT__ = (.*);\n/.exec(html)[1]);
+  const file = url => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').toString('utf8');
+  assert.match(boot.slots['lantern-bearer-3d'], /^data:model\/gltf-binary;base64,/);
+  assert.equal(file(boot.slots['lantern-bearer-3d']), 'glTF-model');
+  assert.match(boot.slots['sfx-powerup'], /^data:audio\/wav;base64,/);
+  assert.equal(file(boot.slots['sfx-powerup']), 'RIFF-sound');
+  assert.deepEqual(boot.sounds, { 'sfx-powerup': ['powerup', 'jump'] });
+});
+
+test('a template slot change lands in one copy, and its model and sound reach the running game', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slots-browser-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  let app;
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await app?.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+  const gamesRoot = path.join(tmpRoot, 'games');
+  for (const id of ['snow-shrine-3d', 'catch-the-moon']) {
+    fs.cpSync(path.join(games, id), path.join(gamesRoot, id), { recursive: true });
+  }
+  const templateSlots = fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8');
+  app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  const page = await browser.newPage();
+  await page.goto(app.url);
+  await page.evaluate(() => {
+    window.__slotApplied = [];
+    window.addEventListener('message', event => {
+      if (event.data?.source === 'egret-wing-stage' && event.data.type === 'slot-applied') {
+        window.__slotApplied.push(event.data);
+      }
+    });
+  });
+  const select = page.getByTestId('project-select');
+  const stage = page.frameLocator('[data-testid="main-stage-iframe"]');
+  const stageRuns = async projectId => {
+    for (let i = 0; i < 600; i++) {
+      const running = await stage
+        .locator('body')
+        .evaluate(
+          (_, id) =>
+            new URLSearchParams(location.search).get('project') === id &&
+            Boolean(window.__wingController?.runtime.rawGame),
+          projectId
+        )
+        .catch(() => false);
+      if (running) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('the stage never ran ' + projectId);
+  };
+  const modelOnStage = async projectId => {
+    const applied = await page.waitForFunction(
+      prefix =>
+        window.__slotApplied.find(
+          m => m.slotId === 'lantern-bearer-3d' && String(m.url).startsWith(prefix) && String(m.url).endsWith('.glb')
+        )?.url,
+      '/games-live/' + projectId + '/assets/',
+      { timeout: 60_000 }
+    );
+    return applied.jsonValue();
+  };
+
+  await select.selectOption('snow-shrine-3d');
+  await stageRuns('snow-shrine-3d');
+  await page.getByRole('button', { name: /换美术音效/ }).click();
+  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+
+  // The protected template is left as it was; the workbench moves to the one copy that holds the change.
+  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'snow-shrine-3d');
+  const copy = await select.inputValue();
+  await stageRuns(copy);
+  const firstModel = await modelOnStage(copy);
+  assert.equal(fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8'), templateSlots);
+  const copies = () => fs.readdirSync(path.join(tmpRoot, 'home', 'projects'));
+  assert.deepEqual(copies(), [copy]);
+  const warnings = () => stage.locator('body').evaluate(() => window.__wingController.runtime.warnings);
+  assert.deepEqual(
+    (await warnings()).filter(w => w.includes('资产槽')),
+    []
+  );
+
+  // A second change goes to the same copy, and the stage swaps in the new model.
+  await page.evaluate(() => (window.__slotApplied.length = 0));
+  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  const secondModel = await modelOnStage(copy);
+  assert.notEqual(secondModel, firstModel);
+  assert.equal(await select.inputValue(), copy);
+  assert.deepEqual(copies(), [copy]);
+  const saved = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'home', 'projects', copy, 'slots.json'), 'utf8'));
+  assert.equal(saved.slots.find(s => s.id === 'lantern-bearer-3d').glbUrl, secondModel);
+
+  // An audio slot plays its file in place of the sounds it names, and leaves the game's other sounds alone.
+  await select.selectOption('catch-the-moon');
+  await stageRuns('catch-the-moon');
+  const played = await stage.locator('body').evaluate(() => {
+    const made = [];
+    const Original = window.Audio;
+    window.Audio = function (url) {
+      made.push(String(url));
+      return { volume: 1, play: () => Promise.resolve(), pause() {} };
+    };
+    try {
+      const sfx = window.__wingController.runtime.rawGame.sfx;
+      sfx.play('moon-catch');
+      sfx.play('whiff');
+    } finally {
+      window.Audio = Original;
+    }
+    return made;
+  });
+  assert.equal(played.length, 1);
+  assert.match(played[0], /\/games-live\/catch-the-moon\/assets\/sfx-coin-studio-\d+\.wav$/);
+});

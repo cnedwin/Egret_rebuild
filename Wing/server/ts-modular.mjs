@@ -54,7 +54,10 @@ export const ENGINE_DECLARATIONS = [
  * SHA-256 of every `types/egret7-wing.d.ts` an earlier Wing wrote. A project's copy that still has one of them is
  * Wing's and is replaced; one a developer changed is left alone. Add the current file's digest here when it changes.
  */
-const WRITTEN_WING_DTS = new Set(['1f8084cbe02bbc9cd362f9491487be5375d15651673d3db71aa5a90854f2f9c3']);
+const WRITTEN_WING_DTS = new Set([
+  '1f8084cbe02bbc9cd362f9491487be5375d15651673d3db71aa5a90854f2f9c3',
+  '0e645629a5caffc74b1dc6531c454a9ef54b6f1b1eb17130885837bc69d3ffec'
+]);
 
 /** The `tsconfig.json` earlier Wing versions wrote, replaced on the same terms. */
 const WRITTEN_TSCONFIGS = new Set([

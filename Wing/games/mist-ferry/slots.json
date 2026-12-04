@@ -18,6 +18,9 @@
       "id": "sfx-hit",
       "label": "青铜古钟空灵声波回响 (SFX)",
       "kind": "audio_sfx",
+      "sounds": [
+        "bronze-bell"
+      ],
       "prompt": "Deep resonant ancient Chinese bronze temple bell toll echoing across misty river water with subtle mystical shimmer",
       "url": null
     }

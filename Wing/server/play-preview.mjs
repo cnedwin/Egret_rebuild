@@ -141,6 +141,20 @@ export function projectSlots(dir, projectId) {
   return file ? readAssetJson(dir, projectId, file) : { slots: [] };
 }
 
+/** The file a slot puts on the stage: for a 3D slot, its model rather than the model's preview picture. */
+export function slotStageUrl(slot) {
+  return slot.kind === 'model3d' && slot.glbUrl ? slot.glbUrl : slot.url || null;
+}
+
+/** The sounds each audio slot names as the ones it replaces; a slot `sfx-<name>` that names none replaces `<name>`. */
+export function slotSoundMap(slots) {
+  return Object.fromEntries(
+    (slots || [])
+      .filter(slot => Array.isArray(slot.sounds) && slot.sounds.length)
+      .map(slot => [slot.id, slot.sounds.map(String)])
+  );
+}
+
 function readRevision(dir, rev) {
   if (!rev) return undefined;
   const file = projectFile(dir, '.wing/revisions.json');
@@ -160,7 +174,10 @@ export function projectBoot(dir, projectId, revision) {
   return {
     projectId,
     tuning: Object.fromEntries((tuning.parameters || []).map(p => [p.key, p.value])),
-    slots: Object.fromEntries((slots.slots || []).filter(s => s.url).map(s => [s.id, s.url])),
+    slots: Object.fromEntries(
+      (slots.slots || []).filter(slot => slotStageUrl(slot)).map(slot => [slot.id, slotStageUrl(slot)])
+    ),
+    sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
     seed: 'wing-' + projectId

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-04",
+  "en": {
+    "title": "Replacing art, models and sounds in Wing changes the running game",
+    "body": "In Egret Wing, a change made in the art and sound panel now reaches the game on stage. A change to an official template lands in one copy, and the workbench switches to it. 3D games take .glb and .gltf models through wing.slot3d: the model is fitted to the shape it replaces and follows it. An audio slot replaces the sounds it names and leaves the others alone. Playable exports carry models and sounds under their own types. Every slot of the templates and offline genres is now used by its game, and a test keeps it so."
+  },
+  "zh": {
+    "title": "在 Wing 中替换美术、模型和声音会改变正在运行的游戏",
+    "body": "在 Egret Wing 的「换美术音效」面板中做的替换，现在会作用到舞台上的游戏。对官方模板的修改写入一份副本，工作台随即切换到这份副本。3D 游戏通过 wing.slot3d 使用 .glb 和 .gltf 模型：模型缩放到它所替换的形体大小，并跟随该形体。音效槽位替换它指定的声音，其他声音不变。可试玩导出按各自的类型内联模型和声音。模板和离线玩法的每个槽位现在都被游戏使用，并有测试保证。"
+  }
+}

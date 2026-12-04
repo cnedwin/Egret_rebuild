@@ -95,7 +95,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 ## 5. Errors
 
-Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one.
+Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one. The two AI errors also carry `attempts`, one `{ name, ran, detail }` for each AI that was chosen or tried.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -111,4 +111,44 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `LAN_UNAVAILABLE` | 409 | No local network address can share the preview. |
 | `LAN_PREVIEW_FAILED` | 409 | The network preview could not start. |
 | `UPDATE_WRITES_DISABLED` | 403 | Applying or rolling back a desktop update is disabled. |
+| `AI_UNAVAILABLE` | 503 | The AI chosen to write a game or an edit is not installed or has no API key. |
+| `AI_GENERATION_FAILED` | 502 | Every AI that ran failed to write the game or the edit. |
 | `INTERNAL_ERROR` | 500 | An unexpected failure; the message says what failed. |
+
+## 6. AI generation
+
+A new game and an edit are written by the creator's AI, in this order:
+
+1. The local agent, when AI Center allows it (`auto` or `local-cli`). A path set in AI Center comes first. Otherwise Wing looks on `PATH` and, on Windows, where the Codex and Claude desktop apps install their agents, newest build first:
+   - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
+   - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
+
+   Codex runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral -`: it reads the specification on standard input and writes no files. An agent has 15 minutes.
+2. A model with an API key.
+
+`GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
+
+The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
+
+- **The chosen AI is missing or fails.** The request fails with `AI_UNAVAILABLE` or `AI_GENERATION_FAILED` and makes or changes nothing.
+- **No AI is connected at all.** Wing makes a game from one of its six offline genres. The project carries `notice`, which names the genre and says it is not the game described. An edit made without AI carries a `notice` too.
+- **Offline templates are chosen in AI Center.** Wing uses the genres without a notice.
+
+An offline game is named in the words of the description's first clause.
+
+## 7. Asset slots
+
+A project's `slots.json` lists the art and sound a creator can replace from the "🎨 换美术音效" panel. Every slot is used by the game under the same id:
+
+| Kind | Used by the game as | What replacing it changes |
+| --- | --- | --- |
+| `sprite2d`, `spine2d` | `wing.slot2d(id, …)` | The picture, frame sheet or Spine rig drawn in the slot's place. |
+| `model3d` | `wing.slot3d(id, { fallback, … })` | A `.glb` or `.gltf` model, fitted into the stand-in's box and following it. The game keeps moving and testing the stand-in. |
+| `audio_sfx` | `game.sfx.play(name)` | The file plays instead of each sound in the slot's `sounds`; a slot `sfx-<name>` without `sounds` replaces `<name>`. Other sounds are unchanged. |
+| `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped. |
+
+The stage boot carries `slots` (each slot's file; for a model slot, its model rather than the model's preview picture) and `sounds` (the sounds each audio slot names). A playable export carries the same, each file inlined under its own type, such as `audio/wav` or `model/gltf-binary`.
+
+An official template is protected. Its first change makes one copy in the workspace; the change lands there and the workbench switches to the copy, so later changes go to the same copy.
+
+Without an art or sound service, Wing makes a placeholder from the slot's name: a vector picture, a synthesized sound or a parametric model. The workbench says so when it puts the placeholder on the stage.
