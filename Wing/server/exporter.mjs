@@ -10,7 +10,7 @@ import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
-import { slotSoundMap, slotStageUrl } from './play-preview.mjs';
+import { normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
@@ -22,12 +22,18 @@ function readJsonIfExists(filePath, fallback) {
   return fallback;
 }
 
+/** A project's slots as Wing reads them, whatever an AI called their parts. */
+function readSlots(projectDir, mode) {
+  const doc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  return { ...doc, slots: normalizeSlots(doc.slots, mode) };
+}
+
 export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
-  const slotsDoc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  const slotsDoc = readSlots(projectDir, project.mode);
   const rawCode = bundleModularTsProject(projectDir);
 
   const tuningMap = {};
@@ -203,7 +209,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
 
   // Pre-bake all `.svg` & loose sprites into standard `atlas-0.png` + `.baked.png` (100% WeChat/Douyin JSVM DOM-free!)
   const bakedAtlas = bakeProjectTextureAtlas(projectDir, project.id);
-  const slotsDoc = readJsonIfExists(path.join(projectDir, 'slots.json'), { slots: [] });
+  const slotsDoc = readSlots(projectDir, project.mode);
   const weappSlotMap = {};
   for (const s of slotsDoc.slots || []) {
     const url = slotStageUrl(s);

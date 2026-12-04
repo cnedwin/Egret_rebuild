@@ -107,7 +107,10 @@ interface AgentProgress {
   detail: string;
 }
 
-/** A creation or an edit while it runs: when it began, the local agent at work and what that agent has reported. */
+/**
+ * A creation or an edit while it runs: when it began, the local agent at work, what that agent has reported in plain
+ * words and the plan it laid out, step by step.
+ */
 interface AgentRun {
   startedAt: number;
   agent: string | null;
@@ -115,6 +118,7 @@ interface AgentRun {
   chars: number;
   lastActivityAt: number | null;
   notes: { at: number; text: string }[];
+  plan: { text: string; done: boolean }[] | null;
 }
 
 /** How many of an agent's latest reports the run view keeps. */
@@ -123,8 +127,61 @@ const AGENT_RUN_NOTES = 6;
 /** After this long without a report, the run view says the agent may be thinking at length. */
 const AGENT_QUIET_MS = 60_000;
 
+/** What the creator picks for a new game; `auto` leaves it to the description. */
+interface SparkChoices {
+  dimension: 'auto' | '2d' | '3d';
+  orientation: 'auto' | 'landscape' | 'portrait';
+  animation: 'auto' | 'static' | 'frames' | 'spine';
+}
+
+/** The picks the new-game window offers, as groups of buttons. */
+const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [string, string][] }[] = [
+  {
+    key: 'dimension',
+    label: '维度',
+    options: [
+      ['auto', '自动'],
+      ['2d', '2D'],
+      ['3d', '3D']
+    ]
+  },
+  {
+    key: 'orientation',
+    label: '画面',
+    options: [
+      ['auto', '自动'],
+      ['landscape', '横屏 16:9'],
+      ['portrait', '竖屏 9:16']
+    ]
+  },
+  {
+    key: 'animation',
+    label: '主角动画',
+    options: [
+      ['auto', '自动'],
+      ['static', '静态图'],
+      ['frames', '四态序列帧'],
+      ['spine', 'Spine 骨骼']
+    ]
+  }
+];
+
+/** The kind of a new slot as the game can use it: a picture in a 2D game is a model in a 3D one, and back. */
+function slotKindFor(kind: string, is3d: boolean) {
+  if (kind.startsWith('audio')) return kind;
+  return is3d ? 'model3d' : 'sprite2d';
+}
+
 function startAgentRun(): AgentRun {
-  return { startedAt: Date.now(), agent: null, agentStartedAt: null, chars: 0, lastActivityAt: null, notes: [] };
+  return {
+    startedAt: Date.now(),
+    agent: null,
+    agentStartedAt: null,
+    chars: 0,
+    lastActivityAt: null,
+    notes: [],
+    plan: null
+  };
 }
 
 /** Minutes and seconds, as 03:07, or hours too once a run passes an hour. */
@@ -139,7 +196,7 @@ function formatElapsed(ms: number) {
 
 /** Which of the three steps a progress phase belongs to: understanding the request, the AI writing, checking and mounting. */
 function agentRunStep(phase: string | undefined) {
-  if (['check', 'mount', 'guard'].includes(phase || '')) return 2;
+  if (['check', 'animate', 'mount', 'guard'].includes(phase || '')) return 2;
   if (['cli', 'cli-activity', 'llm', 'synth', 'retrieve', 'surgical', 'auto-heal'].includes(phase || '')) return 1;
   return 0;
 }
@@ -165,6 +222,8 @@ function AgentRunView({
 }) {
   const step = agentRunStep(progress?.phase);
   const quietFor = run?.agentStartedAt ? now - (run.lastActivityAt ?? run.agentStartedAt) : 0;
+  const plan = run?.plan ?? null;
+  const planNext = plan ? plan.findIndex(planned => !planned.done) : -1;
   return (
     <div className="agent-run" data-testid={testId} role="status" aria-live="polite">
       <ol className="agent-run-steps">
@@ -189,15 +248,27 @@ function AgentRunView({
       {run?.agent && run.agentStartedAt && (
         <div className="agent-run-meta" data-testid={`${testId}-agent`}>
           {run.agent} 已工作 {formatElapsed(now - run.agentStartedAt)}
+          {plan ? ` · 已完成 ${plan.filter(planned => planned.done).length}/${plan.length} 步` : ''}
           {run.chars > 0 ? ` · 已写 ${run.chars.toLocaleString()} 个字符` : ''}
           {quietFor > AGENT_QUIET_MS ? ' · 一分钟以上没有新动态，AI 可能在长时间思考，这很正常' : ''}
         </div>
       )}
+      {plan && (
+        <ol className="agent-run-plan" data-testid={`${testId}-plan`}>
+          {plan.map((planned, index) => (
+            <li key={`${index}-${planned.text}`} className={planned.done ? 'done' : index === planNext ? 'active' : ''}>
+              <span className="agent-run-mark">{planned.done ? '✓' : index === planNext ? '●' : '○'}</span>
+              <span>{planned.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       {run && run.notes.length > 0 && (
         <ul className="agent-run-log" data-testid={`${testId}-log`}>
-          {run.notes.map(note => (
-            <li key={`${note.at}-${note.text}`}>
+          {run.notes.map((note, index) => (
+            <li key={`${note.at}-${note.text}`} className={index === run.notes.length - 1 ? 'active' : 'done'}>
               <time>{formatElapsed(note.at - run.startedAt)}</time>
+              <span className="agent-run-mark">{index === run.notes.length - 1 ? '●' : '✓'}</span>
               <span>{note.text}</span>
             </li>
           ))}
@@ -318,6 +389,11 @@ export default function App() {
   const [newSparkModal, setNewSparkModal] = useState<boolean>(false);
   const [newSparkBrief, setNewSparkBrief] = useState<string>('');
   const [newSparkFiles, setNewSparkFiles] = useState<AttachmentItem[]>([]);
+  const [sparkChoices, setSparkChoices] = useState<SparkChoices>({
+    dimension: 'auto',
+    orientation: 'auto',
+    animation: 'auto'
+  });
   const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
 
@@ -378,6 +454,8 @@ export default function App() {
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
   const [newSlotOpen, setNewSlotOpen] = useState<boolean>(false);
+  // A 3D game shows 3D models and plays sounds; 2D pictures and skeletons belong to 2D games.
+  const projectIs3d = bundle?.project?.mode === '3d';
   const [newSlotForm, setNewSlotForm] = useState<{ label: string; kind: string; prompt: string }>({
     label: '',
     kind: 'sprite2d',
@@ -1089,7 +1167,7 @@ export default function App() {
           if (!msg.projectId || msg.projectId === curId) {
             const at = Date.now();
             if (msg.phase === 'cli-activity') {
-              // What the local agent reports while it writes: the run view's count, last sign of life and log.
+              // What the local agent reports while it writes: the run view's count, last sign of life, log and plan.
               setAgentRun(run =>
                 run
                   ? {
@@ -1098,14 +1176,20 @@ export default function App() {
                       lastActivityAt: at,
                       notes: msg.note
                         ? [...run.notes, { at, text: String(msg.note) }].slice(-AGENT_RUN_NOTES)
-                        : run.notes
+                        : run.notes,
+                      plan: Array.isArray(msg.plan)
+                        ? msg.plan.map((planned: { text?: unknown; done?: unknown }) => ({
+                            text: String(planned?.text ?? ''),
+                            done: Boolean(planned?.done)
+                          }))
+                        : run.plan
                     }
                   : run
               );
             } else {
               setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
               if (msg.phase === 'cli') {
-                // Each local agent tried starts its own clock, count and log.
+                // Each local agent tried starts its own clock, count, log and plan.
                 setAgentRun(run =>
                   run
                     ? {
@@ -1114,7 +1198,8 @@ export default function App() {
                         agentStartedAt: at,
                         chars: 0,
                         lastActivityAt: null,
-                        notes: []
+                        notes: [],
+                        plan: null
                       }
                     : run
                 );
@@ -1247,7 +1332,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brief: newSparkBrief.trim(),
-          attachments: newSparkFiles
+          attachments: newSparkFiles,
+          choices: sparkChoices
         })
       });
       const data = await res.json();
@@ -1549,14 +1635,20 @@ export default function App() {
     const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newSlotForm)
+      body: JSON.stringify({ ...newSlotForm, kind: slotKindFor(newSlotForm.kind, projectIs3d) })
     });
     const data = await res.json();
     if (res.ok) {
       if (!syncAutoFork(data)) setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: 'sprite2d', prompt: '' });
       setNewSlotOpen(false);
-      notify(`➕ 已新增资产槽位「${data.slot?.label}」`);
+      // A slot changes the game only once its code uses it.
+      notify(
+        `➕ 已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在对话框里说「把「${data.slot?.label}」用到游戏里」。`,
+        9000
+      );
+    } else {
+      notify(`⚠️ ${data.error || '新增槽位失败'}`, 9000);
     }
   }
 
@@ -3545,11 +3637,15 @@ export default function App() {
                         />
                         <select
                           className="field-select"
-                          value={newSlotForm.kind}
+                          data-testid="new-slot-kind"
+                          value={slotKindFor(newSlotForm.kind, projectIs3d)}
                           onChange={e => setNewSlotForm({ ...newSlotForm, kind: e.target.value })}
                         >
-                          <option value="sprite2d">🖼 2D 精灵</option>
-                          <option value="model3d">🧊 3D 网格</option>
+                          {projectIs3d ? (
+                            <option value="model3d">🧊 3D 模型</option>
+                          ) : (
+                            <option value="sprite2d">🖼 2D 精灵</option>
+                          )}
                           <option value="audio_sfx">🔊 游戏音效</option>
                           <option value="audio_bgm">🎵 关卡配乐</option>
                         </select>
@@ -3620,6 +3716,17 @@ export default function App() {
                                     : '○ 呼吸步态动态基底'}
                           </span>
                         </div>
+
+                        {!isAudio && is3d !== projectIs3d && (
+                          <div
+                            data-testid={`slot-mismatch-${slot.id}`}
+                            style={{ fontSize: 11, color: 'var(--gold-text)' }}
+                          >
+                            {projectIs3d
+                              ? '⚠️ 这是 3D 游戏：2D 图片、序列帧和骨骼不会出现在画面里，请改用 3D 模型槽位。'
+                              : '⚠️ 这是 2D 游戏：3D 模型不会出现在画面里，请改用 2D 精灵槽位。'}
+                          </div>
+                        )}
 
                         {slot.animated && slot.previewUrl && !isAudio && (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -4043,6 +4150,32 @@ export default function App() {
                     >
                       🧊 3D 立体首领战：熔炉巨像圣域
                     </button>
+                  </div>
+
+                  <div className="spark-choices" data-testid="spark-choices">
+                    {SPARK_CHOICE_GROUPS.map(group => {
+                      const off = group.key === 'animation' && sparkChoices.dimension === '3d';
+                      return (
+                        <div key={group.key} className="spark-choice-row" role="radiogroup" aria-label={group.label}>
+                          <span className="spark-choice-label">{group.label}</span>
+                          {group.options.map(([value, text]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              role="radio"
+                              aria-checked={sparkChoices[group.key] === value}
+                              data-testid={`spark-choice-${group.key}-${value}`}
+                              className={`spark-choice ${sparkChoices[group.key] === value && !off ? 'active' : ''}`}
+                              disabled={creatingGame || off}
+                              onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
+                            >
+                              {text}
+                            </button>
+                          ))}
+                          {off && <span className="spark-choice-hint">3D 游戏用 3D 模型，没有 2D 序列帧和骨骼</span>}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {newSparkFiles.length > 0 && (

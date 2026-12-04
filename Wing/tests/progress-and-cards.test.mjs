@@ -82,14 +82,28 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   await page.getByRole('button', { name: /立即生成可玩首稿/ }).click();
 
   const run = page.getByTestId('spark-progress-banner');
-  await run.getByTestId('spark-progress-banner-log').getByText('思考：Designing fish tiers').waitFor();
-  assert.match(await run.locator('li.active').innerText(), /AI 编写/);
+  // The agent's plan shows first, its first step under way and none done.
+  const plan = run.getByTestId('spark-progress-banner-plan');
+  await plan.getByText('搭建海湾与沙滩场景').waitFor();
+  const active = await plan.locator('li.active').allInnerTexts();
+  assert.deepEqual(
+    active.map(text => text.replace(/\s+/g, '')),
+    ['●搭建海湾与沙滩场景']
+  );
+  assert.equal(await plan.locator('li.done').count(), 0);
+  assert.match(await run.locator('.agent-run-steps li.active').innerText(), /AI 编写/);
   assert.match(await run.getByTestId('spark-progress-banner-agent').innerText(), /^OpenAI Codex CLI 已工作 \d\d:\d\d/);
   const clock = run.getByTestId('spark-progress-banner-clock');
   const first = await clock.innerText();
   assert.match(first, /^\d\d:\d\d$/);
-  await run.getByTestId('spark-progress-banner-log').getByText('查看：ls docs').waitFor();
-  assert.match(await run.innerText(), /写好后会自动打开新游戏/);
+  // Then its own words, and the first step ticked; what it ran is described, never shown.
+  await run.getByTestId('spark-progress-banner-log').getByText('先搭建海湾和沙滩场景。').waitFor();
+  await plan.locator('li.done').first().waitFor();
+  assert.match(await run.getByTestId('spark-progress-banner-agent').innerText(), /已完成 1\/3 步/);
+  const shown = await run.innerText();
+  assert.match(shown, /查阅资料/);
+  assert.doesNotMatch(shown, /powershell|Get-Content|\.codex|C:\\|C:\//i);
+  assert.match(shown, /写好后会自动打开新游戏/);
   // The clock moves while the agent works.
   await page.waitForFunction(
     shown => document.querySelector('[data-testid="spark-progress-banner-clock"]')?.textContent !== shown,
@@ -120,6 +134,33 @@ async function runningStage(page, projectId) {
   }
   throw new Error('the stage never ran ' + projectId);
 }
+
+test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { skip }, async t => {
+  const page = await openWing(t, undefined, 'snow-shrine-3d');
+  // The new-game window: picking 3D turns the main-character animation off and says why; 2D turns it back on.
+  await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
+  const spine = page.getByTestId('spark-choice-animation-spine');
+  await page.getByTestId('spark-choice-dimension-3d').click();
+  assert.equal(await spine.isDisabled(), true);
+  await page.getByText('3D 游戏用 3D 模型，没有 2D 序列帧和骨骼').waitFor();
+  await page.getByTestId('spark-choice-dimension-2d').click();
+  assert.equal(await spine.isDisabled(), false);
+  await spine.click();
+  assert.equal(await spine.getAttribute('aria-checked'), 'true');
+  await page.locator('.modal-card .modal-header button').click();
+  await page.getByTestId('spark-choices').waitFor({ state: 'detached' });
+
+  // The asset panel of a 3D game adds 3D models and sounds, never a 2D sprite.
+  await runningStage(page, 'snow-shrine-3d');
+  await page.getByRole('button', { name: /换美术音效/ }).click();
+  await page.getByRole('button', { name: /新增槽位/ }).click();
+  const kinds = await page
+    .getByTestId('new-slot-kind')
+    .locator('option')
+    .evaluateAll(options => options.map(option => option.value));
+  assert.deepEqual(kinds, ['model3d', 'audio_sfx', 'audio_bgm']);
+  assert.equal(await page.getByTestId('new-slot-kind').inputValue(), 'model3d');
+});
 
 test('a 3D look written the way three.js writes fog keeps the world in view, and says so', { skip }, async t => {
   const page = await openWing(t, undefined, 'snow-shrine-3d');

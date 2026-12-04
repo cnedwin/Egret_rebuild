@@ -8,7 +8,11 @@
  *  3. Full 60FPS Game Feel via `wing.juice` (Floating Popups, Squash & Stretch, Ghost Trails, Fair Danger Telegraphs, Hit-Stop, S/A/B Rank & Persistent Best Score)
  */
 
-export function inferRichGameBlueprint(brief, attachments = []) {
+/**
+ * What an offline game is made of, from its brief. `choices` are what the creator picked when making it: `dimension`
+ * `'2d'` or `'3d'` and `orientation` `'landscape'` or `'portrait'` decide over what the brief's words suggest.
+ */
+export function inferRichGameBlueprint(brief, attachments = [], choices = {}) {
   const text = String(brief || '');
   const hasVideo = attachments.some(a => (a.mimeType || a.dataUrl || '').includes('video'));
   const hasImage = attachments.some(a => (a.mimeType || a.dataUrl || '').includes('image'));
@@ -118,8 +122,12 @@ export function inferRichGameBlueprint(brief, attachments = []) {
     };
   }
 
-  const is3D = /3d|三维|立体|第一人称|第三人称|山谷|世界/i.test(text);
-  const isPortrait = /竖屏|单手|手机|9:16|portrait/i.test(text);
+  const is3D =
+    choices.dimension === '3d' ||
+    (choices.dimension !== '2d' && /3d|三维|立体|第一人称|第三人称|山谷|世界/i.test(text));
+  const isPortrait =
+    choices.orientation === 'portrait' ||
+    (choices.orientation !== 'landscape' && /竖屏|单手|手机|9:16|portrait/i.test(text));
 
   let archetype = 'counter-pulse';
   if (is3D) {
@@ -163,8 +171,8 @@ export function inferRichGameBlueprint(brief, attachments = []) {
   return { theme, is3D, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl };
 }
 
-export function synthesizeDeepPlayableFromSpark(brief, attachments = []) {
-  const info = inferRichGameBlueprint(brief, attachments);
+export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices = {}) {
+  const info = inferRichGameBlueprint(brief, attachments, choices);
   const { theme, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl } = info;
   const width = isPortrait ? 450 : 960;
   const height = isPortrait ? 800 : 540;

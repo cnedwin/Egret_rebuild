@@ -107,6 +107,7 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 | `PROMPT_EMPTY` | 400 | A new game needs a sentence or a reference file. |
 | `REVISION_NOT_FOUND` | 404 | The project has no such revision. |
 | `SLOT_NOT_FOUND` | 404 | The project has no such asset slot. |
+| `SLOT_KIND_INVALID` | 400 | The new slot would show nothing in this game: a picture or skeleton in a 3D game, or a model in a 2D one. |
 | `UPLOAD_DATA_INVALID` | 400 | An upload is not a base64 data URL. |
 | `LAN_UNAVAILABLE` | 409 | No local network address can share the preview. |
 | `LAN_PREVIEW_FAILED` | 409 | The network preview could not start. |
@@ -128,7 +129,16 @@ A new game and an edit are written by the creator's AI, in this order:
 
 `GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
 
-While a creation or an edit runs, the editor socket's `agent-progress` messages say where it is. A local agent's turn begins with phase `cli`, which names the `agent`. While it works, phase `cli-activity` carries `chars`, the characters it has written so far, and from time to time `note`, what it is doing: thinking, reading a file or using a tool. The new-game window and the chat show the steps, the time taken, a moving bar and the agent's latest reports.
+While a creation or an edit runs, the editor socket's `agent-progress` messages say where it is. A local agent's turn begins with phase `cli`, which names the `agent`. While it works, phase `cli-activity` carries `chars`, the characters it has written so far. From time to time it also carries `note`, a line in plain words, and `plan`, the agent's steps, each with `text` and `done`:
+
+- Codex and Claude Code are asked to lay out their work as a plan in Chinese with their plan tools, and to say each step in one Chinese line.
+- A command an agent runs is described by what it does, such as reading a document, searching or looking through a folder. The command, its shell and its paths are never shown.
+- Thinking in another language reads as "正在构思玩法与画面".
+- Claude Code streams its answer, and Wing tells its milestones as they arrive: the game's name, the code begun, every 40 lines of it, the feel settings and the replaceable art.
+
+The new-game window and the chat show the steps, the time taken, a moving bar, the agent's plan as a checklist and its latest lines.
+
+The new-game window also offers picks: 2D or 3D, landscape or portrait, and for a 2D game how its main character moves (a still picture, four frames or a Spine skeleton). The request carries them as `choices`, and the writer is told to follow them. A game of the other dimension than the one picked is refused, and the next writer tries. With frames or Spine, Wing makes the animation for the main character, the first picture slot, before the game opens. Without AI, the offline genres follow the dimension and orientation picked.
 
 The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
 
@@ -162,6 +172,14 @@ A project's `slots.json` lists the art and sound a creator can replace from the 
 | `audio_bgm`, or an id ending in `-bgm` | — | Background music, looped. |
 
 The stage boot carries `slots` (each slot's file; for a model slot, its model rather than the model's preview picture) and `sounds` (the sounds each audio slot names). A playable export carries the same, each file inlined under its own type, such as `audio/wav` or `model/gltf-binary`.
+
+A slot is `{ id, label, kind, prompt, sounds? }`. A 3D game uses `model3d` slots and sounds; `sprite2d` and `spine2d` slots belong to 2D games. Wing reads a slot in a few forms an AI might write it:
+
+- A kind written as `type` and a prompt written as `description` are read as `kind` and `prompt`.
+- A slot of no kind is a sound when it names sounds or is called `sfx-…` or `…-bgm`; otherwise it is a model in a 3D game and a picture in a 2D one.
+- When a game is created, its slots are made to agree with its code. A picture or model slot takes the kind the code uses it as, a slot the code does not use is dropped, and a slot the code uses without declaring it is added.
+
+Adding a slot that would show nothing in the game, a picture or skeleton in a 3D game or a model in a 2D one, is refused with `SLOT_KIND_INVALID`. The panel offers only the kinds the game can show, and warns at a slot whose kind the game cannot show.
 
 An official template is protected. Its first change makes one copy in the workspace; the change lands there and the workbench switches to the copy, so later changes go to the same copy.
 

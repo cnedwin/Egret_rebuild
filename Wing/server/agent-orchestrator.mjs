@@ -25,6 +25,8 @@ import {
   describeEngineProblems,
   engineProblemKey
 } from './engine-check.mjs';
+import { reconcileSlots } from './play-preview.mjs';
+import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 
 /** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
 const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
@@ -48,6 +50,12 @@ export function engineGuideSection() {
 
 /** How many times Wing sends a writer what the engine check found before it shows the game as it is. */
 const ENGINE_REPAIR_ROUNDS = 2;
+
+/**
+ * What an agent whose events Wing streams is asked while it works: the creator watches its plan and its steps, in
+ * Chinese and in their words, rather than its commands.
+ */
+const AGENT_NARRATION_RULE = `WHILE YOU WORK, the creator watches your progress. They read Chinese, not code. First lay out your work as 4 to 8 short steps in Chinese with your plan tool (update_plan in Codex, TodoWrite in Claude Code), in the creator's words, such as「搭建海湾与沙滩场景」「设计八种鱼和它们的稀有度」「编写下网与捕获判定」「加入图鉴与成就」, and mark each step done as you finish it. Before each step, write one short line in Chinese saying what you are doing for the game. Never describe commands, files or tools to the creator. Only your final message holds the JSON block.`;
 
 const ENGINE_REPAIR_CONTRACT = `You are fixing a game written with Egret Engine 7 for Egret Wing. Wing checked it against the engine's own type declarations, and some of its calls do not match the engine. Fix each problem listed below the way the engine's guide says, and change nothing else.`;
 
@@ -157,7 +165,8 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.
-   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` slot through \`wing.slot2d\`, a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`.
+   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"? }\`: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` and \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`sprite2d\` or \`spine2d\` slot, and a 2D game no \`model3d\` slot.
+   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\`, a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
    \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...] }\``;
@@ -298,9 +307,16 @@ async function runAiAttempts({
   for (const cli of wantsCli ? localClis : []) {
     const runCli = async (prompt, label) => {
       reportProgress('cli', label, { agent: cli.name });
-      return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, cwd, {
-        onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
-      });
+      const watched = cli.id === 'codex' || cli.id === 'claude';
+      return tryRunLocalAgentCli(
+        cli.binaryPath,
+        cli.id,
+        watched ? `${prompt}\n\n${AGENT_NARRATION_RULE}` : prompt,
+        cwd,
+        {
+          onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+        }
+      );
     };
     const cliRes = await runCli(cliPrompt, cliLabel(cli.name));
     if (!cliRes.ok) {
@@ -358,6 +374,44 @@ async function runAiAttempts({
   return { attempts };
 }
 
+/**
+ * What the creator picked for a new game, as far as the request names it: `dimension` `'2d'` or `'3d'`, `orientation`
+ * `'landscape'` or `'portrait'`, and for a 2D game how its main character moves, `animation` `'static'`, `'frames'` or
+ * `'spine'`. `prompt` is what the writer is told of it; an unknown or missing pick leaves the choice to the brief.
+ */
+export function creatorChoices(choices = {}) {
+  const dimension = ['2d', '3d'].includes(choices?.dimension) ? choices.dimension : undefined;
+  const orientation = ['landscape', 'portrait'].includes(choices?.orientation) ? choices.orientation : undefined;
+  const animation =
+    dimension !== '3d' && ['static', 'frames', 'spine'].includes(choices?.animation) ? choices.animation : undefined;
+  const hero = '把主角作为 slots 中的第一个槽位，在代码里用 wing.slot2d 使用它';
+  const lines = [
+    dimension === '3d' &&
+      '3D 游戏：用 wingPlay3d 编写；美术槽位用 model3d，通过 wing.slot3d 使用；不要 sprite2d 或 spine2d 槽位。',
+    dimension === '2d' &&
+      '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
+    orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
+    orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
+    animation === 'spine' && `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 会为它生成骨骼。`,
+    animation === 'frames' && `主角有序列帧动画：${hero}，kind 为 sprite2d；Wing 会为它生成待机、行走和动作的四态帧。`,
+    animation === 'static' && `主角用一张静态图：${hero}，kind 为 sprite2d。`
+  ].filter(Boolean);
+  return {
+    dimension,
+    orientation,
+    animation,
+    prompt: lines.length ? '创作者在新建时的选择（必须遵守）：\n' + lines.map(line => '- ' + line).join('\n') : ''
+  };
+}
+
+/** Why a game does not have the dimension the creator chose; null when it does or nothing was chosen. */
+function dimensionProblem(code, dimension) {
+  const is3d = String(code ?? '').includes('wingPlay3d');
+  if (dimension === '3d' && !is3d) return '你选择了 3D 游戏，写出来的却是 2D 游戏（没有用 wingPlay3d）';
+  if (dimension === '2d' && is3d) return '你选择了 2D 游戏，写出来的却是 3D 游戏（用了 wingPlay3d）';
+  return null;
+}
+
 /** What the creator is told when a later AI wrote what an earlier one could not; empty otherwise. */
 function fallbackNotice(written) {
   if (!written.parsed || !written.attempts.length) return '';
@@ -404,45 +458,111 @@ function headline(text) {
     .slice(0, 120);
 }
 
+const CJK = /[㐀-鿿]/u;
+
+/** What the creator is told while an agent thinks in words they may not read. */
+const THINKING_NOTE = '正在构思玩法与画面';
+
 /**
- * Reads one event of a local agent's JSON stream: a line the creator can watch (`note`), text the agent has just
- * written (`delta`), its final answer (`final`) or why it stopped (`failure`). Codex writes `codex exec --json` events
- * and Claude Code `--output-format stream-json` events; any other event reads as nothing.
+ * What a command an agent runs does, in plain words. The command itself, its shell and its paths are never shown: a
+ * file is named only when it lies outside the hidden folders an agent keeps its own things in.
+ */
+export function describeAgentCommand(command) {
+  let text = String(command ?? '');
+  const wrapped = /\s-(?:Command|c)\s+(['"])([\s\S]*)\1\s*$/i.exec(text);
+  if (wrapped) text = wrapped[2];
+  const file = /([\w-]+(?:\.[\w-]+)*\.(?:md|txt|mjs|cjs|js|ts|json|html|css))(?=['"\s]|$)/i.exec(text)?.[1];
+  const named = file && !/(?:^|[\\/])\.[\w-]+[\\/]/.test(text) ? `「${file}」` : '';
+  if (/\b(?:Get-Content|gc|cat|type|head|tail|more|less|sed)\b/i.test(text)) return '查阅资料' + named;
+  if (/\b(?:rg|grep|Select-String|sls|findstr)\b/i.test(text)) return '搜索资料';
+  if (/\b(?:Get-ChildItem|gci|ls|dir|find|tree)\b/i.test(text)) return '浏览文件夹';
+  if (/\b(?:node|npm|npx|pnpm|tsc)\b/i.test(text)) return '试运行检查';
+  return '做一项准备工作';
+}
+
+/** What a tool Claude Code uses does, in plain words. */
+function describeClaudeTool(block) {
+  const input = block.input || {};
+  if (block.name === 'Bash' || block.name === 'PowerShell') return describeAgentCommand(input.command);
+  if (block.name === 'Read') return describeAgentCommand(`cat "${input.file_path ?? ''}"`);
+  if (block.name === 'Grep' || block.name === 'Glob') return '搜索资料';
+  if (block.name === 'WebSearch') return headline(input.query) ? '上网搜索：' + headline(input.query) : '上网搜索';
+  if (block.name === 'WebFetch') return '查阅网页';
+  return '使用工具';
+}
+
+/** A line the agent wrote for the creator: Chinese, and not its answer. */
+function narration(text) {
+  const line = headline(text);
+  return line && CJK.test(line) && !/[{}`]/.test(line) ? line : '';
+}
+
+/** What an agent's thinking tells the creator: its first line when it thinks in Chinese, otherwise that it thinks. */
+function thinking(text) {
+  const line = headline(text);
+  return line && CJK.test(line) ? '构思：' + line : THINKING_NOTE;
+}
+
+/** An agent's plan as steps: Codex's to-do list or Claude Code's TodoWrite. */
+function planSteps(items, done) {
+  const steps = (Array.isArray(items) ? items : [])
+    .map(item => ({ text: headline(item?.text ?? item?.content), done: done(item) }))
+    .filter(step => step.text);
+  return steps.length ? steps : undefined;
+}
+
+/**
+ * Reads one event of a local agent's JSON stream: lines the creator can watch (`notes`), the agent's plan (`plan`),
+ * text it has just written (`delta`), its final answer (`final`) or why it stopped (`failure`). Codex writes `codex
+ * exec --json` events and Claude Code `--output-format stream-json` events; any other event reads as nothing. What the
+ * creator reads is plain: an agent's commands are described, never shown.
  */
 export function readAgentEvent(kind, event) {
   if (!event || typeof event !== 'object') return {};
-  const noted = (label, text) => (headline(text) ? { note: label + headline(text) } : {});
+  const said = line => (line ? { notes: [line] } : {});
   if (kind === 'codex') {
     const item = event.item || {};
-    if (event.type === 'turn.started') return { note: '开始编写' };
+    if (event.type === 'turn.started') return said('开始构思这款游戏');
     if (event.type === 'turn.failed') return { failure: String(event.error?.message || '这一轮没有完成') };
     if (event.type === 'error') return { failure: String(event.message || '出错了') };
-    if (event.type === 'item.completed' && item.type === 'reasoning') return noted('思考：', item.text);
-    if (event.type === 'item.completed' && item.type === 'agent_message') return { final: String(item.text ?? '') };
-    if (event.type === 'item.started' && item.type === 'command_execution') return noted('查看：', item.command);
-    if (event.type === 'item.started' && item.type === 'web_search') return noted('搜索：', item.query);
-    if (event.type === 'item.started' && item.type === 'mcp_tool_call') {
-      return noted('使用工具：', [item.server, item.tool].filter(Boolean).join('.'));
+    if (item.type === 'todo_list' && event.type?.startsWith('item.')) {
+      const plan = planSteps(item.items, step => Boolean(step?.completed));
+      return plan ? { plan } : {};
     }
+    if (event.type === 'item.completed' && item.type === 'reasoning') return said(thinking(item.text));
+    if (event.type === 'item.completed' && item.type === 'agent_message') {
+      return { final: String(item.text ?? ''), ...said(narration(item.text)) };
+    }
+    if (event.type === 'item.started' && item.type === 'command_execution') {
+      return said(describeAgentCommand(item.command));
+    }
+    if (event.type === 'item.started' && item.type === 'web_search') {
+      return said(headline(item.query) ? '上网搜索：' + headline(item.query) : '上网搜索');
+    }
+    if (event.type === 'item.started' && item.type === 'mcp_tool_call') return said('使用工具');
     return {};
   }
   if (kind === 'claude') {
-    if (event.type === 'system' && event.subtype === 'init') return { note: '开始编写' };
+    if (event.type === 'system' && event.subtype === 'init') return said('开始构思这款游戏');
     if (event.type === 'stream_event') {
+      // Thinking is told as it begins: the whole message, its thinking included, arrives only after it is written.
+      if (event.event?.type === 'content_block_start' && event.event.content_block?.type === 'thinking') {
+        return said(THINKING_NOTE);
+      }
       const delta = event.event?.delta;
       return delta?.type === 'text_delta' ? { delta: String(delta.text ?? '') } : {};
     }
     if (event.type === 'assistant') {
-      const notes = (event.message?.content || [])
-        .map(block =>
-          block.type === 'thinking'
-            ? noted('思考：', block.thinking).note
-            : block.type === 'tool_use'
-              ? noted('使用工具：', block.name).note
-              : null
-        )
-        .filter(Boolean);
-      return notes.length ? { note: notes.join('；') } : {};
+      const notes = [];
+      let plan;
+      for (const block of event.message?.content || []) {
+        if (block.type === 'text') notes.push(narration(block.text));
+        else if (block.type === 'tool_use' && block.name === 'TodoWrite') {
+          plan = planSteps(block.input?.todos, step => step?.status === 'completed');
+        } else if (block.type === 'tool_use') notes.push(describeClaudeTool(block));
+      }
+      const kept = notes.filter(Boolean);
+      return { ...(kept.length ? { notes: kept } : {}), ...(plan ? { plan } : {}) };
     }
     if (event.type === 'result') {
       return event.is_error
@@ -451,6 +571,34 @@ export function readAgentEvent(kind, event) {
     }
   }
   return {};
+}
+
+/** How many lines of game code apart Wing tells the creator how far an answer it watches being written has got. */
+const CODE_LINES_STEP = 40;
+
+/**
+ * Milestones of an answer that arrives as it is written, as Claude Code streams it: the game's name, the code begun and
+ * how many lines of it, the feel settings and the replaceable art. `seen` keeps what was told.
+ */
+export function answerMilestones(text, seen) {
+  const notes = [];
+  const once = (key, note) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    notes.push(note);
+  };
+  const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,40})"/.exec(text);
+  if (title) once('title', `定下游戏名《${title[1].replace(/\\(.)/g, '$1')}》`);
+  const code = text.indexOf('"gameMjs"');
+  if (code >= 0) {
+    once('code', '开始写游戏代码');
+    const lines = text.slice(code).split('\\n').length - 1;
+    const reached = Math.floor(lines / CODE_LINES_STEP) * CODE_LINES_STEP;
+    if (reached > 0) once('lines-' + reached, `游戏代码已写到第 ${reached} 行`);
+  }
+  if (/"tuning"\s*:/.test(text)) once('tuning', '设定手感参数');
+  if (/"slots"\s*:/.test(text)) once('slots', '列出可替换的美术与音效');
+  return notes;
 }
 
 /**
@@ -498,13 +646,20 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
     let final = '';
     let failure = '';
     let reportedAt = 0;
-    const report = note => {
+    let lastNote = '';
+    // The answer as it streams in, read for milestones every thousand characters or so.
+    let answer = '';
+    let answerReadAt = 0;
+    const milestones = new Set();
+    const report = ({ note, plan } = {}) => {
       if (!onActivity) return;
+      if (note === lastNote) note = undefined;
       const now = Date.now();
-      if (!note && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
+      if (!note && !plan && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
       reportedAt = now;
+      if (note) lastNote = note;
       try {
-        onActivity({ chars: written, ...(note ? { note } : {}) });
+        onActivity({ chars: written, ...(note ? { note } : {}), ...(plan ? { plan } : {}) });
       } catch {}
     };
     const streams = kind === 'codex' || kind === 'claude';
@@ -522,10 +677,24 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, { timeoutMs = AGENT
         return;
       }
       const read = readAgentEvent(kind, event);
-      if (read.delta) written += read.delta.length;
       if (read.final !== undefined) final = read.final;
       if (read.failure) failure = read.failure;
-      if (read.note || read.delta) report(read.note);
+      // The end of a streamed answer is read for what it adds since the last thousand characters.
+      if (read.final !== undefined && answer.length > answerReadAt) {
+        answerReadAt = answer.length;
+        for (const note of answerMilestones(answer, milestones)) report({ note });
+      }
+      if (read.plan) report({ plan: read.plan });
+      for (const note of read.notes || []) report({ note });
+      if (read.delta) {
+        written += read.delta.length;
+        answer += read.delta;
+        if (answer.length - answerReadAt >= 1000) {
+          answerReadAt = answer.length;
+          for (const note of answerMilestones(answer, milestones)) report({ note });
+        }
+        report();
+      }
     };
     const takeAnswer = () => {
       let fromFile = '';
@@ -797,7 +966,8 @@ export class AgentOrchestrator {
     }
   }
 
-  async createProjectFromSpark({ brief, attachments = [] }) {
+  async createProjectFromSpark({ brief, attachments = [], choices = {} }) {
+    const picked = creatorChoices(choices);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
     this.memory.learnFromUserPrompt(brief);
     const memoryBrief = this.memory.buildAgentMemoryBrief(null);
@@ -812,6 +982,7 @@ export class AgentOrchestrator {
     const fullUserPrompt = [
       memoryBrief,
       `创作者灵感简报：\n${brief}`,
+      picked.prompt,
       attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
       '先忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，不要换成别的玩法；再按适合这个玩法的方式加入成长、反馈和打击感。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
     ]
@@ -829,8 +1000,8 @@ export class AgentOrchestrator {
       systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
       userPrompt: fullUserPrompt,
       attachments,
-      accept: parsed => validateGeneratedMjs(parsed.gameMjs),
-      engine: gameMjsEngineReview(null),
+      accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
+      engine: gameMjsEngineReview(picked.dimension),
       cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
       llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
     });
@@ -846,9 +1017,9 @@ export class AgentOrchestrator {
     // 3. With no AI at all, the offline genres keep Wing playable, and the reply says the game is not the one described.
     if (!spec) {
       this.reportProgress(null, 'synth', '📐 没有可用的 AI，正在用离线玩法模板生成可玩版本…');
-      spec = synthesizeDeepPlayableFromSpark(brief, attachments);
+      spec = synthesizeDeepPlayableFromSpark(brief, attachments, picked);
       if (status.preferredBrain !== 'builtin-synth') {
-        const genre = OFFLINE_GENRE_NAMES[inferRichGameBlueprint(brief, attachments).archetype] || '离线模板';
+        const genre = OFFLINE_GENRE_NAMES[inferRichGameBlueprint(brief, attachments, picked).archetype] || '离线模板';
         offlineNotice =
           `⚠️ 这次没有可用的 AI：本机没有找到 Claude Code、Codex 等命令行工具，也没有配置模型 API 密钥，所以用的是离线模板。` +
           `离线模板只有六种固定玩法，这次套用的是「${genre}」，和你的描述不同。在「AI 模型中心」连接 AI 后，可以用同一句话重新生成。`;
@@ -874,19 +1045,27 @@ export class AgentOrchestrator {
       }
     });
 
-    const slots = (spec.slots || []).map((s, idx) => ({
-      ...s,
-      url: s.url || (idx === 0 && savedAttachments[0] ? savedAttachments[0] : null)
-    }));
+    // The code decides what the game is: a 3D game calls wingPlay3d, and its slots are what its code uses them as.
+    const mode = String(spec.gameMjs).includes('wingPlay3d') ? '3d' : '2d';
+    const slots = reconcileSlots(spec.slots, spec.gameMjs, mode);
+    // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
+    const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
+    if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
 
     const projectMeta = {
       id: projectId,
       title: spec.title || '灵感新作',
       subtitle: spec.subtitle || brief.slice(0, 50),
-      mode: spec.mode || (spec.gameMjs.includes('wingPlay3d') ? '3d' : '2d'),
-      aspect: spec.aspect || '16:9',
-      width: spec.width || 960,
-      height: spec.height || 540,
+      mode,
+      // An orientation the creator picked decides the stage's shape over what the writer gave.
+      aspect:
+        picked.orientation === 'portrait'
+          ? '9:16'
+          : picked.orientation === 'landscape'
+            ? '16:9'
+            : spec.aspect || '16:9',
+      width: picked.orientation === 'portrait' ? 450 : picked.orientation === 'landscape' ? 960 : spec.width || 960,
+      height: picked.orientation === 'portrait' ? 800 : picked.orientation === 'landscape' ? 540 : spec.height || 540,
       genre: 'custom-spark',
       brief,
       controls: spec.controls || '方向键 / WASD 或触屏操作，空格触发核心反制战技',
@@ -916,6 +1095,56 @@ export class AgentOrchestrator {
       JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
       'utf8'
     );
+    // The animation the creator picked is made for the main character, the first picture slot, before the game opens.
+    let animationNotice = '';
+    if (picked.animation === 'spine' || picked.animation === 'frames') {
+      const hero = slots.find(slot => slot.kind === 'sprite2d' || slot.kind === 'spine2d');
+      if (!hero) {
+        animationNotice = '⚠️ 游戏里没有可以做动画的 2D 主角槽位，所以没有生成动画。';
+      } else {
+        const spine = picked.animation === 'spine';
+        this.reportProgress(
+          null,
+          'animate',
+          spine ? `🦴 正在为「${hero.label}」生成 Spine 骨骼动画…` : `🎬 正在为「${hero.label}」生成四态序列帧…`
+        );
+        try {
+          const prompt = hero.prompt || hero.label || hero.id;
+          if (spine) {
+            const rig = await generateAgentSpineCharacter({
+              projectId,
+              projectDir: dir,
+              slotId: hero.id,
+              prompt,
+              byok: this.byok
+            });
+            Object.assign(hero, {
+              kind: 'spine2d',
+              url: rig.url,
+              previewUrl: rig.previewUrl,
+              animated: true,
+              lastProvider: rig.provider,
+              spineMeta: { animations: rig.animations, boneCount: rig.boneCount }
+            });
+          } else {
+            const sheet = await this.byok.generateAnimatedSheet({
+              slotId: hero.id,
+              label: hero.label,
+              prompt,
+              projectDir: dir
+            });
+            Object.assign(hero, {
+              url: sheet.url,
+              previewUrl: sheet.previewUrl ?? null,
+              animated: true,
+              lastProvider: sheet.provider
+            });
+          }
+        } catch (error) {
+          animationNotice = `⚠️ 「${hero.label}」的动画没有生成：${error?.message || error}。可以稍后在「换美术音效」里重新生成。`;
+        }
+      }
+    }
     fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
 
@@ -932,11 +1161,12 @@ export class AgentOrchestrator {
       code: bundleModularTsProject(dir),
       tuning: spec.tuning
     });
+    const notice = [offlineNotice || aiNotice, animationNotice].filter(Boolean).join('\n\n');
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
       text: [
-        offlineNotice || aiNotice,
+        notice,
         `${spec.summary || '高可玩度首玩版本已生成！'}\n\n- **驱动内核**：${engineUsed}\n- **模块化工程**：已自动生成 \`src/{scenes,entities,ui,systems}/*.ts\` + \`types/egret7-wing.d.ts\`\n- **操作博弈**：${projectMeta.controls}`
       ]
         .filter(Boolean)
@@ -944,7 +1174,6 @@ export class AgentOrchestrator {
       meta: { engineUsed, revision: 1, isModularTs: true, offline: Boolean(offlineNotice) }
     });
 
-    const notice = offlineNotice || aiNotice;
     return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
   }
 

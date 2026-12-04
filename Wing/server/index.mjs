@@ -682,7 +682,8 @@ export async function createWingServer(options = {}) {
         }
         const created = await orchestrator.createProjectFromSpark({
           brief: String(body.brief).trim(),
-          attachments: Array.isArray(body.attachments) ? body.attachments : []
+          attachments: Array.isArray(body.attachments) ? body.attachments : [],
+          choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
         });
         workspace.saveSnapshotBackup(created.id, '灵感新建基线');
         const catalog = workspace.listCatalog();
@@ -875,8 +876,21 @@ export async function createWingServer(options = {}) {
 
       const addSlotMatch = /^\/api\/projects\/([^/]+)\/slots$/.exec(pathname);
       if (addSlotMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(addSlotMatch[1]);
         const body = await readBodyJson(req);
+        // A 3D game shows models and a 2D game pictures: a slot that would show nothing is refused before anything
+        // is copied or written.
+        const source = workspace.requireProject(addSlotMatch[1]);
+        const is3d = JSON.parse(fs.readFileSync(path.join(source.dir, 'wing.project.json'), 'utf8')).mode === '3d';
+        if ((is3d && ['sprite2d', 'spine2d'].includes(body.kind)) || (!is3d && body.kind === 'model3d')) {
+          sendJson(res, 400, {
+            code: 'SLOT_KIND_INVALID',
+            error: is3d
+              ? '这是 3D 游戏：槽位只能是 3D 模型或声音，2D 图片和骨骼不会出现在画面里。'
+              : '这是 2D 游戏：槽位只能是 2D 精灵、骨骼或声音，3D 模型不会出现在画面里。'
+          });
+          return;
+        }
+        const target = ensureWritableTarget(addSlotMatch[1]);
         const dir = target.dir;
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);

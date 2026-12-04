@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { projectBoot } from '../server/play-preview.mjs';
+import { normalizeSlot, projectBoot, projectSlots, reconcileSlots } from '../server/play-preview.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const games = path.join(wing, 'games');
@@ -104,6 +104,64 @@ const declared = [
   { id: 'sfx-powerup', kind: 'audio_sfx', sounds: ['powerup', 'jump'], url: assets + 'chime.wav' },
   { id: 'sfx-coin', kind: 'audio_sfx', url: assets + 'chime.wav' }
 ];
+
+// A 3D fishing game an AI wrote called its slots' kind `type`, and the workbench showed its boat and sounds as 2D
+// sprites with frame and skeleton buttons.
+test('a slot is read by its kind whatever an AI called it, and agrees with the code that uses it', t => {
+  assert.deepEqual(normalizeSlot({ id: 'boat', type: 'model3d', label: '渔船', description: '暖木色渔船' }), {
+    id: 'boat',
+    label: '渔船',
+    kind: 'model3d',
+    prompt: '暖木色渔船'
+  });
+  assert.equal(normalizeSlot({ id: 'sfx-coin', label: '捕获' }).kind, 'audio_sfx');
+  assert.equal(normalizeSlot({ id: 'net', sounds: ['pop'] }).kind, 'audio_sfx');
+  assert.equal(normalizeSlot({ id: 'sea-bgm' }).kind, 'audio_bgm');
+  assert.equal(normalizeSlot({ id: 'hero' }, '3d').kind, 'model3d');
+  assert.equal(normalizeSlot({ id: 'hero' }, '2d').kind, 'sprite2d');
+  assert.equal(normalizeSlot({ id: 'hero', kind: 'spine2d', type: 'player' }).type, 'player');
+
+  // The code decides: a kind it does not use is changed, a slot it does not use goes, one it uses is added.
+  const code = [
+    "const boat = wing.slot3d('boat', { label: '渔船' });",
+    "const lamp = wing.slot3d('lamp', { id: 'lamp', label: '船灯', fallback: () => game.group([]) });",
+    "game.sfx.play(rare ? 'powerup' : 'coin');"
+  ].join('\n');
+  assert.deepEqual(
+    reconcileSlots(
+      [
+        { id: 'boat', kind: 'sprite2d', label: '渔船' },
+        { id: 'sail', type: 'model3d', label: '帆' },
+        { id: 'sfx-coin', type: 'audio_sfx', label: '捕获', sounds: ['coin'] },
+        { id: 'sfx-splash', label: '水花' },
+        { id: 'sea-bgm', label: '海浪' }
+      ],
+      code,
+      '3d'
+    ).map(slot => [slot.id, slot.kind, slot.label]),
+    [
+      ['boat', 'model3d', '渔船'],
+      ['sfx-coin', 'audio_sfx', '捕获'],
+      ['sea-bgm', 'audio_bgm', '海浪'],
+      ['lamp', 'model3d', '船灯']
+    ]
+  );
+
+  // A project an AI already wrote is read the same way, its 3D mode deciding a slot of no kind.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slot-kinds-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'bay', title: 'Bay', mode: '3d' }));
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({
+      slots: [{ id: 'boat', type: 'model3d' }, { id: 'sfx-pop', type: 'audio_sfx', sounds: ['pop'] }, { id: 'buoy' }]
+    })
+  );
+  assert.deepEqual(
+    projectSlots(dir, 'bay').slots.map(slot => slot.kind),
+    ['model3d', 'audio_sfx', 'model3d']
+  );
+});
 
 test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {
   const boot = projectBoot(project(t, declared), 'snow-shrine-3d');

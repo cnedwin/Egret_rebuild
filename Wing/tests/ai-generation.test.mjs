@@ -7,7 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { agentFailure } from '../server/agent-orchestrator.mjs';
+import {
+  agentFailure,
+  answerMilestones,
+  creatorChoices,
+  describeAgentCommand,
+  readAgentEvent
+} from '../server/agent-orchestrator.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
@@ -75,7 +81,7 @@ async function watchProgress(t, url) {
  * given. Each agent carries its own mode, so two can run in one test. `gameMjs` replaces the game it writes, and `fix`
  * is the patches it answers with when Wing asks it to repair what the engine check found.
  */
-function fakeAgent(t, mode, name = 'codex', { gameMjs, fix } = {}) {
+function fakeAgent(t, mode, name = 'codex', { gameMjs, fix, slots = [] } = {}) {
   const dir = tempDir(t, 'ai-agent');
   const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
   const log = path.join(dir, 'log.jsonl');
@@ -105,7 +111,7 @@ function fakeAgent(t, mode, name = 'codex', { gameMjs, fix } = {}) {
       controls: '方向键开船，空格下网',
       summary: '海边捕鱼的首玩版本',
       gameMjs: gameMjs ?? fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
-      slots: []
+      slots
     })
   );
   const calls = () =>
@@ -195,9 +201,22 @@ test('the chosen local agent writes the game from the creator description', asyn
   assert.deepEqual(tuning, { schemaVersion: 1, parameters: [], presets: [] });
 });
 
+// What each agent's events read as: plain Chinese, a command described by what it does, and never the command itself.
 for (const [id, name, notes] of [
-  ['codex', 'OpenAI Codex CLI', ['开始编写', '思考：Designing fish tiers', '查看：ls docs']],
-  ['claude', 'Claude Code CLI', ['开始编写', '思考：Laying out the harbour']]
+  ['codex', 'OpenAI Codex CLI', ['开始构思这款游戏', '正在构思玩法与画面', '查阅资料', '先搭建海湾和沙滩场景。']],
+  [
+    'claude',
+    'Claude Code CLI',
+    [
+      '开始构思这款游戏',
+      '正在构思玩法与画面',
+      '先把要做的拆成几步。',
+      '查阅资料「llms.txt」',
+      '定下游戏名《海边捕鱼图鉴》',
+      '开始写游戏代码',
+      '列出可替换的美术与音效'
+    ]
+  ]
 ]) {
   test(`what ${name} is doing reaches the workbench while it writes`, async t => {
     const agent = fakeAgent(t, id + '-events', id);
@@ -216,13 +235,76 @@ for (const [id, name, notes] of [
     assert.equal(start.agent, name);
     const activity = progress.filter(event => event.phase === 'cli-activity');
     assert.ok(activity.every(event => event.agent === name && Number.isInteger(event.chars)));
-    assert.deepEqual(activity.map(event => event.note).filter(Boolean), notes);
+    const said = activity.map(event => event.note).filter(Boolean);
+    // Claude Code's answer streams in: how far its code has got is told in lines, as many times as it grows.
+    assert.deepEqual(
+      said.filter(note => !/^游戏代码已写到第 \d+ 行$/.test(note)),
+      notes
+    );
+    assert.ok(
+      said.every(note => !/powershell|Get-Content|\.codex|C:\//i.test(note)),
+      said.join(' / ')
+    );
+    if (id === 'claude')
+      assert.ok(
+        said.some(note => /^游戏代码已写到第 \d+ 行$/.test(note)),
+        said.join(' / ')
+      );
+    // The agent's plan arrives as steps, each ticked as it is done.
+    const plans = activity.filter(event => event.plan).map(event => event.plan);
+    assert.deepEqual(plans.at(-1), [
+      { text: '搭建海湾与沙滩场景', done: true },
+      { text: '设计八种鱼和它们的稀有度', done: true },
+      { text: '编写下网与捕获判定', done: false }
+    ]);
+    assert.ok(plans[0].every(step => !step.done));
     // Codex sends its answer whole; Claude Code streams it, and the count grows as it writes.
     const written = activity.at(-1).chars;
     if (id === 'claude') assert.ok(written > 1000, `${written} characters`);
     else assert.equal(written, 0);
   });
 }
+
+test('what an agent does is told in plain words, never as the command it runs', () => {
+  for (const [command, told] of [
+    [
+      '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command \'Get-Content C:/Users/someone/.codex/plugins/cache/SKILL.md\'',
+      '查阅资料'
+    ],
+    ["powershell.exe -Command 'Get-Content docs/llms.txt'", '查阅资料「llms.txt」'],
+    ["bash -lc 'sed -n 1,200p src/scenes/stage.scene.ts'", '查阅资料「stage.scene.ts」'],
+    ['rg -n "look(" src', '搜索资料'],
+    ['Get-ChildItem -Recurse', '浏览文件夹'],
+    ['node --check game.mjs', '试运行检查'],
+    ['whoami', '做一项准备工作']
+  ]) {
+    assert.equal(describeAgentCommand(command), told, command);
+  }
+  // Thinking in another language is told as thinking; a Chinese line is told as it is; an answer is not a step.
+  assert.deepEqual(readAgentEvent('codex', { type: 'item.completed', item: { type: 'reasoning', text: '**Plan**' } }), {
+    notes: ['正在构思玩法与画面']
+  });
+  assert.deepEqual(
+    readAgentEvent('codex', { type: 'item.completed', item: { type: 'reasoning', text: '**设计鱼的稀有度**' } }),
+    { notes: ['构思：设计鱼的稀有度'] }
+  );
+  assert.deepEqual(
+    readAgentEvent('codex', {
+      type: 'item.completed',
+      item: { type: 'agent_message', text: '```json\n{"title":"x"}\n```' }
+    }),
+    { final: '```json\n{"title":"x"}\n```' }
+  );
+  // An answer streamed in tells its milestones once each.
+  const seen = new Set();
+  const partial = '```json\n{"title":"浅海渔光","gameMjs":"' + 'line\\n'.repeat(85);
+  assert.deepEqual(answerMilestones(partial, seen), [
+    '定下游戏名《浅海渔光》',
+    '开始写游戏代码',
+    '游戏代码已写到第 80 行'
+  ]);
+  assert.deepEqual(answerMilestones(partial + '","tuning":{', seen), ['设定手感参数']);
+});
 
 // A 3D game whose look is written the way three.js writes fog: a colour with near, which hides the whole world.
 const THREE_STYLE_LOOK = 'game.look({ fog: 0x233d56, fogNear: 28 });';
@@ -322,6 +404,88 @@ test('an edit is checked against the engine too, and asked only about what it ch
   const scene = fs.readFileSync(sceneFile, 'utf8');
   assert.ok(!scene.includes('game.particles'));
   assert.ok(scene.includes('game.shake(0.1, 0.2);'));
+});
+
+test('what the creator picks for a new game is told to the writer, and an unknown pick is left to the brief', () => {
+  assert.deepEqual(creatorChoices({}), {
+    dimension: undefined,
+    orientation: undefined,
+    animation: undefined,
+    prompt: ''
+  });
+  const picked = creatorChoices({ dimension: '2d', orientation: 'portrait', animation: 'spine' });
+  assert.deepEqual([picked.dimension, picked.orientation, picked.animation], ['2d', 'portrait', 'spine']);
+  assert.match(picked.prompt, /^创作者在新建时的选择（必须遵守）：/);
+  assert.match(picked.prompt, /2D 游戏：用 wingPlay 编写/);
+  assert.match(picked.prompt, /竖屏：舞台宽 450、高 800/);
+  assert.match(picked.prompt, /kind 为 spine2d/);
+  // A 3D game has no 2D animation to pick, and nonsense is no pick.
+  assert.equal(creatorChoices({ dimension: '3d', animation: 'spine' }).animation, undefined);
+  assert.deepEqual(creatorChoices({ dimension: '4d', orientation: 'round' }).prompt, '');
+});
+
+test('a game of the other dimension than the one picked is not shown', async t => {
+  const agent = fakeAgent(t, 'game');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const before = wing.projects();
+  const refused = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF, choices: { dimension: '3d' } });
+  assert.equal(refused.status, 502);
+  assert.equal(refused.code, 'AI_GENERATION_FAILED');
+  assert.match(refused.error, /你选择了 3D 游戏，写出来的却是 2D 游戏/);
+  assert.ok(agent.given().specification.includes('3D 游戏：用 wingPlay3d 编写'));
+  assert.deepEqual(wing.projects(), before);
+});
+
+test('a 2D game picked with a Spine character opens with its skeleton made and its slots as its code uses them', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', {
+    slots: [
+      { id: 'seal-hero', type: 'sprite2d', label: '马戏团小海豹', description: 'circus seal balancing a pearl' },
+      { id: 'boat', type: 'model3d', label: '用不上的 3D 船' }
+    ]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: FISHING_BRIEF,
+    choices: { dimension: '2d', orientation: 'landscape', animation: 'spine' }
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.project.mode, '2d');
+  assert.equal(created.project.aspect, '16:9');
+  assert.equal(created.project.notice, undefined);
+  assert.ok(agent.given().specification.includes('主角有 Spine 骨骼动画'));
+  const { slots } = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'slots.json'), 'utf8'));
+  // The hero comes first and has its skeleton; the 3D boat the code never uses is gone; the moon the code uses is added.
+  assert.deepEqual(
+    slots.map(slot => [slot.id, slot.kind]),
+    [
+      ['seal-hero', 'spine2d'],
+      ['full-moon-emblem', 'sprite2d']
+    ]
+  );
+  assert.equal(slots[0].animated, true);
+  assert.equal(slots[0].prompt, 'circus seal balancing a pearl');
+  assert.ok(fs.existsSync(path.join(wing.gamesRoot, created.project.id, 'assets', slots[0].url.split('/assets/')[1])));
+});
+
+test('a slot that would show nothing in its game is refused before anything is written', async t => {
+  const wing = await startWing(t);
+  const slotsFile = path.join(wing.gamesRoot, 'catch-the-moon', 'slots.json');
+  const before = fs.readFileSync(slotsFile, 'utf8');
+  const refused = await wing.call('/api/projects/catch-the-moon/slots', { label: '3D 月亮', kind: 'model3d' });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.code, 'SLOT_KIND_INVALID');
+  assert.equal(fs.readFileSync(slotsFile, 'utf8'), before);
+  const added = await wing.call('/api/projects/catch-the-moon/slots', { label: '星星', kind: 'sprite2d' });
+  assert.equal(added.status, 200);
+  assert.equal(added.slot.kind, 'sprite2d');
 });
 
 test('a local agent that fails makes no game, and the API says why', async t => {

@@ -38,9 +38,17 @@ const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
 // FAKE_AGENT_PAUSE_MS lets a test watch the events arrive one by one.
 const pause = () => new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_AGENT_PAUSE_MS) || 20));
 
+// The plan both agents lay out when asked, step by step.
+const PLAN = ['搭建海湾与沙滩场景', '设计八种鱼和它们的稀有度', '编写下网与捕获判定'];
+
 if (mode === 'codex-events') {
+  const todo = (event, done) => ({
+    type: event,
+    item: { id: 'plan', type: 'todo_list', items: PLAN.map((text, index) => ({ text, completed: index < done })) }
+  });
   emit({ type: 'thread.started', thread_id: 'thread-1' });
   emit({ type: 'turn.started' });
+  emit(todo('item.started', 0));
   await pause();
   emit({
     type: 'item.completed',
@@ -48,10 +56,19 @@ if (mode === 'codex-events') {
   });
   emit({
     type: 'item.started',
-    item: { id: 'item_1', type: 'command_execution', command: 'ls docs', status: 'in_progress' }
+    item: {
+      id: 'item_1',
+      type: 'command_execution',
+      command:
+        '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command \'Get-Content C:/Users/someone/.codex/plugins/cache/SKILL.md\'',
+      status: 'in_progress'
+    }
   });
+  emit({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: '先搭建海湾和沙滩场景。' } });
+  emit(todo('item.updated', 1));
   await pause();
-  emit({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: answer } });
+  emit(todo('item.updated', 2));
+  emit({ type: 'item.completed', item: { id: 'item_3', type: 'agent_message', text: answer } });
   // Codex also writes its last message where --output-last-message says.
   const file = args[args.indexOf('--output-last-message') + 1];
   if (args.includes('--output-last-message') && file) fs.writeFileSync(file, answer);
@@ -60,11 +77,33 @@ if (mode === 'codex-events') {
 }
 
 if (mode === 'claude-events') {
+  const todos = done => ({
+    type: 'tool_use',
+    name: 'TodoWrite',
+    input: {
+      todos: PLAN.map((content, index) => ({ content, status: index < done ? 'completed' : 'pending' }))
+    }
+  });
   emit({ type: 'system', subtype: 'init', model: 'claude-test' });
+  emit({
+    type: 'stream_event',
+    event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }
+  });
   emit({
     type: 'stream_event',
     event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Plan' } }
   });
+  emit({
+    type: 'assistant',
+    message: {
+      content: [
+        { type: 'text', text: '先把要做的拆成几步。' },
+        todos(0),
+        { type: 'tool_use', name: 'Read', input: { file_path: 'C:/work/docs/llms.txt' } }
+      ]
+    }
+  });
+  emit({ type: 'assistant', message: { content: [todos(2)] } });
   for (let at = 0; at < answer.length; at += 400) {
     const text = answer.slice(at, at + 400);
     emit({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
