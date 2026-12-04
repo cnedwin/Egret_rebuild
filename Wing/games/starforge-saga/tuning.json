@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "baseHeroSpeed",
+      "label": "剑卫基础移速",
+      "group": "战斗手感",
+      "min": 150,
+      "max": 380,
+      "step": 5,
+      "value": 245
+    },
+    {
+      "key": "parryRadius",
+      "label": "圣盾弹反波半径",
+      "group": "战斗手感",
+      "min": 75,
+      "max": 200,
+      "step": 5,
+      "value": 125
+    },
+    {
+      "key": "slashRate",
+      "label": "星刃自动挥斩频率",
+      "group": "武器数值",
+      "min": 0.8,
+      "max": 3.5,
+      "step": 0.1,
+      "value": 1.8
+    },
+    {
+      "key": "goldMultiplier",
+      "label": "全局星币掉落倍率",
+      "group": "商业经济",
+      "min": 0.5,
+      "max": 5,
+      "step": 0.5,
+      "value": 1.5
+    }
+  ],
+  "presets": [
+    {
+      "id": "balanced",
+      "label": "标准商业留存数值",
+      "values": {
+        "baseHeroSpeed": 245,
+        "parryRadius": 125,
+        "slashRate": 1.8,
+        "goldMultiplier": 1.5
+      }
+    },
+    {
+      "id": "爽游买量档",
+      "label": "买量爽游高爆档",
+      "values": {
+        "baseHeroSpeed": 300,
+        "parryRadius": 165,
+        "slashRate": 2.8,
+        "goldMultiplier": 3
+      }
+    }
+  ]
+}

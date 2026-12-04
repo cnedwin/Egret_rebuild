@@ -1,0 +1,25 @@
+{
+  "slots": [
+    {
+      "id": "forge-hero",
+      "label": "星穹剑卫主角",
+      "kind": "sprite2d",
+      "prompt": "Chibi heroic starlight paladin knight holding glowing cyan astral blade and golden buckler, crisp 2D game character sprite, isolated",
+      "url": null
+    },
+    {
+      "id": "boss-overlord",
+      "label": "蚀月督军首领",
+      "kind": "sprite2d",
+      "prompt": "Imposing crimson and violet eclipse warlord boss armor floating with dark runes, stylized 2D game boss sprite, isolated",
+      "url": null
+    },
+    {
+      "id": "sfx-coin",
+      "label": "锻造打铁与金币入库音 (SFX)",
+      "kind": "audio_sfx",
+      "prompt": "Crisp metallic blacksmith anvil chime and golden coin sparkle sound effect",
+      "url": null
+    }
+  ]
+}

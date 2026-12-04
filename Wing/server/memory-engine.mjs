@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+export function getUserWingHome() {
+  const dir = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return structuredClone(fallback);
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return structuredClone(fallback);
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, filePath);
+}
+
+const DEFAULT_TASTE = {
+  schemaVersion: 1,
+  updatedAt: '2026-12-03T06:00:00.000Z',
+  proactivityMode: 'timely', // 'quiet' | 'timely' | 'co-create'
+  traits: [
+    {
+      id: 'taste-direct-play',
+      category: '开场节奏',
+      rule: '首屏直入可操作画面，避免冗长新手弹窗打断心流',
+      source: '初始创作者画像',
+      confidence: 0.92,
+      createdAt: '2026-12-03T06:00:00.000Z'
+    },
+    {
+      id: 'taste-contrast-art',
+      category: '视觉审美',
+      rule: '偏爱深色氛围远景 + 高对比暖光主角与清晰预兆信号（三层明度构图）',
+      source: '初始创作者画像',
+      confidence: 0.88,
+      createdAt: '2026-12-03T06:00:00.000Z'
+    }
+  ],
+  rejectedPatterns: []
+};
+
+export class MemoryEngine {
+  constructor(gamesRoot, resolveProjectDir = null) {
+    this.gamesRoot = gamesRoot;
+    this.resolveProjectDirFn = resolveProjectDir;
+    this.homeDir = getUserWingHome();
+    this.tasteFile = path.join(this.homeDir, 'taste-profile.json');
+    this.globalSparksFile = path.join(this.homeDir, 'global-sparks.json');
+    if (!fs.existsSync(this.tasteFile)) {
+      writeJsonAtomic(this.tasteFile, DEFAULT_TASTE);
+    }
+    if (!fs.existsSync(this.globalSparksFile)) {
+      writeJsonAtomic(this.globalSparksFile, { sparks: [] });
+    }
+  }
+
+  resolveBaseProjectDir(projectId) {
+    if (typeof this.resolveProjectDirFn === 'function') {
+      return this.resolveProjectDirFn(projectId);
+    }
+    return path.join(this.gamesRoot, projectId);
+  }
+
+  projectWingDir(projectId) {
+    return path.join(this.resolveBaseProjectDir(projectId), '.wing');
+  }
+
+  getTasteProfile() {
+    return readJsonSafe(this.tasteFile, DEFAULT_TASTE);
+  }
+
+  updateTasteProfile(patch) {
+    const cur = this.getTasteProfile();
+    const next = {
+      ...cur,
+      ...patch,
+      updatedAt: new Date().toISOString()
+    };
+    writeJsonAtomic(this.tasteFile, next);
+    return next;
+  }
+
+  addTasteTrait({ category, rule, source }) {
+    const cur = this.getTasteProfile();
+    const exists = cur.traits.find(t => t.rule === rule);
+    if (exists) return cur;
+    cur.traits.unshift({
+      id: `taste-${randomUUID().slice(0, 8)}`,
+      category: category || '创作偏好',
+      rule,
+      source: source || '对话与微调沉淀',
+      confidence: 0.9,
+      createdAt: new Date().toISOString()
+    });
+    cur.updatedAt = new Date().toISOString();
+    writeJsonAtomic(this.tasteFile, cur);
+    return cur;
+  }
+
+  removeTasteTrait(traitId) {
+    const cur = this.getTasteProfile();
+    cur.traits = cur.traits.filter(t => t.id !== traitId);
+    cur.updatedAt = new Date().toISOString();
+    writeJsonAtomic(this.tasteFile, cur);
+    return cur;
+  }
+
+  recordRejectedSuggestion(projectId, summary) {
+    const cur = this.getTasteProfile();
+    cur.rejectedPatterns = [
+      { id: `rej-${Date.now()}`, projectId, summary, at: new Date().toISOString() },
+      ...(cur.rejectedPatterns || []).slice(0, 24)
+    ];
+    writeJsonAtomic(this.tasteFile, cur);
+    return cur;
+  }
+
+  learnFromUserPrompt(promptText) {
+    if (!promptText || typeof promptText !== 'string') return [];
+    const learned = [];
+    const patterns = [
+      {
+        re: /(?:以后|所有游戏|默认|我喜欢|我偏爱|永远|记住)([^。！？\n]{4,48})/u,
+        category: '跨项目习惯'
+      },
+      {
+        re: /(?:不要|别加|讨厌|不想要)([^。！？\n]{3,36}(?:弹窗|教程|等待|白屏|贴脸))/u,
+        category: '交互禁忌',
+        prefix: '避免'
+      }
+    ];
+    for (const p of patterns) {
+      const m = p.re.exec(promptText);
+      if (m) {
+        const rule = (p.prefix ? `${p.prefix}${m[1].trim()}` : m[1].trim());
+        this.addTasteTrait({ category: p.category, rule, source: `来自对话原话：「${promptText.slice(0, 36)}」` });
+        learned.push(rule);
+      }
+    }
+    return learned;
+  }
+
+  getPins(projectId) {
+    if (!projectId) return [];
+    const file = path.join(this.projectWingDir(projectId), 'pins.json');
+    return readJsonSafe(file, { pins: [] }).pins || [];
+  }
+
+  setPin(projectId, { key, value, reason }) {
+    const file = path.join(this.projectWingDir(projectId), 'pins.json');
+    const doc = readJsonSafe(file, { pins: [] });
+    const rest = (doc.pins || []).filter(p => p.key !== key);
+    rest.push({
+      key,
+      value,
+      reason: reason || '创作者手工锁定手感参数',
+      pinnedAt: new Date().toISOString()
+    });
+    writeJsonAtomic(file, { pins: rest });
+    return rest;
+  }
+
+  removePin(projectId, key) {
+    const file = path.join(this.projectWingDir(projectId), 'pins.json');
+    const doc = readJsonSafe(file, { pins: [] });
+    const next = (doc.pins || []).filter(p => p.key !== key);
+    writeJsonAtomic(file, { pins: next });
+    return next;
+  }
+
+  /**
+   * Mathematical Pin Guard: ensures AI edits never overwrite `@pinned` parameters!
+   */
+  enforcePinsOnTuning(projectId, tuningDoc) {
+    const pins = this.getPins(projectId);
+    if (!pins.length || !tuningDoc || !Array.isArray(tuningDoc.parameters)) {
+      return { tuningDoc, protectedKeys: [] };
+    }
+    const pinMap = new Map(pins.map(p => [p.key, p.value]));
+    const protectedKeys = [];
+    const nextParams = tuningDoc.parameters.map(param => {
+      if (pinMap.has(param.key)) {
+        const lockedVal = pinMap.get(param.key);
+        if (param.value !== lockedVal) {
+          protectedKeys.push(param.key);
+        }
+        return { ...param, value: lockedVal };
+      }
+      return param;
+    });
+    return {
+      tuningDoc: { ...tuningDoc, parameters: nextParams },
+      protectedKeys
+    };
+  }
+
+  getBible(projectId) {
+    const file = path.join(this.projectWingDir(projectId), 'bible.md');
+    if (!fs.existsSync(file)) return '# 作品活体设定集\n\n- 待补充核心乐趣支柱与视听规范。\n';
+    return fs.readFileSync(file, 'utf8');
+  }
+
+  saveBible(projectId, content) {
+    const file = path.join(this.projectWingDir(projectId), 'bible.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, String(content || ''), 'utf8');
+    return content;
+  }
+
+  getSparks(projectId = null) {
+    const globalList = readJsonSafe(this.globalSparksFile, { sparks: [] }).sparks || [];
+    if (!projectId) return globalList;
+    const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
+    const projList = readJsonSafe(projFile, { sparks: [] }).sparks || [];
+    const merged = [...projList.map(s => ({ ...s, scope: 'project', projectId })), ...globalList.map(s => ({ ...s, scope: s.projectId ? 'project' : 'global' }))];
+    const seen = new Set();
+    return merged.filter(item => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return !item.projectId || item.projectId === projectId || item.scope === 'global';
+    });
+  }
+
+  captureSpark({ projectId, text, scene, mediaDataUrl, mediaKind, snapshotDataUrl, momentTime, entityLabel }) {
+    const spark = {
+      id: `spark-${randomUUID().slice(0, 8)}`,
+      projectId: projectId || null,
+      text: String(text || '').trim() || '（截图/瞬间灵感胶囊）',
+      scene: scene || (entityLabel ? `焦点: ${entityLabel}` : '随时记录'),
+      mediaDataUrl: mediaDataUrl || null,
+      mediaKind: mediaKind || null,
+      snapshotDataUrl: snapshotDataUrl || null,
+      momentTime: momentTime ?? null,
+      entityLabel: entityLabel || null,
+      status: 'inbox',
+      createdAt: new Date().toISOString()
+    };
+    if (projectId && fs.existsSync(this.resolveBaseProjectDir(projectId))) {
+      const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
+      const doc = readJsonSafe(projFile, { sparks: [] });
+      doc.sparks = [spark, ...(doc.sparks || [])];
+      writeJsonAtomic(projFile, doc);
+    } else {
+      const doc = readJsonSafe(this.globalSparksFile, { sparks: [] });
+      doc.sparks = [spark, ...(doc.sparks || [])];
+      writeJsonAtomic(this.globalSparksFile, doc);
+    }
+    return spark;
+  }
+
+  updateSparkStatus(projectId, sparkId, status) {
+    if (projectId) {
+      const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
+      const doc = readJsonSafe(projFile, { sparks: [] });
+      let hit = false;
+      doc.sparks = (doc.sparks || []).map(s => {
+        if (s.id === sparkId) { hit = true; return { ...s, status }; }
+        return s;
+      });
+      if (hit) {
+        writeJsonAtomic(projFile, doc);
+        return doc.sparks.find(s => s.id === sparkId);
+      }
+    }
+    const gDoc = readJsonSafe(this.globalSparksFile, { sparks: [] });
+    gDoc.sparks = (gDoc.sparks || []).map(s => s.id === sparkId ? { ...s, status } : s);
+    writeJsonAtomic(this.globalSparksFile, gDoc);
+    return gDoc.sparks.find(s => s.id === sparkId) || null;
+  }
+
+  getChatHistory(projectId) {
+    const file = path.join(this.projectWingDir(projectId), 'chat.json');
+    return readJsonSafe(file, { messages: [] }).messages || [];
+  }
+
+  appendChatMessage(projectId, msg) {
+    const file = path.join(this.projectWingDir(projectId), 'chat.json');
+    const doc = readJsonSafe(file, { messages: [] });
+    const entry = {
+      id: msg.id || `msg-${randomUUID().slice(0, 8)}`,
+      role: msg.role,
+      text: msg.text,
+      meta: msg.meta || null,
+      createdAt: new Date().toISOString()
+    };
+    doc.messages = [...(doc.messages || []).slice(-60), entry];
+    writeJsonAtomic(file, doc);
+    return entry;
+  }
+
+  getRevisions(projectId) {
+    const file = path.join(this.projectWingDir(projectId), 'revisions.json');
+    return readJsonSafe(file, { revisions: [] }).revisions || [];
+  }
+
+  saveRevisionSnapshot(projectId, { revision, summary, code, tuning }) {
+    const file = path.join(this.projectWingDir(projectId), 'revisions.json');
+    const doc = readJsonSafe(file, { revisions: [] });
+    const snap = {
+      revision,
+      summary: summary || `修订 r${revision}`,
+      code,
+      tuning,
+      savedAt: new Date().toISOString()
+    };
+    doc.revisions = [...(doc.revisions || []).filter(r => r.revision !== revision).slice(-19), snap];
+    writeJsonAtomic(file, doc);
+    return snap;
+  }
+
+  /**
+   * Builds a compact (<600 tokens) prompt block injected invisibly into Codex / Claude Code / WorkBuddy / BYOK LLMs.
+   */
+  buildAgentMemoryBrief(projectId) {
+    const taste = this.getTasteProfile();
+    const pins = this.getPins(projectId);
+    const bible = projectId ? this.getBible(projectId) : '';
+    const sparks = this.getSparks(projectId).filter(s => s.status === 'inbox').slice(0, 4);
+
+    return [
+      '<wing_living_memory>',
+      '## 1. 创作者跨项目偏好 (Creator Taste Profile)',
+      ...(taste.traits || []).slice(0, 6).map(t => `- [${t.category}] ${t.rule}`),
+      ...(taste.rejectedPatterns?.length
+        ? ['## 2. 已否决方案（请勿重复提议）', ...taste.rejectedPatterns.slice(0, 4).map(r => `- ${r.summary}`)]
+        : []),
+      ...(pins.length
+        ? ['## 3. 人工保留锁 (@pinned — 严禁擅自覆盖以下参数值)', ...pins.map(p => `- ${p.key} = ${JSON.stringify(p.value)} (${p.reason})`)]
+        : []),
+      ...(bible ? ['## 4. 本作活体设定集', bible.trim().slice(0, 800)] : []),
+      ...(sparks.length
+        ? ['## 5. 待激活灵感胶囊', ...sparks.map(s => `- (${s.id}) [${s.scene}] ${s.text}`)]
+        : []),
+      '</wing_living_memory>'
+    ].join('\n');
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "schema": "egret7.visual-identity.tokens.v1",
+  "identityVersion": "1.0",
+  "notice": "Identity version, not an engine release number. Preserve supplied artwork.",
+  "names": {
+    "zh": "白鹭引擎 7",
+    "en": "Egret Engine 7",
+    "project": "Egret_rebuild",
+    "enShort": "Egret 7"
+  },
+  "color": {
+    "ink": "#101820",
+    "neuralTeal": "#007F82",
+    "deepNight": "#0B141B",
+    "lightTeal": "#65DCD1",
+    "paper": "#FFFFFF",
+    "soft": "#F2F7F7",
+    "muted": "#52636B"
+  },
+  "semantic": {
+    "light": {
+      "background": "paper",
+      "surface": "soft",
+      "text": "ink",
+      "textSecondary": "muted",
+      "accentOnPaper": "neuralTeal",
+      "accentOnSurface": "ink",
+      "accentFill": "neuralTeal",
+      "accentFillText": "paper",
+      "outline": "muted"
+    },
+    "dark": {
+      "background": "deepNight",
+      "surface": "ink",
+      "text": "paper",
+      "textSecondary": "soft",
+      "accent": "lightTeal",
+      "accentFill": "lightTeal",
+      "accentFillText": "deepNight",
+      "outline": "lightTeal"
+    }
+  },
+  "contrast": {
+    "minimumNormalText": 4.5,
+    "minimumLargeTextAndMeaningfulControlBoundary": 3.0,
+    "ratiosRounded": {
+      "inkOnPaper": 17.89,
+      "neuralTealOnPaper": 4.82,
+      "neuralTealOnSoft": 4.46,
+      "mutedOnPaper": 6.26,
+      "mutedOnSoft": 5.79,
+      "lightTealOnDeepNight": 11.25,
+      "paperOnDeepNight": 18.58,
+      "mutedOnDeepNight": 2.97,
+      "neuralTealOnDeepNight": 3.86,
+      "lightTealOnPaper": 1.65
+    },
+    "doNotUseAsOrdinaryText": [
+      "neuralTeal on soft",
+      "muted on deepNight",
+      "neuralTeal on deepNight",
+      "lightTeal on paper"
+    ]
+  },
+  "typography": {
+    "zh": [
+      "Noto Sans SC",
+      "Microsoft YaHei UI",
+      "PingFang SC",
+      "Noto Sans CJK SC",
+      "Microsoft YaHei",
+      "Heiti SC",
+      "sans-serif"
+    ],
+    "en": [
+      "Inter",
+      "system-ui",
+      "-apple-system",
+      "Segoe UI",
+      "Arial",
+      "sans-serif"
+    ],
+    "monospace": [
+      "ui-monospace",
+      "Cascadia Mono",
+      "Consolas",
+      "monospace"
+    ],
+    "sizePx": {
+      "display": 32,
+      "heading": 24,
+      "subheading": 18,
+      "body": 14,
+      "caption": 12
+    },
+    "bodyLineHeight": 1.6
+  },
+  "layout": {
+    "spaceUnitPx": 4,
+    "radiusPx": 8,
+    "outlinePx": 1
+  },
+  "logo": {
+    "clearSpaceRatioOfVisibleMarkHeight": 0.1,
+    "mainMarkMinHeightCssPx": 80,
+    "compactMarkMinHeightCssPx": 24,
+    "compactMarkMaxHeightCssPx": 79,
+    "faviconCssPx": 16,
+    "assets": {
+      "mark": {
+        "color": "svg/egret7-mark-color.svg",
+        "reverse": "svg/egret7-mark-reverse.svg",
+        "mono": "svg/egret7-mark-mono.svg",
+        "white": "svg/egret7-mark-white.svg"
+      },
+      "horizontal": {
+        "en": {
+          "color": "svg/egret7-horizontal-en.svg",
+          "reverse": "svg/egret7-horizontal-en-reverse.svg",
+          "mono": "svg/egret7-horizontal-en-mono.svg",
+          "white": "svg/egret7-horizontal-en-white.svg"
+        },
+        "zh": {
+          "color": "svg/egret7-horizontal-zh.svg",
+          "reverse": "svg/egret7-horizontal-zh-reverse.svg",
+          "mono": "svg/egret7-horizontal-zh-mono.svg",
+          "white": "svg/egret7-horizontal-zh-white.svg"
+        }
+      },
+      "stacked": {
+        "en": {
+          "color": "svg/egret7-stacked-en.svg",
+          "reverse": "svg/egret7-stacked-en-reverse.svg",
+          "mono": "svg/egret7-stacked-en-mono.svg",
+          "white": "svg/egret7-stacked-en-white.svg"
+        },
+        "zh": {
+          "color": "svg/egret7-stacked-zh.svg",
+          "reverse": "svg/egret7-stacked-zh-reverse.svg",
+          "mono": "svg/egret7-stacked-zh-mono.svg",
+          "white": "svg/egret7-stacked-zh-white.svg"
+        }
+      },
+      "wordmark": {
+        "en": {
+          "color": "svg/egret7-wordmark-en.svg",
+          "reverse": "svg/egret7-wordmark-en-reverse.svg",
+          "mono": "svg/egret7-wordmark-en-mono.svg",
+          "white": "svg/egret7-wordmark-en-white.svg"
+        },
+        "zh": {
+          "color": "svg/egret7-wordmark-zh.svg",
+          "reverse": "svg/egret7-wordmark-zh-reverse.svg",
+          "mono": "svg/egret7-wordmark-zh-mono.svg",
+          "white": "svg/egret7-wordmark-zh-white.svg"
+        }
+      },
+      "compact": {
+        "color": "svg/egret7-compact-mark.svg",
+        "reverse": "svg/egret7-compact-mark-reverse.svg"
+      },
+      "icon": {
+        "light": "svg/egret7-icon.svg",
+        "dark": "svg/egret7-icon-dark.svg"
+      },
+      "favicon": "svg/egret7-favicon.svg"
+    },
+    "horizontalLockupMinWidthCssPx": {
+      "en": 320,
+      "zh": 240
+    },
+    "stackedLockupMinWidthCssPx": {
+      "en": 200,
+      "zh": 150
+    },
+    "iconRasterSizesPx": [
+      96,
+      128,
+      180,
+      192,
+      256,
+      512
+    ],
+    "faviconRasterSizesPx": [
+      16,
+      24,
+      32,
+      48,
+      64
+    ],
+    "faviconDescription": "Simplified S-shaped neck/feather path, one hollow ring and endpoint; not the full small bird."
+  }
+}

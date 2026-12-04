@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Egret Wing Zero-Environment Standalone Desktop Packager (`npm run build:desktop`)
+ *
+ * Builds:
+ *  1. `release/EgretWing-win-x64/` — Complete portable app directory containing:
+ *     - Native Win64 `EgretWing.exe` (System Tray + Chromeless App Window + Alt+Shift+W Hotkey + Crash Watchdog)
+ *     - Bundled portable `runtime/node.exe` (ZERO system Node.js required on target PC!)
+ *     - Slimmed production runtime (`bin/`, `server/`, `public/`, `dist/`, `games/`, `vendor/`, minimal `node_modules/`)
+ *  2. `release/EgretWing-Setup-1.0.0-x64.exe` — Single-file ~42 MB Graphical Windows Installer `.exe`
+ *     with official Egret 7 calligraphy icon, brand-themed Setup Wizard, shortcut creation, and `--silent` CI mode!
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+function findCscCompiler() {
+  const candidates = [
+    'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+    'C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe'
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  throw new Error('未找到 Windows 内置 .NET Framework csc.exe 编译器');
+}
+
+function copyDirRecursive(src, dest, filterFn = null) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (filterFn && !filterFn(srcPath, entry)) continue;
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, destPath, filterFn);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+export async function buildWindowsDesktopPackages() {
+  const t0 = Date.now();
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const version = pkg.version || '1.0.0';
+
+  // Ensure frontend dist/ exists
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+    console.log('📦 正在构建前端生产包 dist/ ...');
+    const npmCmd = process.platform === 'win32' ? 'cmd.exe' : 'npm';
+    const args = process.platform === 'win32' ? ['/d', '/c', 'npm.cmd run build'] : ['run', 'build'];
+    const r = spawnSync(npmCmd, args, { cwd: ROOT, stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('vite build 失败');
+  }
+
+  const releaseDir = path.join(ROOT, 'release');
+  const stageDir = path.join(releaseDir, 'EgretWing-win-x64');
+  const payloadZip = path.join(releaseDir, 'payload.zip');
+  const setupExe = path.join(releaseDir, `EgretWing-Setup-${version}-x64.exe`);
+  const iconIco = path.join(ROOT, 'public', 'brand', 'png', 'egret7-favicon.ico');
+
+  if (fs.existsSync(stageDir)) fs.rmSync(stageDir, { recursive: true, force: true });
+  if (fs.existsSync(payloadZip)) fs.rmSync(payloadZip, { force: true });
+  fs.mkdirSync(stageDir, { recursive: true });
+
+  console.log('🪽 [1/4] 正在组装免 Node 环境便携工作台与白鹭 7.0.6 运行时...');
+  for (const folder of ['bin', 'server', 'public', 'dist', 'games', 'vendor']) {
+    copyDirRecursive(path.join(ROOT, folder), path.join(stageDir, folder), (_p, ent) => {
+      return ent.name !== '.wing';
+    });
+  }
+  fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(stageDir, 'package.json'));
+
+  for (const bundle of ['egret2d', 'egret3d']) {
+    for (const name of ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE']) {
+      fs.copyFileSync(path.join(stageDir, 'dist/vendor/egret', name), path.join(stageDir, 'vendor', bundle, name));
+    }
+  }
+
+  // Copy ONLY minimal runtime node_modules (`ws`, `fflate`, and `typescript/lib/typescript.js`)
+  for (const modName of ['ws', 'fflate']) {
+    copyDirRecursive(
+      path.join(ROOT, 'node_modules', modName),
+      path.join(stageDir, 'node_modules', modName)
+    );
+  }
+  const tsDest = path.join(stageDir, 'node_modules', 'typescript');
+  fs.mkdirSync(path.join(tsDest, 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'package.json'), path.join(tsDest, 'package.json'));
+  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'lib', 'typescript.js'), path.join(tsDest, 'lib', 'typescript.js'));
+
+  // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
+  const runtimeDir = path.join(stageDir, 'runtime');
+  fs.mkdirSync(runtimeDir, { recursive: true });
+  fs.copyFileSync(process.execPath, path.join(runtimeDir, 'node.exe'));
+
+  fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
+  for (const notice of ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
+    fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', notice), path.join(tsDest, notice));
+  }
+
+  const csc = findCscCompiler();
+  const launcherCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingLauncher.cs');
+  const launcherExe = path.join(stageDir, 'EgretWing.exe');
+
+  console.log('🔨 [2/4] 正在编译原生 Win64 桌面客户端外壳 EgretWing.exe ...');
+  const cscLauncher = spawnSync(csc, [
+    '/nologo',
+    '/optimize+',
+    '/target:winexe',
+    '/platform:x64',
+    `/out:${launcherExe}`,
+    `/win32icon:${iconIco}`,
+    '/r:System.dll',
+    '/r:System.Drawing.dll',
+    '/r:System.Windows.Forms.dll',
+    launcherCs
+  ], { cwd: ROOT, encoding: 'utf8' });
+  if (cscLauncher.status !== 0) {
+    throw new Error(`EgretWing.exe 编译失败:\n${cscLauncher.stdout}\n${cscLauncher.stderr}`);
+  }
+
+  console.log('🗜️ [3/4] 正在使用系统高压缩比引擎打包便携载荷 payload.zip ...');
+  const zipPs = [
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    `[System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${payloadZip.replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`
+  ].join('; ');
+  const zipRun = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', zipPs], { encoding: 'utf8' });
+  if (zipRun.status !== 0 || !fs.existsSync(payloadZip)) {
+    throw new Error(`payload.zip 压缩失败:\n${zipRun.stderr}`);
+  }
+
+  console.log(`🎁 [4/4] 正在编译单文件图形化安装包 EgretWing-Setup-${version}-x64.exe ...`);
+  const setupCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingSetup.cs');
+  const cscSetup = spawnSync(csc, [
+    '/nologo',
+    '/optimize+',
+    '/target:winexe',
+    '/platform:x64',
+    `/out:${setupExe}`,
+    `/win32icon:${iconIco}`,
+    '/r:System.dll',
+    '/r:System.Drawing.dll',
+    '/r:System.Windows.Forms.dll',
+    '/r:System.IO.Compression.dll',
+    '/r:System.IO.Compression.FileSystem.dll',
+    `/resource:${payloadZip},EgretWing.Payload.zip`,
+    setupCs
+  ], { cwd: ROOT, encoding: 'utf8' });
+  if (cscSetup.status !== 0) {
+    throw new Error(`Setup 安装包编译失败:\n${cscSetup.stdout}\n${cscSetup.stderr}`);
+  }
+
+  // Clean temporary intermediate payload.zip now that it is embedded inside Setup.exe!
+  fs.rmSync(payloadZip, { force: true });
+
+  const setupSizeMb = Number((fs.statSync(setupExe).size / (1024 * 1024)).toFixed(2));
+  const launcherSizeKb = Number((fs.statSync(launcherExe).size / 1024).toFixed(1));
+  const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
+
+  console.log(`\n✅ 桌面独立安装包构建完成 (${elapsedSec}s):`);
+  console.log(`   👉 单文件安装程序: ${setupExe} (${setupSizeMb} MB · 免 Node 环境双击即装)`);
+  console.log(`   👉 便携独立目录版: ${launcherExe} (${launcherSizeKb} KB 原生壳 + 内置 Node 运行时)\n`);
+
+  return {
+    ok: true,
+    setupExe,
+    setupSizeMb,
+    launcherExe,
+    stageDir,
+    elapsedSec: Number(elapsedSec)
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  buildWindowsDesktopPackages().catch((err) => {
+    console.error('❌ 桌面打包失败:', err?.message || err);
+    process.exit(1);
+  });
+}

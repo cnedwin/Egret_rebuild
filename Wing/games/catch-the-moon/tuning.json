@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "telegraphLeadSec",
+      "label": "月牙预告提前量 (秒)",
+      "group": "节奏与预判",
+      "min": 0.3,
+      "max": 1.4,
+      "step": 0.05,
+      "value": 0.75
+    },
+    {
+      "key": "ballFallSpeed",
+      "label": "星珠下落初速",
+      "group": "物理与难度",
+      "min": 140,
+      "max": 420,
+      "step": 10,
+      "value": 240
+    },
+    {
+      "key": "catchWindowPx",
+      "label": "鼻尖接球判定半径 (px)",
+      "group": "手感容错",
+      "min": 22,
+      "max": 85,
+      "step": 2,
+      "value": 46
+    },
+    {
+      "key": "whiffStunSec",
+      "label": "抢早扑空硬直时间 (秒)",
+      "group": "风险惩罚",
+      "min": 0.15,
+      "max": 1,
+      "step": 0.05,
+      "value": 0.45
+    },
+    {
+      "key": "targetStreak",
+      "label": "满月升空所需连击",
+      "group": "关卡目标",
+      "min": 2,
+      "max": 7,
+      "step": 1,
+      "value": 3
+    }
+  ],
+  "presets": [
+    {
+      "id": "balanced",
+      "label": "剧场标准盘",
+      "values": {
+        "telegraphLeadSec": 0.75,
+        "ballFallSpeed": 240,
+        "catchWindowPx": 46,
+        "whiffStunSec": 0.45,
+        "targetStreak": 3
+      }
+    },
+    {
+      "id": "cozy",
+      "label": "惬意童话档",
+      "values": {
+        "telegraphLeadSec": 0.95,
+        "ballFallSpeed": 190,
+        "catchWindowPx": 64,
+        "whiffStunSec": 0.3,
+        "targetStreak": 3
+      }
+    },
+    {
+      "id": "master",
+      "label": "皇家压轴档",
+      "values": {
+        "telegraphLeadSec": 0.5,
+        "ballFallSpeed": 340,
+        "catchWindowPx": 32,
+        "whiffStunSec": 0.6,
+        "targetStreak": 5
+      }
+    }
+  ]
+}

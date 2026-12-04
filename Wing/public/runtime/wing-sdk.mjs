@@ -1,0 +1,2271 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Egret Wing Causal Stage SDK (for Egret Engine 7.0.6)
+ *
+ * Wraps authentic Egret 7.0.6 `play` (2D WebGL2/WebGPU) and `play3d` (World3D)
+ * with zero-friction AI-Native superpowers:
+ *  1. Zero-reload live `wing.tune(key, fallback)` reactive parameters + `@pinned` awareness
+ *  2. Live Entity Graph & `StageSourceMap` for direct canvas click-to-inspect (2D & 3D)
+ *  3. 15-second Causal Time-Rewind Ring Buffer (snapshots, event markers, deterministic input replay)
+ *  4. Progressive Multimodal Asset Slots (`wing.slot2d` / `wing.slot3d`) with live hot-swap
+ *  5. Built-in 3-Persona Automated Playtest Harness for the Proactive Co-Director
+ */
+
+const RING_FRAMES = 900; // 15s @ 60fps
+const SNAPSHOT_STRIDE = 30; // visual frame every 0.5s (max 30 snapshots)
+
+function parseCallerLine() {
+  const stack = new Error().stack || '';
+  const lines = stack.split('\n');
+  for (const line of lines) {
+    if (line.includes('wing-sdk.mjs')) continue;
+    const m = line.match(/\/([^/?#:]+):(\d+):(\d+)/);
+    if (m && m[1] !== 'stage.html') return `${m[1]}:${m[2]}`;
+  }
+  return 'game.mjs';
+}
+
+function hexString(num) {
+  if (typeof num !== 'number' || !Number.isFinite(num)) return null;
+  return '#' + Math.max(0, Math.min(0xffffff, Math.floor(num))).toString(16).padStart(6, '0');
+}
+
+function createInputInterceptor(realKeys, realPointer, runtime) {
+  const virtualDown = new Set();
+  const virtualPressed = new Set();
+  const virtualReleased = new Set();
+  let virtualAxis = null;
+  let virtualPointer = null;
+
+  const keysProxy = {
+    claim: (...args) => realKeys.claim(...args),
+    gamepad: () => realKeys.gamepad(),
+    look: () => realKeys.look(),
+    down(...names) {
+      if (runtime.replaying) return names.some(k => virtualDown.has(String(k).toLowerCase()));
+      return names.some(k => virtualDown.has(String(k).toLowerCase())) || realKeys.down(...names);
+    },
+    pressed(...names) {
+      if (runtime.replaying) return names.some(k => virtualPressed.has(String(k).toLowerCase()));
+      return names.some(k => virtualPressed.has(String(k).toLowerCase())) || realKeys.pressed(...names);
+    },
+    released(...names) {
+      if (runtime.replaying) return names.some(k => virtualReleased.has(String(k).toLowerCase()));
+      return names.some(k => virtualReleased.has(String(k).toLowerCase())) || realKeys.released(...names);
+    },
+    axis() {
+      if (virtualAxis) return virtualAxis;
+      const a = realKeys.axis();
+      let vx = 0, vy = 0;
+      if (virtualDown.has('left') || virtualDown.has('a')) vx -= 1;
+      if (virtualDown.has('right') || virtualDown.has('d')) vx += 1;
+      if (virtualDown.has('up') || virtualDown.has('w')) vy -= 1;
+      if (virtualDown.has('down') || virtualDown.has('s')) vy += 1;
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy) || 1;
+        return { x: vx / len, y: vy / len };
+      }
+      return a;
+    }
+  };
+
+  const pointerProxy = new Proxy(realPointer, {
+    get(target, prop) {
+      if (virtualPointer && Object.prototype.hasOwnProperty.call(virtualPointer, prop)) {
+        return virtualPointer[prop];
+      }
+      const val = target[prop];
+      return typeof val === 'function' ? val.bind(target) : val;
+    }
+  });
+
+  const TRACKED_KEYS = ['left', 'right', 'up', 'down', 'space', 'enter', 'a', 'd', 'w', 's', 'j', 'k', 'shift'];
+
+  return {
+    keysProxy,
+    pointerProxy,
+    sampleLive() {
+      const held = TRACKED_KEYS.filter(k => realKeys.down(k));
+      const pressed = TRACKED_KEYS.filter(k => realKeys.pressed(k));
+      const released = TRACKED_KEYS.filter(k => realKeys.released(k));
+      const axis = realKeys.axis();
+      return {
+        held,
+        pressed,
+        released,
+        ax: Math.round(axis.x * 100) / 100,
+        ay: Math.round(axis.y * 100) / 100,
+        px: Math.round((realPointer.x || 0) * 10) / 10,
+        py: Math.round((realPointer.y || 0) * 10) / 10,
+        pDown: !!realPointer.down,
+        pPressed: !!realPointer.pressed,
+        pReleased: !!realPointer.released
+      };
+    },
+    applySample(sample) {
+      virtualDown.clear();
+      virtualPressed.clear();
+      virtualReleased.clear();
+      if (!sample) {
+        virtualAxis = null;
+        virtualPointer = null;
+        return;
+      }
+      (sample.held || []).forEach(k => virtualDown.add(k));
+      (sample.pressed || []).forEach(k => virtualPressed.add(k));
+      (sample.released || []).forEach(k => virtualReleased.add(k));
+      virtualAxis = { x: sample.ax || 0, y: sample.ay || 0 };
+      virtualPointer = {
+        x: sample.px ?? 0,
+        y: sample.py ?? 0,
+        down: !!sample.pDown,
+        pressed: !!sample.pPressed,
+        released: !!sample.pReleased
+      };
+    },
+    injectSynthetic(frameSpec) {
+      this.applySample(frameSpec);
+    },
+    clearSynthetic() {
+      virtualDown.clear();
+      virtualPressed.clear();
+      virtualReleased.clear();
+      virtualAxis = null;
+      virtualPointer = null;
+    }
+  };
+}
+
+function createWingController(mode, initialConfig) {
+  const projectId = initialConfig.projectId
+    || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '')
+    || 'default';
+  const tuning = { ...(initialConfig.tuning || {}) };
+  const slots = { ...(initialConfig.slots || {}) };
+  const tables = JSON.parse(JSON.stringify(initialConfig.tables || {}));
+  const layout = {
+    overrides: { ...(initialConfig.layout?.overrides || {}) },
+    props: Array.isArray(initialConfig.layout?.props) ? initialConfig.layout.props.map(p => ({ ...p })) : [],
+    uiWidgets: Array.isArray(initialConfig.layout?.uiWidgets) ? initialConfig.layout.uiWidgets.map(w => ({ ...w })) : []
+  };
+  const tuneListeners = new Map();
+  const tableListeners = new Map();
+  const slotHolders = new Map();
+  const audioSlotUrls = new Map();
+  let bgmAudioEl = null;
+  const entities = new Map();
+  const spawnedPropActors = [];
+  const spawnedUiWidgets = [];
+  let heroShieldTimer = 0;
+  const sceneDefs = new Map();
+  let activeSceneId = null;
+  const funnelEvents = [];
+  const activeTelegraphs = [];
+  let activeDraftOverlay = null;
+  let activeDraftKeyHandler = null;
+  let entitySeq = 1;
+  let eventSeq = 1;
+
+  const saveStorageKey = `wing_save_${projectId}`;
+  let saveMem = {};
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(saveStorageKey);
+      if (raw) saveMem = JSON.parse(raw) || {};
+    }
+  } catch {}
+  function persistSaveMem() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(saveStorageKey, JSON.stringify(saveMem));
+      }
+    } catch {}
+    postToWorkbench('save-updated', { projectId, saveData: { ...saveMem } });
+  }
+
+  function cleanupJuiceOverlays() {
+    activeTelegraphs.length = 0;
+    runtime.modalPaused = false;
+    if (activeDraftKeyHandler && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', activeDraftKeyHandler);
+      activeDraftKeyHandler = null;
+    }
+    if (activeDraftOverlay) {
+      try { activeDraftOverlay.remove(); } catch {}
+      activeDraftOverlay = null;
+    }
+  }
+
+  const runtime = {
+    mode,
+    projectId,
+    seed: initialConfig.seed || 'egret-wing-7',
+    game: null,
+    rawGame: null,
+    wrappedGame: null,
+    designWidth: 960,
+    designHeight: 540,
+    frameCount: 0,
+    fps: 60,
+    fpsAccum: 0,
+    fpsFrames: 0,
+    pausedByStudio: false,
+    modalPaused: false,
+    lowEndSim: false,
+    inspectMode: false,
+    selectedEntityId: null,
+    replaying: false,
+    replayQueue: [],
+    replayCursor: 0,
+    currentRunInputs: [],
+    ring: [],
+    snapshots: [], // { frame, time, dataUrl, state, event }
+    events: [],    // { id, frame, time, kind, label }
+    latestState: {},
+    errors: [],
+    warnings: [],
+    inputInterceptor: null,
+    project3D: null
+  };
+
+  let thumbCanvas = null;
+  let thumbCtx = null;
+
+  function captureThumb(canvas, eventLabel = null) {
+    if (!canvas || typeof document === 'undefined' || globalThis.__EGRET7_WEAPP_ADAPTED__) return null;
+    try {
+      if (!thumbCanvas) {
+        thumbCanvas = document.createElement('canvas');
+        thumbCanvas.width = 288;
+        thumbCanvas.height = 162;
+        thumbCtx = thumbCanvas.getContext('2d');
+      }
+      thumbCtx.clearRect(0, 0, 288, 162);
+      thumbCtx.drawImage(canvas, 0, 0, 288, 162);
+      const dataUrl = thumbCanvas.toDataURL('image/jpeg', 0.62);
+      const snap = {
+        frame: runtime.frameCount,
+        time: Number((runtime.rawGame?.time || 0).toFixed(2)),
+        dataUrl,
+        state: { ...runtime.latestState },
+        event: eventLabel
+      };
+      runtime.snapshots.push(snap);
+      if (runtime.snapshots.length > 32) runtime.snapshots.shift();
+      return snap;
+    } catch {
+      return null;
+    }
+  }
+
+  function postToWorkbench(type, payload = {}) {
+    try {
+      if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+        window.parent.postMessage({ source: 'egret-wing-stage', type, ...payload }, '*');
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('wing-stage-event', { detail: { type, ...payload } }));
+      }
+    } catch {
+      // ignore cross-frame errors
+    }
+  }
+
+  function registerEntity(node, meta = {}) {
+    if (!node || typeof node !== 'object') return node;
+    const existingId = node.__wingEntityId;
+    const id = meta.id || existingId || `ent_${entitySeq++}`;
+    const prev = existingId ? entities.get(existingId) : null;
+    if (existingId && existingId !== id) {
+      entities.delete(existingId);
+    }
+    const record = {
+      id,
+      node,
+      label: meta.label || prev?.label || meta.id || `对象 #${entitySeq - 1}`,
+      role: meta.role || prev?.role || 'prop',
+      kind: meta.kind || prev?.kind || 'sprite',
+      hint: meta.hint || prev?.hint || '',
+      slotId: meta.slotId || prev?.slotId || null,
+      tunableKeys: meta.tunableKeys || prev?.tunableKeys || [],
+      color: meta.color ?? prev?.color ?? null,
+      approxW: meta.width ?? prev?.approxW ?? 48,
+      approxH: meta.height ?? prev?.approxH ?? 48,
+      layerKind: meta.layerKind || prev?.layerKind || 'world',
+      isSpawnedProp: Boolean(meta.isSpawnedProp ?? prev?.isSpawnedProp),
+      isUiWidget: Boolean(meta.isUiWidget ?? prev?.isUiWidget),
+      uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
+      source: meta.source || prev?.source || parseCallerLine()
+    };
+    if (runtime.mode === '2d' && layout.overrides[id]) {
+      const ov = layout.overrides[id];
+      if (typeof ov.x === 'number') node.x = ov.x;
+      if (typeof ov.y === 'number') node.y = ov.y;
+      if (typeof ov.scaleX === 'number') node.scaleX = ov.scaleX;
+      if (typeof ov.scaleY === 'number') node.scaleY = ov.scaleY;
+    }
+    node.__wingEntityId = id;
+    entities.set(id, record);
+    return node;
+  }
+
+  function getEntityScreenBoxes() {
+    const g = runtime.rawGame;
+    if (!g || !g.canvas) return [];
+    const rect = g.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return [];
+    const scaleX = rect.width / runtime.designWidth;
+    const scaleY = rect.height / runtime.designHeight;
+    const out = [];
+
+    for (const [id, rec] of entities.entries()) {
+      const n = rec.node;
+      if (!n || n.isDisposed || n.removed || n.visible === false) continue;
+
+      if (runtime.mode === '3d' && n.x !== undefined && n.z !== undefined && runtime.project3D && g.camera?.node) {
+        try {
+          const vp = runtime.project3D(
+            { x: n.x, y: (n.y || 0) + (n.middleY || 0), z: n.z },
+            g.camera.node,
+            { x: 0, y: 0, width: rect.width, height: rect.height }
+          );
+          if (!vp || vp.behind) continue;
+          const radiusPx = Math.max(24, ((n.halfX || 0.6) * 90) * (n.scale || 1));
+          out.push({
+            id,
+            label: rec.label,
+            role: rec.role,
+            kind: rec.kind,
+            slotId: rec.slotId,
+            tunableKeys: rec.tunableKeys,
+            source: rec.source,
+            color: hexString(n.color ?? rec.color),
+            cx: vp.x,
+            cy: vp.y,
+            left: vp.x - radiusPx,
+            top: vp.y - radiusPx,
+            width: radiusPx * 2,
+            height: radiusPx * 2,
+            props: {
+              x: Number((n.x || 0).toFixed(2)),
+              y: Number((n.y || 0).toFixed(2)),
+              z: Number((n.z || 0).toFixed(2)),
+              glow: Number((n.glow || 0).toFixed(2)),
+              scale: Number((n.scale || 1).toFixed(2))
+            }
+          });
+        } catch {
+          // ignore projection edge case
+        }
+        continue;
+      }
+
+      // 2D DisplayObject
+      const isUi = rec.layerKind === 'ui';
+      const vx = isUi ? 0 : (g.view?.x || 0);
+      const vy = isUi ? 0 : (g.view?.y || 0);
+      const rawW = Math.max(24, Number(n.width) || rec.approxW || 44) * Math.abs(n.scaleX ?? 1);
+      const rawH = Math.max(24, Number(n.height) || rec.approxH || 44) * Math.abs(n.scaleY ?? 1);
+      const stageX = (Number(n.x) || 0) - vx;
+      const stageY = (Number(n.y) || 0) - vy;
+      const cx = stageX * scaleX;
+      const cy = stageY * scaleY;
+      const w = rawW * scaleX;
+      const h = rawH * scaleY;
+      const isTopAlignedText = rec.kind === 'text';
+      out.push({
+        id,
+        label: rec.label,
+        role: rec.role,
+        kind: rec.kind,
+        slotId: rec.slotId,
+        tunableKeys: rec.tunableKeys,
+        isSpawnedProp: Boolean(rec.isSpawnedProp),
+        isUiWidget: Boolean(rec.isUiWidget),
+        uiSpec: rec.uiSpec ? { ...rec.uiSpec } : null,
+        source: rec.source,
+        color: hexString(rec.color),
+        cx,
+        cy: isTopAlignedText ? cy + h * 0.5 : cy,
+        left: isTopAlignedText ? cx - w * 0.5 : cx - w * 0.5,
+        top: isTopAlignedText ? cy : cy - h * 0.5,
+        width: w,
+        height: h,
+        props: {
+          x: Math.round(Number(n.x) || 0),
+          y: Math.round(Number(n.y) || 0),
+          rotation: Math.round(Number(n.rotation) || 0),
+          scaleX: Number((n.scaleX ?? 1).toFixed(2)),
+          scaleY: Number((n.scaleY ?? 1).toFixed(2)),
+          alpha: Number((n.alpha ?? 1).toFixed(2))
+        }
+      });
+    }
+    return out;
+  }
+
+  const svgRasterCache = new Map();
+  async function ensureWebglCompatibleImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string' || typeof document === 'undefined') return rawUrl;
+    const isSvg = /\.svg(\?|$)/i.test(rawUrl) || rawUrl.startsWith('data:image/svg+xml');
+    if (!isSvg) return rawUrl;
+    if (svgRasterCache.has(rawUrl)) return svgRasterCache.get(rawUrl);
+    const pngBlobUrl = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const w = Math.max(64, img.naturalWidth || 256);
+          const h = Math.max(64, img.naturalHeight || 256);
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          c.toBlob(blob => {
+            if (!blob) { reject(new Error('SVG 转纹理失败')); return; }
+            resolve(URL.createObjectURL(blob));
+          }, 'image/png');
+        } catch (e) {
+          reject(e);
+        }
+      };
+      img.onerror = () => reject(new Error(`加载 SVG 失败: ${rawUrl}`));
+      img.src = rawUrl;
+    });
+    svgRasterCache.set(rawUrl, pngBlobUrl);
+    return pngBlobUrl;
+  }
+
+  async function applySlot2D(slotId, url) {
+    slots[slotId] = url;
+    const isAudioUrl = typeof url === 'string' && /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url);
+    if (isAudioUrl || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
+      if (!url) {
+        audioSlotUrls.delete(slotId);
+        if (slotId.endsWith('-bgm') && bgmAudioEl) {
+          try { bgmAudioEl.pause(); } catch {}
+          bgmAudioEl = null;
+        }
+      } else {
+        audioSlotUrls.set(slotId, url);
+        if (typeof Audio !== 'undefined' && slotId.endsWith('-bgm')) {
+          try {
+            if (bgmAudioEl) bgmAudioEl.pause();
+            bgmAudioEl = new Audio(url);
+            bgmAudioEl.loop = true;
+            bgmAudioEl.volume = 0.42;
+            bgmAudioEl.play().catch(() => {});
+          } catch {}
+        }
+      }
+      postToWorkbench('slot-applied', { slotId, url });
+      return;
+    }
+
+    const holder = slotHolders.get(slotId);
+    const g = runtime.rawGame;
+    if (!holder || !g) return;
+
+    const clearMountedVisuals = () => {
+      if (holder.imageSprite) {
+        try { g.remove(holder.imageSprite); } catch {}
+        holder.imageSprite = null;
+      }
+      if (Array.isArray(holder.animSprites) && holder.animSprites.length) {
+        for (const sp of holder.animSprites) {
+          try { g.remove(sp); } catch {}
+        }
+        holder.animSprites = [];
+      }
+      if (holder.spineRig?.rootNode) {
+        try { g.remove(holder.spineRig.rootNode); } catch {}
+        holder.spineRig = null;
+      }
+    };
+
+    if (!url) {
+      clearMountedVisuals();
+      if (holder.fallbackSprite) holder.fallbackSprite.visible = true;
+      return;
+    }
+    try {
+      // === SPINE 4.x HIERARCHICAL BONE RIG LOADER ===
+      if (typeof url === 'string' && url.includes('.spine.json')) {
+        const res = await fetch(url, { cache: 'no-store' });
+        const spineDoc = await res.json();
+        const meta = spineDoc._wingSpineMeta || {};
+        const texUrl = meta.textureUrl;
+        if (texUrl && typeof Image !== 'undefined' && typeof document !== 'undefined') {
+          const atlasImg = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => resolve(im);
+            im.onerror = reject;
+            im.src = texUrl;
+          });
+
+          const skelH = Number(spineDoc.skeleton?.height) || 144;
+          const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
+          const rootNode = g.sprite(undefined, holder.container);
+          rootNode.scaleX = rigScale;
+          rootNode.scaleY = rigScale;
+
+          const boneNodes = new Map();
+          const baseTransforms = new Map();
+          for (const b of spineDoc.bones || []) {
+            const parentNode = b.parent && boneNodes.has(b.parent) ? boneNodes.get(b.parent) : rootNode;
+            const bn = g.sprite(undefined, parentNode);
+            bn.x = Number(b.x) || 0;
+            bn.y = Number(b.y) || 0;
+            bn.rotation = Number(b.rotation) || 0;
+            bn.scaleX = b.scaleX ?? 1;
+            bn.scaleY = b.scaleY ?? 1;
+            boneNodes.set(b.name, bn);
+            baseTransforms.set(b.name, { x: bn.x, y: bn.y, rotation: bn.rotation, scaleX: bn.scaleX, scaleY: bn.scaleY });
+          }
+
+          const skinEntry = Array.isArray(spineDoc.skins)
+            ? (spineDoc.skins.find(s => s.name === 'default') || spineDoc.skins[0])?.attachments || {}
+            : (spineDoc.skins?.default || {});
+
+          const regions = meta.regions || {};
+          for (const slotDef of spineDoc.slots || []) {
+            const boneNode = boneNodes.get(slotDef.bone) || rootNode;
+            const attName = slotDef.attachment;
+            if (!attName) continue;
+            const attMeta = skinEntry[slotDef.name]?.[attName] || {};
+            const reg = regions[attName] || regions[slotDef.name];
+            if (!reg) continue;
+
+            const cw = Math.max(1, Number(reg.width) || 32);
+            const ch = Math.max(1, Number(reg.height) || 32);
+            const cnv = document.createElement('canvas');
+            cnv.width = cw;
+            cnv.height = ch;
+            const ctx2d = cnv.getContext('2d');
+            ctx2d.drawImage(atlasImg, Number(reg.x) || 0, Number(reg.y) || 0, cw, ch, 0, 0, cw, ch);
+            const partBlobUrl = await new Promise((resolve) => {
+              cnv.toBlob(b => resolve(b ? URL.createObjectURL(b) : cnv.toDataURL('image/png')), 'image/png');
+            });
+
+            await g.image(partBlobUrl, {
+              x: Number(attMeta.x) || 0,
+              y: Number(attMeta.y) || 0,
+              width: Number(attMeta.width) || cw,
+              height: Number(attMeta.height) || ch,
+              layer: boneNode
+            });
+          }
+
+          clearMountedVisuals();
+          holder.spineRig = {
+            spineDoc,
+            rootNode,
+            rigScale,
+            boneNodes,
+            baseTransforms,
+            animTime: 0
+          };
+          if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
+          postToWorkbench('slot-applied', {
+            slotId,
+            url,
+            spine: true,
+            animations: Object.keys(spineDoc.animations || {})
+          });
+          return;
+        }
+      }
+
+      if (typeof url === 'string' && url.includes('.sheet.json')) {
+        const res = await fetch(url, { cache: 'no-store' });
+        const sheet = await res.json();
+        const frameUrls = Array.isArray(sheet.frames) ? sheet.frames : [];
+        if (frameUrls.length > 0) {
+          const loaded = [];
+          for (let i = 0; i < frameUrls.length; i++) {
+            const texUrl = await ensureWebglCompatibleImageUrl(frameUrls[i]);
+            const sp = await g.image(texUrl, {
+              x: 0,
+              y: 0,
+              width: holder.width,
+              height: holder.height,
+              layer: holder.container
+            });
+            sp.visible = i === 0;
+            loaded.push(sp);
+          }
+          clearMountedVisuals();
+          holder.animSprites = loaded;
+          if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
+          postToWorkbench('slot-applied', { slotId, url, animated: true, frameCount: loaded.length });
+          return;
+        }
+      }
+
+      const texUrl = await ensureWebglCompatibleImageUrl(url);
+      const img = await g.image(texUrl, {
+        x: 0,
+        y: 0,
+        width: holder.width,
+        height: holder.height,
+        layer: holder.container
+      });
+      clearMountedVisuals();
+      holder.imageSprite = img;
+      if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
+      postToWorkbench('slot-applied', { slotId, url });
+    } catch (err) {
+      runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
+    }
+  }
+
+  const wing = {
+    get mode() { return runtime.mode; },
+    get slots() { return { ...slots }; },
+    tune(key, fallback) {
+      if (Object.prototype.hasOwnProperty.call(tuning, key)) {
+        return tuning[key];
+      }
+      return fallback;
+    },
+    onTune(key, fn) {
+      if (!tuneListeners.has(key)) tuneListeners.set(key, new Set());
+      tuneListeners.get(key).add(fn);
+      return () => tuneListeners.get(key)?.delete(fn);
+    },
+    tag(node, meta = {}) {
+      return registerEntity(node, { ...meta, source: parseCallerLine() });
+    },
+    slot2d(slotId, opts = {}) {
+      const g = runtime.rawGame;
+      const x = opts.x ?? 0;
+      const y = opts.y ?? 0;
+      const width = opts.width ?? 64;
+      const height = opts.height ?? 64;
+      const container = g.sprite(undefined, opts.layer);
+      container.x = x;
+      container.y = y;
+      const fallbackSprite = g.sprite(opts.fallbackDraw || (gr => {
+        gr.beginFill(0x38bdf8, 0.85).drawRoundRect(-width / 2, -height / 2, width, height, 12).endFill();
+      }), container);
+      registerEntity(container, {
+        id: opts.id || slotId,
+        label: opts.label || slotId,
+        role: opts.role || 'actor',
+        kind: 'slot2d',
+        slotId,
+        width,
+        height,
+        tunableKeys: opts.tunableKeys || [],
+        source: parseCallerLine()
+      });
+      slotHolders.set(slotId, {
+        container,
+        fallbackSprite,
+        imageSprite: null,
+        animSprites: [],
+        width,
+        height,
+        role: opts.role || 'actor',
+        prevX: x,
+        prevY: y,
+        facing: 1,
+        actionTimer: 0,
+        hurtTimer: 0
+      });
+      if (slots[slotId]) {
+        void applySlot2D(slotId, slots[slotId]);
+      }
+      return container;
+    },
+    emitEvent(kind, label, extra = {}) {
+      if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
+        for (const h of slotHolders.values()) {
+          if (h.role === 'hero' || h.role === 'actor') h.actionTimer = 0.28;
+        }
+      } else if (['miss', 'fail'].includes(kind)) {
+        for (const h of slotHolders.values()) {
+          if (h.role === 'hero' || h.role === 'actor') h.hurtTimer = 0.28;
+        }
+      }
+      const ev = {
+        id: `ev_${eventSeq++}`,
+        frame: runtime.frameCount,
+        time: Number((runtime.rawGame?.time || 0).toFixed(2)),
+        kind,
+        label,
+        ...extra
+      };
+      if (runtime.events.length < 240) {
+        runtime.events.push(ev);
+      }
+      runtime.latestEvent = ev;
+      if (runtime.rawGame?.canvas && ['milestone', 'hit', 'miss', 'bell', 'win', 'fail'].includes(kind)) {
+        captureThumb(runtime.rawGame.canvas, label);
+      }
+      postToWorkbench('timeline-event', { event: ev });
+    },
+    state(patch) {
+      Object.assign(runtime.latestState, patch);
+    },
+    juice: {
+      popup(x, y, text, opts = {}) {
+        const g = runtime.rawGame;
+        if (!g || runtime.replaying) return;
+        try {
+          const sx = runtime.mode === '3d' ? (opts.screenX ?? runtime.designWidth / 2) : x;
+          const sy = runtime.mode === '3d' ? (opts.screenY ?? runtime.designHeight * 0.36) : y;
+          const label = g.text(String(text), {
+            x: sx,
+            y: sy,
+            size: opts.size || 19,
+            color: opts.color ?? 0xfef08a,
+            bold: true,
+            align: 'center'
+          });
+          if (label && g.tween) {
+            label.scaleX = 0.55;
+            label.scaleY = 0.55;
+            g.tween(label)
+              .to({ y: sy - (opts.rise || 42), scaleX: opts.scale || 1.12, scaleY: opts.scale || 1.12 }, 0.22, 'backOut')
+              .to({ y: sy - (opts.rise || 42) - 16, alpha: 0 }, 0.42, 'quadIn')
+              .call(() => { try { g.remove(label); } catch {} });
+          }
+        } catch {}
+      },
+      squash(node, sx = 1.28, sy = 0.74, sec = 0.16) {
+        const g = runtime.rawGame;
+        if (!g || !node) return;
+        try {
+          if (runtime.mode === '3d') {
+            node.scale = sx;
+            if (g.tween) g.tween(node).to({ scale: 1 }, sec, 'backOut');
+          } else {
+            node.scaleX = sx;
+            node.scaleY = sy;
+            if (g.tween) g.tween(node).to({ scaleX: 1, scaleY: 1 }, sec, 'backOut');
+          }
+        } catch {}
+      },
+      trail(x, y, opts = {}) {
+        const g = runtime.rawGame;
+        if (!g || runtime.mode !== '2d' || runtime.replaying) return;
+        try {
+          const ghost = g.circle(x, y, opts.radius || 14, opts.color ?? 0x38bdf8);
+          ghost.alpha = opts.alpha ?? 0.38;
+          g.tween(ghost)
+            .to({ alpha: 0, scaleX: 0.2, scaleY: 0.2 }, opts.life || 0.22, 'quadOut')
+            .call(() => { try { g.remove(ghost); } catch {} });
+        } catch {}
+      },
+      telegraphRing(x, y, radius = 48, durationSec = 0.65, onFire = null) {
+        const g = runtime.rawGame;
+        if (!g || runtime.mode !== '2d') {
+          activeTelegraphs.push({ elapsed: 0, duration: Math.max(0.1, durationSec), ring: null, inner: null, onFire });
+          return;
+        }
+        const outer = g.sprite(gr => {
+          gr.beginFill(0xf43f5e, 0.14).drawCircle(0, 0, radius).endFill();
+          gr.lineStyle(2.5, 0xf43f5e, 0.85).drawCircle(0, 0, radius);
+        });
+        outer.x = x; outer.y = y;
+        const inner = g.sprite(gr => {
+          gr.lineStyle(2, 0xfde047, 0.9).drawCircle(0, 0, radius);
+        });
+        inner.x = x; inner.y = y;
+        activeTelegraphs.push({
+          elapsed: 0,
+          duration: Math.max(0.12, durationSec),
+          outer,
+          inner,
+          onFire
+        });
+      },
+      telegraphBeam(x1, y1, x2, y2, durationSec = 0.55, onFire = null) {
+        const g = runtime.rawGame;
+        if (!g || runtime.mode !== '2d') {
+          activeTelegraphs.push({ elapsed: 0, duration: Math.max(0.1, durationSec), onFire });
+          return;
+        }
+        const beam = g.sprite(gr => {
+          gr.lineStyle(6, 0xf43f5e, 0.25).moveTo(x1, y1).lineTo(x2, y2);
+          gr.lineStyle(2, 0xfde047, 0.92).moveTo(x1, y1).lineTo(x2, y2);
+        });
+        activeTelegraphs.push({
+          elapsed: 0,
+          duration: Math.max(0.12, durationSec),
+          outer: beam,
+          inner: null,
+          onFire
+        });
+      },
+      banner(title, subtitle = '', accentCss = '#fde047', holdSec = 1.6) {
+        if (typeof document === 'undefined' || runtime.replaying) return;
+        try {
+          const el = document.createElement('div');
+          el.style.cssText = [
+            'position:fixed;left:50%;top:15%;transform:translate(-50%,-10px);z-index:38;pointer-events:none',
+            'padding:10px 26px;border-radius:999px;text-align:center;opacity:0;transition:all 0.26s ease',
+            'background:linear-gradient(90deg,rgba(9,13,26,0),rgba(9,13,26,0.92) 18%,rgba(9,13,26,0.92) 82%,rgba(9,13,26,0))',
+            `border-top:1px solid ${accentCss};border-bottom:1px solid ${accentCss}`
+          ].join(';');
+          el.innerHTML = `<div style="font-size:18px;font-weight:800;color:${accentCss};letter-spacing:0.06em">${title}</div>` +
+            (subtitle ? `<div style="font-size:12px;color:#cbd5e1;margin-top:2px">${subtitle}</div>` : '');
+          document.body.appendChild(el);
+          requestAnimationFrame(() => {
+            el.style.opacity = '1';
+            el.style.transform = 'translate(-50%,0)';
+          });
+          setTimeout(() => {
+            el.style.opacity = '0';
+            setTimeout(() => { try { el.remove(); } catch {} }, 280);
+          }, Math.max(600, holdSec * 1000));
+        } catch {}
+      },
+      draftCards(title, cards = [], onSelect = null) {
+        if (!Array.isArray(cards) || !cards.length) return;
+        // During automated headless probes / input replay, pick option 0 deterministically without blocking!
+        if (runtime.replaying || typeof document === 'undefined') {
+          if (onSelect) onSelect(cards[0], 0);
+          return;
+        }
+        cleanupJuiceOverlays();
+        runtime.modalPaused = true;
+
+        const overlay = document.createElement('div');
+        overlay.style.cssText = [
+          'position:fixed;inset:0;z-index:42;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px',
+          'background:rgba(4,8,19,0.82);backdrop-filter:blur(7px);padding:18px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
+        ].join(';');
+
+        const header = document.createElement('div');
+        header.style.cssText = 'text-align:center';
+        header.innerHTML = `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${title || '🎴 战技觉醒 · 三选一构筑'}</div>` +
+          `<div style="font-size:12px;color:#94a3b8;margin-top:4px">点击卡片或按键盘【1 / 2 / 3】立即进化流派并继续激战</div>`;
+        overlay.appendChild(header);
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:12px;max-width:780px;width:100%;justify-content:center;flex-wrap:wrap';
+
+        const choose = (card, idx) => {
+          cleanupJuiceOverlays();
+          try { runtime.rawGame?.sfx?.play('powerup', { pitch: 1.08 }); } catch {}
+          wing.emitEvent('milestone', `构筑觉醒：${card.name}`);
+          if (onSelect) onSelect(card, idx);
+        };
+
+        cards.slice(0, 3).forEach((card, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.style.cssText = [
+            'flex:1 1 200px;max-width:240px;padding:15px 14px;border-radius:14px;cursor:pointer;text-align:left',
+            'background:linear-gradient(160deg,rgba(19,28,51,0.96),rgba(11,17,32,0.96))',
+            'border:1px solid rgba(56,189,248,0.42);color:#f8fafc;box-shadow:0 14px 32px rgba(0,0,0,0.55);transition:transform 0.14s ease,border-color 0.14s ease'
+          ].join(';');
+          btn.onmouseenter = () => { btn.style.transform = 'translateY(-4px)'; btn.style.borderColor = '#fde047'; };
+          btn.onmouseleave = () => { btn.style.transform = 'translateY(0)'; btn.style.borderColor = 'rgba(56,189,248,0.42)'; };
+          btn.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <span style="font-size:22px">${card.icon || '⚡'}</span>
+              <span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35)">键 [${idx + 1}] · ${card.tag || '战技强化'}</span>
+            </div>
+            <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${card.name}</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${card.desc}</div>
+          `;
+          btn.onclick = (ev) => { ev.stopPropagation(); choose(card, idx); };
+          row.appendChild(btn);
+        });
+
+        overlay.appendChild(row);
+        document.body.appendChild(overlay);
+        activeDraftOverlay = overlay;
+
+        activeDraftKeyHandler = (ev) => {
+          if (ev.key === '1' && cards[0]) choose(cards[0], 0);
+          else if (ev.key === '2' && cards[1]) choose(cards[1], 1);
+          else if (ev.key === '3' && cards[2]) choose(cards[2], 2);
+        };
+        window.addEventListener('keydown', activeDraftKeyHandler);
+      },
+      rankFromScore(score, parScore = 1000, hpPct = 100) {
+        const ratio = (Number(score) || 0) / Math.max(1, parScore) + (hpPct >= 80 ? 0.2 : 0);
+        if (ratio >= 1.45) return { rank: 'SSS', label: 'SSS · 神乎其技', color: 0xfde047 };
+        if (ratio >= 1.1) return { rank: 'S', label: 'S · 王牌大师', color: 0xfacc15 };
+        if (ratio >= 0.8) return { rank: 'A', label: 'A · 游刃有余', color: 0x38bdf8 };
+        if (ratio >= 0.5) return { rank: 'B', label: 'B · 渐入佳境', color: 0x4ade80 };
+        return { rank: 'C', label: 'C · 初露锋芒', color: 0xcbd5e1 };
+      }
+    },
+
+    // =========================================================================
+    // COMMERCIAL SUBSYSTEM 1: Data-Driven Spreadsheet Tables (`tables.json`)
+    // =========================================================================
+    table(tableId, fallbackRows = []) {
+      const entry = tables[tableId];
+      if (Array.isArray(entry)) return entry;
+      if (entry && Array.isArray(entry.rows)) return entry.rows;
+      tables[tableId] = { label: tableId, rows: fallbackRows };
+      postToWorkbench('tables-discovered', { tables: JSON.parse(JSON.stringify(tables)) });
+      return fallbackRows;
+    },
+    onTable(tableId, fn) {
+      if (!tableListeners.has(tableId)) tableListeners.set(tableId, new Set());
+      tableListeners.get(tableId).add(fn);
+      return () => tableListeners.get(tableId)?.delete(fn);
+    },
+
+    // =========================================================================
+    // COMMERCIAL SUBSYSTEM 2: Multi-Scene Flow Router (`wing.scenes`)
+    // =========================================================================
+    scenes: {
+      register(id, def) {
+        sceneDefs.set(id, {
+          id,
+          label: def.label || id,
+          icon: def.icon || '🎬',
+          setup: def.setup,
+          update: def.update
+        });
+        postToWorkbench('scenes-updated', {
+          scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
+          currentScene: activeSceneId
+        });
+      },
+      async start(defaultSceneId, wrappedGame) {
+        if (!activeSceneId || !sceneDefs.has(activeSceneId)) {
+          activeSceneId = defaultSceneId;
+        }
+        const cur = sceneDefs.get(activeSceneId);
+        postToWorkbench('scenes-updated', {
+          scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
+          currentScene: activeSceneId
+        });
+        if (cur?.setup) {
+          await cur.setup(wrappedGame || runtime.wrappedGame, wing);
+        }
+      },
+      async goto(nextSceneId) {
+        if (!sceneDefs.has(nextSceneId)) return;
+        activeSceneId = nextSceneId;
+        cleanupJuiceOverlays();
+        postToWorkbench('scenes-updated', {
+          scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
+          currentScene: activeSceneId
+        });
+        if (runtime.rawGame && !runtime.replaying) {
+          await runtime.rawGame.restart();
+        }
+      },
+      step(dt, wrappedGame) {
+        const cur = activeSceneId ? sceneDefs.get(activeSceneId) : null;
+        if (cur?.update) {
+          cur.update(dt, wrappedGame || runtime.wrappedGame, wing);
+        }
+      },
+      get current() { return activeSceneId; },
+      list() { return Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })); }
+    },
+
+    // =========================================================================
+    // COMMERCIAL SUBSYSTEM 3: Cross-Session Save & Meta-Progression (`wing.save`)
+    // =========================================================================
+    save: {
+      get(key, fallback = 0) {
+        return Object.prototype.hasOwnProperty.call(saveMem, key) ? saveMem[key] : fallback;
+      },
+      set(key, val) {
+        saveMem[key] = val;
+        persistSaveMem();
+        return val;
+      },
+      add(key, delta = 1, fallback = 0) {
+        const cur = Number(Object.prototype.hasOwnProperty.call(saveMem, key) ? saveMem[key] : fallback) || 0;
+        const next = cur + Number(delta || 0);
+        saveMem[key] = next;
+        persistSaveMem();
+        return next;
+      },
+      all() {
+        return { ...saveMem };
+      },
+      reset() {
+        saveMem = {};
+        persistSaveMem();
+      }
+    },
+
+    // =========================================================================
+    // COMMERCIAL SUBSYSTEM 4: Monetization (IAA/IAP) & Funnel Sandbox
+    // =========================================================================
+    commercial: {
+      track(eventName, props = {}) {
+        const item = { event: eventName, props, at: Number((runtime.rawGame?.time || 0).toFixed(2)) };
+        funnelEvents.push(item);
+        if (funnelEvents.length > 60) funnelEvents.shift();
+        postToWorkbench('funnel-event', item);
+      },
+      rewardedAd({ placement = '激励视频奖励', rewardText = '领取双倍奖励', onReward = null, onSkip = null } = {}) {
+        if (runtime.replaying || typeof document === 'undefined') {
+          return;
+        }
+        // Real WeChat / Douyin Mini-Game runtime bridge when deployed
+        if (typeof window !== 'undefined' && window.__WING_WEAPP_REWARDED_AD__) {
+          window.__WING_WEAPP_REWARDED_AD__({ placement, onReward, onSkip });
+          return;
+        }
+        cleanupJuiceOverlays();
+        runtime.modalPaused = true;
+        wing.commercial.track('ad_impression', { placement });
+
+        const overlay = document.createElement('div');
+        overlay.style.cssText = [
+          'position:fixed;inset:0;z-index:46;display:flex;align-items:center;justify-content:center',
+          'background:rgba(3,7,18,0.86);backdrop-filter:blur(8px);padding:20px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
+        ].join(';');
+
+        const card = document.createElement('div');
+        card.style.cssText = [
+          'max-width:420px;width:100%;padding:20px 22px;border-radius:16px;text-align:center',
+          'background:linear-gradient(160deg,#0f172a,#1e1b4b);border:1px solid rgba(250,204,21,0.48)',
+          'color:#f8fafc;box-shadow:0 24px 64px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:12px'
+        ].join(';');
+        card.innerHTML = `
+          <div style="font-size:11px;font-weight:700;color:#fde047;letter-spacing:0.08em">📺 商业变现沙盒 · 微信/抖音激励视频模拟桩</div>
+          <div style="font-size:18px;font-weight:800;color:#ffffff">${placement}</div>
+          <div style="font-size:12.5px;color:#cbd5e1;line-height:1.5">
+            导出微信/抖音小游戏时自动映射为 <code>wx.createRewardedVideoAd</code>。<br/>当前工作台沙盒可直接一键验证发奖与中途退出防作弊逻辑：
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+            <button type="button" data-testid="btn-sim-ad-reward" style="padding:10px 14px;border-radius:10px;border:1px solid #fde047;background:linear-gradient(135deg,#ca8a04,#eab308);color:#0f172a;font-weight:800;font-size:13px;cursor:pointer">
+              ⚡ 模拟完整看完 · 立即发放 (${rewardText})
+            </button>
+            <button type="button" data-testid="btn-sim-ad-skip" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);color:#94a3b8;font-size:12px;cursor:pointer">
+              ✕ 模拟中途关闭广告（不发奖）
+            </button>
+          </div>
+        `;
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        activeDraftOverlay = overlay;
+
+        card.querySelector('[data-testid="btn-sim-ad-reward"]').onclick = (ev) => {
+          ev.stopPropagation();
+          cleanupJuiceOverlays();
+          try { runtime.rawGame?.sfx?.play('powerup', { pitch: 1.15 }); } catch {}
+          wing.commercial.track('ad_rewarded', { placement });
+          wing.emitEvent('milestone', `📺 激励广告发奖：${placement}`);
+          if (onReward) onReward();
+        };
+        card.querySelector('[data-testid="btn-sim-ad-skip"]').onclick = (ev) => {
+          ev.stopPropagation();
+          cleanupJuiceOverlays();
+          wing.commercial.track('ad_skipped', { placement });
+          if (onSkip) onSkip();
+        };
+      }
+    }
+  };
+
+  function spawnLevelPropOnStage(propSpec) {
+    const g = runtime.rawGame;
+    if (!g || runtime.mode !== '2d') return null;
+    if (propSpec.sceneId && activeSceneId && propSpec.sceneId !== activeSceneId) return null;
+
+    const kindMeta = {
+      bumper: { label: '弹簧跳板', color: 0x10b981 },
+      coin: { label: '星芒金币', color: 0xfacc15 },
+      shield: { label: '护盾晶球', color: 0x22d3ee },
+      hazard: { label: '激光尖刺', color: 0xf43f5e },
+      'custom-sprite': { label: propSpec.label || '导入贴图物件', color: 0x65dcd1 }
+    }[propSpec.kind] || { label: propSpec.label || '关卡机关', color: 0x38bdf8 };
+
+    const sp = g.sprite(gr => {
+      if (propSpec.kind === 'custom-sprite') {
+        gr.beginFill(0x65dcd1, 0.12).drawRoundRect(-28, -28, 56, 56, 10).endFill();
+      } else if (propSpec.kind === 'bumper') {
+        gr.beginFill(0x065f46, 0.9).drawRoundRect(-24, -10, 48, 20, 8).endFill();
+        gr.beginFill(0x34d399).drawRoundRect(-20, -13, 40, 10, 5).endFill();
+        gr.lineStyle(2.5, 0xa7f3d0).moveTo(-8, -6).lineTo(0, -12).lineTo(8, -6);
+      } else if (propSpec.kind === 'coin') {
+        gr.beginFill(0xfacc15).drawCircle(0, 0, 15).endFill();
+        gr.lineStyle(2.5, 0xfef08a).drawCircle(0, 0, 11);
+        gr.beginFill(0xca8a04).drawRect(-3, -6, 6, 12).endFill();
+      } else if (propSpec.kind === 'shield') {
+        gr.beginFill(0x0891b2, 0.35).drawCircle(0, 0, 19).endFill();
+        gr.lineStyle(2.5, 0x67e8f9).drawCircle(0, 0, 17);
+        gr.beginFill(0x22d3ee).drawCircle(0, 0, 8).endFill();
+      } else {
+        gr.beginFill(0xf43f5e).moveTo(0, -18).lineTo(17, 14).lineTo(-17, 14).lineTo(0, -18).endFill();
+        gr.lineStyle(2, 0xfecdd3).moveTo(0, -14).lineTo(13, 12).lineTo(-13, 12).lineTo(0, -14);
+      }
+    });
+    sp.x = Number(propSpec.x) || runtime.designWidth / 2;
+    sp.y = Number(propSpec.y) || runtime.designHeight / 2;
+    if (typeof propSpec.scale === 'number') {
+      sp.scaleX = propSpec.scale;
+      sp.scaleY = propSpec.scale;
+    }
+    if (typeof propSpec.scaleX === 'number') sp.scaleX = propSpec.scaleX;
+    if (typeof propSpec.scaleY === 'number') sp.scaleY = propSpec.scaleY;
+
+    if (propSpec.kind === 'custom-sprite' && propSpec.imageUrl) {
+      ensureWebglCompatibleImageUrl(propSpec.imageUrl).then(texUrl => {
+        g.image(texUrl, { x: 0, y: 0, width: 64, height: 64, layer: sp }).catch(() => {});
+      }).catch(() => {});
+    }
+
+    registerEntity(sp, {
+      id: propSpec.id,
+      label: kindMeta.label,
+      role: 'level-prop',
+      kind: `prop-${propSpec.kind}`,
+      color: kindMeta.color,
+      width: 44,
+      height: 44,
+      isSpawnedProp: true,
+      source: '画布直编机关'
+    });
+    const actor = { spec: propSpec, sp, cooldown: 0 };
+    spawnedPropActors.push(actor);
+    return actor;
+  }
+
+  // =========================================================================
+  // COMMERCIAL SUBSYSTEM 5: Visual 2D UI / HUD Prefab Builder (Scale9 + Red-Dot + Safe-Area Anchor)
+  // =========================================================================
+  function resolveUiWidgetCoords(spec) {
+    const w = Number(spec.width) || 140;
+    const h = Number(spec.height) || 44;
+    const dw = runtime.designWidth || 960;
+    const dh = runtime.designHeight || 540;
+    const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || { top: 0, right: 0, bottom: 0, left: 0 };
+    const anchor = spec.anchor || 'free';
+    if (anchor === 'top-left-safe') {
+      return { x: Math.round(18 + insets.left + w * 0.5), y: Math.round(16 + insets.top + h * 0.5) };
+    }
+    if (anchor === 'top-center-safe') {
+      return { x: Math.round(dw * 0.5), y: Math.round(16 + insets.top + h * 0.5) };
+    }
+    if (anchor === 'top-right-capsule-safe') {
+      // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button!
+      return { x: Math.round(dw - 116 - w * 0.5), y: Math.round(16 + Math.max(insets.top, 6) + h * 0.5) };
+    }
+    if (anchor === 'bottom-left-safe') {
+      return { x: Math.round(20 + insets.left + w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+    }
+    if (anchor === 'bottom-right-safe') {
+      return { x: Math.round(dw - 20 - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+    }
+    if (anchor === 'center') {
+      return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
+    }
+    return {
+      x: Math.round(Number(spec.x ?? dw * 0.5)),
+      y: Math.round(Number(spec.y ?? dh * 0.5))
+    };
+  }
+
+  function spawnUiWidgetOnStage(widgetSpec) {
+    const g = runtime.rawGame;
+    if (!g || runtime.mode !== '2d') return null;
+    if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
+
+    const defaults = {
+      'currency-bar': { width: 176, height: 38, label: '顶部资源胶囊', text: '星币', anchor: 'top-left-safe', action: 'rewarded-ad', badge: '+' },
+      'hp-bar':       { width: 220, height: 28, label: '九宫格血条/进度条', text: '能量充能 100%', anchor: 'top-center-safe', action: 'none', badge: '' },
+      'scale9-btn':   { width: 144, height: 46, label: '九宫格红点按钮', text: '🎁 每日抽奖', anchor: 'top-right-capsule-safe', action: 'open-popup', badge: '免费' },
+      'popup-panel':  { width: 344, height: 228, label: '九宫格背包/福利弹窗', text: '🎒 勇者补给箱 · 每日福利', anchor: 'center', action: 'claim-popup', badge: '' }
+    }[widgetSpec.kind] || { width: 144, height: 44, label: 'UI 组件', text: 'UI 按钮', anchor: 'free', action: 'none', badge: '' };
+
+    const w = Number(widgetSpec.width) || defaults.width;
+    const h = Number(widgetSpec.height) || defaults.height;
+    widgetSpec.width = w;
+    widgetSpec.height = h;
+    if (!widgetSpec.anchor) widgetSpec.anchor = defaults.anchor;
+    if (widgetSpec.text === undefined) widgetSpec.text = defaults.text;
+    if (widgetSpec.action === undefined) widgetSpec.action = defaults.action;
+    if (widgetSpec.badge === undefined) widgetSpec.badge = defaults.badge;
+
+    const uiLayer = g.ui || undefined;
+    const container = g.sprite(undefined, uiLayer);
+    const pos = resolveUiWidgetCoords(widgetSpec);
+    container.x = pos.x;
+    container.y = pos.y;
+    if (typeof widgetSpec.scale === 'number') {
+      container.scaleX = widgetSpec.scale;
+      container.scaleY = widgetSpec.scale;
+    }
+
+    let labelNode = null;
+    let badgeNode = null;
+
+    // Draw authentic Scale9 beveled commercial UI geometry
+    g.sprite(gr => {
+      if (widgetSpec.kind === 'currency-bar') {
+        gr.beginFill(0x101820, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 10).endFill();
+        gr.lineStyle(1.6, 0x65dcd1, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 10);
+        // Gold coin icon
+        gr.beginFill(0xfbbf24).drawCircle(-w / 2 + 20, 0, 10).endFill();
+        gr.lineStyle(1.5, 0xfef08a).drawCircle(-w / 2 + 20, 0, 7);
+        // Right '+' button cap
+        gr.beginFill(0x007f82).drawRoundRect(w / 2 - 30, -h / 2 + 5, 25, h - 10, 6).endFill();
+      } else if (widgetSpec.kind === 'hp-bar') {
+        gr.beginFill(0x101820, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 8).endFill();
+        gr.beginFill(0x10b981, 0.95).drawRoundRect(-w / 2 + 3, -h / 2 + 3, (w - 6) * 0.86, h - 6, 6).endFill();
+        gr.beginFill(0x6ee7b7, 0.35).drawRoundRect(-w / 2 + 5, -h / 2 + 4, (w - 10) * 0.84, (h - 8) * 0.42, 4).endFill();
+        gr.lineStyle(1.5, 0x65dcd1, 0.8).drawRoundRect(-w / 2, -h / 2, w, h, 8);
+      } else if (widgetSpec.kind === 'popup-panel') {
+        // Nine-slice modal backdrop & header ribbon
+        gr.beginFill(0x0b141b, 0.96).drawRoundRect(-w / 2, -h / 2, w, h, 12).endFill();
+        gr.beginFill(0x007f82, 0.95).drawRoundRect(-w / 2, -h / 2, w, 38, 12).endFill();
+        gr.lineStyle(2, 0x65dcd1, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 12);
+        // 2x3 Backpack / Gacha Item Slots
+        const cols = 3;
+        const slotW = 86;
+        const slotH = 54;
+        const gapX = 12;
+        const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
+        const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < cols; c++) {
+            const sx = startX + c * (slotW + gapX);
+            const sy = -h / 2 + 50 + r * (slotH + 10);
+            gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
+            gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
+            gr.beginFill(itemColors[r * 3 + c], 0.9).drawCircle(sx + slotW / 2, sy + slotH / 2, 13).endFill();
+          }
+        }
+        // Bottom claim CTA button inside modal
+        gr.beginFill(0x65dcd1).drawRoundRect(-78, h / 2 - 40, 156, 30, 8).endFill();
+      } else {
+        // Scale9 beveled button (bottom lip + main body + top highlight)
+        gr.beginFill(0x005254).drawRoundRect(-w / 2, -h / 2 + 3, w, h, 10).endFill();
+        gr.beginFill(0x007f82).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10).endFill();
+        gr.beginFill(0x65dcd1, 0.25).drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, 7).endFill();
+        gr.lineStyle(1.5, 0x65dcd1, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10);
+      }
+    }, container);
+
+    // Label text
+    if (widgetSpec.kind === 'currency-bar') {
+      const coinsVal = wing.save.get('coins', 100);
+      labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, { x: -4, y: -8, size: 14, color: 0xffffff, align: 'center', bold: true, layer: container });
+      g.text('+', { x: w / 2 - 17, y: -9, size: 16, color: 0xffffff, align: 'center', bold: true, layer: container });
+    } else if (widgetSpec.kind === 'popup-panel') {
+      labelNode = g.text(widgetSpec.text, { x: 0, y: -h / 2 + 10, size: 15, color: 0xffffff, align: 'center', bold: true, layer: container });
+      g.text('✨ 点击领取 +88 星币', { x: 0, y: h / 2 - 33, size: 13, color: 0x0b141b, align: 'center', bold: true, layer: container });
+    } else {
+      labelNode = g.text(widgetSpec.text, { x: 0, y: -8, size: widgetSpec.kind === 'hp-bar' ? 12 : 14, color: 0xffffff, align: 'center', bold: true, layer: container });
+    }
+
+    // Classic Mini-Game Red-Dot Notification Badge (`🔴 免费` / `3`)
+    if (widgetSpec.badge && widgetSpec.kind !== 'currency-bar') {
+      badgeNode = g.sprite(gr => {
+        const bw = Math.max(20, String(widgetSpec.badge).length * 11 + 10);
+        gr.beginFill(0xf43f5e).drawRoundRect(-bw / 2, -10, bw, 20, 10).endFill();
+        gr.lineStyle(1.5, 0xffffff).drawRoundRect(-bw / 2, -10, bw, 20, 10);
+      }, container);
+      badgeNode.x = w / 2 - 6;
+      badgeNode.y = -h / 2 + 2;
+      g.text(String(widgetSpec.badge), { x: 0, y: -7, size: 11, color: 0xffffff, align: 'center', bold: true, layer: badgeNode });
+    }
+
+    registerEntity(container, {
+      id: widgetSpec.id,
+      label: `[UI] ${widgetSpec.text || defaults.label}`,
+      role: 'ui-widget',
+      kind: `ui-${widgetSpec.kind}`,
+      layerKind: 'ui',
+      color: 0x65dcd1,
+      width: w,
+      height: h,
+      isSpawnedProp: true,
+      isUiWidget: true,
+      uiSpec: widgetSpec,
+      source: `UI预制件 (${widgetSpec.anchor})`
+    });
+
+    const uiEntry = { spec: widgetSpec, container, labelNode, badgeNode, lastCoins: wing.save.get('coins', 100) };
+    spawnedUiWidgets.push(uiEntry);
+    return uiEntry;
+  }
+
+  function spawnSavedLevelProps() {
+    spawnedPropActors.length = 0;
+    spawnedUiWidgets.length = 0;
+    heroShieldTimer = 0;
+    for (const p of layout.props) {
+      spawnLevelPropOnStage(p);
+    }
+    for (const uw of layout.uiWidgets) {
+      spawnUiWidgetOnStage(uw);
+    }
+  }
+
+  function instrumentGame(rawGame) {
+    runtime.rawGame = rawGame;
+    const interceptor = createInputInterceptor(rawGame.keys, rawGame.pointer, runtime);
+    runtime.inputInterceptor = interceptor;
+
+    const origSfxPlay = rawGame.sfx.play.bind(rawGame.sfx);
+    for (const [initSlotId, initUrl] of Object.entries(slots)) {
+      if (initUrl && /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(initUrl)) {
+        audioSlotUrls.set(initSlotId, initUrl);
+      }
+    }
+    rawGame.sfx.play = (name, opts) => {
+      try {
+        if (typeof Audio !== 'undefined' && audioSlotUrls.size > 0 && ['coin', 'hit', 'powerup', 'pop', 'win'].includes(name)) {
+          const customUrl = audioSlotUrls.get(`sfx-${name}`) || Array.from(audioSlotUrls.values())[0];
+          if (customUrl) {
+            const clip = new Audio(customUrl);
+            clip.volume = 0.65;
+            clip.play().catch(() => {});
+          }
+        }
+        return origSfxPlay(name, opts);
+      } catch {
+        return undefined;
+      }
+    };
+
+    const wrapped = new Proxy(rawGame, {
+      get(target, prop) {
+        if (prop === 'keys') return interceptor.keysProxy;
+        if (prop === 'pointer') return interceptor.pointerProxy;
+        if (prop === 'rect') {
+          return (x, y, w, h, color, layer) => {
+            const s = target.rect(x, y, w, h, color, layer);
+            registerEntity(s, { kind: 'rect', width: w, height: h, color, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            return s;
+          };
+        }
+        if (prop === 'circle') {
+          return (x, y, r, color, layer) => {
+            const s = target.circle(x, y, r, color, layer);
+            registerEntity(s, { kind: 'circle', width: r * 2, height: r * 2, color, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            return s;
+          };
+        }
+        if (prop === 'sprite') {
+          return (draw, layer) => {
+            const safeDraw = typeof draw === 'function'
+              ? (gr) => {
+                  if (gr && typeof gr.closePath !== 'function') gr.closePath = () => gr;
+                  if (gr && typeof gr.beginRadialGradientFill === 'function' && !gr.__wingRadialShimmed) {
+                    const origRadial = gr.beginRadialGradientFill.bind(gr);
+                    gr.beginRadialGradientFill = (...args) => {
+                      if (args.length >= 7 && Array.isArray(args[6])) {
+                        return origRadial(args[3], args[4], args[5], args[6]);
+                      }
+                      return origRadial(...args);
+                    };
+                    gr.__wingRadialShimmed = true;
+                  }
+                  return draw(gr);
+                }
+              : draw;
+            const s = target.sprite(safeDraw, layer);
+            registerEntity(s, { kind: 'sprite', width: 56, height: 56, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            return s;
+          };
+        }
+        if (prop === 'text') {
+          return (words, opts) => {
+            const t = target.text(words, opts);
+            registerEntity(t, {
+              kind: 'text',
+              label: String(words).slice(0, 18) || '文本',
+              role: 'ui',
+              width: 140,
+              height: opts?.size ? opts.size * 1.3 : 28,
+              layerKind: opts?.layer === 'world' ? 'world' : 'ui',
+              source: parseCallerLine()
+            });
+            return t;
+          };
+        }
+        if (prop === 'button') {
+          return (words, opts, onTap) => {
+            const b = target.button(words, opts, onTap);
+            registerEntity(b, {
+              kind: 'button',
+              label: `按钮: ${words}`,
+              role: 'ui',
+              width: opts?.width || 160,
+              height: opts?.height || 44,
+              layerKind: 'ui',
+              source: parseCallerLine()
+            });
+            return b;
+          };
+        }
+        if (prop === 'box' && typeof target.box === 'function') {
+          return (w, h, d, color, at) => {
+            const item = target.box(w, h, d, color, at);
+            registerEntity(item, { kind: 'box3d', color, source: parseCallerLine() });
+            return item;
+          };
+        }
+        if (prop === 'sphere' && typeof target.sphere === 'function') {
+          return (r, color, at) => {
+            const item = target.sphere(r, color, at);
+            registerEntity(item, { kind: 'sphere3d', color, source: parseCallerLine() });
+            return item;
+          };
+        }
+        if (prop === 'cylinder' && typeof target.cylinder === 'function') {
+          return (r, h, color, at) => {
+            const item = target.cylinder(r, h, color, at);
+            registerEntity(item, { kind: 'cylinder3d', color, source: parseCallerLine() });
+            return item;
+          };
+        }
+        if (prop === 'cone' && typeof target.cone === 'function') {
+          return (r, h, color, at) => {
+            const item = target.cone(r, h, color, at);
+            registerEntity(item, { kind: 'cone3d', color, source: parseCallerLine() });
+            return item;
+          };
+        }
+        if (prop === 'group' && typeof target.group === 'function') {
+          return (parts, at) => {
+            const item = target.group(parts, at);
+            registerEntity(item, { kind: 'group3d', role: 'actor', source: parseCallerLine() });
+            return item;
+          };
+        }
+        if (prop === 'remove') {
+          return (item) => {
+            if (item && item.__wingEntityId) entities.delete(item.__wingEntityId);
+            return target.remove(item);
+          };
+        }
+        if (prop === 'restart') {
+          return async () => {
+            entities.clear();
+            slotHolders.clear();
+            entitySeq = 1;
+            if (!runtime.replaying) {
+              runtime.currentRunInputs = [];
+            }
+            return target.restart();
+          };
+        }
+        const v = target[prop];
+        return typeof v === 'function' ? v.bind(target) : v;
+      }
+    });
+
+    runtime.game = wrapped;
+    return wrapped;
+  }
+
+  function stepInstrumentation(dt) {
+    runtime.frameCount++;
+    runtime.fpsAccum += dt > 0 ? dt : 1 / 60;
+    runtime.fpsFrames++;
+    if (runtime.fpsAccum >= 0.5) {
+      runtime.fps = Math.min(120, Math.round(runtime.fpsFrames / runtime.fpsAccum));
+      runtime.fpsAccum = 0;
+      runtime.fpsFrames = 0;
+    }
+
+    if (runtime.replaying) {
+      if (runtime.replayCursor < runtime.replayQueue.length) {
+        runtime.inputInterceptor.applySample(runtime.replayQueue[runtime.replayCursor++]);
+      } else {
+        runtime.replaying = false;
+        runtime.inputInterceptor.clearSynthetic();
+        wing.emitEvent('milestone', '回放对比结束，已交还实时操控');
+        postToWorkbench('replay-finished', { state: runtime.latestState });
+      }
+    } else if (runtime.inputInterceptor) {
+      const sample = runtime.inputInterceptor.sampleLive();
+      runtime.currentRunInputs.push(sample);
+      if (runtime.currentRunInputs.length > RING_FRAMES) runtime.currentRunInputs.shift();
+      runtime.ring.push({
+        frame: runtime.frameCount,
+        time: Number((runtime.rawGame?.time || 0).toFixed(2)),
+        input: sample,
+        state: { ...runtime.latestState }
+      });
+      if (runtime.ring.length > RING_FRAMES) runtime.ring.shift();
+    }
+
+    if (runtime.frameCount % SNAPSHOT_STRIDE === 0 && runtime.rawGame?.canvas) {
+      captureThumb(runtime.rawGame.canvas, null);
+    }
+
+    // Step Organic Multi-State Character Rig & 4-State Sprite Sheet Animator (Zero Stiff Cardboard Cutouts!)
+    if (runtime.mode === '2d' && slotHolders.size > 0) {
+      const stepDt = dt > 0 ? dt : 1 / 60;
+      const nowT = runtime.rawGame?.time || (runtime.frameCount / 60);
+      for (const h of slotHolders.values()) {
+        if (!h.container || h.container.removed) continue;
+        const dx = (Number(h.container.x) || 0) - h.prevX;
+        const dy = (Number(h.container.y) || 0) - h.prevY;
+        h.prevX = Number(h.container.x) || 0;
+        h.prevY = Number(h.container.y) || 0;
+        const spd = Math.hypot(dx, dy) / Math.max(0.008, stepDt);
+
+        if (dx < -1.4) h.facing = -1;
+        else if (dx > 1.4) h.facing = 1;
+        h.actionTimer = Math.max(0, h.actionTimer - stepDt);
+        h.hurtTimer = Math.max(0, h.hurtTimer - stepDt);
+
+        const isMoving = spd > 24;
+
+        // === SPINE 4.x REAL-TIME BONE TIMELINE INTERPOLATOR (60 FPS) ===
+        if (h.spineRig && h.spineRig.spineDoc) {
+          const rig = h.spineRig;
+          rig.animTime += stepDt;
+          const anims = rig.spineDoc.animations || {};
+          const pickAnim = (names) => names.map(n => anims[n]).find(Boolean) || null;
+          const activeAnim = h.hurtTimer > 0
+            ? (pickAnim(['hit', 'hurt', 'damage']) || pickAnim(['idle']))
+            : h.actionTimer > 0
+              ? (pickAnim(['attack', 'action', 'skill', 'slash']) || pickAnim(['move', 'run', 'idle']))
+              : isMoving
+                ? (pickAnim(['move', 'run', 'walk']) || pickAnim(['idle']))
+                : (pickAnim(['idle', 'stand']) || Object.values(anims)[0]);
+
+          rig.rootNode.scaleX = rig.rigScale * h.facing;
+          rig.rootNode.scaleY = rig.rigScale;
+          rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
+
+          // Compute animation loop duration
+          let duration = 0.8;
+          if (activeAnim?.bones) {
+            let maxT = 0;
+            for (const bTrack of Object.values(activeAnim.bones)) {
+              for (const kfList of Object.values(bTrack || {})) {
+                if (Array.isArray(kfList) && kfList.length) {
+                  const lastT = Number(kfList[kfList.length - 1].time) || 0;
+                  if (lastT > maxT) maxT = lastT;
+                }
+              }
+            }
+            if (maxT > 0.05) duration = maxT;
+          }
+          const localT = rig.animTime % duration;
+
+          const sampleKeyframes = (kfList, propName, defVal = 0) => {
+            if (!Array.isArray(kfList) || !kfList.length) return defVal;
+            if (kfList.length === 1 || localT <= (Number(kfList[0].time) || 0)) {
+              return Number(kfList[0][propName] ?? kfList[0].angle ?? defVal);
+            }
+            for (let k = 0; k < kfList.length - 1; k++) {
+              const k0 = kfList[k];
+              const k1 = kfList[k + 1];
+              const t0 = Number(k0.time) || 0;
+              const t1 = Number(k1.time) || duration;
+              if (localT >= t0 && localT <= t1) {
+                const alpha = t1 > t0 ? (localT - t0) / (t1 - t0) : 0;
+                const v0 = Number(k0[propName] ?? k0.angle ?? defVal);
+                const v1 = Number(k1[propName] ?? k1.angle ?? defVal);
+                return v0 + (v1 - v0) * alpha;
+              }
+            }
+            const last = kfList[kfList.length - 1];
+            return Number(last[propName] ?? last.angle ?? defVal);
+          };
+
+          for (const [bName, bNode] of rig.boneNodes.entries()) {
+            const base = rig.baseTransforms.get(bName) || { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
+            const track = activeAnim?.bones?.[bName];
+            bNode.x = base.x + (track?.translate ? sampleKeyframes(track.translate, 'x', 0) : 0);
+            bNode.y = base.y + (track?.translate ? sampleKeyframes(track.translate, 'y', 0) : 0);
+            bNode.rotation = base.rotation + (track?.rotate ? sampleKeyframes(track.rotate, 'value', 0) : 0);
+            bNode.scaleX = base.scaleX * (track?.scale ? sampleKeyframes(track.scale, 'x', 1) : 1);
+            bNode.scaleY = base.scaleY * (track?.scale ? sampleKeyframes(track.scale, 'y', 1) : 1);
+          }
+          continue;
+        }
+
+        const hasSheet = Array.isArray(h.animSprites) && h.animSprites.length >= 4;
+        let activeIdx = 0;
+        if (hasSheet) {
+          if (h.actionTimer > 0) activeIdx = 3;
+          else if (isMoving) activeIdx = (Math.floor(nowT * 9.5) % 2 === 0) ? 2 : 1;
+          else activeIdx = (Math.floor(nowT * 2.4) % 4 === 3) ? 1 : 0;
+          h.animSprites.forEach((sp, idx) => { sp.visible = idx === activeIdx; });
+        }
+
+        const targets = hasSheet ? [h.animSprites[activeIdx]] : [h.imageSprite || h.fallbackSprite].filter(Boolean);
+        for (const vis of targets) {
+          if (!vis) continue;
+          const breath = isMoving
+            ? Math.sin(nowT * 15) * 0.065
+            : Math.sin(nowT * 3.8) * 0.042;
+          const actionBoost = h.actionTimer > 0 ? 1.14 : 1.0;
+          vis.scaleX = h.facing * (1 - breath * 0.75) * actionBoost;
+          vis.scaleY = (1 + breath) * actionBoost;
+          vis.rotation = isMoving ? Math.sin(nowT * 15) * 4.5 * h.facing : 0;
+          vis.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.38 : 1) : 1;
+        }
+      }
+    }
+
+    // Step active telegraph warnings (fair, readable enemy danger zones!)
+    if (activeTelegraphs.length > 0) {
+      const stepDt = dt > 0 ? dt : 1 / 60;
+      for (let i = activeTelegraphs.length - 1; i >= 0; i--) {
+        const tg = activeTelegraphs[i];
+        tg.elapsed += stepDt;
+        const p = Math.min(1, tg.elapsed / tg.duration);
+        if (tg.inner) {
+          tg.inner.scaleX = Math.max(0.12, 1 - p * 0.88);
+          tg.inner.scaleY = Math.max(0.12, 1 - p * 0.88);
+        }
+        if (tg.outer) {
+          tg.outer.alpha = 0.45 + 0.55 * Math.abs(Math.sin(p * Math.PI * 4));
+        }
+        if (tg.elapsed >= tg.duration) {
+          if (tg.outer) { try { runtime.rawGame?.remove(tg.outer); } catch {} }
+          if (tg.inner) { try { runtime.rawGame?.remove(tg.inner); } catch {} }
+          activeTelegraphs.splice(i, 1);
+          if (tg.onFire) { try { tg.onFire(); } catch {} }
+        }
+      }
+    }
+
+    // Step Direct-Canvas Spawned Level Props (Bumpers, Coins, Shields, Hazards!)
+    if (runtime.mode === '2d' && spawnedPropActors.length > 0) {
+      const stepDt = dt > 0 ? dt : 1 / 60;
+      heroShieldTimer = Math.max(0, heroShieldTimer - stepDt);
+      let heroNode = null;
+      for (const rec of entities.values()) {
+        if (rec.node && !rec.node.removed && rec.role === 'hero') { heroNode = rec.node; break; }
+      }
+      if (!heroNode) {
+        for (const rec of entities.values()) {
+          if (rec.node && !rec.node.removed && rec.role === 'actor') { heroNode = rec.node; break; }
+        }
+      }
+
+      for (const act of spawnedPropActors) {
+        if (!act.sp || act.sp.removed) continue;
+        if (act.cooldown > 0) {
+          act.cooldown = Math.max(0, act.cooldown - stepDt);
+          if (act.cooldown === 0) act.sp.alpha = 1;
+        }
+        if (act.spec.kind === 'coin' || act.spec.kind === 'shield') {
+          act.sp.rotation = (Number(act.sp.rotation) || 0) + stepDt * 75;
+        }
+        if (heroNode && act.cooldown <= 0) {
+          const dist = Math.hypot((Number(heroNode.x) || 0) - act.sp.x, (Number(heroNode.y) || 0) - act.sp.y);
+          if (dist < 38) {
+            if (act.spec.kind === 'bumper') {
+              act.cooldown = 0.65;
+              heroNode.y = Math.max(44, (Number(heroNode.y) || 0) - 68);
+              wing.juice.squash(act.sp, 1.38, 0.65, 0.18);
+              wing.juice.popup(act.sp.x, act.sp.y - 22, '🟢 弹射起飞!', { color: 0x6ee7b7, size: 16 });
+              try { runtime.rawGame?.sfx?.play('jump'); } catch {}
+              wing.emitEvent('dash', '触发弹簧跳板');
+            } else if (act.spec.kind === 'coin') {
+              act.cooldown = 3.8;
+              act.sp.alpha = 0.22;
+              wing.save.add('coins', 10, 0);
+              wing.juice.popup(act.sp.x, act.sp.y - 22, '+10 🪙 存入金库', { color: 0xfde047, size: 16 });
+              try { runtime.rawGame?.sfx?.play('coin', { pitch: 1.15 }); } catch {}
+              wing.emitEvent('hit', '拾取关卡星币 +10');
+            } else if (act.spec.kind === 'shield') {
+              act.cooldown = 5.5;
+              act.sp.alpha = 0.24;
+              heroShieldTimer = 4.5;
+              wing.juice.popup(act.sp.x, act.sp.y - 22, '🛡️ 4.5s 圣盾护体!', { color: 0x67e8f9, size: 16 });
+              try { runtime.rawGame?.sfx?.play('powerup'); } catch {}
+              wing.emitEvent('bell', '激活护盾机关');
+            } else if (act.spec.kind === 'hazard') {
+              act.cooldown = 1.05;
+              if (heroShieldTimer > 0) {
+                wing.juice.popup(act.sp.x, act.sp.y - 22, '🛡️ 圣盾格挡尖刺!', { color: 0x67e8f9, size: 15 });
+              } else {
+                try { runtime.rawGame?.shake?.(6, 0.18); runtime.rawGame?.sfx?.play('hit'); } catch {}
+                wing.juice.popup(act.sp.x, act.sp.y - 22, '⚠️ 触碰尖刺!', { color: 0xfb7185, size: 16 });
+                wing.emitEvent('miss', '触碰激光尖刺');
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Step Interactive Commercial 2D UI Widgets (Scale9 Buttons, Currency Bars, Popup Modals!)
+    if (runtime.mode === '2d' && spawnedUiWidgets.length > 0) {
+      const curCoins = wing.save.get('coins', 100);
+      const ptr = runtime.rawGame?.pointer;
+      const justClicked = Boolean(ptr?.pressed && !runtime.pausedByStudio && !runtime.modalPaused);
+
+      for (const uw of spawnedUiWidgets) {
+        if (!uw.container || uw.container.removed) continue;
+        if (uw.spec.kind === 'currency-bar' && uw.labelNode && curCoins !== uw.lastCoins) {
+          uw.lastCoins = curCoins;
+          uw.labelNode.text = `${uw.spec.text || '星币'}: ${curCoins}`;
+        }
+        if (justClicked && uw.container.visible !== false) {
+          const halfW = ((Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1)) * 0.5;
+          const halfH = ((Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1)) * 0.5;
+          if (Math.abs(ptr.x - uw.container.x) <= halfW && Math.abs(ptr.y - uw.container.y) <= halfH) {
+            wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
+            try { runtime.rawGame?.sfx?.play('pop'); } catch {}
+            if (uw.badgeNode) uw.badgeNode.visible = false;
+
+            const act = uw.spec.action || 'none';
+            if (act === 'open-popup') {
+              const modalEntry = spawnedUiWidgets.find(m => m.spec.kind === 'popup-panel');
+              if (modalEntry?.container) {
+                modalEntry.container.visible = !modalEntry.container.visible;
+              } else {
+                wing.save.add('coins', 50, 100);
+                wing.juice.popup(uw.container.x, uw.container.y - 26, '+50 🪙 福利已领!', { color: 0xfde047, size: 17 });
+              }
+            } else if (act === 'claim-popup') {
+              wing.save.add('coins', 88, 100);
+              try { runtime.rawGame?.particles?.burst(uw.container.x, uw.container.y, { count: 22, color: 0x65dcd1 }); } catch {}
+              wing.juice.popup(uw.container.x, uw.container.y - 40, '🎉 领取成功 +88 🪙!', { color: 0x65dcd1, size: 18 });
+              uw.container.visible = false;
+            } else if (act === 'rewarded-ad') {
+              wing.commercial.rewardedAd({
+                placement: uw.spec.text || 'UI按钮激励奖励',
+                rewardText: '领取 +150 星币',
+                onReward: () => {
+                  wing.save.add('coins', 150, 100);
+                  wing.juice.popup(uw.container.x, uw.container.y + 28, '+150 🪙 激励到账!', { color: 0xfde047, size: 17 });
+                }
+              });
+            } else if (act === 'buff-burst') {
+              heroShieldTimer = 5.0;
+              wing.juice.banner('⚡ 战术增益激活!', '5秒无敌圣盾已开启', '#65DCD1', 1.4);
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    if (runtime.frameCount % 12 === 0) {
+      const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + slotHolders.size);
+      const vramMb = Number((6.4 + svgRasterCache.size * 0.28 + slotHolders.size * 0.35 + entities.size * 0.04).toFixed(1));
+      postToWorkbench('telemetry', {
+        frame: runtime.frameCount,
+        fps: runtime.lowEndSim ? Math.min(30, runtime.fps) : runtime.fps,
+        time: Number((runtime.rawGame?.time || 0).toFixed(2)),
+        paused: runtime.pausedByStudio || !!runtime.rawGame?.paused,
+        replaying: runtime.replaying,
+        entityCount: entities.size,
+        drawCalls,
+        vramMb,
+        lowEndSim: runtime.lowEndSim,
+        scenes: wing.scenes.list(),
+        currentScene: activeSceneId,
+        saveData: wing.save.all(),
+        hasLayoutEdits: Object.keys(layout.overrides).length > 0 || layout.props.length > 0,
+        state: runtime.latestState,
+        snapshotsCount: runtime.snapshots.length,
+        latestEvent: runtime.latestEvent || runtime.events[runtime.events.length - 1] || null,
+        events: runtime.events
+      });
+    }
+  }
+
+  // Expose live controller API to stage.html & Playwright/Headless harness
+  const api = {
+    runtime,
+    wing,
+    cleanupJuiceOverlays,
+    spawnSavedLevelProps,
+    instrumentGame,
+    stepInstrumentation,
+    getEntityScreenBoxes,
+    patchTuning(patch) {
+      if (!patch || typeof patch !== 'object') return;
+      for (const [k, v] of Object.entries(patch)) {
+        tuning[k] = v;
+        const set = tuneListeners.get(k);
+        if (set) set.forEach(fn => { try { fn(v); } catch {} });
+      }
+      postToWorkbench('tuning-applied', { tuning: { ...tuning } });
+    },
+    patchTables(nextTables) {
+      if (!nextTables || typeof nextTables !== 'object') return;
+      for (const [k, v] of Object.entries(nextTables)) {
+        tables[k] = JSON.parse(JSON.stringify(v));
+        const rows = Array.isArray(tables[k]) ? tables[k] : (tables[k]?.rows || []);
+        const set = tableListeners.get(k);
+        if (set) set.forEach(fn => { try { fn(rows); } catch {} });
+      }
+      postToWorkbench('tables-applied', { tables: JSON.parse(JSON.stringify(tables)) });
+    },
+    async switchScene(sceneId) {
+      await wing.scenes.goto(sceneId);
+    },
+    async grantTestSave(patch = { coins: 1000 }) {
+      for (const [k, v] of Object.entries(patch)) {
+        wing.save.add(k, Number(v) || 0, 0);
+      }
+      if (runtime.rawGame && activeSceneId === 'camp') {
+        await runtime.rawGame.restart();
+      }
+    },
+    async resetSave() {
+      wing.save.reset();
+      if (runtime.rawGame) await runtime.rawGame.restart();
+    },
+    setLowEndSim(enabled) {
+      runtime.lowEndSim = Boolean(enabled);
+      postToWorkbench('lowend-changed', { lowEndSim: runtime.lowEndSim });
+    },
+    moveEntity(entityId, stageX, stageY, snap = true) {
+      const rec = entities.get(entityId);
+      if (!rec || !rec.node || runtime.mode !== '2d') return null;
+      const g = runtime.rawGame;
+      const vx = rec.layerKind === 'ui' ? 0 : (g?.view?.x || 0);
+      const vy = rec.layerKind === 'ui' ? 0 : (g?.view?.y || 0);
+      const nx = Math.max(12, Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))) + vx;
+      const ny = Math.max(12, Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))) + vy;
+      rec.node.x = nx;
+      rec.node.y = ny;
+
+      const uiEntry = layout.uiWidgets.find(w => w.id === entityId);
+      const propEntry = layout.props.find(p => p.id === entityId);
+      if (uiEntry) {
+        uiEntry.anchor = 'free';
+        uiEntry.x = nx;
+        uiEntry.y = ny;
+        if (rec.uiSpec) rec.uiSpec = { ...uiEntry };
+      } else if (propEntry) {
+        propEntry.x = nx;
+        propEntry.y = ny;
+      } else {
+        layout.overrides[entityId] = { ...(layout.overrides[entityId] || {}), x: nx, y: ny };
+      }
+      return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    scaleEntity(entityId, scaleVal) {
+      const rec = entities.get(entityId);
+      if (!rec || !rec.node || runtime.mode !== '2d') return null;
+      const clamped = Number(Math.max(0.45, Math.min(2.6, scaleVal)).toFixed(2));
+      rec.node.scaleX = clamped;
+      rec.node.scaleY = clamped;
+      const uiEntry = layout.uiWidgets.find(w => w.id === entityId);
+      const propEntry = layout.props.find(p => p.id === entityId);
+      if (uiEntry) {
+        uiEntry.scale = clamped;
+        if (rec.uiSpec) rec.uiSpec = { ...uiEntry };
+      } else if (propEntry) {
+        propEntry.scaleX = clamped;
+        propEntry.scaleY = clamped;
+      } else {
+        layout.overrides[entityId] = { ...(layout.overrides[entityId] || {}), scaleX: clamped, scaleY: clamped };
+      }
+      return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    addUiWidget(kind, extra = {}) {
+      if (runtime.mode !== '2d') return null;
+      const spec = {
+        id: `ui_${kind.replace(/[^a-z0-9]/gi, '_')}_${Date.now().toString(36)}`,
+        kind,
+        sceneId: activeSceneId || null,
+        ...extra
+      };
+      layout.uiWidgets.push(spec);
+      spawnUiWidgetOnStage(spec);
+      postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
+      return { widget: spec, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    updateUiWidget(widgetId, patch = {}) {
+      const idx = layout.uiWidgets.findIndex(w => w.id === widgetId);
+      if (idx === -1) return null;
+      const updated = { ...layout.uiWidgets[idx], ...patch };
+      layout.uiWidgets[idx] = updated;
+      // Re-mount cleanly so nine-slice text, badge, and safe-area anchor update in 0ms!
+      const oldRec = entities.get(widgetId);
+      if (oldRec?.node) {
+        try { runtime.rawGame?.remove(oldRec.node); } catch {}
+        entities.delete(widgetId);
+      }
+      const wIdx = spawnedUiWidgets.findIndex(u => u.spec.id === widgetId);
+      if (wIdx >= 0) spawnedUiWidgets.splice(wIdx, 1);
+      spawnUiWidgetOnStage(updated);
+      postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
+      return { widget: updated, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    addLevelProp(kind, stageX, stageY) {
+      if (runtime.mode !== '2d') return null;
+      const x = Math.round((stageX ?? runtime.designWidth * 0.5) / 8) * 8;
+      const y = Math.round((stageY ?? runtime.designHeight * 0.5) / 8) * 8;
+      const spec = {
+        id: `prop_${kind}_${Date.now().toString(36)}`,
+        kind,
+        x,
+        y,
+        sceneId: activeSceneId || null
+      };
+      layout.props.push(spec);
+      spawnLevelPropOnStage(spec);
+      postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
+      return { prop: spec, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    removeLevelProp(entityId) {
+      const idx = layout.props.findIndex(p => p.id === entityId);
+      if (idx >= 0) layout.props.splice(idx, 1);
+      const uIdx = layout.uiWidgets.findIndex(w => w.id === entityId);
+      if (uIdx >= 0) layout.uiWidgets.splice(uIdx, 1);
+      delete layout.overrides[entityId];
+      const rec = entities.get(entityId);
+      if (rec?.node && rec.isSpawnedProp) {
+        try { runtime.rawGame?.remove(rec.node); } catch {}
+        entities.delete(entityId);
+      }
+      const actorIdx = spawnedPropActors.findIndex(a => a.spec.id === entityId);
+      if (actorIdx >= 0) spawnedPropActors.splice(actorIdx, 1);
+      const uiSpawnIdx = spawnedUiWidgets.findIndex(u => u.spec.id === entityId);
+      if (uiSpawnIdx >= 0) spawnedUiWidgets.splice(uiSpawnIdx, 1);
+      postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
+      return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
+    },
+    async resetLayout() {
+      layout.overrides = {};
+      layout.props = [];
+      layout.uiWidgets = [];
+      postToWorkbench('layout-changed', { layout: { overrides: {}, props: [], uiWidgets: [] }, boxes: [] });
+      if (runtime.rawGame) await runtime.rawGame.restart();
+    },
+    getLayout() {
+      return JSON.parse(JSON.stringify(layout));
+    },
+    setSlot(slotId, url) {
+      return applySlot2D(slotId, url);
+    },
+    setPaused(paused) {
+      runtime.pausedByStudio = Boolean(paused);
+      // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
+      if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
+        runtime.rawGame.resume();
+      }
+      postToWorkbench('pause-changed', {
+        paused: runtime.pausedByStudio,
+        boxes: getEntityScreenBoxes(),
+        snapshots: runtime.snapshots
+      });
+    },
+    getTimeline() {
+      return {
+        frame: runtime.frameCount,
+        snapshots: runtime.snapshots,
+        events: runtime.events,
+        inputCount: runtime.currentRunInputs.length,
+        boxes: getEntityScreenBoxes()
+      };
+    },
+    captureNow(label = '手动快照') {
+      const snap = runtime.rawGame?.canvas ? captureThumb(runtime.rawGame.canvas, label) : null;
+      return {
+        snapshot: snap,
+        recentInputs: runtime.currentRunInputs.slice(-300),
+        state: { ...runtime.latestState },
+        boxes: getEntityScreenBoxes()
+      };
+    },
+    async replayRecentInputs(seconds = 5, customInputs = null) {
+      if (!runtime.rawGame) return;
+      const frames = Math.max(60, Math.min(900, Math.round(seconds * 60)));
+      const source = Array.isArray(customInputs) && customInputs.length > 0
+        ? customInputs
+        : runtime.currentRunInputs.slice(-frames);
+      if (!source.length) return;
+      runtime.replayQueue = source.map(s => ({ ...s }));
+      runtime.replayCursor = 0;
+      runtime.replaying = true;
+      runtime.pausedByStudio = false;
+      if (runtime.rawGame.paused) runtime.rawGame.resume();
+      await runtime.rawGame.restart();
+      postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
+    },
+    async runAutomatedAudit( stepCallback ) {
+      // Runs a deterministic 4-persona rapid probe over ~150 frames
+      if (!runtime.rawGame || !stepCallback) return null;
+      const wasStudioPaused = runtime.pausedByStudio;
+      const savedScene = activeSceneId;
+      const savedInputs = [...runtime.currentRunInputs];
+      if (sceneDefs.has('battle') && activeSceneId !== 'battle') {
+        activeSceneId = 'battle';
+      }
+      const personas = [
+        {
+          id: 'novice',
+          name: '新手直觉探针',
+          makeInput: (f) => ({
+            held: f % 50 < 12 ? (f % 100 < 50 ? ['left'] : ['right']) : [],
+            pressed: f % 45 === 10 ? (f % 90 < 45 ? ['left', 'space'] : ['right', 'space']) : [],
+            released: [],
+            ax: f % 50 < 12 ? (f % 100 < 50 ? -1 : 1) : 0,
+            ay: 0,
+            px: runtime.designWidth * (f % 2 === 0 ? 0.3 : 0.7),
+            py: runtime.designHeight * 0.55,
+            pDown: f % 45 === 10,
+            pPressed: f % 45 === 10,
+            pReleased: f % 45 === 14
+          })
+        },
+        {
+          id: 'rusher',
+          name: '高频连按压力探针',
+          makeInput: (f) => ({
+            held: f % 6 < 3 ? ['right', 'up'] : ['left', 'space'],
+            pressed: f % 8 === 0 ? ['left', 'right', 'space'] : [],
+            released: [],
+            ax: f % 6 < 3 ? 1 : -1,
+            ay: f % 10 < 5 ? -1 : 0.5,
+            px: (f * 37) % runtime.designWidth,
+            py: (f * 23) % runtime.designHeight,
+            pDown: f % 8 < 4,
+            pPressed: f % 8 === 0,
+            pReleased: f % 8 === 4
+          })
+        },
+        {
+          id: 'skilled',
+          name: '老手走位反制探针',
+          makeInput: (f) => ({
+            held: f % 36 < 18 ? ['right', 'up'] : ['left', 'down'],
+            pressed: f % 22 === 6 ? ['space'] : [],
+            released: [],
+            ax: Math.sin(f * 0.14),
+            ay: Math.cos(f * 0.11),
+            px: runtime.designWidth * (0.5 + 0.35 * Math.sin(f * 0.12)),
+            py: runtime.designHeight * (0.52 + 0.28 * Math.cos(f * 0.09)),
+            pDown: true,
+            pPressed: f % 20 === 4,
+            pReleased: f % 20 === 18
+          })
+        },
+        {
+          id: 'idle',
+          name: '挂机零输入探针',
+          makeInput: () => ({
+            held: [], pressed: [], released: [], ax: 0, ay: 0,
+            px: runtime.designWidth / 2, py: runtime.designHeight / 2,
+            pDown: false, pPressed: false, pReleased: false
+          })
+        }
+      ];
+
+      const results = [];
+      runtime.replaying = true;
+      runtime.pausedByStudio = false;
+      try {
+        for (const p of personas) {
+          await runtime.rawGame.restart();
+          runtime.events = [];
+          const initialSnap = JSON.stringify(runtime.latestState);
+          let stateChanges = 0;
+          let firstChangeFrame = null;
+          let lastJson = initialSnap;
+          for (let f = 0; f < 150; f++) {
+            runtime.inputInterceptor.injectSynthetic(p.makeInput(f));
+            stepCallback(1 / 60);
+            const cur = JSON.stringify(runtime.latestState);
+            if (cur !== lastJson) {
+              stateChanges++;
+              if (firstChangeFrame === null) firstChangeFrame = f;
+              lastJson = cur;
+            }
+          }
+          results.push({
+            id: p.id,
+            name: p.name,
+            stateChanges,
+            firstFeedbackSeconds: firstChangeFrame !== null ? Number((firstChangeFrame / 60).toFixed(2)) : null,
+            endState: { ...runtime.latestState },
+            eventsTriggered: runtime.events.length
+          });
+        }
+      } finally {
+        runtime.replaying = false;
+        activeSceneId = savedScene;
+        runtime.inputInterceptor.clearSynthetic();
+        runtime.currentRunInputs = savedInputs;
+        await runtime.rawGame.restart();
+        runtime.pausedByStudio = wasStudioPaused;
+      }
+
+      const skilledRun = results.find(r => r.id === 'skilled');
+      const idleRun = results.find(r => r.id === 'idle');
+      const skilledScore = Number(skilledRun?.endState?.score ?? skilledRun?.endState?.collected ?? skilledRun?.eventsTriggered ?? 0);
+      const idleScore = Number(idleRun?.endState?.score ?? idleRun?.endState?.collected ?? 0);
+
+      const report = {
+        ok: runtime.errors.length === 0,
+        fps: runtime.fps,
+        entityCount: entities.size,
+        agencyDelta: Math.max(0, skilledScore - idleScore),
+        errors: [...runtime.errors],
+        warnings: [...runtime.warnings],
+        personas: results,
+        capturedAt: new Date().toISOString()
+      };
+      postToWorkbench('audit-completed', { report });
+      return report;
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.__wingController = api;
+  }
+  return api;
+}
+
+async function fetchInitialProjectBoot() {
+  if (typeof window === 'undefined') return { tuning: {}, slots: {}, tables: {}, layout: {} };
+  if (window.__WING_INLINE_BOOT__) return window.__WING_INLINE_BOOT__;
+  const params = new URLSearchParams(window.location.search);
+  const projectId = params.get('project');
+  if (!projectId) return { tuning: {}, slots: {}, tables: {}, layout: {} };
+  try {
+    const revision = params.get('rev');
+    const query = revision ? `?rev=${encodeURIComponent(revision)}` : '';
+    const res = await fetch(`/games-live/${encodeURIComponent(projectId)}/boot.json${query}`, { cache: 'no-store' });
+    if (!res.ok) return { tuning: {}, slots: {}, tables: {}, layout: {} };
+    return await res.json();
+  } catch {
+    return { tuning: {}, slots: {}, tables: {}, layout: {} };
+  }
+}
+
+export async function wingPlay(options) {
+  const boot = await fetchInitialProjectBoot();
+  const egret2d = (typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play)
+    ? { play: globalThis.Egret.play }
+    : await import('/vendor/egret/egret2d.mjs');
+  const ctrl = createWingController('2d', boot);
+  ctrl.runtime.designWidth = options.width || 960;
+  ctrl.runtime.designHeight = options.height || 540;
+
+  let wrappedGame = null;
+  const userSetup = options.setup;
+  const userUpdate = options.update;
+
+  const stepOne = (dt) => {
+    if (!wrappedGame) return;
+    ctrl.stepInstrumentation(dt);
+    if (userUpdate) userUpdate(dt, wrappedGame, ctrl.wing);
+  };
+
+  let lowEndOdd = false;
+  const weappCanvas = typeof globalThis !== 'undefined' ? globalThis.__WING_WEAPP_MAIN_CANVAS__ : undefined;
+  const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
+  const rawGame = await egret2d.play({
+    ...options,
+    ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
+    ...(weappInsets && !options.insets ? { insets: weappInsets } : {}),
+    seed: options.seed ?? boot.seed ?? 'egret-wing-7',
+    onError(err) {
+      const msg = err?.message || String(err);
+      ctrl.runtime.errors.push(msg);
+      if (typeof window !== 'undefined' && window.parent !== window) {
+        window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
+      }
+      if (options.onError) options.onError(err);
+    },
+    onWarning(warn) {
+      ctrl.runtime.warnings.push(String(warn?.message || warn));
+      if (options.onWarning) options.onWarning(warn);
+    },
+    async setup(g) {
+      ctrl.cleanupJuiceOverlays();
+      ctrl.runtime.events = [];
+      ctrl.runtime.latestEvent = null;
+      wrappedGame = ctrl.instrumentGame(g);
+      ctrl.runtime.wrappedGame = wrappedGame;
+      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      ctrl.spawnSavedLevelProps();
+    },
+    update(dt) {
+      if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if (ctrl.runtime.lowEndSim && !ctrl.runtime.replaying) {
+        lowEndOdd = !lowEndOdd;
+        if (lowEndOdd) return;
+        stepOne(Math.min(0.066, dt * 2));
+        return;
+      }
+      stepOne(dt);
+    }
+  });
+
+  ctrl.runtime.stepOne = stepOne;
+  if (typeof window !== 'undefined' && window.parent !== window) {
+    window.parent.postMessage({
+      source: 'egret-wing-stage',
+      type: 'ready',
+      mode: '2d',
+      width: ctrl.runtime.designWidth,
+      height: ctrl.runtime.designHeight,
+      scenes: ctrl.wing.scenes.list(),
+      currentScene: ctrl.wing.scenes.current
+    }, '*');
+  }
+  return rawGame;
+}
+
+export async function wingPlay3d(options) {
+  const boot = await fetchInitialProjectBoot();
+  const egret3d = (typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d)
+    ? { play3d: window.Egret.play3d, projectToViewport3D: window.Egret.projectToViewport3D }
+    : await import('/vendor/egret/egret3d.mjs');
+  const ctrl = createWingController('3d', boot);
+  ctrl.runtime.designWidth = options.width || 960;
+  ctrl.runtime.designHeight = options.height || 540;
+  ctrl.runtime.project3D = egret3d.projectToViewport3D;
+
+  let wrappedGame = null;
+  const userSetup = options.setup;
+  const userUpdate = options.update;
+
+  const stepOne = (dt) => {
+    if (!wrappedGame) return;
+    ctrl.stepInstrumentation(dt);
+    if (userUpdate) userUpdate(dt, wrappedGame, ctrl.wing);
+  };
+
+  const rawGame = await egret3d.play3d({
+    ...options,
+    seed: options.seed ?? boot.seed ?? 'egret-wing-7-3d',
+    onError(err) {
+      const msg = err?.message || String(err);
+      ctrl.runtime.errors.push(msg);
+      if (typeof window !== 'undefined' && window.parent !== window) {
+        window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
+      }
+      if (options.onError) options.onError(err);
+    },
+    async setup(g) {
+      ctrl.cleanupJuiceOverlays();
+      ctrl.runtime.events = [];
+      ctrl.runtime.latestEvent = null;
+      wrappedGame = ctrl.instrumentGame(g);
+      ctrl.runtime.wrappedGame = wrappedGame;
+      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+    },
+    update(dt) {
+      if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      stepOne(dt);
+    }
+  });
+
+  ctrl.runtime.stepOne = stepOne;
+  if (typeof window !== 'undefined' && window.parent !== window) {
+    window.parent.postMessage({
+      source: 'egret-wing-stage',
+      type: 'ready',
+      mode: '3d',
+      width: ctrl.runtime.designWidth,
+      height: ctrl.runtime.designHeight
+    }, '*');
+  }
+  return rawGame;
+}

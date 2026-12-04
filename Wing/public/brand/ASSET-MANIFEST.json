@@ -1,0 +1,499 @@
+{
+  "identity": "Egret Engine 7 — 墨羽智能",
+  "version": "1.0",
+  "svgCount": 33,
+  "pngCount": 50,
+  "pdfPages": 8,
+  "files": [
+    {
+      "name": "README.md",
+      "bytes": 2955,
+      "sha256": "beb9282a374b30969321f0011daff8b78af348f3a97d3724605423453eb06129"
+    },
+    {
+      "name": "brand-guide.html",
+      "bytes": 40277,
+      "sha256": "9f243f3b95072b299f2e0ab41a273fcee3370d5a590866388745dda181114244"
+    },
+    {
+      "name": "brand-guide.pdf",
+      "bytes": 1748812,
+      "sha256": "64091c1677ec208b2d2b8332fc12b78f27d4e5cb937546bbab2e242415173c88"
+    },
+    {
+      "name": "brand-preview.html",
+      "bytes": 4064,
+      "sha256": "0952567bc3ba289d4b7128f91989a1ee7e678eb05539fa41387014e47a69b299"
+    },
+    {
+      "name": "brand-preview.png",
+      "bytes": 81047,
+      "sha256": "14b0fdda6b7fb303c1d270c679f2c403e8591d1a58826a54dd5834fbe461f687"
+    },
+    {
+      "name": "brand-tokens.css",
+      "bytes": 2091,
+      "sha256": "910d8f730ee636ac84ffcd7f505f11a91ccb188ca64c76f189ce8751db9f2de3"
+    },
+    {
+      "name": "brand-tokens.json",
+      "bytes": 5060,
+      "sha256": "1e3534c8a953449bdac167aba6c06a720e914e9351d0b3977189b19a813d03a3"
+    },
+    {
+      "name": "svg/egret7-compact-mark-reverse.svg",
+      "bytes": 6081,
+      "sha256": "af353d840a987b03bc4b2ac77b1b8788d50295988a62f6b9e1eeaaa5ce5be700"
+    },
+    {
+      "name": "svg/egret7-compact-mark.svg",
+      "bytes": 6082,
+      "sha256": "f97c7e5eac6e996ed0647330fd9c366973d74cdac0a85f022720cabe99403180"
+    },
+    {
+      "name": "svg/egret7-favicon.svg",
+      "bytes": 952,
+      "sha256": "7ba15b4fc0acc5f90bf94d5133b9d089bcacef3e5c5dbc3ea9936593aeca025c"
+    },
+    {
+      "name": "svg/egret7-horizontal-en-mono.svg",
+      "bytes": 15371,
+      "sha256": "9ac42f2ba86099e552d9491efe1899c17988def9cb71f58c10a31826d6bd798b"
+    },
+    {
+      "name": "svg/egret7-horizontal-en-reverse.svg",
+      "bytes": 15371,
+      "sha256": "485c137158dbac1e7afde10cb94b11d569cb9d94039eba42a23e1e2a685ebccd"
+    },
+    {
+      "name": "svg/egret7-horizontal-en-white.svg",
+      "bytes": 15371,
+      "sha256": "b9dab32e59855b4d00a4c2a526c72c94d436c32b7db41cd963352672b0950b6e"
+    },
+    {
+      "name": "svg/egret7-horizontal-en.svg",
+      "bytes": 15371,
+      "sha256": "f896d30aff9073db8de8c714e80e73c740d6fa85c00edf941373ab8f990b5def"
+    },
+    {
+      "name": "svg/egret7-horizontal-zh-mono.svg",
+      "bytes": 16511,
+      "sha256": "759467f32750faa8994241d22020ccc9456bd53d9b12c651fa58506c0be0e479"
+    },
+    {
+      "name": "svg/egret7-horizontal-zh-reverse.svg",
+      "bytes": 16511,
+      "sha256": "494f50d626d91e660469dd4342be1c216875f6f6977d92608fdd088216d242b4"
+    },
+    {
+      "name": "svg/egret7-horizontal-zh-white.svg",
+      "bytes": 16511,
+      "sha256": "08a45726cc7cc0cd39819e3276c6787be36d43c767928417b9de593e93be93a1"
+    },
+    {
+      "name": "svg/egret7-horizontal-zh.svg",
+      "bytes": 16511,
+      "sha256": "b25a4df2f25b89e3016f99fcaffd9ac73cdb64b53daacb10423dc6d4570457ee"
+    },
+    {
+      "name": "svg/egret7-icon-dark.svg",
+      "bytes": 9609,
+      "sha256": "d952468db9b43fd93f573432b163656e27465ffe60c8484d9ea6c8a91911dd4f"
+    },
+    {
+      "name": "svg/egret7-icon.svg",
+      "bytes": 9603,
+      "sha256": "94ee0b850bf4cdaafd03ea050c45bb4b194106f75408602d5d68054cdf8df526"
+    },
+    {
+      "name": "svg/egret7-mark-color.svg",
+      "bytes": 9510,
+      "sha256": "d50d369711bcb727d8aff4cf43ab4c0258c4e9e5f1c7a0818492fcf9574fc4dc"
+    },
+    {
+      "name": "svg/egret7-mark-mono.svg",
+      "bytes": 9521,
+      "sha256": "eeed101ce6c917c18f31ede720d72fa4739ecb24cc171029dc1bb55459149df9"
+    },
+    {
+      "name": "svg/egret7-mark-reverse.svg",
+      "bytes": 9530,
+      "sha256": "cdd9d02e232c01dc012feddf8a2ce50e89a4a3735182b128c0533f00de591601"
+    },
+    {
+      "name": "svg/egret7-mark-white.svg",
+      "bytes": 9527,
+      "sha256": "326a7b7717cf9df90ad6be07218b876e0ac2febcc39fd0f0f9251b9eb793d938"
+    },
+    {
+      "name": "svg/egret7-stacked-en-mono.svg",
+      "bytes": 15363,
+      "sha256": "a991d3a582d9281054792135a1c1bd75012103e97cf48b24773a6744cd2a3ab4"
+    },
+    {
+      "name": "svg/egret7-stacked-en-reverse.svg",
+      "bytes": 15363,
+      "sha256": "dc2fe3f9f8a1146e1199a9cf40645cfe32e0d6b773c1a451b42554d90aca3e10"
+    },
+    {
+      "name": "svg/egret7-stacked-en-white.svg",
+      "bytes": 15363,
+      "sha256": "cd0518ea16377465df6278f05f12b0214207141df55619380208c09ab51d902f"
+    },
+    {
+      "name": "svg/egret7-stacked-en.svg",
+      "bytes": 15363,
+      "sha256": "7eeab3055a07984e4ca8a3333d7a6fae6b288a0c8f82646399ad24a54da7dbc6"
+    },
+    {
+      "name": "svg/egret7-stacked-zh-mono.svg",
+      "bytes": 16492,
+      "sha256": "055af616752cf997cf74b994b51ccc2cb6eada5501d4b3c3ed36034e99ba60c0"
+    },
+    {
+      "name": "svg/egret7-stacked-zh-reverse.svg",
+      "bytes": 16492,
+      "sha256": "7adf2958a3c8c730e40327b6b0f9c86dbf851e42dd0c1b540fb18c437ef92402"
+    },
+    {
+      "name": "svg/egret7-stacked-zh-white.svg",
+      "bytes": 16492,
+      "sha256": "e9e2f71d7a782529c5bd92680082eab549c60562e54b62239f4bf87d95d99860"
+    },
+    {
+      "name": "svg/egret7-stacked-zh.svg",
+      "bytes": 16492,
+      "sha256": "2186ac2d061243804d54f2274715ce4c826d285d03ce1154f92f193297a8705f"
+    },
+    {
+      "name": "svg/egret7-wordmark-en-mono.svg",
+      "bytes": 5987,
+      "sha256": "59112caca668e6f1227a90945a22ed168cbb2ea2288a63d09aca8c55da632bc9"
+    },
+    {
+      "name": "svg/egret7-wordmark-en-reverse.svg",
+      "bytes": 5987,
+      "sha256": "38b51ea16d583a35b5aa74da5eef439b11d0016aae3f5d338f0f49a3ed9ad9a1"
+    },
+    {
+      "name": "svg/egret7-wordmark-en-white.svg",
+      "bytes": 5987,
+      "sha256": "27922ce0fc774a6828b147fe34cd334ffc094a06effe716dcb239372ed154c87"
+    },
+    {
+      "name": "svg/egret7-wordmark-en.svg",
+      "bytes": 5987,
+      "sha256": "61127ca496c4342e5e026cf95d76a8806375f45068b1ed967df5647799b278cb"
+    },
+    {
+      "name": "svg/egret7-wordmark-zh-mono.svg",
+      "bytes": 7126,
+      "sha256": "c1352d43e9c23469b21feff15963fb81635bb1089cd9aa11a2f4da3850beec58"
+    },
+    {
+      "name": "svg/egret7-wordmark-zh-reverse.svg",
+      "bytes": 7126,
+      "sha256": "9ad424ccfb0049ee55010027cde339b8334e6dc13a5b20cf65f566832df722b9"
+    },
+    {
+      "name": "svg/egret7-wordmark-zh-white.svg",
+      "bytes": 7126,
+      "sha256": "54b2168f46551d610cef89cd43d315d4d4d4047dc727610f8dccc3ba135de3ff"
+    },
+    {
+      "name": "svg/egret7-wordmark-zh.svg",
+      "bytes": 7126,
+      "sha256": "0d8fcc48bab50de822670a89fadbcd21c077e76c235ec1cea06825e24918b775"
+    },
+    {
+      "name": "png/egret7-compact-mark-reverse.png",
+      "bytes": 20934,
+      "sha256": "a5455f7b8998cfb13b9c3ea3a4ffc83ef04c4fbc56aaf348140628b1dde15fe8"
+    },
+    {
+      "name": "png/egret7-compact-mark.png",
+      "bytes": 24839,
+      "sha256": "438c1a862dadd53511b457bb5f55c1cbc6219708819f005765295e171426d1f2"
+    },
+    {
+      "name": "png/egret7-favicon-16.png",
+      "bytes": 521,
+      "sha256": "dfe8ab42d00d53ffe522274c502c3954eddbfb64f7012ae5c43384cf1cde2eab"
+    },
+    {
+      "name": "png/egret7-favicon-24.png",
+      "bytes": 816,
+      "sha256": "fb27f8611e2bd9444d442f0a2e5add9e406d2c053f4cc31cf20cae341c011377"
+    },
+    {
+      "name": "png/egret7-favicon-32.png",
+      "bytes": 1062,
+      "sha256": "57edeacf709faf9ab11038cc59dc95ce9b70e97837811eef53748e5653605a34"
+    },
+    {
+      "name": "png/egret7-favicon-48.png",
+      "bytes": 1569,
+      "sha256": "d5f1b07870aa54823fd0b20859693a8eb5cc66a8a42ef57d67cbed25d2888b52"
+    },
+    {
+      "name": "png/egret7-favicon-64.png",
+      "bytes": 2074,
+      "sha256": "b89845db4acf003774576879cb44b44c8833d6d84bd11d6a11e1d6012ed8cd6f"
+    },
+    {
+      "name": "png/egret7-favicon.ico",
+      "bytes": 6651,
+      "sha256": "0a8fe0983974c51793581e5254e312459080722c446480e0965a371fe435fab6"
+    },
+    {
+      "name": "png/egret7-favicon.png",
+      "bytes": 2074,
+      "sha256": "b89845db4acf003774576879cb44b44c8833d6d84bd11d6a11e1d6012ed8cd6f"
+    },
+    {
+      "name": "png/egret7-horizontal-en-mono.png",
+      "bytes": 36365,
+      "sha256": "fbdbbfdca7d5c50341da0a5d0b25eb00aef7c24e758d2839ce1625ad0c8690d3"
+    },
+    {
+      "name": "png/egret7-horizontal-en-reverse.png",
+      "bytes": 31701,
+      "sha256": "0917bc552aea0a5a0f3caf7b5bac8cbfd4c21f9cb52ca506a90d46592e801bb5"
+    },
+    {
+      "name": "png/egret7-horizontal-en-white.png",
+      "bytes": 28911,
+      "sha256": "b0f7d02c6fcac82ae95116af19d4e51791b30b804d1e8304854f72d441fbdec4"
+    },
+    {
+      "name": "png/egret7-horizontal-en.png",
+      "bytes": 37303,
+      "sha256": "d079c254db45a498b76c21e71870a4a88c7099edae3c0766a43f73c7de2590ed"
+    },
+    {
+      "name": "png/egret7-horizontal-zh-mono.png",
+      "bytes": 53268,
+      "sha256": "89b1405db81d8c5f5d3707993c24dae4688a84837563dafb78b2e5421f741acb"
+    },
+    {
+      "name": "png/egret7-horizontal-zh-reverse.png",
+      "bytes": 46032,
+      "sha256": "9f0c02d62e764028ef811202590dd0b2c37e1b68dc0b8c3ae9e23759d62e6b66"
+    },
+    {
+      "name": "png/egret7-horizontal-zh-white.png",
+      "bytes": 42024,
+      "sha256": "22a811fbc4d9aba9de4f27c11a17538f706419da48d18fdf0c8de5288490b651"
+    },
+    {
+      "name": "png/egret7-horizontal-zh.png",
+      "bytes": 54752,
+      "sha256": "4a01406af5c12669bfde9da4c0554cdbc0dcc82f87ee28c1262df9bb086419a0"
+    },
+    {
+      "name": "png/egret7-icon-128.png",
+      "bytes": 5053,
+      "sha256": "7f417aed9ce0ae90b67fa3c877cb71a4e66c6a19e2e9b1347055b870ad1b0d6c"
+    },
+    {
+      "name": "png/egret7-icon-180.png",
+      "bytes": 7499,
+      "sha256": "9e96ccf0fa440e78e9985c9232001ee4ea4aedbd23dcdfe9b8fee8ca974d449d"
+    },
+    {
+      "name": "png/egret7-icon-192.png",
+      "bytes": 8225,
+      "sha256": "5e82810e318d98abf17307bb0b11da83d98295112bbb118490f323b743734309"
+    },
+    {
+      "name": "png/egret7-icon-256.png",
+      "bytes": 11646,
+      "sha256": "2b31d143011e4cd1aeb738e6e1c387d000501637c7f251e7eb0847e3c59d2ab7"
+    },
+    {
+      "name": "png/egret7-icon-512.png",
+      "bytes": 27067,
+      "sha256": "59b686de711299cf790c71b30a51c385d26cc42b5014917f6b2b5940a3c72502"
+    },
+    {
+      "name": "png/egret7-icon-96.png",
+      "bytes": 3606,
+      "sha256": "5a4f77f34ac7ef6c7454f0ed86c42913cf978f94240aa813560d5e1906c9de58"
+    },
+    {
+      "name": "png/egret7-icon-dark-128.png",
+      "bytes": 5461,
+      "sha256": "86e37b348a84fefe513f3c6da451745ec816d9d164279d6a630610d3b30d4754"
+    },
+    {
+      "name": "png/egret7-icon-dark-180.png",
+      "bytes": 8098,
+      "sha256": "122b52e7c27892973ff260ecfbc062765ccf5d115584f6aba99eba3b914fec65"
+    },
+    {
+      "name": "png/egret7-icon-dark-192.png",
+      "bytes": 8883,
+      "sha256": "7535d9e260e5d2f84b4a02be911dbb7135325bfc0a978f2bd598cf6e9af1afff"
+    },
+    {
+      "name": "png/egret7-icon-dark-256.png",
+      "bytes": 12877,
+      "sha256": "5a13ecc9440f16469f1d4e45c9b9b8ed6151997893925937f79e72e540a638e7"
+    },
+    {
+      "name": "png/egret7-icon-dark-512.png",
+      "bytes": 31716,
+      "sha256": "f1ddb0da5e32d7fdde81b23cad472c48091028a93c4291830515c58a91bf3da3"
+    },
+    {
+      "name": "png/egret7-icon-dark-96.png",
+      "bytes": 3804,
+      "sha256": "d022fd9838554d013750d36863ad9136657e61251ece3ee3eaa9ebb126be84f7"
+    },
+    {
+      "name": "png/egret7-icon-dark.png",
+      "bytes": 31716,
+      "sha256": "f1ddb0da5e32d7fdde81b23cad472c48091028a93c4291830515c58a91bf3da3"
+    },
+    {
+      "name": "png/egret7-icon.png",
+      "bytes": 27067,
+      "sha256": "59b686de711299cf790c71b30a51c385d26cc42b5014917f6b2b5940a3c72502"
+    },
+    {
+      "name": "png/egret7-mark-color.png",
+      "bytes": 59203,
+      "sha256": "ca24447acd501b6391db58d854e4096e007cb0331b298ccd7f458b605f5a736f"
+    },
+    {
+      "name": "png/egret7-mark-mono.png",
+      "bytes": 57652,
+      "sha256": "4321bc4deafdd53fa3f5694622cbe29991c15ada60ea34e6c839de3d71230068"
+    },
+    {
+      "name": "png/egret7-mark-reverse.png",
+      "bytes": 49165,
+      "sha256": "0e8e754b83fbe6646182cee277ae26164439c79c43f7a0d9ddb80580f60cf5e6"
+    },
+    {
+      "name": "png/egret7-mark-white.png",
+      "bytes": 45060,
+      "sha256": "7d053eb9404519746fe347ea876e2559043e3feb95379eeea2efd474a67a9142"
+    },
+    {
+      "name": "png/egret7-stacked-en-mono.png",
+      "bytes": 92703,
+      "sha256": "19d8e00358c0a5941ac398561b1bbd34299792113858eead5d6120c4b00daaee"
+    },
+    {
+      "name": "png/egret7-stacked-en-reverse.png",
+      "bytes": 78042,
+      "sha256": "3dfd2a20f5ccff6852526cb3dfd48852c752f4e0f60e189d5b63d935e99e66dc"
+    },
+    {
+      "name": "png/egret7-stacked-en-white.png",
+      "bytes": 72096,
+      "sha256": "c702f9f80f55b8a2af5e939dcf53a024943ba671deea48da3ed16eb936d2123d"
+    },
+    {
+      "name": "png/egret7-stacked-en.png",
+      "bytes": 94565,
+      "sha256": "62ff6027375c592990112cbde6225e66b615d7cef7aa58747cde98b30e8bf98a"
+    },
+    {
+      "name": "png/egret7-stacked-zh-mono.png",
+      "bytes": 128593,
+      "sha256": "868c50fd665611d73a7763a0a9774004437ea8a9b3ecd10678527b7314effcda"
+    },
+    {
+      "name": "png/egret7-stacked-zh-reverse.png",
+      "bytes": 107029,
+      "sha256": "a7de6d7e2469ecf037e88260e814454fb33a20e059ec7d86619c8fa8874c7d03"
+    },
+    {
+      "name": "png/egret7-stacked-zh-white.png",
+      "bytes": 98349,
+      "sha256": "7b7d6d087ccc912cfeba97739084c247dd02b39d7eed5f1e7a3eda4fa411c850"
+    },
+    {
+      "name": "png/egret7-stacked-zh.png",
+      "bytes": 130759,
+      "sha256": "be43e668f6296adfd3a2e4a36fee30b15889dfc0a5d0dbda23b5c1071759f656"
+    },
+    {
+      "name": "png/egret7-wordmark-en-mono.png",
+      "bytes": 15568,
+      "sha256": "00ce5de2745b6b02ff826d5a028bb54bb30ca70b0638c8ed315205eb827f0658"
+    },
+    {
+      "name": "png/egret7-wordmark-en-reverse.png",
+      "bytes": 13561,
+      "sha256": "1a289ed95bd75d38d664b5f13a5c2735bc2ad484bca858cfdbb8a07e902be012"
+    },
+    {
+      "name": "png/egret7-wordmark-en-white.png",
+      "bytes": 12761,
+      "sha256": "9e0297fdcc512e1414abf0653a516a402f174b294e2784d63fdb3806e13a92f2"
+    },
+    {
+      "name": "png/egret7-wordmark-en.png",
+      "bytes": 15727,
+      "sha256": "ca0573e2e3d8664ef41fe697e3e96a8a8eaecc064b7c9e16f84e7a5d00a932d0"
+    },
+    {
+      "name": "png/egret7-wordmark-zh-mono.png",
+      "bytes": 31839,
+      "sha256": "e5ad1519bed7740bf732d5bc1375e076b4777d8513350a6961fbdf9939e7678e"
+    },
+    {
+      "name": "png/egret7-wordmark-zh-reverse.png",
+      "bytes": 27863,
+      "sha256": "17ed13e3e0fffafe8cdad7cff525c2331a24baaf45cff942080a0b7ab8320b76"
+    },
+    {
+      "name": "png/egret7-wordmark-zh-white.png",
+      "bytes": 25585,
+      "sha256": "d22c6550cb3e7c3a11ae7aa4d7768ac280afd63638de2f38d8b7ef9c23422c4c"
+    },
+    {
+      "name": "png/egret7-wordmark-zh.png",
+      "bytes": 32354,
+      "sha256": "629070061d5daed461335d0a6f814f2ceb24ae2cffc04c3030a5480c4f06387a"
+    },
+    {
+      "name": "source/build-identity.mjs",
+      "bytes": 6741,
+      "sha256": "63cda6ca7b47ab42df42d9c6b79846013867554b255425a671b51e9fd46614a9"
+    },
+    {
+      "name": "source/export-png.mjs",
+      "bytes": 2126,
+      "sha256": "bd65444985954b49dc94484976ab90b1bde7d7fbb81eb87e92a9ab92e568cb07"
+    },
+    {
+      "name": "source/print-guide.mjs",
+      "bytes": 2067,
+      "sha256": "7a1a1456d7f19a61139b0745f0656d7c03b9e1be88ae6c2e39ef9cbe51f9c021"
+    },
+    {
+      "name": "source/ink-curves.json",
+      "bytes": 10121,
+      "sha256": "c53c7f3a28b55c19f15110f5cae0c8c7d63379b81d61bdb9a0d3e9db730dc4bb"
+    },
+    {
+      "name": "source/wordmark-outlines.json",
+      "bytes": 34484,
+      "sha256": "4fc15268f6c71f2ef53da27cd346e78121fdc79b193123611b9845cf804ef5a9"
+    },
+    {
+      "name": "source/generate-wordmark-outlines.ps1",
+      "bytes": 12449,
+      "sha256": "f0baa4a446fdce14f99f034b25d4dc995ada72b65b11f15b4cf2b8812a81c9c7"
+    },
+    {
+      "name": "source/png-export-manifest.json",
+      "bytes": 7667,
+      "sha256": "e9021d3d68715833cb40be62a4e03af131d39fe8fc1efa024416112c85efa479"
+    }
+  ]
+}

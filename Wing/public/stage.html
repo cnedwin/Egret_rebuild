@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <link rel="icon" type="image/svg+xml" href="/brand/svg/egret7-favicon.svg" />
+  <title>白鹭引擎 7 · Wing 实时舞台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      width: 100%;
+      height: 100%;
+      background: #0B141B;
+    }
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      user-select: none;
+    }
+    #egret-boot-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #0B141B;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #egret-boot-splash.ready {
+      opacity: 0;
+    }
+    #egret-boot-splash img {
+      width: 248px;
+      height: auto;
+      object-fit: contain;
+    }
+    #egret-boot-splash span {
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      color: #F2F7F7;
+      opacity: 0.78;
+    }
+    #inspect-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      pointer-events: none;
+    }
+    #inspect-layer.active {
+      pointer-events: auto;
+      cursor: grab;
+      background-color: rgba(11, 20, 27, 0.14);
+      background-image: radial-gradient(rgba(101, 220, 209, 0.22) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    #inspect-layer.active.placing {
+      cursor: copy;
+    }
+    #inspect-layer.active.dragging {
+      cursor: grabbing;
+    }
+    .edit-top-hint {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 55;
+      padding: 4px 14px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: rgba(16, 24, 32, 0.94);
+      border: 1px solid rgba(101, 220, 209, 0.55);
+      color: #FFFFFF;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .reticle {
+      position: absolute;
+      border: 2px dashed rgba(101, 220, 209, 0.88);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+    .reticle.locked {
+      border-style: solid;
+      border-color: #fbbf24;
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3), 0 0 26px rgba(251, 191, 36, 0.45);
+    }
+    .reticle-tag {
+      position: absolute;
+      left: 0;
+      top: -27px;
+      white-space: nowrap;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(8, 15, 30, 0.94);
+      color: #67e8f9;
+      border: 1px solid rgba(34, 211, 238, 0.5);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+    .reticle.locked .reticle-tag {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.7);
+    }
+    .resize-knob {
+      position: absolute;
+      right: -7px;
+      bottom: -7px;
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      background: #fbbf24;
+      border: 2px solid #090d16;
+      pointer-events: auto;
+      cursor: nwse-resize;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    }
+    .delete-prop-btn {
+      position: absolute;
+      left: 0;
+      bottom: -26px;
+      white-space: nowrap;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: rgba(159, 18, 57, 0.95);
+      color: #ffe4e6;
+      border: 1px solid #fb7185;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #scrub-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #050811;
+    }
+    #scrub-overlay.visible {
+      display: flex;
+    }
+    #scrub-overlay img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: contrast(1.03);
+    }
+    #scrub-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fde68a;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+    #safe-area-guide {
+      position: fixed;
+      inset: 0;
+      z-index: 48;
+      pointer-events: none;
+      display: none;
+    }
+    #safe-area-guide.visible {
+      display: block;
+    }
+    .safe-frame-box {
+      position: absolute;
+      inset: 14px 16px 16px 16px;
+      border: 1.5px dashed rgba(52, 211, 153, 0.72);
+      border-radius: 10px;
+    }
+    .safe-notch-pill {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 128px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(11, 20, 27, 0.92);
+      border: 1.5px solid rgba(251, 113, 133, 0.8);
+      color: #fda4af;
+      font-size: 10px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .weapp-capsule-mock {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      width: 92px;
+      height: 32px;
+      border-radius: 999px;
+      background: rgba(16, 24, 32, 0.94);
+      border: 1.5px solid rgba(251, 191, 36, 0.88);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+    }
+    .safe-home-bar {
+      position: absolute;
+      bottom: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 136px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.75);
+    }
+  </style>
+</head>
+<body>
+  <div id="egret-boot-splash">
+    <img src="/brand/svg/egret7-horizontal-zh-reverse.svg" alt="白鹭引擎 7" />
+    <span>EGRET ENGINE 7 · WEBGL2 STAGE</span>
+  </div>
+  <div id="safe-area-guide" data-testid="safe-area-guide">
+    <div class="safe-frame-box"></div>
+    <div class="safe-notch-pill">📵 刘海/灵动岛禁区</div>
+    <div class="weapp-capsule-mock" title="微信/抖音小游戏右上角原生胶囊按钮禁区 (87×32)">
+      <span>•••</span>
+      <span style="opacity:0.4">|</span>
+      <span>⊙</span>
+    </div>
+    <div class="safe-home-bar"></div>
+  </div>
+  <div id="scrub-overlay">
+    <img id="scrub-img" alt="历史帧快照" />
+    <div id="scrub-badge">⏪ 历史回溯帧</div>
+  </div>
+  <div id="inspect-layer" data-testid="stage-inspect-layer"></div>
+
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    const projectId = params.get('project') || 'catch-the-moon';
+    const rev = params.get('t') || Date.now();
+    const inspectLayer = document.getElementById('inspect-layer');
+    const scrubOverlay = document.getElementById('scrub-overlay');
+    const scrubImg = document.getElementById('scrub-img');
+    const scrubBadge = document.getElementById('scrub-badge');
+
+    let hoverBox = null;
+    let lockedEntityId = null;
+    let editTool = 'move'; // 'move' | 'inspect' | 'place:bumper' | 'place:coin' | 'place:shield' | 'place:hazard'
+    let dragState = null;  // { mode: 'move'|'scale', id, startClientX, startClientY, origStageX, origStageY, origScale, moved }
+
+    const PROP_LABELS = {
+      bumper: '🟢 弹簧跳板',
+      coin: '🪙 星芒金币',
+      shield: '🛡️ 圣盾晶球',
+      hazard: '🔺 激光尖刺'
+    };
+
+    function clientToStageCoords(clientX, clientY) {
+      const ctrl = window.__wingController;
+      const canvas = ctrl?.runtime?.rawGame?.canvas;
+      if (!ctrl || !canvas) return { x: 480, y: 270, cRect: { left: 0, top: 0, width: 960, height: 540 } };
+      const cRect = canvas.getBoundingClientRect();
+      const sx = ((clientX - cRect.left) / Math.max(1, cRect.width)) * ctrl.runtime.designWidth;
+      const sy = ((clientY - cRect.top) / Math.max(1, cRect.height)) * ctrl.runtime.designHeight;
+      return { x: sx, y: sy, cRect };
+    }
+
+    function renderReticles() {
+      const ctrl = window.__wingController;
+      inspectLayer.innerHTML = '';
+      if (!ctrl || !inspectLayer.classList.contains('active')) return;
+
+      const hint = document.createElement('div');
+      hint.className = 'edit-top-hint';
+      if (editTool.startsWith('place:')) {
+        const kind = editTool.slice('place:'.length);
+        hint.textContent = `➕ 点击画布任意位置放置【${PROP_LABELS[kind] || kind}】（按住 Shift 可连续放置）`;
+      } else if (ctrl.runtime.mode === '3d') {
+        hint.textContent = '🎯 3D 舞台编辑态：点击任意三维实体即可选中并在右侧对话定向修改';
+      } else {
+        hint.textContent = '✋ 画布直编模式：直接按住对象拖拽挪位置 · 拖右下黄点缩放 · 选中后也可直接对话精修';
+      }
+      inspectLayer.appendChild(hint);
+
+      const boxes = ctrl.getEntityScreenBoxes();
+      const canvas = ctrl.runtime.rawGame?.canvas;
+      const cRect = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+
+      const drawBox = (b, locked) => {
+        const el = document.createElement('div');
+        el.className = 'reticle' + (locked ? ' locked' : '');
+        el.style.left = `${cRect.left + b.left}px`;
+        el.style.top = `${cRect.top + b.top}px`;
+        el.style.width = `${Math.max(24, b.width)}px`;
+        el.style.height = `${Math.max(24, b.height)}px`;
+
+        const tag = document.createElement('div');
+        tag.className = 'reticle-tag';
+        const coordStr = b.props?.x !== undefined ? ` · (${b.props.x}, ${b.props.y})` : '';
+        tag.textContent = `${locked ? '✋ ' : ''}${b.label}${coordStr}`;
+        el.appendChild(tag);
+
+        if (locked && ctrl.runtime.mode === '2d') {
+          const knob = document.createElement('div');
+          knob.className = 'resize-knob';
+          knob.title = '按住拖拽缩放尺寸';
+          knob.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            dragState = {
+              mode: 'scale',
+              id: b.id,
+              startClientX: ev.clientX,
+              startClientY: ev.clientY,
+              origScale: Number(b.props?.scaleX || 1),
+              moved: false
+            };
+            inspectLayer.classList.add('dragging');
+          });
+          el.appendChild(knob);
+
+          if (b.isSpawnedProp) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'delete-prop-btn';
+            delBtn.textContent = '✕ 删除';
+            delBtn.addEventListener('pointerdown', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              const out = ctrl.removeLevelProp(b.id);
+              lockedEntityId = null;
+              renderReticles();
+              window.parent.postMessage({
+                source: 'egret-wing-stage',
+                type: 'layout-updated',
+                layout: out.layout
+              }, '*');
+            });
+            el.appendChild(delBtn);
+          }
+        }
+        inspectLayer.appendChild(el);
+      };
+
+      if (hoverBox && hoverBox.id !== lockedEntityId) drawBox(hoverBox, false);
+      if (lockedEntityId) {
+        const found = boxes.find(x => x.id === lockedEntityId);
+        if (found) drawBox(found, true);
+      }
+    }
+
+    function pickAt(clientX, clientY) {
+      const ctrl = window.__wingController;
+      if (!ctrl || !ctrl.runtime.rawGame?.canvas) return null;
+      const cRect = ctrl.runtime.rawGame.canvas.getBoundingClientRect();
+      const x = clientX - cRect.left;
+      const y = clientY - cRect.top;
+      const boxes = ctrl.getEntityScreenBoxes().filter(b => b.role !== 'backdrop');
+      const hits = boxes.filter(b => x >= b.left - 8 && x <= b.left + b.width + 8 && y >= b.top - 8 && y <= b.top + b.height + 8);
+      if (!hits.length) return null;
+      hits.sort((a, b) => (a.width * a.height) - (b.width * b.height));
+      return hits[0];
+    }
+
+    inspectLayer.addEventListener('pointerdown', (e) => {
+      const ctrl = window.__wingController;
+      if (!ctrl || !inspectLayer.classList.contains('active')) return;
+      e.preventDefault();
+
+      if (editTool.startsWith('place:')) {
+        const kind = editTool.slice('place:'.length);
+        const { x, y } = clientToStageCoords(e.clientX, e.clientY);
+        const added = ctrl.addLevelProp(kind, x, y);
+        if (added?.prop) {
+          lockedEntityId = added.prop.id;
+          if (!e.shiftKey) {
+            editTool = 'move';
+            inspectLayer.classList.remove('placing');
+          }
+          renderReticles();
+          const hit = ctrl.getEntityScreenBoxes().find(b => b.id === added.prop.id) || null;
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'layout-updated',
+            layout: added.layout,
+            placedKind: kind,
+            entity: hit
+          }, '*');
+        }
+        return;
+      }
+
+      const hit = pickAt(e.clientX, e.clientY);
+      lockedEntityId = hit ? hit.id : null;
+      renderReticles();
+      window.parent.postMessage({
+        source: 'egret-wing-stage',
+        type: 'entity-selected',
+        entity: hit
+      }, '*');
+
+      if (hit && ctrl.runtime.mode === '2d') {
+        const { x, y } = clientToStageCoords(e.clientX, e.clientY);
+        dragState = {
+          mode: 'move',
+          id: hit.id,
+          offsetStageX: (hit.props?.x ?? x) - x,
+          offsetStageY: (hit.props?.y ?? y) - y,
+          moved: false
+        };
+        inspectLayer.classList.add('dragging');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const ctrl = window.__wingController;
+      if (!ctrl || !inspectLayer.classList.contains('active')) return;
+
+      if (dragState) {
+        if (dragState.mode === 'move') {
+          const { x, y } = clientToStageCoords(e.clientX, e.clientY);
+          ctrl.moveEntity(dragState.id, x + dragState.offsetStageX, y + dragState.offsetStageY, !e.shiftKey);
+          dragState.moved = true;
+          renderReticles();
+        } else if (dragState.mode === 'scale') {
+          const deltaPx = (e.clientX - dragState.startClientX) + (e.clientY - dragState.startClientY);
+          const nextScale = dragState.origScale + deltaPx * 0.008;
+          ctrl.scaleEntity(dragState.id, nextScale);
+          dragState.moved = true;
+          renderReticles();
+        }
+        return;
+      }
+
+      hoverBox = pickAt(e.clientX, e.clientY);
+      renderReticles();
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!dragState) return;
+      const ctrl = window.__wingController;
+      const finished = dragState;
+      dragState = null;
+      inspectLayer.classList.remove('dragging');
+      if (finished.moved && ctrl) {
+        const updatedBox = ctrl.getEntityScreenBoxes().find(b => b.id === finished.id) || null;
+        window.parent.postMessage({
+          source: 'egret-wing-stage',
+          type: 'layout-updated',
+          layout: ctrl.getLayout(),
+          entity: updatedBox
+        }, '*');
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.altKey && e.code === 'Space') {
+        e.preventDefault();
+        window.parent.postMessage({ source: 'egret-wing-stage', type: 'hotkey-spark' }, '*');
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && lockedEntityId && inspectLayer.classList.contains('active')) {
+        const ctrl = window.__wingController;
+        const box = ctrl?.getEntityScreenBoxes().find(b => b.id === lockedEntityId);
+        if (box?.isSpawnedProp) {
+          e.preventDefault();
+          const out = ctrl.removeLevelProp(lockedEntityId);
+          lockedEntityId = null;
+          renderReticles();
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'layout-updated',
+            layout: out.layout
+          }, '*');
+        }
+      }
+    });
+
+    window.addEventListener('message', async (e) => {
+      if (e.source !== window.parent) return;
+      const msg = e.data;
+      if (!msg || msg.target !== 'egret-wing-stage') return;
+      const ctrl = window.__wingController;
+      if (!ctrl) return;
+
+      if (msg.type === 'tuning-patch') {
+        ctrl.patchTuning(msg.patch);
+      } else if (msg.type === 'tables-patch') {
+        ctrl.patchTables(msg.tables);
+      } else if (msg.type === 'switch-scene') {
+        scrubOverlay.classList.remove('visible');
+        inspectLayer.classList.remove('active');
+        ctrl.setPaused(false);
+        await ctrl.switchScene(msg.sceneId);
+      } else if (msg.type === 'grant-test-save') {
+        await ctrl.grantTestSave(msg.patch || { coins: 1000 });
+      } else if (msg.type === 'reset-save') {
+        await ctrl.resetSave();
+      } else if (msg.type === 'set-lowend-sim') {
+        ctrl.setLowEndSim(Boolean(msg.enabled));
+      } else if (msg.type === 'slot-update') {
+        await ctrl.setSlot(msg.slotId, msg.url);
+      } else if (msg.type === 'set-paused') {
+        scrubOverlay.classList.remove('visible');
+        ctrl.setPaused(!!msg.paused);
+        const active = msg.inspect !== undefined ? !!msg.inspect : !!msg.paused;
+        inspectLayer.classList.toggle('active', active);
+        if (!active) {
+          editTool = 'move';
+          inspectLayer.classList.remove('placing');
+        }
+        renderReticles();
+      } else if (msg.type === 'set-inspect') {
+        inspectLayer.classList.toggle('active', !!msg.inspect);
+        if (msg.inspect) ctrl.setPaused(true);
+        renderReticles();
+      } else if (msg.type === 'set-edit-tool') {
+        editTool = msg.tool || 'move';
+        inspectLayer.classList.add('active');
+        inspectLayer.classList.toggle('placing', editTool.startsWith('place:'));
+        ctrl.setPaused(true);
+        renderReticles();
+      } else if (msg.type === 'set-safe-guide') {
+        document.getElementById('safe-area-guide')?.classList.toggle('visible', Boolean(msg.visible));
+      } else if (msg.type === 'add-ui-widget') {
+        ctrl.setPaused(true);
+        inspectLayer.classList.add('active');
+        const added = ctrl.addUiWidget(msg.kind || 'scale9-btn', msg.extra || {});
+        if (added?.widget) {
+          lockedEntityId = added.widget.id;
+          renderReticles();
+          const selBox = (added.boxes || []).find(b => b.id === added.widget.id) || null;
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'layout-updated',
+            layout: added.layout,
+            placedKind: `ui:${msg.kind}`
+          }, '*');
+          if (selBox) {
+            window.parent.postMessage({
+              source: 'egret-wing-stage',
+              type: 'entity-selected',
+              entity: selBox
+            }, '*');
+          }
+        }
+      } else if (msg.type === 'update-ui-widget') {
+        const updated = ctrl.updateUiWidget(msg.widgetId, msg.patch || {});
+        if (updated?.widget) {
+          lockedEntityId = updated.widget.id;
+          renderReticles();
+          const selBox = (updated.boxes || []).find(b => b.id === updated.widget.id) || null;
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'layout-updated',
+            layout: updated.layout
+          }, '*');
+          if (selBox) {
+            window.parent.postMessage({
+              source: 'egret-wing-stage',
+              type: 'entity-selected',
+              entity: selBox
+            }, '*');
+          }
+        }
+      } else if (msg.type === 'spawn-prop-center') {
+        ctrl.setPaused(true);
+        inspectLayer.classList.add('active');
+        const jitterX = ctrl.runtime.designWidth * 0.5 + (Math.random() * 140 - 70);
+        const jitterY = ctrl.runtime.designHeight * 0.52 + (Math.random() * 90 - 45);
+        const added = ctrl.addLevelProp(msg.kind || 'bumper', jitterX, jitterY);
+        if (added?.prop) {
+          lockedEntityId = added.prop.id;
+          renderReticles();
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'layout-updated',
+            layout: added.layout,
+            placedKind: msg.kind
+          }, '*');
+        }
+      } else if (msg.type === 'reset-layout') {
+        lockedEntityId = null;
+        await ctrl.resetLayout();
+        renderReticles();
+      } else if (msg.type === 'clear-selection') {
+        lockedEntityId = null;
+        hoverBox = null;
+        renderReticles();
+      } else if (msg.type === 'scrub-snapshot') {
+        if (msg.snapshot && msg.snapshot.dataUrl) {
+          ctrl.setPaused(true);
+          scrubImg.src = msg.snapshot.dataUrl;
+          scrubBadge.textContent = `⏪ 历史时刻 ${msg.snapshot.time}s${msg.snapshot.event ? ' · ' + msg.snapshot.event : ''}`;
+          scrubOverlay.classList.add('visible');
+        } else {
+          scrubOverlay.classList.remove('visible');
+        }
+      } else if (msg.type === 'restart') {
+        scrubOverlay.classList.remove('visible');
+        inspectLayer.classList.remove('active', 'placing');
+        lockedEntityId = null;
+        ctrl.setPaused(false);
+        await ctrl.runtime.rawGame?.restart();
+      } else if (msg.type === 'replay-recent') {
+        scrubOverlay.classList.remove('visible');
+        inspectLayer.classList.remove('active', 'placing');
+        await ctrl.replayRecentInputs(msg.seconds || 5, msg.inputs || null);
+      } else if (msg.type === 'capture-moment') {
+        const captured = ctrl.captureNow(msg.label || '灵感瞬间');
+        window.parent.postMessage({
+          source: 'egret-wing-stage',
+          type: 'moment-captured',
+          requestId: msg.requestId,
+          captured
+        }, '*');
+      } else if (msg.type === 'run-audit') {
+        const report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne);
+        window.parent.postMessage({
+          source: 'egret-wing-stage',
+          type: 'audit-result',
+          requestId: msg.requestId,
+          report
+        }, '*');
+      }
+    });
+
+    try {
+      const query = new URLSearchParams({ v: String(rev) });
+      if (params.has('rev')) query.set('rev', params.get('rev'));
+      await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
+    } catch (err) {
+      window.__stageBootError = (err?.message || String(err)) + (err?.cause ? ' | Cause: ' + (err.cause?.message || err.cause) : '');
+      console.error('STAGE_BOOT_ERR:', window.__stageBootError);
+      window.parent.postMessage({
+        source: 'egret-wing-stage',
+        type: 'runtime-error',
+        message: window.__stageBootError
+      }, '*');
+    } finally {
+      const splash = document.getElementById('egret-boot-splash');
+      if (splash) {
+        splash.classList.add('ready');
+        setTimeout(() => splash.remove(), 260);
+      }
+    }
+  </script>
+</body>
+</html>

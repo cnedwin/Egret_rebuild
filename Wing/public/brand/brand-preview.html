@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Egret Engine 7 · Visual identity preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;width:1600px;height:1000px;background:#F2F7F7;color:#101820;font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow:hidden}
+.board{width:1600px;height:1000px;padding:42px;display:grid;grid-template-rows:86px 1fr 222px;gap:20px}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #c6d4d6;padding-bottom:20px}
+.kicker{font-size:16px;letter-spacing:3px;text-transform:uppercase;color:#007F82;font-weight:600}
+h1{font-size:34px;font-weight:600;letter-spacing:1px;margin:3px 0 0}
+.righthead{font-size:17px;color:#52636B;text-align:right;line-height:1.45}.righthead b{color:#101820;font-weight:600}
+.main{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;min-height:0}
+.panel{background:#fff;border:1px solid #d7e5e5;border-radius:18px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.panel.dark{background:#0B141B;color:#fff;border:none}
+.panel .small{position:absolute;top:24px;left:26px;color:#52636B;font-size:15px;letter-spacing:1.2px;font-weight:600}.panel.dark .small{color:#65DCD1}
+.panel .note{position:absolute;bottom:23px;left:26px;font-size:15px;color:#52636B}.panel.dark .note{color:#b4c9ca}
+.primary{width:590px;height:470px;object-fit:contain;margin-top:15px}.inverse{width:290px;height:430px;object-fit:contain;margin-top:18px}
+.bottom{display:grid;grid-template-columns:1.22fr 1fr .82fr;gap:20px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;background:#fff;border:1px solid #d7e5e5;border-radius:14px;padding:20px 24px}
+.caption{font-size:14px;letter-spacing:1.2px;color:#52636B;font-weight:600}.rowlog{width:100%;height:125px;object-fit:contain;object-position:center}
+.app{display:flex;gap:22px;align-items:center;margin:auto}.app img{width:95px;height:95px}.palette{display:grid;grid-template-columns:repeat(3, 1fr);width:100%;gap:8px}
+.chip{display:flex;flex-direction:column;gap:7px;font-size:13px;color:#52636B}.swatch{height:42px;border-radius:8px;border:1px solid #dce8e8}
+.sub{font-size:14px;color:#52636B}
+</style></head><body><div class="board">
+<header><div><div class="kicker">Visual identity / 2026</div><h1>墨羽智能 · 白鹭引擎 7</h1></div><div class="righthead"><b>HERITAGE × INTELLIGENCE</b><br>Primary brand system · v1.0</div></header>
+<main class="main">
+<div class="panel"><span class="small">01 — PRIMARY LOCKUP</span><img class="primary" src="svg/egret7-stacked-en.svg" alt="白鹭引擎7 英文叠放主标"><span class="note">书法羽翼 · 五个空心神经节点 · 青色数字 7</span></div>
+<div class="panel dark"><span class="small">02 — REVERSE MARK</span><img class="inverse" src="svg/egret7-mark-reverse.svg" alt="深色版本主标"><span class="note">Dark mode / Light Teal</span></div>
+</main>
+<section class="bottom">
+<div class="tile"><span class="caption">HORIZONTAL / 中文组合</span><img class="rowlog" src="svg/egret7-horizontal-zh.svg" alt="白鹭引擎7 中文横向标"><span class="sub">网站 · 文档 · Showcase</span></div>
+<div class="tile"><span class="caption">APP / FAVICON</span><div class="app"><img src="svg/egret7-icon.svg" alt="应用浅色图标"><img src="svg/egret7-icon-dark.svg" alt="应用深色图标"><img style="width:60px;height:60px" src="svg/egret7-favicon.svg" alt="微型标签图标"></div><span class="sub">自适应细节 · 16px 至 512px</span></div>
+<div class="tile"><span class="caption">CORE PALETTE</span><div class="palette"><div class="chip"><div class="swatch" style="background:#101820"></div>Ink<br>#101820</div><div class="chip"><div class="swatch" style="background:#007F82"></div>Neural<br>#007F82</div><div class="chip"><div class="swatch" style="background:#65DCD1"></div>Light teal<br>#65DCD1</div></div><span class="sub">可编辑 SVG · 实际矢量渲染</span></div>
+</section>
+</div></body></html>

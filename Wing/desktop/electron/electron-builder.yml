@@ -1,0 +1,42 @@
+appId: com.egret.wing.studio
+productName: Egret Wing
+copyright: Copyright © 2026 Egret Engine Team
+directories:
+  output: release
+  buildResources: public/brand/png
+files:
+  - bin/**/*
+  - server/**/*
+  - public/**/*
+  - dist/**/*
+  - games/**/*
+  - vendor/**/*
+  - desktop/electron/**/*
+  - package.json
+extraMetadata:
+  main: desktop/electron/main.cjs
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: public/brand/png/egret7-favicon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 白鹭引擎 7 · Wing
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  icon: public/brand/png/egret7-appicon-dark-512.png
+dmg:
+  title: 白鹭引擎 7 · Egret Wing ${version}
+  window:
+    width: 660
+    height: 420
+publish:
+  provider: generic
+  url: https://updates.egret-wing.dev/releases

@@ -1,0 +1,18 @@
+{
+  "monsters": {
+    "label": "👾 怪物波次与首领数值表",
+    "rows": [
+      { "id": "bat", "name": "疾风晶蝠", "hp": 32, "speed": 125, "damage": 12, "goldDrop": 18 },
+      { "id": "golem", "name": "重甲熔岩卫", "hp": 78, "speed": 76, "damage": 20, "goldDrop": 35 },
+      { "id": "boss", "name": "蚀月督军·首领", "hp": 320, "speed": 96, "damage": 26, "goldDrop": 160 }
+    ]
+  },
+  "upgrades": {
+    "label": "⚒️ 铁匠铺跨局养成配方表",
+    "rows": [
+      { "id": "swordLv", "name": "星穹烈刃", "baseCost": 45, "bonusPerLv": 12, "desc": "每级提升剑气基础伤害" },
+      { "id": "shieldLv", "name": "圣光弹反盾", "baseCost": 50, "bonusPerLv": 18, "desc": "每级扩大弹反半径与减伤" },
+      { "id": "bootLv", "name": "流云战靴", "baseCost": 40, "bonusPerLv": 22, "desc": "每级提升移动速度与闪避" }
+    ]
+  }
+}

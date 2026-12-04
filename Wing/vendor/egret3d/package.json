@@ -1,0 +1,40 @@
+{
+  "name": "@egret/3d",
+  "version": "7.0.6",
+  "description": "Standalone Egret Engine 2D and World3D browser bundle",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cnedwin/Egret_rebuild.git"
+  },
+  "homepage": "https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6",
+  "type": "module",
+  "main": "./egret3d.mjs",
+  "types": "./egret3d.d.ts",
+  "exports": {
+    ".": {
+      "types": "./egret3d.d.ts",
+      "import": "./egret3d.mjs"
+    },
+    "./egret3d.mjs": {
+      "types": "./egret3d.d.ts",
+      "import": "./egret3d.mjs"
+    },
+    "./egret3d.js": "./egret3d.js",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./egret3d.js",
+  "jsdelivr": "./egret3d.js",
+  "files": [
+    "egret3d.js",
+    "egret3d.mjs",
+    "egret3d.d.ts",
+    "egret3d.ambient.d.ts",
+    "LICENSE",
+    "NOTICE",
+    "robust-predicates.LICENSE",
+    "llms.txt",
+    "README.md",
+    "README.zh-CN.md"
+  ]
+}

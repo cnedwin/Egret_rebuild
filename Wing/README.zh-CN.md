@@ -1,0 +1,71 @@
+# 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作工作台
+
+> **羽翼为形，连接为意 · 墨色为骨，青色为心**  
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.0.6 · `egret2d` & `egret3d` World3D）**。
+
+---
+
+## 工作台能力
+
+### 1. 🏠 项目主页（Project Hub）与母版只读隔离（P0-1）
+- **官方模板库只读保护（Copy-on-Write）**：内置 5 款官方 2D/3D/竖屏标杆项目母版受到硬隔离保护。任何编辑动作或点击「🚀 克隆为我的项目」都会自动 Fork 独立副本到你的个人工作区，绝不污染母版。
+- **任意磁盘工作区与本地目录挂载**：支持在「🏠 项目主页」通过原生系统文件夹选择框指定个人默认工作区（如 `D:\MyGames`），或直接挂载打开电脑任意位置的已有游戏工程，每次迭代自动生成本地 `.wing/backups/` ZIP 快照备份。
+
+### 2. 📦 多文件模块化 TypeScript 与局部手术级补丁（P0-2）
+- **标准四目录工程架构**：新克隆或升级的项目自动按职责拆分为 `src/scenes/stage.scene.ts`、`src/entities/actors.ts`、`src/ui/hud.ts`、`src/systems/gameplay.ts` 及 `src/main.ts`，并附带完整的 `tsconfig.json` 与 `types/egret7-wing.d.ts` 类型声明（Cursor / VS Code 打开即享完整类型提示）。
+- **2ms 实时热转译 + 手术级 Diff Patch**：后端内置 TypeScript 实时 ES Module 转译与语法门禁，AI 对话迭代仅检索并局部修补目标模块，不破坏无关系统与已锁定的 `📌` 手感参数。
+
+### 3. 🎨 本地资产拖拽直入 · Spine 4.x 骨骼 · 真机 PNG 图集预编译（P0-3）
+- **文件拖拽即刻上台**：直接将电脑里的 `.png` / `.webp` / `.jpg` / `.mp3` / `.wav` 以及 **Spine 4.x（`.json` + `.atlas` + `.png`）** 拖入画布或右侧资产坞，立即零重启热挂载进 60FPS 舞台。
+- **Agent 原生合成 Spine 4.1 多骨骼角色**：支持一键由 Agent 合成标准 8 骨骼层级（含 `idle` / `move` / `attack` / `hit` 关键帧时间轴）的 Spine 4.1 角色并实时骨骼插值驱动。
+- **纯 Node PNG 合并图集预烘焙（Atlas Baker）**：针对微信/抖音小游戏真机 JS 虚拟机无 DOM、不支持 SVG 光栅化的痛点，导出时自动将所有 SVG 与散图预烘焙合并为标准 `atlas-0.png + atlas-0.json`（DrawCall 显著降低，小游戏分包 **0 `.svg` 残留**）。
+
+### 4. 🖼️ 轻量级 2D 游戏 UI 拼装与微信胶囊安全区（P1-4）
+- **暂停态渐进式 UI 拼装栏**：点击「⏸ 暂停并拖拽改画面 → 🖼️ 拼游戏 UI」，可直接往画布放入 **顶部金币资源胶囊**、**九宫格护盾血条**、**九宫格红点按钮**（支持点击消红点）与 **2×3 福利/背包弹窗**。
+- **刘海灵动岛与微信右上角胶囊（`87×32`）安全区**：舞台内置安全区参考框与右上角 `••• | ⊙` 胶囊禁区指示，支持 `top-left-safe`、`top-right-capsule-safe`、`bottom-right-safe`、`center` 等 7 种安全区锚点及试玩交互绑定，自动持久化至 `layout.json`。
+
+### 5. 💬 微信 / 抖音小游戏真机零报错闭环与开发者工具联动（P1-5）
+- **`egret7-weapp-adapter.js` 真机适配层**：严格对齐 Egret Engine 7.0.6 底层宿主校验——锁定首次 `wx.createCanvas()` 为主屏 WebGL2 画布、补齐 WebGL2 帧缓冲与精度校验、实现完整原型链与多点触控 `wx.onTouch* -> PointerEvent` 桥接，并输出纯 CommonJS `game.js` 与 `<4MB` 自动分包（`subpackages/assets`）。
+- **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，真实挂载 `egret2d 7.0.6` 引擎跑帧检验 **0 报错**；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
+
+### 6. 🖥️ 免环境独立桌面客户端（`.exe` / `.dmg`）、崩溃守护与 OTA 热更新（P2）
+- **免 Node 环境双击即装即用**：提供原生 Win64 安装向导编译器（`npm run build:desktop` 生成约 `50 MB` 单文件 `EgretWing-Setup-x64.exe`）以及跨平台 **Tauri v2** / **Electron** 工程配置（支持 Windows `.exe` 与 macOS Universal `.dmg`）。
+- **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
+- **桌面更新。** 工作台可以查询更新。在线安装更新和回滚写入暂时关闭，等待接入可信发布者签名。
+
+### 7. 🧠 实时因果舞台 · 四层活体记忆 · 13 大 BYOK 模型与本地 CLI
+- **因果舞台**：暂停点选画布对象局部精修、15 秒快照回溯、`0ms` 手感滑块实时同步（含局域网扫码手机试玩）、`⚖️ 双版同屏对比` 同种子重放。
+- **四层记忆与主动副导演**：灵感胶囊盒、数学级 `📌` 手感锁、作品设定集 `bible.md`、跨项目品味图谱与自动三角色试玩体检。
+- **本地 CLI 自动识别安装 + MCP 无感桥接**：自动扫描与一键安装 `Claude Code` / `Codex` / `Gemini CLI` / `WorkBuddy` 等本地 CLI，内置 Streamable HTTP (`/mcp`) 与 Stdio (`egret-wing-mcp`) MCP 服务端。
+
+---
+
+## 快速启动
+
+在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。工作台构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
+
+工作台会记住本机和手机的试玩地址。重启后，使用同一浏览器配置和原地址即可继续该项目的存档。若地址被占用，请释放端口后重新打开；手机还需要保持原网络地址。通过 MCP 编辑内置模板时，后续操作应使用返回的个人副本项目 ID。
+
+首次离线打开手机试玩时，将电脑和手机连到同一局域网，在二维码面板重试即可。在电脑和手机上试玩项目副本时，拖入画布的图片都从副本自己的素材目录读取。
+
+```bash
+# 1. 安装依赖（首次）
+cd Wing
+npm ci
+
+# 2. 一键构建并启动工作台（自动打开 http://127.0.0.1:4777）
+npm start
+# Windows 亦可直接双击: Start-Egret-Wing.cmd
+# macOS   亦可直接双击: Start-Egret-Wing.command
+
+# 3. 运行类型检查、生产构建与全量 18 项端到端测试
+npm run typecheck
+npm run build
+npm test
+
+# 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
+npm run build:desktop
+# 输出产物: release/EgretWing-Setup-1.0.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+```
+
+更多工程架构细节、接口说明与跨端打包指引请参阅 [中文架构说明](./docs/ARCHITECTURE.zh-CN.md)。

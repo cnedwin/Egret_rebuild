@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logo-title" >
+<title id="logo-title">Egret 7 micro favicon</title>
+<rect width="64" height="64" rx="12" fill="#0B141B"/>
+<path fill="#FFFFFF" d="M 5.5 19.8 L 19.7 11.4 C 24.1 5.4 30.4 4.0 35.3 7.1 C 40.4 10.1 44.2 15.8 52.6 15.5 C 48.3 19.6 43.3 19.0 38.7 16.3 C 41.3 24.1 38.0 29.9 30.8 32.7 C 25.2 35.0 23.0 38.6 24.8 42.2 C 27.1 46.8 33.8 47.1 39.8 43.3 C 46.4 45.5 51.6 50.4 56.2 58.2 C 48.7 57.9 42.1 54.4 36.6 49.4 C 28.2 53.4 19.1 50.5 16.5 44.3 C 12.9 35.8 19.4 29.8 27.8 26.1 C 34.1 23.4 35.0 16.6 30.7 13.3 C 27.6 10.9 23.9 11.1 20.6 14.8 Z"/>
+<path fill="none" stroke="#65DCD1" stroke-width="3.6" stroke-linecap="round" d="M 39.6 40.7 C 46 44.0 51.5 50.1 55.3 55.3"/>
+<circle cx="37.0" cy="39.5" r="3.5" stroke="#65DCD1" stroke-width="2.5" fill="none"/>
+<circle cx="55.3" cy="55.3" r="2.2" fill="#65DCD1"/>
+</svg>

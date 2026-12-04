@@ -1,0 +1,56 @@
+/* Egret 7 — visual identity v1.0. Keep the supplied logo artwork unchanged. */
+:root {
+  --egret-ink: #101820;
+  --egret-neural-teal: #007F82;
+  --egret-deep-night: #0B141B;
+  --egret-light-teal: #65DCD1;
+  --egret-paper: #FFFFFF;
+  --egret-soft: #F2F7F7;
+  --egret-muted: #52636B;
+
+  --egret-background: var(--egret-paper);
+  --egret-surface: var(--egret-soft);
+  --egret-text: var(--egret-ink);
+  --egret-text-secondary: var(--egret-muted);
+  /* Teal on Paper passes 4.82:1 for ordinary text; on Soft it does not. */
+  --egret-accent-on-paper: var(--egret-neural-teal);
+  --egret-accent-on-surface: var(--egret-ink);
+  --egret-accent-fill: var(--egret-neural-teal);
+  --egret-accent-fill-text: var(--egret-paper);
+  --egret-outline: var(--egret-muted);
+
+  --egret-font-zh: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+  --egret-font-en: Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --egret-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --egret-type-display: 32px;
+  --egret-type-heading: 24px;
+  --egret-type-subheading: 18px;
+  --egret-type-body: 14px;
+  --egret-type-caption: 12px;
+  --egret-leading-body: 1.6;
+  --egret-space-unit: 4px;
+  --egret-radius: 8px;
+  --egret-outline-width: 1px;
+
+  --egret-clear-space-ratio: 0.10;
+  --egret-mark-min-height: 80px;
+  --egret-compact-min-height: 24px;
+  --egret-compact-max-height: 79px;
+  --egret-favicon-size: 16px;
+  --egret-horizontal-en-min-width: 320px;
+  --egret-horizontal-zh-min-width: 240px;
+  --egret-stacked-en-min-width: 200px;
+  --egret-stacked-zh-min-width: 150px;
+}
+
+[data-egret-theme="dark"] {
+  --egret-background: var(--egret-deep-night);
+  --egret-surface: var(--egret-ink);
+  --egret-text: var(--egret-paper);
+  --egret-text-secondary: var(--egret-soft);
+  --egret-accent-on-paper: var(--egret-light-teal);
+  --egret-accent-on-surface: var(--egret-light-teal);
+  --egret-accent-fill: var(--egret-light-teal);
+  --egret-accent-fill-text: var(--egret-deep-night);
+  --egret-outline: var(--egret-light-teal);
+}

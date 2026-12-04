@@ -1,0 +1,17 @@
+{
+  "type": "wing-anim-4state",
+  "fps": 9,
+  "states": [
+    "idleA",
+    "idleB",
+    "move",
+    "action"
+  ],
+  "frames": [
+    "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.svg",
+    "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.svg",
+    "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.svg",
+    "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.svg"
+  ],
+  "previewUrl": "/games-live/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-strip.svg"
+}
