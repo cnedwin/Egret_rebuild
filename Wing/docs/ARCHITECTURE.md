@@ -4,6 +4,19 @@ This document describes the directory layout, core subsystem responsibilities, H
 
 ---
 
+## Terms
+
+The interface uses the language of a theater:
+
+- **Theater** (剧场): the whole of Wing as the creator sees it.
+- **Stage** (舞台): the middle, where the game plays and is paused, inspected and marked.
+- **Co-director's desk** (副导演台): the panel on the right, with the co-director's suggestions and the tabs for feel and tables, art and sound, and memory.
+- **Director's desk** (导播台): the input at the foot of the co-director's desk, where the creator writes what to change, attaches pictures and submits marks.
+
+The code keeps its earlier names: the workbench (`handleWorkbenchRequest`), the companion dock (`.companion-dock`) and the chat composer (`.chat-composer`).
+
+---
+
 ## 1. Repository Structure
 
 ```text
@@ -35,7 +48,7 @@ Wing/
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC dispatcher
 │   └── qr-svg.mjs                # Zero-dependency LAN QR SVG generator
 ├── src/
-│   ├── App.tsx                   # React workbench UI (stage, companion dock, hub, desktop modal)
+│   ├── App.tsx                   # React theater UI (stage, co-director's desk, director's desk, hub, desktop modal)
 │   ├── main.tsx                  # Frontend mount entry
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
@@ -105,7 +118,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 ## 5. Errors
 
-Every error of the workbench API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one. The two AI errors also carry `attempts`, one `{ name, ran, detail }` for each AI that was chosen or tried.
+Every error of the theater's API is `{ code, error }`: `code` is stable and meant for programs, `error` is a sentence for people. An MCP tool error carries a Wing code as its JSON-RPC `data.code` when there is one. The two AI errors also carry `attempts`, one `{ name, ran, detail }` for each AI that was chosen or tried.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -154,7 +167,7 @@ While a creation or an edit runs, the editor socket's `agent-progress` messages 
 - Thinking in another language reads as "正在构思玩法与画面".
 - Claude Code streams its answer, and Wing tells its milestones as they arrive: the game's name, the code begun, every 40 lines of it, the feel settings and the replaceable art.
 
-The new-game window and the chat show the steps, the time taken, a moving bar, the agent's plan as a checklist and its latest lines.
+The new-game window and the co-director's desk show the steps, the time taken, a moving bar, the agent's plan as a checklist and its latest lines.
 
 The new-game window also offers picks: 2D or 3D, landscape or portrait, and for a 2D game how its main character moves (a still picture, four frames or a Spine skeleton). The request carries them as `choices`, and the writer is told to follow them. A game of the other dimension than the one picked is refused, and the next writer tries. With frames or Spine, Wing makes the animation for the main character, the first picture slot, before the game opens. Without AI, the offline genres follow the dimension and orientation picked.
 
@@ -217,7 +230,7 @@ While the agent writes, the stage plays the folder under a working name, `studio
 Wing's gameplay genes (`server/gameplay-genes.mjs`) are mechanics that deepen a game. Each is tied to the kinds of game it suits: perfect parry, graze, ricochet chains, combo fever, a vision-cone lure and orbiting weapons come from Wing's offline genres; three acts, a boss, a pick of three, a collection book, rarity tiers, an upgrade shop, quests, branching choices and more are common to games of their kinds.
 
 - No gene is built into a game unasked. The AI that writes a game picks two to four that fit it, each with a reason, and the project keeps them as `genes` with its kind of game as `gameGenre`.
-- The co-director offers two at a time on the right. The writer's picks come first, then the genes of the game's kinds as its description names them.
+- The co-director's desk offers two at a time. The writer's picks come first, then the genes of the game's kinds as its description names them.
 - Trying one sends its change as an edit. The game is not offered it again, and the gene gains a vote in the creator's taste.
 - Dismissing one removes it from this game's suggestions and costs it a vote. A gene at two votes against is offered in no game.
 
@@ -225,9 +238,9 @@ The votes are `geneVotes` in the taste profile; a project's adopted and dismisse
 
 ### Marks on the paused stage
 
-While the game is paused, the creator can circle or point at things with the pen, and put numbered pins with the pin tool, up to 12. The chat lists each pin with the object it stands on and a field for what should change there; marks can be undone one at a time or cleared. Escape leaves either tool. Marks belong to the paused frame: they are cleared when the game runs on, restarts or reloads.
+While the game is paused, the creator can circle or point at things with the pen, and put numbered pins with the pin tool, up to 12. The director's desk lists each pin with the object it stands on and a field for what should change there; marks can be undone one at a time or cleared. Escape leaves either tool. Marks belong to the paused frame: they are cleared when the game runs on, restarts or reloads.
 
-An edit sent from the chat with marks carries `marks`: the frame with the marks drawn into it as a JPEG data URL, its size and time, the number of strokes, and for each pin its stage coordinates, the object under it and its note.
+An edit sent from the director's desk with marks carries `marks`: the frame with the marks drawn into it as a JPEG data URL, its size and time, the number of strokes, and for each pin its stage coordinates, the object under it and its note.
 
 - **The frame.** The engine does not keep its drawing buffer, so a canvas read between frames is blank. The stage draws the frame in an animation frame callback, after the engine has drawn, from every canvas of the page; a 3D game draws its world on a canvas of its own. The timeline's pictures and the moment captured with Alt+Space are drawn the same way.
 - **The request.** `server/canvas-marks.mjs` checks the marks and tells the AI when the frame was marked and, pin by pin, where the pin stands, what it stands on and what its note says. It also says that the lines and pins are the creator's marks, not part of the game.
@@ -257,6 +270,6 @@ A slot is `{ id, label, kind, prompt, sounds? }`. A 3D game uses `model3d` slots
 
 Adding a slot that would show nothing in the game, a picture or skeleton in a 3D game or a model in a 2D one, is refused with `SLOT_KIND_INVALID`. The panel offers only the kinds the game can show, and warns at a slot whose kind the game cannot show.
 
-An official template is protected. Its first change makes one copy in the workspace; the change lands there and the workbench switches to the copy, so later changes go to the same copy.
+An official template is protected. Its first change makes one copy in the workspace; the change lands there and the theater switches to the copy, so later changes go to the same copy.
 
-Without an art or sound service, Wing makes a placeholder from the slot's name: a vector picture, a synthesized sound or a parametric model. The workbench says so when it puts the placeholder on the stage.
+Without an art or sound service, Wing makes a placeholder from the slot's name: a vector picture, a synthesized sound or a parametric model. The theater says so when it puts the placeholder on the stage.

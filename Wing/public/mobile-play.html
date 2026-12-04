@@ -102,7 +102,7 @@
       };
       ws.onclose = () => {
         dot.classList.add('offline');
-        statusEl.textContent = '重连电脑工作台中…';
+        statusEl.textContent = '重连电脑上的剧场中…';
         setTimeout(connectWs, 1500);
       };
       ws.onmessage = (ev) => {

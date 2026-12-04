@@ -1430,7 +1430,7 @@ function createWingController(mode, initialConfig) {
           <div style="font-size:11px;font-weight:700;color:#fde047;letter-spacing:0.08em">📺 商业变现沙盒 · 微信/抖音激励视频模拟桩</div>
           <div style="font-size:18px;font-weight:800;color:#ffffff">${placement}</div>
           <div style="font-size:12.5px;color:#cbd5e1;line-height:1.5">
-            导出微信/抖音小游戏时自动映射为 <code>wx.createRewardedVideoAd</code>。<br/>当前工作台沙盒可直接一键验证发奖与中途退出防作弊逻辑：
+            导出微信/抖音小游戏时自动映射为 <code>wx.createRewardedVideoAd</code>。<br/>当前剧场沙盒可直接一键验证发奖与中途退出防作弊逻辑：
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
             <button type="button" data-testid="btn-sim-ad-reward" style="padding:10px 14px;border-radius:10px;border:1px solid #fde047;background:linear-gradient(135deg,#ca8a04,#eab308);color:#0f172a;font-weight:800;font-size:13px;cursor:pointer">
@@ -1524,7 +1524,7 @@ function createWingController(mode, initialConfig) {
       width: 44,
       height: 44,
       isSpawnedProp: true,
-      source: '画布直编机关'
+      source: '舞台直编机关'
     });
     const actor = { spec: propSpec, sp, cooldown: 0 };
     spawnedPropActors.push(actor);

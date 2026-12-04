@@ -1130,7 +1130,7 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
   return {
     gameMjs: nextCode,
     tuning: nextTuning,
-    summary: `已完成玩法进化：${notes.join('；')}。（可在画布下方点击「⏪ 重放刚才 5s 操作对比」直观检验手感升级！）`
+    summary: `已完成玩法进化：${notes.join('；')}。（可在舞台下方点击「⏪ 重放刚才 5s 操作对比」直观检验手感升级！）`
   };
 }
 
@@ -1700,7 +1700,7 @@ export class AgentOrchestrator {
         memoryBrief,
         `当前工程：《${project.title}》(模块化 TypeScript 架构)`,
         `工程模块目录树：\n${retrieved.treeSummary}`,
-        selectedEntity ? `用户在画布点选对象：${JSON.stringify(selectedEntity)}` : '',
+        selectedEntity ? `用户在舞台点选对象：${JSON.stringify(selectedEntity)}` : '',
         `检索命中的相关模块源码：\n` +
           retrieved.selectedFiles.map(f => `### ${f.path}\n\`\`\`ts\n${f.content}\n\`\`\``).join('\n\n'),
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
@@ -1795,7 +1795,7 @@ export class AgentOrchestrator {
       const editPrompt = [
         memoryBrief,
         `当前工程：《${project.title}》(mode=${project.mode}, width=${project.width}, height=${project.height})`,
-        selectedEntity ? `用户在暂停画布上点选的目标对象：${JSON.stringify(selectedEntity)}` : '',
+        selectedEntity ? `用户在暂停的舞台上点选的目标对象：${JSON.stringify(selectedEntity)}` : '',
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
         `当前 game.mjs：\n\`\`\`js\n${currentCode}\n\`\`\``,
         `用户的修改与升维指令：\n${instruction}`,

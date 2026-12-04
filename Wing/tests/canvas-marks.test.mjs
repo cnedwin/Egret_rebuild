@@ -316,7 +316,7 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="btn-mark-pen"]').classList.contains('btn-inspect-active')
   );
-  await hint('画布直编模式');
+  await hint('舞台直编模式');
 
   await page.getByTestId('btn-mark-pen').click();
   await hint('圈画：按住拖动');

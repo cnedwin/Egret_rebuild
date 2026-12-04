@@ -1602,11 +1602,11 @@ export default function App() {
             })
             .catch(() => {});
           if (typeof d.placedKind === 'string' && d.placedKind.startsWith('ui:')) {
-            notify('🖼️ 已将 UI 预制件放入画布并绑定安全区锚点！按「继续玩」可直接点击交互');
+            notify('🖼️ 已将 UI 预制件放入舞台并绑定安全区锚点！按「继续玩」可直接点击交互');
           } else if (d.placedKind) {
-            notify('➕ 已将新机关放置到画布并自动写入 layout.json！按「继续玩」即可触发碰撞交互');
+            notify('➕ 已将新机关放置到舞台并自动写入 layout.json！按「继续玩」即可触发碰撞交互');
           } else {
-            notify('✋ 已保存画布拖拽/UI 布局（重启与后续 AI 改码均永久保留）');
+            notify('✋ 已保存舞台拖拽/UI 布局（重启与后续 AI 改码均永久保留）');
           }
         }
       } else if (d.type === 'pause-changed') {
@@ -1615,7 +1615,7 @@ export default function App() {
       } else if (d.type === 'entity-selected') {
         setSelectedEntity(d.entity || null);
         if (d.entity) {
-          notify(`🎯 已定位画布对象：${d.entity.label} (${d.entity.source})`);
+          notify(`🎯 已定位舞台对象：${d.entity.label} (${d.entity.source})`);
         }
       } else if (d.type === 'moment-captured') {
         setCapturedMoment(d.captured || null);
@@ -2321,7 +2321,7 @@ export default function App() {
       setNewSlotOpen(false);
       // A slot changes the game only once its code uses it.
       notify(
-        `➕ 已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在对话框里说「把「${data.slot?.label}」用到游戏里」。`,
+        `➕ 已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在导播台说「把「${data.slot?.label}」用到游戏里」。`,
         9000
       );
     } else {
@@ -2629,6 +2629,7 @@ export default function App() {
             <span className="brand-title-group">
               <span className="brand-title-zh">白鹭引擎 7</span>
               <span className="brand-badge">Wing</span>
+              <span className="brand-theater">剧场</span>
             </span>
           </button>
 
@@ -2932,7 +2933,7 @@ export default function App() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-              <div className="segmented" role="group" aria-label="画布比例模式">
+              <div className="segmented" role="group" aria-label="舞台比例模式">
                 <button
                   type="button"
                   className={viewMode === 'landscape' ? 'active' : ''}
@@ -3250,7 +3251,7 @@ export default function App() {
                       type="button"
                       data-testid="btn-mark-pin"
                       className={editTool === 'mark:pin' ? 'btn-inspect-active' : ''}
-                      title="点一下放一个编号钉，在右侧写这里要改什么"
+                      title="点一下放一个编号钉，在导播台写这里要改什么"
                       onClick={() => chooseEditTool('mark:pin')}
                     >
                       📍 钉批注
@@ -3292,7 +3293,7 @@ export default function App() {
                               data-testid="btn-place-bumper"
                               className={editTool === 'place:bumper' ? 'btn-inspect-active' : ''}
                               onClick={() => postToStage({ type: 'spawn-prop-center', kind: 'bumper' })}
-                              title="往画布放入一个弹簧跳板，可直接拖动摆放到任意位置"
+                              title="往舞台放入一个弹簧跳板，可直接拖动摆放到任意位置"
                             >
                               ➕ 弹簧跳板
                             </button>
@@ -3301,7 +3302,7 @@ export default function App() {
                               data-testid="btn-place-coin"
                               className={editTool === 'place:coin' ? 'btn-inspect-active' : ''}
                               onClick={() => postToStage({ type: 'spawn-prop-center', kind: 'coin' })}
-                              title="往画布放入一枚可拾取入库的星芒金币"
+                              title="往舞台放入一枚可拾取入库的星芒金币"
                             >
                               ➕ 星币
                             </button>
@@ -3310,7 +3311,7 @@ export default function App() {
                               data-testid="btn-place-shield"
                               className={editTool === 'place:shield' ? 'btn-inspect-active' : ''}
                               onClick={() => postToStage({ type: 'spawn-prop-center', kind: 'shield' })}
-                              title="往画布放入一颗 4.5s 圣盾护体晶球"
+                              title="往舞台放入一颗 4.5s 圣盾护体晶球"
                             >
                               ➕ 圣盾
                             </button>
@@ -3319,7 +3320,7 @@ export default function App() {
                               data-testid="btn-place-hazard"
                               className={editTool === 'place:hazard' ? 'btn-inspect-active' : ''}
                               onClick={() => postToStage({ type: 'spawn-prop-center', kind: 'hazard' })}
-                              title="往画布放入一个激光尖刺障碍机关"
+                              title="往舞台放入一个激光尖刺障碍机关"
                             >
                               ➕ 尖刺机关
                             </button>
@@ -3552,8 +3553,11 @@ export default function App() {
           </div>
         </section>
 
-        {/* RIGHT: Progressive-Disclosure Companion Dock (3 Intuitive Tabs in Simple Mode, 4 in Pro Mode!) */}
-        <aside className="companion-dock" aria-label="AI 共创与调试侧栏">
+        {/* RIGHT: the co-director's desk (3 tabs in Simple Mode, 4 in Pro Mode) */}
+        <aside className="companion-dock" aria-label="副导演台" data-testid="codirector-desk">
+          <div className="desk-title" aria-hidden="true">
+            🎬 副导演台
+          </div>
           <div
             className="dock-tabs"
             role="tablist"
@@ -3594,7 +3598,7 @@ export default function App() {
           {showOnboarding && uiMode === 'simple' && (
             <div className="onboarding-strip" data-testid="onboarding-strip">
               <span>
-                🌱 <strong>新手三步：</strong>① 左侧直接开玩 → ② 点「暂停」拖画布摆机关或直接打字改玩法 → ③
+                🌱 <strong>新手三步：</strong>① 在舞台上直接开玩 → ② 点「暂停」在舞台上摆机关，或在导播台打字改玩法 → ③
                 点右上「发布」出小游戏
               </span>
               <button
@@ -3686,7 +3690,7 @@ export default function App() {
                 {/* Conversation History */}
                 {(bundle?.chat || []).length === 0 && (
                   <div className="chat-msg assistant">
-                    👋 欢迎来到 <strong>Egret Wing</strong>！中间画布正在以 60 FPS 实时运行《{bundle?.project?.title}
+                    👋 欢迎来到 <strong>Egret Wing</strong>！中间的舞台正在以 60 FPS 实时运行《{bundle?.project?.title}
                     》。
                     {'\n\n'}你可以直接边玩边说修改想法，或点击左下角<strong>「🎯 点选画面对象」</strong>
                     直接指着角色局部精修；底层 CLI 与 MCP 全程无感自动调度，所有已锁定的 📌 手感参数均受硬保护。
@@ -3732,7 +3736,11 @@ export default function App() {
                 <div ref={chatEndRef} />
               </div>
 
-              <div className="chat-composer">
+              {/* The director's desk: where the creator says what to change, with the marks on the stage. */}
+              <div className="chat-composer" role="group" aria-label="导播台" data-testid="director-desk">
+                <div className="desk-title" aria-hidden="true">
+                  🎙️ 导播台
+                </div>
                 {hasMarks && (
                   <div className="marks-panel" data-testid="marks-panel">
                     <div className="marks-head">
@@ -3798,7 +3806,7 @@ export default function App() {
                     <div className="marks-hint">
                       {hasMarkNote || chatText.trim()
                         ? '提交时，带圈画和编号钉的画面截图会和这些说明一起交给 AI。'
-                        : '在钉旁或下面的输入框写一句要改什么，再提交。'}
+                        : '在钉旁或导播台写一句要改什么，再提交。'}
                     </div>
                   </div>
                 )}
@@ -3806,7 +3814,7 @@ export default function App() {
                 {selectedEntity && (
                   <div className="selected-entity-chip">
                     <span>
-                      🎯 已锁定画布对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})
+                      🎯 已锁定舞台对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})
                     </span>
                     <button
                       type="button"
@@ -4032,7 +4040,7 @@ export default function App() {
                     {Object.keys(bundle?.tables || {}).length === 0 ? (
                       <div className="section-card" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         当前单局作品暂未挂载独立配表。可切换至<strong>《星穹铁匠铺 · 商业多场景版》</strong>
-                        体验完整怪物与锻造双配表，或在对话里说“把怪物数值抽成独立配表”。
+                        体验完整怪物与锻造双配表，或在导播台说“把怪物数值抽成独立配表”。
                       </div>
                     ) : (
                       Object.entries<any>(bundle?.tables || {}).map(([tKey, tVal]) => {
@@ -6141,7 +6149,7 @@ export default function App() {
               </button>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              当前画布上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（
+              当前舞台上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（
               <code>tables.json</code>）及锁定手感均会自动编译进发布包：
             </div>
 

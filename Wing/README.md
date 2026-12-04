@@ -1,10 +1,12 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation workbench powered by **Egret Engine 7.0.6 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.0.6 (`egret2d` & `egret3d` World3D)**.
+
+Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
 ---
 
-## Workbench capabilities
+## Theater capabilities
 
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)
 - **Read-Only Official Showcase Templates**: All 5 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
@@ -30,15 +32,15 @@
 ### 6. Zero-Environment Desktop Client (`.exe` / `.dmg`), Crash Watchdog & OTA Updates (P2)
 - **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and macOS Universal `.dmg`.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
-- **Desktop updates.** The workbench can check an update feed. Applying an online update or rolling back an installation is disabled pending trusted publisher signatures.
+- **Desktop updates.** The theater can check an update feed. Applying an online update or rolling back an installation is disabled pending trusted publisher signatures.
 
 ---
 
 ## Quick Start
 
-From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built workbench carry the engine distribution notices.
+From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
-The workbench remembers each local and mobile play address so the same browser can reopen that project's saves after a restart. If the saved address is busy, free the port and reopen the preview. Keep the same browser profile and, on mobile, the same network address. When editing a built-in template through MCP, use the returned project ID for subsequent edits to the personal copy.
+The theater remembers each local and mobile play address so the same browser can reopen that project's saves after a restart. If the saved address is busy, free the port and reopen the preview. Keep the same browser profile and, on mobile, the same network address. When editing a built-in template through MCP, use the returned project ID for subsequent edits to the personal copy.
 
 If you first open mobile preview offline, connect the computer and phone to the same local network and retry from the QR panel. Forked projects load images placed on the canvas from their own assets on both desktop and mobile.
 
