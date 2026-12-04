@@ -98,12 +98,13 @@ export function projectBoot(dir, projectId, revision) {
   }
   const tuning = revision?.tuning ?? read('tuning.json', {});
   const slots = projectSlots(dir, projectId);
+  const layoutFile = projectFile(dir, 'layout.json');
   return {
     projectId,
     tuning: Object.fromEntries((tuning.parameters || []).map(p => [p.key, p.value])),
     slots: Object.fromEntries((slots.slots || []).filter(s => s.url).map(s => [s.id, s.url])),
     tables: read('tables.json', {}),
-    layout: read('layout.json', { overrides: {}, props: [] }),
+    layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
     seed: 'wing-' + projectId
   };
 }
@@ -126,6 +127,45 @@ function listen(server, host, port) {
   });
 }
 
+function registeredPreviewPorts(registry, matchesHost) {
+  const ports = new Set();
+  for (const name of fs.readdirSync(registry)) {
+    if (!name.endsWith('.json')) continue;
+    const address = readAddress(path.join(registry, name));
+    if (matchesHost(address.host)) ports.add(address.port);
+  }
+  return ports;
+}
+
+const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+export async function bindWorkbench(server, host, port, registry) {
+  const requested = Number(port);
+  if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new RangeError('Invalid workbench port');
+  const reservedPorts = () => registeredPreviewPorts(registry, name => loopbackHosts.has(name.toLowerCase()));
+  const conflict = () => new Error(`Workbench port ${requested} is reserved for a loopback preview. Choose a different workbench port.`);
+  if (requested && reservedPorts().has(requested)) throw conflict();
+
+  // Keep HTTP and upgrades unreachable until this exact listening socket is approved.
+  const dropConnection = socket => socket.destroy();
+  server.prependListener('connection', dropConnection);
+  try {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      await listen(server, host, requested);
+      // Preview assignments are published while bound. Recheck while holding the candidate.
+      if (!reservedPorts().has(server.address().port)) return;
+      await new Promise(resolve => server.close(resolve));
+      if (requested) throw conflict();
+    }
+    throw new Error('Could not allocate an unreserved loopback workbench port');
+  } catch (error) {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    throw error;
+  } finally {
+    server.off('connection', dropConnection);
+  }
+}
+
 async function bindPreview(server, hosts, record, workbenchPort) {
   const registry = path.dirname(record);
   fs.mkdirSync(registry, { recursive: true });
@@ -143,12 +183,7 @@ async function bindPreview(server, hosts, record, workbenchPort) {
 
   const host = hosts[0];
   // Keep inactive instances' saved origins reserved as well as active sockets.
-  const reserved = new Set();
-  for (const name of fs.readdirSync(registry)) {
-    if (!name.endsWith('.json')) continue;
-    const address = readAddress(path.join(registry, name));
-    if (address.host === host) reserved.add(address.port);
-  }
+  const reserved = registeredPreviewPorts(registry, name => name === host);
   if (host === '127.0.0.1') reserved.add(workbenchPort);
   for (;;) {
     await listen(server, host, 0);

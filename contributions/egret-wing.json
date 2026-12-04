@@ -906,8 +906,16 @@
       "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
     {
+      "path": "Wing/tests/lan-availability.test.mjs",
+      "originRole": "First-party regression for sharing a game after an offline start."
+    },
+    {
       "path": "Wing/tests/mcp-workspace.test.mjs",
       "originRole": "First-party regression for copy-on-write and project resolution in Wing HTTP and stdio MCP editing."
+    },
+    {
+      "path": "Wing/tests/reserved-workbench.test.mjs",
+      "originRole": "First-party regression for preserving saved play addresses when starting another workbench."
     },
     {
       "path": "Wing/tests/verify-browser.mjs",

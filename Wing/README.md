@@ -40,6 +40,8 @@ From the engine checkout, enter the Wing directory. The editing service and MCP 
 
 The workbench remembers each local and mobile play address so the same browser can reopen that project's saves after a restart. If the saved address is busy, free the port and reopen the preview. Keep the same browser profile and, on mobile, the same network address. When editing a built-in template through MCP, use the returned project ID for subsequent edits to the personal copy.
 
+If you first open mobile preview offline, connect the computer and phone to the same local network and retry from the QR panel. Forked projects load images placed on the canvas from their own assets on both desktop and mobile.
+
 ```bash
 cd Wing
 npm ci

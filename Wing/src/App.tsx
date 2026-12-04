@@ -212,7 +212,11 @@ export default function App() {
 
   const [codeModal, setCodeModal] = useState<boolean>(false);
   const [mobileModal, setMobileModal] = useState<boolean>(false);
-  const [qrInfo, setQrInfo] = useState<{ mobileUrl: string; qrSvg: string; connectedClients: number; lanIp?: string; port?: number } | null>(null);
+  const [qrInfo, setQrInfo] = useState<{ projectId: string; mobileUrl: string; qrSvg: string; connectedClients: number } | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState('');
+  const qrRequest = useRef(0);
+  const currentQr = !qrLoading && !qrError && qrInfo?.projectId === activeId ? qrInfo : null;
   const [migrateModal, setMigrateModal] = useState<boolean>(false);
   const [migratePath, setMigratePath] = useState<string>('');
   const [migrateTitle, setMigrateTitle] = useState<string>('');
@@ -917,12 +921,23 @@ export default function App() {
   }, [previewOrigin]);
 
   async function openMobileQrModal() {
+    const request = ++qrRequest.current;
     setMobileModal(true);
+    setQrLoading(true);
+    setQrError('');
     try {
-      const res = await fetch(`/api/mobile-qr?project=${encodeURIComponent(activeId)}`);
+      const res = await fetch(`/api/mobile-qr?project=${encodeURIComponent(activeId)}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null);
+        throw new Error(detail?.error || `手机试玩请求失败（HTTP ${res.status}）`);
+      }
       const data = await res.json();
-      if (res.ok) setQrInfo(data);
-    } catch {}
+      if (request === qrRequest.current) setQrInfo({ ...data, projectId: activeId });
+    } catch (error) {
+      if (request === qrRequest.current) setQrError(error instanceof Error ? error.message : '无法获取手机试玩地址。');
+    } finally {
+      if (request === qrRequest.current) setQrLoading(false);
+    }
   }
 
   async function handleImportEgret5(opts: { sourcePath?: string; demoPreset?: string }) {
@@ -1628,7 +1643,7 @@ export default function App() {
             )}
           </button>
 
-          <button type="button" data-testid="open-mobile-qr" onClick={() => void openMobileQrModal()} title="手机扫码真机触屏试玩，电脑拖滑块跨屏 0ms 同步调手感">
+          <button type="button" data-testid="open-mobile-qr" onClick={() => void openMobileQrModal()} title="生成同一局域网内可用的手机试玩二维码">
             📱 手机试玩
           </button>
 
@@ -4262,74 +4277,50 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL 5: Mobile Scan-to-Play Companion & 0ms Cross-Screen Slider Sync */}
+      {/* Mobile LAN preview */}
       {mobileModal && (
         <div className="modal-backdrop" onClick={() => setMobileModal(false)}>
           <div className="modal-card" style={{ width: 'min(680px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>📱 手机扫码真机触屏试玩 · 电脑拖滑块跨屏 0ms 调手感</h2>
-              <button type="button" onClick={() => setMobileModal(false)}>✕</button>
+              <h2>手机扫码试玩</h2>
+              <button type="button" aria-label="关闭手机试玩" onClick={() => setMobileModal(false)}>✕</button>
             </div>
 
-            <div className="qr-layout">
-              <div className="qr-box" data-testid="mobile-qr-svg">
-                {qrInfo?.qrSvg ? (
-                  <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: qrInfo.qrSvg }} />
-                ) : (
-                  <span style={{ color: '#0f172a', fontSize: 12 }}>正在生成局域网二维码…</span>
-                )}
-              </div>
-
+            <div className={currentQr ? 'qr-layout' : undefined}>
+              {currentQr && (
+                <div className="qr-box" data-testid="mobile-qr-svg">
+                  <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: currentQr.qrSvg }} />
+                </div>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className="telemetry-pill" style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}>
-                    📡 局域网直连已就绪
-                  </span>
-                  <span className="telemetry-pill">
-                    实时连接终端：{qrInfo?.connectedClients ?? 1} 台
-                  </span>
-                </div>
-
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                  1. 将手机与当前电脑连入<strong>同一局域网 Wi-Fi</strong>，用系统相机或微信扫左侧二维码即刻全屏开玩（自带触屏指针跟随、马达震动反馈与右下角 <code>⚡ 战技/空格</code> 拇指大键）。
-                  <br />
-                  2. 在电脑右侧拖动任意<strong>「🎛️ 手感微调」</strong>滑块或热替换贴图，手机画面通过 WebSocket 以 <strong>0ms 零重载</strong>实时同步改变弹道、判定窗与移速！
-                </div>
-
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input
-                    type="text"
-                    readOnly
-                    data-testid="mobile-play-url"
-                    className="field-input"
-                    style={{ fontSize: 12, padding: '7px 10px', fontFamily: 'ui-monospace, monospace', color: 'var(--accent-text)' }}
-                    value={qrInfo?.mobileUrl || `${location.origin}/play/${activeId}`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const url = qrInfo?.mobileUrl || `${location.origin}/play/${activeId}`;
-                      navigator.clipboard?.writeText(url).catch(() => {});
-                      notify('📋 已复制真机试玩地址');
-                    }}
-                    style={{ whiteSpace: 'nowrap' }}
-                  >
-                    📋 复制
+                {qrLoading && <span role="status">正在检查局域网连接…</span>}
+                {qrError && <p role="alert" data-testid="mobile-qr-error">{qrError}</p>}
+                {qrError && qrInfo && (
+                  <p data-testid="mobile-qr-last-share">上次成功分享的地址（当前未验证）：{qrInfo.mobileUrl}</p>
+                )}
+                {currentQr ? (
+                  <>
+                    <span>请将手机连接到同一局域网，然后扫描二维码。已连接终端：{currentQr.connectedClients} 台</span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <input readOnly aria-label="手机试玩地址" data-testid="mobile-play-url" className="field-input" value={currentQr.mobileUrl} />
+                      <button type="button" onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(currentQr.mobileUrl);
+                          notify('已复制手机试玩地址');
+                        } catch { notify('请手动复制手机试玩地址'); }
+                      }}>复制</button>
+                    </div>
+                  </>
+                ) : !qrLoading && (
+                  <button type="button" className="btn-primary" data-testid="retry-mobile-qr" onClick={() => void openMobileQrModal()}>
+                    重试生成二维码
                   </button>
-                </div>
-
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <a
-                    href={`/play/${encodeURIComponent(activeId)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <button type="button" className="btn-primary" data-testid="btn-open-mobile-tab">
-                      🌐 本机新窗口打开触屏伴侣端体验
-                    </button>
+                )}
+                {previewOrigin && (
+                  <a href={`${previewOrigin}/play/${encodeURIComponent(activeId)}`} target="_blank" rel="noreferrer" data-testid="btn-open-mobile-tab">
+                    在本机打开触屏试玩
                   </a>
-                </div>
+                )}
               </div>
             </div>
           </div>

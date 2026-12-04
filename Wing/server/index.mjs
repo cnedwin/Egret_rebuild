@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { acceptsAuthority, projectBoot, projectSlots, startPreview, validSegment } from './play-preview.mjs';
+import { acceptsAuthority, bindWorkbench, projectBoot, projectSlots, startPreview, validSegment } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator } from './agent-orchestrator.mjs';
@@ -72,7 +72,7 @@ function getLanHosts() {
       if (item.family === 'IPv4' && !item.internal && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)) hosts.push(item.address);
     }
   }
-  return hosts.length ? hosts : ['127.0.0.1'];
+  return hosts;
 }
 
 function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
@@ -254,7 +254,8 @@ export async function createWingServer(options = {}) {
   const instance = createHash('sha256').update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry])).digest('hex');
   const originDir = path.join(homeDir, 'preview-origins');
   const previewOptions = { workbenchPort: port, publicDir, serveStaticFile, sendJson };
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer();
+  async function handleWorkbenchRequest(req, res) {
     try {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1160,22 +1161,38 @@ export async function createWingServer(options = {}) {
         const proj = parsedUrl.searchParams.get('project') || 'catch-the-moon';
         const selected = validSegment(proj) && workspace.resolveProject(proj);
         if (!selected) { res.writeHead(404).end(); return; }
-        if (!lanStarting) {
-          lanStarting = startPreview({
-            ...previewOptions, hosts: getLanHosts(), originFile: path.join(originDir, instance + '-lan.json'),
-            resolveProject: id => id === sharedProject?.id ? sharedProject.dir : null
-          }).catch(error => { lanStarting = undefined; throw error; });
+        const hosts = (options.getLanHosts ?? getLanHosts)();
+        if (!hosts.length) {
+          sendJson(res, 409, { code: 'LAN_UNAVAILABLE', error: '未检测到可共享的局域网 IPv4 地址。连接 Wi-Fi 或有线局域网后重试。' });
+          return;
         }
         try {
+          if (!lanStarting) {
+            let originFile = path.join(originDir, instance + '-lan.json');
+            // Older offline launches reserved loopback as a phone origin. Keep its saves
+            // and port reservation intact when assigning the first real LAN origin.
+            if (!hosts.includes('127.0.0.1') && fs.existsSync(originFile)
+              && JSON.parse(fs.readFileSync(originFile, 'utf8')).host === '127.0.0.1') {
+              originFile = path.join(originDir, instance + '-lan-ipv4.json');
+            }
+            lanStarting = startPreview({
+              ...previewOptions, hosts, originFile,
+              resolveProject: id => id === sharedProject?.id ? sharedProject.dir : null
+            }).catch(error => { lanStarting = undefined; throw error; });
+          }
           lanPreview = await lanStarting;
         } catch (error) {
           sendJson(res, 409, { error: error.message });
           return;
         }
-        sharedProject = { id: proj, dir: fs.realpathSync.native(selected.dir) };
         const address = new URL(lanPreview.url);
+        if (!hosts.includes(address.hostname)) {
+          sendJson(res, 409, { code: 'LAN_UNAVAILABLE', error: `原共享地址 ${address.hostname} 当前不在局域网上。恢复该网络连接后重试。` });
+          return;
+        }
         const mobileUrl = `${address.origin}/play/${encodeURIComponent(proj)}`;
         const qrSvg = generateQrSvg(mobileUrl);
+        sharedProject = { id: proj, dir: fs.realpathSync.native(selected.dir) };
         sendJson(res, 200, {
           mobileUrl,
           lanIp: address.hostname,
@@ -1213,8 +1230,26 @@ export async function createWingServer(options = {}) {
     } catch (err) {
       sendJson(res, 500, { error: err?.message || String(err) });
     }
-  });
+  }
 
+  localPreview = await startPreview({
+    ...previewOptions,
+    hosts: ['127.0.0.1'],
+    originFile: path.join(originDir, instance + '-local.json'),
+    resolveProject: id => workspace.resolveProject(id)?.dir,
+    withHistory: true,
+    frameAncestors() {
+      const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
+      return localHosts.flatMap(name => ports.map(p => `http://${name}:${p}`));
+    }
+  });
+  try {
+    await bindWorkbench(server, host, port, originDir);
+  } catch (error) {
+    await localPreview.close();
+    throw error;
+  }
+  server.on('request', handleWorkbenchRequest);
   wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }, done) => done(acceptsWorkbench(req), 403) });
   wss.on('connection', (client) => {
     client.on('error', () => {});
@@ -1230,26 +1265,6 @@ export async function createWingServer(options = {}) {
     });
   });
 
-  localPreview = await startPreview({
-    ...previewOptions,
-    hosts: ['127.0.0.1'],
-    originFile: path.join(originDir, instance + '-local.json'),
-    resolveProject: id => workspace.resolveProject(id)?.dir,
-    withHistory: true,
-    frameAncestors() {
-      const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
-      return localHosts.flatMap(name => ports.map(p => `http://${name}:${p}`));
-    }
-  });
-  try {
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(port, host, resolve);
-    });
-  } catch (error) {
-    await localPreview.close();
-    throw error;
-  }
   const boundPort = server.address().port;
   return {
     server,

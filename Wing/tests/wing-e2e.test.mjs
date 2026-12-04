@@ -8,6 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
+// QR success fixtures bind a local test socket without requiring a physical LAN adapter.
+const testLanHosts = () => ['127.0.0.1'];
+
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -26,7 +29,7 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
   try {
     const gamesRoot = path.join(tmpRoot, 'games');
     copyDirRecursive(path.join(ROOT_DIR, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
-    app = await createWingServer({ gamesRoot, port: 0 });
+    app = await createWingServer({ gamesRoot, port: 0, getLanHosts: testLanHosts });
     assert.equal(app.server.address().address, '127.0.0.1');
     const health = app.url + '/api/health';
     const local = await fetch(health, { headers: { Origin: app.url } });
@@ -89,10 +92,15 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
     const frameName = path.basename(JSON.parse(fs.readFileSync(sheetFile, 'utf8')).frames[0]);
     const forkFrame = '<svg xmlns="http://www.w3.org/2000/svg"><title>Fork frame</title></svg>';
     fs.writeFileSync(path.join(fork.diskPath, 'assets', frameName), forkFrame);
+    fs.writeFileSync(path.join(fork.diskPath, 'layout.json'), JSON.stringify({
+      props: [{ kind: 'custom-sprite', imageUrl: '/games-live/catch-the-moon/assets/' + frameName }]
+    }));
     async function checkForkAssets() {
       for (const origin of [previewOrigin, mobile.origin]) {
         const base = '/games-live/' + fork.id + '/';
         const boot = await (await fetch(origin + base + 'boot.json')).json();
+        assert.equal(boot.layout.props[0].imageUrl, base + 'assets/' + frameName);
+        assert.equal(await (await fetch(origin + boot.layout.props[0].imageUrl)).text(), forkFrame);
         assert.ok(boot.slots['seal-hero'].startsWith(base + 'assets/'));
         const sheet = await (await fetch(origin + boot.slots['seal-hero'])).json();
         assert.ok(sheet.frames[0].startsWith(base + 'assets/'));
@@ -140,7 +148,7 @@ test('Stage modules follow same-project imports outside src', async t => {
   fs.mkdirSync(outside);
   fs.writeFileSync(path.join(outside, 'score.ts'), 'export const score = 1;');
   fs.symlinkSync(outside, path.join(dir, 'src/linked'), 'junction');
-  const app = await createWingServer({ gamesRoot, homeDir: home, port: 0 });
+  const app = await createWingServer({ gamesRoot, homeDir: home, port: 0, getLanHosts: testLanHosts });
   try {
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     const { mobileUrl } = await (await fetch(app.url + '/api/mobile-qr?project=example')).json();
@@ -164,7 +172,7 @@ test('Preview origins survive restart and retain their reservations during confl
   process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
   const gamesRoot = path.join(tmpRoot, 'games');
   copyDirRecursive(path.join(ROOT_DIR, 'games/catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
-  const start = () => createWingServer({ gamesRoot, port: 0 });
+  const start = () => createWingServer({ gamesRoot, port: 0, getLanHosts: testLanHosts });
   async function origins(app) {
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     const qr = await fetch(app.url + '/api/mobile-qr?project=catch-the-moon');
@@ -181,7 +189,7 @@ test('Preview origins survive restart and retain their reservations during confl
     app = undefined;
     const secondRoot = path.join(tmpRoot, 'second-games');
     copyDirRecursive(gamesRoot, secondRoot);
-    other = await createWingServer({ gamesRoot: secondRoot, port: 0 });
+    other = await createWingServer({ gamesRoot: secondRoot, port: 0, getLanHosts: testLanHosts });
     const independent = await origins(other);
     assert.ok(independent.every(origin => !saved.includes(origin)));
 
@@ -231,7 +239,7 @@ test('Desktop and phone games restore SDK saves after restarting Wing', {
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     let savedOrigins;
     for (const firstRun of [true, false]) {
-      app = await createWingServer({ gamesRoot, port: 0 });
+      app = await createWingServer({ gamesRoot, port: 0, getLanHosts: testLanHosts });
       const { mobileUrl } = await (await fetch(app.url + '/api/mobile-qr?project=catch-the-moon')).json();
       await desktop.goto(app.url);
       await desktop.getByTestId('project-select').selectOption('catch-the-moon');
@@ -322,7 +330,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
   process.env.EGRET_WING_HOME = tmpHome;
   copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
 
-  const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1' });
+  const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1', getLanHosts: testLanHosts });
   try {
     // 1. Bootstrap returns 4 flagship showcase projects + taste profile + MCP endpoint
     const bootRes = await fetch(`${app.url}/api/bootstrap`);
