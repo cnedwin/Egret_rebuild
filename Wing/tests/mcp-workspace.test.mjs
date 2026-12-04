@@ -14,15 +14,20 @@ function seedProject(dir, id) {
   fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id, title: id, revision: 1 }));
   fs.writeFileSync(path.join(dir, 'game.mjs'), 'export const original = true;');
   fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify({ parameters: [{ key: 'speed', value: 2 }] }));
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [{ id: 'hero', url: '/games-live/' + id + '/assets/sprite.png' }] }));
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({ slots: [{ id: 'hero', url: '/games-live/' + id + '/assets/sprite.png' }] })
+  );
   fs.writeFileSync(path.join(dir, 'assets', 'sprite.png'), Buffer.from([17, 23, 197]));
 }
 
 function tree(dir) {
-  return Object.fromEntries(fs.readdirSync(dir, { withFileTypes: true }).map(entry => {
-    const file = path.join(dir, entry.name);
-    return [entry.name, entry.isDirectory() ? tree(file) : fs.readFileSync(file)];
-  }));
+  return Object.fromEntries(
+    fs.readdirSync(dir, { withFileTypes: true }).map(entry => {
+      const file = path.join(dir, entry.name);
+      return [entry.name, entry.isDirectory() ? tree(file) : fs.readFileSync(file)];
+    })
+  );
 }
 
 // An isolated copy of the stdio entry uses its normal installation-relative games directory.
@@ -33,7 +38,11 @@ function stdioClient(root) {
   fs.cpSync(path.join(ROOT_DIR, 'server'), path.join(root, 'server'), { recursive: true });
   fs.symlinkSync(fs.realpathSync(path.join(ROOT_DIR, 'node_modules')), path.join(root, 'node_modules'), 'junction');
   return rpc => {
-    const child = spawnSync(process.execPath, [bin], { input: JSON.stringify(rpc) + '\n', encoding: 'utf8', timeout: 10000 });
+    const child = spawnSync(process.execPath, [bin], {
+      input: JSON.stringify(rpc) + '\n',
+      encoding: 'utf8',
+      timeout: 10000
+    });
     assert.equal(child.status, 0, child.stderr || String(child.error));
     return JSON.parse(child.stdout);
   };
@@ -57,9 +66,13 @@ for (const transport of ['HTTP', 'stdio']) {
       const external = path.join(root, 'mounted-folder');
       seedProject(external, 'mounted-game');
       fs.mkdirSync(home);
-      fs.writeFileSync(path.join(home, 'workspace.json'), JSON.stringify({
-        userWorkspaceRoot: personal, externalProjects: [{ id: 'mounted-game', path: external }]
-      }));
+      fs.writeFileSync(
+        path.join(home, 'workspace.json'),
+        JSON.stringify({
+          userWorkspaceRoot: personal,
+          externalProjects: [{ id: 'mounted-game', path: external }]
+        })
+      );
 
       let request;
       const events = [];
@@ -70,7 +83,9 @@ for (const transport of ['HTTP', 'stdio']) {
         await once(socket, 'open');
         request = async rpc => {
           const response = await fetch(app.url + '/mcp', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rpc)
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rpc)
           });
           assert.equal(response.status, 200);
           return response.json();
@@ -90,7 +105,10 @@ for (const transport of ['HTTP', 'stdio']) {
       assert.deepEqual(tree(template), original);
       const fork = path.join(personal, written.projectId);
       assert.deepEqual(fs.readFileSync(path.join(fork, 'assets', 'sprite.png')), original.assets['sprite.png']);
-      assert.equal((await call('wing_get_project', { projectId: written.projectId })).gameMjs, 'export const edited = 1;');
+      assert.equal(
+        (await call('wing_get_project', { projectId: written.projectId })).gameMjs,
+        'export const edited = 1;'
+      );
       const [slot] = JSON.parse(fs.readFileSync(path.join(fork, 'slots.json'))).slots;
       assert.equal(slot.id, 'hero');
       assert.ok(slot.url.endsWith('/assets/sprite.png'));
@@ -102,7 +120,10 @@ for (const transport of ['HTTP', 'stdio']) {
       assert.equal(patch.autoForked, true);
       assert.notEqual(patch.projectId, written.projectId);
       assert.equal(patch.tuning.parameters[0].value, 4);
-      for (const [id, dir] of [[written.projectId, fork], ['mounted-game', external]]) {
+      for (const [id, dir] of [
+        [written.projectId, fork],
+        ['mounted-game', external]
+      ]) {
         const tuned = await call('wing_patch_tuning', { projectId: id, values: { speed: 5 } });
         assert.equal(tuned.projectId, id);
         assert.equal(tuned.autoForked, false);
@@ -135,9 +156,20 @@ for (const transport of ['HTTP', 'stdio']) {
         const flushed = once(socket, 'pong');
         socket.ping();
         await flushed;
-        assert.deepEqual(events.filter(e => e.event === 'project-forked').map(e => e.forked.id), [written.projectId, patch.projectId, captured.projectId]);
-        assert.deepEqual(events.filter(e => e.event === 'project-updated').slice(0, 2).map(e => [e.reason, e.projectId]),
-          [['code-updated', written.projectId], ['tuning-updated', patch.projectId]]);
+        assert.deepEqual(
+          events.filter(e => e.event === 'project-forked').map(e => e.forked.id),
+          [written.projectId, patch.projectId, captured.projectId]
+        );
+        assert.deepEqual(
+          events
+            .filter(e => e.event === 'project-updated')
+            .slice(0, 2)
+            .map(e => [e.reason, e.projectId]),
+          [
+            ['code-updated', written.projectId],
+            ['tuning-updated', patch.projectId]
+          ]
+        );
       }
     } finally {
       socket?.terminate();

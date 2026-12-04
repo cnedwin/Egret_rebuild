@@ -33,33 +33,88 @@ export function inferRichGameBlueprint(brief, attachments = []) {
 
   if (/深海|潜艇|鱼|海洋|水下|珊瑚|乌贼|鲸|ocean|sea|sub/i.test(text)) {
     theme = {
-      name: '深渊荧光', bg: '0x041724', bgGradTop: '0x0b3549', bgGradBot: '0x020e17',
-      heroColor: '0x2dd4bf', accentColor: '0xfde047', hazardColor: '0xfb7185', bossColor: '0xa855f7',
-      mood: 'mystery', heroNoun: '荧光潜航艇', orbNoun: '深渊金珠', enemyNoun: '赤焰乌贼', bossNoun: '深海克拉肯巨兽', skillNoun: '超频声呐脉冲'
+      name: '深渊荧光',
+      bg: '0x041724',
+      bgGradTop: '0x0b3549',
+      bgGradBot: '0x020e17',
+      heroColor: '0x2dd4bf',
+      accentColor: '0xfde047',
+      hazardColor: '0xfb7185',
+      bossColor: '0xa855f7',
+      mood: 'mystery',
+      heroNoun: '荧光潜航艇',
+      orbNoun: '深渊金珠',
+      enemyNoun: '赤焰乌贼',
+      bossNoun: '深海克拉肯巨兽',
+      skillNoun: '超频声呐脉冲'
     };
   } else if (/赛博|霓虹|黑客|机甲|激光|滑板|无人机|cyber|neon|mech/i.test(text)) {
     theme = {
-      name: '霓虹骇客', bg: '0x09051a', bgGradTop: '0x1e1042', bgGradBot: '0x050310',
-      heroColor: '0x22d3ee', accentColor: '0xe879f9', hazardColor: '0xf43f5e', bossColor: '0xfbbf24',
-      mood: 'battle', heroNoun: '霓虹义体特工', orbNoun: '超频密钥', enemyNoun: '猎杀浮游炮', bossNoun: '天网核心母体', skillNoun: '电磁过载弹反'
+      name: '霓虹骇客',
+      bg: '0x09051a',
+      bgGradTop: '0x1e1042',
+      bgGradBot: '0x050310',
+      heroColor: '0x22d3ee',
+      accentColor: '0xe879f9',
+      hazardColor: '0xf43f5e',
+      bossColor: '0xfbbf24',
+      mood: 'battle',
+      heroNoun: '霓虹义体特工',
+      orbNoun: '超频密钥',
+      enemyNoun: '猎杀浮游炮',
+      bossNoun: '天网核心母体',
+      skillNoun: '电磁过载弹反'
     };
   } else if (/森林|萤火|古树|精灵|花|草|鹿|自然|forest|firefly/i.test(text)) {
     theme = {
-      name: '幽林圣树', bg: '0x061913', bgGradTop: '0x103526', bgGradBot: '0x04100c',
-      heroColor: '0xa3e635', accentColor: '0xfef08a', hazardColor: '0xf97316', bossColor: '0xe879f9',
-      mood: 'calm', heroNoun: '巡林萤光使', orbNoun: '古树花露', enemyNoun: '蚀木暗蛛', bossNoun: '枯萎树魔领主', skillNoun: '森之绽放金波'
+      name: '幽林圣树',
+      bg: '0x061913',
+      bgGradTop: '0x103526',
+      bgGradBot: '0x04100c',
+      heroColor: '0xa3e635',
+      accentColor: '0xfef08a',
+      hazardColor: '0xf97316',
+      bossColor: '0xe879f9',
+      mood: 'calm',
+      heroNoun: '巡林萤光使',
+      orbNoun: '古树花露',
+      enemyNoun: '蚀木暗蛛',
+      bossNoun: '枯萎树魔领主',
+      skillNoun: '森之绽放金波'
     };
   } else if (/火|熔岩|地牢|龙|铁匠|剑|勇者|骑士|lava|dungeon|dragon|sword/i.test(text)) {
     theme = {
-      name: '熔炉战纪', bg: '0x190807', bgGradTop: '0x3b1210', bgGradBot: '0x100404',
-      heroColor: '0xfbbf24', accentColor: '0x38bdf8', hazardColor: '0xef4444', bossColor: '0xf97316',
-      mood: 'battle', heroNoun: '炽焰剑卫', orbNoun: '龙晶余烬', enemyNoun: '灰烬魔像', bossNoun: '炼狱赤龙皇', skillNoun: '烈阳振刀斩'
+      name: '熔炉战纪',
+      bg: '0x190807',
+      bgGradTop: '0x3b1210',
+      bgGradBot: '0x100404',
+      heroColor: '0xfbbf24',
+      accentColor: '0x38bdf8',
+      hazardColor: '0xef4444',
+      bossColor: '0xf97316',
+      mood: 'battle',
+      heroNoun: '炽焰剑卫',
+      orbNoun: '龙晶余烬',
+      enemyNoun: '灰烬魔像',
+      bossNoun: '炼狱赤龙皇',
+      skillNoun: '烈阳振刀斩'
     };
   } else if (/大漠|敦煌|飞天|沙|古风|武侠|江湖|墨|竹|侠|剑仙|修仙/i.test(text)) {
     theme = {
-      name: '剑墨山河', bg: '0x18130e', bgGradTop: '0x33261a', bgGradBot: '0x0f0b08',
-      heroColor: '0xf59e0b', accentColor: '0x2dd4bf', hazardColor: '0xe11d48', bossColor: '0xa78bfa',
-      mood: 'tense', heroNoun: '御剑青衣客', orbNoun: '太虚灵气', enemyNoun: '玄煞魔影', bossNoun: '九幽冥凰', skillNoun: '万剑归宗震'
+      name: '剑墨山河',
+      bg: '0x18130e',
+      bgGradTop: '0x33261a',
+      bgGradBot: '0x0f0b08',
+      heroColor: '0xf59e0b',
+      accentColor: '0x2dd4bf',
+      hazardColor: '0xe11d48',
+      bossColor: '0xa78bfa',
+      mood: 'tense',
+      heroNoun: '御剑青衣客',
+      orbNoun: '太虚灵气',
+      enemyNoun: '玄煞魔影',
+      bossNoun: '九幽冥凰',
+      skillNoun: '万剑归宗震'
     };
   }
 
@@ -75,7 +130,10 @@ export function inferRichGameBlueprint(brief, attachments = []) {
     archetype = 'ricochet-prism';
   } else if (/潜行|偷|迷雾|躲猫猫|捉迷藏|警戒|探照灯|视野|解谜|逃脱|stealth|sneak|heist/i.test(text)) {
     archetype = 'stealth-sonar';
-  } else if (/节奏|音游|音律|星拍|三轨|假动作|节拍|接住|落下|打铁|切水果|反应|预判|rhythm|catch|beat/i.test(text) || hasVideo) {
+  } else if (
+    /节奏|音游|音律|星拍|三轨|假动作|节拍|接住|落下|打铁|切水果|反应|预判|rhythm|catch|beat/i.test(text) ||
+    hasVideo
+  ) {
     archetype = 'telegraph-catcher';
   } else if (/幸存者|割草|肉鸽|塔防|弹幕|射击|飞船|战机|survivor|roguelite|shooter/i.test(text) || isPortrait) {
     archetype = 'survivor-swarm';
@@ -86,7 +144,7 @@ export function inferRichGameBlueprint(brief, attachments = []) {
     .trim();
   const clause = cleaned.split(/[，。！？,.!?\s]/)[0] || '灵感新作';
   const stripped = clause.replace(/(在.+里.*|游戏|世界|冒险)$/u, '').trim();
-  const shortTitle = (stripped.length >= 2 && stripped.length <= 9 ? stripped : theme.name + '·' + clause.slice(0, 4));
+  const shortTitle = stripped.length >= 2 && stripped.length <= 9 ? stripped : theme.name + '·' + clause.slice(0, 4);
 
   return { theme, is3D, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl };
 }
@@ -102,13 +160,40 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = []) {
     return buildWorld3dBossArena({ brief, shortTitle, theme, mediaBadge, uploadedImgUrl });
   }
   if (archetype === 'ricochet-prism') {
-    return buildRicochetPrismBreaker({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
+    return buildRicochetPrismBreaker({
+      brief,
+      shortTitle,
+      theme,
+      width,
+      height,
+      isPortrait,
+      mediaBadge,
+      uploadedImgUrl
+    });
   }
   if (archetype === 'telegraph-catcher') {
-    return buildTelegraphRhythmClash({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
+    return buildTelegraphRhythmClash({
+      brief,
+      shortTitle,
+      theme,
+      width,
+      height,
+      isPortrait,
+      mediaBadge,
+      uploadedImgUrl
+    });
   }
   if (archetype === 'survivor-swarm') {
-    return buildSurvivorBulletHeaven({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
+    return buildSurvivorBulletHeaven({
+      brief,
+      shortTitle,
+      theme,
+      width,
+      height,
+      isPortrait,
+      mediaBadge,
+      uploadedImgUrl
+    });
   }
   if (archetype === 'stealth-sonar') {
     return buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
@@ -576,7 +661,8 @@ await wingPlay({
     aspect: isPortrait ? '9:16' : '16:9',
     width,
     height,
-    controls: 'WASD/方向键或触屏走位（贴近红弹触发极限擦弹），按【空格】释放脉冲——命中红弹触发【完美弹反】化作黄金追踪箭！',
+    controls:
+      'WASD/方向键或触屏走位（贴近红弹触发极限擦弹），按【空格】释放脉冲——命中红弹触发【完美弹反】化作黄金追踪箭！',
     summary: `已为你合成高可玩度《${shortTitle}》${mediaBadge}：\n1. **核心博弈**：极限擦弹缩减冷却 + 【空格完美弹反】敌方弹幕反杀；\n2. **三幕递进与肉鸽构筑**：突破第一幕弹出三选一觉醒卡（三重雷链 / 引力星璇 / 超频疾影）；\n3. **终幕首领战**：迎战「${theme.bossNoun}」，累计 3 次弹反触发破甲双倍伤害并冲击 SSS 评级！`,
     gameMjs,
     tuning: {
@@ -584,18 +670,46 @@ await wingPlay({
       parameters: [
         { key: 'heroSpeed', label: '主角机动移速', group: '操控手感', min: 150, max: 400, step: 10, value: 255 },
         { key: 'parryRadius', label: '完美弹反脉冲半径', group: '反制博弈', min: 75, max: 220, step: 5, value: 125 },
-        { key: 'parryCooldown', label: '脉冲冷却秒数', group: '反制博弈', min: 0.25, max: 1.4, step: 0.05, value: 0.68 },
+        {
+          key: 'parryCooldown',
+          label: '脉冲冷却秒数',
+          group: '反制博弈',
+          min: 0.25,
+          max: 1.4,
+          step: 0.05,
+          value: 0.68
+        },
         { key: 'enemySpeed', label: '敌群机动强度', group: '关卡压力', min: 60, max: 220, step: 10, value: 115 },
         { key: 'bossHp', label: '终幕首领生命值', group: '首领终局', min: 100, max: 500, step: 20, value: 240 }
       ],
       presets: [
-        { id: 'balanced', label: '标准街机爽感', values: { heroSpeed: 255, parryRadius: 125, parryCooldown: 0.68, enemySpeed: 115, bossHp: 240 } },
-        { id: 'hardcore', label: '刀尖弹反宗师', values: { heroSpeed: 290, parryRadius: 95, parryCooldown: 0.5, enemySpeed: 165, bossHp: 340 } }
+        {
+          id: 'balanced',
+          label: '标准街机爽感',
+          values: { heroSpeed: 255, parryRadius: 125, parryCooldown: 0.68, enemySpeed: 115, bossHp: 240 }
+        },
+        {
+          id: 'hardcore',
+          label: '刀尖弹反宗师',
+          values: { heroSpeed: 290, parryRadius: 95, parryCooldown: 0.5, enemySpeed: 165, bossHp: 340 }
+        }
       ]
     },
     slots: [
-      { id: 'spark-hero', label: theme.heroNoun, kind: 'sprite2d', prompt: `${brief}, ${theme.heroNoun}, dynamic game protagonist sprite, crisp silhouette, isolated`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: `${theme.skillNoun}清脆打击音效`, kind: 'audio_sfx', prompt: `Crisp energetic arcade parry deflect impact with harmonic shimmer`, url: null }
+      {
+        id: 'spark-hero',
+        label: theme.heroNoun,
+        kind: 'sprite2d',
+        prompt: `${brief}, ${theme.heroNoun}, dynamic game protagonist sprite, crisp silhouette, isolated`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: `${theme.skillNoun}清脆打击音效`,
+        kind: 'audio_sfx',
+        prompt: `Crisp energetic arcade parry deflect impact with harmonic shimmer`,
+        url: null
+      }
     ]
   };
 }
@@ -603,7 +717,16 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 2: Ricochet Pinball Breaker (Power Smash + Explosive Bricks + Multi-Ball Perk + Core Boss!)
 // ============================================================================
-function buildRicochetPrismBreaker({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
+function buildRicochetPrismBreaker({
+  brief,
+  shortTitle,
+  theme,
+  width,
+  height,
+  isPortrait,
+  mediaBadge,
+  uploadedImgUrl
+}) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Kinetic Ricochet Breaker & Core Boss on Egret Engine 7.0.6
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -909,12 +1032,28 @@ await wingPlay({
         { key: 'bossHp', label: '终幕主核耐久', group: '关卡挑战', min: 90, max: 360, step: 30, value: 180 }
       ],
       presets: [
-        { id: 'arcade', label: '爽快连爆档', values: { ballSpeed: 330, paddleWidth: 120, paddleSpeed: 460, bossHp: 180 } }
+        {
+          id: 'arcade',
+          label: '爽快连爆档',
+          values: { ballSpeed: 330, paddleWidth: 120, paddleSpeed: 460, bossHp: 180 }
+        }
       ]
     },
     slots: [
-      { id: 'spark-hero', label: '磁能战拍皮肤', kind: 'sprite2d', prompt: `${brief}, glowing sci-fi fantasy paddle bar sprite, centered`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: '晶砖清脆碎裂音', kind: 'audio_sfx', prompt: `Crisp crystal shatter chime arcade combo sound effect`, url: null }
+      {
+        id: 'spark-hero',
+        label: '磁能战拍皮肤',
+        kind: 'sprite2d',
+        prompt: `${brief}, glowing sci-fi fantasy paddle bar sprite, centered`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: '晶砖清脆碎裂音',
+        kind: 'audio_sfx',
+        prompt: `Crisp crystal shatter chime arcade combo sound effect`,
+        url: null
+      }
     ]
   };
 }
@@ -922,7 +1061,16 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 3: Telegraph Rhythm Clash (3-Lane Feints + Perfect/Great + Fever Mode + Encore Boss!)
 // ============================================================================
-function buildTelegraphRhythmClash({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
+function buildTelegraphRhythmClash({
+  brief,
+  shortTitle,
+  theme,
+  width,
+  height,
+  isPortrait,
+  mediaBadge,
+  uploadedImgUrl
+}) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — 3-Lane Telegraph Rhythm & Feint Clash on Egret Engine 7.0.6
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -1151,8 +1299,20 @@ await wingPlay({
       ]
     },
     slots: [
-      { id: 'spark-hero', label: theme.heroNoun, kind: 'sprite2d', prompt: `${brief}, rhythm catcher character emblem, glowing, isolated`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: 'PERFECT 清脆星铃音效', kind: 'audio_sfx', prompt: `Sparkling rhythm game perfect hit bell chime`, url: null }
+      {
+        id: 'spark-hero',
+        label: theme.heroNoun,
+        kind: 'sprite2d',
+        prompt: `${brief}, rhythm catcher character emblem, glowing, isolated`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: 'PERFECT 清脆星铃音效',
+        kind: 'audio_sfx',
+        prompt: `Sparkling rhythm game perfect hit bell chime`,
+        url: null
+      }
     ]
   };
 }
@@ -1160,7 +1320,16 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 4: Survivor Bullet-Heaven (Auto-Aim + Orbit Blades + Level-Up 3-Card Draft + Boss!)
 // ============================================================================
-function buildSurvivorBulletHeaven({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
+function buildSurvivorBulletHeaven({
+  brief,
+  shortTitle,
+  theme,
+  width,
+  height,
+  isPortrait,
+  mediaBadge,
+  uploadedImgUrl
+}) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Auto-Fire Bullet-Heaven Survivor & Boss on Egret Engine 7.0.6
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -1468,12 +1637,28 @@ await wingPlay({
         { key: 'bossHp', label: '终幕首领血量', group: '首领终局', min: 120, max: 520, step: 20, value: 260 }
       ],
       presets: [
-        { id: 'chill', label: '爽快割草档', values: { moveSpeed: 245, orbitRadius: 72, magnetRange: 165, mobSpeed: 88, bossHp: 240 } }
+        {
+          id: 'chill',
+          label: '爽快割草档',
+          values: { moveSpeed: 245, orbitRadius: 72, magnetRange: 165, mobSpeed: 88, bossHp: 240 }
+        }
       ]
     },
     slots: [
-      { id: 'spark-hero', label: theme.heroNoun, kind: 'sprite2d', prompt: `${brief}, survivor hero character sprite, top-down 2D game art, isolated`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: '拾取经验晶石清音', kind: 'audio_sfx', prompt: `Crisp gem pickup chime sound effect`, url: null }
+      {
+        id: 'spark-hero',
+        label: theme.heroNoun,
+        kind: 'sprite2d',
+        prompt: `${brief}, survivor hero character sprite, top-down 2D game art, isolated`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: '拾取经验晶石清音',
+        kind: 'audio_sfx',
+        prompt: `Crisp gem pickup chime sound effect`,
+        url: null
+      }
     ]
   };
 }
@@ -1732,13 +1917,23 @@ await wingPlay({
         { key: 'guardVision', label: '守卫视野锥长度', group: '潜行压力', min: 85, max: 220, step: 10, value: 140 },
         { key: 'guardSpeed', label: '守卫巡查移速', group: '潜行压力', min: 45, max: 160, step: 8, value: 82 }
       ],
-      presets: [
-        { id: 'ghost', label: '谍影潜入档', values: { heroSpeed: 220, guardVision: 140, guardSpeed: 82 } }
-      ]
+      presets: [{ id: 'ghost', label: '谍影潜入档', values: { heroSpeed: 220, guardVision: 140, guardSpeed: 82 } }]
     },
     slots: [
-      { id: 'spark-hero', label: theme.heroNoun, kind: 'sprite2d', prompt: `${brief}, stealth rogue character sprite, top-down game art, isolated`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: '声波诱饵空灵回响', kind: 'audio_sfx', prompt: `Subtle sonar ping echo stealth game sound effect`, url: null }
+      {
+        id: 'spark-hero',
+        label: theme.heroNoun,
+        kind: 'sprite2d',
+        prompt: `${brief}, stealth rogue character sprite, top-down game art, isolated`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: '声波诱饵空灵回响',
+        kind: 'audio_sfx',
+        prompt: `Subtle sonar ping echo stealth game sound effect`,
+        url: null
+      }
     ]
   };
 }
@@ -1985,15 +2180,39 @@ await wingPlay3d({
         { key: 'dashPower', label: '空格闪击倍率', group: '操控手感', min: 1.6, max: 4.2, step: 0.2, value: 2.7 },
         { key: 'hazardSpeed', label: '巡卫机动速度', group: '关卡压力', min: 0.8, max: 3.6, step: 0.2, value: 1.85 },
         { key: 'bossHp', label: '立体巨像首领血量', group: '首领终局', min: 100, max: 460, step: 20, value: 220 },
-        { key: 'particleDensity', label: '环境天气粒子浓度', group: '视觉氛围', min: 0.2, max: 2.8, step: 0.2, value: 1.1 }
+        {
+          key: 'particleDensity',
+          label: '环境天气粒子浓度',
+          group: '视觉氛围',
+          min: 0.2,
+          max: 2.8,
+          step: 0.2,
+          value: 1.1
+        }
       ],
       presets: [
-        { id: 'default', label: '标准立体激战', values: { moveSpeed: 7.4, dashPower: 2.7, hazardSpeed: 1.85, bossHp: 220, particleDensity: 1.1 } }
+        {
+          id: 'default',
+          label: '标准立体激战',
+          values: { moveSpeed: 7.4, dashPower: 2.7, hazardSpeed: 1.85, bossHp: 220, particleDensity: 1.1 }
+        }
       ]
     },
     slots: [
-      { id: 'hero-3d-mesh', label: `${theme.heroNoun} 3D 网格 (GLB)`, kind: 'model3d', prompt: `${brief}, ${theme.heroNoun}, stylized low-poly 3D game hero mesh`, url: uploadedImgUrl },
-      { id: 'sfx-coin', label: '圣坛共鸣重击音效', kind: 'audio_sfx', prompt: `Powerful magical crystal shrine resonance impact sound effect`, url: null }
+      {
+        id: 'hero-3d-mesh',
+        label: `${theme.heroNoun} 3D 网格 (GLB)`,
+        kind: 'model3d',
+        prompt: `${brief}, ${theme.heroNoun}, stylized low-poly 3D game hero mesh`,
+        url: uploadedImgUrl
+      },
+      {
+        id: 'sfx-coin',
+        label: '圣坛共鸣重击音效',
+        kind: 'audio_sfx',
+        prompt: `Powerful magical crystal shrine resonance impact sound effect`,
+        url: null
+      }
     ]
   };
 }

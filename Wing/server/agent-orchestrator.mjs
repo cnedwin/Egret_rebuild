@@ -79,7 +79,11 @@ function extractJsonFence(rawText) {
     const start = candidate.indexOf('{');
     const end = candidate.lastIndexOf('}');
     if (start >= 0 && end > start) {
-      try { return JSON.parse(candidate.slice(start, end + 1)); } catch { return null; }
+      try {
+        return JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        return null;
+      }
     }
     return null;
   }
@@ -95,7 +99,7 @@ function validateGeneratedMjs(code) {
 }
 
 function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const stdinInstruction = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
     let args = [];
     if (kind === 'claude') {
@@ -114,7 +118,7 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) 
     let settled = false;
     const nodeDir = path.dirname(process.execPath);
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
-    const execBin = useCmdShim ? (process.env.ComSpec || 'cmd.exe') : cliPath;
+    const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
     const execArgs = useCmdShim ? ['/d', '/c', cliPath, ...args] : args;
     const child = spawn(execBin, execArgs, {
       cwd,
@@ -129,12 +133,18 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = 45000) 
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        try { child.kill(); } catch {}
+        try {
+          child.kill();
+        } catch {}
         resolve({ ok: false, error: 'Local Agent CLI timeout' });
       }
     }, timeoutMs);
-    child.stdout?.on('data', d => { stdout += d.toString(); });
-    child.stderr?.on('data', d => { stderr += d.toString(); });
+    child.stdout?.on('data', d => {
+      stdout += d.toString();
+    });
+    child.stderr?.on('data', d => {
+      stderr += d.toString();
+    });
     child.on('error', err => {
       if (!settled) {
         settled = true;
@@ -198,7 +208,11 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
   }
 
   // 2. Signature Project Gameplay Evolutions
-  if (/飞鱼|鱼群|银河|彩蛋|满月.*鱼/.test(p) && project.id === 'catch-the-moon' && !nextCode.includes('moon-fish-finale')) {
+  if (
+    /飞鱼|鱼群|银河|彩蛋|满月.*鱼/.test(p) &&
+    project.id === 'catch-the-moon' &&
+    !nextCode.includes('moon-fish-finale')
+  ) {
     nextCode = nextCode.replace(
       "statusLabel.text = '🌕 连续接住！小海豹把璀璨满月顶回了夜空！';",
       `statusLabel.text = '🌕 满月升空！银河飞鱼群跃出舞台谢幕！';
@@ -216,7 +230,11 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
     notes.push('已植入「满月银河飞鱼群跃起谢幕」终章演出代码');
   }
 
-  if (/双子|快速星珠|双倍星尘|第二阶段/.test(p) && project.id === 'catch-the-moon' && !nextCode.includes('goldenRapidPearl')) {
+  if (
+    /双子|快速星珠|双倍星尘|第二阶段/.test(p) &&
+    project.id === 'catch-the-moon' &&
+    !nextCode.includes('goldenRapidPearl')
+  ) {
     nextCode = nextCode.replace(
       'pearlVy = fallSpeed;',
       `const goldenRapidPearl = streak >= 1;
@@ -230,9 +248,10 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
   }
 
   if (/芦苇|隐身|藏|掩护/.test(p) && project.id === 'mist-ferry' && !nextCode.includes('reed-shelter-zone')) {
-    nextCode = nextCode.replace(
-      "wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });",
-      `wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });
+    nextCode = nextCode
+      .replace(
+        "wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });",
+        `wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });
     const reedZone = game.sprite(rg => {
       rg.beginFill(0x14532d, 0.48).drawCircle(0, 0, 58).endFill();
       rg.lineStyle(2, 0x4ade80, 0.55).drawCircle(0, 0, 58);
@@ -240,12 +259,13 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
     reedZone.x = 430; reedZone.y = 355;
     wing.tag(reedZone, { id: 'reed-shelter-zone', label: '青芦苇隐蔽湾', role: 'shelter' });
     dock.__reedZone = reedZone;`
-    ).replace(
-      'if (beastChasing > 0 && beastWarnTimer <= 0) {',
-      `const inReeds = dock.__reedZone && Math.hypot(boat.x - dock.__reedZone.x, boat.y - dock.__reedZone.y) < 58;
+      )
+      .replace(
+        'if (beastChasing > 0 && beastWarnTimer <= 0) {',
+        `const inReeds = dock.__reedZone && Math.hypot(boat.x - dock.__reedZone.x, boat.y - dock.__reedZone.y) < 58;
     if (inReeds) { boat.alpha = 0.52; beastChasing = Math.max(0, beastChasing - dt * 2.5); } else { boat.alpha = 1; }
     if (beastChasing > 0 && beastWarnTimer <= 0 && !inReeds) {`
-    );
+      );
     notes.push('已在河道中央新增「青芦苇隐蔽湾」，驶入后半透明敛息并快速甩脱河灵追踪');
   }
 
@@ -277,7 +297,10 @@ function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntit
   }
 
   // 4. Universal Arcade Juice Injector (Floating Popups + HitStop + Shake!)
-  if (/粒子|震|打击感|爽|连击|飘字|跳字|果冻|特效|正反馈|juice/i.test(p) && !nextCode.includes('/* wing-arcade-juice */')) {
+  if (
+    /粒子|震|打击感|爽|连击|飘字|跳字|果冻|特效|正反馈|juice/i.test(p) &&
+    !nextCode.includes('/* wing-arcade-juice */')
+  ) {
     nextCode = nextCode.replace(
       /wing\.emitEvent\(\s*['"]hit['"]\s*,\s*([^)]+)\);/,
       `/* wing-arcade-juice */ wing.emitEvent('hit', $1);
@@ -356,12 +379,19 @@ export class AgentOrchestrator {
       `创作者灵感简报：\n${brief}`,
       attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
       '请先在脑中完成【核心反制博弈 + 三幕波次递进 + wing.juice.draftCards 三选一肉鸽构筑 + 带预警的终幕首领战 + 暴击飘字/果冻挤压打击感】主策设计，然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
-    ].filter(Boolean).join('\n\n');
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     // 1. Try local Agent CLI if installed & preferredBrain allows (strictly honors preferredCli!)
     if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
       this.reportProgress(null, 'cli', `💻 正在无感调度本机 ${chosenCli.name} 编排三幕关卡与首领战代码…`);
-      const cliRes = await tryRunLocalAgentCli(chosenCli.binaryPath, chosenCli.id, `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`, this.gamesRoot);
+      const cliRes = await tryRunLocalAgentCli(
+        chosenCli.binaryPath,
+        chosenCli.id,
+        `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`,
+        this.gamesRoot
+      );
       if (cliRes.ok) {
         const parsed = extractJsonFence(cliRes.text);
         if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
@@ -455,14 +485,21 @@ export class AgentOrchestrator {
     fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify(projectMeta, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(spec.tuning, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(defaultTables, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(
+      path.join(dir, 'layout.json'),
+      JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
+      'utf8'
+    );
     fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
 
     // Automatically scaffold 4-directory Modular TypeScript architecture (`src/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
     upgradeProjectToModularTs(dir, projectMeta);
 
-    this.memory.saveBible(projectId, `# 《${projectMeta.title}》作品活体设定集\n\n- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`src/scenes\`, \`src/entities\`, \`src/ui\`, \`src/systems\`)\n- **生成引擎**：${engineUsed}\n`);
+    this.memory.saveBible(
+      projectId,
+      `# 《${projectMeta.title}》作品活体设定集\n\n- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`src/scenes\`, \`src/entities\`, \`src/ui\`, \`src/systems\`)\n- **生成引擎**：${engineUsed}\n`
+    );
     this.memory.saveRevisionSnapshot(projectId, {
       revision: 1,
       summary: '由初始灵感合成高可玩度多模块 TypeScript 首玩版',
@@ -523,14 +560,22 @@ export class AgentOrchestrator {
         `当前工程：《${project.title}》(模块化 TypeScript 架构)`,
         `工程模块目录树：\n${retrieved.treeSummary}`,
         selectedEntity ? `用户在画布点选对象：${JSON.stringify(selectedEntity)}` : '',
-        `检索命中的相关模块源码：\n` + retrieved.selectedFiles.map(f => `### ${f.path}\n\`\`\`ts\n${f.content}\n\`\`\``).join('\n\n'),
+        `检索命中的相关模块源码：\n` +
+          retrieved.selectedFiles.map(f => `### ${f.path}\n\`\`\`ts\n${f.content}\n\`\`\``).join('\n\n'),
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
         `用户迭代指令：\n${prompt}`
-      ].filter(Boolean).join('\n\n');
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
       if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
         this.reportProgress(projectId, 'cli', `💻 正在通过本机 ${chosenCli.name} 生成局部模块 Diff 补丁…`);
-        const cliRes = await tryRunLocalAgentCli(chosenCli.binaryPath, chosenCli.id, `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`, dir);
+        const cliRes = await tryRunLocalAgentCli(
+          chosenCli.binaryPath,
+          chosenCli.id,
+          `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`,
+          dir
+        );
         if (cliRes.ok) {
           const parsed = extractJsonFence(cliRes.text);
           if (parsed?.patches?.length) {
@@ -604,11 +649,18 @@ export class AgentOrchestrator {
         `当前 game.mjs：\n\`\`\`js\n${currentCode}\n\`\`\``,
         `用户的修改与升维指令：\n${prompt}`,
         '请善用 wing.juice (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore)，在不破坏已有核心循环与所有 @pinned 锁定参数的前提下完成修改，返回完整 JSON（包含 summary, gameMjs, tuning）。'
-      ].filter(Boolean).join('\n\n');
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
       if (chosenCli && (status.preferredBrain === 'auto' || status.preferredBrain === 'local-cli')) {
         this.reportProgress(projectId, 'cli', `💻 正在通过本机 ${chosenCli.name} 增量重构 game.mjs…`);
-        const cliRes = await tryRunLocalAgentCli(chosenCli.binaryPath, chosenCli.id, `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`, dir);
+        const cliRes = await tryRunLocalAgentCli(
+          chosenCli.binaryPath,
+          chosenCli.id,
+          `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`,
+          dir
+        );
         if (cliRes.ok) {
           const parsed = extractJsonFence(cliRes.text);
           if (parsed && !validateGeneratedMjs(parsed.gameMjs)) {
@@ -722,7 +774,11 @@ export class AgentOrchestrator {
     const tuningPath = path.join(dir, 'tuning.json');
     const codePath = path.join(dir, 'game.mjs');
 
-    this.reportProgress(projectId, 'heal', `🩹 检测到运行期异常 (${String(errorMessage).slice(0, 48)})，正在自动自愈修复…`);
+    this.reportProgress(
+      projectId,
+      'heal',
+      `🩹 检测到运行期异常 (${String(errorMessage).slice(0, 48)})，正在自动自愈修复…`
+    );
     const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     const currentTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
     const brokenCode = fs.readFileSync(codePath, 'utf8');
@@ -753,10 +809,7 @@ export class AgentOrchestrator {
       if (!alreadyDeclared && !['window', 'document', 'wingPlay', 'wingPlay3d'].includes(missingIdent)) {
         const beforeHoist = healedCode;
         if (/(?:await\s+)?wingPlay(?:3d)?\s*\(/.test(healedCode)) {
-          healedCode = healedCode.replace(
-            /((?:await\s+)?wingPlay(?:3d)?\s*\()/,
-            `let ${missingIdent} = 0;\n$1`
-          );
+          healedCode = healedCode.replace(/((?:await\s+)?wingPlay(?:3d)?\s*\()/, `let ${missingIdent} = 0;\n$1`);
         } else {
           healedCode = `let ${missingIdent} = 0;\n` + healedCode;
         }
@@ -786,7 +839,9 @@ export class AgentOrchestrator {
     // Pass 3: Clean rollback to last healthy revision or fresh re-synthesis
     if (healedCode === brokenCode) {
       const revs = this.memory.getRevisions(projectId);
-      const healthySnap = [...revs].reverse().find(r => r.code && r.code !== brokenCode && !validateGeneratedMjs(r.code));
+      const healthySnap = [...revs]
+        .reverse()
+        .find(r => r.code && r.code !== brokenCode && !validateGeneratedMjs(r.code));
       if (healthySnap) {
         healedCode = healthySnap.code;
         healStrategy = `已自动回退至最近稳定基线快照 (r${healthySnap.revision})`;

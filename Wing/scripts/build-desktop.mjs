@@ -49,6 +49,12 @@ export async function buildWindowsDesktopPackages() {
   const t0 = Date.now();
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version || '1.0.0';
+  // The package carries the Node that runs this build as its runtime, so it must be the engine's Node.
+  if (pkg.engines?.node && process.version !== 'v' + pkg.engines.node) {
+    throw new Error(
+      `Build the desktop package with Node.js ${pkg.engines.node}, the engine's version; this is ${process.version}.`
+    );
+  }
 
   // Ensure frontend dist/ exists
   if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
@@ -83,17 +89,21 @@ export async function buildWindowsDesktopPackages() {
     }
   }
 
-  // Copy ONLY minimal runtime node_modules (`ws`, `fflate`, and `typescript/lib/typescript.js`)
-  for (const modName of ['ws', 'fflate']) {
-    copyDirRecursive(
-      path.join(ROOT, 'node_modules', modName),
-      path.join(stageDir, 'node_modules', modName)
-    );
-  }
-  const tsDest = path.join(stageDir, 'node_modules', 'typescript');
-  fs.mkdirSync(path.join(tsDest, 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'package.json'), path.join(tsDest, 'package.json'));
-  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'lib', 'typescript.js'), path.join(tsDest, 'lib', 'typescript.js'));
+  // Copy ONLY the server's runtime packages and those they depend on, each with its own licence: `ws`, `fflate`, and
+  // `acorn` and `sucrase`, which read and transpile TypeScript. A dependency resolves as Node resolves it: from the
+  // package's own node_modules first, then from the top level.
+  const copied = new Set();
+  const copyRuntimePackage = (name, fromDir = ROOT) => {
+    const nested = path.join(fromDir, 'node_modules', name);
+    const source = fs.existsSync(nested) ? nested : path.join(ROOT, 'node_modules', name);
+    if (copied.has(source)) return;
+    if (!fs.existsSync(source)) throw new Error(`node_modules/${name} is missing: run npm ci first`);
+    copied.add(source);
+    copyDirRecursive(source, path.join(stageDir, path.relative(ROOT, source)));
+    const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) copyRuntimePackage(dependency, source);
+  };
+  for (const name of ['ws', 'fflate', 'acorn', 'sucrase']) copyRuntimePackage(name);
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');
@@ -101,27 +111,28 @@ export async function buildWindowsDesktopPackages() {
   fs.copyFileSync(process.execPath, path.join(runtimeDir, 'node.exe'));
 
   fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
-  for (const notice of ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
-    fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', notice), path.join(tsDest, notice));
-  }
 
   const csc = findCscCompiler();
   const launcherCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingLauncher.cs');
   const launcherExe = path.join(stageDir, 'EgretWing.exe');
 
   console.log('🔨 [2/4] 正在编译原生 Win64 桌面客户端外壳 EgretWing.exe ...');
-  const cscLauncher = spawnSync(csc, [
-    '/nologo',
-    '/optimize+',
-    '/target:winexe',
-    '/platform:x64',
-    `/out:${launcherExe}`,
-    `/win32icon:${iconIco}`,
-    '/r:System.dll',
-    '/r:System.Drawing.dll',
-    '/r:System.Windows.Forms.dll',
-    launcherCs
-  ], { cwd: ROOT, encoding: 'utf8' });
+  const cscLauncher = spawnSync(
+    csc,
+    [
+      '/nologo',
+      '/optimize+',
+      '/target:winexe',
+      '/platform:x64',
+      `/out:${launcherExe}`,
+      `/win32icon:${iconIco}`,
+      '/r:System.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Windows.Forms.dll',
+      launcherCs
+    ],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
   if (cscLauncher.status !== 0) {
     throw new Error(`EgretWing.exe 编译失败:\n${cscLauncher.stdout}\n${cscLauncher.stderr}`);
   }
@@ -131,28 +142,34 @@ export async function buildWindowsDesktopPackages() {
     'Add-Type -AssemblyName System.IO.Compression.FileSystem',
     `[System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${payloadZip.replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`
   ].join('; ');
-  const zipRun = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', zipPs], { encoding: 'utf8' });
+  const zipRun = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', zipPs], {
+    encoding: 'utf8'
+  });
   if (zipRun.status !== 0 || !fs.existsSync(payloadZip)) {
     throw new Error(`payload.zip 压缩失败:\n${zipRun.stderr}`);
   }
 
   console.log(`🎁 [4/4] 正在编译单文件图形化安装包 EgretWing-Setup-${version}-x64.exe ...`);
   const setupCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingSetup.cs');
-  const cscSetup = spawnSync(csc, [
-    '/nologo',
-    '/optimize+',
-    '/target:winexe',
-    '/platform:x64',
-    `/out:${setupExe}`,
-    `/win32icon:${iconIco}`,
-    '/r:System.dll',
-    '/r:System.Drawing.dll',
-    '/r:System.Windows.Forms.dll',
-    '/r:System.IO.Compression.dll',
-    '/r:System.IO.Compression.FileSystem.dll',
-    `/resource:${payloadZip},EgretWing.Payload.zip`,
-    setupCs
-  ], { cwd: ROOT, encoding: 'utf8' });
+  const cscSetup = spawnSync(
+    csc,
+    [
+      '/nologo',
+      '/optimize+',
+      '/target:winexe',
+      '/platform:x64',
+      `/out:${setupExe}`,
+      `/win32icon:${iconIco}`,
+      '/r:System.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Windows.Forms.dll',
+      '/r:System.IO.Compression.dll',
+      '/r:System.IO.Compression.FileSystem.dll',
+      `/resource:${payloadZip},EgretWing.Payload.zip`,
+      setupCs
+    ],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
   if (cscSetup.status !== 0) {
     throw new Error(`Setup 安装包编译失败:\n${cscSetup.stdout}\n${cscSetup.stderr}`);
   }
@@ -179,7 +196,7 @@ export async function buildWindowsDesktopPackages() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  buildWindowsDesktopPackages().catch((err) => {
+  buildWindowsDesktopPackages().catch(err => {
     console.error('❌ 桌面打包失败:', err?.message || err);
     process.exit(1);
   });

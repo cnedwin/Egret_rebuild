@@ -144,7 +144,7 @@ export class MemoryEngine {
     for (const p of patterns) {
       const m = p.re.exec(promptText);
       if (m) {
-        const rule = (p.prefix ? `${p.prefix}${m[1].trim()}` : m[1].trim());
+        const rule = p.prefix ? `${p.prefix}${m[1].trim()}` : m[1].trim();
         this.addTasteTrait({ category: p.category, rule, source: `来自对话原话：「${promptText.slice(0, 36)}」` });
         learned.push(rule);
       }
@@ -224,7 +224,10 @@ export class MemoryEngine {
     if (!projectId) return globalList;
     const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
     const projList = readJsonSafe(projFile, { sparks: [] }).sparks || [];
-    const merged = [...projList.map(s => ({ ...s, scope: 'project', projectId })), ...globalList.map(s => ({ ...s, scope: s.projectId ? 'project' : 'global' }))];
+    const merged = [
+      ...projList.map(s => ({ ...s, scope: 'project', projectId })),
+      ...globalList.map(s => ({ ...s, scope: s.projectId ? 'project' : 'global' }))
+    ];
     const seen = new Set();
     return merged.filter(item => {
       if (seen.has(item.id)) return false;
@@ -266,7 +269,10 @@ export class MemoryEngine {
       const doc = readJsonSafe(projFile, { sparks: [] });
       let hit = false;
       doc.sparks = (doc.sparks || []).map(s => {
-        if (s.id === sparkId) { hit = true; return { ...s, status }; }
+        if (s.id === sparkId) {
+          hit = true;
+          return { ...s, status };
+        }
         return s;
       });
       if (hit) {
@@ -275,7 +281,7 @@ export class MemoryEngine {
       }
     }
     const gDoc = readJsonSafe(this.globalSparksFile, { sparks: [] });
-    gDoc.sparks = (gDoc.sparks || []).map(s => s.id === sparkId ? { ...s, status } : s);
+    gDoc.sparks = (gDoc.sparks || []).map(s => (s.id === sparkId ? { ...s, status } : s));
     writeJsonAtomic(this.globalSparksFile, gDoc);
     return gDoc.sparks.find(s => s.id === sparkId) || null;
   }
@@ -327,7 +333,9 @@ export class MemoryEngine {
     const taste = this.getTasteProfile();
     const pins = this.getPins(projectId);
     const bible = projectId ? this.getBible(projectId) : '';
-    const sparks = this.getSparks(projectId).filter(s => s.status === 'inbox').slice(0, 4);
+    const sparks = this.getSparks(projectId)
+      .filter(s => s.status === 'inbox')
+      .slice(0, 4);
 
     return [
       '<wing_living_memory>',
@@ -337,12 +345,13 @@ export class MemoryEngine {
         ? ['## 2. 已否决方案（请勿重复提议）', ...taste.rejectedPatterns.slice(0, 4).map(r => `- ${r.summary}`)]
         : []),
       ...(pins.length
-        ? ['## 3. 人工保留锁 (@pinned — 严禁擅自覆盖以下参数值)', ...pins.map(p => `- ${p.key} = ${JSON.stringify(p.value)} (${p.reason})`)]
+        ? [
+            '## 3. 人工保留锁 (@pinned — 严禁擅自覆盖以下参数值)',
+            ...pins.map(p => `- ${p.key} = ${JSON.stringify(p.value)} (${p.reason})`)
+          ]
         : []),
       ...(bible ? ['## 4. 本作活体设定集', bible.trim().slice(0, 800)] : []),
-      ...(sparks.length
-        ? ['## 5. 待激活灵感胶囊', ...sparks.map(s => `- (${s.id}) [${s.scene}] ${s.text}`)]
-        : []),
+      ...(sparks.length ? ['## 5. 待激活灵感胶囊', ...sparks.map(s => `- (${s.id}) [${s.scene}] ${s.text}`)] : []),
       '</wing_living_memory>'
     ].join('\n');
   }

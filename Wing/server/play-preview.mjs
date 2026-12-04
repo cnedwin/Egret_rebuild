@@ -4,31 +4,46 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import ts from 'typescript';
+import { parse } from 'acorn';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
-  'stage.html', 'runtime/wing-sdk.mjs', 'vendor/egret/egret2d.mjs', 'vendor/egret/egret3d.mjs',
-  'brand/svg/egret7-favicon.svg', 'brand/svg/egret7-horizontal-zh-reverse.svg', 'brand/svg/egret7-compact-mark-reverse.svg'
+  'stage.html',
+  'runtime/wing-sdk.mjs',
+  'vendor/egret/egret2d.mjs',
+  'vendor/egret/egret3d.mjs',
+  'brand/svg/egret7-favicon.svg',
+  'brand/svg/egret7-horizontal-zh-reverse.svg',
+  'brand/svg/egret7-compact-mark-reverse.svg'
 ]);
 
 export function acceptsAuthority(req, hosts, ports = [req.socket.localPort]) {
   if (req.headersDistinct.host?.length !== 1) return false;
   const authority = req.headers.host.toLowerCase();
   if (!hosts.some(host => ports.some(port => authority === (port === 80 ? host : host + ':' + port)))) return false;
-  return req.headers.origin === undefined || (req.headersDistinct.origin.length === 1 && req.headers.origin === 'http://' + authority);
+  return (
+    req.headers.origin === undefined ||
+    (req.headersDistinct.origin.length === 1 && req.headers.origin === 'http://' + authority)
+  );
 }
 
 export function validSegment(value) {
-  return typeof value === 'string' && value.length > 0 && !value.startsWith('.') && !/[. ]$/.test(value)
-    && !/[<>:"/\\|?*\x00-\x1f]/.test(value) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value);
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    !value.startsWith('.') &&
+    !/[. ]$/.test(value) &&
+    !/[<>:"/\\|?*\x00-\x1f]/.test(value) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value)
+  );
 }
 
 // Resolve every game read under the selected physical directory, including boot metadata.
 function projectFile(dir, relative) {
   const root = fs.realpathSync.native(dir);
   const candidate = path.join(root, relative);
-  if (!fs.existsSync(candidate) || fs.realpathSync.native(candidate) !== candidate || !fs.statSync(candidate).isFile()) return null;
+  if (!fs.existsSync(candidate) || fs.realpathSync.native(candidate) !== candidate || !fs.statSync(candidate).isFile())
+    return null;
   return candidate;
 }
 
@@ -46,6 +61,44 @@ function publicModule(dir, file) {
   return projectFile(dir, file);
 }
 
+/**
+ * The module names a JavaScript module imports: static imports and re-exports, `import()` and `require()` of a
+ * literal name. A module that does not parse imports nothing, so nothing beyond it becomes reachable.
+ */
+export function importedSpecifiers(code) {
+  let program;
+  try {
+    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+  } catch {
+    return [];
+  }
+  const names = [];
+  const literal = node =>
+    node?.type === 'Literal' && typeof node.value === 'string'
+      ? node.value
+      : node?.type === 'TemplateLiteral' && node.expressions.length === 0
+        ? node.quasis[0].value.cooked
+        : undefined;
+  const visit = node => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node.type !== 'string') return;
+    let name;
+    if (
+      node.type === 'ImportDeclaration' ||
+      node.type === 'ExportAllDeclaration' ||
+      node.type === 'ExportNamedDeclaration'
+    )
+      name = literal(node.source);
+    else if (node.type === 'ImportExpression') name = literal(node.source);
+    else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'require')
+      name = literal(node.arguments[0]);
+    if (name !== undefined) names.push(name);
+    for (const key of Object.keys(node)) if (key !== 'type' && typeof node[key] === 'object') visit(node[key]);
+  };
+  visit(program);
+  return names;
+}
+
 // Other project directories expose only runtime modules reachable from the entry.
 function importsModule(dir, requested, entryCode) {
   const pending = ['game.mjs'];
@@ -58,7 +111,7 @@ function importsModule(dir, requested, entryCode) {
     if (!target) continue;
     if (file === requested) return true;
     const code = (file === 'game.mjs' && entryCode) || transpileModuleForLiveStage(target, dir);
-    for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
+    for (const fileName of importedSpecifiers(code)) {
       if (!fileName.startsWith('./') && !fileName.startsWith('../')) continue;
       const relative = decodeURIComponent(fileName.split(/[?#]/, 1)[0]);
       pending.push(path.posix.join(path.posix.dirname(file), relative));
@@ -73,9 +126,14 @@ function readAssetJson(dir, projectId, target) {
   const text = fs.readFileSync(target, 'utf8');
   if (!forked) return JSON.parse(text);
   // Older copies and copies of copies may still name the original asset owner.
-  return JSON.parse(text, (_, value) => typeof value === 'string'
-    ? value.replace(/^\/games-live\/[^/]+\/assets\//, () => '/games-live/' + encodeURIComponent(projectId) + '/assets/')
-    : value);
+  return JSON.parse(text, (_, value) =>
+    typeof value === 'string'
+      ? value.replace(
+          /^\/games-live\/[^/]+\/assets\//,
+          () => '/games-live/' + encodeURIComponent(projectId) + '/assets/'
+        )
+      : value
+  );
 }
 
 export function projectSlots(dir, projectId) {
@@ -111,7 +169,12 @@ export function projectBoot(dir, projectId, revision) {
 
 function readAddress(file) {
   const address = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (typeof address?.host !== 'string' || !Number.isInteger(address.port) || address.port < 1 || address.port > 65535) {
+  if (
+    typeof address?.host !== 'string' ||
+    !Number.isInteger(address.port) ||
+    address.port < 1 ||
+    address.port > 65535
+  ) {
     throw new Error('Invalid saved preview address in ' + file);
   }
   return address;
@@ -141,9 +204,11 @@ const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 export async function bindWorkbench(server, host, port, registry) {
   const requested = Number(port);
-  if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new RangeError('Invalid workbench port');
+  if (!Number.isInteger(requested) || requested < 0 || requested > 65535)
+    throw new RangeError('Invalid workbench port');
   const reservedPorts = () => registeredPreviewPorts(registry, name => loopbackHosts.has(name.toLowerCase()));
-  const conflict = () => new Error(`Workbench port ${requested} is reserved for a loopback preview. Choose a different workbench port.`);
+  const conflict = () =>
+    new Error(`Workbench port ${requested} is reserved for a loopback preview. Choose a different workbench port.`);
   if (requested && reservedPorts().has(requested)) throw conflict();
 
   // Keep HTTP and upgrades unreachable until this exact listening socket is approved.
@@ -176,7 +241,13 @@ async function bindPreview(server, hosts, record, workbenchPort) {
       if (!hosts.includes(host)) throw new Error('Network address is unavailable');
       await listen(server, host, port);
     } catch (cause) {
-      throw new Error('Cannot use saved preview origin ' + origin + '. Restore its address or free its port to keep the game saves. ' + cause.message, { cause });
+      throw new Error(
+        'Cannot use saved preview origin ' +
+          origin +
+          '. Restore its address or free its port to keep the game saves. ' +
+          cause.message,
+        { cause }
+      );
     }
     return origin;
   }
@@ -203,14 +274,30 @@ async function bindPreview(server, hosts, record, workbenchPort) {
   }
 }
 
-export async function startPreview({ hosts, originFile, workbenchPort, publicDir, resolveProject, withHistory = false, frameAncestors = () => [], serveStaticFile, sendJson }) {
+export async function startPreview({
+  hosts,
+  originFile,
+  workbenchPort,
+  publicDir,
+  resolveProject,
+  withHistory = false,
+  frameAncestors = () => [],
+  serveStaticFile,
+  sendJson
+}) {
   const server = http.createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     try {
       res.setHeader('Content-Security-Policy', "frame-ancestors 'self' " + frameAncestors().join(' '));
-      if (!acceptsAuthority(req, [req.socket.localAddress])) { res.writeHead(403).end(); return; }
-      if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
+      if (!acceptsAuthority(req, [req.socket.localAddress])) {
+        res.writeHead(403).end();
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+        return;
+      }
       const url = new URL(req.url, 'http://localhost');
       const route = decodeURIComponent(url.pathname).slice(1);
       if (stageFiles.has(route)) return serveStaticFile(res, path.join(publicDir, route));
@@ -222,12 +309,19 @@ export async function startPreview({ hosts, originFile, workbenchPort, publicDir
         const dir = resolveProject(id);
         const file = parts.join('/');
         if (dir && file === 'boot.json') {
-          return sendJson(res, 200, projectBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev'))));
+          return sendJson(
+            res,
+            200,
+            projectBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev')))
+          );
         }
         const modulePath = dir && publicModule(dir, file);
         const revision = modulePath && withHistory && readRevision(dir, url.searchParams.get('rev'));
-        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file, revision?.code));
-        const asset = parts[0] === 'assets' && /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
+        const gameModule =
+          modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file, revision?.code));
+        const asset =
+          parts[0] === 'assets' &&
+          /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
@@ -255,10 +349,15 @@ export async function startPreview({ hosts, originFile, workbenchPort, publicDir
     if (server.listening) await new Promise(resolve => server.close(resolve));
     throw error;
   }
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024, verifyClient: ({ req }, done) => {
-    const id = new URL(req.url, 'http://localhost').searchParams.get('project');
-    done(acceptsAuthority(req, [req.socket.localAddress]) && validSegment(id) && Boolean(resolveProject(id)), 403);
-  } });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: 1024,
+    verifyClient: ({ req }, done) => {
+      const id = new URL(req.url, 'http://localhost').searchParams.get('project');
+      done(acceptsAuthority(req, [req.socket.localAddress]) && validSegment(id) && Boolean(resolveProject(id)), 403);
+    }
+  });
   wss.on('connection', (client, req) => {
     client.projectId = new URL(req.url, 'http://localhost').searchParams.get('project');
     client.on('error', () => {});

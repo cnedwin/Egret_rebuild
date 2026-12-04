@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": ".github/workflows/wing.yml",
+      "originRole": "First-party workflow that typechecks, builds and tests Egret Wing on Ubuntu and Windows, browser cases included; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/.github/workflows/desktop-release.yml",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -902,6 +906,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/src/vite-env.d.ts",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/tests/export-notices.test.mjs",
       "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
@@ -910,12 +918,20 @@
       "originRole": "First-party regression for sharing a game after an offline start."
     },
     {
+      "path": "Wing/tests/loopback-origins.test.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/tests/mcp-workspace.test.mjs",
       "originRole": "First-party regression for copy-on-write and project resolution in Wing HTTP and stdio MCP editing."
     },
     {
       "path": "Wing/tests/reserved-workbench.test.mjs",
       "originRole": "First-party regression for preserving saved play addresses when starting another workbench."
+    },
+    {
+      "path": "Wing/tests/toolchain.test.mjs",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/tests/verify-browser.mjs",

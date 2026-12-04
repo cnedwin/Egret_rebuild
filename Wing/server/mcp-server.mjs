@@ -24,7 +24,8 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_write_game',
-    description: '更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
+    description:
+      '更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -81,7 +82,14 @@ export const WING_MCP_TOOLS = [
   }
 ];
 
-export function createMcpDispatcher({ workspace, ensureWritableTarget, memory, orchestrator, llmsTxtPath, onProjectMutated }) {
+export function createMcpDispatcher({
+  workspace,
+  ensureWritableTarget,
+  memory,
+  orchestrator,
+  llmsTxtPath,
+  onProjectMutated
+}) {
   async function callTool(name, args = {}) {
     if (name === 'wing_list_projects') {
       return { projects: workspace.listCatalog().allProjects };
@@ -123,11 +131,9 @@ export function createMcpDispatcher({ workspace, ensureWritableTarget, memory, o
       const curTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
       const patched = {
         ...curTuning,
-        parameters: (curTuning.parameters || []).map(p => (
-          Object.prototype.hasOwnProperty.call(args.values || {}, p.key)
-            ? { ...p, value: args.values[p.key] }
-            : p
-        ))
+        parameters: (curTuning.parameters || []).map(p =>
+          Object.prototype.hasOwnProperty.call(args.values || {}, p.key) ? { ...p, value: args.values[p.key] } : p
+        )
       };
       const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(projectId, patched);
       fs.writeFileSync(tuningPath, JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');

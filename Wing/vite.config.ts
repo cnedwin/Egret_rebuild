@@ -1,16 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react(), {
-    name: 'egret-distribution-notices',
-    async generateBundle() {
-      const { engineNotices } = await import('./server/engine-notices.mjs');
-      for (const [fileName, source] of Object.entries(engineNotices())) {
-        this.emitFile({ type: 'asset', fileName, source });
+  plugins: [
+    react(),
+    {
+      name: 'egret-distribution-notices',
+      async generateBundle() {
+        const { engineNotices } = await import('./server/engine-notices.mjs');
+        for (const [fileName, source] of Object.entries(engineNotices())) {
+          this.emitFile({ type: 'asset', fileName, source });
+        }
       }
     }
-  }],
+  ],
   server: {
     host: '127.0.0.1',
     port: 5179,

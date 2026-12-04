@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 interface TuningParam {
@@ -90,11 +91,12 @@ interface AttachmentItem {
 function fileToAttachment(file: File): Promise<AttachmentItem> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({
-      name: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      dataUrl: String(reader.result || '')
-    });
+    reader.onload = () =>
+      resolve({
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        dataUrl: String(reader.result || '')
+      });
     reader.onerror = () => reject(new Error('读取文件失败'));
     reader.readAsDataURL(file);
   });
@@ -143,8 +145,16 @@ export default function App() {
   const [stageEditCategory, setStageEditCategory] = useState<'props' | 'ui'>('props');
   const [safeGuideVisible, setSafeGuideVisible] = useState<boolean>(false);
   const [devtoolsStatus, setDevtoolsStatus] = useState<any>(null);
-  const [weappVerifyState, setWeappVerifyState] = useState<{ loading?: boolean; report?: any; error?: string } | null>(null);
-  const [devtoolsLaunchState, setDevtoolsLaunchState] = useState<{ loading?: boolean; ok?: boolean; message?: string; buildDir?: string; launched?: boolean } | null>(null);
+  const [weappVerifyState, setWeappVerifyState] = useState<{ loading?: boolean; report?: any; error?: string } | null>(
+    null
+  );
+  const [devtoolsLaunchState, setDevtoolsLaunchState] = useState<{
+    loading?: boolean;
+    ok?: boolean;
+    message?: string;
+    buildDir?: string;
+    launched?: boolean;
+  } | null>(null);
   const [customDevtoolsCli, setCustomDevtoolsCli] = useState<string>('');
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
 
@@ -153,10 +163,18 @@ export default function App() {
   const [desktopStatus, setDesktopStatus] = useState<any>(null);
   const [otaChannel, setOtaChannel] = useState<'stable' | 'beta'>('stable');
   const [otaFeedDraft, setOtaFeedDraft] = useState<string>('');
-  const [otaCheckState, setOtaCheckState] = useState<{ loading?: boolean; applying?: boolean; info?: any; error?: string } | null>(null);
+  const [otaCheckState, setOtaCheckState] = useState<{
+    loading?: boolean;
+    applying?: boolean;
+    info?: any;
+    error?: string;
+  } | null>(null);
   const otaWritesEnabled = desktopStatus?.ota?.writesEnabled === true;
-  const canApplyOta = otaWritesEnabled && otaCheckState?.info?.updateAvailable === true
-    && Boolean(otaCheckState.info.patchUrl) && !otaCheckState.applying;
+  const canApplyOta =
+    otaWritesEnabled &&
+    otaCheckState?.info?.updateAvailable === true &&
+    Boolean(otaCheckState.info.patchUrl) &&
+    !otaCheckState.applying;
   const canRollbackOta = otaWritesEnabled && desktopStatus?.ota?.hasRollback === true && !otaCheckState?.applying;
   const [pickingFolder, setPickingFolder] = useState<string | null>(null);
 
@@ -170,7 +188,15 @@ export default function App() {
   const [scenes, setScenes] = useState<Array<{ id: string; label: string; icon: string }>>([]);
   const [currentScene, setCurrentScene] = useState<string | null>(null);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntity | null>(null);
-  const [telemetry, setTelemetry] = useState<any>({ fps: 60, time: 0, entityCount: 0, drawCalls: 4, vramMb: 6.8, lowEndSim: false, events: [] });
+  const [telemetry, setTelemetry] = useState<any>({
+    fps: 60,
+    time: 0,
+    entityCount: 0,
+    drawCalls: 4,
+    vramMb: 6.8,
+    lowEndSim: false,
+    events: []
+  });
   const [snapshots, setSnapshots] = useState<any[]>([]);
   const [activeScrubIdx, setActiveScrubIdx] = useState<number | null>(null);
   const [stageError, setStageError] = useState<string>('');
@@ -208,11 +234,18 @@ export default function App() {
   const [showBaseUrl, setShowBaseUrl] = useState<Record<string, boolean>>({});
   const [showCliCustomPath, setShowCliCustomPath] = useState<Record<string, boolean>>({});
   const [pingState, setPingState] = useState<Record<string, { loading?: boolean; ok?: boolean; message?: string }>>({});
-  const [cliActionState, setCliActionState] = useState<Record<string, { installing?: boolean; pinging?: boolean; ok?: boolean; message?: string }>>({});
+  const [cliActionState, setCliActionState] = useState<
+    Record<string, { installing?: boolean; pinging?: boolean; ok?: boolean; message?: string }>
+  >({});
 
   const [codeModal, setCodeModal] = useState<boolean>(false);
   const [mobileModal, setMobileModal] = useState<boolean>(false);
-  const [qrInfo, setQrInfo] = useState<{ projectId: string; mobileUrl: string; qrSvg: string; connectedClients: number } | null>(null);
+  const [qrInfo, setQrInfo] = useState<{
+    projectId: string;
+    mobileUrl: string;
+    qrSvg: string;
+    connectedClients: number;
+  } | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
   const [qrError, setQrError] = useState('');
   const qrRequest = useRef(0);
@@ -264,7 +297,7 @@ export default function App() {
       };
     }
     setByokDraft({
-      byokMode: status.preferredBrain === 'local-cli' ? 'local-cli-hub' : (status.byokMode || 'single-primary'),
+      byokMode: status.preferredBrain === 'local-cli' ? 'local-cli-hub' : status.byokMode || 'single-primary',
       preferredBrain: status.preferredBrain || 'auto',
       preferredCli: status.preferredCli || 'auto',
       customCliPaths: { ...(status.customCliPaths || {}) },
@@ -432,7 +465,9 @@ export default function App() {
       const mainFile = (data.bundle?.sourceFiles || []).find((f: any) => f.path === 'src/main.ts');
       if (mainFile) setSourceEditorDraft(mainFile.content);
       setStageReloadToken(t => t + 1);
-      notify('📦 已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！');
+      notify(
+        '📦 已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！'
+      );
     } else {
       notify(`⚠️ ${data.error || '模块拆分失败'}`);
     }
@@ -464,11 +499,14 @@ export default function App() {
   async function handleGenerateSpineSlot(slotId: string, prompt: string) {
     setSlotGenerating(`${slotId}:spine`);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-spine`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt })
-      });
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-spine`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt })
+        }
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Spine 生成失败');
       if (!syncAutoFork(data)) {
@@ -483,7 +521,10 @@ export default function App() {
     }
   }
 
-  async function handleDroppedLocalFiles(fileList: FileList | File[], dropStagePos: { x: number; y: number } | null = null) {
+  async function handleDroppedLocalFiles(
+    fileList: FileList | File[],
+    dropStagePos: { x: number; y: number } | null = null
+  ) {
     const arr = Array.from(fileList || []);
     if (!arr.length || importingAssets) return;
     setImportingAssets(true);
@@ -689,7 +730,16 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || '应用热更新失败');
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
       if (fresh) setDesktopStatus(fresh);
-      setOtaCheckState({ loading: false, applying: false, info: { ...info, updateAvailable: false, currentVersion: data.installedVersion, notes: `已更新至 v${data.installedVersion}（${data.updatedFileCount} 个文件）` } });
+      setOtaCheckState({
+        loading: false,
+        applying: false,
+        info: {
+          ...info,
+          updateAvailable: false,
+          currentVersion: data.installedVersion,
+          notes: `已更新至 v${data.installedVersion}（${data.updatedFileCount} 个文件）`
+        }
+      });
       notify(`已更新至 v${data.installedVersion}`);
     } catch (err: any) {
       setOtaCheckState(prev => ({ ...prev, applying: false, error: err?.message || '热更新失败' }));
@@ -700,7 +750,11 @@ export default function App() {
   async function handleRollbackOtaUpdate() {
     if (!canRollbackOta) return;
     try {
-      const res = await fetch('/api/desktop/rollback-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const res = await fetch('/api/desktop/rollback-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '回滚失败');
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
@@ -719,7 +773,10 @@ export default function App() {
     if (!projectId || autoHealingRef.current) return;
     autoHealingRef.current = true;
     setAutoHealing(true);
-    setAgentProgress({ phase: 'auto-heal', detail: '🩹 捕获舞台脚本小瑕疵，正在后台静默自愈修复（严格保留 📌 锁定手感）…' });
+    setAgentProgress({
+      phase: 'auto-heal',
+      detail: '🩹 捕获舞台脚本小瑕疵，正在后台静默自愈修复（严格保留 📌 锁定手感）…'
+    });
     if (!manual) {
       notify('🩹 检测到脚本小瑕疵，正在后台静默自愈修复…');
     }
@@ -794,7 +851,7 @@ export default function App() {
         }
       } else if (d.type === 'layout-updated') {
         if (d.layout && activeId) {
-          setBundle((prev: any) => prev ? { ...prev, layout: d.layout } : prev);
+          setBundle((prev: any) => (prev ? { ...prev, layout: d.layout } : prev));
           if (d.entity) setSelectedEntity(d.entity);
           setEditTool('move');
           fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
@@ -852,7 +909,9 @@ export default function App() {
           })
             .then(r => r.json())
             .then(updated => {
-              setBundle((prev: any) => prev ? { ...prev, coDirectorCards: updated.coDirectorCards, lastAudit: updated.lastAudit } : prev);
+              setBundle((prev: any) =>
+                prev ? { ...prev, coDirectorCards: updated.coDirectorCards, lastAudit: updated.lastAudit } : prev
+              );
             })
             .catch(() => {});
         }
@@ -897,7 +956,7 @@ export default function App() {
         ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
       }
     };
-    ws.onmessage = (ev) => {
+    ws.onmessage = ev => {
       try {
         const msg = JSON.parse(ev.data);
         const curId = activeIdRef.current;
@@ -961,7 +1020,9 @@ export default function App() {
       setMigrateTitle('');
       setActiveId(data.project.id);
       const s = data.scanSummary;
-      notify(`🔄 已将白鹭 ${s?.engineVersion || '5.x'} 老工程升维迁移至 Engine 7.0.6（扫描 ${s?.tsFileCount || 0} 个 TS · 挂载 ${s?.copiedAssetCount || 0} 份原版贴图）！`);
+      notify(
+        `🔄 已将白鹭 ${s?.engineVersion || '5.x'} 老工程升维迁移至 Engine 7.0.6（扫描 ${s?.tsFileCount || 0} 个 TS · 挂载 ${s?.copiedAssetCount || 0} 份原版贴图）！`
+      );
     } catch (err: any) {
       notify(`⚠️ ${err?.message || '迁移导入失败'}`);
     } finally {
@@ -1052,9 +1113,7 @@ export default function App() {
     }
 
     // 2. Optimistic UI update
-    const nextParams = bundle.tuning.parameters.map((p: TuningParam) =>
-      p.key === key ? { ...p, value: numVal } : p
-    );
+    const nextParams = bundle.tuning.parameters.map((p: TuningParam) => (p.key === key ? { ...p, value: numVal } : p));
     setBundle({ ...bundle, tuning: { ...bundle.tuning, parameters: nextParams } });
 
     // 3. Debounced disk persistence
@@ -1067,7 +1126,7 @@ export default function App() {
       })
         .then(r => r.json())
         .then(saved => {
-          if (saved.pins) setBundle((prev: any) => prev ? { ...prev, pins: saved.pins } : prev);
+          if (saved.pins) setBundle((prev: any) => (prev ? { ...prev, pins: saved.pins } : prev));
         })
         .catch(() => {});
     }, 260);
@@ -1091,7 +1150,7 @@ export default function App() {
   }
 
   function persistTablesToStageAndDisk(nextTables: Record<string, any>) {
-    setBundle((prev: any) => prev ? { ...prev, tables: nextTables } : prev);
+    setBundle((prev: any) => (prev ? { ...prev, tables: nextTables } : prev));
     postToStage({ type: 'tables-patch', tables: nextTables });
     if (tablesSaveTimer.current) window.clearTimeout(tablesSaveTimer.current);
     tablesSaveTimer.current = window.setTimeout(() => {
@@ -1106,12 +1165,17 @@ export default function App() {
   function handleTableCellChange(tableKey: string, rowIdx: number, colKey: string, rawVal: string) {
     const curTables = JSON.parse(JSON.stringify(bundle?.tables || {}));
     const entry = curTables[tableKey];
-    const rows: any[] = Array.isArray(entry) ? entry : (entry?.rows || []);
+    const rows: any[] = Array.isArray(entry) ? entry : entry?.rows || [];
     if (!rows[rowIdx]) return;
     const prevVal = rows[rowIdx][colKey];
-    const parsedVal = typeof prevVal === 'number'
-      ? (rawVal === '' || rawVal === '-' ? 0 : (Number.isNaN(Number(rawVal)) ? prevVal : Number(rawVal)))
-      : rawVal;
+    const parsedVal =
+      typeof prevVal === 'number'
+        ? rawVal === '' || rawVal === '-'
+          ? 0
+          : Number.isNaN(Number(rawVal))
+            ? prevVal
+            : Number(rawVal)
+        : rawVal;
     rows[rowIdx][colKey] = parsedVal;
     if (Array.isArray(entry)) curTables[tableKey] = rows;
     else curTables[tableKey] = { ...entry, rows };
@@ -1121,7 +1185,7 @@ export default function App() {
   function handleAddTableRow(tableKey: string) {
     const curTables = JSON.parse(JSON.stringify(bundle?.tables || {}));
     const entry = curTables[tableKey];
-    const rows: any[] = Array.isArray(entry) ? entry : (entry?.rows || []);
+    const rows: any[] = Array.isArray(entry) ? entry : entry?.rows || [];
     const template = rows[rows.length - 1] || { id: 'item_1', name: '新增条目', value: 50 };
     const nextRow: Record<string, any> = {};
     for (const [k, v] of Object.entries(template)) {
@@ -1140,7 +1204,7 @@ export default function App() {
     postToStage({ type: 'reset-layout' });
     setSelectedEntity(null);
     const emptyLayout = { overrides: {}, props: [], uiWidgets: [] };
-    setBundle((prev: any) => prev ? { ...prev, layout: emptyLayout } : prev);
+    setBundle((prev: any) => (prev ? { ...prev, layout: emptyLayout } : prev));
     const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1196,9 +1260,11 @@ export default function App() {
       if (data.sandboxReport) {
         setWeappVerifyState({ loading: false, report: data.sandboxReport });
       }
-      notify(data.launched
-        ? '📲 已完成构建并拉起微信/抖音开发者工具预览！'
-        : '📂 已生成可直接导入开发者工具的独立小游戏分包目录！');
+      notify(
+        data.launched
+          ? '📲 已完成构建并拉起微信/抖音开发者工具预览！'
+          : '📂 已生成可直接导入开发者工具的独立小游戏分包目录！'
+      );
     } catch (err: any) {
       setDevtoolsLaunchState({ loading: false, ok: false, message: err?.message || '操作失败' });
       notify(`⚠️ ${err?.message || '拉起开发者工具失败'}`);
@@ -1218,9 +1284,13 @@ export default function App() {
       })
     });
     const data = await res.json();
-    setBundle((prev: any) => prev ? { ...prev, pins: data.pins } : prev);
+    setBundle((prev: any) => (prev ? { ...prev, pins: data.pins } : prev));
     if (data.tasteProfile) setTasteProfile(data.tasteProfile);
-    notify(isPinned ? `已解除「${param.label}」锁定` : `📌 已锁定「${param.label} = ${param.value}」，后续 AI 迭代将严格保留此手感`);
+    notify(
+      isPinned
+        ? `已解除「${param.label}」锁定`
+        : `📌 已锁定「${param.label} = ${param.value}」，后续 AI 迭代将严格保留此手感`
+    );
   }
 
   async function handleSaveQuickSpark(e: React.FormEvent) {
@@ -1239,7 +1309,7 @@ export default function App() {
       })
     });
     const data = await res.json();
-    setBundle((prev: any) => prev ? { ...prev, sparks: data.sparks } : prev);
+    setBundle((prev: any) => (prev ? { ...prev, sparks: data.sparks } : prev));
     setQuickSparkText('');
     setCapturedMoment(null);
     setQuickSparkOpen(false);
@@ -1254,10 +1324,14 @@ export default function App() {
     });
     const data = await res.json();
     setTasteProfile(data.tasteProfile);
-    setBundle((prev: any) => prev ? {
-      ...prev,
-      coDirectorCards: (prev.coDirectorCards || []).filter((c: CoDirectorCard) => c.id !== card.id)
-    } : prev);
+    setBundle((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            coDirectorCards: (prev.coDirectorCards || []).filter((c: CoDirectorCard) => c.id !== card.id)
+          }
+        : prev
+    );
     notify('已忽略该建议并记入排除记忆');
   }
 
@@ -1265,19 +1339,24 @@ export default function App() {
     setSlotGenerating(animate ? `${slotId}:anim` : slotId);
     try {
       const provider = slotProviderChoice[slotId] || 'auto';
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, provider, animate })
-      });
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, provider, animate })
+        }
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '生成失败');
-      setBundle((prev: any) => prev ? { ...prev, slots: data.slots } : prev);
+      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       if (data.url) {
         postToStage({ type: 'slot-update', slotId, url: data.url });
-        notify(data.animated
-          ? '🎬 四态动态序列帧（待机/呼吸/疾行/爆发）已合成并零重启热挂载上场！'
-          : `🎨 已通过 ${data.provider} 生成并热替换上场！`);
+        notify(
+          data.animated
+            ? '🎬 四态动态序列帧（待机/呼吸/疾行/爆发）已合成并零重启热挂载上场！'
+            : `🎨 已通过 ${data.provider} 生成并热替换上场！`
+        );
       } else {
         notify(`✨ ${data.message || '已提交生成任务'}`);
       }
@@ -1298,7 +1377,7 @@ export default function App() {
     });
     const data = await res.json();
     if (res.ok) {
-      setBundle((prev: any) => prev ? { ...prev, slots: data.slots } : prev);
+      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: 'sprite2d', prompt: '' });
       setNewSlotOpen(false);
       notify(`➕ 已新增资产槽位「${data.slot?.label}」`);
@@ -1307,25 +1386,31 @@ export default function App() {
 
   async function handleUploadSlot(slotId: string, file: File | null) {
     if (!file) {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clear: true })
-      });
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear: true })
+        }
+      );
       const data = await res.json();
-      setBundle((prev: any) => prev ? { ...prev, slots: data.slots } : prev);
+      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
       postToStage({ type: 'slot-update', slotId, url: null });
       notify('已恢复程序化原生默认资产');
       return;
     }
     const att = await fileToAttachment(file);
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dataUrl: att.dataUrl, fileName: file.name })
-    });
+    const res = await fetch(
+      `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl: att.dataUrl, fileName: file.name })
+      }
+    );
     const data = await res.json();
-    setBundle((prev: any) => prev ? { ...prev, slots: data.slots } : prev);
+    setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
     postToStage({ type: 'slot-update', slotId, url: data.url });
     notify(`🖼️ 已将「${file.name}」零重启热挂载至舞台！`);
   }
@@ -1355,7 +1440,11 @@ export default function App() {
       const data = await res.json();
       setPingState(prev => ({
         ...prev,
-        [providerId]: { loading: false, ok: Boolean(data.ok), message: data.message || (data.ok ? '连通成功' : '连通失败') }
+        [providerId]: {
+          loading: false,
+          ok: Boolean(data.ok),
+          message: data.message || (data.ok ? '连通成功' : '连通失败')
+        }
       }));
     } catch (err: any) {
       setPingState(prev => ({
@@ -1375,7 +1464,10 @@ export default function App() {
   }
 
   async function handlePingLocalCli(cliId: string) {
-    setCliActionState(prev => ({ ...prev, [cliId]: { pinging: true, message: '正在探测本机 CLI 可执行文件与版本号…' } }));
+    setCliActionState(prev => ({
+      ...prev,
+      [cliId]: { pinging: true, message: '正在探测本机 CLI 可执行文件与版本号…' }
+    }));
     try {
       const customPath = byokDraft.customCliPaths?.[cliId] || '';
       const res = await fetch('/api/byok/ping-cli', {
@@ -1422,7 +1514,11 @@ export default function App() {
       }
       setCliActionState(prev => ({
         ...prev,
-        [cliId]: { installing: false, ok: Boolean(data.ok), message: data.message || (data.ok ? '安装完成' : '安装失败') }
+        [cliId]: {
+          installing: false,
+          ok: Boolean(data.ok),
+          message: data.message || (data.ok ? '安装完成' : '安装失败')
+        }
       }));
     } catch (err: any) {
       setCliActionState(prev => ({
@@ -1496,7 +1592,15 @@ export default function App() {
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--text-secondary)' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 11,
+            color: 'var(--text-secondary)'
+          }}
+        >
           <span>{labelText}</span>
           <button
             type="button"
@@ -1520,7 +1624,9 @@ export default function App() {
             }}
           >
             {optionsList.map(opt => (
-              <option key={opt.id} value={opt.id}>{opt.label}</option>
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
             ))}
             <option value="__custom__">➕ 手填最新模型 ID 或 ep- 接入点…</option>
           </select>
@@ -1540,7 +1646,13 @@ export default function App() {
   }
 
   return (
-    <div className="wing-shell" onClick={() => { if (moreMenuOpen) setMoreMenuOpen(false); if (profilerOpen) setProfilerOpen(false); }}>
+    <div
+      className="wing-shell"
+      onClick={() => {
+        if (moreMenuOpen) setMoreMenuOpen(false);
+        if (profilerOpen) setProfilerOpen(false);
+      }}
+    >
       {/* Minimalist Progressive-Disclosure Top Bar (Zero Beginner Overload!) */}
       <header className="wing-topbar">
         <div className="brand-cluster">
@@ -1553,7 +1665,11 @@ export default function App() {
           >
             <img
               className="egret-brand-mark-compact"
-              src={egretTheme === 'dark' ? '/brand/svg/egret7-compact-mark-reverse.svg' : '/brand/svg/egret7-compact-mark.svg'}
+              src={
+                egretTheme === 'dark'
+                  ? '/brand/svg/egret7-compact-mark-reverse.svg'
+                  : '/brand/svg/egret7-compact-mark.svg'
+              }
               alt="白鹭引擎 7"
             />
             <span className="brand-title-group">
@@ -1580,7 +1696,7 @@ export default function App() {
           >
             {projects.map(p => (
               <option key={p.id} value={p.id}>
-                {p.isTemplate ? '🛡️ [模板] ' : (p.mode === '3d' ? '🧊 ' : p.aspect === '9:16' ? '📱 ' : '🎮 ')}
+                {p.isTemplate ? '🛡️ [模板] ' : p.mode === '3d' ? '🧊 ' : p.aspect === '9:16' ? '📱 ' : '🎮 '}
                 {p.title}
               </option>
             ))}
@@ -1590,7 +1706,10 @@ export default function App() {
             type="button"
             className="btn-primary"
             data-testid="open-new-spark"
-            onClick={() => { setCreateModalTab('spark'); setNewSparkModal(true); }}
+            onClick={() => {
+              setCreateModalTab('spark');
+              setNewSparkModal(true);
+            }}
           >
             ✨ 新建 / 导入
           </button>
@@ -1631,23 +1750,35 @@ export default function App() {
           >
             💡 灵感胶囊
             {(bundle?.sparks || []).filter((s: SparkEntry) => s.status !== 'adopted').length > 0 && (
-              <span style={{
-                padding: '0 6px',
-                borderRadius: 999,
-                fontSize: 10.5,
-                background: 'rgba(251, 191, 36, 0.28)',
-                color: '#fef08a'
-              }}>
+              <span
+                style={{
+                  padding: '0 6px',
+                  borderRadius: 999,
+                  fontSize: 10.5,
+                  background: 'rgba(251, 191, 36, 0.28)',
+                  color: '#fef08a'
+                }}
+              >
                 {(bundle?.sparks || []).filter((s: SparkEntry) => s.status !== 'adopted').length}
               </span>
             )}
           </button>
 
-          <button type="button" data-testid="open-mobile-qr" onClick={() => void openMobileQrModal()} title="生成同一局域网内可用的手机试玩二维码">
+          <button
+            type="button"
+            data-testid="open-mobile-qr"
+            onClick={() => void openMobileQrModal()}
+            title="生成同一局域网内可用的手机试玩二维码"
+          >
             📱 手机试玩
           </button>
 
-          <button type="button" className="btn-primary" data-testid="open-publish-modal" onClick={() => setPublishModal(true)}>
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="open-publish-modal"
+            onClick={() => setPublishModal(true)}
+          >
             🚀 发布导出
           </button>
 
@@ -1655,7 +1786,10 @@ export default function App() {
             <button
               type="button"
               data-testid="open-more-menu"
-              onClick={() => { setMoreMenuOpen(v => !v); setProfilerOpen(false); }}
+              onClick={() => {
+                setMoreMenuOpen(v => !v);
+                setProfilerOpen(false);
+              }}
               title="AI 模型中心、多文件源码、白鹭5老工程迁移与自动体检"
             >
               <span className="status-dot" />
@@ -1668,7 +1802,10 @@ export default function App() {
                   type="button"
                   className="popover-item"
                   data-testid="open-byok-modal"
-                  onClick={() => { setMoreMenuOpen(false); openByokSettings(); }}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    openByokSettings();
+                  }}
                 >
                   🔑 AI 模型中心 ({configuredProvidersCount > 0 ? `${configuredProvidersCount}已配` : '单Key全包'})
                 </button>
@@ -1676,7 +1813,10 @@ export default function App() {
                   type="button"
                   className="popover-item"
                   data-testid="open-code-modal"
-                  onClick={() => { setMoreMenuOpen(false); setCodeModal(true); }}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setCodeModal(true);
+                  }}
                 >
                   {'</>'} 查看多文件工程架构与源码
                 </button>
@@ -1684,7 +1824,10 @@ export default function App() {
                   type="button"
                   className="popover-item"
                   data-testid="open-migrate-modal"
-                  onClick={() => { setMoreMenuOpen(false); setMigrateModal(true); }}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setMigrateModal(true);
+                  }}
                 >
                   🔄 导入白鹭 5 (Egret 5.x) 老工程
                 </button>
@@ -1692,7 +1835,10 @@ export default function App() {
                   type="button"
                   className="popover-item"
                   data-testid="open-desktop-modal"
-                  onClick={() => { setMoreMenuOpen(false); setDesktopModal(true); }}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setDesktopModal(true);
+                  }}
                 >
                   🖥️ 桌面客户端、守护与版本检查
                 </button>
@@ -1721,7 +1867,9 @@ export default function App() {
                 >
                   {egretTheme === 'dark' ? '☀️ 切换浅色外观' : '🌙 切换深色外观'}
                 </button>
-                {!['starforge-saga', 'catch-the-moon', 'mist-ferry', 'snow-shrine-3d', 'astral-orbit'].includes(activeId) && (
+                {!['starforge-saga', 'catch-the-moon', 'mist-ferry', 'snow-shrine-3d', 'astral-orbit'].includes(
+                  activeId
+                ) && (
                   <button
                     type="button"
                     className="popover-item"
@@ -1729,7 +1877,9 @@ export default function App() {
                     style={{ color: '#fda4af', borderTop: '1px solid var(--border-subtle)', marginTop: 2 }}
                     onClick={async () => {
                       setMoreMenuOpen(false);
-                      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/delete`, { method: 'POST' });
+                      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/delete`, {
+                        method: 'POST'
+                      });
                       const data = await res.json();
                       if (res.ok && Array.isArray(data.projects)) {
                         setProjects(data.projects);
@@ -1755,7 +1905,15 @@ export default function App() {
         <section className="stage-zone" aria-label="主游戏舞台">
           <div className="stage-subbar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden' }}>
-              <strong style={{ color: 'var(--text-main)', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <strong
+                style={{
+                  color: 'var(--text-main)',
+                  fontSize: 13,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
                 {bundle?.project?.title || '加载中…'}
               </strong>
 
@@ -1801,12 +1959,19 @@ export default function App() {
                 </button>
               )}
               {bundle?.project?.migratedFrom && (
-                <span className="telemetry-pill" data-testid="migrated-badge" style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)', whiteSpace: 'nowrap' }}>
+                <span
+                  className="telemetry-pill"
+                  data-testid="migrated-badge"
+                  style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)', whiteSpace: 'nowrap' }}
+                >
                   🔄 自 Egret {bundle.project.migratedFrom} 升维重制
                 </span>
               )}
               {pinnedSet.size > 0 && (
-                <span className="telemetry-pill" style={{ borderColor: 'rgba(251,191,36,0.45)', color: 'var(--gold-text)', whiteSpace: 'nowrap' }}>
+                <span
+                  className="telemetry-pill"
+                  style={{ borderColor: 'rgba(251,191,36,0.45)', color: 'var(--gold-text)', whiteSpace: 'nowrap' }}
+                >
                   🔒 {pinnedSet.size} 项已锁
                 </span>
               )}
@@ -1845,11 +2010,19 @@ export default function App() {
                   type="button"
                   data-testid="open-profiler-popover"
                   style={{ padding: '4px 10px', fontSize: 11.5, borderRadius: 999 }}
-                  onClick={() => { setProfilerOpen(v => !v); setMoreMenuOpen(false); }}
+                  onClick={() => {
+                    setProfilerOpen(v => !v);
+                    setMoreMenuOpen(false);
+                  }}
                   title="点击展开商业性能剖析器（DrawCall / 显存 / 低端机模拟 / 存档金币测试）"
                 >
-                  <span className="status-dot" style={telemetry.lowEndSim ? { background: '#fbbf24', boxShadow: '0 0 8px #fbbf24' } : undefined} />
-                  <span>{telemetry.fps || 60} FPS{uiMode === 'pro' ? ` · DC ${telemetry.drawCalls || 4}` : ''} ▾</span>
+                  <span
+                    className="status-dot"
+                    style={telemetry.lowEndSim ? { background: '#fbbf24', boxShadow: '0 0 8px #fbbf24' } : undefined}
+                  />
+                  <span>
+                    {telemetry.fps || 60} FPS{uiMode === 'pro' ? ` · DC ${telemetry.drawCalls || 4}` : ''} ▾
+                  </span>
                 </button>
 
                 {profilerOpen && (
@@ -1881,18 +2054,31 @@ export default function App() {
                       type="button"
                       data-testid="toggle-lowend-sim"
                       style={{
-                        width: '100%', justifyContent: 'center', fontSize: 12,
+                        width: '100%',
+                        justifyContent: 'center',
+                        fontSize: 12,
                         borderColor: telemetry.lowEndSim ? '#fbbf24' : undefined,
                         color: telemetry.lowEndSim ? '#fde68a' : undefined
                       }}
                       onClick={() => postToStage({ type: 'set-lowend-sim', enabled: !telemetry.lowEndSim })}
                     >
-                      {telemetry.lowEndSim ? '🟢 关闭低端手机降频模拟（恢复满帧）' : '🐢 模拟千元低端安卓机 (30FPS 压力测试)'}
+                      {telemetry.lowEndSim
+                        ? '🟢 关闭低端手机降频模拟（恢复满帧）'
+                        : '🐢 模拟千元低端安卓机 (30FPS 压力测试)'}
                     </button>
 
-                    <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div
+                      style={{
+                        borderTop: '1px solid var(--border-subtle)',
+                        paddingTop: 8,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6
+                      }}
+                    >
                       <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        💰 跨局存档 (`wing.save`) 商业数值联调：当前星币 <strong>{telemetry.saveData?.coins ?? 0}</strong>
+                        💰 跨局存档 (`wing.save`) 商业数值联调：当前星币{' '}
+                        <strong>{telemetry.saveData?.coins ?? 0}</strong>
                       </span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -1929,7 +2115,10 @@ export default function App() {
           <div
             className="stage-viewport-wrap"
             style={{ position: 'relative' }}
-            onDragOver={e => { e.preventDefault(); if (!draggingOverStage) setDraggingOverStage(true); }}
+            onDragOver={e => {
+              e.preventDefault();
+              if (!draggingOverStage) setDraggingOverStage(true);
+            }}
             onDragLeave={() => setDraggingOverStage(false)}
             onDrop={e => {
               e.preventDefault();
@@ -1946,7 +2135,9 @@ export default function App() {
           >
             {draggingOverStage && (
               <div className="stage-drop-overlay" data-testid="stage-drop-overlay">
-                <strong style={{ fontSize: 16, color: 'var(--accent-text)' }}>📥 松开即可将本地美术 / Spine 骨骼 / 音效直接挂载上台</strong>
+                <strong style={{ fontSize: 16, color: 'var(--accent-text)' }}>
+                  📥 松开即可将本地美术 / Spine 骨骼 / 音效直接挂载上台
+                </strong>
                 <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                   支持 Spine (.json + .atlas + .png)、PNG 图集/序列帧、单张角色/道具贴图（直落当前坐标）、MP3/WAV 音频
                 </span>
@@ -1954,14 +2145,16 @@ export default function App() {
             )}
             {viewMode === 'split' && (
               <div className="canvas-frame split">
-                <div className="split-tag">
-                  对照基线 r{compareRev}
-                </div>
+                <div className="split-tag">对照基线 r{compareRev}</div>
                 <iframe
                   ref={compareIframeRef}
                   title="历史对照版本舞台"
                   sandbox="allow-scripts allow-same-origin"
-                  src={previewOrigin ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}&t=${stageReloadToken}` : undefined}
+                  src={
+                    previewOrigin
+                      ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}&t=${stageReloadToken}`
+                      : undefined
+                  }
                 />
               </div>
             )}
@@ -1973,13 +2166,27 @@ export default function App() {
                 </div>
               )}
               {stageError && (
-                <div style={{
-                  position: 'absolute', inset: 16, zIndex: 30, background: 'rgba(69,10,10,0.92)',
-                  border: '1px solid #f87171', borderRadius: 10, padding: 14, color: '#fecaca', fontSize: 12.5
-                }}>
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 16,
+                    zIndex: 30,
+                    background: 'rgba(69,10,10,0.92)',
+                    border: '1px solid #f87171',
+                    borderRadius: 10,
+                    padding: 14,
+                    color: '#fecaca',
+                    fontSize: 12.5
+                  }}
+                >
                   <strong>舞台脚本异常：</strong> {stageError}
                   <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-                    <button type="button" className="btn-primary" disabled={autoHealing} onClick={() => void triggerSilentAutoHeal(activeId, stageError, true)}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={autoHealing}
+                      onClick={() => void triggerSilentAutoHeal(activeId, stageError, true)}
+                    >
                       {autoHealing ? '🩹 静默自愈中…' : '🩹 立即自愈修复（保留锁定参数）'}
                     </button>
                     <button type="button" onClick={() => handleSendIterate(`修复运行异常: ${stageError}`)}>
@@ -1993,7 +2200,11 @@ export default function App() {
                 data-testid="main-stage-iframe"
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
-                src={previewOrigin ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}` : undefined}
+                src={
+                  previewOrigin
+                    ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}`
+                    : undefined
+                }
               />
             </div>
           </div>
@@ -2048,7 +2259,15 @@ export default function App() {
                       </button>
                     )}
 
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        color: 'var(--text-secondary)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
                       🎮 {bundle?.project?.controls || '方向键 / WASD 或触屏操作，空格释放战技'}
                     </span>
                   </>
@@ -2185,7 +2404,9 @@ export default function App() {
                           </>
                         )}
 
-                        {(telemetry.hasLayoutEdits || (bundle?.layout?.props?.length > 0) || (bundle?.layout?.uiWidgets?.length > 0)) && (
+                        {(telemetry.hasLayoutEdits ||
+                          bundle?.layout?.props?.length > 0 ||
+                          bundle?.layout?.uiWidgets?.length > 0) && (
                           <button
                             type="button"
                             data-testid="btn-reset-layout"
@@ -2219,9 +2440,7 @@ export default function App() {
                   fontSize: 11.5
                 }}
               >
-                <strong style={{ color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>
-                  🖼️ UI 属性与锚点：
-                </strong>
+                <strong style={{ color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>🖼️ UI 属性与锚点：</strong>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>文案</span>
                   <input
@@ -2232,7 +2451,9 @@ export default function App() {
                     value={selectedEntity.uiSpec.text || ''}
                     onChange={e => {
                       const val = e.target.value;
-                      setSelectedEntity(prev => prev ? { ...prev, label: val, uiSpec: { ...prev.uiSpec, text: val } } : null);
+                      setSelectedEntity(prev =>
+                        prev ? { ...prev, label: val, uiSpec: { ...prev.uiSpec, text: val } } : null
+                      );
                       postToStage({ type: 'update-ui-widget', widgetId: selectedEntity.id, patch: { text: val } });
                     }}
                   />
@@ -2246,7 +2467,7 @@ export default function App() {
                     value={selectedEntity.uiSpec.anchor || 'free'}
                     onChange={e => {
                       const anchor = e.target.value;
-                      setSelectedEntity(prev => prev ? { ...prev, uiSpec: { ...prev.uiSpec, anchor } } : null);
+                      setSelectedEntity(prev => (prev ? { ...prev, uiSpec: { ...prev.uiSpec, anchor } } : null));
                       postToStage({ type: 'update-ui-widget', widgetId: selectedEntity.id, patch: { anchor } });
                     }}
                   >
@@ -2270,7 +2491,7 @@ export default function App() {
                     value={selectedEntity.uiSpec.badge ?? ''}
                     onChange={e => {
                       const badge = e.target.value;
-                      setSelectedEntity(prev => prev ? { ...prev, uiSpec: { ...prev.uiSpec, badge } } : null);
+                      setSelectedEntity(prev => (prev ? { ...prev, uiSpec: { ...prev.uiSpec, badge } } : null));
                       postToStage({ type: 'update-ui-widget', widgetId: selectedEntity.id, patch: { badge } });
                     }}
                   />
@@ -2284,7 +2505,7 @@ export default function App() {
                     value={selectedEntity.uiSpec.action || 'none'}
                     onChange={e => {
                       const action = e.target.value;
-                      setSelectedEntity(prev => prev ? { ...prev, uiSpec: { ...prev.uiSpec, action } } : null);
+                      setSelectedEntity(prev => (prev ? { ...prev, uiSpec: { ...prev.uiSpec, action } } : null));
                       postToStage({ type: 'update-ui-widget', widgetId: selectedEntity.id, patch: { action } });
                     }}
                   >
@@ -2302,10 +2523,15 @@ export default function App() {
             {uiMode === 'pro' && (
               <div className="timeline-track" aria-label="15秒因果事件流">
                 <span className="timeline-prefix" data-testid="timeline-prefix">
-                  ⏱ 因果 {Number(telemetry.time || 0).toFixed(1).padStart(5, ' ')}s
+                  ⏱ 因果{' '}
+                  {Number(telemetry.time || 0)
+                    .toFixed(1)
+                    .padStart(5, ' ')}
+                  s
                 </span>
                 {(() => {
-                  const latestEv = telemetry.latestEvent || (telemetry.events || [])[(telemetry.events || []).length - 1];
+                  const latestEv =
+                    telemetry.latestEvent || (telemetry.events || [])[(telemetry.events || []).length - 1];
                   return (
                     <span
                       className="timeline-latest"
@@ -2336,19 +2562,21 @@ export default function App() {
                     {Number(ev.time || 0).toFixed(1)}s · {ev.label}
                   </span>
                 ))}
-                {snapshots.length > 0 && paused && snapshots.slice(-5).map((snap, idx) => (
-                  <span
-                    key={`snap-${snap.frame}-${idx}`}
-                    className="event-chip"
-                    style={activeScrubIdx === idx ? { borderColor: '#fbbf24', color: 'var(--gold-text)' } : undefined}
-                    onClick={() => {
-                      setActiveScrubIdx(idx);
-                      postToStage({ type: 'scrub-snapshot', snapshot: snap });
-                    }}
-                  >
-                    🖼 快照 {Number(snap.time || 0).toFixed(1)}s
-                  </span>
-                ))}
+                {snapshots.length > 0 &&
+                  paused &&
+                  snapshots.slice(-5).map((snap, idx) => (
+                    <span
+                      key={`snap-${snap.frame}-${idx}`}
+                      className="event-chip"
+                      style={activeScrubIdx === idx ? { borderColor: '#fbbf24', color: 'var(--gold-text)' } : undefined}
+                      onClick={() => {
+                        setActiveScrubIdx(idx);
+                        postToStage({ type: 'scrub-snapshot', snapshot: snap });
+                      }}
+                    >
+                      🖼 快照 {Number(snap.time || 0).toFixed(1)}s
+                    </span>
+                  ))}
               </div>
             )}
           </div>
@@ -2356,18 +2584,38 @@ export default function App() {
 
         {/* RIGHT: Progressive-Disclosure Companion Dock (3 Intuitive Tabs in Simple Mode, 4 in Pro Mode!) */}
         <aside className="companion-dock" aria-label="AI 共创与调试侧栏">
-          <div className="dock-tabs" role="tablist" style={{ gridTemplateColumns: uiMode === 'pro' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)' }}>
-            <button type="button" className={`dock-tab ${dockTab === 'chat' ? 'active' : ''}`} onClick={() => setDockTab('chat')}>
+          <div
+            className="dock-tabs"
+            role="tablist"
+            style={{ gridTemplateColumns: uiMode === 'pro' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)' }}
+          >
+            <button
+              type="button"
+              className={`dock-tab ${dockTab === 'chat' ? 'active' : ''}`}
+              onClick={() => setDockTab('chat')}
+            >
               💬 对话改游戏
             </button>
-            <button type="button" className={`dock-tab ${dockTab === 'tuning' ? 'active' : ''}`} onClick={() => setDockTab('tuning')}>
+            <button
+              type="button"
+              className={`dock-tab ${dockTab === 'tuning' ? 'active' : ''}`}
+              onClick={() => setDockTab('tuning')}
+            >
               🎛️ 手感与配表
             </button>
-            <button type="button" className={`dock-tab ${dockTab === 'assets' ? 'active' : ''}`} onClick={() => setDockTab('assets')}>
+            <button
+              type="button"
+              className={`dock-tab ${dockTab === 'assets' ? 'active' : ''}`}
+              onClick={() => setDockTab('assets')}
+            >
               🎨 换美术音效
             </button>
             {uiMode === 'pro' && (
-              <button type="button" className={`dock-tab ${dockTab === 'memory' ? 'active' : ''}`} onClick={() => setDockTab('memory')}>
+              <button
+                type="button"
+                className={`dock-tab ${dockTab === 'memory' ? 'active' : ''}`}
+                onClick={() => setDockTab('memory')}
+              >
                 🧠 记忆与设定
               </button>
             )}
@@ -2375,10 +2623,20 @@ export default function App() {
 
           {showOnboarding && uiMode === 'simple' && (
             <div className="onboarding-strip" data-testid="onboarding-strip">
-              <span>🌱 <strong>新手三步：</strong>① 左侧直接开玩 → ② 点「暂停」拖画布摆机关或直接打字改玩法 → ③ 点右上「发布」出小游戏</span>
+              <span>
+                🌱 <strong>新手三步：</strong>① 左侧直接开玩 → ② 点「暂停」拖画布摆机关或直接打字改玩法 → ③
+                点右上「发布」出小游戏
+              </span>
               <button
                 type="button"
-                style={{ padding: '1px 6px', fontSize: 10.5, border: 'none', background: 'transparent', color: 'var(--text-secondary)', flexShrink: 0 }}
+                style={{
+                  padding: '1px 6px',
+                  fontSize: 10.5,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
+                  flexShrink: 0
+                }}
                 onClick={() => setShowOnboarding(false)}
                 title="收起新手引导"
               >
@@ -2400,7 +2658,13 @@ export default function App() {
                           <span className="cd-badge">{card.badge}</span>
                           <button
                             type="button"
-                            style={{ padding: '1px 6px', fontSize: 10.5, background: 'transparent', border: 'none', color: 'var(--text-muted)' }}
+                            style={{
+                              padding: '1px 6px',
+                              fontSize: 10.5,
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-muted)'
+                            }}
                             onClick={() => handleDismissCard(card)}
                             title="忽略并记入排除偏好"
                           >
@@ -2426,12 +2690,19 @@ export default function App() {
                               type="button"
                               className="btn-spark"
                               style={{ padding: '4px 10px', fontSize: 11.5 }}
-                              onClick={() => togglePin({
-                                key: card.pinSuggestion!.key,
-                                label: card.pinSuggestion!.label,
-                                value: card.pinSuggestion!.value,
-                                min: 0, max: 100, step: 1
-                              }, false)}
+                              onClick={() =>
+                                togglePin(
+                                  {
+                                    key: card.pinSuggestion!.key,
+                                    label: card.pinSuggestion!.label,
+                                    value: card.pinSuggestion!.value,
+                                    min: 0,
+                                    max: 100,
+                                    step: 1
+                                  },
+                                  false
+                                )
+                              }
                             >
                               📌 立即锁定该手感
                             </button>
@@ -2445,8 +2716,10 @@ export default function App() {
                 {/* Conversation History */}
                 {(bundle?.chat || []).length === 0 && (
                   <div className="chat-msg assistant">
-                    👋 欢迎来到 <strong>Egret Wing</strong>！中间画布正在以 60 FPS 实时运行《{bundle?.project?.title}》。
-                    {'\n\n'}你可以直接边玩边说修改想法，或点击左下角<strong>「🎯 点选画面对象」</strong>直接指着角色局部精修；底层 CLI 与 MCP 全程无感自动调度，所有已锁定的 📌 手感参数均受硬保护。
+                    👋 欢迎来到 <strong>Egret Wing</strong>！中间画布正在以 60 FPS 实时运行《{bundle?.project?.title}
+                    》。
+                    {'\n\n'}你可以直接边玩边说修改想法，或点击左下角<strong>「🎯 点选画面对象」</strong>
+                    直接指着角色局部精修；底层 CLI 与 MCP 全程无感自动调度，所有已锁定的 📌 手感参数均受硬保护。
                   </div>
                 )}
                 {(bundle?.chat || []).map((m: any) => (
@@ -2489,7 +2762,9 @@ export default function App() {
               <div className="chat-composer">
                 {selectedEntity && (
                   <div className="selected-entity-chip">
-                    <span>🎯 已锁定画布对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})</span>
+                    <span>
+                      🎯 已锁定画布对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})
+                    </span>
                     <button
                       type="button"
                       style={{ padding: '1px 6px', fontSize: 11 }}
@@ -2523,26 +2798,51 @@ export default function App() {
                 <div className="quick-prompts">
                   {activeId === 'catch-the-moon' && (
                     <>
-                      <button type="button" onClick={() => handleSendIterate('满月升空时让发光的银河飞鱼群跃出舞台谢幕！')}>🐟 满月飞鱼谢幕</button>
-                      <button type="button" onClick={() => handleSendIterate('把接球容错调宽一点，节奏更惬意')}>🎯 放宽接球判定</button>
+                      <button
+                        type="button"
+                        onClick={() => handleSendIterate('满月升空时让发光的银河飞鱼群跃出舞台谢幕！')}
+                      >
+                        🐟 满月飞鱼谢幕
+                      </button>
+                      <button type="button" onClick={() => handleSendIterate('把接球容错调宽一点，节奏更惬意')}>
+                        🎯 放宽接球判定
+                      </button>
                     </>
                   )}
                   {activeId === 'mist-ferry' && (
                     <>
-                      <button type="button" onClick={() => handleSendIterate('在河道中央增加青芦苇隐蔽湾，驶入可隐身躲开河灵')}>🌿 加芦苇隐身湾</button>
-                      <button type="button" onClick={() => handleSendIterate('水纹预警提前半秒，留出变向反应时间')}>⏱ 预警提前半秒</button>
+                      <button
+                        type="button"
+                        onClick={() => handleSendIterate('在河道中央增加青芦苇隐蔽湾，驶入可隐身躲开河灵')}
+                      >
+                        🌿 加芦苇隐身湾
+                      </button>
+                      <button type="button" onClick={() => handleSendIterate('水纹预警提前半秒，留出变向反应时间')}>
+                        ⏱ 预警提前半秒
+                      </button>
                     </>
                   )}
-                  <button type="button" onClick={() => handleSendIterate('在局中阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards）')}>🎴 加三选一肉鸽构筑</button>
-                  <button type="button" onClick={() => handleSendIterate('注入街机暴击跳字飘字与镜头顿帧微震打击感')}>💥 注入暴击飘字打击感</button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendIterate('在局中阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards）')
+                    }
+                  >
+                    🎴 加三选一肉鸽构筑
+                  </button>
+                  <button type="button" onClick={() => handleSendIterate('注入街机暴击跳字飘字与镜头顿帧微震打击感')}>
+                    💥 注入暴击飘字打击感
+                  </button>
                 </div>
 
                 <div className="composer-input-row">
                   <textarea
                     data-testid="chat-input"
-                    placeholder={selectedEntity
-                      ? `针对「${selectedEntity.label}」直接描述你想改的外观、动作或规则…`
-                      : '说一句修改想法，或记住一条跨项目习惯（如“以后所有游戏都不要开场弹窗”）…'}
+                    placeholder={
+                      selectedEntity
+                        ? `针对「${selectedEntity.label}」直接描述你想改的外观、动作或规则…`
+                        : '说一句修改想法，或记住一条跨项目习惯（如“以后所有游戏都不要开场弹窗”）…'
+                    }
                     value={chatText}
                     disabled={iterating}
                     onChange={e => setChatText(e.target.value)}
@@ -2554,10 +2854,18 @@ export default function App() {
                     }}
                   />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                    <label style={{
-                      cursor: 'pointer', padding: '5px 9px', borderRadius: 7, fontSize: 11.5,
-                      background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', textAlign: 'center'
-                    }} title="附带参考图或短视频">
+                    <label
+                      style={{
+                        cursor: 'pointer',
+                        padding: '5px 9px',
+                        borderRadius: 7,
+                        fontSize: 11.5,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        textAlign: 'center'
+                      }}
+                      title="附带参考图或短视频"
+                    >
                       🖼 附图
                       <input
                         type="file"
@@ -2615,7 +2923,8 @@ export default function App() {
                 {tuningSubTab === 'sliders' ? (
                   <>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      拖动滑块<strong>零重载（0ms）</strong>实时改变运行中的游戏手感。满意后点 <strong>📌 锁定</strong>，后续 AI 改码将强制保留你的手调值。
+                      拖动滑块<strong>零重载（0ms）</strong>实时改变运行中的游戏手感。满意后点 <strong>📌 锁定</strong>
+                      ，后续 AI 改码将强制保留你的手调值。
                     </div>
 
                     {(bundle?.tuning?.presets || []).length > 0 && (
@@ -2635,7 +2944,13 @@ export default function App() {
                           const isPinned = pinnedSet.has(param.key);
                           const highlighted = selectedEntity?.tunableKeys?.includes(param.key);
                           return (
-                            <div key={param.key} className={`slider-row ${isPinned ? 'pinned' : ''}`} style={highlighted ? { outline: '1px solid #22d3ee', borderRadius: 8, padding: 6 } : undefined}>
+                            <div
+                              key={param.key}
+                              className={`slider-row ${isPinned ? 'pinned' : ''}`}
+                              style={
+                                highlighted ? { outline: '1px solid #22d3ee', borderRadius: 8, padding: 6 } : undefined
+                              }
+                            >
                               <div className="slider-head">
                                 <span>{param.label}</span>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2667,23 +2982,29 @@ export default function App() {
                   /* Spreadsheet-Like Commercial Data Table Editor (`tables.json`) */
                   <>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      像填 Excel 表格一样直接修改怪物血量、金币掉落或装备升级价格，<strong>舞台 0ms 热生效</strong>并自动保存至独立 <code>tables.json</code>。
+                      像填 Excel 表格一样直接修改怪物血量、金币掉落或装备升级价格，<strong>舞台 0ms 热生效</strong>
+                      并自动保存至独立 <code>tables.json</code>。
                     </div>
 
                     {Object.keys(bundle?.tables || {}).length === 0 ? (
                       <div className="section-card" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        当前单局作品暂未挂载独立配表。可切换至<strong>《星穹铁匠铺 · 商业多场景版》</strong>体验完整怪物与锻造双配表，或在对话里说“把怪物数值抽成独立配表”。
+                        当前单局作品暂未挂载独立配表。可切换至<strong>《星穹铁匠铺 · 商业多场景版》</strong>
+                        体验完整怪物与锻造双配表，或在对话里说“把怪物数值抽成独立配表”。
                       </div>
                     ) : (
                       Object.entries<any>(bundle?.tables || {}).map(([tKey, tVal]) => {
-                        const rows: any[] = Array.isArray(tVal) ? tVal : (tVal?.rows || []);
-                        const label = (!Array.isArray(tVal) && tVal?.label) ? tVal.label : `📊 ${tKey}`;
+                        const rows: any[] = Array.isArray(tVal) ? tVal : tVal?.rows || [];
+                        const label = !Array.isArray(tVal) && tVal?.label ? tVal.label : `📊 ${tKey}`;
                         const cols = rows.length > 0 ? Object.keys(rows[0]) : ['id', 'name', 'value'];
                         return (
                           <div key={tKey} className="section-card" data-testid={`table-card-${tKey}`}>
                             <div className="section-title">
                               <span>{label}</span>
-                              <button type="button" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => handleAddTableRow(tKey)}>
+                              <button
+                                type="button"
+                                style={{ padding: '2px 8px', fontSize: 11 }}
+                                onClick={() => handleAddTableRow(tKey)}
+                              >
                                 + 新增一行
                               </button>
                             </div>
@@ -2691,7 +3012,9 @@ export default function App() {
                               <table className="data-table">
                                 <thead>
                                   <tr>
-                                    {cols.map(c => <th key={c}>{c}</th>)}
+                                    {cols.map(c => (
+                                      <th key={c}>{c}</th>
+                                    ))}
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -2725,52 +3048,57 @@ export default function App() {
                   <div className="section-card">
                     <div className="section-title">
                       <span>🗂 可回溯版本历史</span>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>共 {(bundle?.revisions || []).length} 个快照</span>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        共 {(bundle?.revisions || []).length} 个快照
+                      </span>
                     </div>
-                    {(bundle?.revisions || []).slice().reverse().map((r: any) => (
-                      <div key={r.revision} className="taste-tag">
-                        <div>
-                          <strong style={{ color: 'var(--accent-text)' }}>r{r.revision}</strong> · {r.summary}
+                    {(bundle?.revisions || [])
+                      .slice()
+                      .reverse()
+                      .map((r: any) => (
+                        <div key={r.revision} className="taste-tag">
+                          <div>
+                            <strong style={{ color: 'var(--accent-text)' }}>r{r.revision}</strong> · {r.summary}
+                          </div>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            {r.revision !== bundle?.project?.revision && (
+                              <>
+                                <button
+                                  type="button"
+                                  style={{ padding: '2px 7px', fontSize: 11 }}
+                                  onClick={() => {
+                                    setUiMode('pro');
+                                    setCompareRev(r.revision);
+                                    setViewMode('split');
+                                    notify(`已开启 r${r.revision} 与当前 r${bundle?.project?.revision} 同屏对比`);
+                                  }}
+                                >
+                                  ⚖️ 对比
+                                </button>
+                                <button
+                                  type="button"
+                                  style={{ padding: '2px 7px', fontSize: 11 }}
+                                  onClick={async () => {
+                                    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/rollback`, {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ revision: r.revision })
+                                    });
+                                    const d = await res.json();
+                                    if (d.bundle) {
+                                      setBundle(d.bundle);
+                                      setStageReloadToken(t => t + 1);
+                                      notify(`已无损回退至 r${r.revision}（锁定的 📌 手感已自动保留）`);
+                                    }
+                                  }}
+                                >
+                                  回退
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          {r.revision !== bundle?.project?.revision && (
-                            <>
-                              <button
-                                type="button"
-                                style={{ padding: '2px 7px', fontSize: 11 }}
-                                onClick={() => {
-                                  setUiMode('pro');
-                                  setCompareRev(r.revision);
-                                  setViewMode('split');
-                                  notify(`已开启 r${r.revision} 与当前 r${bundle?.project?.revision} 同屏对比`);
-                                }}
-                              >
-                                ⚖️ 对比
-                              </button>
-                              <button
-                                type="button"
-                                style={{ padding: '2px 7px', fontSize: 11 }}
-                                onClick={async () => {
-                                  const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/rollback`, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ revision: r.revision })
-                                  });
-                                  const d = await res.json();
-                                  if (d.bundle) {
-                                    setBundle(d.bundle);
-                                    setStageReloadToken(t => t + 1);
-                                    notify(`已无损回退至 r${r.revision}（锁定的 📌 手感已自动保留）`);
-                                  }
-                                }}
-                              >
-                                回退
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 )}
               </div>
@@ -2785,16 +3113,31 @@ export default function App() {
                 <div className="section-card">
                   <div className="section-title">
                     <span>💡 灵感胶囊盒 (Layer 0)</span>
-                    <button type="button" className="btn-spark" style={{ padding: '3px 9px', fontSize: 11 }} onClick={openQuickSparkCapture}>
+                    <button
+                      type="button"
+                      className="btn-spark"
+                      style={{ padding: '3px 9px', fontSize: 11 }}
+                      onClick={openQuickSparkCapture}
+                    >
                       + 秒记当前瞬间
                     </button>
                   </div>
                   {(bundle?.sparks || []).length === 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>按 Alt+Space 随时记下灵光一闪，绝不打断正在运行的任务。</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      按 Alt+Space 随时记下灵光一闪，绝不打断正在运行的任务。
+                    </div>
                   )}
                   {(bundle?.sparks || []).map((sp: SparkEntry) => (
-                    <div key={sp.id} className="spark-item" style={sp.status === 'adopted' ? { opacity: 0.65, borderColor: 'rgba(52,211,153,0.4)' } : undefined}>
-                      {sp.snapshotDataUrl && <img className="spark-thumb" src={sp.snapshotDataUrl} alt="试玩瞬间快照" />}
+                    <div
+                      key={sp.id}
+                      className="spark-item"
+                      style={
+                        sp.status === 'adopted' ? { opacity: 0.65, borderColor: 'rgba(52,211,153,0.4)' } : undefined
+                      }
+                    >
+                      {sp.snapshotDataUrl && (
+                        <img className="spark-thumb" src={sp.snapshotDataUrl} alt="试玩瞬间快照" />
+                      )}
                       <div>
                         <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>[{sp.scene}]</span>
                         <span>{sp.text}</span>
@@ -2827,7 +3170,13 @@ export default function App() {
                   <div className="section-title">
                     <span>🧬 创作者跨项目偏好 (Layer 3)</span>
                     <select
-                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '2px 6px', fontSize: 11 }}
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 6,
+                        padding: '2px 6px',
+                        fontSize: 11
+                      }}
                       value={tasteProfile?.proactivityMode || 'timely'}
                       onChange={async e => {
                         const res = await fetch('/api/memory/taste', {
@@ -2934,7 +3283,10 @@ export default function App() {
                 <label
                   data-testid="asset-dropzone"
                   className={`asset-dropzone ${draggingOverDock ? 'dragging' : ''}`}
-                  onDragOver={e => { e.preventDefault(); if (!draggingOverDock) setDraggingOverDock(true); }}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    if (!draggingOverDock) setDraggingOverDock(true);
+                  }}
                   onDragLeave={() => setDraggingOverDock(false)}
                   onDrop={e => {
                     e.preventDefault();
@@ -2948,7 +3300,9 @@ export default function App() {
                     {importingAssets ? '⏳ 正在解析并挂载资产…' : '📥 拖入或点选本地资产即刻上台（支持批量多选）'}
                   </strong>
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、<strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与 <strong>MP3/WAV</strong> 音乐音效
+                    原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
+                    <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
+                    <strong>MP3/WAV</strong> 音乐音效
                   </span>
                   <input
                     type="file"
@@ -2969,7 +3323,11 @@ export default function App() {
                   <div className="section-title">
                     <span>🎨 渐进式多模态与 Spine 骨骼资产槽</span>
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <button type="button" style={{ padding: '2px 7px', fontSize: 11 }} onClick={() => setNewSlotOpen(v => !v)}>
+                      <button
+                        type="button"
+                        style={{ padding: '2px 7px', fontSize: 11 }}
+                        onClick={() => setNewSlotOpen(v => !v)}
+                      >
                         {newSlotOpen ? '收起' : '➕ 新增槽位'}
                       </button>
                       <button type="button" style={{ padding: '2px 8px', fontSize: 11 }} onClick={openByokSettings}>
@@ -2978,11 +3336,16 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。
+                    每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相
+                    / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。
                   </div>
 
                   {newSlotOpen && (
-                    <form onSubmit={handleAddSlot} className="spark-item" style={{ borderColor: 'rgba(34,211,238,0.45)', gap: 7 }}>
+                    <form
+                      onSubmit={handleAddSlot}
+                      className="spark-item"
+                      style={{ borderColor: 'rgba(34,211,238,0.45)', gap: 7 }}
+                    >
                       <strong style={{ fontSize: 12, color: 'var(--accent-text)' }}>新增多模态资产槽位</strong>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 126px', gap: 6 }}>
                         <input
@@ -3011,8 +3374,16 @@ export default function App() {
                         onChange={e => setNewSlotForm({ ...newSlotForm, prompt: e.target.value })}
                       />
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                        <button type="button" style={{ padding: '3px 8px', fontSize: 11 }} onClick={() => setNewSlotOpen(false)}>取消</button>
-                        <button type="submit" className="btn-primary" style={{ padding: '3px 10px', fontSize: 11.5 }}>创建槽位</button>
+                        <button
+                          type="button"
+                          style={{ padding: '3px 8px', fontSize: 11 }}
+                          onClick={() => setNewSlotOpen(false)}
+                        >
+                          取消
+                        </button>
+                        <button type="submit" className="btn-primary" style={{ padding: '3px 10px', fontSize: 11.5 }}>
+                          创建槽位
+                        </button>
                       </div>
                     </form>
                   )}
@@ -3022,19 +3393,30 @@ export default function App() {
                     const isAudio = kind.startsWith('audio');
                     const is3d = kind === 'model3d';
                     const kindLabel = isAudio
-                      ? (kind === 'audio_bgm' ? '🎵 关卡配乐' : '🔊 游戏音效')
+                      ? kind === 'audio_bgm'
+                        ? '🎵 关卡配乐'
+                        : '🔊 游戏音效'
                       : is3d
                         ? '🧊 3D 网格'
                         : '🖼 2D 精灵';
 
                     return (
-                      <div key={slot.id} className="spark-item" style={{ borderColor: slot.animated ? 'rgba(251,191,36,0.42)' : 'var(--border-subtle)' }}>
+                      <div
+                        key={slot.id}
+                        className="spark-item"
+                        style={{ borderColor: slot.animated ? 'rgba(251,191,36,0.42)' : 'var(--border-subtle)' }}
+                      >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span className="cap-badge">{kindLabel}</span>
                             <strong>{slot.label}</strong>
                           </div>
-                          <span style={{ fontSize: 10.5, color: slot.animated ? '#fde68a' : (slot.url || slot.taskId ? '#34d399' : '#94a3b8') }}>
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              color: slot.animated ? '#fde68a' : slot.url || slot.taskId ? '#34d399' : '#94a3b8'
+                            }}
+                          >
                             {slot.animated
                               ? '🎬 四态动态帧运行中'
                               : slot.url
@@ -3050,7 +3432,12 @@ export default function App() {
                         {slot.animated && slot.previewUrl && !isAudio && (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                             <img src={slot.previewUrl} alt={`${slot.label} 动态预览`} className="anim-strip-preview" />
-                            <span style={{ fontSize: 10.5, color: slot.spineMeta ? 'var(--accent-text)' : 'var(--gold-text)' }}>
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                color: slot.spineMeta ? 'var(--accent-text)' : 'var(--gold-text)'
+                              }}
+                            >
                               {slot.spineMeta
                                 ? `🦴 Spine 4.1 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
                                 : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
@@ -3059,7 +3446,19 @@ export default function App() {
                         )}
 
                         {!slot.animated && slot.url && !isAudio && !slot.url.endsWith('.glb') && (
-                          <img src={slot.url} alt={slot.label} style={{ width: 72, height: 72, objectFit: 'contain', alignSelf: 'center', background: '#070b14', borderRadius: 8, padding: 4 }} />
+                          <img
+                            src={slot.url}
+                            alt={slot.label}
+                            style={{
+                              width: 72,
+                              height: 72,
+                              objectFit: 'contain',
+                              alignSelf: 'center',
+                              background: '#070b14',
+                              borderRadius: 8,
+                              padding: 4
+                            }}
+                          />
                         )}
 
                         {slot.url && isAudio && (
@@ -3073,7 +3472,11 @@ export default function App() {
                         )}
 
                         {slot.glbUrl && (
-                          <a href={slot.glbUrl} download={`${slot.id}.glb`} style={{ fontSize: 11, color: '#34d399', textDecoration: 'underline' }}>
+                          <a
+                            href={slot.glbUrl}
+                            download={`${slot.id}.glb`}
+                            style={{ fontSize: 11, color: '#34d399', textDecoration: 'underline' }}
+                          >
                             📥 下载已生成的标准 .glb 三维网格模型
                           </a>
                         )}
@@ -3148,7 +3551,12 @@ export default function App() {
                               <button
                                 type="button"
                                 data-testid={`btn-spine-${slot.id}`}
-                                style={{ padding: '4px 9px', fontSize: 11.5, borderColor: 'var(--border-bright)', color: 'var(--accent-text)' }}
+                                style={{
+                                  padding: '4px 9px',
+                                  fontSize: 11.5,
+                                  borderColor: 'var(--border-bright)',
+                                  color: 'var(--accent-text)'
+                                }}
                                 disabled={Boolean(slotGenerating)}
                                 onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
                                 title="由 Agent 直接生成标准 Spine 4.1 多骨骼角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 时间轴动画"
@@ -3158,10 +3566,16 @@ export default function App() {
                             </>
                           )}
 
-                          <label style={{
-                            cursor: 'pointer', padding: '4px 9px', borderRadius: 7, fontSize: 11.5,
-                            background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)'
-                          }}>
+                          <label
+                            style={{
+                              cursor: 'pointer',
+                              padding: '4px 9px',
+                              borderRadius: 7,
+                              fontSize: 11.5,
+                              background: 'var(--bg-elevated)',
+                              border: '1px solid var(--border-subtle)'
+                            }}
+                          >
                             📤 本地上传
                             <input
                               type="file"
@@ -3176,7 +3590,11 @@ export default function App() {
                           </label>
 
                           {(slot.url || slot.taskId) && (
-                            <button type="button" style={{ padding: '4px 8px', fontSize: 11 }} onClick={() => handleUploadSlot(slot.id, null)}>
+                            <button
+                              type="button"
+                              style={{ padding: '4px 8px', fontSize: 11 }}
+                              onClick={() => handleUploadSlot(slot.id, null)}
+                            >
                               还原默认
                             </button>
                           )}
@@ -3200,15 +3618,49 @@ export default function App() {
                     </button>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    微信/抖音真机 JS 虚拟机无 DOM 不支持运行时光栅化 SVG。导出时构建管线会自动将所有 SVG、序列帧与散图合并为标准 <code>atlas-0.png + atlas-0.json</code>，并将 DrawCall 压至最低。
+                    微信/抖音真机 JS 虚拟机无 DOM 不支持运行时光栅化 SVG。导出时构建管线会自动将所有
+                    SVG、序列帧与散图合并为标准 <code>atlas-0.png + atlas-0.json</code>，并将 DrawCall 压至最低。
                   </div>
                   {atlasPreview && (
-                    <div data-testid="atlas-preview-card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 8, background: 'var(--bg-obsidian)', border: '1px solid var(--border-bright)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--accent-text)' }}>
-                        <span>✅ <code>atlas-0.png</code> ({atlasPreview.width}×{atlasPreview.height})</span>
-                        <span>合入 {atlasPreview.spriteCount} 张贴图 · DrawCall {atlasPreview.drawCallsBefore} → {atlasPreview.drawCallsAfter} 批</span>
+                    <div
+                      data-testid="atlas-preview-card"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                        padding: 8,
+                        borderRadius: 8,
+                        background: 'var(--bg-obsidian)',
+                        border: '1px solid var(--border-bright)'
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 11,
+                          color: 'var(--accent-text)'
+                        }}
+                      >
+                        <span>
+                          ✅ <code>atlas-0.png</code> ({atlasPreview.width}×{atlasPreview.height})
+                        </span>
+                        <span>
+                          合入 {atlasPreview.spriteCount} 张贴图 · DrawCall {atlasPreview.drawCallsBefore} →{' '}
+                          {atlasPreview.drawCallsAfter} 批
+                        </span>
                       </div>
-                      <img src={atlasPreview.atlasUrl} alt="预烘焙 PNG 图集预览" style={{ width: '100%', maxHeight: 140, objectFit: 'contain', background: '#0B141B', borderRadius: 6 }} />
+                      <img
+                        src={atlasPreview.atlasUrl}
+                        alt="预烘焙 PNG 图集预览"
+                        style={{
+                          width: '100%',
+                          maxHeight: 140,
+                          objectFit: 'contain',
+                          background: '#0B141B',
+                          borderRadius: 6
+                        }}
+                      />
                     </div>
                   )}
                 </div>
@@ -3218,7 +3670,8 @@ export default function App() {
                     <span>🚀 商业打包与多端发布</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    支持直出<strong>微信/抖音小游戏真分包工程（严守首包 &lt;4MB + 激励广告自动桥接）</strong>、买量试玩单 HTML 或标准白鹭 7 源码包。
+                    支持直出<strong>微信/抖音小游戏真分包工程（严守首包 &lt;4MB + 激励广告自动桥接）</strong>
+                    、买量试玩单 HTML 或标准白鹭 7 源码包。
                   </div>
                   <button
                     type="button"
@@ -3241,7 +3694,9 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(680px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>✨ 新建或导入作品</h2>
-              <button type="button" onClick={() => setNewSparkModal(false)}>✕</button>
+              <button type="button" onClick={() => setNewSparkModal(false)}>
+                ✕
+              </button>
             </div>
 
             <div className="segmented" style={{ alignSelf: 'flex-start' }}>
@@ -3265,7 +3720,8 @@ export default function App() {
             {createModalTab === 'spark' ? (
               <>
                 <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  写下一句话想法，无需挑选模板，直接合成 60FPS 白鹭 7.0.6 可玩舞台、专属手感滑块与独立数值配表（<code>tables.json</code>）。
+                  写下一句话想法，无需挑选模板，直接合成 60FPS 白鹭 7.0.6 可玩舞台、专属手感滑块与独立数值配表（
+                  <code>tables.json</code>）。
                 </p>
                 <form onSubmit={handleCreateFromSpark} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <textarea
@@ -3278,22 +3734,68 @@ export default function App() {
                   />
 
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('深海荧光潜艇寻宝，贴近鱼雷触发极限擦弹，按空格释放超频声呐把敌弹完美弹反轰向深海克拉肯巨兽')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief(
+                          '深海荧光潜艇寻宝，贴近鱼雷触发极限擦弹，按空格释放超频声呐把敌弹完美弹反轰向深海克拉肯巨兽'
+                        )
+                      }
+                    >
                       ⚡ 弹反首领战：深渊荧光潜艇
                     </button>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('赛博棱镜魔法弹球破阵，接球瞬间按空格打出烈焰重扣引爆炸药晶砖，三选一分裂多球击败主核')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief(
+                          '赛博棱镜魔法弹球破阵，接球瞬间按空格打出烈焰重扣引爆炸药晶砖，三选一分裂多球击败主核'
+                        )
+                      }
+                    >
                       🎯 物理弹球破阵：赛博棱镜扣杀
                     </button>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('古风剑仙铸剑音律对决，三轨迎击星拍识破半空变轨假动作，攒满狂热双倍连斩')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief('古风剑仙铸剑音律对决，三轨迎击星拍识破半空变轨假动作，攒满狂热双倍连斩')
+                      }
+                    >
                       🎵 假动作音游：太虚剑律连斩
                     </button>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('竖屏单手星际机甲幸存者，自动索敌配合环绕飞刃割草吸晶，升级三选一天降落雷决战母舰')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief(
+                          '竖屏单手星际机甲幸存者，自动索敌配合环绕飞刃割草吸晶，升级三选一天降落雷决战母舰'
+                        )
+                      }
+                    >
                       📱 竖屏肉鸽割草：星际幸存者
                     </button>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('夜色古堡侠盗潜行夺宝，躲入树丛隐身并投掷声波诱饵引开扇形视线守卫，夺取三枚秘宝逃脱')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief(
+                          '夜色古堡侠盗潜行夺宝，躲入树丛隐身并投掷声波诱饵引开扇形视线守卫，夺取三枚秘宝逃脱'
+                        )
+                      }
+                    >
                       🕵️ 视野潜行博弈：夜影声波盗宝
                     </button>
-                    <button type="button" style={{ fontSize: 11.5 }} onClick={() => setNewSparkBrief('做一个 3D 熔炉剑卫立体圣域世界，无敌帧冲刺唤醒四座圣坛获赐福，迎战红圈蓄力曜石巨像首领')}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() =>
+                        setNewSparkBrief(
+                          '做一个 3D 熔炉剑卫立体圣域世界，无敌帧冲刺唤醒四座圣坛获赐福，迎战红圈蓄力曜石巨像首领'
+                        )
+                      }
+                    >
                       🧊 3D 立体首领战：熔炉巨像圣域
                     </button>
                   </div>
@@ -3303,7 +3805,13 @@ export default function App() {
                       {newSparkFiles.map((f, i) => (
                         <span key={i} className="att-chip">
                           📎 {f.name}
-                          <button type="button" style={{ border: 'none', background: 'transparent', padding: '0 4px' }} onClick={() => setNewSparkFiles(list => list.filter((_, idx) => idx !== i))}>✕</button>
+                          <button
+                            type="button"
+                            style={{ border: 'none', background: 'transparent', padding: '0 4px' }}
+                            onClick={() => setNewSparkFiles(list => list.filter((_, idx) => idx !== i))}
+                          >
+                            ✕
+                          </button>
                         </span>
                       ))}
                     </div>
@@ -3317,10 +3825,16 @@ export default function App() {
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label style={{
-                      cursor: 'pointer', padding: '7px 12px', borderRadius: 8, fontSize: 12.5,
-                      background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)'
-                    }}>
+                    <label
+                      style={{
+                        cursor: 'pointer',
+                        padding: '7px 12px',
+                        borderRadius: 8,
+                        fontSize: 12.5,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)'
+                      }}
+                    >
                       🖼 添加参考图 / 短视频（可选）
                       <input
                         type="file"
@@ -3336,7 +3850,13 @@ export default function App() {
                       />
                     </label>
 
-                    <button type="submit" data-testid="new-spark-submit" className="btn-primary" disabled={creatingGame || !newSparkBrief.trim()} style={{ padding: '8px 18px' }}>
+                    <button
+                      type="submit"
+                      data-testid="new-spark-submit"
+                      className="btn-primary"
+                      disabled={creatingGame || !newSparkBrief.trim()}
+                      style={{ padding: '8px 18px' }}
+                    >
                       {creatingGame ? '正在合成可玩舞台…' : '🚀 立即生成可玩首稿'}
                     </button>
                   </div>
@@ -3345,7 +3865,8 @@ export default function App() {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                  自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与 <code>.exml</code>，迁入原版贴图并升维为 60FPS Egret 7.0.6 舞台。
+                  自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
+                  <code>.exml</code>，迁入原版贴图并升维为 60FPS Egret 7.0.6 舞台。
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
@@ -3378,8 +3899,12 @@ export default function App() {
                       setNewSparkModal(false);
                     }}
                   >
-                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>🚀 一键体验：《雷霆星翼》Egret 5.2 样板</strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>自动迁入原版战机贴图并升维为擦弹+完美弹反首领战</span>
+                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
+                      🚀 一键体验：《雷霆星翼》Egret 5.2 样板
+                    </strong>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -3390,8 +3915,12 @@ export default function App() {
                       setNewSparkModal(false);
                     }}
                   >
-                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>⛏️ 一键体验：《黄金星钩》EUI 样板</strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告</span>
+                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
+                      ⛏️ 一键体验：《黄金星钩》EUI 样板
+                    </strong>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
+                    </span>
                   </button>
                 </div>
               </div>
@@ -3406,11 +3935,26 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(540px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>💡 灵感胶囊盒（快捷键 Alt + Space 随时速记）</h2>
-              <button type="button" onClick={() => setQuickSparkOpen(false)}>✕</button>
+              <button type="button" onClick={() => setQuickSparkOpen(false)}>
+                ✕
+              </button>
             </div>
             {capturedMoment?.snapshot?.dataUrl && (
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', background: 'rgba(19,28,51,0.7)', padding: 8, borderRadius: 8 }}>
-                <img src={capturedMoment.snapshot.dataUrl} alt="当前试玩帧" style={{ width: 112, height: 63, objectFit: 'cover', borderRadius: 6 }} />
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'center',
+                  background: 'rgba(19,28,51,0.7)',
+                  padding: 8,
+                  borderRadius: 8
+                }}
+              >
+                <img
+                  src={capturedMoment.snapshot.dataUrl}
+                  alt="当前试玩帧"
+                  style={{ width: 112, height: 63, objectFit: 'cover', borderRadius: 6 }}
+                />
                 <div style={{ fontSize: 11.5, color: 'var(--gold-text)' }}>
                   已自动附带试玩 {capturedMoment.snapshot.time}s 处画面快照与最近输入序列
                 </div>
@@ -3427,18 +3971,36 @@ export default function App() {
                 onChange={e => setQuickSparkText(e.target.value)}
               />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" onClick={() => setQuickSparkOpen(false)}>关闭</button>
-                <button type="submit" data-testid="quick-spark-save" className="btn-spark">📌 封存进灵感盒</button>
+                <button type="button" onClick={() => setQuickSparkOpen(false)}>
+                  关闭
+                </button>
+                <button type="submit" data-testid="quick-spark-save" className="btn-spark">
+                  📌 封存进灵感盒
+                </button>
               </div>
             </form>
 
             {(bundle?.sparks || []).length > 0 && (
-              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 240, overflowY: 'auto' }}>
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-subtle)',
+                  paddingTop: 10,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
+                  maxHeight: 240,
+                  overflowY: 'auto'
+                }}
+              >
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--gold-text)' }}>
                   📦 已封存的灵感胶囊（共 {(bundle?.sparks || []).length} 条，随时一键融入游戏）
                 </span>
                 {(bundle?.sparks || []).map((sp: SparkEntry) => (
-                  <div key={sp.id} className="spark-item" style={sp.status === 'adopted' ? { opacity: 0.65, borderColor: 'rgba(52,211,153,0.4)' } : undefined}>
+                  <div
+                    key={sp.id}
+                    className="spark-item"
+                    style={sp.status === 'adopted' ? { opacity: 0.65, borderColor: 'rgba(52,211,153,0.4)' } : undefined}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <div>
                         <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>[{sp.scene}]</span>
@@ -3476,20 +4038,29 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(880px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>🔑 AI 模型中心 · 单主模型全包托管 & 可选专项外挂</h2>
-              <button type="button" onClick={() => setByokModal(false)}>✕</button>
+              <button type="button" onClick={() => setByokModal(false)}>
+                ✕
+              </button>
             </div>
 
             {/* Top Mode Switcher: Local CLI Hub vs Single Primary API vs 13-Provider Specialist Matrix */}
-            <div className="segmented" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} role="tablist" aria-label="模型配置模式">
+            <div
+              className="segmented"
+              style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}
+              role="tablist"
+              aria-label="模型配置模式"
+            >
               <button
                 type="button"
                 data-testid="mode-local-cli"
                 className={byokDraft.byokMode === 'local-cli-hub' ? 'active' : ''}
-                onClick={() => setByokDraft({
-                  ...byokDraft,
-                  byokMode: 'local-cli-hub',
-                  preferredBrain: 'local-cli'
-                })}
+                onClick={() =>
+                  setByokDraft({
+                    ...byokDraft,
+                    byokMode: 'local-cli-hub',
+                    preferredBrain: 'local-cli'
+                  })
+                }
               >
                 💻 本机 CLI 直连（自动识别 · 未装一键安装 · 指定用谁）
               </button>
@@ -3497,14 +4068,16 @@ export default function App() {
                 type="button"
                 data-testid="mode-single-primary"
                 className={byokDraft.byokMode === 'single-primary' ? 'active' : ''}
-                onClick={() => setByokDraft({
-                  ...byokDraft,
-                  byokMode: 'single-primary',
-                  preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain,
-                  preferredImageProvider: 'auto',
-                  preferred3dProvider: 'auto',
-                  preferredAudioProvider: 'auto'
-                })}
+                onClick={() =>
+                  setByokDraft({
+                    ...byokDraft,
+                    byokMode: 'single-primary',
+                    preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain,
+                    preferredImageProvider: 'auto',
+                    preferred3dProvider: 'auto',
+                    preferredAudioProvider: 'auto'
+                  })
+                }
               >
                 🌟 单主模型 API 全包（只填 1 个 Key 搞定全部）
               </button>
@@ -3519,33 +4092,61 @@ export default function App() {
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5, alignItems: 'center' }}>
-              {(byokStatus?.cliCatalog || []).filter((c: any) => c.id !== 'custom').map((c: any) => (
-                <span key={c.id} className="telemetry-pill" style={c.ready ? { borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' } : undefined}>
-                  {c.icon} {c.name.replace(' CLI', '')}: {c.ready ? '✅ 已安装' : '未安装'}
-                </span>
-              ))}
-              <span className="telemetry-pill">无感 MCP: <code>{mcpEndpoint}</code></span>
+              {(byokStatus?.cliCatalog || [])
+                .filter((c: any) => c.id !== 'custom')
+                .map((c: any) => (
+                  <span
+                    key={c.id}
+                    className="telemetry-pill"
+                    style={c.ready ? { borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' } : undefined}
+                  >
+                    {c.icon} {c.name.replace(' CLI', '')}: {c.ready ? '✅ 已安装' : '未安装'}
+                  </span>
+                ))}
+              <span className="telemetry-pill">
+                无感 MCP: <code>{mcpEndpoint}</code>
+              </span>
             </div>
 
             <form onSubmit={handleSaveByok} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {(() => {
-                const capLabels: Record<string, string> = { brain: '大脑', image: '2D生图', model3d: '3D网格', audio: '音效配乐' };
+                const capLabels: Record<string, string> = {
+                  brain: '大脑',
+                  image: '2D生图',
+                  model3d: '3D网格',
+                  audio: '音效配乐'
+                };
                 const renderProviderBox = (spec: any) => {
                   const pStatus = byokStatus?.providers?.[spec.id] || {};
                   const pDraft = byokDraft.providers?.[spec.id] || {};
                   const ping = pingState[spec.id];
-                  const isBaseOpen = Boolean(showBaseUrl[spec.id]) || (pDraft.baseUrl && pDraft.baseUrl !== spec.defaultBaseUrl);
+                  const isBaseOpen =
+                    Boolean(showBaseUrl[spec.id]) || (pDraft.baseUrl && pDraft.baseUrl !== spec.defaultBaseUrl);
 
                   return (
-                    <div key={spec.id} data-testid={`provider-card-${spec.id}`} className={`provider-box ${pStatus.configured && !pDraft.clearKey ? 'configured' : ''}`}>
+                    <div
+                      key={spec.id}
+                      data-testid={`provider-card-${spec.id}`}
+                      className={`provider-box ${pStatus.configured && !pDraft.clearKey ? 'configured' : ''}`}
+                    >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 13.5 }}>{spec.icon} {spec.name}</strong>
+                          <strong style={{ fontSize: 13.5 }}>
+                            {spec.icon} {spec.name}
+                          </strong>
                           {(spec.categories || []).map((c: string) => (
-                            <span key={c} className="cap-badge">{capLabels[c] || c}</span>
+                            <span key={c} className="cap-badge">
+                              {capLabels[c] || c}
+                            </span>
                           ))}
                         </div>
-                        <span style={{ fontSize: 11, color: pStatus.configured && !pDraft.clearKey ? '#34d399' : '#94a3b8', whiteSpace: 'nowrap' }}>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            color: pStatus.configured && !pDraft.clearKey ? '#34d399' : '#94a3b8',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
                           {pDraft.clearKey
                             ? '待清空保存'
                             : pStatus.hasApiKey
@@ -3566,7 +4167,11 @@ export default function App() {
                           className="field-input"
                           style={{ padding: '7px 10px', fontSize: 12.5, flex: 1 }}
                           data-testid={`input-key-${spec.id}`}
-                          placeholder={pStatus.hasApiKey && !pDraft.clearKey ? `已保存 (${pStatus.maskedKey})，留空保持不变…` : `只需填入 1 个 ${spec.envVar}…`}
+                          placeholder={
+                            pStatus.hasApiKey && !pDraft.clearKey
+                              ? `已保存 (${pStatus.maskedKey})，留空保持不变…`
+                              : `只需填入 1 个 ${spec.envVar}…`
+                          }
                           value={pDraft.apiKey || ''}
                           onChange={e => updateProviderDraft(spec.id, { apiKey: e.target.value, clearKey: false })}
                         />
@@ -3594,19 +4199,31 @@ export default function App() {
 
                       {ping?.message && (
                         <div className={`ping-banner ${ping.ok ? 'ok' : 'err'}`} data-testid={`ping-msg-${spec.id}`}>
-                          {ping.ok ? '✅ ' : '⚠️ '}{ping.message}
+                          {ping.ok ? '✅ ' : '⚠️ '}
+                          {ping.message}
                         </div>
                       )}
 
                       {renderModelSelector(spec.id, 'textModel', '🧠 主力代码与多模态模型', spec.textModels)}
-                      {renderModelSelector(spec.id, 'imageModel', '🎨 同账号附带 2D 生图模型 (无需另配)', spec.imageModels)}
+                      {renderModelSelector(
+                        spec.id,
+                        'imageModel',
+                        '🎨 同账号附带 2D 生图模型 (无需另配)',
+                        spec.imageModels
+                      )}
                       {renderModelSelector(spec.id, 'model3d', '🧊 3D 建模模型', spec.model3dList)}
                       {renderModelSelector(spec.id, 'audioModel', '🎵 音效/语音/配乐模型', spec.audioModels)}
 
                       <div>
                         <button
                           type="button"
-                          style={{ padding: '2px 7px', fontSize: 11, border: 'none', background: 'transparent', color: 'var(--text-secondary)' }}
+                          style={{
+                            padding: '2px 7px',
+                            fontSize: 11,
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--text-secondary)'
+                          }}
                           onClick={() => setShowBaseUrl(prev => ({ ...prev, [spec.id]: !isBaseOpen }))}
                         >
                           🌐 {isBaseOpen ? '收起网关地址' : '自定义 Base URL / 兼容代理中转站'}
@@ -3641,14 +4258,26 @@ export default function App() {
                   const readyCount = cliList.filter(c => c.ready).length;
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div style={{
-                        padding: '10px 13px', borderRadius: 10, fontSize: 12, lineHeight: 1.55,
-                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.75))',
-                        border: '1px solid rgba(52, 211, 153, 0.38)', color: 'var(--text-main)',
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap'
-                      }}>
+                      <div
+                        style={{
+                          padding: '10px 13px',
+                          borderRadius: 10,
+                          fontSize: 12,
+                          lineHeight: 1.55,
+                          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.75))',
+                          border: '1px solid rgba(52, 211, 153, 0.38)',
+                          color: 'var(--text-main)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 12,
+                          flexWrap: 'wrap'
+                        }}
+                      >
                         <div>
-                          💻 <strong>自动识别本机已装 CLI（当前已检出 {readyCount} 款）</strong>：已安装的直接点<strong>「指定用它」</strong>；没装的点<strong>「一键自动安装」</strong>即可自动调用本机 <code>npm install -g</code> 装好并启用！
+                          💻 <strong>自动识别本机已装 CLI（当前已检出 {readyCount} 款）</strong>：已安装的直接点
+                          <strong>「指定用它」</strong>；没装的点<strong>「一键自动安装」</strong>即可自动调用本机{' '}
+                          <code>npm install -g</code> 装好并启用！
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                           <button
@@ -3656,7 +4285,9 @@ export default function App() {
                             data-testid="btn-cli-auto"
                             className={byokDraft.preferredCli === 'auto' ? 'btn-primary' : ''}
                             style={{ padding: '4px 10px', fontSize: 11.5 }}
-                            onClick={() => setByokDraft({ ...byokDraft, preferredBrain: 'local-cli', preferredCli: 'auto' })}
+                            onClick={() =>
+                              setByokDraft({ ...byokDraft, preferredBrain: 'local-cli', preferredCli: 'auto' })
+                            }
                           >
                             ⚡ 自动顺位选用已装 CLI
                           </button>
@@ -3675,20 +4306,37 @@ export default function App() {
                         {cliList.map((cli: any) => {
                           const customPathVal = byokDraft.customCliPaths?.[cli.id] ?? cli.customPath ?? '';
                           const isReady = Boolean(cli.ready || customPathVal.trim());
-                          const isSelected = byokDraft.preferredBrain === 'local-cli' && byokDraft.preferredCli === cli.id;
+                          const isSelected =
+                            byokDraft.preferredBrain === 'local-cli' && byokDraft.preferredCli === cli.id;
                           const act = cliActionState[cli.id];
-                          const pathOpen = Boolean(showCliCustomPath[cli.id]) || cli.id === 'custom' || Boolean(customPathVal);
+                          const pathOpen =
+                            Boolean(showCliCustomPath[cli.id]) || cli.id === 'custom' || Boolean(customPathVal);
 
                           return (
                             <div
                               key={cli.id}
                               data-testid={`cli-card-${cli.id}`}
                               className={`provider-box ${isReady ? 'configured' : ''}`}
-                              style={isSelected ? { outline: '2px solid #22d3ee', boxShadow: '0 0 22px rgba(34,211,238,0.2)' } : undefined}
+                              style={
+                                isSelected
+                                  ? { outline: '2px solid #22d3ee', boxShadow: '0 0 22px rgba(34,211,238,0.2)' }
+                                  : undefined
+                              }
                             >
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <strong style={{ fontSize: 13.5 }}>{cli.icon} {cli.name}</strong>
-                                <span style={{ fontSize: 11, color: isReady ? '#34d399' : '#94a3b8', whiteSpace: 'nowrap' }}>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 6
+                                }}
+                              >
+                                <strong style={{ fontSize: 13.5 }}>
+                                  {cli.icon} {cli.name}
+                                </strong>
+                                <span
+                                  style={{ fontSize: 11, color: isReady ? '#34d399' : '#94a3b8', whiteSpace: 'nowrap' }}
+                                >
                                   {isSelected ? '🌟 当前指定主力' : isReady ? '✅ 本机已安装' : '○ 本机未检出'}
                                 </span>
                               </div>
@@ -3698,7 +4346,14 @@ export default function App() {
                               </div>
 
                               {cli.detectedPath && (
-                                <div style={{ fontSize: 10.5, color: 'var(--emerald-ok)', fontFamily: 'ui-monospace, monospace', wordBreak: 'break-all' }}>
+                                <div
+                                  style={{
+                                    fontSize: 10.5,
+                                    color: 'var(--emerald-ok)',
+                                    fontFamily: 'ui-monospace, monospace',
+                                    wordBreak: 'break-all'
+                                  }}
+                                >
                                   已识别路径: {cli.detectedPath}
                                 </div>
                               )}
@@ -3711,12 +4366,14 @@ export default function App() {
                                       data-testid={`btn-use-cli-${cli.id}`}
                                       className={isSelected ? 'btn-spark' : 'btn-primary'}
                                       style={{ padding: '5px 11px', fontSize: 12 }}
-                                      onClick={() => setByokDraft({
-                                        ...byokDraft,
-                                        byokMode: 'local-cli-hub',
-                                        preferredBrain: 'local-cli',
-                                        preferredCli: cli.id
-                                      })}
+                                      onClick={() =>
+                                        setByokDraft({
+                                          ...byokDraft,
+                                          byokMode: 'local-cli-hub',
+                                          preferredBrain: 'local-cli',
+                                          preferredCli: cli.id
+                                        })
+                                      }
                                     >
                                       {isSelected ? '🌟 已指定使用此 CLI' : '✓ 指定使用此 CLI'}
                                     </button>
@@ -3748,7 +4405,12 @@ export default function App() {
                                 {cli.id !== 'custom' && (
                                   <button
                                     type="button"
-                                    style={{ padding: '4px 8px', fontSize: 11, color: 'var(--text-secondary)', background: 'transparent' }}
+                                    style={{
+                                      padding: '4px 8px',
+                                      fontSize: 11,
+                                      color: 'var(--text-secondary)',
+                                      background: 'transparent'
+                                    }}
                                     onClick={() => setShowCliCustomPath(prev => ({ ...prev, [cli.id]: !pathOpen }))}
                                   >
                                     {pathOpen ? '收起路径' : '📂 指定路径'}
@@ -3764,18 +4426,23 @@ export default function App() {
                                   style={{ padding: '5px 8px', fontSize: 11.5 }}
                                   placeholder={`例如 D:\\tools\\${cli.id === 'custom' ? 'my-agent.exe' : cli.id + '.cmd'}（非默认目录时手填）`}
                                   value={customPathVal}
-                                  onChange={e => setByokDraft({
-                                    ...byokDraft,
-                                    customCliPaths: {
-                                      ...(byokDraft.customCliPaths || {}),
-                                      [cli.id]: e.target.value
-                                    }
-                                  })}
+                                  onChange={e =>
+                                    setByokDraft({
+                                      ...byokDraft,
+                                      customCliPaths: {
+                                        ...(byokDraft.customCliPaths || {}),
+                                        [cli.id]: e.target.value
+                                      }
+                                    })
+                                  }
                                 />
                               )}
 
                               {act?.message && (
-                                <div className={`ping-banner ${act.ok ? 'ok' : act.installing || act.pinging ? 'ok' : 'err'}`} data-testid={`cli-msg-${cli.id}`}>
+                                <div
+                                  className={`ping-banner ${act.ok ? 'ok' : act.installing || act.pinging ? 'ok' : 'err'}`}
+                                  data-testid={`cli-msg-${cli.id}`}
+                                >
                                   {act.message}
                                 </div>
                               )}
@@ -3798,22 +4465,36 @@ export default function App() {
                 // VIEW A: SINGLE PRIMARY MODEL OMNI MODE (1 Key Does Everything!)
                 // ===============================================================
                 if (byokDraft.byokMode !== 'specialist-matrix') {
-                  const brainSpecs: any[] = (byokStatus?.catalog || []).filter((c: any) => c.categories?.includes('brain'));
+                  const brainSpecs: any[] = (byokStatus?.catalog || []).filter((c: any) =>
+                    c.categories?.includes('brain')
+                  );
                   const validBrainIds = brainSpecs.map(s => s.id);
                   const activeFocusId = validBrainIds.includes(byokDraft.preferredBrain)
                     ? byokDraft.preferredBrain
-                    : (validBrainIds.find(id => byokStatus?.providers?.[id]?.hasApiKey) || 'deepseek');
+                    : validBrainIds.find(id => byokStatus?.providers?.[id]?.hasApiKey) || 'deepseek';
                   const focusedSpec = brainSpecs.find(s => s.id === activeFocusId) || brainSpecs[0];
                   const hasNativeImage = Boolean(focusedSpec?.imageModels?.length);
 
                   return (
                     <>
-                      <div style={{
-                        padding: '10px 13px', borderRadius: 10, fontSize: 12, lineHeight: 1.55,
-                        background: 'linear-gradient(135deg, rgba(14, 116, 144, 0.2), rgba(30, 41, 59, 0.65))',
-                        border: '1px solid rgba(34, 211, 238, 0.35)', color: 'var(--text-main)'
-                      }}>
-                        💡 <strong>不必购买一堆零散服务！</strong>你只需任选下方<strong>你手头已有的 1 家主模型</strong>填入 Key（甚至不填 Key 直接用本机已登录的 Codex / Claude Code CLI），Egret Wing 的<strong>「单主模型跨模态代偿引擎」</strong>就会自动帮你包揽<strong>代码 + 2D角色贴图 + 标准 3D <code>.glb</code> 模型 + 44.1kHz <code>.wav</code> 游戏音效配乐</strong>全部任务。
+                      <div
+                        style={{
+                          padding: '10px 13px',
+                          borderRadius: 10,
+                          fontSize: 12,
+                          lineHeight: 1.55,
+                          background: 'linear-gradient(135deg, rgba(14, 116, 144, 0.2), rgba(30, 41, 59, 0.65))',
+                          border: '1px solid rgba(34, 211, 238, 0.35)',
+                          color: 'var(--text-main)'
+                        }}
+                      >
+                        💡 <strong>不必购买一堆零散服务！</strong>你只需任选下方<strong>你手头已有的 1 家主模型</strong>
+                        填入 Key（甚至不填 Key 直接用本机已登录的 Codex / Claude Code CLI），Egret Wing 的
+                        <strong>「单主模型跨模态代偿引擎」</strong>就会自动帮你包揽
+                        <strong>
+                          代码 + 2D角色贴图 + 标准 3D <code>.glb</code> 模型 + 44.1kHz <code>.wav</code> 游戏音效配乐
+                        </strong>
+                        全部任务。
                       </div>
 
                       {/* Step 1: Pick Your ONE Primary Model */}
@@ -3840,7 +4521,9 @@ export default function App() {
                           <button
                             type="button"
                             className="byok-filter-btn"
-                            onClick={() => setByokDraft({ ...byokDraft, byokMode: 'local-cli-hub', preferredBrain: 'local-cli' })}
+                            onClick={() =>
+                              setByokDraft({ ...byokDraft, byokMode: 'local-cli-hub', preferredBrain: 'local-cli' })
+                            }
                           >
                             💻 切换到本机 CLI 直连 / 自动安装
                           </button>
@@ -3852,7 +4535,9 @@ export default function App() {
                         <div className="provider-box configured">
                           <strong>💻 本机 CLI 与内置零模板引擎全托管模式（0 额外 API 费用）</strong>
                           <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                            系统优先调用你电脑已登录的 <code>Claude Code</code> / <code>Codex</code> / <code>WorkBuddy</code> CLI 完成创作，并配合本地高精矢量绘师、本地 <code>.glb</code> 网格编译器与 44.1kHz 声学合成器完成全部资产生成。
+                            系统优先调用你电脑已登录的 <code>Claude Code</code> / <code>Codex</code> /{' '}
+                            <code>WorkBuddy</code> CLI 完成创作，并配合本地高精矢量绘师、本地 <code>.glb</code>{' '}
+                            网格编译器与 44.1kHz 声学合成器完成全部资产生成。
                           </div>
                         </div>
                       ) : (
@@ -3865,27 +4550,38 @@ export default function App() {
                           <div className="routing-cell">
                             <label style={{ color: 'var(--accent-text)' }}>🧠 1. 玩法架构与改码</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              由 <strong>{focusedSpec.name}</strong> 直接合成与迭代标准白鹭 7.0.6 源码，自动保护 📌 锁定手感。
+                              由 <strong>{focusedSpec.name}</strong> 直接合成与迭代标准白鹭 7.0.6 源码，自动保护 📌
+                              锁定手感。
                             </span>
                           </div>
                           <div className="routing-cell">
                             <label style={{ color: 'var(--gold-text)' }}>🎨 2. 2D 角色与道具贴图</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              {hasNativeImage
-                                ? <><strong>同 Key 双通！</strong>直接复用同一把密钥驱动内置生图模型直出高清 PNG 精灵，无需买第二家。</>
-                                : <><strong>主模型代偿精绘！</strong>无需另买生图 API，直接驱动 {focusedSpec.name} 编写分层光影渐变 <code>.svg</code> 角色贴图。</>}
+                              {hasNativeImage ? (
+                                <>
+                                  <strong>同 Key 双通！</strong>直接复用同一把密钥驱动内置生图模型直出高清 PNG
+                                  精灵，无需买第二家。
+                                </>
+                              ) : (
+                                <>
+                                  <strong>主模型代偿精绘！</strong>无需另买生图 API，直接驱动 {focusedSpec.name}{' '}
+                                  编写分层光影渐变 <code>.svg</code> 角色贴图。
+                                </>
+                              )}
                             </span>
                           </div>
                           <div className="routing-cell">
                             <label style={{ color: 'var(--emerald-ok)' }}>🧊 3. 3D 资产建模 (.glb)</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              <strong>无需另购 3D 服务！</strong>由 {focusedSpec.name} 自动编排三维多部件拓扑，本地实时编译出标准 <code>.glb</code> 网格模型。
+                              <strong>无需另购 3D 服务！</strong>由 {focusedSpec.name}{' '}
+                              自动编排三维多部件拓扑，本地实时编译出标准 <code>.glb</code> 网格模型。
                             </span>
                           </div>
                           <div className="routing-cell">
                             <label style={{ color: '#f9a8d4' }}>🎵 4. 游戏音效与配乐 (.wav)</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              <strong>无需另购音效服务！</strong>由 {focusedSpec.name} 编配多轨合成器声学频谱，本地实时渲染 44.1kHz 高保真 <code>.wav</code>。
+                              <strong>无需另购音效服务！</strong>由 {focusedSpec.name}{' '}
+                              编配多轨合成器声学频谱，本地实时渲染 44.1kHz 高保真 <code>.wav</code>。
                             </span>
                           </div>
                         </div>
@@ -3987,37 +4683,60 @@ export default function App() {
                     </div>
 
                     <div className="byok-filter-bar" role="tablist" aria-label="模型分类筛选">
-                      <button type="button" className={`byok-filter-btn ${byokFilter === 'all' ? 'active' : ''}`} onClick={() => setByokFilter('all')}>
+                      <button
+                        type="button"
+                        className={`byok-filter-btn ${byokFilter === 'all' ? 'active' : ''}`}
+                        onClick={() => setByokFilter('all')}
+                      >
                         全部厂商 ({byokStatus?.catalog?.length || 13})
                       </button>
-                      <button type="button" className={`byok-filter-btn ${byokFilter === 'brain' ? 'active' : ''}`} onClick={() => setByokFilter('brain')}>
+                      <button
+                        type="button"
+                        className={`byok-filter-btn ${byokFilter === 'brain' ? 'active' : ''}`}
+                        onClick={() => setByokFilter('brain')}
+                      >
                         🧠 代码与多模态大脑 (6)
                       </button>
-                      <button type="button" className={`byok-filter-btn ${byokFilter === 'image' ? 'active' : ''}`} onClick={() => setByokFilter('image')}>
+                      <button
+                        type="button"
+                        className={`byok-filter-btn ${byokFilter === 'image' ? 'active' : ''}`}
+                        onClick={() => setByokFilter('image')}
+                      >
                         🎨 2D 原画与透明精灵 (5)
                       </button>
-                      <button type="button" className={`byok-filter-btn ${byokFilter === 'model3d' ? 'active' : ''}`} onClick={() => setByokFilter('model3d')}>
+                      <button
+                        type="button"
+                        className={`byok-filter-btn ${byokFilter === 'model3d' ? 'active' : ''}`}
+                        onClick={() => setByokFilter('model3d')}
+                      >
                         🧊 3D 资产建模 (4)
                       </button>
-                      <button type="button" className={`byok-filter-btn ${byokFilter === 'audio' ? 'active' : ''}`} onClick={() => setByokFilter('audio')}>
+                      <button
+                        type="button"
+                        className={`byok-filter-btn ${byokFilter === 'audio' ? 'active' : ''}`}
+                        onClick={() => setByokFilter('audio')}
+                      >
                         🎵 音效与配音配乐 (2)
                       </button>
                     </div>
 
-                    <div className="provider-grid">
-                      {filteredCatalog.map((spec: any) => renderProviderBox(spec))}
-                    </div>
+                    <div className="provider-grid">{filteredCatalog.map((spec: any) => renderProviderBox(spec))}</div>
                   </>
                 );
               })()}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
                 <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  密钥仅存于本机 <code>~/.egret-wing/providers.local.json</code>。未配置任何专项服务时，均由你的唯一主模型全自动代偿完成。
+                  密钥仅存于本机 <code>~/.egret-wing/providers.local.json</code>
+                  。未配置任何专项服务时，均由你的唯一主模型全自动代偿完成。
                 </span>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" onClick={() => setByokModal(false)}>取消</button>
-                  <button type="submit" data-testid="btn-save-byok" className="btn-primary">💾 保存模型设置</button>
+                  <button type="button" onClick={() => setByokModal(false)}>
+                    取消
+                  </button>
+                  <button type="submit" data-testid="btn-save-byok" className="btn-primary">
+                    💾 保存模型设置
+                  </button>
                 </div>
               </div>
             </form>
@@ -4028,20 +4747,50 @@ export default function App() {
       {/* MODAL 4: Multi-File TypeScript Modular Explorer & Live Editor (P0-2) */}
       {codeModal && (
         <div className="modal-backdrop" onClick={() => setCodeModal(false)}>
-          <div className="modal-card" style={{ width: 'min(980px, 100%)' }} onClick={e => e.stopPropagation()} data-testid="modular-code-modal">
+          <div
+            className="modal-card"
+            style={{ width: 'min(980px, 100%)' }}
+            onClick={e => e.stopPropagation()}
+            data-testid="modular-code-modal"
+          >
             <div className="modal-header">
-              <h2>{'</>'} 多模块 TypeScript 工程与实时编辑器 · 《{bundle?.project?.title}》</h2>
-              <button type="button" onClick={() => setCodeModal(false)}>✕</button>
+              <h2>
+                {'</>'} 多模块 TypeScript 工程与实时编辑器 · 《{bundle?.project?.title}》
+              </h2>
+              <button type="button" onClick={() => setCodeModal(false)}>
+                ✕
+              </button>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                padding: '8px 12px',
+                borderRadius: 8,
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)'
+              }}
+            >
+              <div
+                style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              >
                 📂 本地工程路径（可直接用 Cursor / VS Code 打开，自带 <code>types/egret7-wing.d.ts</code> 类型补全）：
-                <code style={{ marginLeft: 6, color: 'var(--accent-text)' }}>{bundle?.project?.diskPath || `games/${activeId}`}</code>
+                <code style={{ marginLeft: 6, color: 'var(--accent-text)' }}>
+                  {bundle?.project?.diskPath || `games/${activeId}`}
+                </code>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {!bundle?.project?.isModularTs && (
-                  <button type="button" data-testid="btn-upgrade-modular" className="btn-spark" onClick={() => void handleUpgradeModularTs()}>
+                  <button
+                    type="button"
+                    data-testid="btn-upgrade-modular"
+                    className="btn-spark"
+                    onClick={() => void handleUpgradeModularTs()}
+                  >
                     📦 一键拆分为多模块 TS 架构 (scenes / entities / ui / systems)
                   </button>
                 )}
@@ -4080,8 +4829,17 @@ export default function App() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  <span>当前编辑：<code>{codeFileTab}</code></span>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 11.5,
+                    color: 'var(--text-secondary)'
+                  }}
+                >
+                  <span>
+                    当前编辑：<code>{codeFileTab}</code>
+                  </span>
                   <span>AI 对话迭代时仅检索相关模块并注入局部 Search-Replace 补丁</span>
                 </div>
                 <textarea
@@ -4103,23 +4861,45 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(780px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>🚀 一键商业发布导出 · 《{bundle?.project?.title}》</h2>
-              <button type="button" onClick={() => setPublishModal(false)}>✕</button>
+              <button type="button" onClick={() => setPublishModal(false)}>
+                ✕
+              </button>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              当前画布上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（<code>tables.json</code>）及锁定手感均会自动编译进发布包：
+              当前画布上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（
+              <code>tables.json</code>）及锁定手感均会自动编译进发布包：
             </div>
 
             <div className="publish-cards">
-              <div className="publish-card featured" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+              <div
+                className="publish-card featured"
+                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    flexWrap: 'wrap'
+                  }}
+                >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 360px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>💬 微信 / 抖音小游戏商业分包工程</strong>
-                      <span className="cap-badge" style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}>推荐上线</span>
+                      <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>
+                        💬 微信 / 抖音小游戏商业分包工程
+                      </strong>
+                      <span
+                        className="cap-badge"
+                        style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}
+                      >
+                        推荐上线
+                      </span>
                       <span className="cap-badge">内置 egret7-weapp-adapter.js</span>
                     </div>
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      内置白鹭 7 专属真机适配层（主画布锁定、WebGL2 帧缓冲与触控桥接、安全区与右上胶囊避让）、自动烘焙 PNG 合并图集（0 SVG 残留）、首包 <code>&lt;4MB</code> 自动分包与激励视频广告桥接。
+                      内置白鹭 7 专属真机适配层（主画布锁定、WebGL2 帧缓冲与触控桥接、安全区与右上胶囊避让）、自动烘焙
+                      PNG 合并图集（0 SVG 残留）、首包 <code>&lt;4MB</code> 自动分包与激励视频广告桥接。
                     </span>
                   </div>
 
@@ -4148,7 +4928,12 @@ export default function App() {
                       download={`${activeId}-wechat-minigame.zip`}
                       style={{ textDecoration: 'none', flexShrink: 0 }}
                     >
-                      <button type="button" data-testid="btn-export-wechat" className="btn-primary" style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}>
+                      <button
+                        type="button"
+                        data-testid="btn-export-wechat"
+                        className="btn-primary"
+                        style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
+                      >
                         📥 导出小游戏包 (.zip)
                       </button>
                     </a>
@@ -4156,12 +4941,30 @@ export default function App() {
                 </div>
 
                 {/* DevTools Detection & Optional Custom CLI Input */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    fontSize: 11.5,
+                    color: 'var(--text-secondary)'
+                  }}
+                >
                   <span>
                     🛠️ 本机开发者工具检测：
-                    {devtoolsStatus?.wechat?.installed
-                      ? <strong style={{ color: 'var(--emerald-ok)' }}> 已识别微信开发者工具 ({devtoolsStatus.wechat.cliPath})</strong>
-                      : <span> 未在默认路径检出微信 <code>cli.bat</code>（点击上方按钮仍会自动解包生成可直接导入的工程目录）</span>}
+                    {devtoolsStatus?.wechat?.installed ? (
+                      <strong style={{ color: 'var(--emerald-ok)' }}>
+                        {' '}
+                        已识别微信开发者工具 ({devtoolsStatus.wechat.cliPath})
+                      </strong>
+                    ) : (
+                      <span>
+                        {' '}
+                        未在默认路径检出微信 <code>cli.bat</code>（点击上方按钮仍会自动解包生成可直接导入的工程目录）
+                      </span>
+                    )}
                   </span>
                   {!devtoolsStatus?.wechat?.installed && (
                     <input
@@ -4189,16 +4992,22 @@ export default function App() {
                       color: 'var(--text-main)'
                     }}
                   >
-                    <div style={{ fontWeight: 600, color: weappVerifyState.report.ok ? 'var(--emerald-ok)' : '#fda4af' }}>
+                    <div
+                      style={{ fontWeight: 600, color: weappVerifyState.report.ok ? 'var(--emerald-ok)' : '#fda4af' }}
+                    >
                       {weappVerifyState.report.ok
                         ? '✅ 无 DOM 纯微信 wx JSVM 隔离沙箱实机启动通过（0 报错）'
                         : `⚠️ JSVM 沙箱捕获 ${weappVerifyState.report.errors?.length || 1} 处异常`}
                     </div>
                     <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
-                      主屏 Canvas 顺位：<code>#{weappVerifyState.report.mainCanvasIndex}</code> ·
-                      WebGL2 帧缓冲与精度校验：<code>通过</code> ·
-                      合并图集 SVG 零残留：<code>{weappVerifyState.report.leakedSvgCount === 0 ? '0 泄漏' : `${weappVerifyState.report.leakedSvgCount} 个`}</code> ·
-                      分包体积：<code>{Math.round((weappVerifyState.report.zipBytes || 0) / 1024)} KB</code>
+                      主屏 Canvas 顺位：<code>#{weappVerifyState.report.mainCanvasIndex}</code> · WebGL2
+                      帧缓冲与精度校验：<code>通过</code> · 合并图集 SVG 零残留：
+                      <code>
+                        {weappVerifyState.report.leakedSvgCount === 0
+                          ? '0 泄漏'
+                          : `${weappVerifyState.report.leakedSvgCount} 个`}
+                      </code>{' '}
+                      · 分包体积：<code>{Math.round((weappVerifyState.report.zipBytes || 0) / 1024)} KB</code>
                     </div>
                   </div>
                 )}
@@ -4218,10 +5027,14 @@ export default function App() {
                     }}
                   >
                     <div style={{ fontWeight: 600, color: 'var(--accent-text)' }}>
-                      {devtoolsLaunchState.launched ? '📲 已自动拉起微信开发者工具打开工程！' : '📂 已在个人工作区生成可直接导入的独立小游戏目录：'}
+                      {devtoolsLaunchState.launched
+                        ? '📲 已自动拉起微信开发者工具打开工程！'
+                        : '📂 已在个人工作区生成可直接导入的独立小游戏目录：'}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                      <code style={{ flex: 1, wordBreak: 'break-all', color: 'var(--text-secondary)' }}>{devtoolsLaunchState.buildDir}</code>
+                      <code style={{ flex: 1, wordBreak: 'break-all', color: 'var(--text-secondary)' }}>
+                        {devtoolsLaunchState.buildDir}
+                      </code>
                       <button
                         type="button"
                         style={{ padding: '3px 8px', fontSize: 11, whiteSpace: 'nowrap' }}
@@ -4239,9 +5052,12 @@ export default function App() {
 
               <div className="publish-card">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <strong style={{ fontSize: 14, color: 'var(--accent-text)' }}>📦 单文件买量试玩广告包 (Playable Ad HTML)</strong>
+                  <strong style={{ fontSize: 14, color: 'var(--accent-text)' }}>
+                    📦 单文件买量试玩广告包 (Playable Ad HTML)
+                  </strong>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    零外链单文件 <code>&lt;3MB</code>，完整内联 Egret 7.0.6 引擎、配表、关卡布局与 MRAID / 穿山甲 / 优量汇 / AppLovin 商店跳转钩子。
+                    零外链单文件 <code>&lt;3MB</code>，完整内联 Egret 7.0.6 引擎、配表、关卡布局与 MRAID / 穿山甲 /
+                    优量汇 / AppLovin 商店跳转钩子。
                   </span>
                 </div>
                 <a
@@ -4249,7 +5065,11 @@ export default function App() {
                   download={`${activeId}-playable.html`}
                   style={{ textDecoration: 'none', flexShrink: 0 }}
                 >
-                  <button type="button" data-testid="btn-export-playable" style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}>
+                  <button
+                    type="button"
+                    data-testid="btn-export-playable"
+                    style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
+                  >
                     📥 导出试玩 HTML
                   </button>
                 </a>
@@ -4259,7 +5079,8 @@ export default function App() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <strong style={{ fontSize: 14, color: 'var(--text-main)' }}>🗂️ 标准白鹭 7.0.6 多文件工程源码包</strong>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    包含完整 ES Module 代码、<code>tables.json</code>、<code>layout.json</code>、<code>AGENTS.md</code> 与官方 <code>llms.txt</code>，方便团队 Git 协作二次开发。
+                    包含完整 ES Module 代码、<code>tables.json</code>、<code>layout.json</code>、<code>AGENTS.md</code>{' '}
+                    与官方 <code>llms.txt</code>，方便团队 Git 协作二次开发。
                   </span>
                 </div>
                 <a
@@ -4267,7 +5088,11 @@ export default function App() {
                   download={`${activeId}-egret7-source.zip`}
                   style={{ textDecoration: 'none', flexShrink: 0 }}
                 >
-                  <button type="button" data-testid="btn-export-source" style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}>
+                  <button
+                    type="button"
+                    data-testid="btn-export-source"
+                    style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
+                  >
                     📥 导出源码包 (.zip)
                   </button>
                 </a>
@@ -4283,18 +5108,27 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(680px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>手机扫码试玩</h2>
-              <button type="button" aria-label="关闭手机试玩" onClick={() => setMobileModal(false)}>✕</button>
+              <button type="button" aria-label="关闭手机试玩" onClick={() => setMobileModal(false)}>
+                ✕
+              </button>
             </div>
 
             <div className={currentQr ? 'qr-layout' : undefined}>
               {currentQr && (
                 <div className="qr-box" data-testid="mobile-qr-svg">
-                  <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: currentQr.qrSvg }} />
+                  <div
+                    style={{ width: '100%', height: '100%' }}
+                    dangerouslySetInnerHTML={{ __html: currentQr.qrSvg }}
+                  />
                 </div>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {qrLoading && <span role="status">正在检查局域网连接…</span>}
-                {qrError && <p role="alert" data-testid="mobile-qr-error">{qrError}</p>}
+                {qrError && (
+                  <p role="alert" data-testid="mobile-qr-error">
+                    {qrError}
+                  </p>
+                )}
                 {qrError && qrInfo && (
                   <p data-testid="mobile-qr-last-share">上次成功分享的地址（当前未验证）：{qrInfo.mobileUrl}</p>
                 )}
@@ -4302,22 +5136,47 @@ export default function App() {
                   <>
                     <span>请将手机连接到同一局域网，然后扫描二维码。已连接终端：{currentQr.connectedClients} 台</span>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <input readOnly aria-label="手机试玩地址" data-testid="mobile-play-url" className="field-input" value={currentQr.mobileUrl} />
-                      <button type="button" onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(currentQr.mobileUrl);
-                          notify('已复制手机试玩地址');
-                        } catch { notify('请手动复制手机试玩地址'); }
-                      }}>复制</button>
+                      <input
+                        readOnly
+                        aria-label="手机试玩地址"
+                        data-testid="mobile-play-url"
+                        className="field-input"
+                        value={currentQr.mobileUrl}
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(currentQr.mobileUrl);
+                            notify('已复制手机试玩地址');
+                          } catch {
+                            notify('请手动复制手机试玩地址');
+                          }
+                        }}
+                      >
+                        复制
+                      </button>
                     </div>
                   </>
-                ) : !qrLoading && (
-                  <button type="button" className="btn-primary" data-testid="retry-mobile-qr" onClick={() => void openMobileQrModal()}>
-                    重试生成二维码
-                  </button>
+                ) : (
+                  !qrLoading && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      data-testid="retry-mobile-qr"
+                      onClick={() => void openMobileQrModal()}
+                    >
+                      重试生成二维码
+                    </button>
+                  )
                 )}
                 {previewOrigin && (
-                  <a href={`${previewOrigin}/play/${encodeURIComponent(activeId)}`} target="_blank" rel="noreferrer" data-testid="btn-open-mobile-tab">
+                  <a
+                    href={`${previewOrigin}/play/${encodeURIComponent(activeId)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid="btn-open-mobile-tab"
+                  >
                     在本机打开触屏试玩
                   </a>
                 )}
@@ -4333,15 +5192,22 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(720px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>🔄 导入白鹭 5 (Egret 5.x) 老工程 · 一键 AI 升维重制上台</h2>
-              <button type="button" onClick={() => setMigrateModal(false)}>✕</button>
+              <button type="button" onClick={() => setMigrateModal(false)}>
+                ✕
+              </button>
             </div>
 
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              自动扫描经典白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与 <code>resource/**/*.exml</code> 皮肤，提取原版美术贴图与手感常量，剥离废弃 <code>EUI / RES</code> 旧管线，直接合成为 <strong>60FPS Egret Engine 7.0.6</strong> 深度可玩重制舞台，并生成完整迁移审计报告写入 <code>bible.md</code>。
+              自动扫描经典白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
+              <code>resource/**/*.exml</code> 皮肤，提取原版美术贴图与手感常量，剥离废弃 <code>EUI / RES</code>{' '}
+              旧管线，直接合成为 <strong>60FPS Egret Engine 7.0.6</strong> 深度可玩重制舞台，并生成完整迁移审计报告写入{' '}
+              <code>bible.md</code>。
             </div>
 
             <div className="section-card" style={{ gap: 9 }}>
-              <strong style={{ fontSize: 12.5, color: 'var(--accent-text)' }}>📂 方式一：选择或填写本机白鹭 5 老项目文件夹直接导入</strong>
+              <strong style={{ fontSize: 12.5, color: 'var(--accent-text)' }}>
+                📂 方式一：选择或填写本机白鹭 5 老项目文件夹直接导入
+              </strong>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   type="text"
@@ -4356,7 +5222,9 @@ export default function App() {
                   type="button"
                   data-testid="btn-browse-migrate-folder"
                   disabled={Boolean(pickingFolder)}
-                  onClick={() => void handlePickNativeFolder('migrate', '选择白鹭 5.x 老工程目录', p => setMigratePath(p))}
+                  onClick={() =>
+                    void handlePickNativeFolder('migrate', '选择白鹭 5.x 老工程目录', p => setMigratePath(p))
+                  }
                   style={{ whiteSpace: 'nowrap', padding: '7px 12px' }}
                 >
                   {pickingFolder === 'migrate' ? '等待选择…' : '📂 系统浏览…'}
@@ -4396,12 +5264,17 @@ export default function App() {
                   disabled={migrating}
                   onClick={() => void handleImportEgret5({ demoPreset: 'star-wing' })}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>🚀 样板 A：《雷霆星翼》Egret 5.2.33</strong>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}
+                  >
+                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
+                      🚀 样板 A：《雷霆星翼》Egret 5.2.33
+                    </strong>
                     <span className="cap-badge">弹幕射击老工程</span>
                   </div>
                   <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    含 <code>egretProperties.json</code>、<code>Main.ts</code> 旧计时器弹幕与原版星翼战机贴图 → 自动迁移原图并升维为<strong>极限擦弹 + 脉冲弹反 + 肉鸽三选一</strong>白鹭 7 舞台。
+                    含 <code>egretProperties.json</code>、<code>Main.ts</code> 旧计时器弹幕与原版星翼战机贴图 →
+                    自动迁移原图并升维为<strong>极限擦弹 + 脉冲弹反 + 肉鸽三选一</strong>白鹭 7 舞台。
                   </span>
                 </button>
 
@@ -4412,12 +5285,17 @@ export default function App() {
                   disabled={migrating}
                   onClick={() => void handleImportEgret5({ demoPreset: 'gold-claw' })}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>⛏️ 样板 B：《黄金星钩》Egret 5.2 + EUI</strong>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}
+                  >
+                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
+                      ⛏️ 样板 B：《黄金星钩》Egret 5.2 + EUI
+                    </strong>
                     <span className="cap-badge">EUI + EXML 老工程</span>
                   </div>
                   <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    含 <code>GameSkin.exml</code> 与 <code>eui.Component</code> 旧界面代码 → 自动剥离废弃 EUI 升维为<strong>物理弹球重扣连击</strong>白鹭 7 舞台，附完整 API 映射清单。
+                    含 <code>GameSkin.exml</code> 与 <code>eui.Component</code> 旧界面代码 → 自动剥离废弃 EUI 升维为
+                    <strong>物理弹球重扣连击</strong>白鹭 7 舞台，附完整 API 映射清单。
                   </span>
                 </button>
               </div>
@@ -4429,7 +5307,12 @@ export default function App() {
       {/* MODAL 7: Project Hub — My Projects + Read-Only Official Templates + Custom Local Disk Workspace (P0-1) */}
       {projectHubOpen && (
         <div className="modal-backdrop" onClick={() => setProjectHubOpen(false)}>
-          <div className="modal-card" style={{ width: 'min(960px, 100%)' }} onClick={e => e.stopPropagation()} data-testid="project-hub-modal">
+          <div
+            className="modal-card"
+            style={{ width: 'min(960px, 100%)' }}
+            onClick={e => e.stopPropagation()}
+            data-testid="project-hub-modal"
+          >
             <div className="modal-header">
               <h2>🏠 项目主页 · 个人工作区与官方模板库</h2>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -4444,12 +5327,24 @@ export default function App() {
                 >
                   ✨ 一句话新建游戏
                 </button>
-                <button type="button" onClick={() => setProjectHubOpen(false)}>✕</button>
+                <button type="button" onClick={() => setProjectHubOpen(false)}>
+                  ✕
+                </button>
               </div>
             </div>
 
             {/* Workspace Root & Open Arbitrary Disk Folder Controls (with Native OS Folder Picker!) */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: 12, borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 10,
+                padding: 12,
+                borderRadius: 8,
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)'
+              }}
+            >
               <form onSubmit={handleSaveWorkspaceRoot} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <label style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
                   📂 个人新建/克隆默认存储工作区（可设为任意盘符如 <code>D:\MyGames</code>）
@@ -4468,13 +5363,19 @@ export default function App() {
                     type="button"
                     data-testid="btn-browse-ws-root"
                     disabled={Boolean(pickingFolder)}
-                    onClick={() => void handlePickNativeFolder('ws-root', '选择个人默认游戏存储工作区文件夹', p => setWsRootDraft(p))}
+                    onClick={() =>
+                      void handlePickNativeFolder('ws-root', '选择个人默认游戏存储工作区文件夹', p => setWsRootDraft(p))
+                    }
                     style={{ whiteSpace: 'nowrap', padding: '6px 10px', fontSize: 12 }}
                     title="唤起原生系统目录选择框"
                   >
                     {pickingFolder === 'ws-root' ? '选择中…' : '📂 浏览…'}
                   </button>
-                  <button type="submit" data-testid="btn-save-workspace-root" style={{ whiteSpace: 'nowrap', padding: '6px 10px', fontSize: 12 }}>
+                  <button
+                    type="submit"
+                    data-testid="btn-save-workspace-root"
+                    style={{ whiteSpace: 'nowrap', padding: '6px 10px', fontSize: 12 }}
+                  >
                     保存目录
                   </button>
                 </div>
@@ -4498,13 +5399,22 @@ export default function App() {
                     type="button"
                     data-testid="btn-browse-external-project"
                     disabled={Boolean(pickingFolder)}
-                    onClick={() => void handlePickNativeFolder('ext-open', '选择要直接打开的白鹭 7 游戏项目目录', p => setExternalFolderDraft(p))}
+                    onClick={() =>
+                      void handlePickNativeFolder('ext-open', '选择要直接打开的白鹭 7 游戏项目目录', p =>
+                        setExternalFolderDraft(p)
+                      )
+                    }
                     style={{ whiteSpace: 'nowrap', padding: '6px 10px', fontSize: 12 }}
                     title="唤起原生系统目录选择框"
                   >
                     {pickingFolder === 'ext-open' ? '选择中…' : '📂 浏览…'}
                   </button>
-                  <button type="submit" data-testid="btn-open-external-folder" className="btn-primary" style={{ whiteSpace: 'nowrap', padding: '6px 12px', fontSize: 12 }}>
+                  <button
+                    type="submit"
+                    data-testid="btn-open-external-folder"
+                    className="btn-primary"
+                    style={{ whiteSpace: 'nowrap', padding: '6px 12px', fontSize: 12 }}
+                  >
                     挂载打开
                   </button>
                 </div>
@@ -4523,13 +5433,27 @@ export default function App() {
               </div>
 
               {workspaceCatalog.userProjects.length === 0 ? (
-                <div style={{ padding: 18, borderRadius: 8, border: '1px dashed var(--border-subtle)', textAlign: 'center', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                  你的个人工作区还没有项目 — 可以点击下方任意<strong>官方模板的「🚀 克隆为我的项目」</strong>，或点击右上角<strong>「✨ 一句话新建游戏」</strong>！
+                <div
+                  style={{
+                    padding: 18,
+                    borderRadius: 8,
+                    border: '1px dashed var(--border-subtle)',
+                    textAlign: 'center',
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)'
+                  }}
+                >
+                  你的个人工作区还没有项目 — 可以点击下方任意<strong>官方模板的「🚀 克隆为我的项目」</strong>
+                  ，或点击右上角<strong>「✨ 一句话新建游戏」</strong>！
                 </div>
               ) : (
                 <div className="hub-grid">
                   {workspaceCatalog.userProjects.map(proj => (
-                    <div key={proj.id} data-testid={`user-proj-card-${proj.id}`} className={`hub-card ${proj.id === activeId ? 'active-proj' : ''}`}>
+                    <div
+                      key={proj.id}
+                      data-testid={`user-proj-card-${proj.id}`}
+                      className={`hub-card ${proj.id === activeId ? 'active-proj' : ''}`}
+                    >
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                           {renamingId === proj.id ? (
@@ -4541,8 +5465,21 @@ export default function App() {
                                 value={renameDraft}
                                 onChange={e => setRenameDraft(e.target.value)}
                               />
-                              <button type="button" className="btn-primary" style={{ padding: '3px 8px', fontSize: 11 }} onClick={() => void handleRenameProject(proj.id)}>✓</button>
-                              <button type="button" style={{ padding: '3px 6px', fontSize: 11 }} onClick={() => setRenamingId(null)}>✕</button>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ padding: '3px 8px', fontSize: 11 }}
+                                onClick={() => void handleRenameProject(proj.id)}
+                              >
+                                ✓
+                              </button>
+                              <button
+                                type="button"
+                                style={{ padding: '3px 6px', fontSize: 11 }}
+                                onClick={() => setRenamingId(null)}
+                              >
+                                ✕
+                              </button>
                             </div>
                           ) : (
                             <>
@@ -4553,7 +5490,16 @@ export default function App() {
                             </>
                           )}
                         </div>
-                        <div style={{ fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={proj.diskPath}>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: 'var(--text-secondary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
+                          }}
+                          title={proj.diskPath}
+                        >
                           📍 {proj.diskPath || proj.id}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -4599,7 +5545,10 @@ export default function App() {
                         >
                           🗂️ 目录
                         </button>
-                        <a href={`/api/projects/${encodeURIComponent(proj.id)}/export/backup.zip`} download={`${proj.id}-backup.zip`}>
+                        <a
+                          href={`/api/projects/${encodeURIComponent(proj.id)}/export/backup.zip`}
+                          download={`${proj.id}-backup.zip`}
+                        >
                           <button type="button" style={{ padding: '4px 8px', fontSize: 11 }}>
                             💾 备份ZIP
                           </button>
@@ -4608,7 +5557,9 @@ export default function App() {
                           type="button"
                           style={{ padding: '4px 8px', fontSize: 11, color: 'var(--rose-alert)' }}
                           onClick={async () => {
-                            const res = await fetch(`/api/projects/${encodeURIComponent(proj.id)}/delete`, { method: 'POST' });
+                            const res = await fetch(`/api/projects/${encodeURIComponent(proj.id)}/delete`, {
+                              method: 'POST'
+                            });
                             const data = await res.json();
                             if (res.ok) {
                               if (data.workspace) setWorkspaceCatalog(data.workspace);
@@ -4628,19 +5579,35 @@ export default function App() {
             </div>
 
             {/* Section 2: Official Read-Only Showcase Templates */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                borderTop: '1px solid var(--border-subtle)',
+                paddingTop: 12
+              }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ fontSize: 13.5 }}>🛡️ 官方标杆模板库（母版只读保护 · 点击一键克隆独立副本）</strong>
-                <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>克隆后自动生成多模块 TypeScript 目录结构</span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  克隆后自动生成多模块 TypeScript 目录结构
+                </span>
               </div>
 
               <div className="hub-grid">
                 {workspaceCatalog.templates.map(tpl => (
-                  <div key={tpl.id} data-testid={`tpl-card-${tpl.id}`} className={`hub-card ${tpl.id === activeId ? 'active-proj' : ''}`}>
+                  <div
+                    key={tpl.id}
+                    data-testid={`tpl-card-${tpl.id}`}
+                    className={`hub-card ${tpl.id === activeId ? 'active-proj' : ''}`}
+                  >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <strong style={{ fontSize: 13 }}>{tpl.title}</strong>
-                        <span className="cap-badge">{tpl.mode === '3d' ? '3D 舞台' : tpl.aspect === '9:16' ? '竖屏 9:16' : '横屏 16:9'}</span>
+                        <span className="cap-badge">
+                          {tpl.mode === '3d' ? '3D 舞台' : tpl.aspect === '9:16' ? '竖屏 9:16' : '横屏 16:9'}
+                        </span>
                       </div>
                       <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                         {tpl.subtitle || tpl.brief}
@@ -4679,24 +5646,45 @@ export default function App() {
       {/* MODAL 8: Standalone Desktop Client, Crash Auto-Guardian & OTA Hot-Update Center (P2) */}
       {desktopModal && (
         <div className="modal-backdrop" onClick={() => setDesktopModal(false)}>
-          <div className="modal-card" style={{ width: 'min(820px, 100%)' }} onClick={e => e.stopPropagation()} data-testid="desktop-runtime-modal">
+          <div
+            className="modal-card"
+            style={{ width: 'min(820px, 100%)' }}
+            onClick={e => e.stopPropagation()}
+            data-testid="desktop-runtime-modal"
+          >
             <div className="modal-header">
               <h2>🖥️ 独立桌面客户端 · 崩溃自动守护 · 版本更新</h2>
-              <button type="button" onClick={() => setDesktopModal(false)}>✕</button>
+              <button type="button" onClick={() => setDesktopModal(false)}>
+                ✕
+              </button>
             </div>
 
             {/* Section 1: Zero-Environment Standalone Desktop Installer (.exe / .dmg) */}
             <div className="publish-card featured" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                  flexWrap: 'wrap'
+                }}
+              >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 400px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>💿 免环境独立桌面安装包 (Windows .exe & macOS .dmg)</strong>
-                    <span className="cap-badge" style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}>
+                    <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>
+                      💿 免环境独立桌面安装包 (Windows .exe & macOS .dmg)
+                    </strong>
+                    <span
+                      className="cap-badge"
+                      style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}
+                    >
                       v{desktopStatus?.appVersion || '1.0.0'} 正式成品
                     </span>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    无需目标电脑安装 Node.js 或敲任何命令行——内置便携运行时、白鹭 7.0.6 引擎、系统托盘驻留、原生文件对话框与崩溃自动重启守护，策划、独立美术与高校学生双击即装即用。
+                    无需目标电脑安装 Node.js 或敲任何命令行——内置便携运行时、白鹭 7.0.6
+                    引擎、系统托盘驻留、原生文件对话框与崩溃自动重启守护，策划、独立美术与高校学生双击即装即用。
                   </span>
                 </div>
 
@@ -4716,7 +5704,14 @@ export default function App() {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11.5 }}>
-                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)'
+                  }}
+                >
                   <div style={{ fontWeight: 700, color: 'var(--accent-text)' }}>🪟 Windows 单文件安装器</div>
                   <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>
                     {desktopStatus?.artifacts?.windowsSetupExe
@@ -4724,13 +5719,29 @@ export default function App() {
                       : '可执行 npm run build:desktop 构建'}
                   </div>
                 </div>
-                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)'
+                  }}
+                >
                   <div style={{ fontWeight: 700, color: 'var(--accent-text)' }}>🦀 Tauri v2 跨平台原生壳</div>
                   <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>
-                    {desktopStatus?.artifacts?.tauriConfigured ? '已就绪 · 支持 Win NSIS / macOS Universal .dmg' : '未配置'}
+                    {desktopStatus?.artifacts?.tauriConfigured
+                      ? '已就绪 · 支持 Win NSIS / macOS Universal .dmg'
+                      : '未配置'}
                   </div>
                 </div>
-                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)'
+                  }}
+                >
                   <div style={{ fontWeight: 700, color: 'var(--accent-text)' }}>⚛️ Electron 桌面分发配置</div>
                   <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>
                     {desktopStatus?.artifacts?.electronConfigured ? '已就绪 · electron-builder 双端清单完备' : '未配置'}
@@ -4744,10 +5755,22 @@ export default function App() {
               <div className="section-card" style={{ gap: 6 }}>
                 <strong style={{ fontSize: 13, color: 'var(--text-main)' }}>🛡️ 崩溃自动守护与运行遥测</strong>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                  <div>运行宿主：<code>{desktopStatus?.isDesktopShell ? '独立桌面客户端壳 (Desktop Shell)' : '本地开发守护服务'}</code></div>
-                  <div>守护自愈恢复次数：<code>{desktopStatus?.watchdogRestarts ?? 0} 次</code>（子进程退出 &lt;0.6s 自动拉起）</div>
-                  <div>未捕获异常防护盾拦截：<code>{desktopStatus?.shieldedExceptions ?? 0} 次</code></div>
-                  <div>便携引擎版本：<code>Egret 7.0.6 · Node {desktopStatus?.nodeVersion || ''}</code></div>
+                  <div>
+                    运行宿主：
+                    <code>
+                      {desktopStatus?.isDesktopShell ? '独立桌面客户端壳 (Desktop Shell)' : '本地开发守护服务'}
+                    </code>
+                  </div>
+                  <div>
+                    守护自愈恢复次数：<code>{desktopStatus?.watchdogRestarts ?? 0} 次</code>（子进程退出 &lt;0.6s
+                    自动拉起）
+                  </div>
+                  <div>
+                    未捕获异常防护盾拦截：<code>{desktopStatus?.shieldedExceptions ?? 0} 次</code>
+                  </div>
+                  <div>
+                    便携引擎版本：<code>Egret 7.0.6 · Node {desktopStatus?.nodeVersion || ''}</code>
+                  </div>
                 </div>
               </div>
 
@@ -4766,7 +5789,15 @@ export default function App() {
 
             {/* Desktop update discovery and write capabilities */}
             <div className="section-card" style={{ gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap'
+                }}
+              >
                 <strong style={{ fontSize: 13.5, color: 'var(--accent-text)' }}>桌面版本更新</strong>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <select
@@ -4831,7 +5862,9 @@ export default function App() {
                     padding: '8px 11px',
                     borderRadius: 8,
                     fontSize: 12,
-                    background: otaCheckState.info.updateAvailable ? 'rgba(251, 191, 36, 0.12)' : 'rgba(16, 185, 129, 0.12)',
+                    background: otaCheckState.info.updateAvailable
+                      ? 'rgba(251, 191, 36, 0.12)'
+                      : 'rgba(16, 185, 129, 0.12)',
                     border: `1px solid ${otaCheckState.info.updateAvailable ? 'rgba(251, 191, 36, 0.45)' : 'rgba(52, 211, 153, 0.45)'}`,
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -4840,7 +5873,12 @@ export default function App() {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 600, color: otaCheckState.info.updateAvailable ? 'var(--gold-text)' : 'var(--emerald-ok)' }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        color: otaCheckState.info.updateAvailable ? 'var(--gold-text)' : 'var(--emerald-ok)'
+                      }}
+                    >
                       {otaCheckState.info.updateAvailable
                         ? `🚀 发现可用新版本 v${otaCheckState.info.latestVersion}（当前 v${otaCheckState.info.currentVersion}）`
                         : `✅ 当前版本 v${otaCheckState.info.currentVersion} 已是最新`}
@@ -4856,7 +5894,11 @@ export default function App() {
         </div>
       )}
 
-      {toast && <div className="toast-banner" role="status">{toast}</div>}
+      {toast && (
+        <div className="toast-banner" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

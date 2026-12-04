@@ -34,7 +34,9 @@ await wingPlay({
       g.beginRadialGradientFill(W / 2, H / 2, 430, [
         { offset: 0, color: 0x111836 },
         { offset: 1, color: 0x050814 }
-      ]).drawRect(0, 0, W, H).endFill();
+      ])
+        .drawRect(0, 0, W, H)
+        .endFill();
       g.lineStyle(1, 0x1e293b, 0.55);
       for (let x = 45; x < W; x += 45) g.moveTo(x, 0).lineTo(x, H);
       for (let y = 50; y < H; y += 50) g.moveTo(0, y).lineTo(W, y);
@@ -54,7 +56,9 @@ await wingPlay({
         g.beginRadialGradientFill(0, 0, 34, [
           { offset: 0, color: 0x38bdf8, alpha: 0.5 },
           { offset: 1, color: 0x38bdf8, alpha: 0 }
-        ]).drawCircle(0, 0, 34).endFill();
+        ])
+          .drawCircle(0, 0, 34)
+          .endFill();
         g.beginFill(0x0ea5e9).moveTo(0, -20).lineTo(17, 14).lineTo(0, 8).lineTo(-17, 14).endFill();
         g.beginFill(0xfef08a).drawCircle(0, -2, 6).endFill();
       }
@@ -73,7 +77,11 @@ await wingPlay({
     xpBar = game.bar({ x: 18, y: 68, width: 414, height: 8, value: 0, max: xpNeed, color: 0x38bdf8, back: 0x1e293b });
     topLabel = game.text('Lv.1 星轨觉醒 · 击破 0', { x: 18, y: 18, size: 18, color: 0xf8fafc, bold: true });
     levelLabel = game.text('单手按住屏幕或方向键走位，星刃自动绞杀虫群', {
-      x: W / 2, y: H - 34, size: 13, color: 0x94a3b8, align: 'center'
+      x: W / 2,
+      y: H - 34,
+      size: 13,
+      color: 0x94a3b8,
+      align: 'center'
     });
 
     wing.state({ phase: 'fighting', level, kills, hp });
@@ -112,7 +120,7 @@ await wingPlay({
     }
 
     invulnTimer = Math.max(0, invulnTimer - dt);
-    hero.alpha = invulnTimer > 0 ? (0.45 + 0.5 * Math.sin(game.time * 40)) : 1;
+    hero.alpha = invulnTimer > 0 ? 0.45 + 0.5 * Math.sin(game.time * 40) : 1;
 
     // Update orbiting blades
     const orbitR = 68 + Math.min(28, level * 4);
@@ -139,7 +147,7 @@ await wingPlay({
       const elite = kills > 8 && game.random.chance(0.18);
       const foe = game.circle(ex, ey, elite ? 16 : 11, elite ? 0xc084fc : 0xf43f5e);
       foe.hp = elite ? 3 : 1;
-      foe.speed = elite ? 78 : (96 + level * 5);
+      foe.speed = elite ? 78 : 96 + level * 5;
       wing.tag(foe, { label: elite ? '虚空精英母虫' : '暗影蚀虫', role: 'enemy' });
       enemies.push(foe);
     }
@@ -167,7 +175,8 @@ await wingPlay({
         e.x -= (dx / d) * 18;
         e.y -= (dy / d) * 18;
         if (e.hp <= 0) {
-          const gx = e.x, gy = e.y;
+          const gx = e.x,
+            gy = e.y;
           game.burst(gx, gy, { color: 0xfb7185, count: 10, speed: 150, life: 0.35, size: 3 });
           game.sfx.play('pop', { pitch: 0.95 + (kills % 5) * 0.08, volume: 0.35 });
           const gem = game.circle(gx, gy, 5.5, 0x38bdf8);
@@ -198,7 +207,9 @@ await wingPlay({
           game.sfx.play('lose');
           topLabel.text = `⚡ 星核陨落 · 本局击破 ${kills} · Lv.${level}`;
           wing.emitEvent('fail', `最终击破 ${kills}，等级 Lv.${level}`);
-          game.button('再度出击', { x: W / 2, y: H / 2, width: 170, height: 46, color: 0x0284c7 }, () => game.restart());
+          game.button('再度出击', { x: W / 2, y: H / 2, width: 170, height: 46, color: 0x0284c7 }, () =>
+            game.restart()
+          );
           return;
         }
       }

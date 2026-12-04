@@ -2,15 +2,38 @@
 /**
  * Egret Wing Multi-File Modular TypeScript & Surgical Diff Patch Engine (P0-2)
  * - Scaffolds structured modular projects (`src/main.ts`, `src/scenes/`, `src/entities/`, `src/ui/`, `src/systems/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
- * - Real-time `<2ms` TypeScript -> ES Module transpiler (`ts.transpileModule`) with automatic cache-busting imports for live browser stage
+ * - Real-time `<2ms` TypeScript -> ES Module transpiler (sucrase) with automatic cache-busting imports for live browser stage
  * - Topological multi-file bundler for standalone Playable HTML & WeChat/Douyin Mini-Game export
  * - Module Retriever + Search-Replace Surgical Diff Patcher (updates only the relevant 1-2 `.ts` modules instead of rewriting 2,000+ line monolithic files)
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import { parse } from 'acorn';
+import { transform } from 'sucrase';
 
 const transpileCache = new Map();
+
+/**
+ * One TypeScript module as JavaScript, the rest of the module as written. Types are removed, an import used only as a
+ * type is dropped as tsc drops it, and enums and parameter properties become JavaScript. Comments and layout stay:
+ * the bundle below becomes a project's `game.mjs` on rollback and its exported source, so a developer's comments
+ * and licence lines must survive. TypeScript 7, which checks Wing's own types, offers no per-file transpiler.
+ * A module that cannot be read throws a SyntaxError that names the position.
+ */
+function transpileTypeScript(sourceText, fileName) {
+  try {
+    return transform(sourceText, {
+      transforms: fileName.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+      filePath: fileName,
+      // Modern syntax is left for the browser; only TypeScript is taken away.
+      disableESTransforms: true
+    }).code;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    // sucrase prefixes the file it was given; the caller knows which file it is.
+    throw new SyntaxError(error.message.replace(/^Error transforming [^:]*: /, ''), { cause: error });
+  }
+}
 
 export const EGRET7_WING_DTS = `// Official Egret Engine 7.0.6 + Wing Commercial Runtime Ambient Declarations
 // Enables full IntelliSense & tsc --noEmit verification in Cursor / VS Code
@@ -321,7 +344,14 @@ export async function mountStageScene(): Promise<void> {
 
   const wingPlay3d = rawWingPlay3d;
 
-${bodyWithoutImport ? bodyWithoutImport.split('\n').map(l => '  ' + l).join('\n') : '  await wingPlay({ width: 960, height: 540 });'}
+${
+  bodyWithoutImport
+    ? bodyWithoutImport
+        .split('\n')
+        .map(l => '  ' + l)
+        .join('\n')
+    : '  await wingPlay({ width: 960, height: 540 });'
+}
 }
 `;
 
@@ -359,6 +389,20 @@ await mountStageScene();
 }
 
 /**
+ * A module edited into a broken state outside Wing still reaches the stage and the bundle: as a statement that throws
+ * the SyntaxError, naming the file and the position, where the module would have run.
+ */
+function transpileOrReport(sourceText, filePath, projectRootDir) {
+  try {
+    return transpileTypeScript(sourceText, path.basename(filePath));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const where = path.relative(projectRootDir, filePath).replace(/\\/g, '/');
+    return `throw new SyntaxError(${JSON.stringify(where + ': ' + error.message)});\n`;
+  }
+}
+
+/**
  * Transpiles a `.ts` or `.mjs` module on-the-fly for live browser ES-module loading,
  * appending `?t=<mtimeMs>` to local relative imports so hot-reload never hits stale browser cache!
  */
@@ -372,59 +416,46 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
     if (transpileCache.has(cacheKey)) {
       jsCode = transpileCache.get(cacheKey);
     } else {
-      const out = ts.transpileModule(rawSource, {
-        fileName: path.basename(filePath),
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.ESNext,
-          importsNotUsedAsValues: ts.ImportsNotUsedAsValues.Remove,
-          verbatimModuleSyntax: false
-        }
-      });
-      jsCode = out.outputText;
+      jsCode = transpileOrReport(rawSource, filePath, projectRootDir);
       transpileCache.set(cacheKey, jsCode);
     }
   }
 
   // Rewrite relative local imports (`from './...'` or `import './...'`) with fresh mtime query param
   const baseDir = path.dirname(filePath);
-  jsCode = jsCode.replace(
-    /((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g,
-    (full, pre, relSpec, post) => {
-      let target = path.resolve(baseDir, relSpec);
-      if (!fs.existsSync(target) && fs.existsSync(target + '.ts')) {
-        relSpec += '.ts';
-        target += '.ts';
-      }
-      if (target.startsWith(projectRootDir) && fs.existsSync(target)) {
-        const mtime = Math.floor(fs.statSync(target).mtimeMs);
-        return `${pre}${relSpec}?t=${mtime}${post}`;
-      }
-      return full;
+  jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
+    let target = path.resolve(baseDir, relSpec);
+    if (!fs.existsSync(target) && fs.existsSync(target + '.ts')) {
+      relSpec += '.ts';
+      target += '.ts';
     }
-  );
+    if (target.startsWith(projectRootDir) && fs.existsSync(target)) {
+      const mtime = Math.floor(fs.statSync(target).mtimeMs);
+      return `${pre}${relSpec}?t=${mtime}${post}`;
+    }
+    return full;
+  });
 
   return jsCode;
 }
 
 /**
  * Validates TypeScript syntax diagnostics on source code before applying surgical patches.
+ * sucrase reads the TypeScript; acorn then reads the JavaScript it leaves, strictly, since sucrase lets some
+ * malformed JavaScript through. sucrase keeps every position, so a reported line and column are the source's.
  */
 export function validateTypeScriptSyntax(fileName, sourceText) {
-  const res = ts.transpileModule(sourceText, {
-    fileName,
-    reportDiagnostics: true,
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext
-    }
-  });
-  const errors = (res.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
-  if (!errors.length) return { ok: true, errors: [] };
-  return {
-    ok: false,
-    errors: errors.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
-  };
+  try {
+    parse(transpileTypeScript(sourceText, fileName), {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      allowHashBang: true
+    });
+    return { ok: true, errors: [] };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return { ok: false, errors: [error.message] };
+  }
 }
 
 /**
@@ -450,15 +481,7 @@ export function bundleModularTsProject(projectDir) {
     visited.add(norm);
 
     const raw = fs.readFileSync(norm, 'utf8');
-    const transpiled = norm.endsWith('.ts')
-      ? ts.transpileModule(raw, {
-          fileName: path.basename(norm),
-          compilerOptions: {
-            target: ts.ScriptTarget.ES2022,
-            module: ts.ModuleKind.ESNext
-          }
-        }).outputText
-      : raw;
+    const transpiled = norm.endsWith('.ts') ? transpileOrReport(raw, norm, projectDir) : raw;
 
     // Discover local relative imports first (depth-first topological order)
     const importRegex = /^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm;
@@ -502,11 +525,11 @@ export function bundleModularTsProject(projectDir) {
   if (needsWingPlay3d) sdkImports.push('wingPlay3d');
 
   const uniqueAliases = [...new Set(sdkAliases)];
-  return [
-    `import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`,
-    ...uniqueAliases,
-    ...orderedChunks
-  ].join('\n\n') + '\n';
+  return (
+    [`import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`, ...uniqueAliases, ...orderedChunks].join(
+      '\n\n'
+    ) + '\n'
+  );
 }
 
 /**
@@ -535,7 +558,7 @@ export function listProjectSourceFiles(projectDir) {
   }
   walk('');
   results.sort((a, b) => {
-    const rank = (p) => p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3;
+    const rank = p => (p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3);
     return rank(a.path) - rank(b.path) || a.path.localeCompare(b.path);
   });
   return results;
@@ -553,9 +576,18 @@ export function retrieveRelevantModules(projectDir, prompt = '', selectedEntity 
   const scored = allFiles.map(file => {
     let score = 1;
     if (file.path.includes('ui/') && /ui|hud|飘字|跳字|字号|按钮|弹窗|横幅|提示|颜色|banner|popup/.test(p)) score += 10;
-    if (file.path.includes('entities/') && /角色|主角|怪|敌|速度|大小|缩放|血量|护盾|hero|actor|boss|speed|scale/.test(p)) score += 10;
-    if (file.path.includes('systems/') && /肉鸽|三选一|卡牌|技能|流派|暴击|震|打击感|波次|得分|perk|combat|crit|juice/.test(p)) score += 12;
-    if (file.path.includes('scenes/') && /场景|关卡|背景|生成|机关|结算|铁匠|scene|stage|wave|spawn/.test(p)) score += 9;
+    if (
+      file.path.includes('entities/') &&
+      /角色|主角|怪|敌|速度|大小|缩放|血量|护盾|hero|actor|boss|speed|scale/.test(p)
+    )
+      score += 10;
+    if (
+      file.path.includes('systems/') &&
+      /肉鸽|三选一|卡牌|技能|流派|暴击|震|打击感|波次|得分|perk|combat|crit|juice/.test(p)
+    )
+      score += 12;
+    if (file.path.includes('scenes/') && /场景|关卡|背景|生成|机关|结算|铁匠|scene|stage|wave|spawn/.test(p))
+      score += 9;
     if (selectedEntity?.id && file.content.includes(selectedEntity.id)) score += 8;
     return { ...file, score };
   });
@@ -572,7 +604,11 @@ export function retrieveRelevantModules(projectDir, prompt = '', selectedEntity 
 }
 
 function normalizeWhitespaceLines(str) {
-  return String(str || '').replace(/\r\n/g, '\n').split('\n').map(l => l.trim()).join('\n');
+  return String(str || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(l => l.trim())
+    .join('\n');
 }
 
 /**
@@ -588,7 +624,9 @@ export function applySurgicalPatches(projectDir, patches = []) {
   const patchedFiles = [];
 
   for (const patch of patches) {
-    const relPath = String(patch.file || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const relPath = String(patch.file || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '');
     if (!relPath || relPath.includes('..')) {
       return { ok: false, error: `非法模块路径: ${relPath}`, patchedFiles: [] };
     }
@@ -607,12 +645,18 @@ export function applySurgicalPatches(projectDir, patches = []) {
     } else if (search) {
       // Fallback: line-trimmed fuzzy block match so minor indentation differences still hit cleanly
       const origLines = original.split('\n');
-      const searchLines = search.split('\n').map(l => l.trim()).filter(Boolean);
+      const searchLines = search
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
       if (searchLines.length > 0) {
         for (let i = 0; i <= origLines.length - searchLines.length; i++) {
           let match = true;
           for (let j = 0; j < searchLines.length; j++) {
-            if (origLines[i + j].trim() !== searchLines[j]) { match = false; break; }
+            if (origLines[i + j].trim() !== searchLines[j]) {
+              match = false;
+              break;
+            }
           }
           if (match) {
             const before = origLines.slice(0, i);
@@ -662,7 +706,9 @@ export function applySurgicalPatches(projectDir, patches = []) {
   const bridgePath = path.join(projectDir, 'game.mjs');
   if (fs.existsSync(bridgePath)) {
     const now = new Date();
-    try { fs.utimesSync(bridgePath, now, now); } catch {}
+    try {
+      fs.utimesSync(bridgePath, now, now);
+    } catch {}
   }
 
   return { ok: true, patchedFiles };
@@ -750,8 +796,9 @@ export function applyBuiltinModularSurgicalEdit({ projectDir, project, tuning, p
     patchedFiles: patchRes.patchedFiles || [],
     tuning: nextTuning,
     bundledCode: bundleModularTsProject(projectDir),
-    summary: touchedCount > 0
-      ? `⚡ **模块化局部 Diff 补丁已完成**（仅精准修改 ${touchedCount} 个模块，其余 ${untouchedCount} 个模块 0 触碰）：${notes.join('；')}。`
-      : `已完成针对「${selectedEntity?.label || project.title}」的参数微调：${notes.join('；') || '已同步至设定集'}。`
+    summary:
+      touchedCount > 0
+        ? `⚡ **模块化局部 Diff 补丁已完成**（仅精准修改 ${touchedCount} 个模块，其余 ${untouchedCount} 个模块 0 触碰）：${notes.join('；')}。`
+        : `已完成针对「${selectedEntity?.label || project.title}」的参数微调：${notes.join('；') || '已同步至设定集'}。`
   };
 }

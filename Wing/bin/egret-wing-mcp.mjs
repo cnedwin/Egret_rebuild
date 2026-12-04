@@ -18,7 +18,11 @@ const resolveProjectDir = projectId => workspace.resolveProjectDir(projectId);
 const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
 const byok = new MultimodalByokHub();
 const orchestrator = new AgentOrchestrator({
-  gamesRoot, memory, byok, resolveProjectDir, getCreateRootDir: () => workspace.getUserWorkspaceRoot()
+  gamesRoot,
+  memory,
+  byok,
+  resolveProjectDir,
+  getCreateRootDir: () => workspace.getUserWorkspaceRoot()
 });
 const mcp = createMcpDispatcher({
   workspace,
@@ -36,10 +40,12 @@ rl.on('line', async line => {
     const reply = await mcp.handleRpc(rpc);
     if (reply) process.stdout.write(JSON.stringify(reply) + '\n');
   } catch (err) {
-    process.stdout.write(JSON.stringify({
-      jsonrpc: '2.0',
-      id: null,
-      error: { code: -32700, message: err?.message || 'Parse error' }
-    }) + '\n');
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: err?.message || 'Parse error' }
+      }) + '\n'
+    );
   }
 });

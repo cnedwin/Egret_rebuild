@@ -6,7 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { acceptsAuthority, bindWorkbench, projectBoot, projectSlots, startPreview, validSegment } from './play-preview.mjs';
+import {
+  acceptsAuthority,
+  bindWorkbench,
+  projectBoot,
+  projectSlots,
+  startPreview,
+  validSegment
+} from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator } from './agent-orchestrator.mjs';
@@ -69,7 +76,12 @@ function getLanHosts() {
   const nets = os.networkInterfaces();
   for (const list of Object.values(nets)) {
     for (const item of list || []) {
-      if (item.family === 'IPv4' && !item.internal && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)) hosts.push(item.address);
+      if (
+        item.family === 'IPv4' &&
+        !item.internal &&
+        /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)
+      )
+        hosts.push(item.address);
     }
   }
   return hosts;
@@ -89,7 +101,10 @@ function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (!chunks.length) { resolve({}); return; }
+      if (!chunks.length) {
+        resolve({});
+        return;
+      }
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch (e) {
@@ -120,8 +135,13 @@ function serveStaticFile(res, filePath, cacheControl = 'no-store') {
     'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
     'Cache-Control': cacheControl
   });
-  if (res.req.method === 'HEAD') { res.end(); return; }
-  fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
+  if (res.req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  fs.createReadStream(filePath)
+    .on('error', () => res.destroy())
+    .pipe(res);
 }
 
 export async function createWingServer(options = {}) {
@@ -138,9 +158,11 @@ export async function createWingServer(options = {}) {
     const ports = [req.socket.localPort];
     if (options.devProxy) ports.push(5179);
     const site = req.headers['sec-fetch-site'];
-    return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-      && (!site || site === 'same-origin' || site === 'none')
-      && acceptsAuthority(req, localHosts, ports);
+    return (
+      ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+      (!site || site === 'same-origin' || site === 'none') &&
+      acceptsAuthority(req, localHosts, ports)
+    );
   }
 
   fs.mkdirSync(gamesRoot, { recursive: true });
@@ -166,7 +188,7 @@ export async function createWingServer(options = {}) {
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
   const desktop = createDesktopRuntimeManager({ rootDir: ROOT_DIR, homeDir });
 
-  const resolveProjectDir = (projectId) => workspace.resolveProjectDir(projectId);
+  const resolveProjectDir = projectId => workspace.resolveProjectDir(projectId);
   const getCreateRootDir = () => (isDefaultGamesRoot ? workspace.getUserWorkspaceRoot() : gamesRoot);
 
   const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
@@ -195,7 +217,9 @@ export async function createWingServer(options = {}) {
   });
 
   function ensureWritableTarget(projectId) {
-    return workspace.ensureWritableTarget(projectId, (sourceId, forked) => broadcast('project-forked', { sourceId, forked }));
+    return workspace.ensureWritableTarget(projectId, (sourceId, forked) =>
+      broadcast('project-forked', { sourceId, forked })
+    );
   }
 
   function listAllProjects() {
@@ -213,7 +237,9 @@ export async function createWingServer(options = {}) {
     const tablesFile = path.join(dir, 'tables.json');
     const tables = fs.existsSync(tablesFile) ? JSON.parse(fs.readFileSync(tablesFile, 'utf8')) : {};
     const layoutFile = path.join(dir, 'layout.json');
-    const layout = fs.existsSync(layoutFile) ? JSON.parse(fs.readFileSync(layoutFile, 'utf8')) : { overrides: {}, props: [] };
+    const layout = fs.existsSync(layoutFile)
+      ? JSON.parse(fs.readFileSync(layoutFile, 'utf8'))
+      : { overrides: {}, props: [] };
     const slots = projectSlots(dir, projectId).slots || [];
     const code = project.isModularTs
       ? bundleModularTsProject(dir)
@@ -223,7 +249,9 @@ export async function createWingServer(options = {}) {
     const sparks = memory.getSparks(projectId);
     const bible = memory.getBible(projectId);
     const chat = memory.getChatHistory(projectId);
-    const revisions = memory.getRevisions(projectId).map(({ revision, summary, savedAt }) => ({ revision, summary, savedAt }));
+    const revisions = memory
+      .getRevisions(projectId)
+      .map(({ revision, summary, savedAt }) => ({ revision, summary, savedAt }));
     const lastAudit = audits.get(projectId) || null;
     const tasteProfile = memory.getTasteProfile();
     const coDirectorCards = evaluateCoDirectorCards({ project, code, tuning, pins, sparks, lastAudit, tasteProfile });
@@ -251,7 +279,9 @@ export async function createWingServer(options = {}) {
   }
   // Desktop launchers may choose a different management port after a restart.
   const entry = process.env.EGRET_WING_DESKTOP_SHELL === '1' ? 'desktop' : [host, port];
-  const instance = createHash('sha256').update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry])).digest('hex');
+  const instance = createHash('sha256')
+    .update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry]))
+    .digest('hex');
   const originDir = path.join(homeDir, 'preview-origins');
   const previewOptions = { workbenchPort: port, publicDir, serveStaticFile, sendJson };
   const server = http.createServer();
@@ -260,11 +290,27 @@ export async function createWingServer(options = {}) {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-      if (!acceptsWorkbench(req)) { res.writeHead(403).end(); return; }
-      if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+      if (!acceptsWorkbench(req)) {
+        res.writeHead(403).end();
+        return;
+      }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204).end();
+        return;
+      }
       const parsedUrl = new URL(req.url, 'http://localhost');
       const pathname = decodeURIComponent(parsedUrl.pathname);
-      if (pathname.split('/').some(part => part && !validSegment(part))) { res.writeHead(400).end(); return; }
+      if (pathname.split('/').some(part => part && !validSegment(part))) {
+        res.writeHead(400).end();
+        return;
+      }
+      // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
+      // game previews. Opening the page there moves it to localhost on the same port, the same loopback server.
+      if (req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document' && req.headers.host.startsWith('[')) {
+        const { port: hostPort } = new URL('http://' + req.headers.host);
+        res.writeHead(307, { Location: `http://localhost:${hostPort}${req.url}` }).end();
+        return;
+      }
 
       // 1. Streamable HTTP MCP Endpoint (`/mcp`)
       if (pathname === '/mcp' && req.method === 'POST') {
@@ -369,7 +415,10 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      if (req.method === 'POST' && (pathname === '/api/desktop/apply-update' || pathname === '/api/desktop/rollback-update')) {
+      if (
+        req.method === 'POST' &&
+        (pathname === '/api/desktop/apply-update' || pathname === '/api/desktop/rollback-update')
+      ) {
         sendJson(res, 403, { ok: false, error: desktop.otaWriteDisabledReason });
         return;
       }
@@ -494,7 +543,9 @@ export async function createWingServer(options = {}) {
       if (filesMatch && req.method === 'POST') {
         const target = ensureWritableTarget(filesMatch[1]);
         const body = await readBodyJson(req);
-        const relPath = String(body.filePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+        const relPath = String(body.filePath || '')
+          .replace(/\\/g, '/')
+          .replace(/^\/+/, '');
         if (!relPath || relPath.includes('..')) {
           sendJson(res, 400, { error: '非法模块文件路径' });
           return;
@@ -672,7 +723,12 @@ export async function createWingServer(options = {}) {
           errorMessage: String(body.errorMessage || '')
         });
         broadcast('project-updated', { projectId: target.id, reason: 'auto-healed' });
-        sendJson(res, 200, { ...healed, projectId: target.id, autoForked: target.autoForked, bundle: loadProjectBundle(target.id) });
+        sendJson(res, 200, {
+          ...healed,
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id)
+        });
         return;
       }
 
@@ -692,7 +748,10 @@ export async function createWingServer(options = {}) {
       const projDetailMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
       if (projDetailMatch && req.method === 'GET') {
         const bundle = loadProjectBundle(projDetailMatch[1]);
-        if (!bundle) { sendJson(res, 404, { error: '工程不存在' }); return; }
+        if (!bundle) {
+          sendJson(res, 404, { error: '工程不存在' });
+          return;
+        }
         sendJson(res, 200, bundle);
         return;
       }
@@ -732,9 +791,9 @@ export async function createWingServer(options = {}) {
         const tuningPath = path.join(dir, 'tuning.json');
         const cur = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
         const values = body.values || {};
-        cur.parameters = (cur.parameters || []).map(p => (
+        cur.parameters = (cur.parameters || []).map(p =>
           Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p
-        ));
+        );
         if (body.authorDirect) {
           const pins = memory.getPins(projectId);
           for (const pin of pins) {
@@ -788,7 +847,10 @@ export async function createWingServer(options = {}) {
         const body = await readBodyJson(req);
         const targetRev = Number(body.revision);
         const snap = memory.getRevisions(projectId).find(r => r.revision === targetRev);
-        if (!snap) { sendJson(res, 404, { error: '未找到指定历史修订快照' }); return; }
+        if (!snap) {
+          sendJson(res, 404, { error: '未找到指定历史修订快照' });
+          return;
+        }
         const dir = target.dir;
         const metaPath = path.join(dir, 'wing.project.json');
         const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
@@ -818,7 +880,13 @@ export async function createWingServer(options = {}) {
           ? body.kind
           : 'sprite2d';
         const label = String(body.label || '').trim() || '新建多模态资产槽';
-        const idPrefix = kind.startsWith('audio') ? 'sfx' : kind === 'model3d' ? 'mesh3d' : kind === 'spine2d' ? 'spine' : 'sprite';
+        const idPrefix = kind.startsWith('audio')
+          ? 'sfx'
+          : kind === 'model3d'
+            ? 'mesh3d'
+            : kind === 'spine2d'
+              ? 'spine'
+              : 'sprite';
         const slotId = `${idPrefix}-${Date.now().toString(36)}`;
         const newSlot = {
           id: slotId,
@@ -849,7 +917,10 @@ export async function createWingServer(options = {}) {
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);
         const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
-        if (!slot) { sendJson(res, 404, { error: '未找到指定资产槽位' }); return; }
+        if (!slot) {
+          sendJson(res, 404, { error: '未找到指定资产槽位' });
+          return;
+        }
         const prompt = body.prompt || slot.prompt || slot.label;
         const gen = body.animate
           ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
@@ -874,7 +945,14 @@ export async function createWingServer(options = {}) {
         if (gen.glbUrl) slot.glbUrl = gen.glbUrl;
         if (gen.url) {
           slot.url = gen.url;
-          broadcast('slot-updated', { projectId, slotId, url: gen.url, glbUrl: gen.glbUrl || null, animated: slot.animated, kind: slot.kind });
+          broadcast('slot-updated', {
+            projectId,
+            slotId,
+            url: gen.url,
+            glbUrl: gen.glbUrl || null,
+            animated: slot.animated,
+            kind: slot.kind
+          });
         }
         fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
         sendJson(res, 200, {
@@ -897,23 +975,37 @@ export async function createWingServer(options = {}) {
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);
         const slot = (slotsDoc.slots || []).find(s => s.id === slotId);
-        if (!slot) { sendJson(res, 404, { error: '未找到指定资产槽位' }); return; }
+        if (!slot) {
+          sendJson(res, 404, { error: '未找到指定资产槽位' });
+          return;
+        }
 
         if (body.clear) {
           slot.url = null;
           slot.taskId = null;
         } else {
           const m = /^data:([^;]+);base64,(.+)$/s.exec(body.dataUrl || '');
-          if (!m) { sendJson(res, 400, { error: '无效文件数据' }); return; }
+          if (!m) {
+            sendJson(res, 400, { error: '无效文件数据' });
+            return;
+          }
           const mime = m[1].toLowerCase();
-          const ext = mime.includes('mpeg') || mime.includes('mp3') ? 'mp3'
-            : mime.includes('wav') ? 'wav'
-            : mime.includes('ogg') ? 'ogg'
-            : mime.includes('gltf') || (body.fileName || '').toLowerCase().endsWith('.glb') ? 'glb'
-            : mime.includes('svg') ? 'svg'
-            : mime.includes('webp') ? 'webp'
-            : mime.includes('jpeg') ? 'jpg'
-            : 'png';
+          const ext =
+            mime.includes('mpeg') || mime.includes('mp3')
+              ? 'mp3'
+              : mime.includes('wav')
+                ? 'wav'
+                : mime.includes('ogg')
+                  ? 'ogg'
+                  : mime.includes('gltf') || (body.fileName || '').toLowerCase().endsWith('.glb')
+                    ? 'glb'
+                    : mime.includes('svg')
+                      ? 'svg'
+                      : mime.includes('webp')
+                        ? 'webp'
+                        : mime.includes('jpeg')
+                          ? 'jpg'
+                          : 'png';
           const assetsDir = path.join(dir, 'assets');
           fs.mkdirSync(assetsDir, { recursive: true });
           const fname = `${slotId}-upload-${Date.now()}.${ext}`;
@@ -1151,7 +1243,7 @@ export async function createWingServer(options = {}) {
         const body = await readBodyJson(req);
         const installRes = await byok.installLocalCli({
           cliId: String(body.cliId || ''),
-          onProgress: (detail) => broadcast('agent-progress', { phase: 'cli-install', detail })
+          onProgress: detail => broadcast('agent-progress', { phase: 'cli-install', detail })
         });
         sendJson(res, 200, installRes);
         return;
@@ -1160,10 +1252,16 @@ export async function createWingServer(options = {}) {
       if (pathname === '/api/mobile-qr' && req.method === 'GET') {
         const proj = parsedUrl.searchParams.get('project') || 'catch-the-moon';
         const selected = validSegment(proj) && workspace.resolveProject(proj);
-        if (!selected) { res.writeHead(404).end(); return; }
+        if (!selected) {
+          res.writeHead(404).end();
+          return;
+        }
         const hosts = (options.getLanHosts ?? getLanHosts)();
         if (!hosts.length) {
-          sendJson(res, 409, { code: 'LAN_UNAVAILABLE', error: '未检测到可共享的局域网 IPv4 地址。连接 Wi-Fi 或有线局域网后重试。' });
+          sendJson(res, 409, {
+            code: 'LAN_UNAVAILABLE',
+            error: '未检测到可共享的局域网 IPv4 地址。连接 Wi-Fi 或有线局域网后重试。'
+          });
           return;
         }
         try {
@@ -1171,14 +1269,22 @@ export async function createWingServer(options = {}) {
             let originFile = path.join(originDir, instance + '-lan.json');
             // Older offline launches reserved loopback as a phone origin. Keep its saves
             // and port reservation intact when assigning the first real LAN origin.
-            if (!hosts.includes('127.0.0.1') && fs.existsSync(originFile)
-              && JSON.parse(fs.readFileSync(originFile, 'utf8')).host === '127.0.0.1') {
+            if (
+              !hosts.includes('127.0.0.1') &&
+              fs.existsSync(originFile) &&
+              JSON.parse(fs.readFileSync(originFile, 'utf8')).host === '127.0.0.1'
+            ) {
               originFile = path.join(originDir, instance + '-lan-ipv4.json');
             }
             lanStarting = startPreview({
-              ...previewOptions, hosts, originFile,
-              resolveProject: id => id === sharedProject?.id ? sharedProject.dir : null
-            }).catch(error => { lanStarting = undefined; throw error; });
+              ...previewOptions,
+              hosts,
+              originFile,
+              resolveProject: id => (id === sharedProject?.id ? sharedProject.dir : null)
+            }).catch(error => {
+              lanStarting = undefined;
+              throw error;
+            });
           }
           lanPreview = await lanStarting;
         } catch (error) {
@@ -1187,7 +1293,10 @@ export async function createWingServer(options = {}) {
         }
         const address = new URL(lanPreview.url);
         if (!hosts.includes(address.hostname)) {
-          sendJson(res, 409, { code: 'LAN_UNAVAILABLE', error: `原共享地址 ${address.hostname} 当前不在局域网上。恢复该网络连接后重试。` });
+          sendJson(res, 409, {
+            code: 'LAN_UNAVAILABLE',
+            error: `原共享地址 ${address.hostname} 当前不在局域网上。恢复该网络连接后重试。`
+          });
           return;
         }
         const mobileUrl = `${address.origin}/play/${encodeURIComponent(proj)}`;
@@ -1210,7 +1319,12 @@ export async function createWingServer(options = {}) {
 
       // 4. Static Workbench & Public Runtime Assets
       const publicCandidate = path.join(publicDir, pathname.replace(/^\/+/, ''));
-      if (pathname !== '/' && publicCandidate.startsWith(publicDir) && fs.existsSync(publicCandidate) && fs.statSync(publicCandidate).isFile()) {
+      if (
+        pathname !== '/' &&
+        publicCandidate.startsWith(publicDir) &&
+        fs.existsSync(publicCandidate) &&
+        fs.statSync(publicCandidate).isFile()
+      ) {
         serveStaticFile(res, publicCandidate);
         return;
       }
@@ -1240,7 +1354,8 @@ export async function createWingServer(options = {}) {
     withHistory: true,
     frameAncestors() {
       const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
-      return localHosts.flatMap(name => ports.map(p => `http://${name}:${p}`));
+      // CSP has no syntax for an IPv6 literal; a page opened at [::1] moves to localhost before it frames a game.
+      return localHosts.filter(name => !name.startsWith('[')).flatMap(name => ports.map(p => `http://${name}:${p}`));
     }
   });
   try {
@@ -1251,9 +1366,9 @@ export async function createWingServer(options = {}) {
   }
   server.on('request', handleWorkbenchRequest);
   wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }, done) => done(acceptsWorkbench(req), 403) });
-  wss.on('connection', (client) => {
+  wss.on('connection', client => {
     client.on('error', () => {});
-    client.on('message', (rawBuf) => {
+    client.on('message', rawBuf => {
       try {
         const msg = JSON.parse(rawBuf.toString('utf8'));
         if (msg.event === 'tuning-live' && msg.projectId && msg.patch) {
@@ -1270,7 +1385,8 @@ export async function createWingServer(options = {}) {
     server,
     wss,
     port: boundPort,
-    url: `http://${host === '::1' ? '[::1]' : host}:${boundPort}`,
+    // Bound to ::1, the workbench is opened at localhost: a page at [::1] cannot frame its game previews.
+    url: `http://${host === '::1' ? 'localhost' : host}:${boundPort}`,
     memory,
     byok,
     orchestrator,

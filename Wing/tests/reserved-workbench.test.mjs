@@ -28,13 +28,19 @@ test('A workbench cannot take the registered loopback preview port of an inactiv
     } finally {
       await original.close();
     }
-    const record = path.join(registry, fs.readdirSync(registry).find(name => name.endsWith('-local.json')));
+    const record = path.join(
+      registry,
+      fs.readdirSync(registry).find(name => name.endsWith('-local.json'))
+    );
     const saved = fs.readFileSync(record);
     const options = { homeDir: home, gamesRoot: path.join(home, 'two'), port: Number(preview.port) };
-    await assert.rejects(async () => {
-      const unexpected = await createWingServer(options);
-      await unexpected.close();
-    }, error => error.message.includes(preview.port) && /reserved/i.test(error.message));
+    await assert.rejects(
+      async () => {
+        const unexpected = await createWingServer(options);
+        await unexpected.close();
+      },
+      error => error.message.includes(preview.port) && /reserved/i.test(error.message)
+    );
     assert.deepEqual(fs.readFileSync(record), saved);
     const independent = await createWingServer({ ...options, port: 0 });
     try {
@@ -75,22 +81,30 @@ test('A fixed port is rechecked after binding and a LAN-only registration leaves
 test('Ephemeral allocation drops connections until the bound port passes a fresh registry check', async t => {
   const { registry } = tempRegistry(t);
   let requests = 0;
-  const server = http.createServer((req, res) => { requests++; res.end('ready'); });
+  const server = http.createServer((req, res) => {
+    requests++;
+    res.end('ready');
+  });
   const listen = server.listen.bind(server);
   const candidates = [];
   // Delay only this fixture's listen callback to make the pre-activation interval observable.
-  t.mock.method(server, 'listen', (port, host, ready) => listen(port, host, () => {
-    const candidate = server.address().port;
-    candidates.push(candidate);
-    if (candidates.length !== 1) { ready(); return; }
-    fs.writeFileSync(path.join(registry, 'prior-lan.json'), JSON.stringify({ host, port: candidate }));
-    const probe = http.get({ host, port: candidate, path: '/', agent: false }, res => {
-      res.resume();
-      res.once('end', ready);
-    });
-    probe.once('error', ready);
-    probe.setTimeout(2000, () => probe.destroy());
-  }));
+  t.mock.method(server, 'listen', (port, host, ready) =>
+    listen(port, host, () => {
+      const candidate = server.address().port;
+      candidates.push(candidate);
+      if (candidates.length !== 1) {
+        ready();
+        return;
+      }
+      fs.writeFileSync(path.join(registry, 'prior-lan.json'), JSON.stringify({ host, port: candidate }));
+      const probe = http.get({ host, port: candidate, path: '/', agent: false }, res => {
+        res.resume();
+        res.once('end', ready);
+      });
+      probe.once('error', ready);
+      probe.setTimeout(2000, () => probe.destroy());
+    })
+  );
   try {
     await bindWorkbench(server, '127.0.0.1', 0, registry);
     assert.ok(candidates.length >= 2);

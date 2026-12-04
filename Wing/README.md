@@ -54,4 +54,8 @@ npm test
 npm run build:desktop
 ```
 
+Wing uses the engine's toolchain: Node.js 26.7.0, and TypeScript 7.0.2 for the typecheck. TypeScript 7 offers no per-file transpiler, so the server removes the types of game modules with sucrase 3.35.1, which keeps their comments and layout, and reads the JavaScript left with acorn 8.19.0, the version the engine uses, to check it and find its imports. `npm run build:desktop` refuses any other Node, because the package carries the Node that builds it as its runtime.
+
+The three browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
+
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.

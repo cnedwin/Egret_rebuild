@@ -27,7 +27,12 @@ function parseCallerLine() {
 
 function hexString(num) {
   if (typeof num !== 'number' || !Number.isFinite(num)) return null;
-  return '#' + Math.max(0, Math.min(0xffffff, Math.floor(num))).toString(16).padStart(6, '0');
+  return (
+    '#' +
+    Math.max(0, Math.min(0xffffff, Math.floor(num)))
+      .toString(16)
+      .padStart(6, '0')
+  );
 }
 
 function createInputInterceptor(realKeys, realPointer, runtime) {
@@ -56,7 +61,8 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
     axis() {
       if (virtualAxis) return virtualAxis;
       const a = realKeys.axis();
-      let vx = 0, vy = 0;
+      let vx = 0,
+        vy = 0;
       if (virtualDown.has('left') || virtualDown.has('a')) vx -= 1;
       if (virtualDown.has('right') || virtualDown.has('d')) vx += 1;
       if (virtualDown.has('up') || virtualDown.has('w')) vy -= 1;
@@ -137,9 +143,10 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
 }
 
 function createWingController(mode, initialConfig) {
-  const projectId = initialConfig.projectId
-    || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '')
-    || 'default';
+  const projectId =
+    initialConfig.projectId ||
+    (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '') ||
+    'default';
   const tuning = { ...(initialConfig.tuning || {}) };
   const slots = { ...(initialConfig.slots || {}) };
   const tables = JSON.parse(JSON.stringify(initialConfig.tables || {}));
@@ -191,7 +198,9 @@ function createWingController(mode, initialConfig) {
       activeDraftKeyHandler = null;
     }
     if (activeDraftOverlay) {
-      try { activeDraftOverlay.remove(); } catch {}
+      try {
+        activeDraftOverlay.remove();
+      } catch {}
       activeDraftOverlay = null;
     }
   }
@@ -220,7 +229,7 @@ function createWingController(mode, initialConfig) {
     currentRunInputs: [],
     ring: [],
     snapshots: [], // { frame, time, dataUrl, state, event }
-    events: [],    // { id, frame, time, kind, label }
+    events: [], // { id, frame, time, kind, label }
     latestState: {},
     errors: [],
     warnings: [],
@@ -324,13 +333,14 @@ function createWingController(mode, initialConfig) {
 
       if (runtime.mode === '3d' && n.x !== undefined && n.z !== undefined && runtime.project3D && g.camera?.node) {
         try {
-          const vp = runtime.project3D(
-            { x: n.x, y: (n.y || 0) + (n.middleY || 0), z: n.z },
-            g.camera.node,
-            { x: 0, y: 0, width: rect.width, height: rect.height }
-          );
+          const vp = runtime.project3D({ x: n.x, y: (n.y || 0) + (n.middleY || 0), z: n.z }, g.camera.node, {
+            x: 0,
+            y: 0,
+            width: rect.width,
+            height: rect.height
+          });
           if (!vp || vp.behind) continue;
-          const radiusPx = Math.max(24, ((n.halfX || 0.6) * 90) * (n.scale || 1));
+          const radiusPx = Math.max(24, (n.halfX || 0.6) * 90 * (n.scale || 1));
           out.push({
             id,
             label: rec.label,
@@ -362,8 +372,8 @@ function createWingController(mode, initialConfig) {
 
       // 2D DisplayObject
       const isUi = rec.layerKind === 'ui';
-      const vx = isUi ? 0 : (g.view?.x || 0);
-      const vy = isUi ? 0 : (g.view?.y || 0);
+      const vx = isUi ? 0 : g.view?.x || 0;
+      const vy = isUi ? 0 : g.view?.y || 0;
       const rawW = Math.max(24, Number(n.width) || rec.approxW || 44) * Math.abs(n.scaleX ?? 1);
       const rawH = Math.max(24, Number(n.height) || rec.approxH || 44) * Math.abs(n.scaleY ?? 1);
       const stageX = (Number(n.x) || 0) - vx;
@@ -423,7 +433,10 @@ function createWingController(mode, initialConfig) {
           const ctx = c.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
           c.toBlob(blob => {
-            if (!blob) { reject(new Error('SVG 转纹理失败')); return; }
+            if (!blob) {
+              reject(new Error('SVG 转纹理失败'));
+              return;
+            }
             resolve(URL.createObjectURL(blob));
           }, 'image/png');
         } catch (e) {
@@ -444,7 +457,9 @@ function createWingController(mode, initialConfig) {
       if (!url) {
         audioSlotUrls.delete(slotId);
         if (slotId.endsWith('-bgm') && bgmAudioEl) {
-          try { bgmAudioEl.pause(); } catch {}
+          try {
+            bgmAudioEl.pause();
+          } catch {}
           bgmAudioEl = null;
         }
       } else {
@@ -469,17 +484,23 @@ function createWingController(mode, initialConfig) {
 
     const clearMountedVisuals = () => {
       if (holder.imageSprite) {
-        try { g.remove(holder.imageSprite); } catch {}
+        try {
+          g.remove(holder.imageSprite);
+        } catch {}
         holder.imageSprite = null;
       }
       if (Array.isArray(holder.animSprites) && holder.animSprites.length) {
         for (const sp of holder.animSprites) {
-          try { g.remove(sp); } catch {}
+          try {
+            g.remove(sp);
+          } catch {}
         }
         holder.animSprites = [];
       }
       if (holder.spineRig?.rootNode) {
-        try { g.remove(holder.spineRig.rootNode); } catch {}
+        try {
+          g.remove(holder.spineRig.rootNode);
+        } catch {}
         holder.spineRig = null;
       }
     };
@@ -522,12 +543,18 @@ function createWingController(mode, initialConfig) {
             bn.scaleX = b.scaleX ?? 1;
             bn.scaleY = b.scaleY ?? 1;
             boneNodes.set(b.name, bn);
-            baseTransforms.set(b.name, { x: bn.x, y: bn.y, rotation: bn.rotation, scaleX: bn.scaleX, scaleY: bn.scaleY });
+            baseTransforms.set(b.name, {
+              x: bn.x,
+              y: bn.y,
+              rotation: bn.rotation,
+              scaleX: bn.scaleX,
+              scaleY: bn.scaleY
+            });
           }
 
           const skinEntry = Array.isArray(spineDoc.skins)
             ? (spineDoc.skins.find(s => s.name === 'default') || spineDoc.skins[0])?.attachments || {}
-            : (spineDoc.skins?.default || {});
+            : spineDoc.skins?.default || {};
 
           const regions = meta.regions || {};
           for (const slotDef of spineDoc.slots || []) {
@@ -545,7 +572,7 @@ function createWingController(mode, initialConfig) {
             cnv.height = ch;
             const ctx2d = cnv.getContext('2d');
             ctx2d.drawImage(atlasImg, Number(reg.x) || 0, Number(reg.y) || 0, cw, ch, 0, 0, cw, ch);
-            const partBlobUrl = await new Promise((resolve) => {
+            const partBlobUrl = await new Promise(resolve => {
               cnv.toBlob(b => resolve(b ? URL.createObjectURL(b) : cnv.toDataURL('image/png')), 'image/png');
             });
 
@@ -622,8 +649,12 @@ function createWingController(mode, initialConfig) {
   }
 
   const wing = {
-    get mode() { return runtime.mode; },
-    get slots() { return { ...slots }; },
+    get mode() {
+      return runtime.mode;
+    },
+    get slots() {
+      return { ...slots };
+    },
     tune(key, fallback) {
       if (Object.prototype.hasOwnProperty.call(tuning, key)) {
         return tuning[key];
@@ -647,9 +678,15 @@ function createWingController(mode, initialConfig) {
       const container = g.sprite(undefined, opts.layer);
       container.x = x;
       container.y = y;
-      const fallbackSprite = g.sprite(opts.fallbackDraw || (gr => {
-        gr.beginFill(0x38bdf8, 0.85).drawRoundRect(-width / 2, -height / 2, width, height, 12).endFill();
-      }), container);
+      const fallbackSprite = g.sprite(
+        opts.fallbackDraw ||
+          (gr => {
+            gr.beginFill(0x38bdf8, 0.85)
+              .drawRoundRect(-width / 2, -height / 2, width, height, 12)
+              .endFill();
+          }),
+        container
+      );
       registerEntity(container, {
         id: opts.id || slotId,
         label: opts.label || slotId,
@@ -729,9 +766,17 @@ function createWingController(mode, initialConfig) {
             label.scaleX = 0.55;
             label.scaleY = 0.55;
             g.tween(label)
-              .to({ y: sy - (opts.rise || 42), scaleX: opts.scale || 1.12, scaleY: opts.scale || 1.12 }, 0.22, 'backOut')
+              .to(
+                { y: sy - (opts.rise || 42), scaleX: opts.scale || 1.12, scaleY: opts.scale || 1.12 },
+                0.22,
+                'backOut'
+              )
               .to({ y: sy - (opts.rise || 42) - 16, alpha: 0 }, 0.42, 'quadIn')
-              .call(() => { try { g.remove(label); } catch {} });
+              .call(() => {
+                try {
+                  g.remove(label);
+                } catch {}
+              });
           }
         } catch {}
       },
@@ -757,7 +802,11 @@ function createWingController(mode, initialConfig) {
           ghost.alpha = opts.alpha ?? 0.38;
           g.tween(ghost)
             .to({ alpha: 0, scaleX: 0.2, scaleY: 0.2 }, opts.life || 0.22, 'quadOut')
-            .call(() => { try { g.remove(ghost); } catch {} });
+            .call(() => {
+              try {
+                g.remove(ghost);
+              } catch {}
+            });
         } catch {}
       },
       telegraphRing(x, y, radius = 48, durationSec = 0.65, onFire = null) {
@@ -770,11 +819,13 @@ function createWingController(mode, initialConfig) {
           gr.beginFill(0xf43f5e, 0.14).drawCircle(0, 0, radius).endFill();
           gr.lineStyle(2.5, 0xf43f5e, 0.85).drawCircle(0, 0, radius);
         });
-        outer.x = x; outer.y = y;
+        outer.x = x;
+        outer.y = y;
         const inner = g.sprite(gr => {
           gr.lineStyle(2, 0xfde047, 0.9).drawCircle(0, 0, radius);
         });
-        inner.x = x; inner.y = y;
+        inner.x = x;
+        inner.y = y;
         activeTelegraphs.push({
           elapsed: 0,
           duration: Math.max(0.12, durationSec),
@@ -811,17 +862,25 @@ function createWingController(mode, initialConfig) {
             'background:linear-gradient(90deg,rgba(9,13,26,0),rgba(9,13,26,0.92) 18%,rgba(9,13,26,0.92) 82%,rgba(9,13,26,0))',
             `border-top:1px solid ${accentCss};border-bottom:1px solid ${accentCss}`
           ].join(';');
-          el.innerHTML = `<div style="font-size:18px;font-weight:800;color:${accentCss};letter-spacing:0.06em">${title}</div>` +
+          el.innerHTML =
+            `<div style="font-size:18px;font-weight:800;color:${accentCss};letter-spacing:0.06em">${title}</div>` +
             (subtitle ? `<div style="font-size:12px;color:#cbd5e1;margin-top:2px">${subtitle}</div>` : '');
           document.body.appendChild(el);
           requestAnimationFrame(() => {
             el.style.opacity = '1';
             el.style.transform = 'translate(-50%,0)';
           });
-          setTimeout(() => {
-            el.style.opacity = '0';
-            setTimeout(() => { try { el.remove(); } catch {} }, 280);
-          }, Math.max(600, holdSec * 1000));
+          setTimeout(
+            () => {
+              el.style.opacity = '0';
+              setTimeout(() => {
+                try {
+                  el.remove();
+                } catch {}
+              }, 280);
+            },
+            Math.max(600, holdSec * 1000)
+          );
         } catch {}
       },
       draftCards(title, cards = [], onSelect = null) {
@@ -842,7 +901,8 @@ function createWingController(mode, initialConfig) {
 
         const header = document.createElement('div');
         header.style.cssText = 'text-align:center';
-        header.innerHTML = `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${title || '🎴 战技觉醒 · 三选一构筑'}</div>` +
+        header.innerHTML =
+          `<div style="font-size:20px;font-weight:800;color:#fde047;letter-spacing:0.04em">${title || '🎴 战技觉醒 · 三选一构筑'}</div>` +
           `<div style="font-size:12px;color:#94a3b8;margin-top:4px">点击卡片或按键盘【1 / 2 / 3】立即进化流派并继续激战</div>`;
         overlay.appendChild(header);
 
@@ -851,7 +911,9 @@ function createWingController(mode, initialConfig) {
 
         const choose = (card, idx) => {
           cleanupJuiceOverlays();
-          try { runtime.rawGame?.sfx?.play('powerup', { pitch: 1.08 }); } catch {}
+          try {
+            runtime.rawGame?.sfx?.play('powerup', { pitch: 1.08 });
+          } catch {}
           wing.emitEvent('milestone', `构筑觉醒：${card.name}`);
           if (onSelect) onSelect(card, idx);
         };
@@ -864,8 +926,14 @@ function createWingController(mode, initialConfig) {
             'background:linear-gradient(160deg,rgba(19,28,51,0.96),rgba(11,17,32,0.96))',
             'border:1px solid rgba(56,189,248,0.42);color:#f8fafc;box-shadow:0 14px 32px rgba(0,0,0,0.55);transition:transform 0.14s ease,border-color 0.14s ease'
           ].join(';');
-          btn.onmouseenter = () => { btn.style.transform = 'translateY(-4px)'; btn.style.borderColor = '#fde047'; };
-          btn.onmouseleave = () => { btn.style.transform = 'translateY(0)'; btn.style.borderColor = 'rgba(56,189,248,0.42)'; };
+          btn.onmouseenter = () => {
+            btn.style.transform = 'translateY(-4px)';
+            btn.style.borderColor = '#fde047';
+          };
+          btn.onmouseleave = () => {
+            btn.style.transform = 'translateY(0)';
+            btn.style.borderColor = 'rgba(56,189,248,0.42)';
+          };
           btn.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <span style="font-size:22px">${card.icon || '⚡'}</span>
@@ -874,7 +942,10 @@ function createWingController(mode, initialConfig) {
             <div style="font-size:14.5px;font-weight:700;color:#fef08a;margin-bottom:5px">${card.name}</div>
             <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${card.desc}</div>
           `;
-          btn.onclick = (ev) => { ev.stopPropagation(); choose(card, idx); };
+          btn.onclick = ev => {
+            ev.stopPropagation();
+            choose(card, idx);
+          };
           row.appendChild(btn);
         });
 
@@ -882,7 +953,7 @@ function createWingController(mode, initialConfig) {
         document.body.appendChild(overlay);
         activeDraftOverlay = overlay;
 
-        activeDraftKeyHandler = (ev) => {
+        activeDraftKeyHandler = ev => {
           if (ev.key === '1' && cards[0]) choose(cards[0], 0);
           else if (ev.key === '2' && cards[1]) choose(cards[1], 1);
           else if (ev.key === '3' && cards[2]) choose(cards[2], 2);
@@ -964,8 +1035,12 @@ function createWingController(mode, initialConfig) {
           cur.update(dt, wrappedGame || runtime.wrappedGame, wing);
         }
       },
-      get current() { return activeSceneId; },
-      list() { return Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })); }
+      get current() {
+        return activeSceneId;
+      },
+      list() {
+        return Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon }));
+      }
     },
 
     // =========================================================================
@@ -1050,15 +1125,17 @@ function createWingController(mode, initialConfig) {
         document.body.appendChild(overlay);
         activeDraftOverlay = overlay;
 
-        card.querySelector('[data-testid="btn-sim-ad-reward"]').onclick = (ev) => {
+        card.querySelector('[data-testid="btn-sim-ad-reward"]').onclick = ev => {
           ev.stopPropagation();
           cleanupJuiceOverlays();
-          try { runtime.rawGame?.sfx?.play('powerup', { pitch: 1.15 }); } catch {}
+          try {
+            runtime.rawGame?.sfx?.play('powerup', { pitch: 1.15 });
+          } catch {}
           wing.commercial.track('ad_rewarded', { placement });
           wing.emitEvent('milestone', `📺 激励广告发奖：${placement}`);
           if (onReward) onReward();
         };
-        card.querySelector('[data-testid="btn-sim-ad-skip"]').onclick = (ev) => {
+        card.querySelector('[data-testid="btn-sim-ad-skip"]').onclick = ev => {
           ev.stopPropagation();
           cleanupJuiceOverlays();
           wing.commercial.track('ad_skipped', { placement });
@@ -1111,9 +1188,11 @@ function createWingController(mode, initialConfig) {
     if (typeof propSpec.scaleY === 'number') sp.scaleY = propSpec.scaleY;
 
     if (propSpec.kind === 'custom-sprite' && propSpec.imageUrl) {
-      ensureWebglCompatibleImageUrl(propSpec.imageUrl).then(texUrl => {
-        g.image(texUrl, { x: 0, y: 0, width: 64, height: 64, layer: sp }).catch(() => {});
-      }).catch(() => {});
+      ensureWebglCompatibleImageUrl(propSpec.imageUrl)
+        .then(texUrl => {
+          g.image(texUrl, { x: 0, y: 0, width: 64, height: 64, layer: sp }).catch(() => {});
+        })
+        .catch(() => {});
     }
 
     registerEntity(sp, {
@@ -1140,7 +1219,12 @@ function createWingController(mode, initialConfig) {
     const h = Number(spec.height) || 44;
     const dw = runtime.designWidth || 960;
     const dh = runtime.designHeight || 540;
-    const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || { top: 0, right: 0, bottom: 0, left: 0 };
+    const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || {
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    };
     const anchor = spec.anchor || 'free';
     if (anchor === 'top-left-safe') {
       return { x: Math.round(18 + insets.left + w * 0.5), y: Math.round(16 + insets.top + h * 0.5) };
@@ -1173,11 +1257,51 @@ function createWingController(mode, initialConfig) {
     if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
 
     const defaults = {
-      'currency-bar': { width: 176, height: 38, label: '顶部资源胶囊', text: '星币', anchor: 'top-left-safe', action: 'rewarded-ad', badge: '+' },
-      'hp-bar':       { width: 220, height: 28, label: '九宫格血条/进度条', text: '能量充能 100%', anchor: 'top-center-safe', action: 'none', badge: '' },
-      'scale9-btn':   { width: 144, height: 46, label: '九宫格红点按钮', text: '🎁 每日抽奖', anchor: 'top-right-capsule-safe', action: 'open-popup', badge: '免费' },
-      'popup-panel':  { width: 344, height: 228, label: '九宫格背包/福利弹窗', text: '🎒 勇者补给箱 · 每日福利', anchor: 'center', action: 'claim-popup', badge: '' }
-    }[widgetSpec.kind] || { width: 144, height: 44, label: 'UI 组件', text: 'UI 按钮', anchor: 'free', action: 'none', badge: '' };
+      'currency-bar': {
+        width: 176,
+        height: 38,
+        label: '顶部资源胶囊',
+        text: '星币',
+        anchor: 'top-left-safe',
+        action: 'rewarded-ad',
+        badge: '+'
+      },
+      'hp-bar': {
+        width: 220,
+        height: 28,
+        label: '九宫格血条/进度条',
+        text: '能量充能 100%',
+        anchor: 'top-center-safe',
+        action: 'none',
+        badge: ''
+      },
+      'scale9-btn': {
+        width: 144,
+        height: 46,
+        label: '九宫格红点按钮',
+        text: '🎁 每日抽奖',
+        anchor: 'top-right-capsule-safe',
+        action: 'open-popup',
+        badge: '免费'
+      },
+      'popup-panel': {
+        width: 344,
+        height: 228,
+        label: '九宫格背包/福利弹窗',
+        text: '🎒 勇者补给箱 · 每日福利',
+        anchor: 'center',
+        action: 'claim-popup',
+        badge: ''
+      }
+    }[widgetSpec.kind] || {
+      width: 144,
+      height: 44,
+      label: 'UI 组件',
+      text: 'UI 按钮',
+      anchor: 'free',
+      action: 'none',
+      badge: ''
+    };
 
     const w = Number(widgetSpec.width) || defaults.width;
     const h = Number(widgetSpec.height) || defaults.height;
@@ -1204,22 +1328,38 @@ function createWingController(mode, initialConfig) {
     // Draw authentic Scale9 beveled commercial UI geometry
     g.sprite(gr => {
       if (widgetSpec.kind === 'currency-bar') {
-        gr.beginFill(0x101820, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 10).endFill();
+        gr.beginFill(0x101820, 0.92)
+          .drawRoundRect(-w / 2, -h / 2, w, h, 10)
+          .endFill();
         gr.lineStyle(1.6, 0x65dcd1, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 10);
         // Gold coin icon
-        gr.beginFill(0xfbbf24).drawCircle(-w / 2 + 20, 0, 10).endFill();
+        gr.beginFill(0xfbbf24)
+          .drawCircle(-w / 2 + 20, 0, 10)
+          .endFill();
         gr.lineStyle(1.5, 0xfef08a).drawCircle(-w / 2 + 20, 0, 7);
         // Right '+' button cap
-        gr.beginFill(0x007f82).drawRoundRect(w / 2 - 30, -h / 2 + 5, 25, h - 10, 6).endFill();
+        gr.beginFill(0x007f82)
+          .drawRoundRect(w / 2 - 30, -h / 2 + 5, 25, h - 10, 6)
+          .endFill();
       } else if (widgetSpec.kind === 'hp-bar') {
-        gr.beginFill(0x101820, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 8).endFill();
-        gr.beginFill(0x10b981, 0.95).drawRoundRect(-w / 2 + 3, -h / 2 + 3, (w - 6) * 0.86, h - 6, 6).endFill();
-        gr.beginFill(0x6ee7b7, 0.35).drawRoundRect(-w / 2 + 5, -h / 2 + 4, (w - 10) * 0.84, (h - 8) * 0.42, 4).endFill();
+        gr.beginFill(0x101820, 0.9)
+          .drawRoundRect(-w / 2, -h / 2, w, h, 8)
+          .endFill();
+        gr.beginFill(0x10b981, 0.95)
+          .drawRoundRect(-w / 2 + 3, -h / 2 + 3, (w - 6) * 0.86, h - 6, 6)
+          .endFill();
+        gr.beginFill(0x6ee7b7, 0.35)
+          .drawRoundRect(-w / 2 + 5, -h / 2 + 4, (w - 10) * 0.84, (h - 8) * 0.42, 4)
+          .endFill();
         gr.lineStyle(1.5, 0x65dcd1, 0.8).drawRoundRect(-w / 2, -h / 2, w, h, 8);
       } else if (widgetSpec.kind === 'popup-panel') {
         // Nine-slice modal backdrop & header ribbon
-        gr.beginFill(0x0b141b, 0.96).drawRoundRect(-w / 2, -h / 2, w, h, 12).endFill();
-        gr.beginFill(0x007f82, 0.95).drawRoundRect(-w / 2, -h / 2, w, 38, 12).endFill();
+        gr.beginFill(0x0b141b, 0.96)
+          .drawRoundRect(-w / 2, -h / 2, w, h, 12)
+          .endFill();
+        gr.beginFill(0x007f82, 0.95)
+          .drawRoundRect(-w / 2, -h / 2, w, 38, 12)
+          .endFill();
         gr.lineStyle(2, 0x65dcd1, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 12);
         // 2x3 Backpack / Gacha Item Slots
         const cols = 3;
@@ -1234,16 +1374,26 @@ function createWingController(mode, initialConfig) {
             const sy = -h / 2 + 50 + r * (slotH + 10);
             gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
             gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
-            gr.beginFill(itemColors[r * 3 + c], 0.9).drawCircle(sx + slotW / 2, sy + slotH / 2, 13).endFill();
+            gr.beginFill(itemColors[r * 3 + c], 0.9)
+              .drawCircle(sx + slotW / 2, sy + slotH / 2, 13)
+              .endFill();
           }
         }
         // Bottom claim CTA button inside modal
-        gr.beginFill(0x65dcd1).drawRoundRect(-78, h / 2 - 40, 156, 30, 8).endFill();
+        gr.beginFill(0x65dcd1)
+          .drawRoundRect(-78, h / 2 - 40, 156, 30, 8)
+          .endFill();
       } else {
         // Scale9 beveled button (bottom lip + main body + top highlight)
-        gr.beginFill(0x005254).drawRoundRect(-w / 2, -h / 2 + 3, w, h, 10).endFill();
-        gr.beginFill(0x007f82).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10).endFill();
-        gr.beginFill(0x65dcd1, 0.25).drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, 7).endFill();
+        gr.beginFill(0x005254)
+          .drawRoundRect(-w / 2, -h / 2 + 3, w, h, 10)
+          .endFill();
+        gr.beginFill(0x007f82)
+          .drawRoundRect(-w / 2, -h / 2, w, h - 3, 10)
+          .endFill();
+        gr.beginFill(0x65dcd1, 0.25)
+          .drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, 7)
+          .endFill();
         gr.lineStyle(1.5, 0x65dcd1, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10);
       }
     }, container);
@@ -1251,25 +1401,67 @@ function createWingController(mode, initialConfig) {
     // Label text
     if (widgetSpec.kind === 'currency-bar') {
       const coinsVal = wing.save.get('coins', 100);
-      labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, { x: -4, y: -8, size: 14, color: 0xffffff, align: 'center', bold: true, layer: container });
+      labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, {
+        x: -4,
+        y: -8,
+        size: 14,
+        color: 0xffffff,
+        align: 'center',
+        bold: true,
+        layer: container
+      });
       g.text('+', { x: w / 2 - 17, y: -9, size: 16, color: 0xffffff, align: 'center', bold: true, layer: container });
     } else if (widgetSpec.kind === 'popup-panel') {
-      labelNode = g.text(widgetSpec.text, { x: 0, y: -h / 2 + 10, size: 15, color: 0xffffff, align: 'center', bold: true, layer: container });
-      g.text('✨ 点击领取 +88 星币', { x: 0, y: h / 2 - 33, size: 13, color: 0x0b141b, align: 'center', bold: true, layer: container });
+      labelNode = g.text(widgetSpec.text, {
+        x: 0,
+        y: -h / 2 + 10,
+        size: 15,
+        color: 0xffffff,
+        align: 'center',
+        bold: true,
+        layer: container
+      });
+      g.text('✨ 点击领取 +88 星币', {
+        x: 0,
+        y: h / 2 - 33,
+        size: 13,
+        color: 0x0b141b,
+        align: 'center',
+        bold: true,
+        layer: container
+      });
     } else {
-      labelNode = g.text(widgetSpec.text, { x: 0, y: -8, size: widgetSpec.kind === 'hp-bar' ? 12 : 14, color: 0xffffff, align: 'center', bold: true, layer: container });
+      labelNode = g.text(widgetSpec.text, {
+        x: 0,
+        y: -8,
+        size: widgetSpec.kind === 'hp-bar' ? 12 : 14,
+        color: 0xffffff,
+        align: 'center',
+        bold: true,
+        layer: container
+      });
     }
 
     // Classic Mini-Game Red-Dot Notification Badge (`🔴 免费` / `3`)
     if (widgetSpec.badge && widgetSpec.kind !== 'currency-bar') {
       badgeNode = g.sprite(gr => {
         const bw = Math.max(20, String(widgetSpec.badge).length * 11 + 10);
-        gr.beginFill(0xf43f5e).drawRoundRect(-bw / 2, -10, bw, 20, 10).endFill();
+        gr.beginFill(0xf43f5e)
+          .drawRoundRect(-bw / 2, -10, bw, 20, 10)
+          .endFill();
         gr.lineStyle(1.5, 0xffffff).drawRoundRect(-bw / 2, -10, bw, 20, 10);
       }, container);
       badgeNode.x = w / 2 - 6;
       badgeNode.y = -h / 2 + 2;
-      g.text(String(widgetSpec.badge), { x: 0, y: -7, size: 11, color: 0xffffff, align: 'center', bold: true, layer: badgeNode });
+      g.text(String(widgetSpec.badge), {
+        x: 0,
+        y: -7,
+        size: 11,
+        color: 0xffffff,
+        align: 'center',
+        bold: true,
+        layer: badgeNode
+      });
     }
 
     registerEntity(container, {
@@ -1317,7 +1509,11 @@ function createWingController(mode, initialConfig) {
     }
     rawGame.sfx.play = (name, opts) => {
       try {
-        if (typeof Audio !== 'undefined' && audioSlotUrls.size > 0 && ['coin', 'hit', 'powerup', 'pop', 'win'].includes(name)) {
+        if (
+          typeof Audio !== 'undefined' &&
+          audioSlotUrls.size > 0 &&
+          ['coin', 'hit', 'powerup', 'pop', 'win'].includes(name)
+        ) {
           const customUrl = audioSlotUrls.get(`sfx-${name}`) || Array.from(audioSlotUrls.values())[0];
           if (customUrl) {
             const clip = new Audio(customUrl);
@@ -1338,37 +1534,58 @@ function createWingController(mode, initialConfig) {
         if (prop === 'rect') {
           return (x, y, w, h, color, layer) => {
             const s = target.rect(x, y, w, h, color, layer);
-            registerEntity(s, { kind: 'rect', width: w, height: h, color, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            registerEntity(s, {
+              kind: 'rect',
+              width: w,
+              height: h,
+              color,
+              layerKind: layer === target.ui ? 'ui' : 'world',
+              source: parseCallerLine()
+            });
             return s;
           };
         }
         if (prop === 'circle') {
           return (x, y, r, color, layer) => {
             const s = target.circle(x, y, r, color, layer);
-            registerEntity(s, { kind: 'circle', width: r * 2, height: r * 2, color, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            registerEntity(s, {
+              kind: 'circle',
+              width: r * 2,
+              height: r * 2,
+              color,
+              layerKind: layer === target.ui ? 'ui' : 'world',
+              source: parseCallerLine()
+            });
             return s;
           };
         }
         if (prop === 'sprite') {
           return (draw, layer) => {
-            const safeDraw = typeof draw === 'function'
-              ? (gr) => {
-                  if (gr && typeof gr.closePath !== 'function') gr.closePath = () => gr;
-                  if (gr && typeof gr.beginRadialGradientFill === 'function' && !gr.__wingRadialShimmed) {
-                    const origRadial = gr.beginRadialGradientFill.bind(gr);
-                    gr.beginRadialGradientFill = (...args) => {
-                      if (args.length >= 7 && Array.isArray(args[6])) {
-                        return origRadial(args[3], args[4], args[5], args[6]);
-                      }
-                      return origRadial(...args);
-                    };
-                    gr.__wingRadialShimmed = true;
+            const safeDraw =
+              typeof draw === 'function'
+                ? gr => {
+                    if (gr && typeof gr.closePath !== 'function') gr.closePath = () => gr;
+                    if (gr && typeof gr.beginRadialGradientFill === 'function' && !gr.__wingRadialShimmed) {
+                      const origRadial = gr.beginRadialGradientFill.bind(gr);
+                      gr.beginRadialGradientFill = (...args) => {
+                        if (args.length >= 7 && Array.isArray(args[6])) {
+                          return origRadial(args[3], args[4], args[5], args[6]);
+                        }
+                        return origRadial(...args);
+                      };
+                      gr.__wingRadialShimmed = true;
+                    }
+                    return draw(gr);
                   }
-                  return draw(gr);
-                }
-              : draw;
+                : draw;
             const s = target.sprite(safeDraw, layer);
-            registerEntity(s, { kind: 'sprite', width: 56, height: 56, layerKind: layer === target.ui ? 'ui' : 'world', source: parseCallerLine() });
+            registerEntity(s, {
+              kind: 'sprite',
+              width: 56,
+              height: 56,
+              layerKind: layer === target.ui ? 'ui' : 'world',
+              source: parseCallerLine()
+            });
             return s;
           };
         }
@@ -1438,7 +1655,7 @@ function createWingController(mode, initialConfig) {
           };
         }
         if (prop === 'remove') {
-          return (item) => {
+          return item => {
             if (item && item.__wingEntityId) entities.delete(item.__wingEntityId);
             return target.remove(item);
           };
@@ -1502,7 +1719,7 @@ function createWingController(mode, initialConfig) {
     // Step Organic Multi-State Character Rig & 4-State Sprite Sheet Animator (Zero Stiff Cardboard Cutouts!)
     if (runtime.mode === '2d' && slotHolders.size > 0) {
       const stepDt = dt > 0 ? dt : 1 / 60;
-      const nowT = runtime.rawGame?.time || (runtime.frameCount / 60);
+      const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
       for (const h of slotHolders.values()) {
         if (!h.container || h.container.removed) continue;
         const dx = (Number(h.container.x) || 0) - h.prevX;
@@ -1523,14 +1740,15 @@ function createWingController(mode, initialConfig) {
           const rig = h.spineRig;
           rig.animTime += stepDt;
           const anims = rig.spineDoc.animations || {};
-          const pickAnim = (names) => names.map(n => anims[n]).find(Boolean) || null;
-          const activeAnim = h.hurtTimer > 0
-            ? (pickAnim(['hit', 'hurt', 'damage']) || pickAnim(['idle']))
-            : h.actionTimer > 0
-              ? (pickAnim(['attack', 'action', 'skill', 'slash']) || pickAnim(['move', 'run', 'idle']))
-              : isMoving
-                ? (pickAnim(['move', 'run', 'walk']) || pickAnim(['idle']))
-                : (pickAnim(['idle', 'stand']) || Object.values(anims)[0]);
+          const pickAnim = names => names.map(n => anims[n]).find(Boolean) || null;
+          const activeAnim =
+            h.hurtTimer > 0
+              ? pickAnim(['hit', 'hurt', 'damage']) || pickAnim(['idle'])
+              : h.actionTimer > 0
+                ? pickAnim(['attack', 'action', 'skill', 'slash']) || pickAnim(['move', 'run', 'idle'])
+                : isMoving
+                  ? pickAnim(['move', 'run', 'walk']) || pickAnim(['idle'])
+                  : pickAnim(['idle', 'stand']) || Object.values(anims)[0];
 
           rig.rootNode.scaleX = rig.rigScale * h.facing;
           rig.rootNode.scaleY = rig.rigScale;
@@ -1589,17 +1807,17 @@ function createWingController(mode, initialConfig) {
         let activeIdx = 0;
         if (hasSheet) {
           if (h.actionTimer > 0) activeIdx = 3;
-          else if (isMoving) activeIdx = (Math.floor(nowT * 9.5) % 2 === 0) ? 2 : 1;
-          else activeIdx = (Math.floor(nowT * 2.4) % 4 === 3) ? 1 : 0;
-          h.animSprites.forEach((sp, idx) => { sp.visible = idx === activeIdx; });
+          else if (isMoving) activeIdx = Math.floor(nowT * 9.5) % 2 === 0 ? 2 : 1;
+          else activeIdx = Math.floor(nowT * 2.4) % 4 === 3 ? 1 : 0;
+          h.animSprites.forEach((sp, idx) => {
+            sp.visible = idx === activeIdx;
+          });
         }
 
         const targets = hasSheet ? [h.animSprites[activeIdx]] : [h.imageSprite || h.fallbackSprite].filter(Boolean);
         for (const vis of targets) {
           if (!vis) continue;
-          const breath = isMoving
-            ? Math.sin(nowT * 15) * 0.065
-            : Math.sin(nowT * 3.8) * 0.042;
+          const breath = isMoving ? Math.sin(nowT * 15) * 0.065 : Math.sin(nowT * 3.8) * 0.042;
           const actionBoost = h.actionTimer > 0 ? 1.14 : 1.0;
           vis.scaleX = h.facing * (1 - breath * 0.75) * actionBoost;
           vis.scaleY = (1 + breath) * actionBoost;
@@ -1624,10 +1842,22 @@ function createWingController(mode, initialConfig) {
           tg.outer.alpha = 0.45 + 0.55 * Math.abs(Math.sin(p * Math.PI * 4));
         }
         if (tg.elapsed >= tg.duration) {
-          if (tg.outer) { try { runtime.rawGame?.remove(tg.outer); } catch {} }
-          if (tg.inner) { try { runtime.rawGame?.remove(tg.inner); } catch {} }
+          if (tg.outer) {
+            try {
+              runtime.rawGame?.remove(tg.outer);
+            } catch {}
+          }
+          if (tg.inner) {
+            try {
+              runtime.rawGame?.remove(tg.inner);
+            } catch {}
+          }
           activeTelegraphs.splice(i, 1);
-          if (tg.onFire) { try { tg.onFire(); } catch {} }
+          if (tg.onFire) {
+            try {
+              tg.onFire();
+            } catch {}
+          }
         }
       }
     }
@@ -1638,11 +1868,17 @@ function createWingController(mode, initialConfig) {
       heroShieldTimer = Math.max(0, heroShieldTimer - stepDt);
       let heroNode = null;
       for (const rec of entities.values()) {
-        if (rec.node && !rec.node.removed && rec.role === 'hero') { heroNode = rec.node; break; }
+        if (rec.node && !rec.node.removed && rec.role === 'hero') {
+          heroNode = rec.node;
+          break;
+        }
       }
       if (!heroNode) {
         for (const rec of entities.values()) {
-          if (rec.node && !rec.node.removed && rec.role === 'actor') { heroNode = rec.node; break; }
+          if (rec.node && !rec.node.removed && rec.role === 'actor') {
+            heroNode = rec.node;
+            break;
+          }
         }
       }
 
@@ -1663,28 +1899,37 @@ function createWingController(mode, initialConfig) {
               heroNode.y = Math.max(44, (Number(heroNode.y) || 0) - 68);
               wing.juice.squash(act.sp, 1.38, 0.65, 0.18);
               wing.juice.popup(act.sp.x, act.sp.y - 22, '🟢 弹射起飞!', { color: 0x6ee7b7, size: 16 });
-              try { runtime.rawGame?.sfx?.play('jump'); } catch {}
+              try {
+                runtime.rawGame?.sfx?.play('jump');
+              } catch {}
               wing.emitEvent('dash', '触发弹簧跳板');
             } else if (act.spec.kind === 'coin') {
               act.cooldown = 3.8;
               act.sp.alpha = 0.22;
               wing.save.add('coins', 10, 0);
               wing.juice.popup(act.sp.x, act.sp.y - 22, '+10 🪙 存入金库', { color: 0xfde047, size: 16 });
-              try { runtime.rawGame?.sfx?.play('coin', { pitch: 1.15 }); } catch {}
+              try {
+                runtime.rawGame?.sfx?.play('coin', { pitch: 1.15 });
+              } catch {}
               wing.emitEvent('hit', '拾取关卡星币 +10');
             } else if (act.spec.kind === 'shield') {
               act.cooldown = 5.5;
               act.sp.alpha = 0.24;
               heroShieldTimer = 4.5;
               wing.juice.popup(act.sp.x, act.sp.y - 22, '🛡️ 4.5s 圣盾护体!', { color: 0x67e8f9, size: 16 });
-              try { runtime.rawGame?.sfx?.play('powerup'); } catch {}
+              try {
+                runtime.rawGame?.sfx?.play('powerup');
+              } catch {}
               wing.emitEvent('bell', '激活护盾机关');
             } else if (act.spec.kind === 'hazard') {
               act.cooldown = 1.05;
               if (heroShieldTimer > 0) {
                 wing.juice.popup(act.sp.x, act.sp.y - 22, '🛡️ 圣盾格挡尖刺!', { color: 0x67e8f9, size: 15 });
               } else {
-                try { runtime.rawGame?.shake?.(6, 0.18); runtime.rawGame?.sfx?.play('hit'); } catch {}
+                try {
+                  runtime.rawGame?.shake?.(6, 0.18);
+                  runtime.rawGame?.sfx?.play('hit');
+                } catch {}
                 wing.juice.popup(act.sp.x, act.sp.y - 22, '⚠️ 触碰尖刺!', { color: 0xfb7185, size: 16 });
                 wing.emitEvent('miss', '触碰激光尖刺');
               }
@@ -1707,11 +1952,13 @@ function createWingController(mode, initialConfig) {
           uw.labelNode.text = `${uw.spec.text || '星币'}: ${curCoins}`;
         }
         if (justClicked && uw.container.visible !== false) {
-          const halfW = ((Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1)) * 0.5;
-          const halfH = ((Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1)) * 0.5;
+          const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
+          const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
           if (Math.abs(ptr.x - uw.container.x) <= halfW && Math.abs(ptr.y - uw.container.y) <= halfH) {
             wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
-            try { runtime.rawGame?.sfx?.play('pop'); } catch {}
+            try {
+              runtime.rawGame?.sfx?.play('pop');
+            } catch {}
             if (uw.badgeNode) uw.badgeNode.visible = false;
 
             const act = uw.spec.action || 'none';
@@ -1721,12 +1968,20 @@ function createWingController(mode, initialConfig) {
                 modalEntry.container.visible = !modalEntry.container.visible;
               } else {
                 wing.save.add('coins', 50, 100);
-                wing.juice.popup(uw.container.x, uw.container.y - 26, '+50 🪙 福利已领!', { color: 0xfde047, size: 17 });
+                wing.juice.popup(uw.container.x, uw.container.y - 26, '+50 🪙 福利已领!', {
+                  color: 0xfde047,
+                  size: 17
+                });
               }
             } else if (act === 'claim-popup') {
               wing.save.add('coins', 88, 100);
-              try { runtime.rawGame?.particles?.burst(uw.container.x, uw.container.y, { count: 22, color: 0x65dcd1 }); } catch {}
-              wing.juice.popup(uw.container.x, uw.container.y - 40, '🎉 领取成功 +88 🪙!', { color: 0x65dcd1, size: 18 });
+              try {
+                runtime.rawGame?.particles?.burst(uw.container.x, uw.container.y, { count: 22, color: 0x65dcd1 });
+              } catch {}
+              wing.juice.popup(uw.container.x, uw.container.y - 40, '🎉 领取成功 +88 🪙!', {
+                color: 0x65dcd1,
+                size: 18
+              });
               uw.container.visible = false;
             } else if (act === 'rewarded-ad') {
               wing.commercial.rewardedAd({
@@ -1734,7 +1989,10 @@ function createWingController(mode, initialConfig) {
                 rewardText: '领取 +150 星币',
                 onReward: () => {
                   wing.save.add('coins', 150, 100);
-                  wing.juice.popup(uw.container.x, uw.container.y + 28, '+150 🪙 激励到账!', { color: 0xfde047, size: 17 });
+                  wing.juice.popup(uw.container.x, uw.container.y + 28, '+150 🪙 激励到账!', {
+                    color: 0xfde047,
+                    size: 17
+                  });
                 }
               });
             } else if (act === 'buff-burst') {
@@ -1749,7 +2007,9 @@ function createWingController(mode, initialConfig) {
 
     if (runtime.frameCount % 12 === 0) {
       const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + slotHolders.size);
-      const vramMb = Number((6.4 + svgRasterCache.size * 0.28 + slotHolders.size * 0.35 + entities.size * 0.04).toFixed(1));
+      const vramMb = Number(
+        (6.4 + svgRasterCache.size * 0.28 + slotHolders.size * 0.35 + entities.size * 0.04).toFixed(1)
+      );
       postToWorkbench('telemetry', {
         frame: runtime.frameCount,
         fps: runtime.lowEndSim ? Math.min(30, runtime.fps) : runtime.fps,
@@ -1786,7 +2046,12 @@ function createWingController(mode, initialConfig) {
       for (const [k, v] of Object.entries(patch)) {
         tuning[k] = v;
         const set = tuneListeners.get(k);
-        if (set) set.forEach(fn => { try { fn(v); } catch {} });
+        if (set)
+          set.forEach(fn => {
+            try {
+              fn(v);
+            } catch {}
+          });
       }
       postToWorkbench('tuning-applied', { tuning: { ...tuning } });
     },
@@ -1794,9 +2059,14 @@ function createWingController(mode, initialConfig) {
       if (!nextTables || typeof nextTables !== 'object') return;
       for (const [k, v] of Object.entries(nextTables)) {
         tables[k] = JSON.parse(JSON.stringify(v));
-        const rows = Array.isArray(tables[k]) ? tables[k] : (tables[k]?.rows || []);
+        const rows = Array.isArray(tables[k]) ? tables[k] : tables[k]?.rows || [];
         const set = tableListeners.get(k);
-        if (set) set.forEach(fn => { try { fn(rows); } catch {} });
+        if (set)
+          set.forEach(fn => {
+            try {
+              fn(rows);
+            } catch {}
+          });
       }
       postToWorkbench('tables-applied', { tables: JSON.parse(JSON.stringify(tables)) });
     },
@@ -1823,10 +2093,12 @@ function createWingController(mode, initialConfig) {
       const rec = entities.get(entityId);
       if (!rec || !rec.node || runtime.mode !== '2d') return null;
       const g = runtime.rawGame;
-      const vx = rec.layerKind === 'ui' ? 0 : (g?.view?.x || 0);
-      const vy = rec.layerKind === 'ui' ? 0 : (g?.view?.y || 0);
-      const nx = Math.max(12, Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))) + vx;
-      const ny = Math.max(12, Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))) + vy;
+      const vx = rec.layerKind === 'ui' ? 0 : g?.view?.x || 0;
+      const vy = rec.layerKind === 'ui' ? 0 : g?.view?.y || 0;
+      const nx =
+        Math.max(12, Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))) + vx;
+      const ny =
+        Math.max(12, Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))) + vy;
       rec.node.x = nx;
       rec.node.y = ny;
 
@@ -1885,7 +2157,9 @@ function createWingController(mode, initialConfig) {
       // Re-mount cleanly so nine-slice text, badge, and safe-area anchor update in 0ms!
       const oldRec = entities.get(widgetId);
       if (oldRec?.node) {
-        try { runtime.rawGame?.remove(oldRec.node); } catch {}
+        try {
+          runtime.rawGame?.remove(oldRec.node);
+        } catch {}
         entities.delete(widgetId);
       }
       const wIdx = spawnedUiWidgets.findIndex(u => u.spec.id === widgetId);
@@ -1918,7 +2192,9 @@ function createWingController(mode, initialConfig) {
       delete layout.overrides[entityId];
       const rec = entities.get(entityId);
       if (rec?.node && rec.isSpawnedProp) {
-        try { runtime.rawGame?.remove(rec.node); } catch {}
+        try {
+          runtime.rawGame?.remove(rec.node);
+        } catch {}
         entities.delete(entityId);
       }
       const actorIdx = spawnedPropActors.findIndex(a => a.spec.id === entityId);
@@ -1974,9 +2250,8 @@ function createWingController(mode, initialConfig) {
     async replayRecentInputs(seconds = 5, customInputs = null) {
       if (!runtime.rawGame) return;
       const frames = Math.max(60, Math.min(900, Math.round(seconds * 60)));
-      const source = Array.isArray(customInputs) && customInputs.length > 0
-        ? customInputs
-        : runtime.currentRunInputs.slice(-frames);
+      const source =
+        Array.isArray(customInputs) && customInputs.length > 0 ? customInputs : runtime.currentRunInputs.slice(-frames);
       if (!source.length) return;
       runtime.replayQueue = source.map(s => ({ ...s }));
       runtime.replayCursor = 0;
@@ -1986,7 +2261,7 @@ function createWingController(mode, initialConfig) {
       await runtime.rawGame.restart();
       postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
     },
-    async runAutomatedAudit( stepCallback ) {
+    async runAutomatedAudit(stepCallback) {
       // Runs a deterministic 4-persona rapid probe over ~150 frames
       if (!runtime.rawGame || !stepCallback) return null;
       const wasStudioPaused = runtime.pausedByStudio;
@@ -1999,7 +2274,7 @@ function createWingController(mode, initialConfig) {
         {
           id: 'novice',
           name: '新手直觉探针',
-          makeInput: (f) => ({
+          makeInput: f => ({
             held: f % 50 < 12 ? (f % 100 < 50 ? ['left'] : ['right']) : [],
             pressed: f % 45 === 10 ? (f % 90 < 45 ? ['left', 'space'] : ['right', 'space']) : [],
             released: [],
@@ -2015,7 +2290,7 @@ function createWingController(mode, initialConfig) {
         {
           id: 'rusher',
           name: '高频连按压力探针',
-          makeInput: (f) => ({
+          makeInput: f => ({
             held: f % 6 < 3 ? ['right', 'up'] : ['left', 'space'],
             pressed: f % 8 === 0 ? ['left', 'right', 'space'] : [],
             released: [],
@@ -2031,7 +2306,7 @@ function createWingController(mode, initialConfig) {
         {
           id: 'skilled',
           name: '老手走位反制探针',
-          makeInput: (f) => ({
+          makeInput: f => ({
             held: f % 36 < 18 ? ['right', 'up'] : ['left', 'down'],
             pressed: f % 22 === 6 ? ['space'] : [],
             released: [],
@@ -2048,9 +2323,16 @@ function createWingController(mode, initialConfig) {
           id: 'idle',
           name: '挂机零输入探针',
           makeInput: () => ({
-            held: [], pressed: [], released: [], ax: 0, ay: 0,
-            px: runtime.designWidth / 2, py: runtime.designHeight / 2,
-            pDown: false, pPressed: false, pReleased: false
+            held: [],
+            pressed: [],
+            released: [],
+            ax: 0,
+            ay: 0,
+            px: runtime.designWidth / 2,
+            py: runtime.designHeight / 2,
+            pDown: false,
+            pPressed: false,
+            pReleased: false
           })
         }
       ];
@@ -2096,7 +2378,9 @@ function createWingController(mode, initialConfig) {
 
       const skilledRun = results.find(r => r.id === 'skilled');
       const idleRun = results.find(r => r.id === 'idle');
-      const skilledScore = Number(skilledRun?.endState?.score ?? skilledRun?.endState?.collected ?? skilledRun?.eventsTriggered ?? 0);
+      const skilledScore = Number(
+        skilledRun?.endState?.score ?? skilledRun?.endState?.collected ?? skilledRun?.eventsTriggered ?? 0
+      );
       const idleScore = Number(idleRun?.endState?.score ?? idleRun?.endState?.collected ?? 0);
 
       const report = {
@@ -2139,9 +2423,10 @@ async function fetchInitialProjectBoot() {
 
 export async function wingPlay(options) {
   const boot = await fetchInitialProjectBoot();
-  const egret2d = (typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play)
-    ? { play: globalThis.Egret.play }
-    : await import('/vendor/egret/egret2d.mjs');
+  const egret2d =
+    typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play
+      ? { play: globalThis.Egret.play }
+      : await import('/vendor/egret/egret2d.mjs');
   const ctrl = createWingController('2d', boot);
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
@@ -2150,7 +2435,7 @@ export async function wingPlay(options) {
   const userSetup = options.setup;
   const userUpdate = options.update;
 
-  const stepOne = (dt) => {
+  const stepOne = dt => {
     if (!wrappedGame) return;
     ctrl.stepInstrumentation(dt);
     if (userUpdate) userUpdate(dt, wrappedGame, ctrl.wing);
@@ -2199,24 +2484,28 @@ export async function wingPlay(options) {
 
   ctrl.runtime.stepOne = stepOne;
   if (typeof window !== 'undefined' && window.parent !== window) {
-    window.parent.postMessage({
-      source: 'egret-wing-stage',
-      type: 'ready',
-      mode: '2d',
-      width: ctrl.runtime.designWidth,
-      height: ctrl.runtime.designHeight,
-      scenes: ctrl.wing.scenes.list(),
-      currentScene: ctrl.wing.scenes.current
-    }, '*');
+    window.parent.postMessage(
+      {
+        source: 'egret-wing-stage',
+        type: 'ready',
+        mode: '2d',
+        width: ctrl.runtime.designWidth,
+        height: ctrl.runtime.designHeight,
+        scenes: ctrl.wing.scenes.list(),
+        currentScene: ctrl.wing.scenes.current
+      },
+      '*'
+    );
   }
   return rawGame;
 }
 
 export async function wingPlay3d(options) {
   const boot = await fetchInitialProjectBoot();
-  const egret3d = (typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d)
-    ? { play3d: window.Egret.play3d, projectToViewport3D: window.Egret.projectToViewport3D }
-    : await import('/vendor/egret/egret3d.mjs');
+  const egret3d =
+    typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d
+      ? { play3d: window.Egret.play3d, projectToViewport3D: window.Egret.projectToViewport3D }
+      : await import('/vendor/egret/egret3d.mjs');
   const ctrl = createWingController('3d', boot);
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
@@ -2226,7 +2515,7 @@ export async function wingPlay3d(options) {
   const userSetup = options.setup;
   const userUpdate = options.update;
 
-  const stepOne = (dt) => {
+  const stepOne = dt => {
     if (!wrappedGame) return;
     ctrl.stepInstrumentation(dt);
     if (userUpdate) userUpdate(dt, wrappedGame, ctrl.wing);
@@ -2259,13 +2548,16 @@ export async function wingPlay3d(options) {
 
   ctrl.runtime.stepOne = stepOne;
   if (typeof window !== 'undefined' && window.parent !== window) {
-    window.parent.postMessage({
-      source: 'egret-wing-stage',
-      type: 'ready',
-      mode: '3d',
-      width: ctrl.runtime.designWidth,
-      height: ctrl.runtime.designHeight
-    }, '*');
+    window.parent.postMessage(
+      {
+        source: 'egret-wing-stage',
+        type: 'ready',
+        mode: '3d',
+        width: ctrl.runtime.designWidth,
+        height: ctrl.runtime.designHeight
+      },
+      '*'
+    );
   }
   return rawGame;
 }
