@@ -13324,11 +13324,18 @@ export interface PlayLook3D {
     readonly sunIntensity?: number;
     /** The side the sun shines from, as `[x, y, z]`; y up. */
     readonly sunFrom?: readonly [number, number, number];
-    /** How thick the air is: 0 is clear, 0.02 a haze, 0.06 a fog. */
+    /** How thick the air is, 0 to 1: 0 is clear, 0.02 a haze, 0.06 a fog. Its colour is `background`. */
     readonly fog?: number;
 }
 /** The looks every game is given, by name. */
 export const PLAY_LOOKS_3D: Readonly<Record<PlayLookName3D, Required<PlayLook3D>>>;
+/**
+ * The look a name or an object stands for. A look the world could not be shown by is refused with
+ * `PLAY_OPTIONS_INVALID` instead: a strength given a colour, as `light: 0x2a3550`, would light the world white, and a
+ * colour given as the thickness of the fog, as `fog: 0x233d56` where other engines take the fog's colour, would hide
+ * the whole world behind the background.
+ */
+export function chosenLook3D(given: PlayLookName3D | PlayLook3D): PlayLook3D;
 /** Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. */
 export interface Play3DGame extends Omit<PlayGame, 'remove' | 'near' | 'overlaps' | 'hits' | 'hitsAll' | 'pushOut' | 'burst' | 'shake' | 'onTap'> {
     readonly scene: Scene3D;
@@ -13340,7 +13347,9 @@ export interface Play3DGame extends Omit<PlayGame, 'remove' | 'near' | 'overlaps
     /**
      * The light and air of the world: `'day'`, `'dusk'`, `'night'`, `'fog'` or `'snow'`, or the parts of one to change:
      * `{ background, sky, ground, light, sun, sunIntensity, sunFrom, fog }`, colours as `0xRRGGBB`, `sunFrom` the side
-     * the sun shines from as `[x, y, z]`, and `fog` its thickness, 0 for none. A restart keeps it.
+     * the sun shines from as `[x, y, z]`, and `fog` its thickness, 0 for none, at most 1. A restart keeps it. `light` and
+     * `sunIntensity` outside 0 to 16 and `fog` outside 0 to 1, as a colour given for either would be, are refused with
+     * `PLAY_OPTIONS_INVALID`.
      */
     look(look: PlayLookName3D | PlayLook3D): void;
     /** A box of this width, height and depth, its middle at the place given. */

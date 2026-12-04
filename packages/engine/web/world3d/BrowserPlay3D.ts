@@ -428,7 +428,7 @@ export interface PlayLook3D {
   readonly sunIntensity?: number;
   /** The side the sun shines from, as `[x, y, z]`; y up. */
   readonly sunFrom?: readonly [number, number, number];
-  /** How thick the air is: 0 is clear, 0.02 a haze, 0.06 a fog. */
+  /** How thick the air is, 0 to 1: 0 is clear, 0.02 a haze, 0.06 a fog. Its colour is `background`. */
   readonly fog?: number;
 }
 /** The looks every game is given, by name. */
@@ -484,6 +484,31 @@ export const PLAY_LOOKS_3D: Readonly<Record<PlayLookName3D, Required<PlayLook3D>
     fog: 0.025
   }
 });
+/** The thickest fog a look takes. At 1 a thing five units away is all but hidden; the looks given go to 0.06. */
+const THICKEST_FOG_3D = 1;
+/**
+ * The look a name or an object stands for. A look the world could not be shown by is refused with
+ * `PLAY_OPTIONS_INVALID` instead: a strength given a colour, as `light: 0x2a3550`, would light the world white, and a
+ * colour given as the thickness of the fog, as `fog: 0x233d56` where other engines take the fog's colour, would hide
+ * the whole world behind the background.
+ */
+export function chosenLook3D(given: PlayLookName3D | PlayLook3D): PlayLook3D {
+  const chosen = typeof given === 'string' ? PLAY_LOOKS_3D[given] : given;
+  if (chosen === undefined || chosen === null || typeof chosen !== 'object')
+    throw invalid("look is 'day', 'dusk', 'night', 'fog' or 'snow', or { background, sky, ground, sun, fog }");
+  for (const key of ['light', 'sunIntensity'] as const)
+    if (chosen[key] !== undefined && !(finite(chosen[key]) && chosen[key] >= 0 && chosen[key] <= 16))
+      throw invalid(
+        key +
+          ' is how strong the light is, 0 to 16 (night 0.22, day 0.9); its colour is ' +
+          (key === 'light' ? 'sky' : 'sun')
+      );
+  if (chosen.fog !== undefined && !(finite(chosen.fog) && chosen.fog >= 0 && chosen.fog <= THICKEST_FOG_3D))
+    throw invalid(
+      'fog is how thick the air is, 0 to ' + THICKEST_FOG_3D + ' (a haze 0.02, a fog 0.06); its colour is background'
+    );
+  return chosen;
+}
 /** Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. */
 export interface Play3DGame
   extends Omit<
@@ -499,7 +524,9 @@ export interface Play3DGame
   /**
    * The light and air of the world: `'day'`, `'dusk'`, `'night'`, `'fog'` or `'snow'`, or the parts of one to change:
    * `{ background, sky, ground, light, sun, sunIntensity, sunFrom, fog }`, colours as `0xRRGGBB`, `sunFrom` the side
-   * the sun shines from as `[x, y, z]`, and `fog` its thickness, 0 for none. A restart keeps it.
+   * the sun shines from as `[x, y, z]`, and `fog` its thickness, 0 for none, at most 1. A restart keeps it. `light` and
+   * `sunIntensity` outside 0 to 16 and `fog` outside 0 to 1, as a colour given for either would be, are refused with
+   * `PLAY_OPTIONS_INVALID`.
    */
   look(look: PlayLookName3D | PlayLook3D): void;
   /** A box of this width, height and depth, its middle at the place given. */
@@ -985,19 +1012,9 @@ export async function createPlay3DSession(
   // The side the sun shines from; a look changes it.
   const sunFrom: [number, number, number] = [8, 16, 10];
   const look = (given: PlayLookName3D | PlayLook3D): void => {
-    const chosen = typeof given === 'string' ? PLAY_LOOKS_3D[given] : given;
-    if (chosen === undefined || chosen === null || typeof chosen !== 'object')
-      throw invalid("look is 'day', 'dusk', 'night', 'fog' or 'snow', or { background, sky, ground, sun, fog }");
+    const chosen = chosenLook3D(given);
     const hex = (value: unknown): value is number =>
       Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 0xffffff;
-    // A strength given a colour, as 0x2a3550 for `light`, would light the world white: it is refused instead.
-    for (const key of ['light', 'sunIntensity'] as const)
-      if (chosen[key] !== undefined && !(finite(chosen[key]) && chosen[key] >= 0 && chosen[key] <= 16))
-        throw invalid(
-          key +
-            ' is how strong the light is, 0 to 16 (night 0.22, day 0.9); its colour is ' +
-            (key === 'light' ? 'sky' : 'sun')
-        );
     if (hex(chosen.background)) {
       scene.background = linearColor3D(chosen.background);
       if (scene.fog !== undefined) scene.fog = { ...scene.fog, color: linearColor3D(chosen.background) };
