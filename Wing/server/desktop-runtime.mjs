@@ -6,8 +6,8 @@
  *  1. Native OS Folder & File Picker Dialogs (`FolderBrowserDialog` / `OpenFileDialog` on Windows,
  *     `osascript` on macOS, `zenity` on Linux) + Native Explorer/Finder Reveal.
  *  2. Process Crash Shield + Native Sidecar Watchdog Telemetry (`EGRET_WING_DESKTOP_SHELL`, `EGRET_WING_WATCHDOG_RESTARTS`).
- *  3. SHA-256 Verified Atomic OTA Hot-Update Engine (`checkDesktopHotUpdate`, `applyDesktopHotUpdate`, `rollbackDesktopHotUpdate`)
- *     updating `dist/` + `public/` + `server/` in-place without reinstalling the 40~80MB desktop runtime or touching user games!
+ *  3. Read-only online update discovery. Apply and rollback are exercised with offline fixtures
+ *     until a trusted publisher signature chain is available.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -191,7 +191,10 @@ export function revealInFileManager(targetPath) {
 /**
  * Installs a non-fatal process crash shield & maintains crash recovery telemetry.
  */
-export function createDesktopRuntimeManager({ rootDir, homeDir }) {
+export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes }) {
+  const otaWriteDisabledReason = '当前仅可检查版本。尚未配置可信发布者签名验证，应用更新和回滚已禁用。';
+  // Only an in-process fixture supplies bytes. The product has no online installer.
+  const fixturePatch = Buffer.isBuffer(otaFixtureBytes) ? Buffer.from(otaFixtureBytes) : null;
   fs.mkdirSync(homeDir, { recursive: true });
   const crashLogPath = path.join(homeDir, 'crash-guardian.log');
   const otaStatePath = path.join(homeDir, 'ota-state.json');
@@ -297,7 +300,9 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
       ],
       ota: {
         ...ota,
-        hasRollback: fs.existsSync(path.join(rollbackDir, 'rollback.zip'))
+        writesEnabled: false,
+        writeDisabledReason: otaWriteDisabledReason,
+        hasRollback: fixturePatch !== null && fs.existsSync(path.join(rollbackDir, 'rollback.zip'))
       },
       artifacts
     };
@@ -317,7 +322,6 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
       clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const manifest = await res.json();
-      saveOtaState(ota);
 
       const remoteVer = String(manifest.version || curVer);
       const updateAvailable = remoteVer !== curVer && remoteVer.localeCompare(curVer, undefined, { numeric: true }) > 0;
@@ -330,11 +334,10 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
         channel: manifest.channel || ota.channel,
         notes: manifest.notes || '包含白鹭 7 运行时与工作台体验优化',
         sha256: manifest.sha256 || '',
-        patchUrl: manifest.patchUrl || '',
+        patchUrl: '',
         checkedAt: ota.lastCheckedAt
       };
     } catch (err) {
-      saveOtaState(ota);
       return {
         ok: true,
         online: false,
@@ -342,30 +345,22 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
         latestVersion: curVer,
         updateAvailable: false,
         channel: ota.channel,
-        notes: `当前已是本机最新稳定版 v${curVer}（热更新源离线或无需更新）`,
+        notes: '未能读取更新清单。',
         checkedAt: ota.lastCheckedAt,
         offlineReason: err?.message || String(err)
       };
     }
   }
 
-  /**
-   * Verifies SHA-256 and atomically applies an OTA hot-update ZIP bundle (with rollback snapshot!).
-   */
-  async function applyHotUpdate({ patchUrl = '', expectedSha256 = '', targetVersion = '', targetDirOverride = '' } = {}) {
-    const applyRoot = targetDirOverride ? path.resolve(targetDirOverride) : rootDir;
-    if (!patchUrl) throw new Error('缺少热更新补丁地址 (patchUrl)');
-
-    const res = await fetch(patchUrl);
-    if (!res.ok) throw new Error(`下载热更新包失败: HTTP ${res.status}`);
-    const patchBuf = Buffer.from(await res.arrayBuffer());
-
-    const actualSha256 = crypto.createHash('sha256').update(patchBuf).digest('hex');
-    if (expectedSha256 && actualSha256.toLowerCase() !== expectedSha256.toLowerCase()) {
-      throw new Error(`热更新包 SHA-256 签名校验不匹配（预期 ${expectedSha256.slice(0, 12)}…，实际 ${actualSha256.slice(0, 12)}…）`);
+  // Offline algorithm check. The digest verifies fixture integrity only.
+  async function applyHotUpdate({ expectedSha256 = '', targetVersion = '' } = {}) {
+    if (!fixturePatch) throw new Error(otaWriteDisabledReason);
+    const actualSha256 = crypto.createHash('sha256').update(fixturePatch).digest('hex');
+    if (typeof expectedSha256 !== 'string' || actualSha256 !== expectedSha256.toLowerCase()) {
+      throw new Error('热更新包 SHA-256 摘要不匹配');
     }
 
-    const entries = unzipSync(new Uint8Array(patchBuf));
+    const entries = unzipSync(fixturePatch);
     const entryNames = Object.keys(entries);
     if (!entryNames.length) throw new Error('热更新包为空');
 
@@ -383,7 +378,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
     fs.mkdirSync(rollbackDir, { recursive: true });
     const rollbackMap = {};
     for (const [rel] of safeEntries) {
-      const existingFile = path.join(applyRoot, rel);
+      const existingFile = path.join(rootDir, rel);
       if (fs.existsSync(existingFile) && fs.statSync(existingFile).isFile()) {
         rollbackMap[rel] = new Uint8Array(fs.readFileSync(existingFile));
       }
@@ -395,7 +390,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
     // Atomically write updated files
     for (const [rel, data] of safeEntries) {
       if (rel.endsWith('/')) continue;
-      const dest = path.join(applyRoot, rel);
+      const dest = path.join(rootDir, rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const tmpDest = `${dest}.ota-tmp`;
       fs.writeFileSync(tmpDest, Buffer.from(data));
@@ -423,8 +418,8 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
     };
   }
 
-  function rollbackHotUpdate({ targetDirOverride = '' } = {}) {
-    const applyRoot = targetDirOverride ? path.resolve(targetDirOverride) : rootDir;
+  function rollbackHotUpdate() {
+    if (!fixturePatch) throw new Error(otaWriteDisabledReason);
     const rbZipPath = path.join(rollbackDir, 'rollback.zip');
     if (!fs.existsSync(rbZipPath)) {
       throw new Error('当前没有可回滚的热更新快照');
@@ -439,7 +434,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
     let restoredCount = 0;
     for (const [rel, data] of Object.entries(entries)) {
       if (rel === '__ota_meta__.json') continue;
-      const dest = path.join(applyRoot, rel);
+      const dest = path.join(rootDir, rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, Buffer.from(data));
       restoredCount++;
@@ -453,6 +448,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
   return {
     getStatus,
     checkHotUpdate,
+    otaWriteDisabledReason,
     applyHotUpdate,
     rollbackHotUpdate,
     recordShieldedError
@@ -460,7 +456,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir }) {
 }
 
 /**
- * Helper to create a signed OTA hot-update bundle `.zip` + `manifest.json`.
+ * Builds a fixture ZIP and a manifest with a SHA-256 digest. Publisher signing is not implemented.
  */
 export function buildSignedHotUpdateBundle(filesMap, { version = '1.0.1', channel = 'stable', notes = '' } = {}) {
   const zipEntries = {};

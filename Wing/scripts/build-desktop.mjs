@@ -77,6 +77,12 @@ export async function buildWindowsDesktopPackages() {
   }
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(stageDir, 'package.json'));
 
+  for (const bundle of ['egret2d', 'egret3d']) {
+    for (const name of ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE']) {
+      fs.copyFileSync(path.join(stageDir, 'dist/vendor/egret', name), path.join(stageDir, 'vendor', bundle, name));
+    }
+  }
+
   // Copy ONLY minimal runtime node_modules (`ws`, `fflate`, and `typescript/lib/typescript.js`)
   for (const modName of ['ws', 'fflate']) {
     copyDirRecursive(
@@ -93,6 +99,11 @@ export async function buildWindowsDesktopPackages() {
   const runtimeDir = path.join(stageDir, 'runtime');
   fs.mkdirSync(runtimeDir, { recursive: true });
   fs.copyFileSync(process.execPath, path.join(runtimeDir, 'node.exe'));
+
+  fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
+  for (const notice of ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
+    fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', notice), path.join(tsDest, notice));
+  }
 
   const csc = findCscCompiler();
   const launcherCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingLauncher.cs');

@@ -24,8 +24,8 @@
       "action": "move-pair",
       "previousZhSha256": "ca2be6243c614a900ed12f1b46649155f215a4827e04818e025bad8d03f8af9e",
       "previousEnSha256": "7e72f6245d7c86551dc2640356416b8b06a2d80872f262daf227f98142eac7ae",
-      "currentZhSha256": "1d689da71000fe50a5b03e2ea7114fd67801b80d81e91cf4c1874d95c4f35b41",
-      "currentEnSha256": "9996a49e5f67a1bcabe8e49881f58f42e3458e0b039cf786cfc4aa3621c0d366"
+      "currentZhSha256": "b9b9cd9cb8afc2317448ed5c78852b565af952be72899c3feae784eb53e413fc",
+      "currentEnSha256": "34430a28177a39995f0bb5966f1278a471caa3c454ec38870d64a2e31aa84d3e"
     },
     {
       "oldZh": "CONTRIBUTING.md",
@@ -48,8 +48,8 @@
       "action": "move-pair",
       "previousZhSha256": "307647eb71a1d1da7fa2423937b32459c5c22b4e355698d149fb7bca23cda053",
       "previousEnSha256": "8c112cb88f191a32591c76cbf0cc497486cf19efa1bc2fce0438a0be08e99d13",
-      "currentZhSha256": "c0bf9c95f6c5515bd444aaa8ed62122c3598ceb7135dcd0ae06dee458e696898",
-      "currentEnSha256": "cbfca6ac3f5409387be20175a9c01ba4615d7d348a7db62a7289fb6917248fe6",
+      "currentZhSha256": "e2027eed8f7d463d5acaa117a66fb900302688c901853ca004fc44e71e456aba",
+      "currentEnSha256": "4da4900e3ef83b5b9c3a97835e3f235f12fc34375d048bbad0e9be4e3bcf84a7",
       "currentEngineeringPreview": "0.61.0"
     },
     {
@@ -85,8 +85,8 @@
       "action": "move-pair",
       "previousZhSha256": "f43625255269c8801af0929179a9aab32cbca58094e4a842797e39171fc549b0",
       "previousEnSha256": "e8b100ccbd9d0fb99237a564f484f7fa6dbf008191570fa58f3e481c05c3e9f9",
-      "currentZhSha256": "ed113048ff8a88dc8e6f084879dfe6f1bea2bc93fbdf49962a1329d7b8a30197",
-      "currentEnSha256": "fced513b52a497b9b28abdee8088f0a2ef8363ba72c13c6356e8b461eb426ac2",
+      "currentZhSha256": "47f72e3d7d0e10475ef91b24c6a5352319df8d2ca7dee699d0c87686f0fc6e78",
+      "currentEnSha256": "8777cf714690b3230ab762e087154608ef170861eccab8fbc1e3da9fbe79d12e",
       "currentEngineeringPreview": "0.61.0"
     },
     {
@@ -110,8 +110,8 @@
       "action": "move-pair",
       "previousZhSha256": "16c1e98051f83d1e1d781903323662e2ef5b971962a409e59f8b84b054cb0d18",
       "previousEnSha256": "7bd21ba21ebe1f91fd533991a4a281a98913668b825fb355afa25b5a95033d05",
-      "currentZhSha256": "c57479d1f6bdf4ab575bc6b2f7386c6719f1a514e0f2979b65168b6e36a6e280",
-      "currentEnSha256": "b4fd09bdc4bf3b9b0c54fcbff38ca825ca12a8777d66dc42ce862878550b6d90",
+      "currentZhSha256": "2b0fbbd78c50cc7015ff0bfb5af7814302eff7535bc18efdec8b7cfcf5bac0ce",
+      "currentEnSha256": "4c158413a6bec626e492c8e74eb0db507ea7122cb07dc806a36afb74cb0309af",
       "currentEngineeringPreview": "0.60.0"
     },
     {
@@ -159,8 +159,8 @@
       "action": "move-pair",
       "previousZhSha256": "96722b4dfc8e1ae6989c6b8956ffbbcdb8d6703400b4b1b8ba1ca443c9aed17e",
       "previousEnSha256": "b6fa739d6b9f1ba36e1cb329876be61487cccc38a4362bd08867d134934453b2",
-      "currentZhSha256": "d165eacde73bbc52bfdf05c5314c5fae960d04f88865bc6205e5c99d3435309c",
-      "currentEnSha256": "f0f9703f4f817a75e4a7cbb1e221438ce01fcc88d9ae190c170d4ab68a0575e6"
+      "currentZhSha256": "bca5ba9a05ffb2bccdc43538bf703dfc416c801da1a91659c572f4cf80fa08c4",
+      "currentEnSha256": "0e68b71e60e5b4b6d1587daa23ce38203c16e1d11cae22d639a6f937b6cc77ea"
     },
     {
       "oldZh": "knowledge-base/docs/工程技术架构与项目结构.md",
@@ -267,8 +267,8 @@
       "action": "move-pair",
       "previousZhSha256": "0fe85ec0d2cdd61f1ba4526733587c5f4a62136d6040bfa69785e910880b833a",
       "previousEnSha256": "e058d52bd20ece9e2da9b35167781d8a2aa54fa0e4961905f1266dee56b5d223",
-      "currentZhSha256": "bc82632e947b7133d24806e1226aafd2211944ba37f60df72480dd1c5fc15630",
-      "currentEnSha256": "c30e499fcd67fa7035bd7e5df48bb47ba6f4966d593a771c919f01260567b59a"
+      "currentZhSha256": "e88fd573d7e38745cc3b93be0602f87543abfaf80898b6ea7da3c4040a8abe09",
+      "currentEnSha256": "f847077cc5bc1821990681f1d04d58ac9bc9847e9fe61a2b407b6e80e4f770e6"
     },
     {
       "oldZh": "knowledge-base/docs/竞品演进与生态.md",
@@ -843,8 +843,8 @@
       "action": "move-pair",
       "previousZhSha256": "372e5b07d4980eb45d8338424c8d970b7725e324e6b3397916944b0529c55ec7",
       "previousEnSha256": "ed88646659467d718a30c3bfff14b41c28debbcb786e7bf816ee68819f612887",
-      "currentZhSha256": "97f9db667230c14118142b4214a5bb66f2a829ddd52f38cee643682da6cb3ccc",
-      "currentEnSha256": "526ab6a20c210876ad3bcf3bef6da65c927951f223479dea0a23da79dd8f8427",
+      "currentZhSha256": "298b3a818a0315f71e764d0993a7f9a41fd71afb28a0d9dcf09db0f46cc88d4d",
+      "currentEnSha256": "72f46c4bb8c2a12b99ba7698c95d303c7d326538929236426034378033d7baa7",
       "currentEngineeringPreview": "0.61.0"
     },
     {
@@ -952,8 +952,8 @@
       "action": "move-pair",
       "previousZhSha256": "b404e394f0e483ffd1eb866fcfe50e35a0dfd7ceee73549fdf5aba87ac4dd0db",
       "previousEnSha256": "435e3f37c89b4addf368b7e65f583edb66d1e65f5f94ec421b2d2df70647b182",
-      "currentZhSha256": "8d58558607a2cb043c8305772767914c53ba711f9a2bf77217ba9718c0749140",
-      "currentEnSha256": "48efee3d7d9caed8b6cbbc829bc46a1c57c6d0bbfd10fec705ab9a2bb5305e8a"
+      "currentZhSha256": "00545b5dd32a94cd65ac00ed900fa2cac5e560394a57bc6e19a5d4a143264a72",
+      "currentEnSha256": "96558fee693f8a7d4ce3225550b1020daf7cf47ad4cf0299caf94973e42e3eef"
     },
     {
       "oldZh": "README.md",
@@ -964,8 +964,8 @@
       "action": "move-pair",
       "previousZhSha256": "803a40dd8bfd0f98ade51c8ba736790509aae12a6e045a8ea688b3ff5d01cdcf",
       "previousEnSha256": "40a2ef2f686aba4a10279c417dfe17879bb6396b3b80dd75b26bd09c87d665f9",
-      "currentZhSha256": "fcb5c153aa34f9faecd9dbba2a5c0bebdca788b5a7acdcc7e559bcb897e2fcc9",
-      "currentEnSha256": "3c70a8f5c87492e43ecc3bcf642fc3a7e6d050f98a1c199c76972437c3743ad9",
+      "currentZhSha256": "b7169aa55f3620bd30b89b25b91aef17efefb9e41e64c6c7a2be1af5e61b4845",
+      "currentEnSha256": "83e3204bce1e513a05cc975d95022d8901219ee818e0475fd83019aa827fc1db",
       "currentEngineeringPreview": "0.61.0"
     },
     {
@@ -1050,8 +1050,8 @@
       "action": "move-pair",
       "previousZhSha256": "61639f120f4ed3aa77c4ffd41cf377e447dcac20e9562322c103e2e6b44c3990",
       "previousEnSha256": "60c77a11dc614191ba1d98fa488301a344839cc672df01e2c632048d85e8d376",
-      "currentZhSha256": "40c1b5ae82d0b82bfd5cca02151a8f019c0a6751d25a70fab2f3274be3182ce6",
-      "currentEnSha256": "d4572784d7bece024435a5cf74a83349d1fae0783e43ac0705bfdcd710e45e82",
+      "currentZhSha256": "ba2f411d79213b41819d4f8af809940135982a687172df34b292834a423e794a",
+      "currentEnSha256": "06b62aa178414c01df8ab3c3ca1d68f5e3f0e8de584fe6acc9b02b6c9591772d",
       "currentEngineeringPreview": "0.61.0"
     },
     {
@@ -2002,8 +2002,8 @@
       "kind": "public_reading",
       "action": "add-current-pair",
       "status": "CURRENT_READING_SOURCE",
-      "currentEnSha256": "8c53458552cde3fc3f17e310d44c9227cdd217d4868043f07ea0fc384bbaf8ac",
-      "currentZhSha256": "7ceffc37539040ff7652025dace790d117380548094437c90be7236acef379e0"
+      "currentEnSha256": "3d5d51a0b1832d735370018d67d994709f5e251654a85d2e08ef5fd3921ee118",
+      "currentZhSha256": "cd2b6c11033c52891d505ca59b07dea8e78ee99e3bf5913a8f70f0bcb398d301"
     }
   ],
   "registries": [

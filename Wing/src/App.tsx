@@ -154,6 +154,10 @@ export default function App() {
   const [otaChannel, setOtaChannel] = useState<'stable' | 'beta'>('stable');
   const [otaFeedDraft, setOtaFeedDraft] = useState<string>('');
   const [otaCheckState, setOtaCheckState] = useState<{ loading?: boolean; applying?: boolean; info?: any; error?: string } | null>(null);
+  const otaWritesEnabled = desktopStatus?.ota?.writesEnabled === true;
+  const canApplyOta = otaWritesEnabled && otaCheckState?.info?.updateAvailable === true
+    && Boolean(otaCheckState.info.patchUrl) && !otaCheckState.applying;
+  const canRollbackOta = otaWritesEnabled && desktopStatus?.ota?.hasRollback === true && !otaCheckState?.applying;
   const [pickingFolder, setPickingFolder] = useState<string | null>(null);
 
   // Stage & Direct Canvas Editor state
@@ -287,10 +291,13 @@ export default function App() {
     window.setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), 4200);
   }
 
+  const [previewOrigin, setPreviewOrigin] = useState('');
+
   function postToStage(msg: Record<string, any>, alsoCompare = false) {
-    mainIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, '*');
+    if (!previewOrigin) return;
+    mainIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
     if (alsoCompare) {
-      compareIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, '*');
+      compareIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
     }
   }
 
@@ -312,6 +319,7 @@ export default function App() {
   async function loadBootstrap() {
     const res = await fetch('/api/bootstrap');
     const data = await res.json();
+    setPreviewOrigin(data.previewOrigin);
     setProjects(data.projects || []);
     if (data.workspace) {
       setWorkspaceCatalog(data.workspace);
@@ -644,13 +652,15 @@ export default function App() {
         })
       });
       const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '检查更新失败');
+      if (!data.online) throw new Error(data.notes || '无法连接更新源，当前版本是否最新尚未确认。');
       setOtaCheckState({ loading: false, info: data });
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
       if (fresh) setDesktopStatus(fresh);
       if (data.updateAvailable) {
-        notify(`🚀 发现新版本 v${data.latestVersion}，可一键执行免重装热更新！`);
+        notify(`🚀 发现新版本 v${data.latestVersion}`);
       } else {
-        notify(`✅ 当前 v${data.currentVersion} 已是最新稳定版本`);
+        notify(`✅ 当前 v${data.currentVersion} 已是所选通道的最新版本`);
       }
     } catch (err: any) {
       setOtaCheckState({ loading: false, error: err?.message || '检查更新失败' });
@@ -658,8 +668,8 @@ export default function App() {
   }
 
   async function handleApplyOtaUpdate() {
+    if (!canApplyOta) return;
     const info = otaCheckState?.info;
-    if (!info?.patchUrl || otaCheckState?.applying) return;
     setOtaCheckState(prev => ({ ...prev, applying: true }));
     try {
       const res = await fetch('/api/desktop/apply-update', {
@@ -675,8 +685,8 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || '应用热更新失败');
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
       if (fresh) setDesktopStatus(fresh);
-      setOtaCheckState({ loading: false, applying: false, info: { ...info, updateAvailable: false, currentVersion: data.installedVersion, notes: `✨ 已热更新至 v${data.installedVersion}（更新 ${data.updatedFileCount} 个文件，个人游戏项目完好无损）` } });
-      notify(`🎉 已完成 SHA-256 校验并原子热更新至 v${data.installedVersion}！`);
+      setOtaCheckState({ loading: false, applying: false, info: { ...info, updateAvailable: false, currentVersion: data.installedVersion, notes: `已更新至 v${data.installedVersion}（${data.updatedFileCount} 个文件）` } });
+      notify(`已更新至 v${data.installedVersion}`);
     } catch (err: any) {
       setOtaCheckState(prev => ({ ...prev, applying: false, error: err?.message || '热更新失败' }));
       notify(`⚠️ ${err?.message || '热更新失败'}`);
@@ -684,6 +694,7 @@ export default function App() {
   }
 
   async function handleRollbackOtaUpdate() {
+    if (!canRollbackOta) return;
     try {
       const res = await fetch('/api/desktop/rollback-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await res.json();
@@ -735,6 +746,7 @@ export default function App() {
   // Listen to Stage postMessage + Alt+Space global Spark shortcut
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
+      if (!previewOrigin || e.origin !== previewOrigin || e.source !== mainIframeRef.current?.contentWindow) return;
       const d = e.data;
       if (!d || d.source !== 'egret-wing-stage') return;
       if (d.type === 'ready') {
@@ -868,7 +880,7 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision]);
+  }, [activeId, bundle?.project?.revision, previewOrigin]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent Progress!
   useEffect(() => {
@@ -1666,7 +1678,7 @@ export default function App() {
                   data-testid="open-desktop-modal"
                   onClick={() => { setMoreMenuOpen(false); setDesktopModal(true); }}
                 >
-                  🖥️ 桌面客户端、守护与热更新
+                  🖥️ 桌面客户端、守护与版本检查
                 </button>
                 <button
                   type="button"
@@ -1932,7 +1944,8 @@ export default function App() {
                 <iframe
                   ref={compareIframeRef}
                   title="历史对照版本舞台"
-                  src={`/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}&t=${stageReloadToken}`}
+                  sandbox="allow-scripts allow-same-origin"
+                  src={previewOrigin ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}&t=${stageReloadToken}` : undefined}
                 />
               </div>
             )}
@@ -1963,7 +1976,8 @@ export default function App() {
                 ref={mainIframeRef}
                 data-testid="main-stage-iframe"
                 title="Egret 7 主舞台"
-                src={`/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}`}
+                sandbox="allow-scripts allow-same-origin"
+                src={previewOrigin ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}` : undefined}
               />
             </div>
           </div>
@@ -4675,7 +4689,7 @@ export default function App() {
         <div className="modal-backdrop" onClick={() => setDesktopModal(false)}>
           <div className="modal-card" style={{ width: 'min(820px, 100%)' }} onClick={e => e.stopPropagation()} data-testid="desktop-runtime-modal">
             <div className="modal-header">
-              <h2>🖥️ 独立桌面客户端 · 崩溃自动守护 · 在线热更新中心</h2>
+              <h2>🖥️ 独立桌面客户端 · 崩溃自动守护 · 版本更新</h2>
               <button type="button" onClick={() => setDesktopModal(false)}>✕</button>
             </div>
 
@@ -4758,10 +4772,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* Section 3: SHA-256 Verified Atomic OTA Hot-Update & Rollback */}
+            {/* Desktop update discovery and write capabilities */}
             <div className="section-card" style={{ gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 13.5, color: 'var(--accent-text)' }}>🔄 免重装 OTA 在线热更新（SHA-256 签名校验 + 原子快照回滚）</strong>
+                <strong style={{ fontSize: 13.5, color: 'var(--accent-text)' }}>桌面版本更新</strong>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <select
                     className="field-input"
@@ -4780,20 +4794,34 @@ export default function App() {
                     onClick={() => void handleCheckOtaUpdate()}
                     style={{ whiteSpace: 'nowrap', padding: '6px 12px', fontSize: 12 }}
                   >
-                    {otaCheckState?.loading ? '正在检查…' : '🔍 检查在线热更新'}
+                    {otaCheckState?.loading ? '正在检查…' : '检查新版本'}
                   </button>
-                  {desktopStatus?.ota?.hasRollback && (
-                    <button
-                      type="button"
-                      data-testid="btn-rollback-ota"
-                      onClick={() => void handleRollbackOtaUpdate()}
-                      style={{ whiteSpace: 'nowrap', padding: '6px 10px', fontSize: 11.5 }}
-                    >
-                      ↩ 回滚上一快照
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid="btn-apply-ota"
+                    disabled={!canApplyOta}
+                    aria-describedby={otaWritesEnabled ? undefined : 'ota-write-status'}
+                    onClick={() => void handleApplyOtaUpdate()}
+                  >
+                    {otaCheckState?.applying ? '正在应用…' : '应用更新'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btn-rollback-ota"
+                    disabled={!canRollbackOta}
+                    aria-describedby={otaWritesEnabled ? undefined : 'ota-write-status'}
+                    onClick={() => void handleRollbackOtaUpdate()}
+                  >
+                    回滚上一快照
+                  </button>
                 </div>
               </div>
+              {!otaWritesEnabled && (
+                <p id="ota-write-status" style={{ margin: 0, fontSize: 12 }}>
+                  {desktopStatus?.ota?.writeDisabledReason || '当前服务仅可检查版本，应用更新和回滚已禁用。'}
+                </p>
+              )}
+              {otaCheckState?.error && <p role="alert">{otaCheckState.error}</p>}
 
               <input
                 type="text"
@@ -4829,18 +4857,6 @@ export default function App() {
                       {otaCheckState.info.notes}
                     </div>
                   </div>
-                  {otaCheckState.info.updateAvailable && otaCheckState.info.patchUrl && (
-                    <button
-                      type="button"
-                      data-testid="btn-apply-ota"
-                      className="btn-primary"
-                      disabled={Boolean(otaCheckState.applying)}
-                      onClick={() => void handleApplyOtaUpdate()}
-                      style={{ whiteSpace: 'nowrap', padding: '7px 14px' }}
-                    >
-                      {otaCheckState.applying ? '正在原子更新…' : '⚡ 立即热更新'}
-                    </button>
-                  )}
                 </div>
               )}
             </div>

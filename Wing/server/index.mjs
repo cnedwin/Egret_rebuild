@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { acceptsAuthority, projectBoot, startPreview, validSegment } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator } from './agent-orchestrator.mjs';
@@ -16,7 +17,6 @@ import { importLegacyEgret5Project } from './legacy-migrator.mjs';
 import { WorkspaceManager } from './workspace-manager.mjs';
 import {
   upgradeProjectToModularTs,
-  transpileModuleForLiveStage,
   validateTypeScriptSyntax,
   listProjectSourceFiles,
   bundleModularTsProject
@@ -67,7 +67,7 @@ function getLanIp() {
   const nets = os.networkInterfaces();
   for (const list of Object.values(nets)) {
     for (const item of list || []) {
-      if (item.family === 'IPv4' && !item.internal) return item.address;
+      if (item.family === 'IPv4' && !item.internal && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)) return item.address;
     }
   }
   return '127.0.0.1';
@@ -102,10 +102,7 @@ function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+    'Cache-Control': 'no-store'
   });
   res.end(body);
 }
@@ -121,7 +118,8 @@ function serveStaticFile(res, filePath, cacheControl = 'no-store') {
     'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
     'Cache-Control': cacheControl
   });
-  fs.createReadStream(filePath).pipe(res);
+  if (res.req.method === 'HEAD') { res.end(); return; }
+  fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 }
 
 export async function createWingServer(options = {}) {
@@ -131,11 +129,28 @@ export async function createWingServer(options = {}) {
   const distDir = path.join(ROOT_DIR, 'dist');
   const port = options.port ?? Number(process.env.PORT || 4777);
   const host = options.host || '127.0.0.1';
+  const localHosts = ['localhost', '127.0.0.1', '[::1]'];
+  if (!['127.0.0.1', '::1', 'localhost'].includes(host)) throw new Error('The workbench requires a loopback host');
+
+  function acceptsWorkbench(req) {
+    const ports = [req.socket.localPort];
+    if (options.devProxy) ports.push(5179);
+    const site = req.headers['sec-fetch-site'];
+    return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+      && (!site || site === 'same-origin' || site === 'none')
+      && acceptsAuthority(req, localHosts, ports);
+  }
 
   fs.mkdirSync(gamesRoot, { recursive: true });
 
   let wss = null;
+  let localPreview;
+  let lanPreview;
+  let lanStarting;
+  let sharedProject;
   function broadcast(event, data = {}, excludeClient = null) {
+    localPreview?.broadcast(event, data);
+    lanPreview?.broadcast(event, data);
     if (!wss) return;
     const msg = JSON.stringify({ event, ...data });
     for (const client of wss.clients) {
@@ -243,20 +258,20 @@ export async function createWingServer(options = {}) {
     };
   }
 
+  function findRevision(projectId, rev) {
+    return rev ? memory.getRevisions(projectId).find(r => r.revision === Number(rev)) : undefined;
+  }
+  const previewOptions = { publicDir, serveStaticFile, sendJson };
   const server = http.createServer(async (req, res) => {
     try {
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204, {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-        });
-        res.end();
-        return;
-      }
-
-      const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+      if (!acceptsWorkbench(req)) { res.writeHead(403).end(); return; }
+      if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+      const parsedUrl = new URL(req.url, 'http://localhost');
       const pathname = decodeURIComponent(parsedUrl.pathname);
+      if (pathname.split('/').some(part => part && !validSegment(part))) { res.writeHead(400).end(); return; }
 
       // 1. Streamable HTTP MCP Endpoint (`/mcp`)
       if (pathname === '/mcp' && req.method === 'POST') {
@@ -275,38 +290,13 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      // 2. Live Game Files (`/games-live/<projectId>/...`, supports `?rev=N` historical playback + real-time TypeScript ES-module transpilation!)
-      if (pathname.startsWith('/games-live/')) {
-        const rest = pathname.slice('/games-live/'.length);
-        const slashIdx = rest.indexOf('/');
-        if (slashIdx > 0) {
-          const projectId = rest.slice(0, slashIdx);
-          const relFile = rest.slice(slashIdx + 1);
-          const projRoot = path.resolve(resolveProjectDir(projectId));
-          const revParam = parsedUrl.searchParams.get('rev');
-          if (relFile === 'game.mjs' && revParam) {
-            const revNum = Number(revParam);
-            const found = memory.getRevisions(projectId).find(r => r.revision === revNum);
-            if (found?.code) {
-              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-              res.end(found.code);
-              return;
-            }
-          }
-          const safeTarget = path.resolve(projRoot, relFile);
-          if (safeTarget.startsWith(projRoot) && fs.existsSync(safeTarget) && fs.statSync(safeTarget).isFile()) {
-            // Real-time TypeScript & Modular ES-Module transpilation (`src/**/*.ts` & `game.mjs` bridge)
-            if (/\.(ts|tsx|mjs)$/i.test(safeTarget) && (relFile.startsWith('src/') || relFile === 'game.mjs')) {
-              const jsOut = transpileModuleForLiveStage(safeTarget, projRoot);
-              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-              res.end(jsOut);
-              return;
-            }
-            serveStaticFile(res, safeTarget);
-            return;
-          }
-        }
-        res.writeHead(404); res.end('Not found');
+      // Project-authored content always runs on a separate, read-only origin.
+      if (pathname === '/mobile-play.html') {
+        res.writeHead(307, { Location: localPreview.url + '/play/catch-the-moon' }).end();
+        return;
+      }
+      if (pathname.startsWith('/games-live/') || pathname.startsWith('/play/') || pathname === '/stage.html') {
+        res.writeHead(307, { Location: localPreview.url + parsedUrl.pathname + parsedUrl.search }).end();
         return;
       }
 
@@ -334,7 +324,8 @@ export async function createWingServer(options = {}) {
           globalSparks: memory.getSparks(null),
           byokStatus: byok.getPublicStatus(),
           desktopStatus: desktop.getStatus(),
-          lanUrl: `http://${getLanIp()}:${actualPort}`,
+          previewOrigin: localPreview.url,
+          lanUrl: lanPreview?.url ?? null,
           mcpEndpoint: `http://127.0.0.1:${actualPort}/mcp`
         });
         return;
@@ -385,25 +376,8 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      if (pathname === '/api/desktop/apply-update' && req.method === 'POST') {
-        const body = await readBodyJson(req);
-        const out = await desktop.applyHotUpdate({
-          patchUrl: body.patchUrl || '',
-          expectedSha256: body.expectedSha256 || '',
-          targetVersion: body.targetVersion || '',
-          targetDirOverride: body.targetDirOverride || ''
-        });
-        broadcast('desktop-updated', out);
-        sendJson(res, 200, out);
-        return;
-      }
-
-      if (pathname === '/api/desktop/rollback-update' && req.method === 'POST') {
-        const body = await readBodyJson(req);
-        const out = desktop.rollbackHotUpdate({
-          targetDirOverride: body.targetDirOverride || ''
-        });
-        sendJson(res, 200, out);
+      if (req.method === 'POST' && (pathname === '/api/desktop/apply-update' || pathname === '/api/desktop/rollback-update')) {
+        sendJson(res, 403, { ok: false, error: desktop.otaWriteDisabledReason });
         return;
       }
 
@@ -648,34 +622,7 @@ export async function createWingServer(options = {}) {
         const projectId = bootMatch[1];
         const dir = resolveProjectDir(projectId);
         const revParam = parsedUrl.searchParams.get('rev');
-        let tuningDoc = fs.existsSync(path.join(dir, 'tuning.json'))
-          ? JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'))
-          : { parameters: [] };
-        if (revParam) {
-          const snap = memory.getRevisions(projectId).find(r => r.revision === Number(revParam));
-          if (snap?.tuning) tuningDoc = snap.tuning;
-        }
-        const slotsDoc = fs.existsSync(path.join(dir, 'slots.json'))
-          ? JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'))
-          : { slots: [] };
-        const tuningMap = {};
-        for (const p of tuningDoc.parameters || []) tuningMap[p.key] = p.value;
-        const slotsMap = {};
-        for (const s of slotsDoc.slots || []) if (s.url) slotsMap[s.id] = s.url;
-        const tablesDoc = fs.existsSync(path.join(dir, 'tables.json'))
-          ? JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'))
-          : {};
-        const layoutDoc = fs.existsSync(path.join(dir, 'layout.json'))
-          ? JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'), 'utf8'))
-          : { overrides: {}, props: [] };
-        sendJson(res, 200, {
-          projectId,
-          tuning: tuningMap,
-          slots: slotsMap,
-          tables: tablesDoc,
-          layout: layoutDoc,
-          seed: `wing-${projectId}`
-        });
+        sendJson(res, 200, projectBoot(dir, projectId, findRevision(projectId, revParam)));
         return;
       }
 
@@ -1218,28 +1165,40 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/mobile-qr' && req.method === 'GET') {
-        const actualPort = server.address()?.port || port;
-        const lanIp = getLanIp();
         const proj = parsedUrl.searchParams.get('project') || 'catch-the-moon';
-        const mobileUrl = `http://${lanIp}:${actualPort}/play/${encodeURIComponent(proj)}`;
+        const selected = validSegment(proj) && workspace.resolveProject(proj);
+        if (!selected) { res.writeHead(404).end(); return; }
+        if (!lanStarting) {
+          lanStarting = startPreview({
+            ...previewOptions, host: getLanIp(),
+            resolveProject: id => id === sharedProject?.id ? sharedProject.dir : null,
+            resolveAssetProject: id => sharedProject?.assetOwners.has(id) ? sharedProject.dir : null
+          }).catch(error => { lanStarting = undefined; throw error; });
+        }
+        lanPreview = await lanStarting;
+        const dir = fs.realpathSync.native(selected.dir);
+        // Copied slot manifests can retain the template ID. Serve those URLs from the copy only.
+        const assetOwners = new Set([proj]);
+        for (const url of Object.values(projectBoot(dir, proj).slots)) {
+          const owner = typeof url === 'string' && /^\/games-live\/([^/]+)\/assets\//.exec(url);
+          if (owner) assetOwners.add(owner[1]);
+        }
+        sharedProject = { id: proj, dir, assetOwners };
+        const address = new URL(lanPreview.url);
+        const mobileUrl = `${address.origin}/play/${encodeURIComponent(proj)}`;
         const qrSvg = generateQrSvg(mobileUrl);
         sendJson(res, 200, {
           mobileUrl,
-          lanIp,
-          port: actualPort,
+          lanIp: address.hostname,
+          port: Number(address.port),
           qrSvg,
-          connectedClients: wss ? wss.clients.size : 0
+          connectedClients: wss.clients.size + lanPreview.wss.clients.size
         });
         return;
       }
 
       if (pathname === '/favicon.ico' && req.method === 'GET') {
         serveStaticFile(res, path.join(publicDir, 'brand/png/egret7-favicon.ico'));
-        return;
-      }
-
-      if (pathname.startsWith('/play/') && req.method === 'GET') {
-        serveStaticFile(res, path.join(publicDir, 'mobile-play.html'));
         return;
       }
 
@@ -1267,8 +1226,9 @@ export async function createWingServer(options = {}) {
     }
   });
 
-  wss = new WebSocketServer({ server, path: '/ws' });
+  wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }, done) => done(acceptsWorkbench(req), 403) });
   wss.on('connection', (client) => {
+    client.on('error', () => {});
     client.on('message', (rawBuf) => {
       try {
         const msg = JSON.parse(rawBuf.toString('utf8'));
@@ -1281,17 +1241,31 @@ export async function createWingServer(options = {}) {
     });
   });
 
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => resolve());
+  localPreview = await startPreview({
+    ...previewOptions,
+    host: '127.0.0.1',
+    resolveProject: id => workspace.resolveProject(id)?.dir,
+    withHistory: true,
+    frameAncestors() {
+      const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
+      return localHosts.flatMap(name => ports.map(p => `http://${name}:${p}`));
+    }
   });
-
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, host, resolve);
+    });
+  } catch (error) {
+    await localPreview.close();
+    throw error;
+  }
   const boundPort = server.address().port;
   return {
     server,
     wss,
     port: boundPort,
-    url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`,
+    url: `http://${host === '::1' ? '[::1]' : host}:${boundPort}`,
     memory,
     byok,
     orchestrator,
@@ -1299,12 +1273,13 @@ export async function createWingServer(options = {}) {
       for (const client of wss.clients) client.terminate();
       await new Promise(r => wss.close(r));
       await new Promise(r => server.close(r));
+      await Promise.all([localPreview.close(), lanPreview?.close()]);
     }
   };
 }
 
 // Direct CLI execution support
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const instance = await createWingServer({ host: '0.0.0.0' });
+  const instance = await createWingServer({ devProxy: process.argv.includes('--dev') });
   console.log(`\n🪽 Egret Wing Core Server ready at ${instance.url} (MCP: ${instance.url}/mcp)\n`);
 }

@@ -60,7 +60,7 @@ Wing/
    - `atlas-baker.mjs` pre-bakes all SVGs into `atlas-0.png` + `atlas-0.json` so zero `.svg` files remain in `subpackages/assets/`.
 3. **Zero-Environment Desktop Packaging & Safe OTA Updates**:
    - `desktop/win32/EgretWingLauncher.cs` supervises the bundled `runtime/node.exe` sidecar and restarts it within `<0.6s` on unexpected termination.
-   - `server/desktop-runtime.mjs` verifies SHA-256 digests before atomically applying OTA updates, rejects path traversal or writes under `games/`, and saves a `rollback.zip` snapshot before overwriting files.
+   - Update discovery is read-only. The local service refuses online apply and rollback writes while trusted publisher signing is unavailable. Offline fixtures exercise digest verification and rollback.
 
 ---
 
@@ -72,5 +72,5 @@ Wing/
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
-| Desktop & OTA | `GET /api/desktop/status`, `POST /api/desktop/pick-folder`, `check-update`, `apply-update`, `rollback-update` | Native OS dialogs, crash telemetry, and SHA-256 OTA updates |
+| Desktop & OTA | `GET /api/desktop/status`, `POST /api/desktop/pick-folder`, `check-update` | Native dialogs, watchdog status and read-only update discovery |
 | MCP | `POST /mcp` | Streamable HTTP JSON-RPC MCP endpoint |

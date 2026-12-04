@@ -494,6 +494,7 @@
     });
 
     window.addEventListener('message', async (e) => {
+      if (e.source !== window.parent) return;
       const msg = e.data;
       if (!msg || msg.target !== 'egret-wing-stage') return;
       const ctrl = window.__wingController;
@@ -642,7 +643,9 @@
     });
 
     try {
-      await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?v=${rev}`);
+      const query = new URLSearchParams({ v: String(rev) });
+      if (params.has('rev')) query.set('rev', params.get('rev'));
+      await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
     } catch (err) {
       window.__stageBootError = (err?.message || String(err)) + (err?.cause ? ' | Cause: ' + (err.cause?.message || err.cause) : '');
       console.error('STAGE_BOOT_ERR:', window.__stageBootError);

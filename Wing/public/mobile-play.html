@@ -95,7 +95,7 @@
 
     function connectWs() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(proto + '//' + location.host + '/ws');
+      const ws = new WebSocket(proto + '//' + location.host + '/ws?project=' + encodeURIComponent(currentProject));
       ws.onopen = () => {
         dot.classList.remove('offline');
         statusEl.textContent = '📱 真机 0ms 跨屏同步中 · ' + currentProject;
@@ -116,8 +116,6 @@
             postStage({ type: 'slot-update', slotId: msg.slotId, url: msg.url });
           } else if (msg.event === 'project-updated' && msg.projectId === currentProject) {
             if (msg.reason !== 'tuning-updated') mountProject(currentProject);
-          } else if (msg.event === 'active-project-sync' && msg.projectId && msg.projectId !== currentProject) {
-            mountProject(msg.projectId);
           }
         } catch {}
       };

@@ -48,17 +48,26 @@ const consoleErrors = [];
 try {
   const context = await browser.newContext({ viewport: { width: 1480, height: 900 }, deviceScaleFactor: 1.5 });
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   page.on('pageerror', err => consoleErrors.push(err.message));
 
   // 1. Open Workbench -> select Catch the Moon -> verify Egret 7.0.6 WebGL2 & Co-Director audit completes!
   await page.goto(app.url, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: /接住月亮/ }).click();
-  const stageFrame = page.frameLocator('[data-testid="main-stage-iframe"]');
-  await stageFrame.locator('canvas').waitFor({ state: 'visible', timeout: 15000 });
+  await page.getByTestId('project-select').selectOption('catch-the-moon');
+  await page.getByTestId('mode-pro').click();
+  async function waitForStage(projectId) {
+    const element = await page.getByTestId('main-stage-iframe').elementHandle();
+    const frame = await element.contentFrame();
+    await frame.waitForURL(url => url.searchParams.get('project') === projectId);
+    await frame.waitForFunction(() => Boolean(window.__wingController) && !window.__stageBootError);
+    await frame.locator('canvas').first().waitFor({ state: 'visible' });
+  }
+  await waitForStage('catch-the-moon');
   await page.waitForTimeout(1800);
   await page.screenshot({ path: path.join(outDir, 'wing-01-catch-the-moon.png') });
 
   // 2. Activate Point-to-Inspect -> click center seal hero on canvas -> run live iteration -> open Split Compare!
+  await page.getByTestId('btn-pause-resume').click();
   await page.getByTestId('btn-point-inspect').click();
   await page.waitForTimeout(300);
   const iframeBox = await page.getByTestId('main-stage-iframe').boundingBox();
@@ -71,26 +80,35 @@ try {
   await page.waitForTimeout(1200);
 
   // Switch to Split-Screen Compare (r1 vs r2)!
-  await page.getByRole('button', { name: /双版同屏对比/ }).click();
+  await page.getByRole('button', { name: /双版对比/ }).click();
+  await page.frameLocator('iframe[title="历史对照版本舞台"]').locator('canvas').waitFor({ state: 'visible' });
   await page.waitForTimeout(1400);
   await page.screenshot({ path: path.join(outDir, 'wing-02-split-compare.png') });
 
   // 3. Switch to 3D World (`雪夜神祠 3D`) -> verify real Egret 7.0.6 World3D (`play3d`) renders!
-  await page.getByRole('button', { name: /16:9 横屏舞台/ }).click();
-  await page.getByRole('button', { name: /雪夜神祠 3D/ }).click();
+  await page.getByRole('button', { name: /横屏 16:9/ }).click();
+  await page.getByTestId('project-select').selectOption('snow-shrine-3d');
+  await waitForStage('snow-shrine-3d');
   await page.waitForTimeout(2600);
   await page.screenshot({ path: path.join(outDir, 'wing-03-snow-shrine-3d.png') });
 
   // 4. Test Zero-Template-Wall New Spark Creation from a brand-new unseen prompt!
   await page.getByTestId('open-new-spark').click();
   await page.getByTestId('new-spark-textarea').fill('幽林萤火虫在夜色森林里穿行，按空格绽放金光点亮古树花苞并震开暗影蜘蛛');
-  await page.getByTestId('new-spark-submit').click();
-  await stageFrame.locator('canvas').waitFor({ state: 'visible', timeout: 15000 });
+  const [created] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/projects/spark-create' && response.request().method() === 'POST'),
+    page.getByTestId('new-spark-submit').click()
+  ]);
+  if (!created.ok()) throw new Error('Creating the new project failed: ' + created.status());
+  const { project } = await created.json();
+  await waitForStage(project.id);
   await page.waitForTimeout(1600);
   await page.screenshot({ path: path.join(outDir, 'wing-04-novel-spark-playable.png') });
 
   // 5. Open Single-Primary Omni Modal (Default!) + 13-Provider Matrix and capture visual proof!
+  await page.getByTestId('open-more-menu').click();
   await page.getByTestId('open-byok-modal').click();
+  await page.getByTestId('mode-single-primary').click();
   await page.getByTestId('pick-primary-qwen').waitFor({ state: 'visible', timeout: 5000 });
   await page.getByTestId('pick-primary-qwen').click();
   await page.waitForTimeout(300);
@@ -112,10 +130,14 @@ try {
       'wing-02-split-compare.png',
       'wing-03-snow-shrine-3d.png',
       'wing-04-novel-spark-playable.png',
-      'wing-05-byok-13-providers.png'
+      'wing-05-byok-13-providers.png',
+      'wing-06-single-primary-omni.png'
     ],
     consoleErrors: 0
   }, null, 2));
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
 } finally {
   await browser.close();
   await app.close();

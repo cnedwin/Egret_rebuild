@@ -61,7 +61,7 @@ Wing/
    - 导出前自动预烘焙 `atlas-0.png` + `atlas-0.json`，保证 `subpackages/assets/` 内零 `.svg` 文件残留。
 3. **免环境桌面端与热更新安全性**：
    - `desktop/win32/EgretWingLauncher.cs` 内嵌 Watchdog 守护线程，通过 `--no-open` 启动内嵌 `runtime/node.exe`，子进程崩溃后 `<0.6s` 自动重生并上报 `watchdogRestarts`；
-   - `server/desktop-runtime.mjs` 的 OTA 热更新强制校验 `SHA-256`，禁止路径穿越与覆盖 `games/` 用户/模板目录，并在覆写前自动打包 `rollback.zip` 供一键回滚。
+   - 更新查询为只读。可信发布者签名就绪前，本机服务会拒绝在线安装与回滚写入。离线测试覆盖摘要校验与回滚。
 
 ---
 
@@ -79,5 +79,5 @@ Wing/
 | | `GET /api/devtools/status` / `POST .../launch-devtools` | 探测并一键解包拉起微信/抖音开发者工具 |
 | 桌面端与 OTA | `GET /api/desktop/status` | 获取桌面壳、守护自愈计数、快捷键与产物状态 |
 | | `POST /api/desktop/pick-folder` / `pick-files` / `reveal` | 唤起系统原生目录/文件选择框与资源管理器 |
-| | `POST /api/desktop/check-update` / `apply-update` / `rollback-update` | 检查、SHA-256 校验应用与回滚 OTA 热更新 |
+| | `POST /api/desktop/check-update` | 只读查询可用的更新 |
 | 无感 MCP | `POST /mcp` | 标准 Streamable HTTP MCP 服务端点 |

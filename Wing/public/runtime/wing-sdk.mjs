@@ -2127,7 +2127,9 @@ async function fetchInitialProjectBoot() {
   const projectId = params.get('project');
   if (!projectId) return { tuning: {}, slots: {}, tables: {}, layout: {} };
   try {
-    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/boot`, { cache: 'no-store' });
+    const revision = params.get('rev');
+    const query = revision ? `?rev=${encodeURIComponent(revision)}` : '';
+    const res = await fetch(`/games-live/${encodeURIComponent(projectId)}/boot.json${query}`, { cache: 'no-store' });
     if (!res.ok) return { tuning: {}, slots: {}, tables: {}, layout: {} };
     return await res.json();
   } catch {

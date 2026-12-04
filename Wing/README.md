@@ -4,7 +4,7 @@
 
 ---
 
-## Key Capabilities (P0 ~ P2 Production-Ready Pipeline)
+## Workbench capabilities
 
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)
 - **Read-Only Official Showcase Templates**: All 5 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
@@ -30,14 +30,17 @@
 ### 6. Zero-Environment Desktop Client (`.exe` / `.dmg`), Crash Watchdog & OTA Updates (P2)
 - **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and macOS Universal `.dmg`.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
-- **SHA-256 Verified Atomic OTA Hot-Updates**: Supports `Stable` / `Beta` update checks, SHA-256 verification, automatic rollback snapshots, and strict protection of user game directories.
+- **Desktop updates.** The workbench can check an update feed. Applying an online update or rolling back an installation is disabled pending trusted publisher signatures.
 
 ---
 
 ## Quick Start
 
+From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built workbench carry the engine distribution notices.
+
 ```bash
-npm install
+cd Wing
+npm ci
 npm start
 # Run typecheck, production build, and full 18-section E2E suite:
 npm run typecheck

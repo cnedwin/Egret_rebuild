@@ -18,7 +18,7 @@ const noOpen = args.includes('--no-open');
 const portArg = args.find(a => a.startsWith('--port='));
 const port = portArg ? Number(portArg.split('=')[1]) : Number(process.env.PORT || 4777);
 
-const app = await createWingServer({ host: '0.0.0.0', port });
+const app = await createWingServer({ port });
 console.log(`\n========================================================`);
 console.log(`🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏工作台已就绪`);
 console.log(`   本机浏览器打开: ${app.url}`);

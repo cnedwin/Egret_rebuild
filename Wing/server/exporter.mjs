@@ -12,6 +12,8 @@ import { bundleModularTsProject, listProjectSourceFiles } from './ts-modular.mjs
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
+import { engineNotices } from './engine-notices.mjs';
+
 function readJsonIfExists(filePath, fallback) {
   try {
     if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -88,6 +90,9 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   </style>
 </head>
 <body>
+  <script type="application/json" id="egret-engine-notices">${JSON.stringify(
+    Object.fromEntries(Object.entries(engineNotices()).map(([name, data]) => [name, data.toString('utf8')]))
+  ).replaceAll('<', '\\u003c')}</script>
   <script>${engineJs}</script>
   <script type="module">
     window.__WING_STANDALONE_EGRET__ = true;
@@ -112,7 +117,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const is3D = project.mode === '3d';
-  const files = {};
+  const files = engineNotices();
 
   files['project.config.json'] = strToU8(JSON.stringify({
     description: `${project.title} · Egret Engine 7.0.6 微信小游戏工程`,
@@ -281,7 +286,7 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const is3D = project.mode === '3d';
-  const files = {};
+  const files = engineNotices();
 
   files['wing.project.json'] = fs.readFileSync(path.join(projectDir, 'wing.project.json'));
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));

@@ -838,6 +838,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/engine-notices.mjs",
+      "originRole": "First-party Egret Wing helper that carries the unmodified engine distribution notices from the source checkout into standalone products."
+    },
+    {
       "path": "Wing/server/exporter.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -866,6 +870,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/play-preview.mjs",
+      "originRole": "First-party Egret Wing read-only preview host that isolates game playback from the local editing service."
+    },
+    {
       "path": "Wing/server/qr-svg.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -892,6 +900,10 @@
     {
       "path": "Wing/src/styles.css",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/export-notices.test.mjs",
+      "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
     {
       "path": "Wing/tests/verify-browser.mjs",

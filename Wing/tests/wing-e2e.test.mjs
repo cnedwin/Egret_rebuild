@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
@@ -16,6 +17,129 @@ function copyDirRecursive(src, dest) {
     else fs.copyFileSync(s, d);
   }
 }
+
+test('Workbench authority and isolated read-only stage and QR previews', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-boundary-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  let app;
+  try {
+    const gamesRoot = path.join(tmpRoot, 'games');
+    copyDirRecursive(path.join(ROOT_DIR, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+    app = await createWingServer({ gamesRoot, port: 0 });
+    assert.equal(app.server.address().address, '127.0.0.1');
+    const health = app.url + '/api/health';
+    const local = await fetch(health, { headers: { Origin: app.url } });
+    assert.equal(local.status, 200);
+    assert.equal(local.headers.get('access-control-allow-origin'), null);
+    const { previewOrigin, lanUrl } = await (await fetch(app.url + '/api/bootstrap')).json();
+    assert.equal(lanUrl, null);
+    assert.notEqual(previewOrigin, app.url);
+    for (const headers of [{ Origin: previewOrigin }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'same-site' }]) {
+      assert.equal((await fetch(health, { headers })).status, 403);
+    }
+    const hostStatus = await new Promise((resolve, reject) => {
+      http.get(health, { headers: { Host: 'unrelated.invalid' } }, response => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on('error', reject);
+    });
+    assert.equal(hostStatus, 403);
+    const preflight = await fetch(health, { method: 'OPTIONS', headers: { Origin: previewOrigin } });
+    assert.equal(preflight.status, 403);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), null);
+
+    const { WebSocket } = await import('ws');
+    const rejected = new WebSocket(app.url.replace(/^http/, 'ws') + '/ws', { origin: previewOrigin });
+    await assert.rejects(once(rejected, 'open'), /403/);
+
+    const { mobileUrl } = await (await fetch(app.url + '/api/mobile-qr?project=catch-the-moon')).json();
+    const mobile = new URL(mobileUrl);
+    const subscriber = new WebSocket(mobile.origin.replace(/^http/, 'ws') + '/ws?project=catch-the-moon', { origin: mobile.origin });
+    await once(subscriber, 'open');
+    const closed = once(subscriber, 'close');
+    subscriber.send('{}');
+    assert.equal((await closed)[0], 1008);
+    assert.equal(mobile.pathname, '/play/catch-the-moon');
+    assert.notEqual(mobile.origin, app.url);
+    assert.notEqual(mobile.origin, previewOrigin);
+    for (const origin of [previewOrigin, mobile.origin]) {
+      for (const route of ['/play/catch-the-moon', '/stage.html?project=catch-the-moon',
+        '/games-live/catch-the-moon/game.mjs', '/runtime/wing-sdk.mjs', '/vendor/egret/egret2d.mjs']) {
+        const resource = await fetch(origin + route);
+        assert.equal(resource.status, 200, route);
+        assert.ok((await resource.arrayBuffer()).byteLength > 0, route);
+      }
+      const boot = await (await fetch(origin + '/games-live/catch-the-moon/boot.json')).json();
+      assert.ok(Object.keys(boot.tuning).length);
+      assert.equal((await fetch(origin + boot.slots['seal-hero'])).status, 200);
+      for (const route of ['/', '/api/health', '/mcp', '/games-live/catch-the-moon/wing.project.json']) {
+        assert.equal((await fetch(origin + route)).status, 404, route);
+      }
+      assert.equal((await fetch(origin + '/stage.html', { method: 'POST' })).status, 405);
+    }
+    copyDirRecursive(path.join(ROOT_DIR, 'games', 'mist-ferry'), path.join(gamesRoot, 'mist-ferry'));
+    assert.equal((await fetch(mobile.origin + '/games-live/mist-ferry/boot.json')).status, 404);
+    const forkResponse = await fetch(app.url + '/api/projects/catch-the-moon/fork', { method: 'POST' });
+    const { project: fork } = await forkResponse.json();
+    await fetch(app.url + '/api/mobile-qr?project=' + encodeURIComponent(fork.id));
+    const forkBoot = await (await fetch(mobile.origin + '/games-live/' + fork.id + '/boot.json')).json();
+    const sheet = await (await fetch(mobile.origin + forkBoot.slots['seal-hero'])).json();
+    assert.equal((await fetch(mobile.origin + sheet.frames[0])).status, 200);
+    assert.equal((await fetch(mobile.origin + '/games-live/catch-the-moon/game.mjs')).status, 404);
+    const next = await fetch(app.url + '/api/mobile-qr?project=mist-ferry');
+    assert.equal(next.status, 200);
+    assert.equal((await fetch(mobile.origin + '/games-live/mist-ferry/boot.json')).status, 200);
+    assert.equal((await fetch(mobile.origin + '/games-live/catch-the-moon/boot.json')).status, 404);
+  } finally {
+    await app?.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Main and comparison frames run games on the read-only origin', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
+}, async () => {
+  const { chromium } = await import('playwright-core');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-browser-boundary-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  let app;
+  let browser;
+  try {
+    const gamesRoot = path.join(tmpRoot, 'games');
+    copyDirRecursive(path.join(ROOT_DIR, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+    app = await createWingServer({ gamesRoot, port: 0 });
+    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+    assert.notEqual(previewOrigin, app.url);
+    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+    const page = await browser.newPage();
+    await page.goto(app.url);
+    await page.getByTestId('project-select').selectOption('catch-the-moon');
+    await page.getByTestId('mode-pro').click();
+    await page.getByRole('button', { name: /双版对比/ }).click();
+    for (const title of ['Egret 7 主舞台', '历史对照版本舞台']) {
+      const frame = page.frameLocator(`iframe[title="${title}"]`);
+      await frame.locator('canvas').first().waitFor({ state: 'visible' });
+      const state = await frame.locator('body').evaluate(async (_, workbench) => {
+        const health = await fetch('/api/health');
+        const canReadWorkbench = await fetch(workbench + '/api/health').then(r => r.ok, () => false);
+        return { origin: location.origin, previewStatus: health.status, canReadWorkbench };
+      }, app.url);
+      assert.deepEqual(state, { origin: previewOrigin, previewStatus: 404, canReadWorkbench: false });
+    }
+    await page.getByTestId('btn-pause-resume').click();
+    await page.frameLocator('[data-testid="main-stage-iframe"]').locator('#inspect-layer.active').waitFor({ state: 'attached' });
+  } finally {
+    await browser?.close();
+    await app?.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
 
 test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, memory, MCP and exporter', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wing-test-'));
@@ -306,16 +430,18 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     // 8. Milestone B & C: WebSocket Streaming Progress + 0ms Mobile Cross-Screen Sync + Mobile QR Companion
     const { WebSocket } = await import('ws');
     const wsBase = app.url.replace(/^http/, 'ws') + '/ws';
-    const pcWs = new WebSocket(wsBase);
-    const phoneWs = new WebSocket(wsBase);
+    const qrRes = await fetch(`${app.url}/api/mobile-qr?project=catch-the-moon`);
+    assert.equal(qrRes.status, 200);
+    const qrJson = await qrRes.json();
+    const phoneOrigin = new URL(qrJson.mobileUrl).origin;
+    const pcWs = new WebSocket(wsBase, { origin: app.url });
+    const phoneWs = new WebSocket(phoneOrigin.replace(/^http/, 'ws') + '/ws?project=catch-the-moon', { origin: phoneOrigin });
     const phoneEvents = [];
     const progressEvents = [];
-    phoneWs.on('message', raw => {
-      try {
-        const parsed = JSON.parse(raw.toString('utf8'));
-        phoneEvents.push(parsed);
-        if (parsed.event === 'agent-progress') progressEvents.push(parsed);
-      } catch {}
+    phoneWs.on('message', raw => phoneEvents.push(JSON.parse(raw)));
+    pcWs.on('message', raw => {
+      const event = JSON.parse(raw);
+      if (event.event === 'agent-progress') progressEvents.push(event);
     });
     await Promise.all([
       new Promise((resolve, reject) => { pcWs.once('open', resolve); pcWs.once('error', reject); }),
@@ -324,19 +450,18 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
 
     try {
       // Verify QR endpoint & Mobile Play Companion HTML
-      const qrRes = await fetch(`${app.url}/api/mobile-qr?project=catch-the-moon`);
-      assert.equal(qrRes.status, 200);
-      const qrJson = await qrRes.json();
+
       assert.ok(qrJson.qrSvg.includes('<svg'), 'Must return pure zero-dependency QR SVG');
       assert.ok(qrJson.mobileUrl.includes('/play/catch-the-moon'));
-      assert.ok(qrJson.connectedClients >= 2, 'Should count live connected WS clients');
+      const connections = await (await fetch(`${app.url}/api/mobile-qr?project=catch-the-moon`)).json();
+      assert.ok(connections.connectedClients >= 2);
 
-      const playPageRes = await fetch(`${app.url}/play/catch-the-moon`);
+      const playPageRes = await fetch(qrJson.mobileUrl);
       assert.equal(playPageRes.status, 200);
       const playHtml = await playPageRes.text();
       assert.ok(playHtml.includes('tuning-live') && playHtml.includes('战技'), 'Mobile companion HTML must include live WS tuning + thumb action FAB');
 
-      // Verify 0ms PC -> Mobile slider broadcast & active project switch relay
+      // The phone receives live changes only for the shared project.
       pcWs.send(JSON.stringify({ event: 'tuning-live', projectId: 'catch-the-moon', patch: { sealSpeed: 645 } }));
       pcWs.send(JSON.stringify({ event: 'active-project-sync', projectId: 'mist-ferry' }));
       await new Promise(r => setTimeout(r, 90));
@@ -345,8 +470,8 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
         'Phone companion must receive 0ms tuning-live patch over WebSocket'
       );
       assert.ok(
-        phoneEvents.some(e => e.event === 'active-project-sync' && e.projectId === 'mist-ferry'),
-        'Phone companion must receive active-project-sync when PC switches tabs'
+        !phoneEvents.some(e => e.projectId === 'mist-ferry'),
+        'An editor tab switch must not share a different project'
       );
 
       // Verify Silent Auto-Heal + Streaming Progress + Hard @pinned Lock Preservation!
@@ -368,7 +493,8 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       assert.ok(healed.bundle.code.includes('let ghostDriftOffset = 0;'), 'Auto-heal must hoist missing variable declaration');
       const pinnedAfterHeal = healed.bundle.tuning.parameters.find(p => p.key === 'catchWindowPx');
       assert.equal(pinnedAfterHeal.value, 68, 'Auto-heal MUST strictly preserve @pinned catchWindowPx = 68');
-      assert.ok(progressEvents.length >= 1, 'Server must stream live agent-progress events over WebSocket');
+      assert.ok(progressEvents.length >= 1, 'The workbench receives agent progress');
+      assert.ok(!phoneEvents.some(e => e.event === 'agent-progress'), 'The phone receives only gameplay updates');
     } finally {
       pcWs.close();
       phoneWs.close();
@@ -719,6 +845,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       { version: '1.1.0', channel: 'stable', notes: '新增桌面端热更新能力' }
     );
 
+    let patchRequests = 0;
     const otaHttp = http.createServer((req, res) => {
       if (req.url === '/manifest.json') {
         const addr = otaHttp.address();
@@ -730,6 +857,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
         return;
       }
       if (req.url === '/patch.zip') {
+        patchRequests++;
         res.writeHead(200, { 'Content-Type': 'application/zip' });
         res.end(signedBundle.zipBuffer);
         return;
@@ -747,44 +875,25 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       assert.equal(checkOta.updateAvailable, true);
       assert.equal(checkOta.latestVersion, '1.1.0');
 
-      // Tampered SHA-256 MUST be rejected before touching disk
-      const badShaRes = await fetch(`${app.url}/api/desktop/apply-update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patchUrl: checkOta.patchUrl,
-          expectedSha256: '0000000000000000000000000000000000000000000000000000000000000000',
-          targetVersion: '1.1.0',
-          targetDirOverride: otaStageRoot
-        })
-      });
-      assert.equal(badShaRes.status, 500, 'Mismatched SHA-256 hot-update package must be rejected');
+      // Feed discovery is read-only. A publisher signature is required before either write route can open.
+      assert.equal(checkOta.patchUrl, '');
+      assert.equal(fs.existsSync(path.join(tmpHome, 'ota-state.json')), false);
+      for (const action of ['apply-update', 'rollback-update']) {
+        const denied = await fetch(`${app.url}/api/desktop/${action}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patchUrl: `http://127.0.0.1:${otaPort}/patch.zip`,
+            expectedSha256: signedBundle.sha256,
+            targetDirOverride: otaStageRoot
+          })
+        });
+        assert.equal(denied.status, 403);
+        assert.match((await denied.json()).error, /可信发布者签名/);
+      }
+      assert.equal(patchRequests, 0);
       assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.0.0-initial');
-
-      // Valid SHA-256 atomic apply
-      const goodApply = await (await fetch(`${app.url}/api/desktop/apply-update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patchUrl: checkOta.patchUrl,
-          expectedSha256: checkOta.sha256,
-          targetVersion: '1.1.0',
-          targetDirOverride: otaStageRoot
-        })
-      })).json();
-      assert.equal(goodApply.ok, true);
-      assert.equal(goodApply.installedVersion, '1.1.0');
-      assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.1.0-hotpatched-ok');
-
-      // Rollback snapshot restore
-      const rbRes = await (await fetch(`${app.url}/api/desktop/rollback-update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetDirOverride: otaStageRoot })
-      })).json();
-      assert.equal(rbRes.ok, true);
-      assert.equal(rbRes.restoredVersion, '1.0.0');
-      assert.equal(fs.readFileSync(path.join(otaStageRoot, 'public', 'ota-marker.txt'), 'utf8'), 'v1.0.0-initial');
+      assert.equal(fs.existsSync(path.join(tmpHome, 'ota-rollback')), false);
     } finally {
       await new Promise(r => otaHttp.close(r));
     }
@@ -821,4 +930,41 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     await app.close();
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+// Offline fixture bytes and a temporary installation exercise the updater without a listener.
+test('OTA fixture checks the digest and restores a snapshot while the product refuses writes', async (t) => {
+  const { buildSignedHotUpdateBundle, createDesktopRuntimeManager } = await import('../server/desktop-runtime.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ota-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const rootDir = path.join(tmp, 'install');
+  const homeDir = path.join(tmp, 'home');
+  const marker = path.join(rootDir, 'public', 'marker.txt');
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.writeFileSync(marker, 'original');
+  const bundle = buildSignedHotUpdateBundle({ 'public/marker.txt': 'updated' }, { version: '1.1.0' });
+  const fixture = createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes: bundle.zipBuffer });
+  for (const expectedSha256 of ['', '0'.repeat(64)]) {
+    await assert.rejects(fixture.applyHotUpdate({ expectedSha256 }), /SHA-256/);
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'original');
+    assert.equal(fs.existsSync(path.join(homeDir, 'ota-rollback')), false);
+  }
+
+  const applied = await fixture.applyHotUpdate({ expectedSha256: bundle.sha256, targetVersion: '1.1.0' });
+  assert.equal(applied.installedVersion, '1.1.0');
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'updated');
+  const product = createDesktopRuntimeManager({ rootDir, homeDir });
+  const priorState = fs.readFileSync(path.join(homeDir, 'ota-state.json'));
+  await assert.rejects(product.applyHotUpdate({ expectedSha256: bundle.sha256 }), /可信发布者签名/);
+  assert.throws(() => product.rollbackHotUpdate(), /可信发布者签名/);
+  const status = product.getStatus().ota;
+  assert.equal(status.writesEnabled, false);
+  assert.match(status.writeDisabledReason, /可信发布者签名/);
+  assert.equal(status.hasRollback, false);
+  assert.deepEqual(fs.readFileSync(path.join(homeDir, 'ota-state.json')), priorState);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'updated');
+
+  const restored = fixture.rollbackHotUpdate();
+  assert.equal(restored.restoredVersion, '1.0.0');
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'original');
 });
