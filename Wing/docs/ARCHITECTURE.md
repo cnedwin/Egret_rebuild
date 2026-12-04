@@ -119,7 +119,7 @@ Every error of the workbench API is `{ code, error }`: `code` is stable and mean
 
 A new game and an edit are written by the creator's AI, in this order:
 
-1. The local agent, when AI Center allows it (`auto` or `local-cli`). A path set in AI Center comes first. Otherwise Wing looks on `PATH` and, on Windows, where the Codex and Claude desktop apps install their agents, newest build first:
+1. The local agents, when AI Center allows them (`auto` or `local-cli`). An agent chosen in AI Center runs alone; with `auto`, every installed agent runs in turn until one writes the game. For each agent, a path set in AI Center comes first. Otherwise Wing looks on `PATH` and, on Windows, where the Codex and Claude desktop apps install their agents, newest build first:
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
@@ -130,7 +130,8 @@ A new game and an edit are written by the creator's AI, in this order:
 
 The creator's description defines the game: its setting, its controls and every system it names. The depth Wing asks for (growth, feedback, game feel) is added where it fits that game.
 
-- **The chosen AI is missing or fails.** The request fails with `AI_UNAVAILABLE` or `AI_GENERATION_FAILED` and makes or changes nothing.
+- **The chosen AI is missing or fails.** The request fails with `AI_UNAVAILABLE` or `AI_GENERATION_FAILED` and makes or changes nothing. A failed agent is reported in its own words, from standard error or standard output.
+- **An earlier AI fails and a later one writes the game.** The project or edit carries a `notice` that says why each earlier AI failed and which one wrote it. The Claude Code inside the Claude desktop app, for one, is signed in only for the app's own sessions; run on its own, it answers `Not logged in · Please run /login`.
 - **No AI is connected at all.** Wing makes a game from one of its six offline genres. The project carries `notice`, which names the genre and says it is not the game described. An edit made without AI carries a `notice` too.
 - **Offline templates are chosen in AI Center.** Wing uses the genres without a notice.
 

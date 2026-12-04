@@ -126,7 +126,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 新游戏和修改都由创作者的 AI 编写，顺序如下：
 
-1. 本机 Agent，前提是「AI 模型中心」允许使用（`auto` 或 `local-cli`）。优先使用在「AI 模型中心」填写的路径；否则 Wing 在 `PATH` 中查找，在 Windows 上还会到 Codex 和 Claude 桌面应用安装 Agent 的位置查找，取最新的构建：
+1. 本机 Agent，前提是「AI 模型中心」允许使用（`auto` 或 `local-cli`）。在「AI 模型中心」选定的 Agent 单独运行；选择 `auto` 时，已安装的 Agent 依次运行，直到其中一个写出游戏。每个 Agent 优先使用在「AI 模型中心」填写的路径；否则 Wing 在 `PATH` 中查找，在 Windows 上还会到 Codex 和 Claude 桌面应用安装 Agent 的位置查找，取最新的构建：
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
@@ -137,7 +137,8 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 游戏由创作者的描述决定：题材、操作和描述中提到的每个系统。Wing 要求的深度（成长、反馈、打击感）只在适合这款游戏的地方加入。
 
-- **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。
+- **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。失败的 Agent 以它自己的原话报告，取自标准错误或标准输出。
+- **前面的 AI 失败，后面的 AI 写出了游戏。** 项目或修改带有 `notice`，说明前面每个 AI 失败的原因，以及这次由哪个 AI 编写。例如 Claude 桌面应用自带的 Claude Code 只在应用自己的会话中登录；单独运行时，它回复 `Not logged in · Please run /login`。
 - **完全没有连接 AI。** Wing 用六种离线玩法之一生成游戏。项目带有 `notice`，说明套用的玩法，并说明它不是所描述的游戏。没有 AI 时做的修改也带有 `notice`。
 - **在「AI 模型中心」选择了离线模板。** Wing 直接使用这些玩法，不附加提示。
 

@@ -3791,7 +3791,14 @@ export default function App() {
                 >
                   <span style={{ flex: 1 }}>
                     {byokStatus?.gameWriters?.length
-                      ? `将由 ${byokStatus.gameWriters.map((writer: { name: string }) => writer.name).join('（不可用时改用 ')}${'）'.repeat(byokStatus.gameWriters.length - 1)} 按你的描述编写。`
+                      ? `将由 ${byokStatus.gameWriters[0].name} 按你的描述编写${
+                          byokStatus.gameWriters.length > 1
+                            ? `；它不可用时依次改用 ${byokStatus.gameWriters
+                                .slice(1)
+                                .map((writer: { name: string }) => writer.name)
+                                .join('、')}`
+                            : ''
+                        }。`
                       : byokStatus?.preferredBrain === 'builtin-synth'
                         ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
                         : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'

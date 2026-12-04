@@ -454,7 +454,8 @@ export class MultimodalByokHub {
     }
   }
 
-  resolveSelectedCli(rawOverride = null) {
+  /** The local agents Wing runs, in order: the one chosen in AI Center, or with `auto` every installed one. */
+  resolveLocalClis(rawOverride = null) {
     const raw = rawOverride || this.loadRawConfig();
     const customMap = raw.customCliPaths || {};
     const resolveItem = item => {
@@ -476,9 +477,9 @@ export class MultimodalByokHub {
     const pref = raw.preferredCli || 'auto';
     if (pref !== 'auto') {
       const target = items.find(i => i.id === pref);
-      return target && target.available ? target : null;
+      return target && target.available ? [target] : [];
     }
-    return items.find(i => i.available) || null;
+    return items.filter(i => i.available);
   }
 
   async pingLocalCli({ cliId, customPath = '' }) {
@@ -633,8 +634,9 @@ export class MultimodalByokHub {
     const brain = raw.preferredBrain || 'auto';
     if (brain === 'builtin-synth') return [];
     const writers = [];
-    const cli = brain === 'auto' || brain === 'local-cli' ? this.resolveSelectedCli(raw) : null;
-    if (cli) writers.push({ kind: 'local-cli', id: cli.id, name: cli.name });
+    if (brain === 'auto' || brain === 'local-cli') {
+      for (const cli of this.resolveLocalClis(raw)) writers.push({ kind: 'local-cli', id: cli.id, name: cli.name });
+    }
     const llm = this.pickAvailableLlm();
     if (llm) writers.push({ kind: 'cloud', id: llm, name: CATALOG_MAP.get(llm)?.name || llm });
     return writers;

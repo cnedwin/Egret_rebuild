@@ -139,13 +139,13 @@ const OFFLINE_GENRE_NAMES = {
 };
 
 /**
- * Runs the AI a creation or an edit may use, in the creator's order: the local agent, then a configured model. Returns
+ * Runs the AI a creation or an edit may use, in the creator's order: each local agent, then a configured model. Returns
  * the first parsed answer `accept` takes, with the engine that wrote it, and how every other attempt ended.
  */
 async function runAiAttempts({
   byok,
   status,
-  chosenCli,
+  localClis,
   reportProgress,
   cliPrompt,
   cwd,
@@ -160,7 +160,7 @@ async function runAiAttempts({
   const brain = status.preferredBrain;
   if (brain === 'builtin-synth') return { attempts };
   const wantsCli = brain === 'auto' || brain === 'local-cli';
-  if (brain === 'local-cli' && !chosenCli) {
+  if (brain === 'local-cli' && !localClis.length) {
     const wanted =
       status.preferredCli && status.preferredCli !== 'auto'
         ? LOCAL_AGENT_NAMES[status.preferredCli] || status.preferredCli
@@ -171,20 +171,16 @@ async function runAiAttempts({
       detail: '在本机没有找到：请安装它，或在「AI 模型中心」填写它的可执行文件路径'
     });
   }
-  if (chosenCli && wantsCli) {
-    reportProgress('cli', cliLabel(chosenCli.name));
-    const cliRes = await tryRunLocalAgentCli(chosenCli.binaryPath, chosenCli.id, cliPrompt, cwd);
+  for (const cli of wantsCli ? localClis : []) {
+    reportProgress('cli', cliLabel(cli.name));
+    const cliRes = await tryRunLocalAgentCli(cli.binaryPath, cli.id, cliPrompt, cwd);
     if (!cliRes.ok) {
-      attempts.push({
-        name: chosenCli.name,
-        ran: true,
-        detail: cliRes.timedOut ? cliRes.error : '运行失败：' + cliRes.error
-      });
+      attempts.push({ name: cli.name, ran: true, detail: cliRes.error });
     } else {
       const parsed = extractJsonFence(cliRes.text);
       const problem = parsed ? accept(parsed) : '没有返回游戏代码 JSON';
-      if (!problem) return { parsed, engineUsed: '本机 ' + chosenCli.name, attempts };
-      attempts.push({ name: chosenCli.name, ran: true, detail: problem });
+      if (!problem) return { parsed, engineUsed: '本机 ' + cli.name, attempts };
+      attempts.push({ name: cli.name, ran: true, detail: problem });
     }
   }
   const picked = byok.pickAvailableLlm();
@@ -206,6 +202,13 @@ async function runAiAttempts({
   return { attempts };
 }
 
+/** What the creator is told when a later AI wrote what an earlier one could not; empty otherwise. */
+function fallbackNotice(written) {
+  if (!written.parsed || !written.attempts.length) return '';
+  const reasons = written.attempts.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  return `ℹ️ ${reasons}。这次由${written.engineUsed}编写。`;
+}
+
 /** Raises the error that tells the creator no AI wrote the game, when an AI was chosen or tried. */
 function refuseWithoutAi(attempts, what) {
   if (!attempts.length) return;
@@ -216,6 +219,19 @@ function refuseWithoutAi(attempts, what) {
     `${what}没有完成，因为 AI 不可用（${reasons}）。Wing 没有用离线模板代替你的描述；处理好后再试一次。`,
     attempts
   );
+}
+
+/**
+ * Why a local agent wrote nothing, in its own words. An agent may print its error on either stream: Claude Code, for
+ * one, answers "Not logged in · Please run /login" on standard output.
+ */
+export function agentFailure(code, stderr, stdout) {
+  const said = (String(stderr).trim() || String(stdout).trim()).split('\n').slice(-3).join(' ').trim().slice(0, 300);
+  if (/not logged in|please run \/login|codex login|log ?in required|unauthori[sz]ed/i.test(said)) {
+    return `没有登录（它的回复：“${said}”）。请先用它登录，或在「AI 模型中心」改选其他 AI`;
+  }
+  if (code === 0) return '没有输出任何内容';
+  return said ? `运行失败（退出码 ${code}）：${said}` : `运行失败：退出码 ${code}`;
 }
 
 function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_CLI_TIMEOUT_MS) {
@@ -270,7 +286,7 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_C
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        resolve({ ok: false, error: err.message });
+        resolve({ ok: false, error: '无法启动：' + err.message });
       }
     });
     child.on('close', code => {
@@ -278,11 +294,7 @@ function tryRunLocalAgentCli(cliPath, kind, promptText, cwd, timeoutMs = AGENT_C
         settled = true;
         clearTimeout(timer);
         if (code === 0 && stdout.trim()) resolve({ ok: true, text: stdout });
-        else
-          resolve({
-            ok: false,
-            error: (stderr.trim().split('\n').slice(-3).join(' ') || `退出码 ${code}`).slice(0, 300)
-          });
+        else resolve({ ok: false, error: agentFailure(code, stderr, stdout) });
       }
     });
   });
@@ -497,7 +509,7 @@ export class AgentOrchestrator {
     let engineUsed = 'Wing 内置六流派高深度合成引擎 (三幕波次 + 肉鸽三选一 + 首领战)';
     let offlineNotice = '';
 
-    const chosenCli = this.byok.resolveSelectedCli();
+    const localClis = this.byok.resolveLocalClis();
 
     const fullUserPrompt = [
       memoryBrief,
@@ -512,7 +524,7 @@ export class AgentOrchestrator {
     const written = await runAiAttempts({
       byok: this.byok,
       status,
-      chosenCli,
+      localClis,
       reportProgress: (phase, detail) => this.reportProgress(null, phase, detail),
       cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${fullUserPrompt}`,
       cwd: this.gamesRoot,
@@ -527,6 +539,7 @@ export class AgentOrchestrator {
       spec = written.parsed;
       engineUsed = written.engineUsed;
     }
+    const aiNotice = fallbackNotice(written);
 
     // 2. When an AI was chosen or tried and none wrote the game, the creator is told; no other game takes its place.
     if (!spec) refuseWithoutAi(written.attempts, '按你的描述生成游戏');
@@ -624,7 +637,7 @@ export class AgentOrchestrator {
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
       text: [
-        offlineNotice,
+        offlineNotice || aiNotice,
         `${spec.summary || '高可玩度首玩版本已生成！'}\n\n- **驱动内核**：${engineUsed}\n- **模块化工程**：已自动生成 \`src/{scenes,entities,ui,systems}/*.ts\` + \`types/egret7-wing.d.ts\`\n- **操作博弈**：${projectMeta.controls}`
       ]
         .filter(Boolean)
@@ -632,7 +645,8 @@ export class AgentOrchestrator {
       meta: { engineUsed, revision: 1, isModularTs: true, offline: Boolean(offlineNotice) }
     });
 
-    return { ...projectMeta, isModularTs: true, ...(offlineNotice ? { notice: offlineNotice } : {}) };
+    const notice = offlineNotice || aiNotice;
+    return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
   }
 
   async iterateProject({ projectId, prompt, selectedEntity = null, attachments = [], sparkId = null }) {
@@ -664,7 +678,8 @@ export class AgentOrchestrator {
     let patchedFiles = [];
     let engineUsed = isModular ? 'Wing 模块化局部 Diff 补丁引擎' : 'Wing 实时因果增量引擎';
     const status = this.byok.getPublicStatus();
-    const chosenCli = this.byok.resolveSelectedCli();
+    const localClis = this.byok.resolveLocalClis();
+    let aiNotice = '';
 
     if (isModular) {
       // === MODULAR TYPESCRIPT SURGICAL DIFF PATCH PIPELINE (P0-2) ===
@@ -690,7 +705,7 @@ export class AgentOrchestrator {
       const written = await runAiAttempts({
         byok: this.byok,
         status,
-        chosenCli,
+        localClis,
         reportProgress: (phase, detail) => this.reportProgress(projectId, phase, detail),
         cliPrompt: `${MODULAR_PATCH_CONTRACT}\n\n${modularPrompt}`,
         cwd: dir,
@@ -715,6 +730,7 @@ export class AgentOrchestrator {
           keepBridge: true
         };
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
+        aiNotice = fallbackNotice(written);
       } else {
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -751,7 +767,7 @@ export class AgentOrchestrator {
       const written = await runAiAttempts({
         byok: this.byok,
         status,
-        chosenCli,
+        localClis,
         reportProgress: (phase, detail) => this.reportProgress(projectId, phase, detail),
         cliPrompt: `${EGRET7_SYSTEM_CONTRACT}\n\n${editPrompt}`,
         cwd: dir,
@@ -765,6 +781,7 @@ export class AgentOrchestrator {
       if (written.parsed) {
         result = written.parsed;
         engineUsed = written.engineUsed;
+        aiNotice = fallbackNotice(written);
       } else {
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -826,7 +843,8 @@ export class AgentOrchestrator {
       result.offline && status.preferredBrain !== 'builtin-synth'
         ? `⚠️ 没有可用的 AI，这次只做了内置的参数调整，你的要求需要 AI 才能实现。在「AI 模型中心」连接 Claude Code、Codex 或模型 API 密钥后再试。`
         : '';
-    const replyText = [offlineNotice, result.summary, ...extraNotes].filter(Boolean).join('\n\n');
+    const notice = offlineNotice || aiNotice;
+    const replyText = [notice, result.summary, ...extraNotes].filter(Boolean).join('\n\n');
     this.memory.appendChatMessage(projectId, {
       role: 'user',
       text: selectedEntity ? `[🎯 指向 ${selectedEntity.label}] ${prompt}` : prompt
@@ -852,7 +870,7 @@ export class AgentOrchestrator {
       learnedTraits,
       patchedFiles,
       engineUsed,
-      ...(offlineNotice ? { notice: offlineNotice } : {})
+      ...(notice ? { notice } : {})
     };
   }
 

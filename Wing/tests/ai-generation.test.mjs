@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { agentFailure } from '../server/agent-orchestrator.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
@@ -52,20 +53,28 @@ async function startWing(t, providers) {
   return { call, gamesRoot, projects: () => fs.readdirSync(gamesRoot).sort() };
 }
 
-/** A local agent at a path of its own, which fails or answers with a game, and records what it was given. */
-function fakeAgent(t, mode) {
+/**
+ * A local agent at a path of its own, which fails, is not signed in or answers with a game, and records what it was
+ * given. Each agent carries its own mode, so two can run in one test.
+ */
+function fakeAgent(t, mode, name = 'codex') {
   const dir = tempDir(t, 'ai-agent');
   const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
-  let bin;
-  if (process.platform === 'win32') {
-    bin = path.join(dir, 'codex.cmd');
-    fs.writeFileSync(bin, `@"${process.execPath}" "${script}" %*\r\n`);
-  } else {
-    bin = path.join(dir, 'codex');
-    fs.writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
-  }
   const log = path.join(dir, 'log.json');
   const game = path.join(dir, 'game.json');
+  const env = { FAKE_AGENT_MODE: mode, FAKE_AGENT_LOG: log, FAKE_AGENT_GAME: game };
+  let bin;
+  if (process.platform === 'win32') {
+    bin = path.join(dir, name + '.cmd');
+    const sets = Object.entries(env).map(([key, value]) => `@set "${key}=${value}"\r\n`);
+    fs.writeFileSync(bin, `${sets.join('')}@"${process.execPath}" "${script}" %*\r\n`);
+  } else {
+    bin = path.join(dir, name);
+    const exports = Object.entries(env).map(([key, value]) => `${key}='${value}'`);
+    fs.writeFileSync(bin, `#!/bin/sh\nexport ${exports.join(' ')}\nexec "${process.execPath}" "${script}" "$@"\n`, {
+      mode: 0o755
+    });
+  }
   fs.writeFileSync(
     game,
     JSON.stringify({
@@ -77,11 +86,6 @@ function fakeAgent(t, mode) {
       slots: []
     })
   );
-  const env = { FAKE_AGENT_MODE: mode, FAKE_AGENT_LOG: log, FAKE_AGENT_GAME: game };
-  Object.assign(process.env, env);
-  t.after(() => {
-    for (const key of Object.keys(env)) delete process.env[key];
-  });
   return { bin, given: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
 }
 
@@ -161,6 +165,40 @@ test('a local agent that fails makes no game, and the API says why', async t => 
     [['OpenAI Codex CLI', true]]
   );
   assert.deepEqual(wing.projects(), before);
+});
+
+test('an agent is reported in its own words, from either stream', () => {
+  assert.equal(
+    agentFailure(1, '', 'Not logged in · Please run /login\n'),
+    '没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI'
+  );
+  assert.equal(
+    agentFailure(3, 'starting\nUsage limit reached\n', ''),
+    '运行失败（退出码 3）：starting Usage limit reached'
+  );
+  assert.equal(agentFailure(2, '', ''), '运行失败：退出码 2');
+  assert.equal(agentFailure(0, '', ''), '没有输出任何内容');
+});
+
+test('an agent that is not signed in passes the game to the next installed one, and the creator is told', async t => {
+  const claude = fakeAgent(t, 'signed-out', 'claude');
+  const codex = fakeAgent(t, 'game');
+  const wing = await startWing(t, { preferredBrain: 'auto', customCliPaths: { claude: claude.bin, codex: codex.bin } });
+  const boot = await wing.call('/api/bootstrap');
+  assert.deepEqual(
+    boot.byokStatus.gameWriters.map(writer => writer.id),
+    ['claude', 'codex']
+  );
+
+  const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(created.status, 200);
+  assert.equal(created.project.synthesizedBy, '本机 OpenAI Codex CLI');
+  assert.ok(claude.given().specification.includes(FISHING_BRIEF));
+  assert.equal(
+    created.project.notice,
+    'ℹ️ Claude Code CLI：没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI。这次由本机 OpenAI Codex CLI编写。'
+  );
+  assert.ok(created.bundle.chat.at(-1).text.startsWith(created.project.notice));
 });
 
 test('a chosen agent that is not installed makes and changes nothing', async t => {
