@@ -20,6 +20,7 @@ import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
+import { geneById } from './gameplay-genes.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
@@ -262,7 +263,16 @@ export async function createWingServer(options = {}) {
       .map(({ revision, summary, savedAt }) => ({ revision, summary, savedAt }));
     const lastAudit = audits.get(projectId) || null;
     const tasteProfile = memory.getTasteProfile();
-    const coDirectorCards = evaluateCoDirectorCards({ project, code, tuning, pins, sparks, lastAudit, tasteProfile });
+    const genes = memory.getProjectGenes(projectId);
+    const coDirectorCards = evaluateCoDirectorCards({
+      project: { ...project, adoptedGenes: genes.adopted, dismissedGenes: genes.dismissed },
+      code,
+      tuning,
+      pins,
+      sparks,
+      lastAudit,
+      tasteProfile
+    });
 
     return {
       project,
@@ -849,6 +859,11 @@ export async function createWingServer(options = {}) {
           sparkId: body.sparkId || null,
           marks
         });
+        // A gene the creator tried is not offered to this game again, and counts for the gene in every game.
+        if (geneById(body.geneId)) {
+          memory.recordProjectGene(target.id, body.geneId, 'adopted');
+          memory.voteGene(body.geneId, 1);
+        }
         workspace.saveSnapshotBackup(target.id, `迭代 r${out.project.revision}`);
         broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
         const catalog = workspace.listCatalog();
@@ -1296,6 +1311,10 @@ export async function createWingServer(options = {}) {
           profile = memory.addTasteTrait({ category: body.category, rule: body.rule, source: '手动添加偏好' });
         } else if (body.action === 'remove') {
           profile = memory.removeTasteTrait(body.id);
+        } else if (body.action === 'dismiss-card' && geneById(body.geneId)) {
+          // A dismissed gene leaves this game's suggestions and counts against the gene in every game.
+          memory.recordProjectGene(body.projectId, body.geneId, 'dismissed');
+          profile = memory.voteGene(body.geneId, -1);
         } else if (body.action === 'dismiss-card') {
           profile = memory.recordRejectedSuggestion(body.projectId, body.title);
         } else {
@@ -1468,7 +1487,8 @@ export async function createWingServer(options = {}) {
     ...previewOptions,
     hosts: ['127.0.0.1'],
     originFile: path.join(originDir, instance + '-local.json'),
-    resolveProject: id => workspace.resolveProject(id)?.dir,
+    // A game an agent is still writing plays under its working name, for Wing's playtests.
+    resolveProject: id => orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir,
     withHistory: true,
     frameAncestors() {
       const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
@@ -1482,6 +1502,7 @@ export async function createWingServer(options = {}) {
     await localPreview.close();
     throw error;
   }
+  orchestrator.previewOrigin = localPreview.url;
   server.on('request', handleWorkbenchRequest);
   wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }, done) => done(acceptsWorkbench(req), 403) });
   wss.on('connection', client => {

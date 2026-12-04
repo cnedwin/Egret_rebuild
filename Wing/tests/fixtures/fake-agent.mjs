@@ -16,7 +16,10 @@ if (process.env.FAKE_AGENT_LOG) {
   const pictures = args.flatMap((arg, index) =>
     args[index - 1] === '--image' ? [{ file: arg, bytes: fs.existsSync(arg) ? fs.statSync(arg).size : -1 }] : []
   );
-  fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ args, specification, pictures }) + '\n');
+  fs.appendFileSync(
+    process.env.FAKE_AGENT_LOG,
+    JSON.stringify({ args, specification, pictures, cwd: process.cwd() }) + '\n'
+  );
 }
 
 if (process.env.FAKE_AGENT_FIX_FILE && specification.includes('PROBLEMS')) {
@@ -38,6 +41,97 @@ if (mode === 'signed-out') {
 }
 
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
+
+// Asked to work in its own folder, as Wing's studio asks Codex and Claude Code, it writes the game there: the game in
+// FAKE_AGENT_GAME as src/main.ts, an SVG with a script in it, wing.game.json, tuning and a table. Run as Codex with
+// FAKE_AGENT_PICTURE_DIR, it also draws a picture on magenta that it does not save in the folder. Continued with a
+// playtest, it changes the game once when FAKE_AGENT_STUDIO_FIX is 1 and otherwise answers DONE.
+// FAKE_AGENT_STUDIO=idle leaves the folder as it found it.
+const asCodex = args[0] === 'exec';
+const studio = args.some(
+  arg => arg === 'workspace-write' || arg === 'sandbox_mode="workspace-write"' || arg === 'acceptEdits'
+);
+if (studio) {
+  const resumed = args.includes('resume') || args.includes('--resume');
+  let reply = 'DONE';
+  let drawn = null;
+  if (!resumed && process.env.FAKE_AGENT_STUDIO !== 'idle') {
+    const { gameMjs } = JSON.parse(fs.readFileSync(process.env.FAKE_AGENT_GAME, 'utf8'));
+    fs.mkdirSync('src', { recursive: true });
+    fs.mkdirSync('assets', { recursive: true });
+    fs.writeFileSync(
+      'src/main.ts',
+      gameMjs.replace("'/runtime/wing-sdk.mjs'", "'@egret/wing/runtime'") +
+        "\n// The art: wing.asset('hero-art'), wing.asset('fish')\n"
+    );
+    fs.writeFileSync(
+      'assets/hero.svg',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><circle cx="5" cy="5" r="4" fill="#f80"/></svg>'
+    );
+    fs.writeFileSync(
+      'wing.game.json',
+      JSON.stringify({
+        title: '海湾拾贝',
+        subtitle: '退潮时拾起每一枚贝壳',
+        controls: '方向键移动，空格拾取',
+        summary: '在海湾里拾贝的首玩版本',
+        genre: 'collecting',
+        genes: [
+          { id: 'collection-book', why: '贝壳种类多，适合做图鉴' },
+          { id: 'precision-timing', why: '拾取有最佳时机' },
+          { id: 'no-such-gene', why: '?' }
+        ],
+        slots: [
+          { id: 'hero-art', label: '主角', kind: 'sprite2d', file: 'assets/hero.svg' },
+          { id: 'fish', label: '鱼', kind: 'sprite2d', file: 'assets/fish.png', cutout: true }
+        ]
+      })
+    );
+    fs.writeFileSync(
+      'tuning.json',
+      JSON.stringify({
+        schemaVersion: 1,
+        parameters: [{ key: 'speed', label: '速度', value: 3, min: 1, max: 6, step: 0.5 }],
+        presets: []
+      })
+    );
+    fs.writeFileSync(
+      'tables.json',
+      JSON.stringify({ shells: { label: '贝壳', rows: [{ id: 'conch', name: '海螺' }] } })
+    );
+    if (asCodex && process.env.FAKE_AGENT_PICTURE_DIR) {
+      const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');
+      const rgba = Buffer.alloc(8 * 8 * 4);
+      for (let at = 0; at < 64; at++) {
+        const inside = at % 8 > 1 && at % 8 < 6 && Math.floor(at / 8) > 1 && Math.floor(at / 8) < 6;
+        rgba.set(inside ? [30, 120, 200, 255] : [255, 0, 255, 255], at * 4);
+      }
+      fs.mkdirSync(process.env.FAKE_AGENT_PICTURE_DIR, { recursive: true });
+      drawn = `${process.env.FAKE_AGENT_PICTURE_DIR}/studio-fish.png`;
+      fs.writeFileSync(drawn, encodeRgbaToPng(8, 8, rgba));
+    }
+    reply = '写好了海湾拾贝';
+  } else if (resumed && specification.includes('PLAYTEST') && process.env.FAKE_AGENT_STUDIO_FIX === '1') {
+    if (!fs.readFileSync('src/main.ts', 'utf8').includes('// brighter sea')) {
+      fs.appendFileSync('src/main.ts', '// brighter sea\n');
+      reply = '把海面调亮了';
+    }
+  }
+  if (asCodex) {
+    if (!resumed) emit({ type: 'thread.started', thread_id: 'thread-studio-1' });
+    emit({ type: 'turn.started' });
+    if (drawn) emit({ type: 'item.completed', item: { id: 'picture-0', type: 'image_generation', saved_path: drawn } });
+    emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: reply } });
+    const file = args[args.indexOf('--output-last-message') + 1];
+    if (args.includes('--output-last-message') && file) fs.writeFileSync(file, reply);
+    emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
+  } else {
+    emit({ type: 'system', subtype: 'init', model: 'claude-test', session_id: 'session-studio-1' });
+    emit({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] } });
+    emit({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'session-studio-1' });
+  }
+  process.exit(0);
+}
 
 // A step of a guided creation: a design document, or options. Run as Codex, it draws a picture for each option of a
 // picture step and reports it as `codex exec --json` does, by the file Codex kept it in; with

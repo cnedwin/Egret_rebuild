@@ -67,6 +67,8 @@ interface CoDirectorCard {
   reason: string;
   actionPrompt?: string;
   sparkId?: string;
+  /** The gameplay gene a gene card offers. */
+  geneId?: string;
   pinSuggestion?: { key: string; value: number; label: string };
 }
 
@@ -713,9 +715,12 @@ function formatElapsed(ms: number) {
   return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-/** Which of the three steps a progress phase belongs to: understanding the request, the AI writing, checking and mounting. */
+/**
+ * Which of the three steps a progress phase belongs to: understanding the request, the AI writing, and checking,
+ * playtesting and mounting.
+ */
 function agentRunStep(phase: string | undefined) {
-  if (['check', 'animate', 'mount', 'guard'].includes(phase || '')) return 2;
+  if (['check', 'playtest', 'animate', 'mount', 'guard'].includes(phase || '')) return 2;
   if (['cli', 'cli-activity', 'llm', 'synth', 'retrieve', 'surgical', 'auto-heal'].includes(phase || '')) return 1;
   return 0;
 }
@@ -746,7 +751,7 @@ function AgentRunView({
   return (
     <div className="agent-run" data-testid={testId} role="status" aria-live="polite">
       <ol className="agent-run-steps">
-        {['理解需求', 'AI 编写', '校验并上台'].map((label, index) => (
+        {['理解需求', 'AI 编写', '检查试玩并上台'].map((label, index) => (
           <li key={label} className={index < step ? 'done' : index === step ? 'active' : ''}>
             {index < step ? '✓' : index === step ? '●' : '○'} {label}
           </li>
@@ -1626,6 +1631,9 @@ export default function App() {
         markFrameWaiters.current.get(String(d.requestId))?.(d);
       } else if (d.type === 'edit-tool-changed') {
         setEditTool(typeof d.tool === 'string' ? d.tool : 'move');
+      } else if (d.type === 'slot-reload') {
+        // A replaced picture the game draws as often as it needs shows once the stage loads again.
+        setStageReloadToken(t => t + 1);
       } else if (d.type === 'hotkey-spark') {
         openQuickSparkCapture();
       } else if (d.type === 'runtime-error') {
@@ -1856,7 +1864,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [editTool, previewOrigin]);
 
-  async function handleSendIterate(customPrompt?: string, sparkId?: string) {
+  async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string) {
     const prompt = (customPrompt ?? chatText).trim();
     // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
     const withMarks = customPrompt === undefined && hasMarks;
@@ -1878,6 +1886,7 @@ export default function App() {
           selectedEntity,
           attachments: chatAttachments,
           sparkId: sparkId || null,
+          geneId: geneId || null,
           ...(frame
             ? {
                 marks: {
@@ -2242,7 +2251,7 @@ export default function App() {
     const res = await fetch('/api/memory/taste', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'dismiss-card', projectId: activeId, title: card.title })
+      body: JSON.stringify({ action: 'dismiss-card', projectId: activeId, title: card.title, geneId: card.geneId })
     });
     const data = await res.json();
     setTasteProfile(data.tasteProfile);
@@ -3641,7 +3650,7 @@ export default function App() {
                               className="btn-primary"
                               style={{ padding: '4px 10px', fontSize: 11.5 }}
                               disabled={iterating}
-                              onClick={() => handleSendIterate(card.actionPrompt, card.sparkId)}
+                              onClick={() => handleSendIterate(card.actionPrompt, card.sparkId, card.geneId)}
                             >
                               ⚡ 一键试做此建议
                             </button>

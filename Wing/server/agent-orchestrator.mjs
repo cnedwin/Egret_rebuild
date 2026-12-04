@@ -7,6 +7,7 @@
  *  2) Single-Primary / BYOK Cloud Multimodal APIs (`Gemini`, `Claude`, `OpenAI`, `DeepSeek`, `Qwen`, `Doubao`)
  *  3) Built-in 6-Genre Deep Gameplay DNA Engine (`server/gameplay-dna-library.mjs`: Counter-Parry / Ricochet / Rhythm Feint / Survivor / Stealth / 3D Boss!)
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +29,17 @@ import {
 import { reconcileSlots } from './play-preview.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
+import { engineKnowledgeSection } from './engine-knowledge.mjs';
+import { classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
+import {
+  STUDIO_AGENTS,
+  STUDIO_DIR,
+  STUDIO_REVIEW_ROUNDS,
+  finishStudioWorkspace,
+  prepareStudioWorkspace,
+  runStudio
+} from './game-studio.mjs';
+import { playtestGame } from './playtest.mjs';
 
 /** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
 const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
@@ -48,6 +60,9 @@ export function engineGuideSection() {
     ? `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${engineGuide}\n</egret_engine_guide>`
     : '';
 }
+
+/** What an agent writing a game in its own folder is asked while it works, as `AGENT_NARRATION_RULE` asks the others. */
+const STUDIO_NARRATION_RULE = `WHILE YOU WORK, the creator watches your progress. They read Chinese, not code. First lay out your work as 4 to 8 short steps in Chinese with your plan tool (update_plan in Codex, TodoWrite in Claude Code), in the creator's words, such as「阅读引擎的钓鱼玩法案例」「画出渔船、鱼群和海湾背景」「搭建海湾场景」「编写下网与捕获判定」, and mark each step done as you finish it. Before each step, write one short line in Chinese saying what you are doing for the game. Never describe commands, files or tools to the creator. When you finish, reply in one line.`;
 
 /** How many times Wing sends a writer what the engine check found before it shows the game as it is. */
 const ENGINE_REPAIR_ROUNDS = 2;
@@ -141,17 +156,18 @@ Return ONLY a single \`\`\`json ... \`\`\` block with:
   "tuning": { "parameters": [...] } // optional if tuning changed
 }`;
 
-const EGRET7_SYSTEM_CONTRACT = `You are the **Master Indie Game Director & Lead Gameplay Engineer** inside **Egret Wing** (powered by **Egret Engine 7.0.6**).
-Your mission is to NEVER output shallow "touch 10 static circles" toy demos. Every game you create or evolve MUST feel like an addictive, skill-expressive, replayable commercial mini-hit!
+const EGRET7_SYSTEM_CONTRACT = `You are the game's developer inside **Egret Wing**, the official workbench of **Egret Engine 7.0.6**. A creator described a game: build its core scene and its core loop as a real, good-looking vertical slice.
 
-THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, its controls and every system it names (for example sailing and netting fish, catch rarity tiers, a collection book, achievements). Never replace it with another genre. The pillars below are a depth toolkit: use each one only where it fits the described game, in the form that suits it (a fishing game escalates through rarer catches and new waters, not through a boss).
+THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, its controls and every system it names (for example sailing and netting fish, catch rarity tiers, a collection book, achievements). Never replace it with another genre.
 
-DEPTH TOOLKIT, WHERE IT FITS THE DESCRIBED GAME:
-1. **Skill-Expressive Risk/Reward Counterplay**: Give the player an active skill ceiling (e.g. Perfect Parry reflecting enemy shots, Near-Miss Graze cooldown refund, Power-Smash timing, Mid-Air Feint reading, Vision-Cone Sonic Decoy lure, or Orbit+Main-Weapon synergy).
-2. **3-Act Flow Escalation**: Wave 1 (fast <1s onboarding feedback) -> Wave 2 (mixed elite enemies with fair warning telegraphs) -> Wave 3 (Named Multi-Attack Boss Finale with HP bar & stun/break window!).
-3. **Mid-Run Build Variety (Roguelite 3-Choice Perk Draft)**: At Wave/Level transition, call \`wing.juice.draftCards(title, [card1, card2, card3], card => ...)\` so every run builds differently! Each card is \`{ id, title, desc, icon? }\`: \`title\` is the name shown on the card and \`desc\` the line under it. The draft pauses the game until the player picks.
-4. **Full 60FPS Game Feel (\`wing.juice\` + Egret 7 Feel)**: Combine \`game.hitStop(0.05)\`, \`game.shake(6, 0.2)\`, \`wing.juice.popup(x, y, '+150 PERFECT!', { color: 0xfde047 })\`, \`wing.juice.squash(node, 1.3, 0.72)\`, \`wing.juice.trail(x, y, { color })\`, \`wing.juice.telegraphRing(x, y, r, sec, onFire)\`, \`wing.juice.telegraphBeam(x1,y1,x2,y2, sec, onFire)\`, \`wing.juice.banner(title, sub)\`, escalating SFX \`pitch\`, dynamic \`game.music.intensity\`, and \`wing.juice.rankFromScore(score, parScore, hp)\` (\`SSS/S/A/B\` medal + \`game.save('bestScore', ...)\`).
-5. **Dual Input Ergonomics**: Always support BOTH keyboard (\`game.keys.axis()\`, \`pressed('space')\`) AND mouse/touch (\`game.pointer.down/x/y\`).
+WHAT DONE MEANS:
+1. Playable within 3 seconds: what the player does first is the described core loop, with a clear goal and a way to succeed or fail (or, in a calm game, a clear next goal).
+2. A crafted core scene: a designed space whose layout, terrain and places of interest are data, framed by the camera; not shapes scattered at random.
+3. Feel: the main character speeds up and stops with weight, faces where it goes, shows its state and answers the keyboard and the mouse or a finger (\`game.keys.axis()\`, \`pressed('space')\`, \`game.pointer.down/x/y\`).
+4. Life: two or three kinds of other characters or objects with behaviours of their own that make the loop interesting.
+5. Art: draw every character, creature, item and the backdrop as a picture in one style. Write each as an SVG document in its slot's \`svg\` field (shapes only, no script, no outside link); Wing saves it, and the code shows it with \`await game.image(wing.asset('<slot id>'), { x, y, width })\` as often as needed. Plain shapes are for effects and the interface only.
+6. Sound effects for the main actions and fitting music. Words the player reads are in Chinese unless the description says otherwise.
+7. NOTHING THE DESCRIPTION DOES NOT ASK FOR: no boss, wave counter, pick-of-three cards, score rank or combo pop-ups unless the description names them. Instead list in \`genes\` the 2 to 4 of Wing's gameplay genes that fit this game, each as \`{ "id", "why": "一句中文" }\`, from: perfect-parry, graze, three-acts, boss-finale, pick-of-three, combo-fever, ricochet-chain, telegraphs, vision-lure, orbit-synergy, collection-book, rarity-tiers, achievements, upgrade-shop, day-weather, precision-timing, level-progression, score-rank, quests, branching-choices, economy-loop, companion, hazards, impact-feel, hints-undo. The creator decides which to add. \`wing.juice\` (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore) is there for the moments that need it.
 
 CRITICAL EGRET 7.0.6 & WING SDK RULES:
 1. Every game MUST be a complete ES module (\`game.mjs\`) importing ONLY \`{ wingPlay }\` or \`{ wingPlay3d }\` from \`'/runtime/wing-sdk.mjs'\`.
@@ -166,11 +182,73 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.
-   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"? }\`: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` and \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`sprite2d\` or \`spine2d\` slot, and a 2D game no \`model3d\` slot.
-   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\`, a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
+   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` and \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`sprite2d\` or \`spine2d\` slot, and a 2D game no \`model3d\` slot.
+   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
-   \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...] }\``;
+   \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...], "genre": "...", "genes": [{ "id": "...", "why": "..." }] }\``;
+
+/**
+ * Moves a folder to where it belongs. A folder a browser or an agent has just let go of may stay locked a moment on
+ * Windows; failing that, it is copied and removed.
+ */
+async function moveFolder(from, to) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+  }
+  fs.cpSync(from, to, { recursive: true });
+  fs.rmSync(from, { recursive: true, force: true });
+}
+
+/** The slots of a game an agent wrote in its folder, now served under the game's own id. */
+function studioSlots(dir, studioId, projectId) {
+  let slots = [];
+  try {
+    slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
+  } catch {}
+  const from = `/games-live/${studioId}/`;
+  return slots.map(slot =>
+    typeof slot.url === 'string' && slot.url.startsWith(from)
+      ? { ...slot, url: `/games-live/${projectId}/` + slot.url.slice(from.length) }
+      : slot
+  );
+}
+
+/**
+ * The slots of a game written in one message, with each picture it drew as SVG saved in `assets/`: only its shapes
+ * are kept.
+ */
+async function drawnSlots(slots, dir, projectId) {
+  if (!Array.isArray(slots)) return slots;
+  const { cleanSvg } = await import('./guided-creation.mjs');
+  return slots.map(slot => {
+    if (!slot || typeof slot.svg !== 'string') return slot;
+    const { svg, ...rest } = slot;
+    const clean = cleanSvg(svg);
+    const name = String(slot.id || '').replace(/[^\w-]/g, '');
+    if (!clean || !name) return rest;
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'assets', `${name}.svg`), clean);
+    return { ...rest, url: `/games-live/${projectId}/assets/${name}.svg` };
+  });
+}
+
+/** The TypeScript modules of a game, as paths from its folder. */
+function listSourceModules(dir) {
+  const src = path.join(dir, 'src');
+  if (!fs.existsSync(src)) return [];
+  return fs
+    .readdirSync(src, { recursive: true })
+    .map(String)
+    .filter(name => /\.(?:ts|mts)$/.test(name))
+    .map(name => 'src/' + name.split(path.sep).join('/'))
+    .sort();
+}
 
 function slugifyId(title, fallback = 'wing-spark') {
   const ascii = String(title || '')
@@ -292,7 +370,8 @@ async function runAiAttempts({
   cliLabel,
   llmLabel,
   engine = null,
-  images = []
+  images = [],
+  cliTried = false
 }) {
   const attempts = [];
   // Checks an accepted answer against the engine and has its writer repair what the check finds.
@@ -316,7 +395,8 @@ async function runAiAttempts({
   const brain = status.preferredBrain;
   if (brain === 'builtin-synth') return { attempts };
   const wantsCli = brain === 'auto' || brain === 'local-cli';
-  if (brain === 'local-cli' && !localClis.length) {
+  // A local agent that already ran, as one writing in its own folder does, is not reported missing.
+  if (brain === 'local-cli' && !localClis.length && !cliTried) {
     const wanted =
       status.preferredCli && status.preferredCli !== 'auto'
         ? LOCAL_AGENT_NAMES[status.preferredCli] || status.preferredCli
@@ -664,16 +744,22 @@ function codexSessionPictures(threadId) {
  * `images` are reference pictures the agent looks at: Codex receives them with its prompt, and any other agent is
  * told where they are (Claude Code may read their folders). The answer carries `pictures`, the files of the pictures
  * Codex drew with its image tool, in the order it drew them.
+ *
+ * With `write`, Codex or Claude Code works in `cwd` as a developer would: it reads and writes the files there and
+ * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
+ * with a new request, as Wing does after it has checked and played the game.
  */
 function tryRunLocalAgentCli(
   cliPath,
   kind,
   promptText,
   cwd,
-  { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity, images = [] } = {}
+  { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity, images = [], write = false, resume = '' } = {}
 ) {
   return new Promise(resolve => {
-    const stdinInstruction = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+    const stdinInstruction = write
+      ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
+      : 'Read the full specification from stdin and output ONLY the requested JSON code block.';
     const lastMessageFile =
       kind === 'codex'
         ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
@@ -687,8 +773,24 @@ function tryRunLocalAgentCli(
     let args = [];
     if (kind === 'claude') {
       args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-      const folders = [...new Set(references.map(file => path.dirname(file)))];
+      // A writing session may read, search and change the files of its folder, and nothing else.
+      if (write) {
+        args.push('--permission-mode', 'acceptEdits');
+        args.push('--allowedTools', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'LS');
+      }
+      if (resume) args.push('--resume', resume);
+      const outside = references.filter(file => !path.resolve(file).startsWith(path.resolve(cwd) + path.sep));
+      const folders = [...new Set(outside.map(file => path.dirname(file)))];
       if (folders.length) args.push('--add-dir', ...folders);
+    } else if (kind === 'codex' && write) {
+      // Codex writes the files of its folder and nothing outside it; the session is kept so Wing can continue it.
+      args = resume
+        ? ['exec', 'resume', '--skip-git-repo-check', '-c', 'sandbox_mode="workspace-write"']
+        : ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write'];
+      args.push('--json', '--output-last-message', lastMessageFile);
+      for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
+      if (resume) args.push(resume);
+      args.push('-');
     } else if (kind === 'codex') {
       // Codex only reads the specification and answers: no repository check, no writes, no saved session.
       args = [
@@ -726,8 +828,9 @@ function tryRunLocalAgentCli(
     let answer = '';
     let answerReadAt = 0;
     const milestones = new Set();
-    // The session Codex starts, and the pictures it says it drew.
+    // The session Codex or Claude Code starts, and the pictures Codex says it drew.
     let threadId = '';
+    let sessionId = '';
     const pictures = [];
     const report = ({ note, plan } = {}) => {
       if (!onActivity) return;
@@ -755,6 +858,7 @@ function tryRunLocalAgentCli(
         return;
       }
       if (event.type === 'thread.started' && typeof event.thread_id === 'string') threadId = event.thread_id;
+      if (kind === 'claude' && typeof event.session_id === 'string' && event.session_id) sessionId = event.session_id;
       const read = readAgentEvent(kind, event);
       if (read.picture) {
         pictures.push(read.picture);
@@ -855,8 +959,9 @@ function tryRunLocalAgentCli(
         clearTimeout(timer);
         if (pending) readLine(pending);
         const text = takeAnswer();
-        if (code === 0 && text.trim()) resolve({ ok: true, text, pictures: takePictures() });
-        else resolve({ ok: false, error: agentFailure(code, failure, stderr, plain, stdout) });
+        if (code === 0 && text.trim()) {
+          resolve({ ok: true, text, pictures: takePictures(), session: threadId || sessionId || resume });
+        } else resolve({ ok: false, error: agentFailure(code, failure, stderr, plain, stdout) });
       }
     });
   });
@@ -1037,6 +1142,15 @@ export class AgentOrchestrator {
     this.onProgress = onProgress;
     this.resolveProjectDirFn = resolveProjectDir;
     this.getCreateRootDirFn = getCreateRootDir;
+    // Folders where an agent is writing a new game, by the id the stage plays them under.
+    this.studioDirs = new Map();
+    // The origin of the stage preview, where a playtest plays a game; set once the preview is running.
+    this.previewOrigin = '';
+  }
+
+  /** The folder of a game an agent is writing, for the stage to play while it is written. */
+  studioDir(id) {
+    return this.studioDirs.get(id) || null;
   }
 
   resolveDir(projectId) {
@@ -1102,6 +1216,93 @@ export class AgentOrchestrator {
    * picture for a 2D game (`heroPicture`, used only when it has a transparent background), the theme music (`music`),
    * the design document (`doc`) and the files kept in the game's `design` folder (`designFiles`).
    */
+  /**
+   * Has a local agent write a new game in a folder of its own (`game-studio.mjs`): it reads the engine's knowledge,
+   * draws the art and writes the modules; Wing checks the code against the engine and plays the game in a browser,
+   * and sends the agent what it found with pictures of the game. Resolves with the folder and what the agent made,
+   * or with why it failed; a failed folder is removed.
+   */
+  async writeInStudio({ cli, brief, picked, guided, memoryBrief, attachments, mode, width, height }) {
+    const studioId = `studio-${crypto.randomUUID().slice(0, 12)}`;
+    const dir = path.join(this.getCreateRoot(), studioId);
+    const uploads = prepareEditPictures({ attachments });
+    this.studioDirs.set(studioId, dir);
+    try {
+      const prepared = prepareStudioWorkspace({
+        dir,
+        mode,
+        width,
+        height,
+        brief,
+        choicesPrompt: picked.prompt,
+        guidedPrompt: guided?.prompt || '',
+        memoryBrief,
+        references: [...uploads.images, ...(guided?.images || [])]
+      });
+      const raw = this.byok.loadRawConfig?.() || {};
+      const rounds = Number.isInteger(raw.studioReviewRounds)
+        ? Math.max(0, Math.min(4, raw.studioReviewRounds))
+        : STUDIO_REVIEW_ROUNDS;
+      const outcome = await runStudio({
+        dir,
+        task: prepared.task,
+        starter: prepared.starter,
+        references: prepared.references,
+        kind: cli.id,
+        previewId: studioId,
+        rounds,
+        width,
+        height,
+        report: (phase, detail, extra) => this.reportProgress(null, phase, detail, { agent: cli.name, ...extra }),
+        run: (prompt, { resume = '', images = [] } = {}) => {
+          this.reportProgress(
+            null,
+            'cli',
+            resume
+              ? `🔧 正在由本机 ${cli.name} 按检查结果修改游戏…`
+              : `💻 正在由本机 ${cli.name} 在工作区里编写游戏：阅读引擎文档与案例、绘制素材、编写模块（可能需要十几分钟）…`,
+            { agent: cli.name }
+          );
+          return tryRunLocalAgentCli(cli.binaryPath, cli.id, `${prompt}\n\n${STUDIO_NARRATION_RULE}`, dir, {
+            write: true,
+            resume,
+            images,
+            onActivity: activity => this.reportProgress(null, 'cli-activity', '', { agent: cli.name, ...activity })
+          });
+        },
+        checkEngine: async folder => {
+          const checked = await checkProjectEngineUse(folder);
+          return {
+            ...checked,
+            prompt: `${ENGINE_REPAIR_CONTRACT}\n\nPROBLEMS:\n${describeEngineProblems(checked.problems)}\n\nFix them in the files, then reply in one line.`
+          };
+        },
+        playtest: round =>
+          this.previewOrigin
+            ? playtestGame({
+                url: `${this.previewOrigin}/stage.html?project=${encodeURIComponent(studioId)}&t=${Date.now()}`,
+                outDir: path.join(dir, STUDIO_DIR, 'playtest', `round-${round}`),
+                width,
+                height
+              })
+            : Promise.resolve({ skipped: '舞台预览没有启动' })
+      });
+      if (!outcome.ok) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        this.studioDirs.delete(studioId);
+        return { ok: false, error: outcome.error };
+      }
+      finishStudioWorkspace(dir);
+      return { ok: true, dir, studioId, ...outcome, engineUsed: '本机 ' + cli.name };
+    } catch (error) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      this.studioDirs.delete(studioId);
+      return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
+    } finally {
+      uploads.dispose();
+    }
+  }
+
   async createProjectFromSpark({ brief, attachments = [], choices = {}, guided = null }) {
     const picked = creatorChoices(choices);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
@@ -1110,49 +1311,95 @@ export class AgentOrchestrator {
     const status = this.byok.getPublicStatus();
 
     let spec = null;
-    let engineUsed = 'Wing 内置六流派高深度合成引擎 (三幕波次 + 肉鸽三选一 + 首领战)';
+    let engineUsed = 'Wing 内置六流派离线模板';
     let offlineNotice = '';
 
     const localClis = this.byok.resolveLocalClis();
+    // The game's dimension and stage, as picked or as the description suggests.
+    const blueprint = inferRichGameBlueprint(brief, attachments, picked);
+    const studioMode = picked.dimension || (blueprint.is3D ? '3d' : '2d');
+    const portrait = picked.orientation ? picked.orientation === 'portrait' : blueprint.isPortrait;
+    const [studioWidth, studioHeight] = portrait ? [450, 800] : [960, 540];
 
-    const fullUserPrompt = [
-      memoryBrief,
-      `创作者灵感简报：\n${brief}`,
-      picked.prompt,
-      guided?.prompt || '',
-      attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
-      '先忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，不要换成别的玩法；再按适合这个玩法的方式加入成长、反馈和打击感。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots）。'
+    // 1. Codex and Claude Code write the game in a folder of their own, as developers do, and see it played.
+    let studio = null;
+    const studioAttempts = [];
+    const brain = status.preferredBrain;
+    // `"studio": false` in AI Center's settings has every agent answer in one message instead.
+    const studioOn = (this.byok.loadRawConfig?.() || {}).studio !== false;
+    const studioClis =
+      studioOn && (brain === 'auto' || brain === 'local-cli')
+        ? localClis.filter(cli => STUDIO_AGENTS.includes(cli.id))
+        : [];
+    for (const cli of studioClis) {
+      const outcome = await this.writeInStudio({
+        cli,
+        brief,
+        picked,
+        guided,
+        memoryBrief,
+        attachments,
+        mode: studioMode,
+        width: studioWidth,
+        height: studioHeight
+      });
+      if (outcome.ok) {
+        studio = outcome;
+        spec = outcome.spec;
+        engineUsed = outcome.engineUsed;
+        break;
+      }
+      studioAttempts.push({ name: cli.name, ran: true, detail: outcome.error });
+    }
+
+    // 2. Otherwise the other local agents, then a configured model, answer with the game in one message.
+    let written = { attempts: [] };
+    if (!spec) {
+      const fullUserPrompt = [
+        memoryBrief,
+        `创作者灵感简报：\n${brief}`,
+        picked.prompt,
+        guided?.prompt || '',
+        attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
+        '忠实实现创作者描述的题材、核心场景、核心玩法、操作和其中提到的每个系统，不要换成别的玩法，也不要加入描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots, genre, genes）。'
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const knowledge = engineKnowledgeSection({ brief, mode: studioMode });
+      written = await runAiAttempts({
+        byok: this.byok,
+        status,
+        localClis: localClis.filter(cli => !studioClis.includes(cli)),
+        cliTried: studioClis.length > 0,
+        reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
+        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${knowledge}\n\n${fullUserPrompt}`,
+        cwd: this.gamesRoot,
+        systemPrompt: EGRET7_SYSTEM_CONTRACT + knowledge,
+        userPrompt: fullUserPrompt,
+        attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
+        images: guided?.images || [],
+        accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
+        engine: gameMjsEngineReview(picked.dimension),
+        cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
+        llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
+      });
+      written.attempts = [...studioAttempts, ...written.attempts];
+      if (written.parsed) {
+        spec = written.parsed;
+        engineUsed = written.engineUsed;
+      }
+    }
+    const aiNotice = [
+      fallbackNotice(studio ? { parsed: spec, attempts: studioAttempts, engineUsed } : written),
+      engineNotice(studio || written)
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    // 1. The creator's AI writes the game: the local agent, then a configured model.
-    const written = await runAiAttempts({
-      byok: this.byok,
-      status,
-      localClis,
-      reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
-      cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${fullUserPrompt}`,
-      cwd: this.gamesRoot,
-      systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
-      userPrompt: fullUserPrompt,
-      attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
-      images: guided?.images || [],
-      accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
-      engine: gameMjsEngineReview(picked.dimension),
-      cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
-      llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
-    });
-    if (written.parsed) {
-      spec = written.parsed;
-      engineUsed = written.engineUsed;
-    }
-    const aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
-
-    // 2. When an AI was chosen or tried and none wrote the game, the creator is told; no other game takes its place.
+    // 3. When an AI was chosen or tried and none wrote the game, the creator is told; no other game takes its place.
     if (!spec) refuseWithoutAi(written.attempts, '按你的描述生成游戏');
 
-    // 3. With no AI at all, the offline genres keep Wing playable, and the reply says the game is not the one described.
+    // 4. With no AI at all, the offline genres keep Wing playable, and the reply says the game is not the one described.
     if (!spec) {
       this.reportProgress(null, 'synth', '📐 没有可用的 AI，正在用离线玩法模板生成可玩版本…');
       spec = synthesizeDeepPlayableFromSpark(brief, attachments, picked);
@@ -1171,6 +1418,11 @@ export class AgentOrchestrator {
     if (guided?.title) spec.title = guided.title;
     const projectId = slugifyId(spec.title, 'spark-game');
     const dir = path.join(this.getCreateRoot(), projectId);
+    if (studio) {
+      // The agent's folder becomes the game's; the stage stops playing it under its working name.
+      await moveFolder(studio.dir, dir);
+      this.studioDirs.delete(studio.studioId);
+    }
     fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
 
@@ -1186,14 +1438,24 @@ export class AgentOrchestrator {
     });
 
     // The code decides what the game is: a 3D game calls wingPlay3d, and its slots are what its code uses them as.
-    const mode = String(spec.gameMjs).includes('wingPlay3d') ? '3d' : '2d';
-    const slots = reconcileSlots(spec.slots, spec.gameMjs, mode);
+    const code = studio ? spec.code : spec.gameMjs;
+    const mode = String(code).includes('wingPlay3d') ? '3d' : '2d';
+    const declared = studio
+      ? studioSlots(dir, studio.studioId, projectId)
+      : await drawnSlots(spec.slots, dir, projectId);
+    const slots = reconcileSlots(declared, code, mode);
     // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
     const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
     if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
     // A guided creation's main character, drawn on a transparent background, stands as a 2D game's main character
-    // unless an animation is to be made for it.
-    if (guided?.heroPicture && mode === '2d' && picked.animation !== 'spine' && picked.animation !== 'frames') {
+    // unless an animation is to be made for it. An agent that wrote in its own folder was given it to draw from.
+    if (
+      !studio &&
+      guided?.heroPicture &&
+      mode === '2d' &&
+      picked.animation !== 'spine' &&
+      picked.animation !== 'frames'
+    ) {
       const hero = slots.find(slot => slot.kind === 'sprite2d');
       if (hero) {
         const name = `${hero.id}-design${path.extname(guided.heroPicture) || '.png'}`;
@@ -1232,29 +1494,25 @@ export class AgentOrchestrator {
       width: picked.orientation === 'portrait' ? 450 : picked.orientation === 'landscape' ? 960 : spec.width || 960,
       height: picked.orientation === 'portrait' ? 800 : picked.orientation === 'landscape' ? 540 : spec.height || 540,
       genre: 'custom-spark',
+      // The kind of game, and the gameplay genes the writer found fitting: the workbench offers them to the creator.
+      gameGenre: String(spec.genre || classifyGenres(brief)[0] || ''),
+      genes: readGeneChoice(spec.genes),
       brief,
-      controls: spec.controls || '方向键 / WASD 或触屏操作，空格触发核心反制战技',
+      controls: spec.controls || '方向键 / WASD 或触屏操作',
       engineVersion: '7.0.6',
       synthesizedBy: engineUsed,
+      ...(studio ? { playtestRounds: studio.rounds } : {}),
       revision: 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
-    const defaultTables = spec.tables || {
-      waves: {
-        label: '👾 关卡波次与首领数值表',
-        rows: [
-          { id: 'wave_1', name: '第 1 幕·前哨侦察', enemyHp: 30, speedMul: 1.0, scoreBonus: 100 },
-          { id: 'wave_2', name: '第 2 幕·精英围猎', enemyHp: 65, speedMul: 1.2, scoreBonus: 180 },
-          { id: 'boss_final', name: '终幕·首领决战', enemyHp: 240, speedMul: 1.35, scoreBonus: 800 }
-        ]
-      }
-    };
+    // The game's own content tables; Wing adds none of its own.
+    const tables = spec.tables && typeof spec.tables === 'object' && !Array.isArray(spec.tables) ? spec.tables : {};
 
     fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify(projectMeta, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(spec.tuning, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(defaultTables, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(tables, null, 2) + '\n', 'utf8');
     fs.writeFileSync(
       path.join(dir, 'layout.json'),
       JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
@@ -1311,10 +1569,11 @@ export class AgentOrchestrator {
       }
     }
     fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
-
-    // Automatically scaffold 4-directory Modular TypeScript architecture (`src/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
-    upgradeProjectToModularTs(dir, projectMeta);
+    // An agent that wrote in its own folder left the modules and the entry; a game in one message becomes modules here.
+    if (!studio) {
+      fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
+      upgradeProjectToModularTs(dir, projectMeta);
+    }
 
     // What a guided creation settled stays with the game: its document and the chosen pictures and music.
     if (guided?.designFiles?.length) {
@@ -1325,24 +1584,44 @@ export class AgentOrchestrator {
         else if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(designDir, name));
       }
     }
-    const bibleFacts = `- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`src/scenes\`, \`src/entities\`, \`src/ui\`, \`src/systems\`)\n- **生成引擎**：${engineUsed}\n`;
+    const modules = studio
+      ? listSourceModules(dir).join('`, `')
+      : 'src/scenes`, `src/entities`, `src/ui`, `src/systems';
+    const bibleFacts = `- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n- **工程架构**：多模块 TypeScript (\`${modules}\`)\n- **生成引擎**：${engineUsed}\n`;
     this.memory.saveBible(
       projectId,
       `# 《${projectMeta.title}》作品活体设定集\n\n${guided?.doc ? `${guided.doc.trim()}\n\n---\n\n` : ''}${bibleFacts}`
     );
     this.memory.saveRevisionSnapshot(projectId, {
       revision: 1,
-      summary: '由初始灵感合成高可玩度多模块 TypeScript 首玩版',
+      summary: '由初始灵感写成的首玩版本',
       code: bundleModularTsProject(dir),
       tuning: spec.tuning
     });
     const notice = [offlineNotice || aiNotice, animationNotice].filter(Boolean).join('\n\n');
+    // What a writer in its own folder went through: the playtests Wing ran and showed it.
+    const playtested = studio?.playtests?.length
+      ? studio.playtests[0].skipped
+        ? `- **试玩检查**：跳过（${studio.playtests[0].skipped}）`
+        : `- **试玩检查**：在浏览器里试玩并截图 ${studio.playtests.filter(round => !round.skipped).length} 轮，截图交给 AI 对照修改`
+      : '';
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
       text: [
         notice,
-        `${spec.summary || '高可玩度首玩版本已生成！'}\n\n- **驱动内核**：${engineUsed}\n- **模块化工程**：已自动生成 \`src/{scenes,entities,ui,systems}/*.ts\` + \`types/egret7-wing.d.ts\`\n- **操作博弈**：${projectMeta.controls}`
+        [
+          spec.summary || '首玩版本已生成。',
+          '',
+          ...[
+            `- **驱动内核**：${engineUsed}`,
+            studio
+              ? `- **工程**：AI 在自己的工作区里写成 ${listSourceModules(dir).length} 个模块，美术在 \`assets/\` 并登记为可替换槽位`
+              : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
+            playtested,
+            `- **操作**：${projectMeta.controls}`
+          ].filter(Boolean)
+        ].join('\n')
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -1520,7 +1799,7 @@ export class AgentOrchestrator {
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
         `当前 game.mjs：\n\`\`\`js\n${currentCode}\n\`\`\``,
         `用户的修改与升维指令：\n${instruction}`,
-        '请善用 wing.juice (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore)，在不破坏已有核心循环与所有 @pinned 锁定参数的前提下完成修改，返回完整 JSON（包含 summary, gameMjs, tuning）。'
+        '只做用户要求的修改，不要顺手加入没有要求的机制；在不破坏已有核心循环与所有 @pinned 锁定参数的前提下完成修改，返回完整 JSON（包含 summary, gameMjs, tuning）。'
       ]
         .filter(Boolean)
         .join('\n\n');

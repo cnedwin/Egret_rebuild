@@ -577,6 +577,8 @@ function createWingController(mode, initialConfig) {
 
     const holder = slotHolders.get(slotId);
     const g = runtime.rawGame;
+    // A picture the game draws through `wing.asset` was read when it was drawn: the stage loads again to show the new one.
+    if (!holder && g) postToWorkbench('slot-reload', { slotId });
     if (!holder || !g) return;
 
     const clearMountedVisuals = () => {
@@ -872,6 +874,10 @@ function createWingController(mode, initialConfig) {
     },
     get slots() {
       return { ...slots };
+    },
+    /** The file a slot holds, to draw it as often as the game needs with `game.image`; null for an empty slot. */
+    asset(slotId) {
+      return slots[slotId] || null;
     },
     tune(key, fallback) {
       if (Object.prototype.hasOwnProperty.call(tuning, key)) {

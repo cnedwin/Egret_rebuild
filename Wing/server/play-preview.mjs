@@ -183,15 +183,18 @@ export function normalizeSlots(slots, mode) {
 
 /**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
- * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; one the code never uses is dropped, as
- * is a sound slot none of whose sounds the code names, and a slot the code uses without declaring it is added.
+ * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
+ * `wing.asset` keeps its kind. One the code never uses is dropped, as is a sound slot none of whose sounds the code
+ * names, and a slot the code uses without declaring it is added.
  */
 export function reconcileSlots(slots, code, mode) {
   const text = String(code ?? '');
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
-  const usedAs = id => {
+  const usedAs = (id, kind) => {
     const call = name => new RegExp(`\\.${name}\\(\\s*['"\`]${literal(id)}['"\`]`).test(text);
-    return call('slot3d') ? 'model3d' : call('slot2d') ? 'sprite2d' : null;
+    if (call('slot3d')) return 'model3d';
+    if (call('slot2d')) return 'sprite2d';
+    return call('asset') ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
   };
   const kept = [];
   for (const slot of normalizeSlots(slots, mode)) {
@@ -201,7 +204,7 @@ export function reconcileSlots(slots, code, mode) {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
       if (sounds.some(quoted)) kept.push(slot);
     } else {
-      const used = usedAs(slot.id);
+      const used = usedAs(slot.id, slot.kind);
       if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });
     }
   }

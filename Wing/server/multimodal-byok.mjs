@@ -435,7 +435,11 @@ export class MultimodalByokHub {
           saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
         preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
         preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
-        preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider
+        preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
+        // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
+        // this many times (0 to 4) before showing it.
+        studio: saved.studio !== false,
+        ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -797,7 +801,11 @@ export class MultimodalByokHub {
       customCliPaths: mergedCustomCliPaths,
       preferredImageProvider: patch.preferredImageProvider ?? cur.preferredImageProvider,
       preferred3dProvider: patch.preferred3dProvider ?? cur.preferred3dProvider,
-      preferredAudioProvider: patch.preferredAudioProvider ?? cur.preferredAudioProvider
+      preferredAudioProvider: patch.preferredAudioProvider ?? cur.preferredAudioProvider,
+      studio: typeof patch.studio === 'boolean' ? patch.studio : cur.studio,
+      ...(Number.isInteger(patch.studioReviewRounds ?? cur.studioReviewRounds)
+        ? { studioReviewRounds: Math.max(0, Math.min(4, patch.studioReviewRounds ?? cur.studioReviewRounds)) }
+        : {})
     };
 
     const incomingProviders = patch.providers || {};

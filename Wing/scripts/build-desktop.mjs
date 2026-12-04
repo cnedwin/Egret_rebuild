@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -88,6 +89,9 @@ export async function buildWindowsDesktopPackages() {
       fs.copyFileSync(path.join(stageDir, 'dist/vendor/egret', name), path.join(stageDir, 'vendor', bundle, name));
     }
   }
+  // What an AI writing a game reads of the engine beyond its llms.txt: documents, cards and example games, taken from
+  // the checkout Wing is built in, since the packaged Wing has none beside it.
+  packEngineKnowledge(path.join(stageDir, 'vendor', 'egret-knowledge'));
 
   // Copy ONLY the server's runtime packages and those they depend on, each with its own licence: `ws`, `fflate`, and
   // `acorn` and `sucrase`, which read and transpile TypeScript, and `typescript`, which checks generated games against
@@ -111,7 +115,8 @@ export async function buildWindowsDesktopPackages() {
       copyRuntimePackage(dependency, source, true);
     }
   };
-  for (const name of ['ws', 'fflate', 'acorn', 'sucrase', 'typescript']) copyRuntimePackage(name);
+  // `playwright-core` drives the installed Edge or Chrome to play a game an AI wrote and keep pictures of it.
+  for (const name of ['ws', 'fflate', 'acorn', 'sucrase', 'typescript', 'playwright-core']) copyRuntimePackage(name);
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');

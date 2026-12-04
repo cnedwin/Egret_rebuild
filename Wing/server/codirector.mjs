@@ -1,8 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Proactive Co-Director: diagnoses depth of play and how clearly the four player personas differ
- * Generates evidence-backed gameplay depth, skill-expression, feel, and spark-recall suggestions.
+ * Proactive Co-Director: diagnoses depth of play and how clearly the four player personas differ, recalls sparks, and
+ * offers the gameplay genes that suit the game (`gameplay-genes.mjs`): first those the AI that wrote it picked, then
+ * genes of its kind, ranked by what the creator adopted and dismissed before. No gene is offered to every game alike.
  */
+import { GENES, classifyGenres, rankGenes } from './gameplay-genes.mjs';
+
+/** How many gene suggestions the co-director shows at once. */
+const GENE_CARDS = 2;
+
+/** The gene suggestions for a project, as cards the creator can try or dismiss. */
+export function geneCards({ project, tasteProfile }) {
+  // A gene leaves this project's suggestions once dismissed here; it leaves every project's once the creator's votes
+  // against it add up.
+  const dismissed = project?.dismissedGenes || [];
+  const genres = [project?.gameGenre, ...classifyGenres(`${project?.brief || ''} ${project?.title || ''}`)].filter(
+    Boolean
+  );
+  return rankGenes({
+    picked: project?.genes || [],
+    genres: [...new Set(genres)],
+    adopted: project?.adoptedGenes || [],
+    votes: tasteProfile?.geneVotes || {},
+    dismissed
+  })
+    .slice(0, GENE_CARDS)
+    .map(({ gene, why }) => ({
+      id: `gene-${gene.id}`,
+      kind: 'gene',
+      badge: `🧬 ${gene.badge} 玩法基因`,
+      title: geneCardTitle(gene),
+      reason: why,
+      actionPrompt: gene.prompt,
+      geneId: gene.id
+    }));
+}
+
+/** A gene card's title, also what a dismissal remembers. */
+function geneCardTitle(gene) {
+  return `加入「${gene.name}」`;
+}
+
 export function evaluateCoDirectorCards({ project, code = '', tuning, pins, sparks, lastAudit, tasteProfile }) {
   const cards = [];
   const mode = tasteProfile?.proactivityMode || 'timely';
@@ -59,27 +97,15 @@ export function evaluateCoDirectorCards({ project, code = '', tuning, pins, spar
           kind: 'praise',
           badge: '✅ 四人格体检通过',
           title: `四角色试玩通过（${lastAudit.fps || 60} FPS · 0 报错 · 操作收益差 +${agencyDelta}）`,
-          reason: `新手 ${noviceRun.firstFeedbackSeconds ?? 0.4}s 内获正反馈，挂机探针 (${idleRun?.eventsTriggered ?? 0} 事件) 未异常白嫖通关`,
-          actionPrompt: '为关键得分与反制瞬间注入街机暴击飘字、果冻挤压回弹与连击音高递升！'
+          reason: `新手 ${noviceRun.firstFeedbackSeconds ?? 0.4}s 内获正反馈，挂机探针 (${idleRun?.eventsTriggered ?? 0} 事件) 未异常白嫖通关`
         });
       }
     }
   }
 
-  // 3. Structural Anti-Toy Depth Diagnostics (Checks if build variety & Boss climax are present!)
-  const hasDraftCards = typeof code === 'string' && code.includes('draftCards');
-  const hasJuicePopup = typeof code === 'string' && code.includes('juice.popup');
-
-  if (!hasDraftCards && cards.length < 4) {
-    pushCard({
-      id: 'cd-depth-roguelite',
-      kind: 'co-create',
-      badge: '🎴 构筑深度升维',
-      title: '植入「三选一战技觉醒卡」，赋予每局不同流派重玩价值',
-      reason: '副导演检测到当前版本尚无局内构筑分支，加入三选一进化卡可瞬间摆脱单调线性循环',
-      actionPrompt:
-        '在局中连击或阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards），让玩家自由构筑强化流派！'
-    });
+  // 3. Gameplay genes that suit this game, as the AI that wrote it and the creator's own choices rank them.
+  for (const card of geneCards({ project, tasteProfile })) {
+    if (cards.length < 4) pushCard(card);
   }
 
   // 4. Smart Tuning & Pinning Advice
@@ -116,15 +142,6 @@ export function evaluateCoDirectorCards({ project, code = '', tuning, pins, spar
         title: '在航道中央加入可敛息隐身的「青芦苇隐蔽湾」',
         reason: '赋予玩家“鸣钟引怪 → 驶入芦苇甩脱追踪”的高阶战术博弈',
         actionPrompt: '在河道中央增加青色芦苇隐蔽湾，渡船驶入时半透明隐身并快速甩脱河灵追踪'
-      });
-    } else if (!hasJuicePopup) {
-      pushCard({
-        id: 'cd-juice-polish',
-        kind: 'co-create',
-        badge: '💥 商业级打击感',
-        title: '注入「街机暴击跳字 + 果冻挤压回弹 + 残影拖尾」',
-        reason: '用 wing.juice 补齐微秒级视听正反馈，彻底消除“玩具感”',
-        actionPrompt: '使用 wing.juice 为每次得分、连击与技能释放注入街机跳字飘字、果冻挤压回弹与炫光残影！'
       });
     }
   }

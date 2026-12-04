@@ -153,6 +153,8 @@ export interface WingCommercial {
 export interface WingContext<Game = PlayGame> {
   readonly mode: '2d' | '3d';
   readonly slots: Readonly<Record<string, string | null>>;
+  /** The file a slot holds, to draw as often as the game needs with `game.image`; null for an empty slot. */
+  asset(slotId: string): string | null;
   tune<T extends WingTuneValue = number>(key: string, fallback?: T): T;
   onTune(key: string, listener: (value: WingTuneValue) => void, options?: WingSubscriptionOptions): () => void;
   table<Row = Record<string, unknown>>(tableId: string, fallbackRows?: Row[]): Row[];
