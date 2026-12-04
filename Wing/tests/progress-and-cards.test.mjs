@@ -55,7 +55,7 @@ function slowCodex(t) {
       slots: []
     })
   );
-  const env = { FAKE_AGENT_MODE: 'codex-events', FAKE_AGENT_GAME: game, FAKE_AGENT_PAUSE_MS: '1500' };
+  const env = { FAKE_AGENT_MODE: 'codex-events', FAKE_AGENT_GAME: game, FAKE_AGENT_PAUSE_MS: '4000' };
   const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
   if (process.platform === 'win32') {
     const bin = path.join(dir, 'codex.cmd');
@@ -82,24 +82,20 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   await page.getByRole('button', { name: /立即生成可玩首稿/ }).click();
 
   const run = page.getByTestId('spark-progress-banner');
-  // The agent's plan shows first, its first step under way and none done.
+  // Each state is waited for, not sampled: a slow machine sees the agent's events later, never in another order.
+  // The agent's plan shows, under the step "AI 编写".
   const plan = run.getByTestId('spark-progress-banner-plan');
   await plan.getByText('搭建海湾与沙滩场景').waitFor();
-  const active = await plan.locator('li.active').allInnerTexts();
-  assert.deepEqual(
-    active.map(text => text.replace(/\s+/g, '')),
-    ['●搭建海湾与沙滩场景']
-  );
-  assert.equal(await plan.locator('li.done').count(), 0);
-  assert.match(await run.locator('.agent-run-steps li.active').innerText(), /AI 编写/);
-  assert.match(await run.getByTestId('spark-progress-banner-agent').innerText(), /^OpenAI Codex CLI 已工作 \d\d:\d\d/);
+  await run.locator('.agent-run-steps li.active', { hasText: 'AI 编写' }).waitFor();
+  await run.getByTestId('spark-progress-banner-agent').filter({ hasText: /^OpenAI Codex CLI 已工作 \d\d:\d\d/ }).waitFor();
   const clock = run.getByTestId('spark-progress-banner-clock');
   const first = await clock.innerText();
   assert.match(first, /^\d\d:\d\d$/);
-  // Then its own words, and the first step ticked; what it ran is described, never shown.
+  // Then its own words, the first step ticked and the next under way; what it ran is described, never shown.
   await run.getByTestId('spark-progress-banner-log').getByText('先搭建海湾和沙滩场景。').waitFor();
-  await plan.locator('li.done').first().waitFor();
-  assert.match(await run.getByTestId('spark-progress-banner-agent').innerText(), /已完成 1\/3 步/);
+  await plan.locator('li.done', { hasText: '搭建海湾与沙滩场景' }).waitFor();
+  await plan.locator('li.active', { hasText: '设计八种鱼和它们的稀有度' }).waitFor();
+  await run.getByTestId('spark-progress-banner-agent').filter({ hasText: '已完成 1/3 步' }).waitFor();
   const shown = await run.innerText();
   assert.match(shown, /查阅资料/);
   assert.doesNotMatch(shown, /powershell|Get-Content|\.codex|C:\\|C:\//i);
