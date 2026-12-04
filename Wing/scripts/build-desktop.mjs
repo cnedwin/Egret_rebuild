@@ -49,6 +49,10 @@ export async function buildWindowsDesktopPackages() {
   const t0 = Date.now();
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version || '1.0.0';
+  // The package carries the Node that runs this build as its runtime, so it must be the engine's Node.
+  if (pkg.engines?.node && process.version !== 'v' + pkg.engines.node) {
+    throw new Error(`Build the desktop package with Node.js ${pkg.engines.node}, the engine's version; this is ${process.version}.`);
+  }
 
   // Ensure frontend dist/ exists
   if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
@@ -83,17 +87,13 @@ export async function buildWindowsDesktopPackages() {
     }
   }
 
-  // Copy ONLY minimal runtime node_modules (`ws`, `fflate`, and `typescript/lib/typescript.js`)
-  for (const modName of ['ws', 'fflate']) {
-    copyDirRecursive(
-      path.join(ROOT, 'node_modules', modName),
-      path.join(stageDir, 'node_modules', modName)
-    );
+  // Copy ONLY the runtime node_modules, each with its own licence: `ws`, `fflate`, `acorn`, and `esbuild` with the
+  // binary for this platform, which the server uses to transpile TypeScript.
+  for (const modName of ['ws', 'fflate', 'acorn', 'esbuild', `@esbuild/${process.platform}-${process.arch}`]) {
+    const from = path.join(ROOT, 'node_modules', modName);
+    if (!fs.existsSync(from)) throw new Error(`node_modules/${modName} is missing: run npm ci first`);
+    copyDirRecursive(from, path.join(stageDir, 'node_modules', modName));
   }
-  const tsDest = path.join(stageDir, 'node_modules', 'typescript');
-  fs.mkdirSync(path.join(tsDest, 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'package.json'), path.join(tsDest, 'package.json'));
-  fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', 'lib', 'typescript.js'), path.join(tsDest, 'lib', 'typescript.js'));
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');
@@ -101,9 +101,6 @@ export async function buildWindowsDesktopPackages() {
   fs.copyFileSync(process.execPath, path.join(runtimeDir, 'node.exe'));
 
   fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
-  for (const notice of ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
-    fs.copyFileSync(path.join(ROOT, 'node_modules', 'typescript', notice), path.join(tsDest, notice));
-  }
 
   const csc = findCscCompiler();
   const launcherCs = path.join(ROOT, 'desktop', 'win32', 'EgretWingLauncher.cs');

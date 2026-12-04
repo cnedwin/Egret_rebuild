@@ -2,15 +2,29 @@
 /**
  * Egret Wing Multi-File Modular TypeScript & Surgical Diff Patch Engine (P0-2)
  * - Scaffolds structured modular projects (`src/main.ts`, `src/scenes/`, `src/entities/`, `src/ui/`, `src/systems/`, `tsconfig.json`, `types/egret7-wing.d.ts`)
- * - Real-time `<2ms` TypeScript -> ES Module transpiler (`ts.transpileModule`) with automatic cache-busting imports for live browser stage
+ * - Real-time `<2ms` TypeScript -> ES Module transpiler (esbuild) with automatic cache-busting imports for live browser stage
  * - Topological multi-file bundler for standalone Playable HTML & WeChat/Douyin Mini-Game export
  * - Module Retriever + Search-Replace Surgical Diff Patcher (updates only the relevant 1-2 `.ts` modules instead of rewriting 2,000+ line monolithic files)
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import { transformSync } from 'esbuild';
 
 const transpileCache = new Map();
+
+/**
+ * One TypeScript module as an ES2022 module. Types are removed and an import used only as a type is dropped, as tsc
+ * does. TypeScript 7, which checks Wing's own types, offers no per-file transpiler, so esbuild does this; it is the
+ * version the engine's single-file packer uses. No output format is named: with one, esbuild would gather every
+ * `export` into a list at the end, and the bundler below reads `export` where each declaration stands.
+ */
+function transpileTypeScript(sourceText, fileName) {
+  return transformSync(sourceText, {
+    loader: fileName.endsWith('.tsx') ? 'tsx' : 'ts',
+    target: 'es2022',
+    sourcefile: fileName
+  }).code;
+}
 
 export const EGRET7_WING_DTS = `// Official Egret Engine 7.0.6 + Wing Commercial Runtime Ambient Declarations
 // Enables full IntelliSense & tsc --noEmit verification in Cursor / VS Code
@@ -372,16 +386,7 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
     if (transpileCache.has(cacheKey)) {
       jsCode = transpileCache.get(cacheKey);
     } else {
-      const out = ts.transpileModule(rawSource, {
-        fileName: path.basename(filePath),
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.ESNext,
-          importsNotUsedAsValues: ts.ImportsNotUsedAsValues.Remove,
-          verbatimModuleSyntax: false
-        }
-      });
-      jsCode = out.outputText;
+      jsCode = transpileTypeScript(rawSource, path.basename(filePath));
       transpileCache.set(cacheKey, jsCode);
     }
   }
@@ -411,20 +416,14 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
  * Validates TypeScript syntax diagnostics on source code before applying surgical patches.
  */
 export function validateTypeScriptSyntax(fileName, sourceText) {
-  const res = ts.transpileModule(sourceText, {
-    fileName,
-    reportDiagnostics: true,
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext
-    }
-  });
-  const errors = (res.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
-  if (!errors.length) return { ok: true, errors: [] };
-  return {
-    ok: false,
-    errors: errors.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
-  };
+  try {
+    transpileTypeScript(sourceText, fileName);
+    return { ok: true, errors: [] };
+  } catch (error) {
+    // esbuild reports what it could not read as a list; anything else is a fault of the transpiler itself.
+    if (!Array.isArray(error?.errors)) throw error;
+    return { ok: false, errors: error.errors.map(message => message.text) };
+  }
 }
 
 /**
@@ -450,15 +449,7 @@ export function bundleModularTsProject(projectDir) {
     visited.add(norm);
 
     const raw = fs.readFileSync(norm, 'utf8');
-    const transpiled = norm.endsWith('.ts')
-      ? ts.transpileModule(raw, {
-          fileName: path.basename(norm),
-          compilerOptions: {
-            target: ts.ScriptTarget.ES2022,
-            module: ts.ModuleKind.ESNext
-          }
-        }).outputText
-      : raw;
+    const transpiled = norm.endsWith('.ts') ? transpileTypeScript(raw, path.basename(norm)) : raw;
 
     // Discover local relative imports first (depth-first topological order)
     const importRegex = /^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm;

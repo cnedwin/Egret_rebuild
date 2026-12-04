@@ -68,6 +68,8 @@ npm run build:desktop
 # 输出产物: release/EgretWing-Setup-1.0.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
+Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 esbuild 0.28.2 转译游戏模块，用 acorn 8.19.0 识别模块的 import，版本都与引擎一致。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。
+
 `npm test` 中的 3 项浏览器测试只在 `WING_TEST_BROWSER_EXE` 指向 Chrome、Edge 等 Chromium 内核浏览器时运行，未设置时会跳过。凡是改动 `Wing/` 的提交，[Egret Wing 工作流](../.github/workflows/wing.yml) 都会在 Ubuntu（Chrome）和 Windows（Edge）上运行类型检查、构建和全部测试，包括浏览器测试。
 
 更多工程架构细节、接口说明与跨端打包指引请参阅 [中文架构说明](./docs/ARCHITECTURE.zh-CN.md)。

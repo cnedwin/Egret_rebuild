@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import ts from 'typescript';
+import { parse } from 'acorn';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -46,6 +46,34 @@ function publicModule(dir, file) {
   return projectFile(dir, file);
 }
 
+/**
+ * The module names a JavaScript module imports: static imports and re-exports, `import()` and `require()` of a
+ * literal name. A module that does not parse imports nothing, so nothing beyond it becomes reachable.
+ */
+export function importedSpecifiers(code) {
+  let program;
+  try {
+    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+  } catch {
+    return [];
+  }
+  const names = [];
+  const literal = node => node?.type === 'Literal' && typeof node.value === 'string' ? node.value
+    : node?.type === 'TemplateLiteral' && node.expressions.length === 0 ? node.quasis[0].value.cooked : undefined;
+  const visit = node => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node.type !== 'string') return;
+    let name;
+    if (node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') name = literal(node.source);
+    else if (node.type === 'ImportExpression') name = literal(node.source);
+    else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'require') name = literal(node.arguments[0]);
+    if (name !== undefined) names.push(name);
+    for (const key of Object.keys(node)) if (key !== 'type' && typeof node[key] === 'object') visit(node[key]);
+  };
+  visit(program);
+  return names;
+}
+
 // Other project directories expose only runtime modules reachable from the entry.
 function importsModule(dir, requested, entryCode) {
   const pending = ['game.mjs'];
@@ -58,7 +86,7 @@ function importsModule(dir, requested, entryCode) {
     if (!target) continue;
     if (file === requested) return true;
     const code = (file === 'game.mjs' && entryCode) || transpileModuleForLiveStage(target, dir);
-    for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
+    for (const fileName of importedSpecifiers(code)) {
       if (!fileName.startsWith('./') && !fileName.startsWith('../')) continue;
       const relative = decodeURIComponent(fileName.split(/[?#]/, 1)[0]);
       pending.push(path.posix.join(path.posix.dirname(file), relative));
