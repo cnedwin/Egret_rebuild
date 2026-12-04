@@ -308,7 +308,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
       uptimeSec: Math.round((Date.now() - bootTime) / 1000),
       shortcuts: [
         { keys: 'Alt + Space', label: '随时呼出灵感胶囊快捕当前游戏帧' },
-        { keys: 'Alt + P', label: '一键暂停/继续舞台并进入画布直编模式' },
+        { keys: 'Alt + P', label: '一键暂停/继续舞台并进入舞台直编模式' },
         { keys: 'Ctrl + S', label: '保存当前多模块 TypeScript 代码并热重载' },
         { keys: 'Alt + Shift + W', label: '桌面端全局热键唤醒 Egret Wing 主窗口' }
       ],
@@ -346,7 +346,7 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
         latestVersion: remoteVer,
         updateAvailable,
         channel: manifest.channel || ota.channel,
-        notes: manifest.notes || '包含白鹭 7 运行时与工作台体验优化',
+        notes: manifest.notes || '包含白鹭 7 运行时与剧场体验优化',
         sha256: manifest.sha256 || '',
         patchUrl: '',
         checkedAt: ota.lastCheckedAt

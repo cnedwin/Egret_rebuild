@@ -304,15 +304,15 @@
       hint.className = 'edit-top-hint';
       if (editTool.startsWith('place:')) {
         const kind = editTool.slice('place:'.length);
-        hint.textContent = `➕ 点击画布任意位置放置【${PROP_LABELS[kind] || kind}】（按住 Shift 可连续放置）`;
+        hint.textContent = `➕ 点击舞台任意位置放置【${PROP_LABELS[kind] || kind}】（按住 Shift 可连续放置）`;
       } else if (editTool === 'mark:pen') {
         hint.textContent = '✏️ 圈画：按住拖动，圈出或指向要改的地方 · Esc 退出';
       } else if (editTool === 'mark:pin') {
-        hint.textContent = `📍 钉批注：点一下放一个编号钉，在右侧写这里要改什么（最多 ${MAX_PINS} 个）· Esc 退出`;
+        hint.textContent = `📍 钉批注：点一下放一个编号钉，在导播台写这里要改什么（最多 ${MAX_PINS} 个）· Esc 退出`;
       } else if (ctrl.runtime.mode === '3d') {
-        hint.textContent = '🎯 3D 舞台编辑态：点击任意三维实体即可选中并在右侧对话定向修改';
+        hint.textContent = '🎯 3D 舞台编辑态：点击任意三维实体即可选中，并在导播台定向修改';
       } else {
-        hint.textContent = '✋ 画布直编模式：直接按住对象拖拽挪位置 · 拖右下黄点缩放 · 选中后也可直接对话精修';
+        hint.textContent = '✋ 舞台直编模式：直接按住对象拖拽挪位置 · 拖右下黄点缩放 · 选中后也可在导播台精修';
       }
       inspectLayer.appendChild(hint);
 

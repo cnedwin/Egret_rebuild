@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing names its parts after a theater",
+    "body": "Egret Wing now calls itself a theater. The middle, where the game plays, is the stage rather than the canvas. The panel on the right is the co-director's desk, and the input at its foot, where the creator says what to change, is the director's desk. Each desk shows its name, the window title reads Wing 剧场, and the hints, notices and both language editions of the documentation use the same words."
+  },
+  "zh": {
+    "title": "Egret Wing 按剧场命名各个部分",
+    "body": "Egret Wing 的整个工具环境现在叫作剧场。中间运行游戏的区域叫舞台，不再叫画布；右边的面板叫副导演台，副导演台下方供创作者说要改什么的输入区叫导播台。两个台都显示了名字，窗口标题改为 Wing 剧场，提示、通知和中英两版文档也统一使用这些叫法。"
+  }
+}

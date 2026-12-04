@@ -239,6 +239,13 @@ button:disabled {
   letter-spacing: 0.02em;
 }
 
+/* The name of the whole environment: the theater, with its stage and its desks. */
+.brand-theater {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 /* Compliant full-size brand showcase elements inside Brand Identity Modal */
 .egret-brand-horizontal-zh {
   width: 248px; /* Strictly >= 240px min-width per Brand Manual Page 03 */
@@ -555,7 +562,7 @@ button:disabled {
 .event-chip.win { border-color: rgba(250, 204, 21, 0.55); color: var(--gold-text); }
 .event-chip.miss, .event-chip.fail { border-color: rgba(251, 113, 133, 0.5); color: var(--rose-alert); }
 
-/* Right Companion Dock */
+/* The co-director's desk, on the right */
 .companion-dock {
   display: flex;
   flex-direction: column;
@@ -564,6 +571,21 @@ button:disabled {
   height: 100%;
   min-width: 0;
   overflow: hidden;
+}
+
+/* The name of a desk of the theater: the co-director's desk and the director's desk */
+.desk-title {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.companion-dock > .desk-title {
+  padding: 7px 14px 6px;
+  background: var(--bg-obsidian);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .dock-tabs {
