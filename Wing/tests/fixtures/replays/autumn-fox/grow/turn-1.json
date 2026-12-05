@@ -1,0 +1,58 @@
+{
+  "asked": "# Change this game in Egret Wing",
+  "ok": true,
+  "answer": "已加入巡逻野猪、坡地高台与暮色断桥，贯通三关和最终归家结算；自动试玩已完成全程，并验证受伤与生命耗尽路径。",
+  "written": [
+    "plan.json",
+    "src/autoplay.ts",
+    "src/data.ts",
+    "src/rules.ts",
+    "src/scenes/level.ts",
+    "src/scenes/screens.ts",
+    "src/state.ts",
+    "tables.json",
+    "tuning.json",
+    "wing.game.json"
+  ],
+  "removed": [],
+  "bom": [
+    "src/autoplay.ts"
+  ],
+  "crlf": [
+    "src/autoplay.ts"
+  ],
+  "pictures": [
+    {
+      "name": "assets/berry.png",
+      "bytes": 1078287
+    },
+    {
+      "name": "assets/boar.png",
+      "bytes": 1906310
+    },
+    {
+      "name": "assets/forest.png",
+      "bytes": 2647145
+    },
+    {
+      "name": "assets/fox.png",
+      "bytes": 1937261
+    },
+    {
+      "name": "assets/gate.png",
+      "bytes": 1830978
+    },
+    {
+      "name": "assets/platform.png",
+      "bytes": 2278853
+    },
+    {
+      "name": "assets/style.png",
+      "bytes": 3741466
+    },
+    {
+      "name": "assets/thorns.png",
+      "bytes": 2025301
+    }
+  ]
+}

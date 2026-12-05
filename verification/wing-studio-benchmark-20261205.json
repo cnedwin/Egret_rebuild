@@ -1,0 +1,1047 @@
+{
+  "schemaVersion": 1,
+  "record": "egret-wing-studio-benchmark",
+  "checkedAtUtc": "2026-12-05T08:18:18.741Z",
+  "purpose": "Measure how Egret Wing studio makes and grows games with a real local agent, before and after the studio-growth change: skeletons, self-play with system checks, one style picture, byte-order-mark stripping, relative picture paths and helper-reached slots.",
+  "tool": "Wing/scripts/studio-benchmark.mjs",
+  "environment": {
+    "os": "Windows 11 Home 10.0.26300",
+    "node": "v26.7.0",
+    "agent": "OpenAI Codex CLI 0.167.0-alpha.4.1 (codex exec, workspace-write sandbox)",
+    "browser": "Microsoft Edge, headless, through playwright-core 1.65.2"
+  },
+  "settings": {
+    "build": "core",
+    "grow": 1,
+    "studioReviewRounds": 1,
+    "selfPlaySeconds": {
+      "baseline": "not available",
+      "candidate": 20
+    }
+  },
+  "sources": {
+    "baseline": "Wing at 8b740d70 (merged as #685)",
+    "candidate": "Wing on wing/studio-growth as it stood before its first commit (91711b0e); the later commits of that branch, merged as #686, changed the model studio, the roadmap limit, the recorder's line-end handling, tests and documents, none of which this run exercised"
+  },
+  "conditions": [
+    "One run per description and source; agent output varies from run to run.",
+    "The baseline and candidate runs used the same Codex account and ran at the same time on one machine, so their times are not a controlled comparison.",
+    "The baseline playtest has no self-play: the self-play figures exist only for the candidate.",
+    "The pictures Codex drew and the playtest screenshots are kept with the run, not in this record.",
+    "Other work ran on the same machine during the runs: Wing's test suite, a browser check of the workbench and a test server."
+  ],
+  "briefs": [
+    {
+      "id": "strategy",
+      "brief": "一款三国题材的回合制大战略游戏：在地图上经营城池、招募武将、出兵征战，最终统一天下"
+    },
+    {
+      "id": "platformer",
+      "brief": "横版平台跳跃：小狐狸在秋天的森林里奔跑跳跃，收集果子，躲开尖刺和野猪，到达每一关的终点"
+    },
+    {
+      "id": "management",
+      "brief": "模拟经营：在海边开一家小餐馆，每天进货、做菜、接待客人、赚钱，再把小店扩成大饭庄"
+    },
+    {
+      "id": "action3d",
+      "brief": "3D 动作：骑士在雪山神殿里与守卫战斗，用闪避和连击打败神殿守护者"
+    }
+  ],
+  "results": [
+    {
+      "id": "strategy",
+      "baseline": {
+        "ok": true,
+        "seconds": 744,
+        "title": "汉末山河志",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": false,
+        "plan": null,
+        "made": {
+          "modules": 4,
+          "lines": 276,
+          "assets": 6,
+          "slots": 3,
+          "slotsWithArt": 0
+        },
+        "playtest": {
+          "booted": false,
+          "bootError": "",
+          "errors": 2,
+          "firstError": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "fps": 60,
+          "pictureChanged": 0,
+          "reportedState": true,
+          "events": 0
+        },
+        "grown": []
+      },
+      "candidate": {
+        "ok": true,
+        "seconds": 1267,
+        "title": "六城烽火",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "tactics-strategy",
+          "systems": 7,
+          "systemsWithCheck": 7,
+          "milestones": [
+            {
+              "title": "六城烽火：出兵到胜负",
+              "built": true
+            },
+            {
+              "title": "富国足兵：经营与征募",
+              "built": false
+            },
+            {
+              "title": "群英归帐：招贤与任将",
+              "built": false
+            },
+            {
+              "title": "山河归一：完整小战役",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 13,
+          "lines": 393,
+          "assets": 4,
+          "slots": 7,
+          "slotsWithArt": 4
+        },
+        "playtest": {
+          "booted": true,
+          "bootError": "",
+          "errors": 0,
+          "firstError": "",
+          "fps": 120,
+          "pictureChanged": 0.07,
+          "reportedState": true,
+          "events": 8,
+          "selfPlay": {
+            "seconds": 7,
+            "reachedEnd": true,
+            "errors": 0,
+            "systemChecks": [
+              {
+                "system": "天下版图与军令",
+                "key": "ordersIssued",
+                "expect": "increases",
+                "ok": true,
+                "saw": "ordersIssued 1 → 10"
+              },
+              {
+                "system": "回合战斗与占城",
+                "key": "battlesResolved",
+                "expect": "increases",
+                "ok": true,
+                "saw": "battlesResolved 0 → 6"
+              },
+              {
+                "system": "诸侯行动与回合",
+                "key": "aiOrdersIssued",
+                "expect": "increases",
+                "ok": true,
+                "saw": "aiOrdersIssued 0 → 1"
+              },
+              {
+                "system": "城池经营与兵粮",
+                "key": "economicActions",
+                "expect": "increases",
+                "ok": false,
+                "saw": "economicActions 0 → 0"
+              },
+              {
+                "system": "武将招募与统兵",
+                "key": "leadersRecruited",
+                "expect": "increases",
+                "ok": false,
+                "saw": "leadersRecruited 0 → 0"
+              },
+              {
+                "system": "统一目标与战役结局",
+                "key": "outcome",
+                "expect": "changes",
+                "ok": true,
+                "saw": "outcome playing → won"
+              },
+              {
+                "system": "山河画卷与军令声景",
+                "key": "feedbackEvents",
+                "expect": "increases",
+                "ok": true,
+                "saw": "feedbackEvents 1 → 33"
+              }
+            ]
+          }
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "富国足兵：经营与征募",
+            "ok": true,
+            "seconds": 411,
+            "files": 10,
+            "made": {
+              "modules": 13,
+              "lines": 478,
+              "assets": 4,
+              "slots": 8,
+              "slotsWithArt": 4
+            },
+            "playtest": {
+              "booted": true,
+              "bootError": "",
+              "errors": 0,
+              "firstError": "",
+              "fps": 120,
+              "pictureChanged": 0.06,
+              "reportedState": true,
+              "events": 8,
+              "selfPlay": {
+                "seconds": 6,
+                "reachedEnd": true,
+                "errors": 0,
+                "systemChecks": [
+                  {
+                    "system": "天下版图与军令",
+                    "key": "ordersIssued",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "ordersIssued 1 → 5"
+                  },
+                  {
+                    "system": "回合战斗与占城",
+                    "key": "battlesResolved",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "battlesResolved 1 → 5"
+                  },
+                  {
+                    "system": "诸侯行动与回合",
+                    "key": "aiOrdersIssued",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "aiOrdersIssued 0 → 1"
+                  },
+                  {
+                    "system": "城池经营与兵粮",
+                    "key": "economicActions",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "economicActions 2 → 6"
+                  },
+                  {
+                    "system": "武将招募与统兵",
+                    "key": "leadersRecruited",
+                    "expect": "increases",
+                    "ok": false,
+                    "saw": "leadersRecruited 0 → 0"
+                  },
+                  {
+                    "system": "统一目标与战役结局",
+                    "key": "outcome",
+                    "expect": "changes",
+                    "ok": true,
+                    "saw": "outcome playing → won"
+                  },
+                  {
+                    "system": "山河画卷与军令声景",
+                    "key": "feedbackEvents",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "feedbackEvents 4 → 21"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "platformer",
+      "baseline": {
+        "ok": true,
+        "seconds": 1120,
+        "title": "秋林小狐",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "side-scroller",
+          "systems": 6,
+          "systemsWithCheck": 0,
+          "milestones": [
+            {
+              "title": "小狐狸的第一段秋林路",
+              "built": true
+            },
+            {
+              "title": "穿过坡地，走出森林",
+              "built": false
+            },
+            {
+              "title": "会呼吸的秋日森林",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 4,
+          "lines": 193,
+          "assets": 7,
+          "slots": 8,
+          "slotsWithArt": 2
+        },
+        "playtest": {
+          "booted": false,
+          "bootError": "",
+          "errors": 2,
+          "firstError": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "fps": 60,
+          "pictureChanged": 0,
+          "reportedState": false,
+          "events": 0
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "穿过坡地，走出森林",
+            "ok": true,
+            "seconds": 697,
+            "files": 6,
+            "made": {
+              "modules": 4,
+              "lines": 842,
+              "assets": 7,
+              "slots": 8,
+              "slotsWithArt": 2
+            },
+            "playtest": {
+              "booted": false,
+              "bootError": "",
+              "errors": 2,
+              "firstError": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "fps": 60,
+              "pictureChanged": 0,
+              "reportedState": false,
+              "events": 0
+            }
+          }
+        ]
+      },
+      "candidate": {
+        "ok": true,
+        "seconds": 1232,
+        "title": "秋林拾光",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "platformer",
+          "systems": 8,
+          "systemsWithCheck": 8,
+          "milestones": [
+            {
+              "title": "小狐狸的第一段秋林路",
+              "built": true
+            },
+            {
+              "title": "躲过野猪，穿过三片秋林",
+              "built": false
+            },
+            {
+              "title": "暖光秋林里的完整冒险",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 9,
+          "lines": 389,
+          "assets": 7,
+          "slots": 13,
+          "slotsWithArt": 6
+        },
+        "playtest": {
+          "booted": true,
+          "bootError": "",
+          "errors": 0,
+          "firstError": "",
+          "fps": 120,
+          "pictureChanged": 0.32,
+          "reportedState": true,
+          "events": 2,
+          "selfPlay": {
+            "seconds": 5,
+            "reachedEnd": true,
+            "errors": 1,
+            "systemChecks": [
+              {
+                "system": "冒险流程与共享状态",
+                "key": "outcome",
+                "expect": "changes",
+                "ok": true,
+                "saw": "outcome playing → won"
+              },
+              {
+                "system": "狐狸跑跳与平台碰撞",
+                "key": "jumps",
+                "expect": "increases",
+                "ok": true,
+                "saw": "jumps 0 → 8"
+              },
+              {
+                "system": "果子收集",
+                "key": "picked",
+                "expect": "increases",
+                "ok": true,
+                "saw": "picked 0 → 18"
+              },
+              {
+                "system": "尖刺与生命",
+                "key": "lives",
+                "expect": "decreases",
+                "ok": true,
+                "saw": "lives 3 → 2"
+              },
+              {
+                "system": "野猪巡逻与躲避",
+                "key": "boarTurns",
+                "expect": "increases",
+                "ok": false,
+                "saw": "boarTurns 0 → 0"
+              },
+              {
+                "system": "三关秋林与终点",
+                "key": "clearedLevels",
+                "expect": "increases",
+                "ok": true,
+                "saw": "clearedLevels 0 → 1"
+              },
+              {
+                "system": "秋林美术与声音反馈",
+                "key": "audioCues",
+                "expect": "increases",
+                "ok": true,
+                "saw": "audioCues 0 → 28"
+              },
+              {
+                "system": "自动试玩与状态观测",
+                "key": "autoplayActions",
+                "expect": "increases",
+                "ok": true,
+                "saw": "autoplayActions 0 → 931"
+              }
+            ]
+          }
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "躲过野猪，穿过三片秋林",
+            "ok": true,
+            "seconds": 948,
+            "files": 10,
+            "made": {
+              "modules": 9,
+              "lines": 1030,
+              "assets": 8,
+              "slots": 14,
+              "slotsWithArt": 7
+            },
+            "playtest": {
+              "booted": true,
+              "bootError": "",
+              "errors": 0,
+              "firstError": "",
+              "fps": 120,
+              "pictureChanged": 0.32,
+              "reportedState": true,
+              "events": 2,
+              "selfPlay": {
+                "seconds": 14,
+                "reachedEnd": true,
+                "errors": 0,
+                "systemChecks": [
+                  {
+                    "system": "冒险流程与共享状态",
+                    "key": "outcome",
+                    "expect": "changes",
+                    "ok": true,
+                    "saw": "outcome playing → won"
+                  },
+                  {
+                    "system": "狐狸跑跳与平台碰撞",
+                    "key": "jumps",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "jumps 0 → 35"
+                  },
+                  {
+                    "system": "果子收集",
+                    "key": "picked",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "picked 0 → 51"
+                  },
+                  {
+                    "system": "尖刺与生命",
+                    "key": "lives",
+                    "expect": "decreases",
+                    "ok": true,
+                    "saw": "lives 3 → 2"
+                  },
+                  {
+                    "system": "野猪巡逻与躲避",
+                    "key": "boarTurns",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "boarTurns 0 → 44"
+                  },
+                  {
+                    "system": "三关秋林与终点",
+                    "key": "clearedLevels",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "clearedLevels 0 → 3"
+                  },
+                  {
+                    "system": "秋林美术与声音反馈",
+                    "key": "audioCues",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "audioCues 0 → 91"
+                  },
+                  {
+                    "system": "自动试玩与状态观测",
+                    "key": "autoplayActions",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "autoplayActions 0 → 2792"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "management",
+      "baseline": {
+        "ok": true,
+        "seconds": 1670,
+        "title": "潮汐小馆",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "management",
+          "systems": 7,
+          "systemsWithCheck": 0,
+          "milestones": [
+            {
+              "title": "海边小店开张",
+              "built": true
+            },
+            {
+              "title": "把今日菜单做丰富",
+              "built": false
+            },
+            {
+              "title": "从小餐馆到大饭庄",
+              "built": false
+            },
+            {
+              "title": "灯火亮起的海边饭庄",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 5,
+          "lines": 243,
+          "assets": 3,
+          "slots": 5,
+          "slotsWithArt": 1
+        },
+        "playtest": {
+          "booted": false,
+          "bootError": "",
+          "errors": 2,
+          "firstError": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "fps": 60,
+          "pictureChanged": 0,
+          "reportedState": false,
+          "events": 0
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "把今日菜单做丰富",
+            "ok": true,
+            "seconds": 436,
+            "files": 8,
+            "made": {
+              "modules": 5,
+              "lines": 232,
+              "assets": 3,
+              "slots": 5,
+              "slotsWithArt": 1
+            },
+            "playtest": {
+              "booted": false,
+              "bootError": "",
+              "errors": 2,
+              "firstError": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "fps": 60,
+              "pictureChanged": 0,
+              "reportedState": false,
+              "events": 0
+            }
+          }
+        ]
+      },
+      "candidate": {
+        "ok": true,
+        "seconds": 925,
+        "title": "潮汐小馆",
+        "mode": "2d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "management",
+          "systems": 7,
+          "systemsWithCheck": 7,
+          "milestones": [
+            {
+              "title": "海边小店开张",
+              "built": true
+            },
+            {
+              "title": "厨房有了拿手菜",
+              "built": false
+            },
+            {
+              "title": "从小馆做到大饭庄",
+              "built": false
+            },
+            {
+              "title": "灯亮了，海边开席",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 11,
+          "lines": 457,
+          "assets": 9,
+          "slots": 12,
+          "slotsWithArt": 7
+        },
+        "playtest": {
+          "booted": true,
+          "bootError": "",
+          "errors": 1,
+          "firstError": "图片读取失败：/games-live/spark-game-r7zm/assets/bay-rgba.png（ASSET_LOAD_FAILED: A provider failed to load the asset. What it threw is in cause. Cause: WEB_PNG_PROFILE_UNSUPPORTED: The profile is not supported by the browser image provider. Cause: TypeError: PNG is outside the RGB/RGBA8 noninterlaced subse",
+          "fps": 120,
+          "pictureChanged": 0.01,
+          "reportedState": true,
+          "events": 0,
+          "selfPlay": {
+            "seconds": 20,
+            "reachedEnd": false,
+            "errors": 2,
+            "systemChecks": [
+              {
+                "system": "每日进货",
+                "key": "purchased",
+                "expect": "increases",
+                "ok": true,
+                "saw": "purchased 0 → 12"
+              },
+              {
+                "system": "下锅做菜",
+                "key": "cooked",
+                "expect": "increases",
+                "ok": true,
+                "saw": "cooked 0 → 6"
+              },
+              {
+                "system": "客人用餐",
+                "key": "served",
+                "expect": "increases",
+                "ok": true,
+                "saw": "served 0 → 6"
+              },
+              {
+                "system": "收支与营业日",
+                "key": "day",
+                "expect": "increases",
+                "ok": false,
+                "saw": "day 1 → 1"
+              },
+              {
+                "system": "菜单与备货搭配",
+                "key": "dishTypesServed",
+                "expect": "increases",
+                "ok": true,
+                "saw": "dishTypesServed 0 → 1"
+              },
+              {
+                "system": "小店扩建",
+                "key": "restaurantLevel",
+                "expect": "increases",
+                "ok": false,
+                "saw": "restaurantLevel 1 → 1"
+              },
+              {
+                "system": "海湾氛围与操作反馈",
+                "key": "feedbackCount",
+                "expect": "increases",
+                "ok": true,
+                "saw": "feedbackCount 0 → 30"
+              }
+            ]
+          }
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "厨房有了拿手菜",
+            "ok": true,
+            "seconds": 551,
+            "files": 14,
+            "made": {
+              "modules": 12,
+              "lines": 518,
+              "assets": 13,
+              "slots": 15,
+              "slotsWithArt": 10
+            },
+            "playtest": {
+              "booted": true,
+              "bootError": "",
+              "errors": 0,
+              "firstError": "",
+              "fps": 120,
+              "pictureChanged": 0,
+              "reportedState": true,
+              "events": 0,
+              "selfPlay": {
+                "seconds": 20,
+                "reachedEnd": false,
+                "errors": 1,
+                "systemChecks": [
+                  {
+                    "system": "每日进货",
+                    "key": "purchased",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "purchased 13 → 14"
+                  },
+                  {
+                    "system": "下锅做菜",
+                    "key": "cooked",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "cooked 0 → 6"
+                  },
+                  {
+                    "system": "客人用餐",
+                    "key": "served",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "served 0 → 6"
+                  },
+                  {
+                    "system": "收支与营业日",
+                    "key": "day",
+                    "expect": "increases",
+                    "ok": false,
+                    "saw": "day 1 → 1"
+                  },
+                  {
+                    "system": "菜单与备货搭配",
+                    "key": "dishTypesServed",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "dishTypesServed 0 → 3"
+                  },
+                  {
+                    "system": "小店扩建",
+                    "key": "restaurantLevel",
+                    "expect": "increases",
+                    "ok": false,
+                    "saw": "restaurantLevel 1 → 1"
+                  },
+                  {
+                    "system": "海湾氛围与操作反馈",
+                    "key": "feedbackCount",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "feedbackCount 13 → 32"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "action3d",
+      "baseline": {
+        "ok": true,
+        "seconds": 976,
+        "title": "霜殿烬光",
+        "mode": "3d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "action-combat",
+          "systems": 6,
+          "systemsWithCheck": 0,
+          "milestones": [
+            {
+              "title": "主殿里的第一场决斗",
+              "built": true
+            },
+            {
+              "title": "踏雪穿过神殿",
+              "built": false
+            },
+            {
+              "title": "雪夜神殿完整呈现",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 7,
+          "lines": 398,
+          "assets": 0,
+          "slots": 5,
+          "slotsWithArt": 0
+        },
+        "playtest": {
+          "booted": true,
+          "bootError": "",
+          "errors": 0,
+          "firstError": "",
+          "fps": 120,
+          "pictureChanged": 0.05,
+          "reportedState": true,
+          "events": 2
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "踏雪穿过神殿",
+            "ok": true,
+            "seconds": 369,
+            "files": 8,
+            "made": {
+              "modules": 7,
+              "lines": 445,
+              "assets": 0,
+              "slots": 5,
+              "slotsWithArt": 0
+            },
+            "playtest": {
+              "booted": true,
+              "bootError": "",
+              "errors": 0,
+              "firstError": "",
+              "fps": 120,
+              "pictureChanged": 0.05,
+              "reportedState": true,
+              "events": 2
+            }
+          }
+        ]
+      },
+      "candidate": {
+        "ok": true,
+        "seconds": 986,
+        "title": "雪殿余烬",
+        "mode": "3d",
+        "writer": "本机 OpenAI Codex CLI",
+        "planRead": true,
+        "plan": {
+          "kind": "action-3d",
+          "systems": 6,
+          "systemsWithCheck": 6,
+          "milestones": [
+            {
+              "title": "雪殿初战：闪避与连击",
+              "built": true
+            },
+            {
+              "title": "穿过前庭，迎战守护者",
+              "built": false
+            },
+            {
+              "title": "雪山神殿完整呈现",
+              "built": false
+            }
+          ]
+        },
+        "made": {
+          "modules": 11,
+          "lines": 454,
+          "assets": 1,
+          "slots": 7,
+          "slotsWithArt": 0
+        },
+        "playtest": {
+          "booted": true,
+          "bootError": "",
+          "errors": 0,
+          "firstError": "",
+          "fps": 120,
+          "pictureChanged": 0.03,
+          "reportedState": true,
+          "events": 3,
+          "selfPlay": {
+            "seconds": 4,
+            "reachedEnd": true,
+            "errors": 0,
+            "systemChecks": [
+              {
+                "system": "骑士移动与闪避",
+                "key": "dodgesUsed",
+                "expect": "increases",
+                "ok": true,
+                "saw": "dodgesUsed 1 → 4"
+              },
+              {
+                "system": "三段剑击",
+                "key": "comboFinishers",
+                "expect": "increases",
+                "ok": true,
+                "saw": "comboFinishers 1 → 4"
+              },
+              {
+                "system": "守卫与守护者",
+                "key": "enemyAttacks",
+                "expect": "increases",
+                "ok": true,
+                "saw": "enemyAttacks 1 → 4"
+              },
+              {
+                "system": "神殿路线与胜负",
+                "key": "defeated",
+                "expect": "increases",
+                "ok": true,
+                "saw": "defeated 0 → 1"
+              },
+              {
+                "system": "雪山神殿视听",
+                "key": "feedbackEvents",
+                "expect": "increases",
+                "ok": true,
+                "saw": "feedbackEvents 8 → 46"
+              },
+              {
+                "system": "自动完整挑战",
+                "key": "autoplayDecisions",
+                "expect": "increases",
+                "ok": true,
+                "saw": "autoplayDecisions 96 → 580"
+              }
+            ]
+          }
+        },
+        "grown": [
+          {
+            "milestone": 2,
+            "title": "穿过前庭，迎战守护者",
+            "ok": true,
+            "seconds": 344,
+            "files": 11,
+            "made": {
+              "modules": 11,
+              "lines": 543,
+              "assets": 1,
+              "slots": 8,
+              "slotsWithArt": 0
+            },
+            "playtest": {
+              "booted": true,
+              "bootError": "",
+              "errors": 0,
+              "firstError": "",
+              "fps": 120,
+              "pictureChanged": 0.16,
+              "reportedState": true,
+              "events": 3,
+              "selfPlay": {
+                "seconds": 6,
+                "reachedEnd": true,
+                "errors": 0,
+                "systemChecks": [
+                  {
+                    "system": "骑士移动与闪避",
+                    "key": "dodgesUsed",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "dodgesUsed 1 → 5"
+                  },
+                  {
+                    "system": "三段剑击",
+                    "key": "comboFinishers",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "comboFinishers 0 → 8"
+                  },
+                  {
+                    "system": "守卫与守护者",
+                    "key": "enemyAttacks",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "enemyAttacks 1 → 5"
+                  },
+                  {
+                    "system": "神殿路线与胜负",
+                    "key": "defeated",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "defeated 0 → 3"
+                  },
+                  {
+                    "system": "雪山神殿视听",
+                    "key": "feedbackEvents",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "feedbackEvents 10 → 74"
+                  },
+                  {
+                    "system": "自动完整挑战",
+                    "key": "autoplayDecisions",
+                    "expect": "increases",
+                    "ok": true,
+                    "saw": "autoplayDecisions 96 → 926"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "replayFixture": {
+    "path": "Wing/tests/fixtures/replays/autumn-fox",
+    "from": "the candidate run of platformer, its creation folded into two turns and its growth into one",
+    "test": "Wing/tests/game-studio.test.mjs"
+  }
+}

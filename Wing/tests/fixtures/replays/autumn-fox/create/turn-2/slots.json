@@ -1,0 +1,106 @@
+{
+  "slots": [
+    {
+      "id": "style",
+      "label": "秋林风格参考",
+      "prompt": "统一剪纸绘本风格：深青森林、铜金秋叶、暖橙小狐狸及奶油色界面。",
+      "kind": "sprite2d",
+      "file": "assets/style.png",
+      "cutout": false
+    },
+    {
+      "id": "forest",
+      "label": "秋林远景",
+      "prompt": "深青多层森林，铜金枫叶框景，中央留空，细腻纸纹，无地面无文字。",
+      "kind": "sprite2d",
+      "file": "assets/forest.png",
+      "cutout": false
+    },
+    {
+      "id": "fox",
+      "label": "小狐狸",
+      "prompt": "朝右的橘色小狐狸，奶油色胸口与大尾尖，棕色脚掌，透明背景。",
+      "kind": "sprite2d",
+      "file": "assets/fox.png",
+      "cutout": true
+    },
+    {
+      "id": "platform",
+      "label": "苔藓平台",
+      "prompt": "侧视平顶金绿苔藓泥土平台，纸纹树根碎石，透明背景。",
+      "kind": "sprite2d",
+      "file": "assets/platform.png",
+      "cutout": true
+    },
+    {
+      "id": "berry",
+      "label": "秋果",
+      "prompt": "三颗红橙色森林果子与金绿叶片，剪纸绘本，透明背景。",
+      "kind": "sprite2d",
+      "file": "assets/berry.png",
+      "cutout": true
+    },
+    {
+      "id": "thorns",
+      "label": "尖刺荆棘",
+      "prompt": "浅色尖锐荆棘与深棕枝条，可读的低矮障碍，透明背景。",
+      "kind": "sprite2d",
+      "file": "assets/thorns.png",
+      "cutout": true
+    },
+    {
+      "id": "gate",
+      "label": "林间灯门",
+      "prompt": "开放的木门框和温暖的琥珀灯笼，剪纸秋林，透明背景。",
+      "kind": "sprite2d",
+      "file": "assets/gate.png",
+      "cutout": true
+    },
+    {
+      "id": "sfx-jump",
+      "kind": "audio_sfx",
+      "sounds": [
+        "jump"
+      ]
+    },
+    {
+      "id": "sfx-coin",
+      "kind": "audio_sfx",
+      "sounds": [
+        "coin"
+      ]
+    },
+    {
+      "id": "sfx-hurt",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ]
+    },
+    {
+      "id": "sfx-click",
+      "kind": "audio_sfx",
+      "sounds": [
+        "click"
+      ]
+    },
+    {
+      "id": "sfx-win",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ]
+    },
+    {
+      "id": "sfx-lose",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lose"
+      ]
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm"
+    }
+  ]
+}

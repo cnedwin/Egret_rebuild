@@ -1190,6 +1190,114 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-1.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-1/plan.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/slots.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/art.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/autoplay.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/data.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/main.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/rules.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/scenes/level.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/scenes/screens.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/src/state.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/tables.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/tuning.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-2/wing.game.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/plan.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/autoplay.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/data.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/rules.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/scenes/level.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/scenes/screens.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/src/state.ts",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/tables.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/tuning.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/grow/turn-1/wing.game.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/replays/autumn-fox/replay.json",
+      "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
       "path": "Wing/tests/game-studio.test.mjs",
       "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },
@@ -1308,6 +1416,10 @@
     {
       "path": "Wing/vite.config.ts",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/wing-studio-benchmark-20261205.json",
+      "originRole": "First-party record of two Egret Wing studio benchmark runs with real OpenAI Codex CLI, before and after the studio-growth change, with their stated conditions and without personal paths; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
