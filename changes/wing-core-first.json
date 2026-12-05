@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing builds the core of a game first and grows it step by step",
+    "body": "A new game no longer has to be built whole before the creator can play it. Codex and Claude Code still plan the whole game, but by default build only its first milestone: the core, playable on its own from start to a result, on the skeleton of the whole game, with the screens of later milestones as stand-ins, the game's state in one module, content in tables and rules apart from the view. The co-director's desk then offers the next milestone as a card, and building it, or saying 继续搭建, is an edit made on a copy of the game, checked and played, that plugs the milestone in. The new-game window offers 一次做完整个游戏 to build every milestone at once, as before. The reply lists the milestones built and still to come, and names the next."
+  },
+  "zh": {
+    "title": "Egret Wing 先做游戏的核心，再一步步做完整",
+    "body": "新游戏不必整个做完才能玩。Codex 和 Claude Code 仍然先为整个游戏定计划，但默认只做第一个里程碑：游戏的核心，单独就能从开始玩到出结果，并且搭在整个游戏的骨架上——后面里程碑的界面先用占位，游戏状态集中在一个模块里，内容放在数据表里，规则与画面分开。之后副导演台会把下一个里程碑做成卡片；点它搭建，或者说「继续搭建」，就会在游戏副本上做一次修改，经过检查和试玩，把这个里程碑接进游戏。新建窗口里也可以选「一次做完整个游戏」，像以前一样一次做完所有里程碑。回复会列出已搭建和待搭建的里程碑，并写明下一步。"
+  }
+}

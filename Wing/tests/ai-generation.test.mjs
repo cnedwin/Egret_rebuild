@@ -409,12 +409,16 @@ test('an edit is checked against the engine too, and asked only about what it ch
 });
 
 test('what the creator picks for a new game is told to the writer, and an unknown pick is left to the brief', () => {
+  // An agent in its folder builds the core of a game first unless the whole game is picked.
   assert.deepEqual(creatorChoices({}), {
     dimension: undefined,
     orientation: undefined,
     animation: undefined,
+    build: 'core',
     prompt: ''
   });
+  assert.equal(creatorChoices({ build: 'whole' }).build, 'whole');
+  assert.equal(creatorChoices({ build: 'everything' }).build, 'core');
   const picked = creatorChoices({ dimension: '2d', orientation: 'portrait', animation: 'spine' });
   assert.deepEqual([picked.dimension, picked.orientation, picked.animation], ['2d', 'portrait', 'spine']);
   assert.match(picked.prompt, /^创作者在新建时的选择（必须遵守）：/);

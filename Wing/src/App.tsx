@@ -67,6 +67,8 @@ interface CoDirectorCard {
   reason: string;
   actionPrompt?: string;
   sparkId?: string;
+  /** The index in the game's plan of the milestone a roadmap card builds. */
+  milestone?: number;
   /** The gameplay gene a gene card offers. */
   geneId?: string;
   pinSuggestion?: { key: string; value: number; label: string };
@@ -159,6 +161,8 @@ interface SparkChoices {
   dimension: 'auto' | '2d' | '3d';
   orientation: 'auto' | 'landscape' | 'portrait';
   animation: 'auto' | 'static' | 'frames' | 'spine';
+  /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
+  build: 'core' | 'whole';
 }
 
 /** The picks the new-game window offers, as groups of buttons. */
@@ -189,6 +193,14 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
       ['static', '静态图'],
       ['frames', '四态序列帧'],
       ['spine', 'Spine 骨骼']
+    ]
+  },
+  {
+    key: 'build',
+    label: '搭建',
+    options: [
+      ['core', '先做核心玩法'],
+      ['whole', '一次做完整个游戏']
     ]
   }
 ];
@@ -920,7 +932,8 @@ export default function App() {
   const [sparkChoices, setSparkChoices] = useState<SparkChoices>({
     dimension: 'auto',
     orientation: 'auto',
-    animation: 'auto'
+    animation: 'auto',
+    build: 'core'
   });
   const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
@@ -1864,7 +1877,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [editTool, previewOrigin]);
 
-  async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string) {
+  async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string, milestone?: number) {
     const prompt = (customPrompt ?? chatText).trim();
     // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
     const withMarks = customPrompt === undefined && hasMarks;
@@ -1887,6 +1900,7 @@ export default function App() {
           attachments: chatAttachments,
           sparkId: sparkId || null,
           geneId: geneId || null,
+          ...(Number.isInteger(milestone) ? { milestone } : {}),
           ...(frame
             ? {
                 marks: {
@@ -3630,20 +3644,23 @@ export default function App() {
                       <div key={card.id} className={`cd-card ${card.kind}`}>
                         <div className="cd-header">
                           <span className="cd-badge">{card.badge}</span>
-                          <button
-                            type="button"
-                            style={{
-                              padding: '1px 6px',
-                              fontSize: 10.5,
-                              background: 'transparent',
-                              border: 'none',
-                              color: 'var(--text-muted)'
-                            }}
-                            onClick={() => handleDismissCard(card)}
-                            title="忽略并记入排除偏好"
-                          >
-                            ✕ 忽略
-                          </button>
+                          {/* A step of the game's own plan is not a taste to dismiss. */}
+                          {card.kind !== 'milestone' && (
+                            <button
+                              type="button"
+                              style={{
+                                padding: '1px 6px',
+                                fontSize: 10.5,
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-muted)'
+                              }}
+                              onClick={() => handleDismissCard(card)}
+                              title="忽略并记入排除偏好"
+                            >
+                              ✕ 忽略
+                            </button>
+                          )}
                         </div>
                         <div className="cd-title">{card.title}</div>
                         <div className="cd-reason">{card.reason}</div>
@@ -3654,9 +3671,12 @@ export default function App() {
                               className="btn-primary"
                               style={{ padding: '4px 10px', fontSize: 11.5 }}
                               disabled={iterating}
-                              onClick={() => handleSendIterate(card.actionPrompt, card.sparkId, card.geneId)}
+                              data-testid={card.kind === 'milestone' ? 'build-next-milestone' : undefined}
+                              onClick={() =>
+                                handleSendIterate(card.actionPrompt, card.sparkId, card.geneId, card.milestone)
+                              }
                             >
-                              ⚡ 一键试做此建议
+                              {card.kind === 'milestone' ? '🧱 搭建这一步' : '⚡ 一键试做此建议'}
                             </button>
                           )}
                           {card.pinSuggestion && (

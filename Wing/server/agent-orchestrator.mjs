@@ -38,8 +38,10 @@ import {
   STUDIO_REVIEW_ROUNDS,
   applyStudioEdit,
   finishStudioWorkspace,
+  milestoneEditRequest,
   prepareStudioEdit,
   prepareStudioWorkspace,
+  readStudioPlan,
   runStudio
 } from './game-studio.mjs';
 import { playtestGame } from './playtest.mjs';
@@ -504,8 +506,11 @@ async function runAiAttempts({
  * What the creator picked for a new game, as far as the request names it: `dimension` `'2d'` or `'3d'`, `orientation`
  * `'landscape'` or `'portrait'`, and for a 2D game how its main character moves, `animation` `'static'`, `'frames'` or
  * `'spine'`. `prompt` is what the writer is told of it; an unknown or missing pick leaves the choice to the brief.
+ * `build` is how much of a game an agent in its folder builds now: `'core'`, its first milestone, unless the creator
+ * picks `'whole'`.
  */
 export function creatorChoices(choices = {}) {
+  const build = choices?.build === 'whole' ? 'whole' : 'core';
   const dimension = ['2d', '3d'].includes(choices?.dimension) ? choices.dimension : undefined;
   const orientation = ['landscape', 'portrait'].includes(choices?.orientation) ? choices.orientation : undefined;
   const animation =
@@ -526,6 +531,7 @@ export function creatorChoices(choices = {}) {
     dimension,
     orientation,
     animation,
+    build,
     prompt: lines.length ? '创作者在新建时的选择（必须遵守）：\n' + lines.map(line => '- ' + line).join('\n') : ''
   };
 }
@@ -569,27 +575,10 @@ function playtestLine(playtests = []) {
 const STEP_MARKS = ['①', '②', '③', '④', '⑤'];
 
 /**
- * What the reply says of an agent's plan for a new game: its scale, its systems, and each milestone with whether its
- * turn finished. Empty lines when the agent wrote the game without a plan.
+ * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it
+ * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built.
  */
-function planLines(studio) {
-  const plan = studio?.plan;
-  if (!plan) return [];
-  const steps = plan.milestones.map((milestone, index) => {
-    const built = studio.milestones?.[index];
-    const state = built?.done ? '✅' : built ? '⚠️ 没有完成' : '⏹ 没有开始';
-    return `${STEP_MARKS[index] || `${index + 1}.`}${milestone.title} ${state}`;
-  });
-  return [
-    plan.scale ? `- **规模**：${plan.scale}` : '',
-    plan.systems.length ? `- **系统**：${plan.systems.map(system => system.name).join('、')}` : '',
-    `- **搭建步骤**：${steps.join('  ')}`
-  ].filter(Boolean);
-}
-
-/** What a project keeps of its agent's plan: the kind, the scale, the systems and the milestones built. */
-function planRecord(studio) {
-  const plan = studio?.plan;
+function planRecordOf(plan, built) {
   if (!plan) return null;
   return {
     kind: plan.kind,
@@ -597,9 +586,69 @@ function planRecord(studio) {
     systems: plan.systems,
     milestones: plan.milestones.map((milestone, index) => ({
       title: milestone.title,
-      done: Boolean(studio.milestones?.[index]?.done)
+      build: milestone.build,
+      systems: milestone.systems,
+      done: Boolean(built(index, milestone))
     }))
   };
+}
+
+/** What a project keeps of the plan of a game an agent wrote in its folder, with the milestones it built. */
+function planRecord(studio) {
+  return planRecordOf(studio?.plan, index => studio.milestones?.[index]?.done);
+}
+
+/**
+ * The game's plan after an edit: `plan.json` as the game now has it, which the edit may have changed, with the
+ * milestones built before still built and `builtTitle`, the milestone this edit built, built too. Null without a plan.
+ */
+function refreshedPlan(dir, previous, builtTitle = '') {
+  const done = new Set(
+    (previous?.milestones || []).filter(milestone => milestone.done).map(milestone => milestone.title)
+  );
+  if (builtTitle) done.add(builtTitle);
+  const read = readStudioPlan(dir);
+  if (read) return planRecordOf(read, (index, milestone) => done.has(milestone.title));
+  if (!previous) return null;
+  return {
+    ...previous,
+    milestones: previous.milestones.map(milestone => ({ ...milestone, done: done.has(milestone.title) }))
+  };
+}
+
+/** The index of the first milestone of a project's plan not yet built; -1 when there is none. */
+function nextMilestone(plan) {
+  return (plan?.milestones || []).findIndex(milestone => !milestone.done);
+}
+
+/**
+ * What the reply says of a game's plan: its scale, its systems, each milestone as built or still to come, and the next
+ * one to ask for. Empty lines for a game without a plan.
+ */
+function planLines(record) {
+  if (!record) return [];
+  const steps = record.milestones.map(
+    (milestone, index) => `${STEP_MARKS[index] || `${index + 1}.`}${milestone.title} ${milestone.done ? '✅' : '⏭'}`
+  );
+  const next = record.milestones[nextMilestone(record)];
+  return [
+    record.scale ? `- **规模**：${record.scale}` : '',
+    record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
+    `- **搭建步骤**：${steps.join('  ')}`,
+    next
+      ? `- **下一步**：「${next.title}」。在副导演台点「🧱 搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
+      : ''
+  ].filter(Boolean);
+}
+
+/**
+ * Whether the creator asks for the next milestone of the game's plan in words, as in「继续搭建」or「做下一步」.
+ */
+export function nextStepRequest(prompt) {
+  // 「继续做」alone asks for the next step;「继续做战斗特效」is an edit.
+  return /^\s*(?:请)?\s*(?:(?:继续|接着)\s*(?:搭建|往下做|下一步)|(?:继续|接着)\s*做(?:下去|下一步)?\s*[。.!！]?\s*$|(?:搭建|做)下一步|下一步\s*[。.!！]?\s*$)/.test(
+    String(prompt ?? '')
+  );
 }
 
 /**
@@ -1448,7 +1497,8 @@ export class AgentOrchestrator {
         choicesPrompt: picked.prompt,
         guidedPrompt: guided?.prompt || '',
         memoryBrief,
-        references: [...uploads.images, ...(guided?.images || [])]
+        references: [...uploads.images, ...(guided?.images || [])],
+        build: picked.build
       });
       const raw = this.byok.loadRawConfig?.() || {};
       const rounds = Number.isInteger(raw.studioReviewRounds)
@@ -1464,6 +1514,8 @@ export class AgentOrchestrator {
         rounds,
         width,
         height,
+        // The core of the game first, unless the creator asked for the whole game at once.
+        through: picked.build === 'whole' ? Infinity : 1,
         ...this.studioRunners({
           cli,
           studioId,
@@ -1471,7 +1523,10 @@ export class AgentOrchestrator {
           width,
           height,
           progressId,
-          writing: `💻 正在由本机 ${cli.name} 在工作区里编写游戏：阅读引擎文档与案例、绘制素材、编写模块（可能需要十几分钟）…`
+          writing:
+            picked.build === 'whole'
+              ? `💻 正在由本机 ${cli.name} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
+              : `💻 正在由本机 ${cli.name} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做核心玩法，其余的之后逐步搭建）…`
         })
       });
       if (!outcome.ok) {
@@ -1844,8 +1899,10 @@ export class AgentOrchestrator {
       engineVersion: '7.0.6',
       synthesizedBy: engineUsed,
       ...(studio ? { playtestRounds: studio.rounds } : {}),
-      // The agent's plan: the systems of the game and the milestones it was built in.
+      // The agent's plan: the systems of the game and its milestones, built or still to come.
       ...(planRecord(studio) ? { plan: planRecord(studio) } : {}),
+      // How much the creator asked to be built at first; a game made anew is built the same way.
+      build: picked.build,
       revision: 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -1931,7 +1988,7 @@ export class AgentOrchestrator {
     const modules = studio
       ? listSourceModules(dir).join('`, `')
       : 'src/scenes`, `src/entities`, `src/ui`, `src/systems';
-    const planned = planLines(studio);
+    const planned = planLines(planRecord(studio));
     const bibleFacts = `- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n${planned.map(line => line + '\n').join('')}- **工程架构**：多模块 TypeScript (\`${modules}\`)\n- **生成引擎**：${engineUsed}\n`;
     this.memory.saveBible(
       projectId,
@@ -1986,6 +2043,16 @@ export class AgentOrchestrator {
   async iterateProject({ attachments = [], marks = null, ...request }) {
     const again = regenerationOf({ ...request, marks, attachments });
     if (again) return this.regenerateProject({ projectId: request.projectId, prompt: request.prompt, ...again });
+    // 「继续搭建」asks for the next milestone of the game's plan, as its roadmap card does.
+    if (!Number.isInteger(request.milestone) && !marks && nextStepRequest(request.prompt)) {
+      let plan = null;
+      try {
+        plan = JSON.parse(
+          fs.readFileSync(path.join(this.resolveDir(request.projectId), 'wing.project.json'), 'utf8')
+        ).plan;
+      } catch {}
+      if (nextMilestone(plan) >= 0) request.milestone = nextMilestone(plan);
+    }
     const pictures = prepareEditPictures({ marks, attachments });
     try {
       return await this.writeEdit({ ...request, marks, attachments: pictures.attachments, images: pictures.images });
@@ -1994,6 +2061,10 @@ export class AgentOrchestrator {
     }
   }
 
+  /**
+   * Writes an edit. With `milestone`, the index of a milestone of the game's plan not yet built, the request is that
+   * milestone as the plan describes it (`milestoneEditRequest`), and the plan records it as built once written.
+   */
   async writeEdit({
     projectId,
     prompt,
@@ -2001,7 +2072,8 @@ export class AgentOrchestrator {
     attachments = [],
     images = [],
     sparkId = null,
-    marks = null
+    marks = null,
+    milestone = null
   }) {
     const dir = this.resolveDir(projectId);
     const metaPath = path.join(dir, 'wing.project.json');
@@ -2014,8 +2086,31 @@ export class AgentOrchestrator {
     const currentTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
     const currentCode = isModular ? bundleModularTsProject(dir) : fs.readFileSync(codePath, 'utf8');
 
+    // A milestone of the game's plan is asked for as the plan describes it, from plan.json when the game has it.
+    const step = Number.isInteger(milestone) ? project.plan?.milestones?.[milestone] : null;
+    let stepRequest = '';
+    if (step && !step.done) {
+      const written = readStudioPlan(dir);
+      const at = written ? written.milestones.findIndex(entry => entry.title === step.title) : -1;
+      stepRequest =
+        at >= 0
+          ? milestoneEditRequest(written, at)
+          : milestoneEditRequest(
+              {
+                systems: project.plan.systems || [],
+                milestones: project.plan.milestones.map(entry => ({
+                  title: entry.title,
+                  build: entry.build || '',
+                  systems: entry.systems || []
+                }))
+              },
+              milestone
+            );
+    }
     // What the AI is asked: the creator's words, then what the marks on the stage say.
-    const instruction = [prompt, markedPrompt(marks)].filter(Boolean).join('\n\n');
+    const instruction = [stepRequest ? `${stepRequest}\n\nThe creator's words: ${prompt}` : prompt, markedPrompt(marks)]
+      .filter(Boolean)
+      .join('\n\n');
     const notes = markNotes(marks);
     const learnedTraits = this.memory.learnFromUserPrompt([prompt, ...notes].filter(Boolean).join('\n'));
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
@@ -2268,12 +2363,16 @@ export class AgentOrchestrator {
       result.tuning || currentTuning
     );
 
-    // An agent that changed no file makes no new revision.
+    // An agent that changed no file makes no new revision. A milestone written by an AI is built; the plan follows what
+    // the edit made of plan.json.
+    const built = Boolean(stepRequest) && !result.unchanged && !result.offline;
+    const plan = result.unchanged ? project.plan : refreshedPlan(dir, project.plan, built ? step.title : '');
     const nextRev = (project.revision || 1) + (result.unchanged ? 0 : 1);
     const nextMeta = result.unchanged
       ? project
       : {
           ...project,
+          ...(plan ? { plan } : {}),
           revision: nextRev,
           updatedAt: new Date().toISOString()
         };
@@ -2298,6 +2397,15 @@ export class AgentOrchestrator {
     }
 
     const extraNotes = [];
+    if (built) {
+      // Where the game stands on its plan, and what comes next.
+      extraNotes.push(
+        [
+          `🧱 第 ${milestone + 1} 步「${step.title}」已搭建。`,
+          ...planLines(plan).filter(line => !line.startsWith('- **规模**') && !line.startsWith('- **系统**'))
+        ].join('\n')
+      );
+    }
     if (protectedKeys.length) {
       extraNotes.push(`🛡️ 已自动守护人工锁定参数不被改写：\`${protectedKeys.join(', ')}\``);
     }
@@ -2371,7 +2479,7 @@ export class AgentOrchestrator {
       .getChatHistory(projectId)
       .filter(message => message.role === 'user')
       .map(message => String(message.text || '').trim())
-      .filter(text => text && text !== project.brief && !regenerateRequest(text))
+      .filter(text => text && text !== project.brief && !regenerateRequest(text) && !nextStepRequest(text))
       .slice(-12);
     const brief = [
       project.brief || project.title,
@@ -2384,7 +2492,8 @@ export class AgentOrchestrator {
       .join('\n\n');
     const picked = creatorChoices({
       dimension: project.mode === '3d' ? '3d' : '2d',
-      orientation: project.aspect === '9:16' || project.height > project.width ? 'portrait' : 'landscape'
+      orientation: project.aspect === '9:16' || project.height > project.width ? 'portrait' : 'landscape',
+      build: project.build
     });
 
     const made = await this.writeNewGame({ brief, picked, memoryBrief, progressId: projectId });
@@ -2468,7 +2577,7 @@ export class AgentOrchestrator {
     ].filter(Boolean);
     const facts = [
       `- **重新生成**：${engineUsed}按${from.join('、')}从头写成，共 ${listSourceModules(dir).length} 个模块`,
-      ...planLines(studio),
+      ...planLines(planRecord(studio)),
       studio ? playtestLine(studio.playtests) : '- **试玩**：这种写法不会在浏览器里试玩',
       `- **旧版本**：r${project.revision || 1} 留在修订历史里，重新生成前的整个工程另存了一份快照`,
       protectedKeys.length ? `- **锁定参数**：\`${protectedKeys.join(', ')}\` 保持你锁定的值` : ''

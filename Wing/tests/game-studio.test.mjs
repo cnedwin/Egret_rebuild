@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { regenerateRequest, regenerationOf } from '../server/agent-orchestrator.mjs';
+import { nextStepRequest, regenerateRequest, regenerationOf } from '../server/agent-orchestrator.mjs';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
@@ -285,24 +285,25 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(path.basename(first.cwd), /^studio-/);
   assert.match(first.specification, /What done means/);
   assert.match(first.specification, new RegExp(BRIEF));
-  // It planned the game first, then built it a milestone a turn, in the same session.
+  assert.match(first.specification, /## Built to grow/);
+  assert.match(first.specification, /Then the first milestone\.\*\* The creator plays it/);
+  // It planned the whole game first, then built its core alone, in the same session.
   const steps = agent.calls().slice(1);
   assert.deepEqual(
     steps.map(call => /^MILESTONE (\d) of (\d): (.+)\./.exec(call.specification)?.slice(1)),
-    [
-      ['1', '2', '海湾与拾贝'],
-      ['2', '2', '潮汐与结局']
-    ]
+    [['1', '2', '海湾与拾贝']]
   );
-  for (const step of steps) assert.ok(step.args.includes('resume') && step.args.includes('thread-studio-1'));
-  assert.match(steps[1].specification, /This is the last milestone/);
+  assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
+  assert.match(steps[0].specification, /on the skeleton of the whole game/);
+  assert.match(steps[0].specification, /This is the version the creator plays first/);
 
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
   const main = fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8');
   assert.match(main, /'@egret\/wing\/runtime'/);
-  assert.match(main, /milestone 2: the tide/);
+  assert.doesNotMatch(main, /milestone 2: the tide/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).milestones.length, 2);
+  assert.equal(created.project.build, 'core');
   assert.deepEqual(created.project.plan, {
     kind: 'collecting',
     scale: '一片海湾、8 种贝壳、3 次涨潮',
@@ -311,15 +312,41 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
       { name: '潮汐', what: '涨潮前要回到岸上' }
     ],
     milestones: [
-      { title: '海湾与拾贝', done: true },
-      { title: '潮汐与结局', done: true }
+      { title: '海湾与拾贝', build: 'the bay and picking up shells', systems: ['拾贝'], done: true },
+      { title: '潮汐与结局', build: 'the tide, the win and the loss', systems: ['潮汐'], done: false }
     ]
   });
   const told = (await wing.call(`/api/projects/${id}`)).chat.at(-1).text;
   assert.match(
     told,
-    /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/
+    /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭\n- \*\*下一步\*\*：「潮汐与结局」/
   );
+
+  // The next milestone waits on the co-director's desk, and building it is an edit of the game.
+  const card = (await wing.call(`/api/projects/${id}`)).coDirectorCards[0];
+  assert.deepEqual(
+    { kind: card.kind, title: card.title, milestone: card.milestone, actionPrompt: card.actionPrompt },
+    { kind: 'milestone', title: '搭建「潮汐与结局」', milestone: 1, actionPrompt: '继续搭建第 2 步：潮汐与结局' }
+  );
+  const grown = await wing.call(`/api/projects/${id}/iterate`, {
+    prompt: card.actionPrompt,
+    milestone: card.milestone
+  });
+  assert.equal(grown.status, 200, grown.error);
+  const asked = agent.calls().at(-1);
+  assert.match(asked.specification, /# Change this game in Egret Wing/);
+  assert.match(asked.specification, /Build milestone 2 of 2 of plan\.json: 潮汐与结局\./);
+  assert.match(asked.specification, /This is the last milestone/);
+  assert.match(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /milestone 2: the tide/);
+  assert.deepEqual(
+    grown.project.plan.milestones.map(milestone => milestone.done),
+    [true, true]
+  );
+  assert.match(
+    grown.assistantMessage.text,
+    /🧱 第 2 步「潮汐与结局」已搭建。\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/
+  );
+  assert.ok(!grown.bundle.coDirectorCards.some(entry => entry.kind === 'milestone'));
   for (const gone of ['AGENTS.md', 'CLAUDE.md', STUDIO_DIR]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
   assert.ok(!fs.readdirSync(path.dirname(dir)).some(name => name.startsWith('studio-')), 'no working folder is left');
   const fish = decodePngToRgba(fs.readFileSync(path.join(dir, 'assets', 'fish.png')));
@@ -474,8 +501,17 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
   assert.match(again.assistantMessage.text, /按游戏最初的描述、你之后提过的 1 条修改、这次的补充从头写成/);
   assert.match(again.assistantMessage.text, /r2 留在修订历史里/);
-  assert.match(again.assistantMessage.text, /- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/);
+  // Made anew as it was made at first: its core, with the rest to come.
+  assert.match(again.assistantMessage.text, /- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭/);
   assert.equal(again.project.plan.milestones.length, 2);
+  // 「继续搭建」, in the creator's words, builds the next milestone.
+  const next = await wing.call(`/api/projects/${id}/iterate`, { prompt: '继续搭建' });
+  assert.equal(next.status, 200, next.error);
+  assert.match(agent.calls().at(-1).specification, /Build milestone 2 of 2 of plan\.json/);
+  assert.deepEqual(
+    next.project.plan.milestones.map(milestone => milestone.done),
+    [true, true]
+  );
   // The project as it was is kept in a snapshot taken before.
   const { unzipSync, strFromU8 } = await import('fflate');
   const labels = fs
@@ -486,7 +522,7 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   const bundle = await wing.call(`/api/projects/${id}`);
   assert.deepEqual(
     bundle.revisions.map(revision => revision.revision),
-    [1, 2, 3]
+    [1, 2, 3, 4]
   );
 });
 
@@ -536,6 +572,13 @@ test('only a request for the whole game makes it anew', () => {
   // A request that points at something on the stage is an edit of it.
   assert.equal(regenerationOf({ prompt: '重新生成', selectedEntity: { id: 'hero' } }), null);
   assert.deepEqual(regenerationOf({ prompt: '重新生成' }), { extra: '' });
+  // The next milestone is asked for in a few words; a request about something in particular is an edit.
+  for (const next of ['继续搭建', '继续搭建第 2 步：潮汐', '做下一步', '下一步', '继续做', '搭建下一步吧']) {
+    assert.ok(nextStepRequest(next), next);
+  }
+  for (const edit of ['继续做战斗的特效', '继续把战斗做难一点', '下一步要加天气吗']) {
+    assert.ok(!nextStepRequest(edit), edit);
+  }
 });
 
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {
@@ -575,8 +618,14 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     customCliPaths: { codex: agent.bin },
     studioReviewRounds: 2
   });
-  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  // The whole game at once, as the creator may pick in the new-game window.
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF, choices: { build: 'whole' } });
   assert.equal(created.status, 200, created.error);
+  assert.equal(created.project.build, 'whole');
+  assert.deepEqual(
+    created.project.plan.milestones.map(milestone => milestone.done),
+    [true, true]
+  );
   // Between the two milestones Wing looked at the game, and the second milestone came with the pictures.
   const second = agent.calls().find(call => call.specification.startsWith('MILESTONE 2 of 2'));
   assert.match(second.specification, /HOW THE GAME LOOKS NOW\. Wing ran your game in a browser/);

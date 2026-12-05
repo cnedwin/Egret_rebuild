@@ -64,7 +64,11 @@ if (studio) {
   const editing = specification.includes('# Change this game in Egret Wing');
   let reply = 'DONE';
   let drawn = null;
-  if (editing && !resumed) {
+  if (editing && !resumed && specification.includes('Build milestone 2 of 2 of plan.json')) {
+    // Asked for the next milestone of its plan, it adds it to the game.
+    fs.appendFileSync('src/main.ts', '// milestone 2: the tide\n');
+    reply = '涨潮会把人赶回岸上';
+  } else if (editing && !resumed) {
     reply = '这个改动不需要修改文件';
     if (process.env.FAKE_AGENT_STUDIO !== 'idle') {
       fs.appendFileSync('src/main.ts', "\n// a lantern by the shore: wing.asset('lantern')\n");

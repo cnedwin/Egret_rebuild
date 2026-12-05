@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Proactive Co-Director: diagnoses depth of play and how clearly the four player personas differ, recalls sparks, and
- * offers the gameplay genes that suit the game (`gameplay-genes.mjs`): first those the AI that wrote it picked, then
- * genes of its kind, ranked by what the creator adopted and dismissed before. No gene is offered to every game alike.
+ * Proactive Co-Director: offers the next milestone of the game's plan, diagnoses depth of play and how clearly the four
+ * player personas differ, recalls sparks, and offers the gameplay genes that suit the game (`gameplay-genes.mjs`):
+ * first those the AI that wrote it picked, then genes of its kind, ranked by what the creator adopted and dismissed
+ * before. No gene is offered to every game alike.
  */
 import { GENES, classifyGenres, rankGenes } from './gameplay-genes.mjs';
 
@@ -41,10 +42,35 @@ function geneCardTitle(gene) {
   return `加入「${gene.name}」`;
 }
 
+/**
+ * The next step of the game's own plan, as a card that builds it: the first milestone not yet built. Null when the
+ * game has no plan or every milestone is built.
+ */
+export function milestoneCard(project) {
+  const milestones = project?.plan?.milestones || [];
+  const index = milestones.findIndex(milestone => !milestone.done);
+  if (index < 0) return null;
+  const milestone = milestones[index];
+  return {
+    id: `milestone-${index + 1}`,
+    kind: 'milestone',
+    badge: `🧱 下一步 · 第 ${index + 1}/${milestones.length} 步`,
+    title: `搭建「${milestone.title}」`,
+    reason: [milestone.build, milestone.systems?.length ? `系统：${milestone.systems.join('、')}` : '']
+      .filter(Boolean)
+      .join(' · '),
+    actionPrompt: `继续搭建第 ${index + 1} 步：${milestone.title}`,
+    milestone: index
+  };
+}
+
 export function evaluateCoDirectorCards({ project, code = '', tuning, pins, sparks, lastAudit, tasteProfile }) {
   const cards = [];
+  // The game's own next step comes first, whatever the co-director's mode: it is the creator's plan, not advice.
+  const next = milestoneCard(project);
+  if (next) cards.push(next);
   const mode = tasteProfile?.proactivityMode || 'timely';
-  if (mode === 'quiet') return [];
+  if (mode === 'quiet') return cards;
 
   const rejectedTexts = new Set((tasteProfile?.rejectedPatterns || []).map(r => r.summary));
   const pushCard = card => {
