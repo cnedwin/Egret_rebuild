@@ -193,17 +193,28 @@ export async function playtestGame({
 
 /**
  * What an AI is told of a playtest, with the pictures named as `names` gives them (paths, or attachments). With `edit`
- * the pictures are compared with the change the creator asked for rather than with a new game's description.
+ * the pictures are compared with the change the creator asked for rather than with a new game's description. With
+ * `built` and `of`, the game holds only its first `built` milestones of `of`, and is judged as that.
  */
 export function describePlaytest(
   report,
-  { round = 1, width = 960, height = 540, names = report.shots?.map(shot => shot.file) || [], edit = false } = {}
+  {
+    round = 1,
+    width = 960,
+    height = 540,
+    names = report.shots?.map(shot => shot.file) || [],
+    edit = false,
+    built = 0,
+    of = 0
+  } = {}
 ) {
   return [
     `PLAYTEST, round ${round}. ${seenLines(report, { width, height, names }).join('\n')}`,
     edit
       ? 'Look at each picture as the creator would, and compare it with what the creator asked in AGENTS.md. Does the change show, and does it work? Does the player character still answer the input? Is anything that worked before now broken, unreadable, overlapping, off-screen, too small or too dark?'
-      : 'Look at each picture as the creator would, and compare it with the description, "What done means" in AGENTS.md and the systems of plan.json. Is it the described game? Does it look finished, in one style, with the goal clear? Does the player character answer the input? Is anything broken, unreadable, overlapping, off-screen, too small or too dark?',
+      : built && built < of
+        ? `Look at each picture as the creator would. The game holds milestones 1 to ${built} of the ${of} in plan.json, and the others come later: judge it as that. Does it play its core on its own, from start to a result? Does it look finished, in one style, with the goal clear? Does the player character answer the input? Is anything broken, unreadable, overlapping, off-screen, too small or too dark? Do not build later milestones now.`
+        : 'Look at each picture as the creator would, and compare it with the description, "What done means" in AGENTS.md and the systems of plan.json. Is it the described game? Does it look finished, in one style, with the goal clear? Does the player character answer the input? Is anything broken, unreadable, overlapping, off-screen, too small or too dark?',
     'Fix what is wrong in the files. Then reply with one line saying what you changed, or with DONE if nothing needs changing.'
   ].join('\n');
 }

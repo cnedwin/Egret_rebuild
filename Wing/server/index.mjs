@@ -857,6 +857,8 @@ export async function createWingServer(options = {}) {
           selectedEntity: body.selectedEntity || null,
           attachments: Array.isArray(body.attachments) ? body.attachments : [],
           sparkId: body.sparkId || null,
+          // A roadmap card builds the next milestone of the game's plan, by its index.
+          milestone: Number.isInteger(body.milestone) ? body.milestone : null,
           marks
         };
         // A game made anew keeps the whole project as it was in a snapshot first.

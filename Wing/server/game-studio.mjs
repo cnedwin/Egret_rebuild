@@ -106,13 +106,16 @@ export function studioTask({
   choicesPrompt = '',
   guidedPrompt = '',
   memoryBrief = '',
-  references = []
+  references = [],
+  build = 'core'
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
 
-You are the game's developer. A creator described a game. Build it with Egret Engine 7, in this folder, as a complete
-small game: one that a player can start, play through and finish. Write the files yourself; do not answer with code.
+You are the game's developer. A creator described a game. Build it with Egret Engine 7, in this folder, as a game that
+grows: its core first, playable on its own and built on the skeleton of the whole game, then the rest a milestone at a
+time, until it is a complete small game that a player can start, play through and finish. Write the files yourself; do
+not answer with code.
 
 ## The creator's game
 
@@ -121,6 +124,9 @@ ${choicesPrompt ? `\n${choicesPrompt}\n` : ''}${guidedPrompt ? `\n${guidedPrompt
 The game is ${dimension}, on a stage ${width}×${height}.
 
 ## What done means
+
+This is the game your plan leads to. Every milestone leaves it running, and the first already plays its core from start
+to a result.
 
 1. **A whole game, small.** The player goes from the first screen to an end: a win and a loss, or in a calm game a
    clear long goal. Every system of your plan works and the player can reach it, at the plan's scale. One scene of a
@@ -149,6 +155,20 @@ When the description names an existing game (仿…, 像…, like …), it names
 structure, its systems and its pace. Build an original game of that kind. Take no names, words, characters, pictures,
 music or data from that game; history, legend and the public domain are free to use.
 
+## Built to grow
+
+The creator may play the core of the game before the rest exists, and grow it later a milestone at a time. Build it so
+that each milestone adds to the game instead of rewriting it:
+
+- **The skeleton of the whole game, from the start.** The flow of its screens: a title, the main screens of the later
+  milestones as simple stand-ins that say what will come there, and an end. One module that holds the game's state:
+  everything later systems will read and change, such as the factions, cities, people and resources of a strategy
+  game. The game's content in tables, and its rules apart from its view.
+- **The core on that skeleton.** The first milestone is the heart of the game, playable on its own from start to a
+  result: in a strategy game, one whole battle whose armies come from the state and whose outcome goes back to it.
+- **Each later milestone plugs in.** It reads and changes the state and fills its stand-in screen. It does not rewrite
+  what works.
+
 ## Your plan, and how Wing runs your work
 
 Wing runs the work in steps and continues your session for each:
@@ -156,14 +176,18 @@ Wing runs the work in steps and continues your session for each:
 1. **Now: the plan, and nothing else.** Read the engine's README and the recipe of this kind of game (see The engine),
    then write \`plan.json\` and reply PLANNED:
    \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": "一句话说明规模，例如 6 座城、12 名武将、3 个势力、30 回合",
-   "systems": [{ "name": "中文名", "what": "what it does in the game" }],
-   "milestones": [{ "title": "中文标题", "build": "what this step builds", "systems": ["<names of its systems>"] }] }\`.
-   Give 2 to 5 milestones, each leaving a game that starts and runs. The first builds the world, the core loop and a
-   way to win or lose; the next ones add the other systems; the last finishes the art, the sound, the first screen and
-   the end. Keep the scale small enough for each milestone to take about twenty minutes.
-2. **Then one milestone at a time.** Build it completely, keep what the earlier ones built working, and reply with one
-   line in Chinese saying what the player can now do. After each, Wing checks the code against the engine, and it may
-   play the game and send you pictures of it with the next milestone.
+   "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态" }],
+   "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
+   Give 2 to 5 milestones, each leaving a game that starts and runs. The first is the core, playable on its own, on the
+   skeleton of the whole game; the next ones add the other systems; the last finishes the art, the sound, the first
+   screen and the end. Keep the scale small enough for each milestone to take about twenty minutes.
+2. **${
+    build === 'whole'
+      ? 'Then every milestone, one at a time.** Build each completely'
+      : 'Then the first milestone.** The creator plays it, and asks Wing for each next milestone later. Build it completely'
+  }, keep what earlier milestones built working, and reply with one line in Chinese saying what the player can now
+   do. Between milestones, Wing checks the code against the engine, and it may play the game and send you pictures of
+   it with the next milestone.
 3. **Then the checks** (see Checks).
 
 If the game is too small for milestones, give one.
@@ -199,9 +223,9 @@ game best for \`wing.game.json\`.
 
 ## Checks
 
-After the last milestone, Wing checks the code against the engine's declarations and plays the game in a browser. It
-may then send you what it found and pictures of the game: fix what is wrong in the files and reply with one line, or
-reply DONE if the game already meets "What done means" and has every system of your plan.
+After the milestones it builds now, Wing checks the code against the engine's declarations and plays the game in a
+browser. It may then send you what it found and pictures of the game: fix what is wrong in the files and reply with one
+line, or reply DONE if the milestones built so far work as your plan says.
 `;
 }
 
@@ -218,7 +242,11 @@ export function readStudioPlan(dir) {
   if (!read || typeof read !== 'object') return null;
   const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
   const systems = (Array.isArray(read.systems) ? read.systems : [])
-    .map(system => ({ name: text(system?.name, 40), what: text(system?.what, 300) }))
+    .map(system => ({
+      name: text(system?.name, 40),
+      what: text(system?.what, 300),
+      ...(text(system?.connects, 300) ? { connects: text(system?.connects, 300) } : {})
+    }))
     .filter(system => system.name)
     .slice(0, 24);
   let milestones = (Array.isArray(read.milestones) ? read.milestones : [])
@@ -250,22 +278,55 @@ export function readStudioPlan(dir) {
   return { kind: text(read.kind, 40), scale: text(read.scale, 200), systems, milestones };
 }
 
-/** What the agent is asked for one milestone, with what Wing saw of the game after the one before (`look`). */
-export function milestonePrompt(plan, index, { look = '' } = {}) {
+/** What the last milestone is asked to finish, so that the game is complete. */
+const LAST_MILESTONE =
+  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json.';
+
+/**
+ * What the agent is asked for one milestone, with what Wing saw of the game after the one before (`look`). `through`
+ * is how many milestones are built now: when it stops short of the plan, its last is the version the creator plays
+ * first, and the rest come later.
+ */
+export function milestonePrompt(plan, index, { look = '', through = plan.milestones.length } = {}) {
   const milestone = plan.milestones[index];
-  const last = index === plan.milestones.length - 1;
+  const count = plan.milestones.length;
+  const last = index === Math.min(through, count) - 1;
   return [
-    `MILESTONE ${index + 1} of ${plan.milestones.length}: ${milestone.title}.`,
+    `MILESTONE ${index + 1} of ${count}: ${milestone.title}.`,
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
     index === 0
-      ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json: the game must start and run when you are done.'
-      : 'Keep everything the earlier milestones built working.',
-    last
-      ? 'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" in AGENTS.md with every system of plan.json.'
+      ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json, on the skeleton of the whole game (see "Built to grow" in AGENTS.md): the game must start and run when you are done.'
+      : 'Plug it into the skeleton as plan.json says, and keep everything the earlier milestones built working.',
+    last && index === count - 1 ? LAST_MILESTONE : '',
+    last && index < count - 1
+      ? 'This is the version the creator plays first: make it playable on its own from start to a result, with its art, its sound and its first screen, and stand-ins for the screens of the later milestones. Do not build the later milestones now.'
       : '',
     look,
     'Reply with one line in Chinese saying what the player can now do.'
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * What the creator's request is when they ask for a later milestone of a game: an edit, made on a copy of the game
+ * (`studioEditTask`) or by another writer, that plugs the milestone into the game's skeleton.
+ */
+export function milestoneEditRequest(plan, index) {
+  const milestone = plan.milestones[index];
+  const count = plan.milestones.length;
+  const systems = plan.systems.filter(system => milestone.systems.includes(system.name));
+  return [
+    `Build milestone ${index + 1} of ${count} of plan.json: ${milestone.title}.`,
+    milestone.build ? `Build: ${milestone.build}` : '',
+    systems.length
+      ? `Its systems:\n${systems.map(system => `- ${system.name}: ${system.what}${system.connects ? ` (connects: ${system.connects})` : ''}`).join('\n')}`
+      : milestone.systems.length
+        ? `Its systems: ${milestone.systems.join(', ')}.`
+        : '',
+    'Plug it into the game as it is built: read and change the game state, fill the stand-in screen it belongs to, and keep everything the earlier milestones built working. Build the whole milestone, not a sketch of it.',
+    index === count - 1 ? LAST_MILESTONE : ''
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -284,7 +345,8 @@ export function prepareStudioWorkspace({
   choicesPrompt,
   guidedPrompt,
   memoryBrief,
-  references = []
+  references = [],
+  build = 'core'
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -292,7 +354,17 @@ export function prepareStudioWorkspace({
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief });
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
-  const task = studioTask({ mode, width, height, brief, choicesPrompt, guidedPrompt, memoryBrief, references: copied });
+  const task = studioTask({
+    mode,
+    width,
+    height,
+    brief,
+    choicesPrompt,
+    guidedPrompt,
+    memoryBrief,
+    references: copied,
+    build
+  });
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
@@ -741,7 +813,8 @@ function answerLine(text) {
  * copy of one. `run(prompt, { resume, images })` runs the agent and resolves as `tryRunLocalAgentCli` does;
  * `checkEngine(dir)` and `playtest(round)` are Wing's checks.
  *
- * A new game whose agent wrote a plan in its first turn (`plan.json`) is then built a milestone a turn.
+ * A new game whose agent wrote a plan in its first turn (`plan.json`) is then built a milestone a turn: the first
+ * `through` milestones (at least one), the rest left for the creator to ask for, one at a time, as edits.
  *
  * Resolves with `{ ok: true, spec, engineProblems, engineChecked, rounds, playtests, answers }`, where `answers` are
  * the agent's one-line answers that came with a change and each playtest says whether the agent changed the game
@@ -764,7 +837,8 @@ export async function runStudio({
   engineRounds = 2,
   width = 960,
   height = 540,
-  edit = false
+  edit = false,
+  through = Infinity
 }) {
   const drawn = [];
   let session = '';
@@ -803,16 +877,27 @@ export async function runStudio({
   // Wing checks the code and looks at the game, and the next milestone brings what it saw.
   const plan = edit ? null : readStudioPlan(dir);
   const milestones = [];
+  // How many milestones are built now: all of them, or the core alone with the rest left for the creator to ask for.
+  const now = plan ? Math.max(1, Math.min(through, plan.milestones.length)) : 0;
   if (plan) {
     answers.length = 0;
     const titles = plan.milestones.map(milestone => milestone.title);
-    report('plan', `📋 AI 把游戏分成 ${titles.length} 步来做：${titles.join(' → ')}`, { milestones: titles });
+    report(
+      'plan',
+      now < titles.length
+        ? `📋 AI 把游戏分成 ${titles.length} 步：${titles.join(' → ')}。现在先做第 1 步「${titles[0]}」，其余的之后在副导演台逐步搭建`
+        : `📋 AI 把游戏分成 ${titles.length} 步来做：${titles.join(' → ')}`,
+      { milestones: titles }
+    );
     let look = '';
     let lookImages = [];
-    for (let index = 0; index < plan.milestones.length; index++) {
+    for (let index = 0; index < now; index++) {
       const label = `🧱 第 ${index + 1}/${titles.length} 步：${titles[index]}…`;
       report('milestone', label, { milestone: index + 1, milestones: titles });
-      const answer = await turn(milestonePrompt(plan, index, { look }), { images: lookImages, label });
+      const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
+        images: lookImages,
+        label
+      });
       milestones.push({
         title: titles[index],
         done: answer.ok,
@@ -822,7 +907,7 @@ export async function runStudio({
       if (!answer.ok) break;
       look = '';
       lookImages = [];
-      if (index === titles.length - 1 || readStudioResult(dir, { starter }).problem) continue;
+      if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
       await repairEngine(1);
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
@@ -862,7 +947,8 @@ export async function runStudio({
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
     const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
     const before = workFingerprint(dir);
-    const answer = await turn(describePlaytest(seen, { round, width, height, names, edit }), {
+    const built = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
+    const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...built }), {
       images: kind === 'codex' ? (seen.shots || []).map(shot => shot.file) : []
     });
     if (!answer.ok) break;
@@ -870,9 +956,9 @@ export async function runStudio({
     if (!changed) break;
     playtests.at(-1).fixed = true;
     if (!/^\s*DONE\b/i.test(answer.text) && answerLine(answer.text)) answers.push(answerLine(answer.text));
-    const now = readStudioResult(dir, { starter });
-    if (now.problem) break;
-    result = now;
+    const after = readStudioResult(dir, { starter });
+    if (after.problem) break;
+    result = after;
     engine = await repairEngine();
     if (/^\s*DONE\b/i.test(answer.text)) break;
   }
