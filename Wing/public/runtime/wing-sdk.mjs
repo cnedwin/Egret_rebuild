@@ -171,6 +171,11 @@ function createWingController(mode, initialConfig) {
   const modelHolders = new Map();
   /** The slot id and holder of each stand-in, to let its model go when the game removes it. */
   const standInHolders = new WeakMap();
+  /**
+   * What the game asked to happen when each thing is tapped (`game.onTap`). A stand-in hides once its model is placed,
+   * and the engine passes over a hidden thing: its model answers the taps in its place.
+   */
+  const tapCallbacks = new WeakMap();
   /** What the workbench was last told of each 3D slot on the stage, so that a kind's many things tell it once. */
   const announced = new Map();
   /**
@@ -218,24 +223,66 @@ function createWingController(mode, initialConfig) {
     return source ? slots[source] : null;
   }
   let bgmAudioEl = null;
+  /** The music slot whose file plays as `bgmAudioEl`. */
+  let bgmSlotId = null;
+  /** Music files that could not be played, not tried again as the game's scenes set it up anew. */
+  const failedBgm = new Set();
+
+  /** A music slot's file pauses with the stage and goes on with it. */
+  function followStudioPause() {
+    if (!bgmAudioEl) return;
+    try {
+      if (runtime.pausedByStudio) bgmAudioEl.pause();
+      else bgmAudioEl.play().catch(() => {});
+    } catch {}
+  }
+
+  /**
+   * Stops a music slot's file. The game's own music comes back, unless another music slot holds a file, which then
+   * plays.
+   */
+  function stopBgm() {
+    try {
+      bgmAudioEl?.pause();
+    } catch {}
+    bgmAudioEl = null;
+    bgmSlotId = null;
+    const other = [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url));
+    if (other) playBgm(other[1], other[0]);
+    else runtime.resumeGameMusic?.();
+  }
+
   /**
    * Plays a music slot in a loop, in place of any music playing. A browser lets a page make sound only after the player
-   * has touched it, so music refused at first starts on the first click, touch or key.
+   * has touched it, so music refused at first starts on the first click, touch or key. While the stage is paused, it
+   * waits for the stage to go on. A file that cannot be played gives the game its own music back.
    */
-  function playBgm(url) {
+  function playBgm(url, slotId = null) {
     if (typeof Audio === 'undefined') return;
+    // The file is the game's music now: the music the game writes stops.
+    try {
+      runtime.stopGameMusic?.(0.5);
+    } catch {}
     try {
       if (bgmAudioEl) bgmAudioEl.pause();
       const music = new Audio(url);
       music.loop = true;
       music.volume = 0.42;
       bgmAudioEl = music;
+      bgmSlotId = slotId;
+      music.addEventListener?.('error', () => {
+        if (bgmAudioEl !== music) return;
+        failedBgm.add(url);
+        audioSlotUrls.delete(slotId);
+        stopBgm();
+      });
+      if (runtime.pausedByStudio) return;
       music.play().catch(() => {
         if (typeof window === 'undefined') return;
         const start = () => {
           window.removeEventListener('pointerdown', start, true);
           window.removeEventListener('keydown', start, true);
-          if (bgmAudioEl === music) music.play().catch(() => {});
+          if (bgmAudioEl === music && !runtime.pausedByStudio) music.play().catch(() => {});
         };
         window.addEventListener('pointerdown', start, true);
         window.addEventListener('keydown', start, true);
@@ -528,6 +575,42 @@ function createWingController(mode, initialConfig) {
     return node;
   }
 
+  /**
+   * The buttons the game made with `game.button` that a player can press now, for a playtest to press them: each with
+   * its words and its middle in the page. A button is pressable when it and every container it sits in are shown,
+   * and its middle, found through its container's transform, lies on the canvas.
+   */
+  function getButtonTargets() {
+    const g = runtime.rawGame;
+    if (!g?.canvas) return [];
+    const rect = g.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return [];
+    const scaleX = rect.width / runtime.designWidth;
+    const scaleY = rect.height / runtime.designHeight;
+    const out = [];
+    for (const rec of entities.values()) {
+      const n = rec.node;
+      if (rec.kind !== 'button' || !n) continue;
+      let shown = true;
+      for (let at = n; at; at = at.parent) {
+        if (at.isDisposed || at.removed || at.visible === false || (typeof at.alpha === 'number' && at.alpha <= 0.05)) {
+          shown = false;
+          break;
+        }
+      }
+      if (!shown) continue;
+      let middle = { x: Number(n.x) || 0, y: Number(n.y) || 0 };
+      try {
+        if (n.parent?.localToGlobal) middle = n.parent.localToGlobal(middle.x, middle.y);
+      } catch {}
+      const x = rect.left + middle.x * scaleX;
+      const y = rect.top + middle.y * scaleY;
+      if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) continue;
+      out.push({ words: String(rec.label || '').replace(/^按钮: /, ''), x, y });
+    }
+    return out;
+  }
+
   function getEntityScreenBoxes() {
     const g = runtime.rawGame;
     if (!g || !g.canvas) return [];
@@ -672,15 +755,15 @@ function createWingController(mode, initialConfig) {
     if (isAudioUrl(url) || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
       if (!url) {
         audioSlotUrls.delete(slotId);
-        if (slotId.endsWith('-bgm') && bgmAudioEl) {
-          try {
-            bgmAudioEl.pause();
-          } catch {}
-          bgmAudioEl = null;
-        }
+        // Emptied, the music slot that plays gives way to another's file, or to the game's own music.
+        if (slotId.endsWith('-bgm') && bgmAudioEl && bgmSlotId === slotId) stopBgm();
       } else {
         audioSlotUrls.set(slotId, url);
-        if (slotId.endsWith('-bgm')) playBgm(url);
+        // A file the workbench gives again is tried again.
+        if (slotId.endsWith('-bgm')) {
+          failedBgm.delete(url);
+          playBgm(url, slotId);
+        }
       }
       postToWorkbench('slot-applied', { slotId, url });
       return;
@@ -1030,6 +1113,12 @@ function createWingController(mode, initialConfig) {
       holder.model = model;
       followStandIn(holder);
       ph.visible = false;
+      // The hidden stand-in is tapped no more: its model answers what the game asked of its taps.
+      for (const callback of tapCallbacks.get(ph) || []) {
+        try {
+          g.onTap(model, callback);
+        } catch {}
+      }
       return true;
     } catch (err) {
       if (ticket === holder.ticket) clearSlotModel(holder);
@@ -2005,11 +2094,33 @@ function createWingController(mode, initialConfig) {
     runtime.inputInterceptor = interceptor;
 
     const origSfxPlay = rawGame.sfx.play.bind(rawGame.sfx);
+    // While a music slot plays its file, the music the game writes stays silent; emptied, the slot gives back the piece
+    // the game last asked for, unless the game has stopped it since. The game's music is wrapped once, however often a
+    // scene sets the game up again.
+    const music = rawGame.music;
+    if (music && typeof music.play === 'function' && !music.__wingMusicSlot) {
+      const origMusicPlay = music.play.bind(music);
+      const origMusicStop = typeof music.stop === 'function' ? music.stop.bind(music) : () => {};
+      let asked = null;
+      music.play = mood => {
+        asked = { mood };
+        return bgmAudioEl ? Promise.resolve() : origMusicPlay(mood);
+      };
+      music.stop = seconds => {
+        asked = null;
+        return origMusicStop(seconds);
+      };
+      music.__wingMusicSlot = true;
+      runtime.stopGameMusic = seconds => origMusicStop(seconds);
+      runtime.resumeGameMusic = () => {
+        if (asked) Promise.resolve(origMusicPlay(asked.mood)).catch(() => {});
+      };
+    }
     for (const [initSlotId, initUrl] of Object.entries(slots)) {
       if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
-        // A game's music slot plays from the start.
-        if (initSlotId.endsWith('-bgm')) playBgm(initUrl);
+        // A game's music slot plays from the start, and goes on through the game's scenes.
+        if (initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) playBgm(initUrl, initSlotId);
       }
     }
     rawGame.sfx.play = (name, opts) => {
@@ -2176,6 +2287,17 @@ function createWingController(mode, initialConfig) {
             const item = target.group(parts, at);
             registerEntity(item, { kind: 'group3d', role: 'actor', source: parseCallerLine() });
             return item;
+          };
+        }
+        if (prop === 'onTap' && typeof target.onTap === 'function') {
+          return (thing, callback, ...rest) => {
+            if (thing && typeof thing === 'object' && typeof callback === 'function') {
+              tapCallbacks.set(thing, [...(tapCallbacks.get(thing) || []), callback]);
+              // A stand-in whose model is already placed passes the tap on to it.
+              const model = standInHolders.get(thing)?.[1]?.model;
+              if (model) target.onTap(model, callback);
+            }
+            return target.onTap(thing, callback, ...rest);
           };
         }
         if (prop === 'remove') {
@@ -2582,6 +2704,7 @@ function createWingController(mode, initialConfig) {
     instrumentGame,
     stepInstrumentation,
     getEntityScreenBoxes,
+    getButtonTargets,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {
@@ -2763,6 +2886,7 @@ function createWingController(mode, initialConfig) {
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
+      followStudioPause();
       // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
       if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
         runtime.rawGame.resume();
@@ -2805,6 +2929,7 @@ function createWingController(mode, initialConfig) {
       runtime.replayCursor = 0;
       runtime.replaying = true;
       runtime.pausedByStudio = false;
+      followStudioPause();
       if (runtime.rawGame.paused) runtime.rawGame.resume();
       await runtime.rawGame.restart();
       postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
@@ -2888,6 +3013,7 @@ function createWingController(mode, initialConfig) {
       const results = [];
       runtime.replaying = true;
       runtime.pausedByStudio = false;
+      followStudioPause();
       try {
         for (const p of personas) {
           await runtime.rawGame.restart();
@@ -2922,6 +3048,7 @@ function createWingController(mode, initialConfig) {
         runtime.currentRunInputs = savedInputs;
         await runtime.rawGame.restart();
         runtime.pausedByStudio = wasStudioPaused;
+        followStudioPause();
       }
 
       const skilledRun = results.find(r => r.id === 'skilled');

@@ -1,0 +1,18 @@
+{
+  "name": "strategy3d",
+  "title": "A strategy game on a 3D map",
+  "flow": "title → map, a 3D land of cities (turns: the player orders, the AI factions act, everyone's income) → battle, two armies on a field → map … → end",
+  "files": {
+    "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size of the interface.",
+    "src/state.ts": "The whole game's state (factions, regions, leaders, the waiting battle, the turn, the winner) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (factions, regions, leaders), loaded into the state. Its six regions and three factions are stand-ins, not the game's scale.",
+    "src/rules.ts": "Income, orders (move or attack), settling a battle, ending a turn, who wins. The AI uses the same rules.",
+    "src/ai.ts": "The other factions' turns.",
+    "src/scenes/title.ts": "The first screen, over the land.",
+    "src/scenes/map.ts": "The map: each region a city of the kind `city` placed with wing.slot3d('city-' + id), a banner in its owner's colour, roads, the camera over the land, picking and ordering, a panel of the picked city and its leader's portrait (wing.asset('portrait-' + id)), ending the turn.",
+    "src/scenes/battle.ts": "A stand-in battle: two armies of `soldier` stand-ins facing on a field, fought in rounds; fallen soldiers are removed. The core milestone replaces it with the real battle; it ends with settleBattle(attackersLeft, defendersLeft).",
+    "src/scenes/end.ts": "Who won, and playing again.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): the same AI plays the player's faction, battles are settled, turns run on to the end."
+  }
+}

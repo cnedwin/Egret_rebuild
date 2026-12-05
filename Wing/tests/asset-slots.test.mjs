@@ -284,8 +284,10 @@ test("things of a kind the code builds take the model of their kind's slot, and 
     },
     remove: body => {
       body.removed = true;
-    }
+    },
+    onTap: (thing, callback) => taps.push([thing, callback])
   };
+  const taps = [];
   const page = {
     location: { search: '' },
     addEventListener: () => {},
@@ -379,9 +381,18 @@ test("things of a kind the code builds take the model of their kind's slot, and 
   await page.__wingController.setSlot('horse', '/m/horse.glb');
   assert.deepEqual(loaded, []);
   assert.ok(!told.some(message => message.type === 'slot-reload'));
-  wing.slot3d('horse-red', {});
+  const horse = wing.slot3d('horse-red', {});
+  // A tap the game asks of a stand-in reaches its model, as the engine passes over the hidden stand-in.
+  const pick = () => {};
+  stage.onTap(horse, pick);
   await settle();
   assert.deepEqual(loaded, ['/m/horse.glb']);
+  assert.equal(horse.visible, false);
+  assert.ok(taps.some(([thing, callback]) => thing === models.at(-1) && callback === pick));
+  // So does one asked after the model is there.
+  const later = () => {};
+  stage.onTap(soldiers[1], later);
+  assert.equal(taps.filter(([, callback]) => callback === later).length, 2);
 });
 
 test("in 2D, things of a kind the code builds show their kind's picture, and a new one reaches them all", async t => {
@@ -462,6 +473,101 @@ test("in 2D, things of a kind the code builds show their kind's picture, and a n
   await controller.setSlot('hero-shadow', '/p/shadow.png');
   assert.deepEqual(drawn, ['/p/shadow.png']);
   assert.deepEqual(said('slot-applied'), [['hero-shadow', '/p/shadow.png']]);
+});
+
+// A music slot's file and the music the game wrote played at once, and the file went on while the stage was paused.
+test("a music slot's file plays in place of the game's own music, and pauses with the game", async t => {
+  const previous = {
+    window: globalThis.window,
+    standalone: globalThis.__WING_STANDALONE_EGRET__,
+    egret: globalThis.Egret,
+    audio: globalThis.Audio
+  };
+  t.after(() => {
+    globalThis.window = previous.window;
+    globalThis.__WING_STANDALONE_EGRET__ = previous.standalone;
+    globalThis.Egret = previous.egret;
+    globalThis.Audio = previous.audio;
+  });
+  const files = [];
+  globalThis.Audio = class {
+    constructor(url) {
+      this.url = url;
+      this.paused = true;
+      this.listeners = {};
+      files.push(this);
+    }
+    addEventListener(type, listener) {
+      this.listeners[type] = listener;
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  };
+  const written = [];
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play: () => {} },
+    music: {
+      play: async mood => written.push(['play', mood]),
+      stop: () => written.push(['stop'])
+    },
+    time: 0,
+    sprite: () => ({ x: 0, y: 0, visible: true }),
+    remove: () => {}
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: () => {} },
+    __WING_INLINE_BOOT__: { tuning: {}, slots: { 'theme-bgm': '/a/theme.mp3' }, tables: {}, layout: {} }
+  };
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  globalThis.Egret = {
+    async play(options) {
+      await options.setup(game);
+      return game;
+    }
+  };
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  await wingPlay({
+    async setup(wrapped) {
+      await wrapped.music.play('calm');
+    }
+  });
+  // The file plays, and the piece the game asked for is not written over it.
+  assert.equal(files.at(-1).url, '/a/theme.mp3');
+  assert.equal(files.at(-1).paused, false);
+  assert.ok(!written.some(([what]) => what === 'play'), JSON.stringify(written));
+  const controller = globalThis.window.__wingController;
+  controller.setPaused(true);
+  assert.equal(files.at(-1).paused, true);
+  controller.setPaused(false);
+  assert.equal(files.at(-1).paused, false);
+  // Another music slot emptied leaves the one that plays alone.
+  const theme = files.at(-1);
+  await controller.setSlot('battle-bgm', null);
+  assert.equal(theme.paused, false);
+  // Emptied, the slot gives the game its own music back.
+  await controller.setSlot('theme-bgm', null);
+  assert.equal(theme.paused, true);
+  assert.deepEqual(written.at(-1), ['play', 'calm']);
+
+  // A file that cannot be played gives the game its music back too, and music the game stopped stays stopped.
+  await controller.setSlot('theme-bgm', '/a/broken.mp3');
+  written.length = 0;
+  files.at(-1).listeners.error();
+  assert.deepEqual(written, [['play', 'calm']]);
+  await game.music.stop();
+  await controller.setSlot('theme-bgm', '/a/theme.mp3');
+  written.length = 0;
+  await controller.setSlot('theme-bgm', null);
+  assert.deepEqual(written, []);
 });
 
 test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {

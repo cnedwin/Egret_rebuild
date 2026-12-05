@@ -14,10 +14,14 @@ import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
 import {
   editRoadmap,
+  laterSystems,
+  milestonePrompt,
+  planCheckProblems,
   prepareStudioWorkspace,
   readStudioPlan,
   readStudioResult,
   runStudio,
+  scaleProblems,
   settleStudioArt,
   skeletonFor,
   slotProblems,
@@ -162,10 +166,20 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   for (const card of cards)
     assert.ok(fs.existsSync(path.join(engine, 'guide', 'cards', card.area, card.name)), card.id);
   // The recipe of a tower defence is named first.
-  assert.match(
-    fs.readFileSync(path.join(engine, 'README.md'), 'utf8'),
-    /guide\/cards\/genre\/genre-tower-defence\.txt/
-  );
+  const readme = fs.readFileSync(path.join(engine, 'README.md'), 'utf8');
+  assert.match(readme, /guide\/cards\/genre\/genre-tower-defence\.txt/);
+  // Screens as data, and the entries a card may name that the 2D engine Wing serves does not have.
+  assert.ok(fs.existsSync(path.join(engine, 'docs', 'ui-views.md')));
+  assert.match(readme, /`ui-views\.md` describes screens as data with `game\.show`/);
+  assert.match(readme, /no `@egret\/engine\/camera`, `@egret\/engine\/tilemap`, `@egret\/engine\/particles`/);
+  // Effects that answer the player belong to every game; self-play speeds a long game up instead of shortening it,
+  // and a system's check watches the game's own values.
+  assert.match(task, /things move with\s+`game\.tween\(thing\)\.to/);
+  assert.match(task, /`wing\.juice\.popup` shows a number where it was won/);
+  assert.match(task, /This is about mechanics: the motion, effects and sound/);
+  assert.match(task, /never make the game itself shorter for it/);
+  assert.doesNotMatch(task, /reaches an end\s+within about a minute/);
+  assert.match(task, /never a count of sounds, effects, scenes, steps or self-play decisions/);
 
   const genes = fs.readFileSync(path.join(dir, STUDIO_DIR, 'genes.md'), 'utf8');
   for (const gene of GENES) assert.match(genes, new RegExp('`' + gene.id + '`'));
@@ -181,6 +195,16 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   const dir = tempDir(t, 'studio-3d-art');
   prepareStudioWorkspace({ dir, mode: '3d', brief: '一款三国题材的回合制大战略游戏，写实 3D' });
   const task = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  // A 3D game reads what its world can hold beyond play3d, and how to reach it from a play3d game.
+  const engine = path.join(dir, STUDIO_DIR, 'engine');
+  for (const name of ['world3d.md', 'ui-views.md', 'screen-fit.md', 'game-kit.md', 'graphics.md']) {
+    assert.ok(fs.existsSync(path.join(engine, 'docs', name)), name);
+  }
+  const readme = fs.readFileSync(path.join(engine, 'README.md'), 'utf8');
+  assert.match(readme, /add what you build to `game\.scene`, reach the renderer as `game\.app\.renderer`/);
+  assert.match(readme, /`findGridPath3D` finds a way across a grid/);
+  assert.doesNotMatch(readme, /no `@egret\/engine\/camera`/);
+  assert.doesNotMatch(task, /wing\.juice\.popup/);
   assert.match(task, /6\. \*\*Art\.\*\* Every kind of character, creature and building in the world is a model/);
   assert.match(task, /a portrait for each person the player chooses,\s+reads about or talks to/);
   assert.match(task, /every\s+`city-…` takes the model of the slot `city`/);
@@ -291,12 +315,24 @@ test('an edit is asked to fix only the art problems it brings', async t => {
   assert.doesNotMatch(asked[1], /from a variable/);
 });
 
+test("every skeleton keeps to the engine's declarations", async t => {
+  const { checkProjectEngineUse } = await import('../server/engine-check.mjs');
+  for (const name of ['strategy', 'strategy3d', 'management', 'adventure', 'levels', 'action3d']) {
+    const dir = tempDir(t, `skeleton-types-${name}`);
+    prepareStudioWorkspace({ dir, mode: name.endsWith('3d') ? '3d' : '2d', brief: name, skeleton: name });
+    const checked = await checkProjectEngineUse(dir);
+    assert.equal(checked.checked, true, name);
+    assert.deepEqual(checked.problems, [], name);
+  }
+});
+
 test('a new game starts from the skeleton of its kind, sized to its stage', t => {
   assert.equal(skeletonFor({ genres: ['strategy', 'exploration'] }), 'strategy');
   assert.equal(skeletonFor({ genres: ['idle'] }), 'management');
   assert.equal(skeletonFor({ genres: ['story'] }), 'adventure');
   assert.equal(skeletonFor({ genres: ['shooter'] }), 'levels');
-  assert.equal(skeletonFor({ mode: '3d', genres: ['strategy'] }), 'action3d');
+  assert.equal(skeletonFor({ mode: '3d', genres: ['strategy'] }), 'strategy3d');
+  assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -1114,6 +1150,32 @@ test('a full roadmap takes no new step, and a step is moved only past one not ye
     JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).milestones.map(milestone => milestone.title),
     titles
   );
+
+  // A skipped step takes the systems only it named out of the plan, so that nothing judges them; one another step
+  // names stays.
+  fs.writeFileSync(
+    path.join(dir, 'plan.json'),
+    JSON.stringify({ kind: 'strategy', systems: [{ name: '外交' }, { name: '内政' }], milestones: [] })
+  );
+  const skipped = editRoadmap(
+    dir,
+    {
+      systems: [{ name: '外交' }, { name: '内政' }],
+      milestones: [
+        { title: '核心', systems: ['内政'], done: true },
+        { title: '外交', systems: ['外交', '内政'], done: false }
+      ]
+    },
+    { action: 'skip', index: 1 }
+  );
+  assert.deepEqual(
+    skipped.systems.map(system => system.name),
+    ['内政']
+  );
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).systems.map(system => system.name),
+    ['内政']
+  );
 });
 
 test('a model that answers without actions is let go after three answers', async () => {
@@ -1284,17 +1346,343 @@ test('each system of a plan is judged by the value its check names while the gam
       ['外交', false, 'treaties was not reported']
     ]
   );
+
+  // The systems of milestones not built yet are not judged: a game of its core alone failed every later system.
+  const plan = {
+    systems: [{ name: '回合' }, { name: '内政' }, { name: '外交' }, { name: '武将' }, { name: '贸易' }],
+    milestones: [
+      { title: '核心', systems: ['回合', '内政'] },
+      { title: '外交', systems: ['外交', '内政'] },
+      { title: '武将', systems: ['武将'] }
+    ]
+  };
+  // 贸易, which no milestone names any more as the creator skipped its step, waits too.
+  assert.deepEqual(laterSystems(plan, 1), ['外交', '武将', '贸易']);
+  // A plan whose milestones name no system has each judged.
+  assert.deepEqual(
+    laterSystems({ ...plan, milestones: plan.milestones.map(entry => ({ ...entry, systems: [] })) }, 1),
+    []
+  );
+  assert.deepEqual(laterSystems(plan, ['核心', '武将']), ['外交', '贸易']);
+  // Once every milestone is built, every system is judged, one no milestone names in its own words too.
+  assert.deepEqual(laterSystems(plan, 3), []);
+  assert.deepEqual(laterSystems(plan, null), []);
+  const later = checkSystems(
+    [
+      { name: '回合', check: { key: 'turn', expect: 'increases' } },
+      { name: '外交', check: { key: 'treaties' } }
+    ],
+    { series },
+    { later: ['外交'] }
+  );
+  assert.deepEqual(
+    later.map(system => [system.name, system.ok, Boolean(system.later)]),
+    [
+      ['回合', true, false],
+      ['外交', false, true]
+    ]
+  );
+  const told = describePlaytest({
+    shots: [],
+    autoplay: { seconds: 20, series, ended: true, final: {} },
+    systems: later
+  });
+  assert.match(told, /✓ 回合 \(turn 1 → 3/);
+  assert.doesNotMatch(told, /✗ 外交/);
+  assert.match(told, /Not judged yet, as their milestones come later: 外交\./);
+
+  // The buttons pressed, the screens shown and missed while it played itself, and the slowest it ran.
+  const looked = describePlaytest({
+    shots: [],
+    fps: 60,
+    changed: 0.2,
+    buttons: [
+      { words: '开始', answered: true },
+      { words: '外交', answered: false }
+    ],
+    autoplay: {
+      seconds: 20,
+      series,
+      ended: false,
+      final: {},
+      scenes: ['title', 'map'],
+      unseen: ['officers', 'diplomacy'],
+      lowestFps: 18
+    }
+  });
+  assert.match(looked, /Wing pressed Enter and these buttons on the screen, one by one: 「开始」, 「外交」\./);
+  assert.match(looked, /Nothing Wing could see changed after 「外交」/);
+  assert.match(looked, /The screens it showed while playing itself: title, map\./);
+  assert.match(looked, /never showed while playing itself: officers, diplomacy/);
+  assert.match(looked, /the frames per second fell to 18: as the world fills up the game stutters/);
+
+  // A check that counts feedback or self-play steps, or one two systems share, is sent back to the plan.
+  const counted = planCheckProblems({
+    systems: [
+      { name: '战斗', check: { key: 'audioCues' } },
+      { name: '内政', check: { key: 'gold' } },
+      { name: '商业', check: { key: 'gold' } },
+      { name: '流程', check: { key: 'sceneTransitions' } },
+      { name: '武将', check: { key: 'officersRecruited' } }
+    ],
+    milestones: []
+  });
+  assert.equal(counted.length, 3, counted.join('\n'));
+  assert.match(counted[0], /"战斗" watches `audioCues`, a count of what the game showed/);
+  assert.match(counted[1], /"内政" and "商业" both watch `gold`/);
+  assert.match(counted[2], /"流程" watches `sceneTransitions`/);
+  // A value of the game's own is not taken for a count, word by word, and two systems may watch one value move two ways.
+  assert.deepEqual(
+    planCheckProblems({
+      systems: [
+        'ticketsSold',
+        'hostagesRescued',
+        'scenesUnlocked',
+        'framesBowled',
+        'juiceSold',
+        'decisionPower',
+        'stepsWalked'
+      ]
+        .map(key => ({ name: key, check: { key } }))
+        .concat([
+          { name: '内政', check: { key: 'gold', expect: 'increases' } },
+          { name: '军费', check: { key: 'gold', expect: 'decreases' } }
+        ]),
+      milestones: []
+    }),
+    []
+  );
+  assert.equal(planCheckProblems({ systems: [{ name: '流程', check: { key: 'sceneChanges' } }] }).length, 1);
+  assert.equal(planCheckProblems({ systems: [{ name: '自动', check: { key: 'auto_play_turns' } }] }).length, 1);
+  // A check that a value only changes is passed by any other system moving it.
+  assert.equal(
+    planCheckProblems({
+      systems: [
+        { name: '内政', check: { key: 'gold', expect: 'increases' } },
+        { name: '贸易', check: { key: 'gold', expect: 'changes' } }
+      ]
+    }).length,
+    1
+  );
+});
+
+// An edit's playtest read the milestones built before they were known, and every edit in the studio failed.
+test('an edit is played, and judged by the milestones the project has built', async t => {
+  const dir = tempDir(t, 'studio-edit-judged');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '天下', slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'plan.json'),
+    JSON.stringify({
+      kind: 'strategy',
+      systems: [
+        { name: '回合', check: { key: 'turn', expect: 'increases' } },
+        { name: '外交', check: { key: 'treaties', expect: 'increases' } }
+      ],
+      milestones: [
+        { title: '核心', systems: ['回合'] },
+        { title: '外交', systems: ['外交'] }
+      ]
+    })
+  );
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) fs.appendFileSync(path.join(dir, 'src', 'main.ts'), '// a wider map\n');
+    return { ok: true, text: asked.length === 1 ? '地图更大了' : 'DONE', session: 's' };
+  };
+  const outcome = await runStudio({
+    dir,
+    task: 'edit',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({
+      shots: [],
+      errors: [],
+      fps: 60,
+      changed: 0.1,
+      autoplay: { seconds: 10, series: stateSeries([{ turn: 1 }, { turn: 4 }]), ended: false, final: {} }
+    }),
+    previewId: 'edit-judged',
+    rounds: 1,
+    edit: true,
+    built: ['核心']
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.deepEqual(
+    outcome.playtests[0].systems.map(system => [system.name, system.ok, Boolean(system.later)]),
+    [
+      ['回合', true, false],
+      ['外交', false, true]
+    ]
+  );
+  assert.match(asked[1], /Not judged yet, as their milestones come later: 外交\./);
+});
+
+// Six strategy games planned six cities, the number of the skeleton's own regions, and built just that.
+test('a plan gives its scale in counts of table rows, and a built game short of them is asked to fill them', async t => {
+  const dir = tempDir(t, 'studio-scale');
+  const plan = {
+    kind: 'strategy',
+    scale: { text: '四十座城、一百二十名武将、八个势力、三十年', counts: { cities: 40, officers: 120, bad: -2 } },
+    systems: [{ name: '内政', check: { key: 'gold', expect: 'increases' } }],
+    milestones: [{ title: '天下', build: '地图与回合', systems: ['内政'] }]
+  };
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+  const read = readStudioPlan(dir);
+  assert.equal(read.scale, '四十座城、一百二十名武将、八个势力、三十年');
+  assert.deepEqual(read.counts, { cities: 40, officers: 120 });
+  assert.match(
+    milestonePrompt(read, 0),
+    /The game's scale when it is done: 四十座城.*; tables\.json holds cities 40, officers 120\. Build toward it/
+  );
+  // An earlier plan's sentence alone is read as before.
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ ...plan, scale: '六座城' }));
+  assert.equal(readStudioPlan(dir).scale, '六座城');
+  assert.equal(readStudioPlan(dir).counts, undefined);
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+
+  fs.writeFileSync(
+    path.join(dir, 'tables.json'),
+    JSON.stringify({ cities: { rows: Array.from({ length: 6 }, (_, index) => ({ id: `c${index}` })) } })
+  );
+  const problems = scaleProblems(dir, read);
+  assert.equal(problems.length, 2, problems.join('\n'));
+  assert.equal(problems[0], "`cities` holds 6 rows of the 40 plan.json's scale says.");
+  assert.match(
+    problems[1],
+    /^tables\.json has no table `officers`, which plan\.json's scale says holds 120 rows: its rows/
+  );
+  // A table may be its rows alone, as wing.table reads it.
+  fs.writeFileSync(
+    path.join(dir, 'tables.json'),
+    JSON.stringify({
+      cities: Array.from({ length: 40 }, (_, index) => ({ id: `c${index}` })),
+      officers: { rows: Array.from({ length: 120 }, (_, index) => ({ id: `o${index}` })) }
+    })
+  );
+  assert.deepEqual(scaleProblems(dir, read), []);
+  fs.writeFileSync(
+    path.join(dir, 'tables.json'),
+    JSON.stringify({ cities: { rows: Array.from({ length: 6 }, (_, index) => ({ id: `c${index}` })) } })
+  );
+
+  // Once its every milestone is built, the game is asked once to fill its tables.
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 2) {
+      fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+      fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '天下', slots: [] }));
+    }
+    return { ok: true, text: asked.length === 1 ? 'PLANNED' : '好了', session: 's' };
+  };
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    previewId: 'scale',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.match(asked[1], /^MILESTONE 1 of 1: 天下\./);
+  assert.match(asked[2], /^The game is smaller than plan\.json's scale:\n- `cities` holds 6 rows of the 40/);
+  assert.equal(asked.length, 3);
+
+  // An edit is held to the scale only when it builds the last milestone: a later change is not asked to refill it.
+  const edit = completing =>
+    runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run: async prompt => {
+        asked.push(prompt);
+        fs.appendFileSync(path.join(dir, 'src', 'main.ts'), '// changed\n');
+        return { ok: true, text: '改好了', session: 's' };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ skipped: 'none' }),
+      previewId: 'scale-edit',
+      rounds: 0,
+      edit: true,
+      built: ['天下'],
+      completing
+    });
+  asked.length = 0;
+  assert.equal((await edit(false)).ok, true);
+  assert.equal(asked.length, 1);
+  asked.length = 0;
+  assert.equal((await edit(true)).ok, true);
+  assert.match(asked[1], /^The game is smaller than plan\.json's scale/);
+});
+
+test('a plan whose checks count feedback is asked once for checks on the game itself', async t => {
+  const dir = tempDir(t, 'studio-plan-checks');
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) {
+      fs.writeFileSync(
+        path.join(dir, 'plan.json'),
+        JSON.stringify({
+          kind: 'strategy',
+          systems: [{ name: '战斗', check: { key: 'feedbackEvents', expect: 'increases' } }],
+          milestones: [{ title: '核心', build: '一场战斗', systems: ['战斗'] }]
+        })
+      );
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    if (asked.length === 2) {
+      const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
+      plan.systems[0].check.key = 'enemiesRouted';
+      fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    // The milestone: a game that starts.
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+    fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '战', slots: [] }));
+    return { ok: true, text: '可以打一场仗', session: 's' };
+  };
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    previewId: 'plan-checks',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.match(asked[1], /^Wing cannot tell from these checks of plan\.json whether the systems work:/);
+  assert.match(asked[1], /"战斗" watches `feedbackEvents`/);
+  assert.match(asked[2], /^MILESTONE 1 of 1: 核心\./);
+  assert.equal(outcome.plan.systems[0].check.key, 'enemiesRouted');
 });
 
 test('every skeleton starts on the stage, plays itself and moves the values of its systems', { skip }, async t => {
   const wing = await startWing(t);
   const { previewOrigin } = await wing.call('/api/bootstrap');
   // The value each skeleton's own system moves while it plays itself.
-  const moves = { strategy: 'turn', management: 'money', adventure: 'xp', levels: 'picked', action3d: 'defeated' };
+  const moves = {
+    strategy: 'turn',
+    strategy3d: 'turn',
+    management: 'money',
+    adventure: 'xp',
+    levels: 'picked',
+    action3d: 'defeated'
+  };
   for (const [name, key] of Object.entries(moves)) {
     const id = `skeleton-${name}`;
     const dir = path.join(wing.gamesRoot, id);
-    const mode = name === 'action3d' ? '3d' : '2d';
+    const mode = name.endsWith('3d') ? '3d' : '2d';
     prepareStudioWorkspace({ dir, mode, brief: name, skeleton: name });
     fs.writeFileSync(
       path.join(dir, 'wing.project.json'),
@@ -1311,13 +1699,32 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     assert.deepEqual(seen.errors, [], name);
     assert.equal(typeof seen.state.scene, 'string', `${name} reports its scene`);
     assert.deepEqual(seen.autoplay.errors, [], name);
+    // It is seen on its screens as it plays itself, and how fast it runs.
+    assert.ok(seen.autoplay.scenes.length >= 1, `${name} shows a screen while it plays itself`);
+    assert.ok(seen.autoplay.lowestFps > 0, `${name} reports its frame rate`);
+    for (const shot of seen.autoplay.sceneShots) assert.ok(fs.statSync(shot.file).size > 2000, shot.name);
+    // A game played through menus has its buttons pressed.
+    // A strategy game's self-play fights its battles on the battle screen, so that the screen is seen.
+    if (name.startsWith('strategy')) {
+      assert.ok(
+        seen.autoplay.scenes.includes('battle'),
+        `${name} shows its battle (${seen.autoplay.scenes.join(', ')})`
+      );
+      assert.deepEqual(seen.autoplay.unseen, [], name);
+    }
+    if (name === 'management' || name === 'strategy') {
+      assert.ok(seen.buttons.length >= 1, `${name}: buttons are pressed (${JSON.stringify(seen.buttons)})`);
+    }
     const moved = seen.autoplay.series[key];
     assert.ok(
       moved && moved.max > moved.first,
       `${name}: ${key} grows while it plays itself (${JSON.stringify(moved)})`
     );
     t.diagnostic(
-      `${name}: ${seen.autoplay.ended ? 'reached an end' : 'no end'} in ${seen.autoplay.seconds}s; ${key} ${moved.first} → ${moved.last}`
+      `${name}: ${seen.autoplay.ended ? 'reached an end' : 'no end'} in ${seen.autoplay.seconds}s; ${key} ${moved.first} → ${moved.last}; ` +
+        `screens ${seen.autoplay.scenes.join(', ')}; lowest ${seen.autoplay.lowestFps} fps; buttons ${seen.buttons
+          .map(button => `${button.words}${button.answered ? '' : ' (no answer)'}`)
+          .join(', ')}`
     );
   }
 });
