@@ -3114,41 +3114,6 @@ export default function App() {
         </div>
       </header>
 
-      {(() => {
-        // The main model: none set, not tested, or failing. Put off until the browser session ends, by its kind.
-        const notice = mainModelNotice(byokStatus);
-        if (!notice || mainModelLater === notice.kind) return null;
-        return (
-          <div className={`main-model-reminder ${notice.kind}`} data-testid="main-model-reminder" role="status">
-            <span>{notice.kind === 'missing' ? '🔑 ' : '⚠️ '}</span>
-            <span className="main-model-reminder-text">{notice.text}</span>
-            {notice.kind === 'untested' ? (
-              <button
-                type="button"
-                className="btn-primary"
-                data-testid="main-model-test"
-                disabled={testingMainModel}
-                onClick={() => void handleTestMainModel(byokStatus.mainModel.id)}
-              >
-                {testingMainModel ? '测试中…' : '测试'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                data-testid="main-model-open"
-                onClick={openMainModelSettings}
-              >
-                {notice.kind === 'missing' ? '去设置' : '去检查'}
-              </button>
-            )}
-            <button type="button" data-testid="main-model-later" onClick={() => remindMainModelLater(notice.kind)}>
-              稍后
-            </button>
-          </div>
-        );
-      })()}
-
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
       <main className="wing-main">
         {/* CENTER: Live Egret 7.0.6 Game Stage */}
@@ -3913,6 +3878,42 @@ export default function App() {
               </button>
             </div>
           )}
+
+          {(() => {
+            // The main model: none set, not tested, or failing, first on the desk whatever its tab. Put off until the
+            // browser session ends, by its kind.
+            const notice = mainModelNotice(byokStatus);
+            if (!notice || mainModelLater === notice.kind) return null;
+            return (
+              <div className={`main-model-reminder ${notice.kind}`} data-testid="main-model-reminder" role="status">
+                <span>{notice.kind === 'missing' ? '🔑 ' : '⚠️ '}</span>
+                <span className="main-model-reminder-text">{notice.text}</span>
+                {notice.kind === 'untested' ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="main-model-test"
+                    disabled={testingMainModel}
+                    onClick={() => void handleTestMainModel(byokStatus.mainModel.id)}
+                  >
+                    {testingMainModel ? '测试中…' : '测试'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="main-model-open"
+                    onClick={openMainModelSettings}
+                  >
+                    {notice.kind === 'missing' ? '去设置' : '去检查'}
+                  </button>
+                )}
+                <button type="button" data-testid="main-model-later" onClick={() => remindMainModelLater(notice.kind)}>
+                  稍后
+                </button>
+              </div>
+            );
+          })()}
 
           {/* TAB 1: Chat + Proactive Co-Director */}
           {dockTab === 'chat' && (

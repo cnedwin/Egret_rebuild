@@ -1709,17 +1709,14 @@ input[type="range"] {
   opacity: 0.7;
 }
 
-/* The main-model reminder under the top bar: fixed, so the page's two rows keep their sizes. */
+/* The main-model reminder, first on the co-director's desk: in the desk's flow, so it covers none of the stage. */
 .main-model-reminder {
-  position: fixed;
-  top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 60;
   display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  width: min(760px, calc(100vw - 32px));
+  gap: 8px 10px;
+  margin: 8px 10px 0;
   padding: 9px 12px;
   border-radius: 10px;
   border: 1px solid rgba(253, 230, 138, 0.45);
@@ -1727,7 +1724,6 @@ input[type="range"] {
   color: var(--text-main);
   font-size: 12.5px;
   line-height: 1.5;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 .main-model-reminder.failed {
@@ -1735,7 +1731,7 @@ input[type="range"] {
 }
 
 .main-model-reminder-text {
-  flex: 1;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
