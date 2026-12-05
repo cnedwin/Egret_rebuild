@@ -728,6 +728,7 @@ export class MultimodalByokHub {
 
     const nativeImgId = ['openai', 'gemini', 'fal', 'doubao', 'qwen'].find(id => raw[id]?.apiKey);
     const native3dId = ['tripo', 'hunyuan3d', 'meshy', 'rodin'].find(id => raw[id]?.apiKey);
+    const modelService = this.modelFillingProvider();
     const nativeAudioId = ['elevenlabs', 'minimax'].find(id => raw[id]?.apiKey);
 
     const omniPlan = {
@@ -790,6 +791,10 @@ export class MultimodalByokHub {
       },
       gameWriters: this.listGameWriters(raw),
       mainModel,
+      // The service that makes a new 3D game's models once it is built; null leaves them as the game's code builds them.
+      modelService: modelService
+        ? { id: modelService, name: CATALOG_MAP.get(modelService)?.name || modelService }
+        : null,
       omniPlan,
       catalog: PROVIDER_CATALOG,
       cliCatalog: cliCatalogStatus,
@@ -1369,6 +1374,16 @@ export class MultimodalByokHub {
         : null;
     }
     return order.find(id => cfg[id]?.apiKey) || null;
+  }
+
+  /**
+   * The cloud 3D service that makes a new 3D game's models on its own once the game is built: the one `pick3dProvider`
+   * picks, when Wing can follow its tasks to the end (Tripo or Meshy). Null otherwise; a model can still be made for
+   * one slot at a time on the art panel.
+   */
+  modelFillingProvider() {
+    const provider = this.pick3dProvider();
+    return ['tripo', 'meshy'].includes(provider) ? provider : null;
   }
 
   /**

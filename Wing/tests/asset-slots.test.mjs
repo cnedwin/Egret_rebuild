@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { normalizeSlot, projectBoot, projectSlots, reconcileSlots } from '../server/play-preview.mjs';
+import { normalizeSlot, projectBoot, projectSlots, reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const games = path.join(wing, 'games');
@@ -161,6 +161,122 @@ test('a slot is read by its kind whatever an AI called it, and agrees with the c
     projectSlots(dir, 'bay').slots.map(slot => slot.kind),
     ['model3d', 'audio_sfx', 'model3d']
   );
+});
+
+// A strategy game Codex wrote placed each city with `wing.slot3d('city-' + c.id, …)` and declared a slot for each
+// city with a full prompt. Wing read the call as a slot `city-` described as "city-", and dropped the cities' slots.
+test('a slot of a kind serves the things the code names by joining their own name to it', () => {
+  const code = [
+    "for (const c of cities) w.slot3d('city-' + c.id, { width: 2, fallback: () => city(g) });",
+    "for (const x of hills) w.slot3d(`hill-${x}`, { label: '山' });",
+    "const id = 'army-' + unit.id; w.slot3d(id, { width: 1 });",
+    "w.slot3d('gate', { label: '关城' });",
+    "game.image(wing.asset('portrait-' + officer.id), { x: 10 });"
+  ].join('\n');
+  assert.deepEqual(
+    slotCalls(code).map(call => (call.unread ? `${call.call} ?` : `${call.call} ${call.id}${call.shared ? ' *' : ''}`)),
+    ['slot3d city *', 'slot3d hill *', 'slot3d ?', 'slot3d gate', 'asset portrait *']
+  );
+  const kept = reconcileSlots(
+    [
+      { id: 'city-wan', kind: 'model3d', label: '宛城', prompt: '灰石城墙、双阙城楼' },
+      { id: 'city-xu', kind: 'model3d', label: '许昌', prompt: '灰石城墙、双阙城楼' },
+      { id: 'army-p0', kind: 'model3d', label: '我军骑兵', prompt: '三骑并列' },
+      { id: 'portrait-caocao', kind: 'sprite2d', label: '曹操', file: 'assets/caocao.png' },
+      { id: 'banner', kind: 'model3d', label: '旗' }
+    ],
+    code,
+    '3d'
+  );
+  // The cities keep their own slots and prompts, the army's slot is kept for the name the code builds, the hills and
+  // the gate are added, and a slot nothing names goes.
+  assert.deepEqual(
+    kept.map(slot => [slot.id, slot.kind, slot.prompt]),
+    [
+      ['city-wan', 'model3d', '灰石城墙、双阙城楼'],
+      ['city-xu', 'model3d', '灰石城墙、双阙城楼'],
+      ['army-p0', 'model3d', '三骑并列'],
+      ['portrait-caocao', 'sprite2d', '曹操'],
+      ['hill', 'model3d', '山'],
+      ['gate', 'model3d', '关城']
+    ]
+  );
+});
+
+test("things of one kind take the model of their kind's slot, unless their own slot holds one", async t => {
+  const previous = { window: globalThis.window };
+  t.after(() => {
+    globalThis.window = previous.window;
+  });
+  const loaded = [];
+  const told = [];
+  const thing = () => ({ x: 0, y: 0, z: 0, halfX: 1, halfY: 1, halfZ: 1, scale: 1, rotationY: 0, visible: true });
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play: () => {} },
+    time: 0,
+    box: () => thing(),
+    add: () => thing(),
+    remove: body => {
+      body.removed = true;
+    }
+  };
+  const page = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: message => told.push(message) },
+    __WING_STANDALONE_EGRET__: true,
+    __WING_INLINE_BOOT__: {
+      tuning: {},
+      slots: { city: '/m/city.glb', 'city-capital': '/m/capital.glb', portrait: '/p/face.png' },
+      tables: {},
+      layout: {}
+    },
+    Egret: {
+      async play3d(options) {
+        await options.setup(game);
+        return game;
+      },
+      projectToViewport3D: () => null,
+      async loadGltfFromUrl3D(url) {
+        loaded.push(url);
+        return { scene: {}, dispose() {} };
+      }
+    }
+  };
+  globalThis.window = page;
+  const { wingPlay3d } = await import('../public/runtime/wing-sdk.mjs');
+  let wing;
+  await wingPlay3d({
+    setup(_game, context) {
+      wing = context;
+      wing.slot3d('city-luoyang', {});
+      wing.slot3d('city-capital', {});
+      wing.slot3d('gate', {});
+    }
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 10));
+  await settle();
+  assert.deepEqual(loaded.sort(), ['/m/capital.glb', '/m/city.glb']);
+  assert.equal(wing.asset('portrait-caocao'), '/p/face.png');
+  assert.equal(wing.asset('portraits'), null);
+  const applied = () => told.filter(message => message.type === 'slot-applied').map(m => [m.slotId, m.url]);
+  assert.deepEqual(applied().sort(), [
+    ['city', '/m/city.glb'],
+    ['city-capital', '/m/capital.glb']
+  ]);
+
+  // A new model for the kind reaches every city of it but the one with a model of its own.
+  loaded.length = 0;
+  told.length = 0;
+  await page.__wingController.setSlot('city', '/m/city-2.glb');
+  assert.deepEqual(loaded, ['/m/city-2.glb']);
+  assert.deepEqual(applied(), [['city', '/m/city-2.glb']]);
+  // Emptied, the capital's own slot gives way to its kind's.
+  loaded.length = 0;
+  await page.__wingController.setSlot('city-capital', null);
+  assert.deepEqual(loaded, ['/m/city-2.glb']);
 });
 
 test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {

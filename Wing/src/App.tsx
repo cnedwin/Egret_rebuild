@@ -701,10 +701,14 @@ function GuidedWizard({
   );
 }
 
-/** The kind of a new slot as the game can use it: a picture in a 2D game is a model in a 3D one, and back. */
+/**
+ * The kind of a new slot as the game can use it: a 3D game takes models and pictures for its interface, a 2D game
+ * pictures. A kind not picked, or one the game cannot show, becomes the game's usual one.
+ */
 function slotKindFor(kind: string, is3d: boolean) {
   if (kind.startsWith('audio')) return kind;
-  return is3d ? 'model3d' : 'sprite2d';
+  if (is3d) return kind === 'sprite2d' ? 'sprite2d' : 'model3d';
+  return 'sprite2d';
 }
 
 function startAgentRun(): AgentRun {
@@ -841,7 +845,7 @@ interface RoadmapMilestone {
 }
 
 /** How many steps a game's roadmap holds; Wing joins any more into the last. */
-const ROADMAP_MAX_STEPS = 5;
+const ROADMAP_MAX_STEPS = 8;
 
 /**
  * What the creator is told of the main model, the model with an API key that writes when no local agent does: that
@@ -1165,11 +1169,12 @@ export default function App() {
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
   const [newSlotOpen, setNewSlotOpen] = useState<boolean>(false);
-  // A 3D game shows 3D models and plays sounds; 2D pictures and skeletons belong to 2D games.
+  // A 3D game shows 3D models in its world, pictures on its interface, and plays sounds; skeletons belong to 2D
+  // games. A new slot's kind is empty until the creator picks one: it is then the game's usual kind.
   const projectIs3d = bundle?.project?.mode === '3d';
   const [newSlotForm, setNewSlotForm] = useState<{ label: string; kind: string; prompt: string }>({
     label: '',
-    kind: 'sprite2d',
+    kind: '',
     prompt: ''
   });
   const [toast, setToast] = useState<string>('');
@@ -1230,6 +1235,12 @@ export default function App() {
       byokMode: 'single-primary',
       preferredBrain: prev.preferredBrain === 'local-cli' ? 'auto' : prev.preferredBrain
     }));
+  }
+
+  /** Opens AI Center at its specialist services, where the key of a 3D model service is set. */
+  function openModelServiceSettings() {
+    openByokSettings();
+    setByokDraft((prev: any) => ({ ...prev, byokMode: 'specialist-matrix' }));
   }
 
   /** Puts off the main-model reminder of this kind until the browser session ends. */
@@ -2561,7 +2572,7 @@ export default function App() {
     const data = await res.json();
     if (res.ok) {
       if (!syncAutoFork(data)) setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
-      setNewSlotForm({ label: '', kind: 'sprite2d', prompt: '' });
+      setNewSlotForm({ label: '', kind: '', prompt: '' });
       setNewSlotOpen(false);
       // A slot changes the game only once its code uses it.
       notify(
@@ -4685,7 +4696,7 @@ export default function App() {
 
                 <div className="section-card">
                   <div className="section-title">
-                    <span>{projectIs3d ? '🎨 3D 模型与音效槽位' : '🎨 渐进式多模态与 Spine 骨骼资产槽'}</span>
+                    <span>{projectIs3d ? '🎨 3D 模型、界面图片与音效槽位' : '🎨 渐进式多模态与 Spine 骨骼资产槽'}</span>
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -4701,7 +4712,7 @@ export default function App() {
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                     {projectIs3d
-                      ? '每个 3D 模型与音效先由游戏里的几何体和合成音立即可玩，随时用 3D 模型服务（混元3D / Tripo / Meshy 等）或上传 .glb 替换，模型会缩放到原来的形体大小并跟随它。'
+                      ? '每个 3D 模型与音效先由游戏里的几何体和合成音立即可玩，随时用 3D 模型服务（混元3D / Tripo / Meshy 等）或上传 .glb 替换，模型会缩放到原来的形体大小并跟随它。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
                       : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
 
@@ -4727,7 +4738,10 @@ export default function App() {
                           onChange={e => setNewSlotForm({ ...newSlotForm, kind: e.target.value })}
                         >
                           {projectIs3d ? (
-                            <option value="model3d">🧊 3D 模型</option>
+                            <>
+                              <option value="model3d">🧊 3D 模型</option>
+                              <option value="sprite2d">🖼 界面图片</option>
+                            </>
                           ) : (
                             <option value="sprite2d">🖼 2D 精灵</option>
                           )}
@@ -4767,7 +4781,11 @@ export default function App() {
                         : '🔊 游戏音效'
                       : is3d
                         ? '🧊 3D 网格'
-                        : '🖼 2D 精灵';
+                        : projectIs3d
+                          ? '🖼 界面图片'
+                          : '🖼 2D 精灵';
+                    // A skeleton cannot show in a 3D game, nor a model in a 2D one.
+                    const mismatch = projectIs3d ? kind === 'spine2d' : is3d;
 
                     return (
                       <div
@@ -4802,13 +4820,13 @@ export default function App() {
                           </span>
                         </div>
 
-                        {!isAudio && is3d !== projectIs3d && (
+                        {!isAudio && mismatch && (
                           <div
                             data-testid={`slot-mismatch-${slot.id}`}
                             style={{ fontSize: 11, color: 'var(--gold-text)' }}
                           >
                             {projectIs3d
-                              ? '⚠️ 这是 3D 游戏：2D 图片、序列帧和骨骼不会出现在画面里，请改用 3D 模型槽位。'
+                              ? '⚠️ 这是 3D 游戏：骨骼动画不会出现在画面里，请改用 3D 模型槽位。'
                               : '⚠️ 这是 2D 游戏：3D 模型不会出现在画面里，请改用 2D 精灵槽位。'}
                           </div>
                         )}
@@ -5351,6 +5369,31 @@ export default function App() {
                           );
                         })}
                       </div>
+
+                      {/* A 3D game, picked or named in the description, whose models no service will make. */}
+                      {(sparkChoices.dimension === '3d' ||
+                        (sparkChoices.dimension === 'auto' && /3d|三维|立体/i.test(newSparkBrief))) &&
+                        byokStatus &&
+                        !byokStatus.modelService && (
+                          <div
+                            data-testid="spark-model-service"
+                            style={{
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'center',
+                              fontSize: 12,
+                              color: 'var(--gold-text)'
+                            }}
+                          >
+                            <span style={{ flex: 1 }}>
+                              🧊 没有配置 3D 模型服务（Tripo 或 Meshy）：人物、建筑会先用几何体拼成的替身。配好后，Wing
+                              会在游戏做好后按 AI 写的描述自动生成模型换上。
+                            </span>
+                            <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
+                              去设置
+                            </button>
+                          </div>
+                        )}
 
                       {newSparkFiles.length > 0 && (
                         <div className="attachment-grid">

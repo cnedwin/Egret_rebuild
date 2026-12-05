@@ -206,7 +206,7 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.
-   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` and \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`sprite2d\` or \`spine2d\` slot, and a 2D game no \`model3d\` slot.
+   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
    - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
@@ -529,7 +529,7 @@ export function creatorChoices(choices = {}) {
   const hero = '把主角作为 slots 中的第一个槽位，在代码里用 wing.slot2d 使用它';
   const lines = [
     dimension === '3d' &&
-      '3D 游戏：用 wingPlay3d 编写；美术槽位用 model3d，通过 wing.slot3d 使用；不要 sprite2d 或 spine2d 槽位。',
+      '3D 游戏：用 wingPlay3d 编写；世界里的人物、生物和建筑用 model3d 槽位，通过 wing.slot3d 使用；界面上的头像、图标、地图和菜单底图是图片，用 sprite2d 槽位，通过 wing.asset 和 game.image 显示；不要 spine2d 槽位。',
     dimension === '2d' &&
       '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
     orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
@@ -1698,12 +1698,13 @@ export class AgentOrchestrator {
   /**
    * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center (Tripo or
    * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
-   * most four, one after another. Without such a service nothing is done: the models stay as the game's code builds
-   * them. Resolves with each slot it tried, with its model or why it has none.
+   * most eight, one after another: a slot of a kind gives its model to every thing of the kind, so eight cover the
+   * kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
+   * Resolves with each slot it tried, with its model or why it has none.
    */
   async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
-    const provider = this.byok.pick3dProvider?.();
-    if (!['tripo', 'meshy'].includes(provider)) return [];
+    const provider = this.byok.modelFillingProvider?.();
+    if (!provider) return [];
     const dir = this.resolveDir(projectId);
     const slotsFile = path.join(dir, 'slots.json');
     const read = () => {
@@ -1717,7 +1718,7 @@ export class AgentOrchestrator {
       .filter(
         slot => slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''))
       )
-      .slice(0, 4);
+      .slice(0, 8);
     const tried = [];
     for (const slot of wanted) {
       try {

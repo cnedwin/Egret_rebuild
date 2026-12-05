@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing builds games at the scale of their kind, with pictures on a 3D interface and models for every thing of a kind",
+    "body": "Egret Wing's studio no longer asks the agent for a small game, nor gives an example scale it copied: four requests for a game in the manner of a classic grand strategy game had each come back with six cities. The agent now plans the scale the description and games of its kind call for, over up to eight milestones, and the roadmap holds up to eight steps. A 3D game's interface is now pictures: portraits of its people, icons, the painted map of a strategy game and the backdrop of menus, drawn in the game's style; Wing had told the agent a 3D game had no picture slots. Things of one kind share the slot of their kind: every `city-…` a game places shows the model of the slot `city` unless it has one of its own, a new model for the kind reaches all of them at once, and `wing.asset` reads pictures the same way. Wing now reads slot names joined to a thing's own name in the code, keeps the slots and descriptions the agent declared for them, and asks the agent once to fix a slot named in a variable, a slot it shows without declaring, or a model slot without a description. With Tripo or Meshy set up, up to eight model slots are made after a 3D game is built, and the new-game window says when a 3D game will have no such service, with a way to set one."
+  },
+  "zh": {
+    "title": "Egret Wing 按这类游戏的规模做游戏，3D 游戏的界面有图片，同一类东西共用一个模型",
+    "body": "Egret Wing 的工作区不再要求 Agent 做\"小游戏\"，也不再给出会被照搬的规模示例：此前四次\"仿经典大战略游戏\"的请求，做出来都是六座城。现在 Agent 按描述和这类游戏应有的规模来计划，最多分八个里程碑完成，路线图也最多八步。3D 游戏的界面现在用图片：人物头像、图标、策略游戏的手绘地图和菜单底图，按游戏的风格来画；此前 Wing 告诉 Agent 3D 游戏不能有图片槽位。同一类东西共用这一类的槽位：游戏摆放的每个 `city-…` 都显示 `city` 槽位的模型，有自己槽位的除外；给这一类换上新模型，它们会一起换上；`wing.asset` 读图片也是这样。Wing 现在能读懂代码里\"槽位名接上东西自己的名字\"的写法，保留 Agent 为它们声明的槽位和描述；槽位名放在变量里、显示了却没有声明的槽位，以及没有描述的模型槽位，会请 Agent 改一次。配置了 Tripo 或 Meshy 时，3D 游戏做好后最多自动生成八个模型槽位；要做 3D 游戏却没有这样的服务时，新建窗口会先说明，并提供去设置的入口。"
+  }
+}

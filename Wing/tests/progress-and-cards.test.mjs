@@ -267,17 +267,23 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);
   await page.getByText('3D 游戏用 3D 模型，没有 2D 序列帧和骨骼').waitFor();
+  // No 3D model service is set up: the window says the models will be stand-ins until one is.
+  await page
+    .getByTestId('spark-model-service')
+    .getByText(/几何体拼成的替身/)
+    .waitFor();
   await page.getByTestId('spark-choice-dimension-2d').click();
+  assert.equal(await page.getByTestId('spark-model-service').count(), 0);
   assert.equal(await spine.isDisabled(), false);
   await spine.click();
   assert.equal(await spine.getAttribute('aria-checked'), 'true');
   await page.locator('.modal-card .modal-header button').click();
   await page.getByTestId('spark-choices').waitFor({ state: 'detached' });
 
-  // The asset panel of a 3D game adds 3D models and sounds, never a 2D sprite.
+  // The asset panel of a 3D game adds 3D models, pictures for its interface and sounds, and starts at a model.
   await runningStage(page, 'snow-shrine-3d');
   await page.getByRole('button', { name: /换美术音效/ }).click();
-  await page.getByText('🎨 3D 模型与音效槽位').waitFor();
+  await page.getByText('🎨 3D 模型、界面图片与音效槽位').waitFor();
   assert.equal(
     await page.getByTestId('asset-file-input').getAttribute('accept'),
     '.mp3,.wav,.ogg,.m4a',
@@ -288,7 +294,7 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
     .getByTestId('new-slot-kind')
     .locator('option')
     .evaluateAll(options => options.map(option => option.value));
-  assert.deepEqual(kinds, ['model3d', 'audio_sfx', 'audio_bgm']);
+  assert.deepEqual(kinds, ['model3d', 'sprite2d', 'audio_sfx', 'audio_bgm']);
   assert.equal(await page.getByTestId('new-slot-kind').inputValue(), 'model3d');
 });
 

@@ -19,6 +19,7 @@ import {
   readStudioResult,
   settleStudioArt,
   skeletonFor,
+  slotProblems,
   stripByteOrderMarks,
   STUDIO_DIR
 } from '../server/game-studio.mjs';
@@ -134,9 +135,15 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.match(task, /一个塔防游戏：在路口建炮塔守住城门/);
   assert.match(task, /on a stage 450×800/);
   assert.match(task, /What done means/);
-  // A whole small game, built from a plan, with the systems its kind of game is made of and nothing laid on top.
-  assert.match(task, /A whole game, small/);
+  // A whole game at the scale of its kind, built from a plan of as many milestones as that takes, with the systems
+  // its kind of game is made of and nothing laid on top. No scale is given as an example, to be copied.
+  assert.match(task, /A whole game, at the scale it calls for/);
+  assert.match(task, /a grand strategy game has a\s+map of many places, many people each with a portrait/);
+  assert.match(task, /do not shrink the game to fit the first/);
+  assert.match(task, /Give 2 to 8 milestones, as many as the game's scale needs/);
+  assert.doesNotMatch(task, /例如 6 座城|small enough/);
   assert.match(task, /a strategy game needs its map, its turns, its economy, its people and its battles/);
+  assert.match(task, /The main character, which the creator may replace, is `wing\.slot2d/);
   assert.match(task, /The game, and nothing laid on top/);
   assert.match(task, /Build an original game of that kind\. Take no names/);
   assert.match(task, /write `plan\.json` and reply PLANNED/);
@@ -167,6 +174,54 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.equal(prepared.skeleton, null);
   // A folder still holding the starting entry has no game in it.
   assert.match(readStudioResult(dir, { starter: prepared.starter }).problem, /still the starting entry/);
+});
+
+test("a 3D game's task asks for models of kinds in its world and pictures on its interface", t => {
+  const dir = tempDir(t, 'studio-3d-art');
+  prepareStudioWorkspace({ dir, mode: '3d', brief: '一款三国题材的回合制大战略游戏，写实 3D' });
+  const task = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  assert.match(task, /6\. \*\*Art\.\*\* Every kind of character, creature and building in the world is a model/);
+  assert.match(task, /a portrait for each person the player chooses,\s+reads about or talks to/);
+  assert.match(task, /every\s+`city-…` takes the model of the slot `city`/);
+  assert.match(task, /cannot read one passed in a variable/);
+  assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
+  assert.doesNotMatch(task, /The main character, which the creator may replace/);
+});
+
+test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {
+  const dir = tempDir(t, 'studio-slot-check');
+  fs.mkdirSync(path.join(dir, 'src', 'scenes'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'scenes', 'map.ts'),
+    [
+      "for (const c of cities) wing.slot3d('city-' + c.id, { width: 2 });",
+      "const id = 'army-' + unit.id;",
+      'wing.slot3d(id, { width: 1 });',
+      "wing.slot3d('gate', { label: '关城' });",
+      "await game.image(wing.asset('portrait-' + officer.id), { x: 10 });",
+      'await game.image(wing.asset(name), { x: 20 });'
+    ].join('\n')
+  );
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'city', kind: 'model3d', label: '城池', prompt: '灰石城墙、双阙城楼、青黑瓦檐，写实比例加动漫明暗' },
+        { id: 'gate', kind: 'model3d', label: '关城', prompt: '关城' },
+        { id: 'portrait-caocao', kind: 'sprite2d', label: '曹操', file: 'assets/caocao.png' }
+      ]
+    })
+  );
+  const problems = slotProblems(dir);
+  assert.equal(problems.length, 2, problems.join('\n'));
+  assert.match(problems[0], /^`slot3d\(id, \{ width: 1 \}\);…` in `src\/scenes\/map\.ts` takes its slot's name from a/);
+  assert.match(problems[1], /The model slot `gate` has no description/);
+
+  // A thing of a kind with no slot of the kind, nor slots of its own, is named.
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ slots: [] }));
+  assert.ok(
+    slotProblems(dir).some(problem => /shows the slot `city`, which wing\.game\.json does not declare/.test(problem))
+  );
 });
 
 test('a new game starts from the skeleton of its kind, sized to its stage', t => {
@@ -344,8 +399,11 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   const steps = agent.calls().slice(1);
   assert.deepEqual(
     steps.map(call => /^MILESTONE (\d) of (\d): (.+)\./.exec(call.specification)?.slice(1)),
-    [['1', '2', '海湾与拾贝']]
+    [['1', '2', '海湾与拾贝'], undefined]
   );
+  // Then it is told once of the slots its code shows that it did not declare.
+  assert.match(steps[1].specification, /^Wing could not match the game's art slots to its code/);
+  assert.match(steps[1].specification, /shows the slot `seal-hero`, which wing\.game\.json does not declare/);
   assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
   assert.match(steps[0].specification, /on the skeleton of the whole game/);
   assert.match(steps[0].specification, /This is the version the creator plays first/);
@@ -483,7 +541,9 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   );
   assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
   assert.ok(!first.args.includes('Bash'));
-  assert.equal(claude.calls().length, 1);
+  // One turn writes the game; the next is told of the slots its code shows that it did not declare.
+  assert.equal(claude.calls().length, 2);
+  assert.match(claude.calls()[1].specification, /^Wing could not match the game's art slots to its code/);
   assert.equal(created.project.plan, undefined);
   assert.equal(created.project.title, '海湾拾贝');
 
@@ -795,6 +855,8 @@ test("a 3D game's empty model slots are made by the cloud 3D service and kept in
     preferred3dProvider: 'tripo',
     tripo: { apiKey: 'test-key', baseUrl: `http://127.0.0.1:${service.address().port}`, model3d: 'v2.5-20250123' }
   });
+  // The new-game window hears which service will make a new 3D game's models; one Wing cannot follow is none.
+  assert.deepEqual((await wing.call('/api/byok')).byokStatus.modelService, { id: 'tripo', name: 'Tripo 3D' });
   const dir = path.join(wing.gamesRoot, 'knight-3d');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
@@ -951,15 +1013,20 @@ test('a model reached by its API works in the studio through the actions Wing do
 test('a full roadmap takes no new step, and a step is moved only past one not yet built', t => {
   const dir = tempDir(t, 'roadmap');
   const record = {
-    milestones: [1, 2, 3, 4, 5].map(step => ({ title: `第${step}步`, build: '', systems: [], done: step === 1 }))
+    milestones: [1, 2, 3, 4, 5, 6, 7, 8].map(step => ({
+      title: `第${step}步`,
+      build: '',
+      systems: [],
+      done: step === 1
+    }))
   };
   assert.throws(
-    () => editRoadmap(dir, record, { action: 'add', title: '第6步' }),
-    error => error.code === 'ROADMAP_INVALID' && /最多 5 步/.test(error.message)
+    () => editRoadmap(dir, record, { action: 'add', title: '第9步' }),
+    error => error.code === 'ROADMAP_INVALID' && /最多 8 步/.test(error.message)
   );
   assert.throws(() => editRoadmap(dir, record, { action: 'up', index: 1 }), /不能再往这个方向挪/);
   const moved = editRoadmap(dir, record, { action: 'down', index: 1 });
-  const titles = ['第1步', '第3步', '第2步', '第4步', '第5步'];
+  const titles = ['第1步', '第3步', '第2步', '第4步', '第5步', '第6步', '第7步', '第8步'];
   assert.deepEqual(
     moved.milestones.map(milestone => milestone.title),
     titles

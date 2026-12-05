@@ -181,20 +181,100 @@ export function normalizeSlots(slots, mode) {
   return (Array.isArray(slots) ? slots : []).map(slot => normalizeSlot(slot, mode));
 }
 
+/** A slot's name without the joiner some code leaves at its end: `city-` is the slot `city`. */
+const bareSlot = id => String(id).replace(/[-_]+$/, '');
+
+/**
+ * Whether the slot id `id` names one of the things of the slot `kind`: `city-luoyang` of `city`. The stage gives such
+ * a thing the file of its kind when its own slot holds none.
+ */
+export function slotOfKind(id, kind) {
+  const name = bareSlot(kind);
+  return Boolean(name) && id !== name && (id.startsWith(name + '-') || id.startsWith(name + '_'));
+}
+
+/**
+ * The slots a game's code names in its calls of `wing.slot2d`, `wing.slot3d` and `wing.asset`, read from each call's
+ * first argument. A name in quotes is that slot (`id`). A name joined to the thing's own, as `'city-' + city.id` or
+ * `` `city-${city.id}` ``, is the slot of the kind, `city`, and the call is `shared`. A first argument not written
+ * there, such as a variable, is `unread`. `call` is the function, `at` where it is called, `label` the label its
+ * options give in quotes.
+ */
+export function slotCalls(code) {
+  const text = String(code ?? '');
+  const calls = [];
+  for (const match of text.matchAll(/\.(slot2d|slot3d|asset)\(\s*/g)) {
+    const start = match.index + match[0].length;
+    const quote = text[start];
+    const call = { call: match[1], at: match.index };
+    const end = quote && `'"\``.includes(quote) ? text.indexOf(quote, start + 1) : -1;
+    if (end < 0) {
+      calls.push({ ...call, unread: true });
+      continue;
+    }
+    const written = text.slice(start + 1, end);
+    const template = quote === '`' && written.includes('${');
+    const shared = template || /^\s*\+/.test(text.slice(end + 1));
+    const name = template ? written.slice(0, written.indexOf('${')) : written;
+    const id = shared ? bareSlot(name) : name;
+    if (!id) {
+      calls.push({ ...call, unread: true });
+      continue;
+    }
+    const options = /^\s*(?:\+[^,)]*)?,\s*\{([^}]*)/.exec(text.slice(end + 1))?.[1] || '';
+    const label = /label\s*:\s*['"`]([^'"`]+)['"`]/.exec(options)?.[1];
+    calls.push({ ...call, id, shared, ...(label ? { label } : {}) });
+  }
+  return calls;
+}
+
+/** Whether the slot `slotId` gives its file to what a call shows: the call's own slot, or that of its kind. */
+export function slotServes(slotId, call) {
+  return !call.unread && (bareSlot(slotId) === call.id || (!call.shared && slotOfKind(call.id, slotId)));
+}
+
+/** Whether a call may show the slot `slotId`: one it is given, or, for a call of a kind, the slot of one thing. */
+export function slotReached(slotId, call) {
+  return slotServes(slotId, call) || (!call.unread && call.shared && slotOfKind(bareSlot(slotId), call.id));
+}
+
+/**
+ * The kinds whose names the code builds by joining a thing's own name to them, `'army-' + unit.id` or
+ * `` `army-${unit.id}` ``: a call given such a name in a variable shows a slot of one of them.
+ */
+function joinedKinds(text) {
+  const kinds = new Set();
+  for (const match of text.matchAll(/(['"])([\w-]*[-_])\1\s*\+|`([\w-]*[-_])\$\{/g)) {
+    const kind = bareSlot(match[2] ?? match[3]);
+    if (kind) kinds.add(kind);
+  }
+  return kinds;
+}
+
 /**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
  * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
- * `wing.asset`, by its id or through a helper that names it, keeps its kind. One the code never uses is dropped, as is
- * a sound slot none of whose sounds the code names, and a slot the code uses without declaring it is added.
+ * `wing.asset`, by its id or through a helper that names it, keeps its kind. A slot is used by its own name, as the
+ * slot of a kind whose things the code names (`city` for `'city-' + city.id`), or as one of the things of a kind the
+ * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code names, and a slot
+ * the code uses without declaring it is added, a kind's under the kind's name.
  */
 export function reconcileSlots(slots, code, mode) {
   const text = String(code ?? '');
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
+  const read = slotCalls(text);
+  const calls = read.filter(call => !call.unread);
+  // A slot call given its name in a variable shows a slot of a kind whose names the code builds, or one it quotes.
+  const kinds = joinedKinds(text);
+  const unread = name => read.some(call => call.unread && call.call === name);
+  const named = id => quoted(id) || [...kinds].some(kind => slotOfKind(id, kind));
   const usedAs = (id, kind) => {
-    const call = name => new RegExp(`\\.${name}\\(\\s*['"\`]${literal(id)}['"\`]`).test(text);
-    if (call('slot3d')) return 'model3d';
-    if (call('slot2d')) return 'sprite2d';
-    if (call('asset')) return kind === 'model3d' ? 'model3d' : 'sprite2d';
+    const by = calls.filter(call => slotReached(id, call));
+    if (by.some(call => call.call === 'slot3d')) return 'model3d';
+    if (by.some(call => call.call === 'slot2d')) return 'sprite2d';
+    if (by.length) return kind === 'model3d' ? 'model3d' : 'sprite2d';
+    if (unread('slot3d') && kind === 'model3d' && named(id)) return 'model3d';
+    if (unread('slot2d') && kind !== 'model3d' && named(id)) return kind === 'spine2d' ? 'spine2d' : 'sprite2d';
     // Code that reaches its pictures through a helper, as `picture('city', …)` calling `wing.asset(id)`, names the
     // slot as a word of its own.
     return /\.asset\(/.test(text) && quoted(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
@@ -211,12 +291,11 @@ export function reconcileSlots(slots, code, mode) {
       if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });
     }
   }
-  for (const [, dimension, id, options = ''] of text.matchAll(
-    /\.slot(2d|3d)\(\s*['"`]([^'"`]+)['"`]\s*(?:,\s*\{([^}]*))?/g
-  )) {
-    if (kept.some(slot => slot.id === id)) continue;
-    const label = /label\s*:\s*['"`]([^'"`]+)['"`]/.exec(options)?.[1] || id;
-    kept.push({ id, label, kind: dimension === '3d' ? 'model3d' : 'sprite2d', prompt: label, url: null });
+  // A call of a kind whose things have slots of their own needs no slot of the kind.
+  for (const call of calls) {
+    if (call.call === 'asset' || kept.some(slot => slotReached(slot.id, call))) continue;
+    const label = call.label || call.id;
+    kept.push({ id: call.id, label, kind: call.call === 'slot3d' ? 'model3d' : 'sprite2d', prompt: label, url: null });
   }
   return kept;
 }
