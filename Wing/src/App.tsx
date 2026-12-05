@@ -148,6 +148,8 @@ interface AgentRun {
   lastActivityAt: number | null;
   notes: { at: number; text: string }[];
   plan: { text: string; done: boolean }[] | null;
+  /** The pictures of Wing's latest playtest, small, with what each shows; a line without a picture lists the systems. */
+  shots?: { label: string; picture: string | null }[];
 }
 
 /** How many of an agent's latest reports the run view keeps. */
@@ -810,7 +812,117 @@ function AgentRunView({
           ))}
         </ul>
       )}
+      {run?.shots && run.shots.length > 0 && (
+        <div className="agent-run-shots" data-testid={`${testId}-shots`}>
+          {run.shots.map((shot, index) =>
+            shot.picture ? (
+              <figure key={index}>
+                <img src={shot.picture} alt={`试玩截图：${shot.label}`} />
+                <figcaption>{shot.label}</figcaption>
+              </figure>
+            ) : (
+              <div key={index} className="agent-run-systems">
+                {shot.label}
+              </div>
+            )
+          )}
+        </div>
+      )}
       {hint && <div className="agent-run-hint">{hint}</div>}
+    </div>
+  );
+}
+
+/** A milestone of a game's roadmap as the co-director's desk shows it. */
+interface RoadmapMilestone {
+  title: string;
+  build?: string;
+  done?: boolean;
+}
+
+/**
+ * The game's roadmap under its next-step card: each milestone, built or to come, with the steps to come moved up or
+ * down or skipped, and a new one added at the end. `onEdit` sends the change.
+ */
+/** How many steps a game's roadmap holds; Wing joins any more into the last. */
+const ROADMAP_MAX_STEPS = 5;
+
+function RoadmapEditor({
+  milestones,
+  busy,
+  onEdit
+}: {
+  milestones: RoadmapMilestone[];
+  busy: boolean;
+  onEdit: (change: { action: string; index?: number; title?: string }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  return (
+    <div className="roadmap" data-testid="roadmap">
+      <button type="button" className="roadmap-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        📋 路线图 {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <>
+          <ol className="roadmap-steps">
+            {milestones.map((milestone, index) => (
+              <li key={`${index}-${milestone.title}`} className={milestone.done ? 'done' : ''}>
+                <span>
+                  {milestone.done ? '✅' : '⏭'} {milestone.title}
+                </span>
+                {!milestone.done && (
+                  <span className="roadmap-actions">
+                    <button type="button" disabled={busy} title="提前" onClick={() => onEdit({ action: 'up', index })}>
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title="推后"
+                      onClick={() => onEdit({ action: 'down', index })}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title="跳过这一步"
+                      data-testid={`roadmap-skip-${index}`}
+                      onClick={() => onEdit({ action: 'skip', index })}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+          {milestones.length < ROADMAP_MAX_STEPS ? (
+            <form
+              className="roadmap-add"
+              onSubmit={event => {
+                event.preventDefault();
+                if (!title.trim()) return;
+                onEdit({ action: 'add', title: title.trim() });
+                setTitle('');
+              }}
+            >
+              <input
+                value={title}
+                onChange={event => setTitle(event.target.value)}
+                placeholder="加一步，例如：外交与结盟"
+                aria-label="新的一步"
+              />
+              <button type="submit" disabled={busy || !title.trim()}>
+                添加
+              </button>
+            </form>
+          ) : (
+            <p className="roadmap-full">路线图最多 {ROADMAP_MAX_STEPS} 步；更多的改动可以直接用一句话告诉 AI。</p>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -1046,6 +1158,9 @@ export default function App() {
       preferredImageProvider: status.preferredImageProvider || 'auto',
       preferred3dProvider: status.preferred3dProvider || 'auto',
       preferredAudioProvider: status.preferredAudioProvider || 'auto',
+      studioOn: status.studio?.on !== false,
+      studioReviewRounds: status.studio?.reviewRounds ?? 2,
+      studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       providers: provDraft
     });
   }
@@ -1752,6 +1867,15 @@ export default function App() {
               );
             } else {
               setAgentProgress({ phase: msg.phase || 'working', detail: msg.detail || '正在推演与合成舞台代码…' });
+              if (Array.isArray(msg.shots) && msg.shots.length) {
+                // What Wing's playtest saw, for the creator to see too.
+                const shots = msg.shots.map((shot: { label?: unknown; picture?: unknown }) => ({
+                  label: String(shot?.label ?? ''),
+                  picture:
+                    typeof shot?.picture === 'string' && shot.picture.startsWith('data:image/') ? shot.picture : null
+                }));
+                setAgentRun(run => (run ? { ...run, shots } : run));
+              }
               if (msg.phase === 'cli') {
                 // Each local agent tried starts its own clock, count, log and plan.
                 setAgentRun(run =>
@@ -2261,6 +2385,23 @@ export default function App() {
     notify('💡 灵感已收入胶囊盒，不打断当前试玩！');
   }
 
+  /** Changes the game's roadmap: a step skipped, moved or added. */
+  async function handleEditRoadmap(change: { action: string; index?: number; title?: string }) {
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/roadmap`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(change)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '路线图没有改成');
+      if (syncAutoFork(data)) return;
+      setBundle(data.bundle);
+    } catch (err: any) {
+      notify(`⚠️ ${err?.message || '路线图没有改成'}`);
+    }
+  }
+
   async function handleDismissCard(card: CoDirectorCard) {
     const res = await fetch('/api/memory/taste', {
       method: 'POST',
@@ -2511,6 +2652,9 @@ export default function App() {
         preferredImageProvider: byokDraft.preferredImageProvider,
         preferred3dProvider: byokDraft.preferred3dProvider,
         preferredAudioProvider: byokDraft.preferredAudioProvider,
+        studio: byokDraft.studioOn !== false,
+        studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
+        studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         providers: byokDraft.providers
       })
     });
@@ -3702,6 +3846,13 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                        {card.kind === 'milestone' && Array.isArray(bundle?.project?.plan?.milestones) && (
+                          <RoadmapEditor
+                            milestones={bundle.project.plan.milestones}
+                            busy={iterating}
+                            onEdit={change => void handleEditRoadmap(change)}
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
@@ -5594,6 +5745,52 @@ export default function App() {
                             🔄 重新扫描本机
                           </button>
                         </div>
+                      </div>
+
+                      {/* How Codex and Claude Code work in a folder of their own, and how Wing checks what they make. */}
+                      <div className="studio-settings" data-testid="studio-settings">
+                        <label>
+                          <input
+                            type="checkbox"
+                            data-testid="studio-on"
+                            checked={byokDraft.studioOn !== false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioOn: e.target.checked })}
+                          />
+                          工作区：Codex、Claude Code 和配置了密钥的模型在自己的文件夹里写游戏、改游戏，Wing
+                          检查和试玩后再交付
+                        </label>
+                        <label>
+                          新游戏试玩
+                          <select
+                            data-testid="studio-review-rounds"
+                            value={byokDraft.studioReviewRounds ?? 2}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioReviewRounds: Number(e.target.value) })}
+                          >
+                            {[0, 1, 2, 3, 4].map(rounds => (
+                              <option key={rounds} value={rounds}>
+                                {rounds ? `${rounds} 轮` : '不试玩'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          每次试玩让游戏自己玩
+                          <select
+                            data-testid="studio-autoplay-seconds"
+                            value={byokDraft.studioAutoplaySeconds ?? 20}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e =>
+                              setByokDraft({ ...byokDraft, studioAutoplaySeconds: Number(e.target.value) })
+                            }
+                          >
+                            {[0, 10, 20, 40, 60].map(seconds => (
+                              <option key={seconds} value={seconds}>
+                                {seconds ? `${seconds} 秒` : '不自动试玩'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
 
                       <div className="provider-grid">

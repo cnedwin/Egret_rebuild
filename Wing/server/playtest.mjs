@@ -9,6 +9,39 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
+
+/**
+ * A playtest picture made small for the creator to see while the agent works: a PNG data address `width` wide, each
+ * of its pixels the average of the picture's under it. Null when the picture cannot be read.
+ */
+export function thumbnailOf(file, width = 240) {
+  try {
+    const source = decodePngToRgba(fs.readFileSync(file));
+    const height = Math.max(1, Math.round((source.height * width) / source.width));
+    const out = Buffer.alloc(width * height * 4);
+    const sx = source.width / width;
+    const sy = source.height / height;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const sum = [0, 0, 0, 0];
+        let count = 0;
+        for (let v = Math.floor(y * sy); v < Math.min(source.height, Math.floor((y + 1) * sy)); v += 2) {
+          for (let u = Math.floor(x * sx); u < Math.min(source.width, Math.floor((x + 1) * sx)); u += 2) {
+            const at = (v * source.width + u) * 4;
+            for (let c = 0; c < 4; c++) sum[c] += source.rgba[at + c];
+            count++;
+          }
+        }
+        const at = (y * width + x) * 4;
+        for (let c = 0; c < 4; c++) out[at + c] = count ? Math.round(sum[c] / count) : 0;
+      }
+    }
+    return 'data:image/png;base64,' + encodeRgbaToPng(width, height, out).toString('base64');
+  } catch {
+    return null;
+  }
+}
 
 /** Where Edge or Chrome is installed on this machine; null when neither is found. */
 export function findBrowser(env = process.env, platform = process.platform) {
@@ -61,7 +94,8 @@ export async function playtestGame({
   width = 960,
   height = 540,
   browserPath = findBrowser(),
-  timeoutMs = 30000
+  timeoutMs = 30000,
+  autoplaySeconds = 0
 }) {
   if (!browserPath) return { skipped: '没有找到 Microsoft Edge 或 Google Chrome，无法试玩截图' };
   let chromium;
@@ -175,19 +209,145 @@ export async function playtestGame({
       },
       [pictures[0], pictures[pictures.length - 1]]
     );
+    await page.close();
+    const autoplay =
+      autoplaySeconds > 0
+        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs })
+        : null;
     return {
-      shots,
+      shots: autoplay?.shot ? [...shots, autoplay.shot] : shots,
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
       fps: seen.fps,
       state: seen.state,
       events: seen.events,
-      changed: Math.round(changed * 100) / 100
+      changed: Math.round(changed * 100) / 100,
+      ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
     return { skipped: '试玩没有完成：' + String(error?.message || error).split('\n')[0], errors };
   } finally {
     await browser.close().catch(() => {});
+  }
+}
+
+/**
+ * Whether each system of a plan was seen at work while the game played itself: the value its `check` names in
+ * `wing.state` moved as the check says (`increases`, `decreases`, or by default `changes`). A system without a check
+ * is not judged. Each comes back with what was seen of its value.
+ */
+export function checkSystems(systems = [], autoplay = null) {
+  return systems
+    .filter(system => system?.check?.key)
+    .map(system => {
+      const { key, expect = 'changes' } = system.check;
+      const seen = autoplay?.series?.[key];
+      if (!seen) return { name: system.name, key, expect, ok: false, saw: `${key} was not reported` };
+      const numeric = typeof seen.first === 'number';
+      const ok =
+        expect === 'increases'
+          ? numeric && seen.max > seen.first
+          : expect === 'decreases'
+            ? numeric && seen.min < seen.first
+            : seen.changes > 0;
+      return { name: system.name, key, expect, ok, saw: `${key} ${seen.first} → ${seen.last}` };
+    });
+}
+
+/** Whether what a game reported says it has ended: an outcome, a winner, or the end scene. */
+export function endedState(state = {}) {
+  return (
+    ['won', 'lost', 'win', 'lose', 'over', 'ended'].includes(String(state.outcome || '').toLowerCase()) ||
+    Boolean(state.winner) ||
+    state.gameOver === true ||
+    state.scene === 'end'
+  );
+}
+
+/**
+ * How each value a game reported moved over a run, from samples of its `wing.state`: a number by its first and last
+ * values, its least and greatest and how often it changed; anything else by its first and last values and how many
+ * it took.
+ */
+export function stateSeries(samples) {
+  const series = {};
+  for (const key of new Set(samples.flatMap(sample => Object.keys(sample)))) {
+    const values = samples.map(sample => sample[key]).filter(value => value !== undefined);
+    if (!values.length) continue;
+    const changes = values.filter(
+      (value, index) => index > 0 && JSON.stringify(value) !== JSON.stringify(values[index - 1])
+    ).length;
+    if (values.every(value => typeof value === 'number')) {
+      series[key] = {
+        first: values[0],
+        last: values.at(-1),
+        min: Math.min(...values),
+        max: Math.max(...values),
+        changes
+      };
+    } else {
+      const text = values.map(value => (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, 40));
+      series[key] = { first: text[0], last: text.at(-1), distinct: new Set(text).size, changes };
+    }
+  }
+  return series;
+}
+
+/**
+ * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
+ * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
+ */
+async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs }) {
+  const errors = [];
+  const page = await browser.newPage({ viewport: { width, height } });
+  page.setDefaultTimeout(timeoutMs);
+  page.on('pageerror', error => errors.push(String(error?.message || error)));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  try {
+    await page.goto(url + (url.includes('?') ? '&' : '?') + 'autoplay=1', { waitUntil: 'domcontentloaded' });
+    const booted = await page
+      .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
+        timeout: timeoutMs
+      })
+      .then(
+        () => true,
+        () => false
+      );
+    if (!booted) return { seconds: 0, samples: 0, series: {}, ended: false, final: {}, errors, bootError: '没有启动' };
+    const samples = [];
+    const started = Date.now();
+    let ended = false;
+    while (Date.now() - started < seconds * 1000) {
+      await page.waitForTimeout(500);
+      const state = await page.evaluate(() => ({ ...(window.__wingController?.runtime?.latestState || {}) }));
+      samples.push(state);
+      if (endedState(state)) {
+        ended = true;
+        break;
+      }
+    }
+    const file = path.join(outDir, '4-autoplay.png');
+    await page.screenshot({ path: file });
+    const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
+    const elapsed = Math.round((Date.now() - started) / 1000);
+    return {
+      seconds: elapsed,
+      samples: samples.length,
+      series: stateSeries(samples),
+      ended,
+      final: samples.at(-1) || {},
+      errors: [...new Set([...errors, ...runtimeErrors])].slice(0, 12),
+      shot: {
+        name: '4-autoplay.png',
+        label: '自动试玩',
+        says: `after about ${elapsed} seconds of the game playing itself (wing.autoplay)`,
+        file
+      }
+    };
+  } finally {
+    await page.close().catch(() => {});
   }
 }
 
@@ -254,5 +414,42 @@ function seenLines(report, { width, height, names }) {
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);
     if (report.events?.length) lines.push(`Its latest events: ${report.events.join('; ')}`);
   }
+  lines.push(...selfPlayLines(report.autoplay, report.systems));
   return lines;
+}
+
+/** What a playtest saw while the game played itself, and which systems of the plan it saw at work. */
+function selfPlayLines(autoplay, systems = []) {
+  if (!autoplay) return [];
+  const moved = Object.entries(autoplay.series || {})
+    .slice(0, 16)
+    .map(
+      ([key, seen]) =>
+        `${key} ${seen.first} → ${seen.last}${seen.changes ? ` (changed ${seen.changes} times)` : ' (never changed)'}`
+    );
+  return [
+    `Then Wing opened the game with autoplay=1 for about ${autoplay.seconds} seconds, for it to play itself (wing.autoplay). ${
+      autoplay.bootError
+        ? `It did not start: ${autoplay.bootError}.`
+        : autoplay.ended
+          ? `It reached an end: ${JSON.stringify(autoplay.final || {}).slice(0, 200)}.`
+          : 'It did not reach an end in that time: no outcome won or lost was reported.'
+    }`,
+    moved.length
+      ? `What it reported while playing itself: ${moved.join('; ')}.`
+      : 'It reported nothing with wing.state while playing itself.',
+    ...(autoplay.errors?.length
+      ? [`Errors while playing itself:\n${autoplay.errors.map(error => '- ' + error).join('\n')}`]
+      : []),
+    ...(systems.length
+      ? [
+          `The systems of plan.json, by the values their checks name: ${systems
+            .map(
+              system =>
+                `${system.ok ? '✓' : '✗'} ${system.name} (${system.saw}, expected to ${system.expect.replace(/s$/, '')})`
+            )
+            .join('; ')}.`
+        ]
+      : [])
+  ];
 }

@@ -1,0 +1,15 @@
+{
+  "name": "action3d",
+  "title": "A 3D action game",
+  "flow": "title → arena, wave by wave (clearing one opens the next) → end (every wave cleared, or the hero falls)",
+  "files": {
+    "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size of the interface.",
+    "src/state.ts": "The whole game's state (the waves, which one is fought, the hero's health, score, foes defeated) and what is reported to Wing.",
+    "src/data.ts": "The waves as a table the creator can edit.",
+    "src/rules.ts": "What a strike does to a foe and to the hero, what clearing a wave does.",
+    "src/scenes/screens.ts": "The title and the end, over a 3D ground.",
+    "src/scenes/arena.ts": "The arena: the hero in a replaceable model slot followed by the camera, foes that chase, a strike and a dash. A stand-in for the game's own place, models and moves.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): starts at once; steer() leads the hero to the nearest foe and strikes."
+  }
+}

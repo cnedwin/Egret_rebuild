@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing starts each game from a skeleton of its kind and lets it play itself",
+    "body": "A new game in Egret Wing's studio now starts from a skeleton of its kind (strategy, management, adventure, levels, 3D action) that already runs and holds the whole game's structure, so later milestones grow it rather than rewrite it. After the playtest pictures, the game plays itself for up to 20 seconds, and Wing tells the agent and the creator whether it reached an end and whether each system the plan names moved its value. The first picture an agent draws sets the style every later picture follows. A model with an API key now works in the studio as well, reading and writing the game's files through actions Wing performs inside its folder. The co-director's desk can move, skip or add steps of a game's roadmap; the progress view shows the playtests' pictures; AI Center sets the studio's rounds and self-play time; a 3D game's empty model slots are made by Tripo or Meshy; and folders left by an interrupted run are cleared. A first run with real Codex found that Wing ignored a plan written with a byte order mark, stopped a game that loaded pictures by a relative path and dropped slots reached through a helper; all three are fixed."
+  },
+  "zh": {
+    "title": "Egret Wing 让每个游戏从同类骨架起步，并自己玩给 AI 看",
+    "body": "Egret Wing 工作区里的新游戏，现在从同类游戏的骨架起步（策略、经营、冒险、关卡、3D 动作）。骨架本身就能运行，容纳整个游戏的结构，后面的里程碑在上面接着做，而不是重写。试玩截图之后，游戏会自己玩最多 20 秒，Wing 告诉 Agent 和创作者游戏有没有玩到结局，以及计划里每个系统的数值有没有动起来。Agent 画的第一张图定下风格，之后的图都照它来画。配置了 API 密钥的模型现在也能在工作区里编写，通过 Wing 在文件夹里代为执行的动作读写游戏文件。副导演台可以挪动、跳过或添加路线图上的步骤；进度视图显示试玩截图；「AI 模型中心」可以设置工作区的试玩轮数和自动游玩时长；3D 游戏空着的模型槽位交给 Tripo 或 Meshy 生成；中断运行留下的文件夹会被清理。第一次用真实 Codex 运行时发现了三个问题：带 BOM 的计划没有被读取、用相对路径加载图片的游戏会停下、通过辅助函数使用的槽位被去掉；三个问题都已修复。"
+  }
+}

@@ -58,6 +58,53 @@ if (studio && process.env.FAKE_AGENT_STUDIO === 'signed-out') {
   process.stdout.write('Not logged in · Please run /login\n');
   process.exit(1);
 }
+
+// With FAKE_AGENT_REPLAY, a replay (scripts/studio-replay-fixture.mjs) of the turns Wing recorded of a real agent
+// (WING_STUDIO_RECORD), it replays them: a session that begins with a new game replays the replay's `create` turns,
+// one that begins with an edit its `grow` turns. Each call writes the next turn's files into its folder as the agent
+// wrote them, a byte order mark and CRLF line ends included, removes what it removed, puts a small picture where it
+// drew one, and answers as it answered. A call after the last turn changes nothing.
+if (studio && process.env.FAKE_AGENT_REPLAY) {
+  const resumed = args.includes('resume') || args.includes('--resume');
+  const progress = `${process.env.FAKE_AGENT_LOG}.replay.json`;
+  const at = resumed && fs.existsSync(progress) ? JSON.parse(fs.readFileSync(progress, 'utf8')) : null;
+  const part = at ? at.part : specification.includes('# Change this game in Egret Wing') ? 'grow' : 'create';
+  const index = at ? at.index + 1 : 1;
+  fs.writeFileSync(progress, JSON.stringify({ part, index }));
+  const recording = `${process.env.FAKE_AGENT_REPLAY}/${part}`;
+  const told = `${recording}/turn-${index}.json`;
+  let reply = 'DONE';
+  if (fs.existsSync(told)) {
+    const turn = JSON.parse(fs.readFileSync(told, 'utf8'));
+    for (const name of turn.written) {
+      let bytes = fs.readFileSync(`${recording}/turn-${index}/${name}`);
+      if (turn.crlf?.includes(name)) bytes = Buffer.from(bytes.toString('utf8').replace(/\n/g, '\r\n'));
+      fs.mkdirSync(name.split('/').slice(0, -1).join('/') || '.', { recursive: true });
+      fs.writeFileSync(name, turn.bom.includes(name) ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]) : bytes);
+    }
+    for (const name of turn.removed) fs.rmSync(name, { force: true });
+    const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');
+    for (const picture of turn.pictures) {
+      if (fs.existsSync(picture.name)) continue;
+      fs.mkdirSync(picture.name.split('/').slice(0, -1).join('/'), { recursive: true });
+      fs.writeFileSync(picture.name, encodeRgbaToPng(4, 4, Buffer.alloc(64, 200)));
+    }
+    reply = turn.answer;
+  }
+  if (asCodex) {
+    if (!resumed) emit({ type: 'thread.started', thread_id: `thread-replay-${part}` });
+    emit({ type: 'turn.started' });
+    emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: reply } });
+    const file = args[args.indexOf('--output-last-message') + 1];
+    if (args.includes('--output-last-message') && file) fs.writeFileSync(file, reply);
+    emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
+  } else {
+    emit({ type: 'system', subtype: 'init', model: 'claude-test', session_id: `session-replay-${part}` });
+    emit({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] } });
+    emit({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: `session-replay-${part}` });
+  }
+  process.exit(0);
+}
 if (studio) {
   const resumed = args.includes('resume') || args.includes('--resume');
   // Asked to change a copy of a game, it adds a lantern: a line in the entry, a picture with its slot and a number.

@@ -7,13 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import {
-  agentFailure,
-  answerMilestones,
-  creatorChoices,
-  describeAgentCommand,
-  readAgentEvent
-} from '../server/agent-orchestrator.mjs';
+import { creatorChoices } from '../server/agent-orchestrator.mjs';
+import { agentFailure, answerMilestones, describeAgentCommand, readAgentEvent } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';

@@ -14,6 +14,9 @@
 const RING_FRAMES = 900; // 15s @ 60fps
 const SNAPSHOT_STRIDE = 30; // visual frame every 0.5s (max 30 snapshots)
 
+/** Whether Wing opened the stage to play the game by itself and check it (`autoplay=1` in the page's address). */
+const AUTOPLAY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('autoplay') === '1';
+
 function parseCallerLine() {
   const stack = new Error().stack || '';
   const lines = stack.split('\n');
@@ -926,6 +929,10 @@ function createWingController(mode, initialConfig) {
   const wing = {
     get mode() {
       return runtime.mode;
+    },
+    /** Whether Wing is playing the game by itself to check it: the stage was opened with `autoplay=1`. */
+    get autoplay() {
+      return AUTOPLAY;
     },
     get slots() {
       return { ...slots };
@@ -1851,6 +1858,26 @@ function createWingController(mode, initialConfig) {
         if (prop === 'pointer') return interceptor.pointerProxy;
         if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
           return look => target.look(readableLook3D(look));
+        }
+        if (prop === 'image' && typeof target.image === 'function') {
+          // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
+          // that cannot be read stands as a plain box and is reported, rather than stopping the whole game.
+          return async (url, options = {}) => {
+            const address =
+              typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
+                ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
+                : url;
+            try {
+              return await target.image(address, options);
+            } catch (error) {
+              const message = `图片读取失败：${url}（${String(error?.message || error).split('\n')[0]}）`;
+              runtime.errors.push(message);
+              console.error(message);
+              const width = options.width || options.height || 48;
+              const height = options.height || options.width || 48;
+              return target.rect(options.x ?? 0, options.y ?? 0, width, height, 0x3a3f4b, options.layer);
+            }
+          };
         }
         if (prop === 'rect') {
           return (x, y, w, h, color, layer) => {

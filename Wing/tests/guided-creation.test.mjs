@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { readAgentEvent } from '../server/agent-orchestrator.mjs';
+import { readAgentEvent } from '../server/local-agents.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { cleanSvg, hasTransparentEdges } from '../server/guided-creation.mjs';
 import { createWingServer } from '../server/index.mjs';

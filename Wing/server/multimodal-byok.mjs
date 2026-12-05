@@ -437,9 +437,10 @@ export class MultimodalByokHub {
         preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
         preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
         // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
-        // this many times (0 to 4) before showing it.
+        // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
         studio: saved.studio !== false,
-        ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {})
+        ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
+        ...(Number.isInteger(saved.studioAutoplaySeconds) ? { studioAutoplaySeconds: saved.studioAutoplaySeconds } : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -768,6 +769,13 @@ export class MultimodalByokHub {
       preferredImageProvider: raw.preferredImageProvider,
       preferred3dProvider: raw.preferred3dProvider,
       preferredAudioProvider: raw.preferredAudioProvider,
+      // How Codex and Claude Code work in a folder of their own: on or off, the playtest rounds after a new game, and
+      // the seconds a playtest lets the game play itself.
+      studio: {
+        on: raw.studio !== false,
+        reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
+        autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20
+      },
       gameWriters: this.listGameWriters(raw),
       omniPlan,
       catalog: PROVIDER_CATALOG,
@@ -805,6 +813,11 @@ export class MultimodalByokHub {
       studio: typeof patch.studio === 'boolean' ? patch.studio : cur.studio,
       ...(Number.isInteger(patch.studioReviewRounds ?? cur.studioReviewRounds)
         ? { studioReviewRounds: Math.max(0, Math.min(4, patch.studioReviewRounds ?? cur.studioReviewRounds)) }
+        : {}),
+      ...(Number.isInteger(patch.studioAutoplaySeconds ?? cur.studioAutoplaySeconds)
+        ? {
+            studioAutoplaySeconds: Math.max(0, Math.min(60, patch.studioAutoplaySeconds ?? cur.studioAutoplaySeconds))
+          }
         : {})
     };
 
@@ -1296,6 +1309,81 @@ export class MultimodalByokHub {
   }
 
   /**
+   * The cloud 3D service a model of a game's would be made with: the one AI Center picks, or the first with a key.
+   * Null when none is set up; then a game's models stay as its code builds them.
+   */
+  pick3dProvider() {
+    const cfg = this.loadRawConfig();
+    const order = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
+    if (cfg.preferred3dProvider && cfg.preferred3dProvider !== 'auto') {
+      return order.includes(cfg.preferred3dProvider) && cfg[cfg.preferred3dProvider]?.apiKey
+        ? cfg.preferred3dProvider
+        : null;
+    }
+    return order.find(id => cfg[id]?.apiKey) || null;
+  }
+
+  /**
+   * Waits for a cloud 3D task to finish and keeps its model in the game's `assets/` as a GLB. Tripo and Meshy are
+   * asked how the task stands every `pollMs` until it succeeds, fails or `timeoutMs` passes. Resolves with the model's
+   * address on the stage; throws when the task fails, times out, or the service is one Wing cannot ask.
+   */
+  async awaitModelTask({ provider, taskId, projectDir, slotId, pollMs = 5000, timeoutMs = 6 * 60 * 1000 }) {
+    const cfg = this.loadRawConfig();
+    const entry = cfg[provider];
+    if (!entry?.apiKey || !taskId) throw new Error('没有可以查询的三维建模任务');
+    const base = entry.baseUrl.replace(/\/$/, '');
+    const headers = { Authorization: `Bearer ${entry.apiKey}` };
+    const ask = {
+      tripo: async () => {
+        const data =
+          (await (await fetch(`${base}/task/${encodeURIComponent(taskId)}`, { headers })).json())?.data || {};
+        const url =
+          data.output?.pbr_model ||
+          data.output?.model ||
+          data.result?.pbr_model?.url ||
+          data.result?.model?.url ||
+          null;
+        if (data.status === 'success') return { done: true, url };
+        if (['failed', 'cancelled', 'banned', 'expired', 'unknown'].includes(data.status)) {
+          return { failed: `Tripo 任务结束于 ${data.status}` };
+        }
+        return {};
+      },
+      meshy: async () => {
+        const data =
+          (await (await fetch(`${base}/text-to-3d/${encodeURIComponent(taskId)}`, { headers })).json()) || {};
+        if (data.status === 'SUCCEEDED') return { done: true, url: data.model_urls?.glb || null };
+        if (['FAILED', 'CANCELED', 'EXPIRED'].includes(data.status)) {
+          return {
+            failed: `Meshy 任务结束于 ${data.status}${data.task_error?.message ? '：' + data.task_error.message : ''}`
+          };
+        }
+        return {};
+      }
+    }[provider];
+    if (!ask) throw new Error(`Wing 还不能查询 ${provider} 的建模任务`);
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const state = await ask();
+      if (state.failed) throw new Error(state.failed);
+      if (state.done) {
+        if (!state.url) throw new Error('建模任务完成了，但没有给出模型文件');
+        const res = await fetch(state.url);
+        if (!res.ok) throw new Error(`模型下载失败：HTTP ${res.status}`);
+        const bytes = Buffer.from(await res.arrayBuffer());
+        if (bytes.length > 64 * 1024 * 1024) throw new Error('模型文件超过 64 MB');
+        const file = `${slotId}-${Date.now()}.glb`;
+        fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
+        fs.writeFileSync(path.join(projectDir, 'assets', file), bytes);
+        return { glbUrl: `/games-live/${path.basename(projectDir)}/assets/${file}`, bytes: bytes.length };
+      }
+      if (Date.now() >= deadline) throw new Error(`${Math.round(timeoutMs / 60000)} 分钟内没有建好模型`);
+      await new Promise(resolve => setTimeout(resolve, pollMs));
+    }
+  }
+
+  /**
    * Generates a 2D Sprite, 3D GLB Mesh, or Game SFX / Voice / Music asset via BYOK,
    * with instant high-craft Studio SVG / 44.1kHz WAV zero-key fallbacks!
    */
@@ -1454,6 +1542,7 @@ export class MultimodalByokHub {
         const created = await createRes.json();
         return {
           provider: `Tripo 3D (${cfg.tripo.model3d})`,
+          providerId: 'tripo',
           taskId: created?.data?.task_id || null,
           status: 'submitted',
           message: `已提交 Tripo 3D (${cfg.tripo.model3d}) 云端建模任务`
@@ -1506,6 +1595,7 @@ export class MultimodalByokHub {
         const data = await res.json();
         return {
           provider: `Meshy AI (${cfg.meshy.model3d})`,
+          providerId: 'meshy',
           taskId: data?.result || null,
           status: 'submitted',
           message: `已提交 Meshy AI (${cfg.meshy.model3d}) 三维网格生成任务`

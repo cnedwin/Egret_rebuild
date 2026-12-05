@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What the creator is told of what the AI did: which AI wrote the game and why an earlier one did not, what Wing saw
+ * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
+ */
+import { readStudioPlan } from './game-studio.mjs';
+
+/** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
+export function writerName(cli) {
+  return cli.kind === 'model' ? cli.name : '本机 ' + cli.name;
+}
+
+/** What the creator is told when a later AI wrote what an earlier one could not; empty otherwise. */
+export function fallbackNotice(written) {
+  // An agent left out because it said a while ago that it is not logged in is not reported again.
+  const tried = (written.attempts || []).filter(attempt => attempt.ran || !attempt.signedOut);
+  if (!written.parsed || !tried.length) return '';
+  const reasons = tried.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  const remembered = tried.some(attempt => attempt.ran && attempt.signedOut)
+    ? '接下来半小时，Wing 会先用其他 AI，不再每次先试没有登录的那个；登录后在「AI 模型中心」保存一次设置，就会立即再用它。'
+    : '';
+  return `ℹ️ ${reasons}。这次由${written.engineUsed}编写。${remembered}`;
+}
+
+/** What Wing saw when it played a changed game, as a line of the reply; empty when it did not play it. */
+export function playtestLine(playtests = []) {
+  if (!playtests.length) return '';
+  const played = playtests.filter(round => !round.skipped);
+  if (!played.length) return `- **试玩**：跳过（${playtests[0].skipped}）`;
+  const last = played.at(-1);
+  const seen = last.bootError
+    ? `游戏没有启动（${last.bootError}）`
+    : last.errors?.length
+      ? `页面报错 ${last.errors.length} 条，第一条是「${String(last.errors[0]).slice(0, 100)}」`
+      : '没有发现报错';
+  const after = last.fixed ? '；AI 看过截图后又改了一次，改后的版本没有再试玩' : '';
+  return [`- **试玩**：Wing 在浏览器里试玩并截图 ${played.length} 轮，最后一轮${seen}${after}`, selfPlayLine(last)]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * What the last playtest saw while the game played itself (`wing.autoplay`): whether it reached an end, and each
+ * system of the plan with a check, as seen at work or not. Empty when the game was not let play itself.
+ */
+export function selfPlayLine(playtest) {
+  const autoplay = playtest?.autoplay;
+  if (!autoplay) return '';
+  const end = autoplay.bootError ? '没有启动' : autoplay.ended ? '打到了结局' : `${autoplay.seconds} 秒内没有打到结局`;
+  const systems = (playtest.systems || [])
+    .map(system => `${system.ok ? '✅' : '❌'} ${system.name}${system.ok ? '' : `（${system.saw}）`}`)
+    .join('  ');
+  return [
+    `- **自动试玩**：游戏自己玩了约 ${autoplay.seconds} 秒，${end}${autoplay.errors?.length ? `，页面报错 ${autoplay.errors.length} 条` : ''}`,
+    systems ? `- **系统检查**：${systems}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The circled numbers of milestones, as the reply lists them. */
+const STEP_MARKS = ['①', '②', '③', '④', '⑤'];
+
+/**
+ * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it
+ * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built.
+ */
+function planRecordOf(plan, built) {
+  if (!plan) return null;
+  return {
+    kind: plan.kind,
+    scale: plan.scale,
+    systems: plan.systems,
+    milestones: plan.milestones.map((milestone, index) => ({
+      title: milestone.title,
+      build: milestone.build,
+      systems: milestone.systems,
+      done: Boolean(built(index, milestone))
+    }))
+  };
+}
+
+/** What a project keeps of the plan of a game an agent wrote in its folder, with the milestones it built. */
+export function planRecord(studio) {
+  return planRecordOf(studio?.plan, index => studio.milestones?.[index]?.done);
+}
+
+/**
+ * The game's plan after an edit: `plan.json` as the game now has it, which the edit may have changed, with the
+ * milestones built before still built and `builtTitle`, the milestone this edit built, built too. Null without a plan.
+ */
+export function refreshedPlan(dir, previous, builtTitle = '') {
+  const done = new Set(
+    (previous?.milestones || []).filter(milestone => milestone.done).map(milestone => milestone.title)
+  );
+  if (builtTitle) done.add(builtTitle);
+  const read = readStudioPlan(dir);
+  if (read) return planRecordOf(read, (index, milestone) => done.has(milestone.title));
+  if (!previous) return null;
+  return {
+    ...previous,
+    milestones: previous.milestones.map(milestone => ({ ...milestone, done: done.has(milestone.title) }))
+  };
+}
+
+/** The index of the first milestone of a project's plan not yet built; -1 when there is none. */
+export function nextMilestone(plan) {
+  return (plan?.milestones || []).findIndex(milestone => !milestone.done);
+}
+
+/**
+ * What the reply says of a game's plan: its scale, its systems, each milestone as built or still to come, and the next
+ * one to ask for. Empty lines for a game without a plan.
+ */
+export function planLines(record) {
+  if (!record) return [];
+  const steps = record.milestones.map(
+    (milestone, index) => `${STEP_MARKS[index] || `${index + 1}.`}${milestone.title} ${milestone.done ? '✅' : '⏭'}`
+  );
+  const next = record.milestones[nextMilestone(record)];
+  return [
+    record.scale ? `- **规模**：${record.scale}` : '',
+    record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
+    `- **搭建步骤**：${steps.join('  ')}`,
+    next
+      ? `- **下一步**：「${next.title}」。在副导演台点「🧱 搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
+      : ''
+  ].filter(Boolean);
+}
+
+/**
+ * Whether the creator asks for the next milestone of the game's plan in words, as in「继续搭建」or「做下一步」.
+ */
+export function nextStepRequest(prompt) {
+  // 「继续做」alone asks for the next step;「继续做战斗特效」is an edit.
+  return /^\s*(?:请)?\s*(?:(?:继续|接着)\s*(?:搭建|往下做|下一步)|(?:继续|接着)\s*做(?:下去|下一步)?\s*[。.!！]?\s*$|(?:搭建|做)下一步|下一步\s*[。.!！]?\s*$)/.test(
+    String(prompt ?? '')
+  );
+}
+
+/**
+ * What the creator is told of an edit an agent made on a copy of the game: what the agent says changed, then what
+ * Wing did and saw, which the agent cannot report.
+ */
+export function studioEditReply(edit) {
+  const [said, ...later] = edit.answers || [];
+  if (edit.unchanged) {
+    return `ℹ️ ${edit.engineUsed}看过游戏后没有改动任何文件，所以没有生成新版本。${said ? `它的回复：${said}` : ''}`;
+  }
+  const engine = !edit.engineChecked
+    ? ''
+    : edit.engineProblems?.length
+      ? `- **引擎检查**：还有 ${edit.engineProblems.length} 处调用与引擎接口不符（见上方）`
+      : '- **引擎检查**：按白鹭引擎 7 的类型声明检查通过';
+  const words = [said || '已按你的要求修改。', ...later.map(line => `试玩后又改了：${line}`)].join('\n');
+  const facts = [
+    `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
+    engine,
+    playtestLine(edit.playtests)
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return `${words}\n\n${facts}`;
+}
+
+/**
+ * Whether the creator asks for the whole game anew, as in「重新生成这个游戏」or「重做一遍，节奏快一点」: `{ extra }`, what
+ * they add, or null. A request to redo a part, as in「重新生成主角的图片」, is an edit.
+ */
+export function regenerateRequest(prompt) {
+  const text = String(prompt ?? '').trim();
+  const chinese =
+    /^(?:请|帮我|麻烦你?)?\s*(?:(?:把|将)\s*)?(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:重新生成|重新制作|重新做|重做|重写|重新写|重新编写|推倒重来|从头(?:再)?(?:做|写|生成|开始|来过?))\s*(?:一[遍下次个版])?\s*(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:吧|一下)?\s*(?:$|[，,。.!！;；:：\n]\s*([\s\S]*)$)/.exec(
+      text
+    );
+  const english =
+    /^(?:please\s+)?(?:regenerate|rebuild|remake|start over)(?:\s+(?:the|this)\s+game)?\s*(?:$|[,.;:!\n]\s*([\s\S]*)$)/i.exec(
+      text
+    );
+  const found = chinese || english;
+  return found ? { extra: String(found[1] || '').trim() } : null;
+}
+
+/**
+ * Whether a request of the director's desk makes the game anew (`regenerateRequest`): only when nothing is marked on
+ * the stage, picked on it or attached, which make it an edit of what they point at.
+ */
+export function regenerationOf({ prompt, marks = null, selectedEntity = null, attachments = [] }) {
+  if (marks || selectedEntity || (Array.isArray(attachments) && attachments.length)) return null;
+  return regenerateRequest(prompt);
+}

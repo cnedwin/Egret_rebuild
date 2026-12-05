@@ -18,11 +18,14 @@ import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { writeEngineKnowledge } from './engine-knowledge.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
-import { describeLook, describePlaytest } from './playtest.mjs';
+import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
+
+/** The agents shown pictures with a request: Codex, and a model reached by its API. Claude Code opens them itself. */
+const SEEING_AGENTS = ['codex', 'model'];
 
 /** Where the studio keeps what only the agent needs, inside the game's folder; it is removed once the game is made. */
 export const STUDIO_DIR = path.join('.wing', 'studio');
@@ -35,7 +38,73 @@ export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
 
 const PICTURE_FILE = /\.(?:png|jpe?g|webp|svg)$/i;
 
-/** The first `src/main.ts` of a workspace: a stage and a line of words, for the agent to replace. */
+/**
+ * Wing's skeletons: for each kind of game, modules that run as they are and hold the structure a whole game of that
+ * kind grows on (the flow of its screens, its state, its tables, its rules apart from its view), with stand-ins for
+ * the agent to replace. `skeleton.json` says what each file is.
+ */
+const SKELETONS = path.resolve(import.meta.dirname, 'skeletons');
+
+/** The skeleton of each kind of game that has one of its own; any other 2D game starts from `levels`. */
+const SKELETON_OF = {
+  strategy: 'strategy',
+  management: 'management',
+  idle: 'management',
+  rpg: 'adventure',
+  story: 'adventure',
+  exploration: 'adventure'
+};
+
+/** The skeleton a game starts from: `action3d` for a 3D game, else that of the first of its kinds with one. */
+export function skeletonFor({ mode = '2d', genres = [] } = {}) {
+  if (mode === '3d') return 'action3d';
+  for (const genre of genres) if (SKELETON_OF[genre]) return SKELETON_OF[genre];
+  return 'levels';
+}
+
+/**
+ * Copies the skeleton `name` into `dir`, sized to the stage, and returns what `skeleton.json` says of it; null when
+ * Wing has no such skeleton.
+ */
+export function copySkeleton(dir, name, { width = 960, height = 540 } = {}) {
+  const root = path.join(SKELETONS, name);
+  const description = readJson(path.join(root, 'skeleton.json'));
+  if (!description || !fs.existsSync(path.join(root, 'src', 'main.ts'))) return null;
+  fs.cpSync(path.join(root, 'src'), path.join(dir, 'src'), { recursive: true });
+  const stage = path.join(dir, 'src', 'stage.ts');
+  if (fs.existsSync(stage)) {
+    fs.writeFileSync(
+      stage,
+      fs
+        .readFileSync(stage, 'utf8')
+        .replace(/export const W = \d+;/, `export const W = ${width};`)
+        .replace(/export const H = \d+;/, `export const H = ${height};`)
+    );
+  }
+  return description;
+}
+
+/** What the task says of the skeleton a game starts from. */
+function skeletonSection(skeleton) {
+  if (!skeleton) return '';
+  const files = Object.entries(skeleton.files || {})
+    .map(([file, what]) => `- \`${file}\`: ${what}`)
+    .join('\n');
+  return `## The skeleton
+
+Wing started this folder with its skeleton of ${skeleton.title.replace(/^A /, 'a ')}. It runs as it is. Its flow:
+${skeleton.flow}.
+
+${files}
+
+Build the game on it. Keep its structure: the state in one module, the screens as scenes, the content in tables, the
+rules apart from the view, the state reported to Wing every frame. Replace its stand-ins, names, numbers and shapes
+with the game's own; rename, remove or add scenes and modules as your plan needs. It is a start, not the game: a game
+that still looks like the skeleton is not done.
+`;
+}
+
+/** The first `src/main.ts` of a workspace without a skeleton: a stage and a line of words, for the agent to replace. */
 function starterMain({ mode, width, height }) {
   const call = mode === '3d' ? 'wingPlay3d' : 'wingPlay';
   return `// The game's entry. Replace this with the game: split it into modules under src/ and import them here.
@@ -64,6 +133,11 @@ The project's \`types/egret/\` and \`types/egret7-wing.d.ts\` say exactly what e
 function artSection(mode) {
   return `## Art
 
+- **One style.** Before any other picture, draw \`assets/style.png\`: one picture of the game's world, its main
+  characters and its interface together, in the style the whole game will have. Every other picture follows it: its
+  palette, its line, its light and its proportions. Wing gives it back to you with each later request, in this turn and
+  the edits to come, so that a picture drawn months later still belongs. Without an image tool, write
+  \`assets/style.svg\` instead: the palette as swatches and a figure in the style.
 - If you have an image generation tool, draw each picture with it, in one consistent style, and save it in
   \`assets/\` as \`<name>.png\`: copy it from where the tool kept it. Characters, creatures and items need a
   transparent background: if your tool cannot give one, draw them on a flat pure magenta (#FF00FF) background and mark
@@ -78,9 +152,12 @@ function artSection(mode) {
   many times as the game needs. The main character, which the creator may replace, is \`wing.slot2d('<id>', { ... })\`.
 ${
   mode === '3d'
-    ? `- In 3D, build the models in a module from the engine's shapes with colours and materials, grouped and named (see the
-  cards on models in code and toon figures), or use a \`model3d\` slot through \`wing.slot3d\`. Pictures serve the
-  interface and billboards.
+    ? `- In 3D, give each character, creature and building that should look its best a \`model3d\` slot in
+  \`wing.game.json\`, with a \`prompt\` that describes it fully (shape, materials, colours, the style of
+  \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
+  \`fallback\` is your own model, built in a module from the engine's shapes with colours and materials, grouped and
+  named (see the cards on models in code and toon figures): it stands in until a 3D generation service the creator
+  set up makes the slot's model, which then takes its box and follows it. Pictures serve the interface and billboards.
 `
     : ''
 }- Sound slots: \`{ "id": "sfx-<sound>", "kind": "audio_sfx", "sounds": ["<a sound the code plays>"] }\` and
@@ -95,6 +172,15 @@ const HOOKS_SECTION = `## Wing's hooks
 \`wing.tune\`, \`wing.table\`, \`wing.asset\`, \`wing.slot2d\` / \`wing.slot3d\`, \`wing.tag(node, { id, label, role,
 tunableKeys })\` for what the creator may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
 \`wing.emitEvent('hit' | 'miss' | 'win' | 'fail' | 'milestone', label)\` at its moments.
+
+## Playing itself
+
+Wing checks a game by letting it play itself: it opens the stage with \`autoplay=1\`, and \`wing.autoplay\` is then
+true. In that mode the game plays a whole run by itself, faster (\`game.timeScale\` of 3 or so): the title and the menus
+go on by themselves, the player's side decides by a simple policy or by the game's own AI, and the run reaches an end
+within about a minute of play. Keep it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every
+frame, report with \`wing.state\` the value each system's check names in \`plan.json\`, and \`outcome\`: \`'playing'\`,
+\`'won'\` or \`'lost'\`. Wing reads them while the game plays itself and tells you which systems it saw at work.
 `;
 
 /** The task as the agent reads it in `AGENTS.md`. */
@@ -107,7 +193,8 @@ export function studioTask({
   guidedPrompt = '',
   memoryBrief = '',
   references = [],
-  build = 'core'
+  build = 'core',
+  skeleton = null
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
@@ -176,7 +263,8 @@ Wing runs the work in steps and continues your session for each:
 1. **Now: the plan, and nothing else.** Read the engine's README and the recipe of this kind of game (see The engine),
    then write \`plan.json\` and reply PLANNED:
    \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": "一句话说明规模，例如 6 座城、12 名武将、3 个势力、30 回合",
-   "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态" }],
+   "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
+   "check": { "key": "<the wing.state value it moves>", "expect": "increases" | "decreases" | "changes" } }],
    "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
    Give 2 to 5 milestones, each leaving a game that starts and runs. The first is the core, playable on its own, on the
    skeleton of the whole game; the next ones add the other systems; the last finishes the art, the sound, the first
@@ -192,6 +280,7 @@ Wing runs the work in steps and continues your session for each:
 
 If the game is too small for milestones, give one.
 
+${skeletonSection(skeleton)}
 ${ENGINE_SECTION}
 The recipes and documents describe games built as engine projects of their own. In Wing, build with \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\`
 and the files below: their structure (data and rules apart from the view, an AI that uses the same rules as the
@@ -245,7 +334,18 @@ export function readStudioPlan(dir) {
     .map(system => ({
       name: text(system?.name, 40),
       what: text(system?.what, 300),
-      ...(text(system?.connects, 300) ? { connects: text(system?.connects, 300) } : {})
+      ...(text(system?.connects, 300) ? { connects: text(system?.connects, 300) } : {}),
+      // The value in wing.state that shows the system at work, and how it moves while the game plays itself.
+      ...(text(system?.check?.key, 40)
+        ? {
+            check: {
+              key: text(system.check.key, 40),
+              expect: ['increases', 'decreases', 'changes'].includes(system.check.expect)
+                ? system.check.expect
+                : 'changes'
+            }
+          }
+        : {})
     }))
     .filter(system => system.name)
     .slice(0, 24);
@@ -309,6 +409,69 @@ export function milestonePrompt(plan, index, { look = '', through = plan.milesto
     .join('\n\n');
 }
 
+/** Why a change to a game's roadmap cannot be made: `ROADMAP_INVALID`, answered with 400. */
+export class RoadmapError extends Error {
+  constructor(message) {
+    super(message);
+    this.code = 'ROADMAP_INVALID';
+    this.status = 400;
+  }
+}
+
+/**
+ * Changes a game's roadmap as the creator asks on the co-director's desk: `skip` takes a milestone not yet built out
+ * of it, `up` and `down` move one past its neighbour not yet built, and `add` puts a new one at the end with its
+ * `title` and what it builds (`build`). The project's record (`record`, its `plan`) and the game's `plan.json` change
+ * together. Returns the new record; throws `RoadmapError` with why not.
+ */
+export function editRoadmap(dir, record, { action, index, title = '', build = '' } = {}) {
+  if (!record?.milestones) throw new RoadmapError('这个游戏没有路线图');
+  const milestones = record.milestones.map(milestone => ({ ...milestone }));
+  const at = Number(index);
+  const target = milestones[at];
+  if (action === 'add') {
+    const name = String(title).trim().slice(0, 40);
+    if (!name) throw new RoadmapError('新的一步要有标题');
+    // A plan read with more steps joins the rest into its last, so a step added past the limit would merge into it.
+    if (milestones.length >= STUDIO_MAX_MILESTONES) {
+      throw new RoadmapError(`路线图最多 ${STUDIO_MAX_MILESTONES} 步；更多的改动可以直接用一句话告诉 AI`);
+    }
+    milestones.push({ title: name, build: String(build).trim().slice(0, 600), systems: [], done: false });
+  } else if (!target) {
+    throw new RoadmapError('路线图里没有这一步');
+  } else if (target.done) {
+    throw new RoadmapError('已经搭建的一步不能跳过或挪动');
+  } else if (action === 'skip') {
+    milestones.splice(at, 1);
+  } else if (action === 'up' || action === 'down') {
+    const other = action === 'up' ? at - 1 : at + 1;
+    if (!milestones[other] || milestones[other].done) throw new RoadmapError('这一步不能再往这个方向挪了');
+    [milestones[at], milestones[other]] = [milestones[other], milestones[at]];
+  } else {
+    throw new RoadmapError('不认识的路线图操作');
+  }
+  const next = { ...record, milestones };
+  // The game's own plan.json follows, keeping what else the agent wrote in it.
+  const file = path.join(dir, 'plan.json');
+  const written = readJson(file) || {};
+  fs.writeFileSync(
+    file,
+    JSON.stringify(
+      {
+        ...written,
+        milestones: milestones.map(({ title: name, build: what, systems }) => ({
+          title: name,
+          build: what || '',
+          systems: systems || []
+        }))
+      },
+      null,
+      2
+    ) + '\n'
+  );
+  return next;
+}
+
 /**
  * What the creator's request is when they ask for a later milestone of a game: an edit, made on a copy of the game
  * (`studioEditTask`) or by another writer, that plugs the milestone into the game's skeleton.
@@ -334,7 +497,9 @@ export function milestoneEditRequest(plan, index) {
 
 /**
  * Prepares `dir` for an agent to write a new game in: the task, the engine's knowledge, the genes, the types, the
- * reference pictures and a starting entry. Returns the starting entry's text, to tell whether the agent replaced it.
+ * reference pictures and the game it starts from, the skeleton `skeleton` (`skeletonFor`) or, without one, a starting
+ * entry. Returns the starting game as Wing bundles it (`starter`), to tell whether the agent wrote anything, and the
+ * skeleton's name.
  */
 export function prepareStudioWorkspace({
   dir,
@@ -346,7 +511,8 @@ export function prepareStudioWorkspace({
   guidedPrompt,
   memoryBrief,
   references = [],
-  build = 'core'
+  build = 'core',
+  skeleton = null
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -354,6 +520,8 @@ export function prepareStudioWorkspace({
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief });
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
+  const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
+  if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
   const task = studioTask({
     mode,
     width,
@@ -363,13 +531,12 @@ export function prepareStudioWorkspace({
     guidedPrompt,
     memoryBrief,
     references: copied,
-    build
+    build,
+    skeleton: started
   });
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
-  const starter = starterMain({ mode, width, height });
-  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starter);
   fs.writeFileSync(
     path.join(dir, 'game.mjs'),
     "// Auto-bridged to Modular TypeScript Architecture (edit modules under src/**/*.ts)\nimport './src/main.ts';\n"
@@ -378,7 +545,12 @@ export function prepareStudioWorkspace({
     path.join(dir, 'tuning.json'),
     JSON.stringify({ schemaVersion: 1, parameters: [], presets: [] }, null, 2) + '\n'
   );
-  return { task, starter, references: copied.map(file => path.join(dir, file)) };
+  return {
+    task,
+    starter: bundleModularTsProject(dir),
+    skeleton: started ? skeleton : null,
+    references: copied.map(file => path.join(dir, file))
+  };
 }
 
 /** Copies the creator's pictures into the folder, where any agent may read them; returns their paths in it. */
@@ -634,12 +806,102 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
   };
 }
 
+/** A JSON file as an agent wrote it, with or without a byte order mark; undefined when it is missing or not JSON. */
 function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
   } catch {
     return undefined;
   }
+}
+
+/** The text files of a game that an agent writes, as paths from its folder. */
+function writtenTextFiles(dir) {
+  const top = fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter(name => /\.(?:json|ts|mts|mjs)$/i.test(name))
+        .filter(name => fs.statSync(path.join(dir, name)).isFile())
+    : [];
+  return [
+    ...top,
+    ...filesUnder(dir, 'src').filter(name => /\.(?:[cm]?[jt]s|json)$/i.test(name)),
+    ...filesUnder(dir, 'assets').filter(name => /\.(?:json|svg|atlas)$/i.test(name))
+  ];
+}
+
+/**
+ * Takes the byte order mark off the text files an agent wrote. PowerShell on Windows writes one, and `JSON.parse` and
+ * Wing's own readers refuse it: a plan that starts with one is not read at all.
+ */
+export function stripByteOrderMarks(dir) {
+  for (const name of writtenTextFiles(dir)) {
+    const file = path.join(dir, name);
+    const bytes = fs.readFileSync(file);
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) fs.writeFileSync(file, bytes.subarray(3));
+  }
+}
+
+/** The text files of `dir` an agent may write, each with a hash of its bytes. */
+function textHashes(dir) {
+  return new Map(
+    writtenTextFiles(dir).map(name => [
+      name,
+      crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(path.join(dir, name)))
+        .digest('hex')
+    ])
+  );
+}
+
+/**
+ * Records a turn of an agent in `record`, when `WING_STUDIO_RECORD` names a folder, for Wing's replay tests: the
+ * text files it wrote or changed under `turn-<n>/`, as the repository keeps text (no byte order mark, LF line ends,
+ * one final newline), and in `turn-<n>.json` what it was asked (the first line), its answer, the files it removed,
+ * those it wrote with a byte order mark or CRLF line ends, and the pictures it drew, by name and size only.
+ */
+function recordTurn(record, index, dir, before, prompt, answer) {
+  const after = textHashes(dir);
+  const written = [...after].filter(([name, hash]) => before.get(name) !== hash).map(([name]) => name);
+  const bom = [];
+  const crlf = [];
+  for (const name of written) {
+    let bytes = fs.readFileSync(path.join(dir, name));
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      bom.push(name);
+      bytes = bytes.subarray(3);
+    }
+    let text = bytes.toString('utf8');
+    if (text.includes('\r\n')) crlf.push(name);
+    text = text.replace(/\r\n?/g, '\n').replace(/\n*$/, '\n');
+    const file = path.join(record, `turn-${index}`, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  const pictures = filesUnder(dir, 'assets')
+    .filter(name => /\.(?:png|jpe?g|webp)$/i.test(name))
+    .map(name => ({ name, bytes: fs.statSync(path.join(dir, name)).size }));
+  fs.writeFileSync(
+    path.join(record, `turn-${index}.json`),
+    JSON.stringify(
+      {
+        asked:
+          String(prompt)
+            .split('\n')
+            .find(line => line.trim()) || '',
+        ok: Boolean(answer.ok),
+        answer: answer.ok ? answer.text : answer.error,
+        written,
+        removed: [...before.keys()].filter(name => !after.has(name)),
+        bom,
+        crlf,
+        pictures
+      },
+      null,
+      2
+    ) + '\n'
+  );
 }
 
 /** A file named by the agent, as a path inside `assets/`; null for one outside it. */
@@ -657,9 +919,11 @@ function assetFile(dir, named) {
 export function readStudioResult(dir, { starter = '' } = {}) {
   const mainFile = path.join(dir, 'src', 'main.ts');
   const main = fs.existsSync(mainFile) ? fs.readFileSync(mainFile, 'utf8') : '';
-  if (!main || main === starter)
-    return { problem: 'src/main.ts is still the starting entry: the game is not written yet.' };
-  const code = bundleModularTsProject(dir);
+  const code = main ? bundleModularTsProject(dir) : '';
+  // `starter` is the game Wing started the folder with, as it bundles it.
+  if (!main || (starter && (code === starter || main === starter))) {
+    return { problem: 'The game is still the starting entry Wing wrote: it is not written yet.' };
+  }
   if (!/\bwingPlay(?:3d)?\s*\(/.test(code)) return { problem: 'The game never calls wingPlay or wingPlay3d.' };
   const meta = readJson(path.join(dir, 'wing.game.json'));
   if (!meta || typeof meta !== 'object' || !String(meta.title || '').trim()) {
@@ -798,6 +1062,30 @@ export function finishStudioWorkspace(dir) {
   fs.rmSync(path.join(dir, STUDIO_DIR), { recursive: true, force: true });
 }
 
+/** The game's style picture, `assets/style.png` (or `.jpg`, `.webp`), which every picture follows; null without one. */
+export function stylePicture(dir) {
+  return (
+    ['style.png', 'style.jpg', 'style.jpeg', 'style.webp']
+      .map(name => path.join(dir, 'assets', name))
+      .find(file => fs.existsSync(file)) || null
+  );
+}
+
+/**
+ * A playtest's pictures as the creator sees them while the agent works: each small, with what it shows, and the
+ * systems the playtest saw at work while the game played itself.
+ */
+function shownShots(seen) {
+  return (seen.shots || [])
+    .map(shot => ({ label: shot.label, picture: thumbnailOf(shot.file) }))
+    .filter(shot => shot.picture)
+    .concat(
+      (seen.systems || []).length
+        ? [{ label: seen.systems.map(system => `${system.ok ? '✅' : '❌'} ${system.name}`).join(' '), picture: null }]
+        : []
+    );
+}
+
 /** The first line an agent answered with, as the creator reads it. */
 function answerLine(text) {
   return (
@@ -842,11 +1130,21 @@ export async function runStudio({
 }) {
   const drawn = [];
   let session = '';
+  const record = process.env.WING_STUDIO_RECORD ? path.join(process.env.WING_STUDIO_RECORD, previewId || 'studio') : '';
+  let turns = 0;
   const turn = async (prompt, options = {}) => {
-    const answer = await run(prompt, { ...options, resume: session });
+    // Codex and a model are shown the game's style picture with every request once it exists; Claude Code reads it
+    // from assets/.
+    const style = SEEING_AGENTS.includes(kind) ? stylePicture(dir) : null;
+    const given = options.images || [];
+    const images = style && !given.includes(style) ? [...given, style] : given;
+    const before = record ? textHashes(dir) : null;
+    const answer = await run(prompt, { ...options, images, resume: session });
+    if (record) recordTurn(record, ++turns, dir, before, prompt, answer);
     if (answer.ok) {
       session = answer.session || session;
       drawn.push(...(answer.pictures || []));
+      stripByteOrderMarks(dir);
       await settleStudioArt(dir, { previewId, drawn });
     }
     return answer;
@@ -857,6 +1155,12 @@ export async function runStudio({
   if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
   const answers = [answerLine(first.text)].filter(Boolean);
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
+
+  // What a playtest saw of each system of the plan as it stands, while the game played itself.
+  const judge = seen => {
+    if (seen?.autoplay) seen.systems = checkSystems(readStudioPlan(dir)?.systems || [], seen.autoplay);
+    return seen;
+  };
 
   // The engine's declarations, then what the agent fixed of them, for a few rounds.
   const repairEngine = async (most = engineRounds) => {
@@ -912,11 +1216,12 @@ export async function runStudio({
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
-      const seen = await playtest(`step-${index + 1}`);
+      const seen = judge(await playtest(`step-${index + 1}`));
       if (!seen.skipped) {
         const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
         look = describeLook(seen, { width, height, names });
-        lookImages = kind === 'codex' ? (seen.shots || []).map(shot => shot.file) : [];
+        lookImages = SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [];
+        report('playtest', `🖼️ 第 ${index + 1} 步的试玩截图会随下一步交给 AI`, { shots: shownShots(seen) });
       }
     }
   }
@@ -934,22 +1239,20 @@ export async function runStudio({
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
     report('playtest', `🎮 第 ${round} 轮试玩：正在浏览器里试玩并截图…`);
-    const seen = await playtest(round);
+    const seen = judge(await playtest(round));
     if (seen.skipped) {
       playtests.push({ round, skipped: seen.skipped });
       report('playtest', `ℹ️ 跳过试玩截图：${seen.skipped}`);
       break;
     }
     playtests.push({ round, ...seen });
-    report('playtest', `🖼️ 第 ${round} 轮试玩截图已交给 AI，正在按截图修改…`, {
-      shots: seen.shots?.map(shot => shot.file)
-    });
+    report('playtest', `🖼️ 第 ${round} 轮试玩截图已交给 AI，正在按截图修改…`, { shots: shownShots(seen) });
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
     const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
     const before = workFingerprint(dir);
     const built = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
     const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...built }), {
-      images: kind === 'codex' ? (seen.shots || []).map(shot => shot.file) : []
+      images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : []
     });
     if (!answer.ok) break;
     const changed = workFingerprint(dir) !== before;

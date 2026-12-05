@@ -1,0 +1,16 @@
+{
+  "name": "management",
+  "title": "A management game of days",
+  "flow": "title → prepare (buy stock, upgrade) → shop (customers come; serving them earns money) → summary → prepare … → end (the goal met, or the days run out)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (day, money, goal, stock, upgrade levels, customers served and missed) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (items with cost and price, upgrades), loaded into the state; the goal and the days are tuning.",
+    "src/rules.ts": "Buying, serving, upgrading, how a day ends and when the game does.",
+    "src/scenes/screens.ts": "The title, the summary of a day and the end.",
+    "src/scenes/prepare.ts": "Before opening: buying stock and upgrading.",
+    "src/scenes/shop.ts": "The shop open: a stand-in of customers who want an item and wait; tapping one serves them.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): stocks what sells, upgrades, opens each day and serves every customer."
+  }
+}

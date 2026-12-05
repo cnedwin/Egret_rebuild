@@ -1,0 +1,16 @@
+{
+  "name": "adventure",
+  "title": "A role-playing adventure",
+  "flow": "title → world (travel between places; rest at the first) → battle (in turns) → world … → end (every quest done, or the hero falls)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the hero and how they grow, where they are, the quests done, the fight) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (places and their roads, foes, quests), loaded into the state.",
+    "src/rules.ts": "Travelling, a round of a fight, experience and levels, quests, resting and how the game ends.",
+    "src/scenes/screens.ts": "The title and the end.",
+    "src/scenes/world.ts": "The world map: places, roads, the hero; tapping a linked place goes there.",
+    "src/scenes/battle.ts": "A stand-in fight in turns (attack or rest), to be replaced by the real one.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): heads for the next quest's foe, rests when hurt, fights each round."
+  }
+}
