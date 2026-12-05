@@ -17,6 +17,7 @@ import {
   prepareStudioWorkspace,
   readStudioPlan,
   readStudioResult,
+  runStudio,
   settleStudioArt,
   skeletonFor,
   slotProblems,
@@ -183,6 +184,8 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   assert.match(task, /6\. \*\*Art\.\*\* Every kind of character, creature and building in the world is a model/);
   assert.match(task, /a portrait for each person the player chooses,\s+reads about or talks to/);
   assert.match(task, /every\s+`city-…` takes the model of the slot `city`/);
+  assert.match(task, /A name written out in quotes, `wing\.slot3d\('arrow', …\)`, is a slot of\s+its own/);
+  assert.match(task, /many times with one name for things that\s+look alike/);
   assert.match(task, /cannot read one passed in a variable/);
   assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
   assert.doesNotMatch(task, /The main character, which the creator may replace/);
@@ -222,6 +225,70 @@ test("a game's art slots are checked against its code, and what does not match i
   assert.ok(
     slotProblems(dir).some(problem => /shows the slot `city`, which wing\.game\.json does not declare/.test(problem))
   );
+
+  // A name in quotes needs a slot of its own beside one its name begins with; a name joined with nothing between is
+  // named; a call in a comment is none.
+  fs.writeFileSync(
+    path.join(dir, 'src', 'scenes', 'map.ts'),
+    [
+      "wing.slot3d('player', { label: '主角' });",
+      "wing.slot3d('player-bullet', { label: '子弹' });",
+      "for (let i = 0; i < 9; i++) wing.slot3d('tree' + i, {});",
+      '// wing.slot3d(id, {}) places each thing.'
+    ].join('\n')
+  );
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({ slots: [{ id: 'player', kind: 'model3d', label: '主角', prompt: '披甲的骑士，青铜与皮革' }] })
+  );
+  const named = slotProblems(dir);
+  assert.equal(named.length, 2, named.join('\n'));
+  assert.match(named[0], /shows the slot `player-bullet`, which wing\.game\.json does not declare/);
+  assert.match(named[1], /joins a name straight to `tree`, with no `-` between.*wing\.slot3d\('tree-' \+ …\)/);
+});
+
+test('an edit is asked to fix only the art problems it brings', async t => {
+  const dir = tempDir(t, 'studio-art-edit');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  // The game the creator kept names one model in a variable, which Wing cannot read.
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    'wingPlay3d({ setup(game, wing) { const id = pick(); wing.slot3d(id, {}); } });\n'
+  );
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({ title: '关城', slots: [{ id: 'gate', kind: 'model3d', label: '关城', prompt: '灰石关城' }] })
+  );
+  const asked = [];
+  const edit = change => async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) fs.appendFileSync(path.join(dir, 'src', 'main.ts'), change);
+    return { ok: true, text: '改好了', session: 's' };
+  };
+  const studio = run =>
+    runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run,
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ skipped: 'none' }),
+      previewId: 'art-edit',
+      rounds: 0,
+      edit: true
+    });
+
+  // A change that brings no new problem is not followed by an art turn.
+  assert.equal((await studio(edit('// a quieter wind\n'))).ok, true);
+  assert.equal(asked.length, 1);
+
+  // One that shows a slot it does not declare is asked about that slot alone.
+  asked.length = 0;
+  assert.equal((await studio(edit("wingPlay3d({ setup(game, wing) { wing.slot3d('tower', {}); } });\n"))).ok, true);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /^Wing could not match the game's art slots to its code/);
+  assert.match(asked[1], /shows the slot `tower`/);
+  assert.doesNotMatch(asked[1], /from a variable/);
 });
 
 test('a new game starts from the skeleton of its kind, sized to its stage', t => {
@@ -867,24 +934,36 @@ test("a 3D game's empty model slots are made by the cloud 3D service and kept in
     path.join(dir, 'slots.json'),
     JSON.stringify({
       slots: [
+        { id: 'banner', label: '旗', kind: 'model3d', prompt: 'a silk war banner on a pole' },
         { id: 'hero', label: '骑士', kind: 'model3d', prompt: 'an armored knight in ink-wash style' },
+        { id: 'city', label: '城池', kind: 'model3d', prompt: 'a walled city of grey stone' },
         { id: 'theme-bgm', kind: 'audio_bgm' }
       ]
     })
+  );
+  // The city's model reaches every city the code places, so it is made first; then the knight, placed by its name.
+  fs.writeFileSync(
+    path.join(dir, 'game.mjs'),
+    [
+      "wing.slot3d('hero', { width: 1 });",
+      "for (const c of cities) wing.slot3d('city-' + c.id, { width: 2 });",
+      'wing.slot3d(pickFlag(), {});'
+    ].join('\n')
   );
   const arrived = [];
   const tried = await wing.app.orchestrator.fillModelSlots('knight-3d', {
     onSlot: slot => arrived.push(slot.id),
     pollMs: 10
   });
-  assert.equal(tried.length, 1, JSON.stringify(tried));
-  assert.match(tried[0].glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
-  assert.equal(polls, 2);
-  assert.deepEqual(arrived, ['hero']);
-  const [hero] = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
-  assert.equal(hero.glbUrl, tried[0].glbUrl);
+  assert.equal(tried.length, 3, JSON.stringify(tried));
+  assert.deepEqual(arrived, ['city', 'hero', 'banner']);
+  const made = tried.find(entry => entry.id === 'hero');
+  assert.match(made.glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
+  assert.equal(polls, 4);
+  const hero = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots.find(slot => slot.id === 'hero');
+  assert.equal(hero.glbUrl, made.glbUrl);
   assert.match(hero.lastProvider, /^Tripo 3D/);
-  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(tried[0].glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(made.glbUrl)), 'utf8'), 'glTF model bytes');
   // A slot with its model is not made again.
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
 });

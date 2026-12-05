@@ -274,6 +274,13 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
     .waitFor();
   await page.getByTestId('spark-choice-dimension-2d').click();
   assert.equal(await page.getByTestId('spark-model-service').count(), 0);
+  // Left to Wing, a description it would make 3D says so too, by the words Wing goes by.
+  await page.getByTestId('spark-choice-dimension-auto').click();
+  await page.getByPlaceholder(/例如/).fill('第三人称在雪山里寻找神社');
+  await page.getByTestId('spark-model-service').waitFor();
+  await page.getByPlaceholder(/例如/).fill('一个在海湾退潮时拾贝壳的小游戏');
+  assert.equal(await page.getByTestId('spark-model-service').count(), 0);
+  await page.getByTestId('spark-choice-dimension-2d').click();
   assert.equal(await spine.isDisabled(), false);
   await spine.click();
   assert.equal(await spine.getAttribute('aria-checked'), 'true');

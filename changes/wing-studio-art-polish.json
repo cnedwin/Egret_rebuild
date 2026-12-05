@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing shares a kind's art only where the code builds its names, and lets many things share one model",
+    "body": "Egret Wing now reads how a game's code builds each slot name. Only a kind whose names the code builds, as `'city-' + c.id` or `(u.side ? 'enemy-' : 'ally-') + u.kind`, gives its file to a thing with none of its own, so a `player-bullet` beside `player` no longer shows the player. The studio asks the agent to declare every name it writes in quotes, and points out a name joined with nothing between, such as `'tree' + i`, which no slot could show. A battle game Codex wrote placed its units from two kinds at once; Wing had dropped the six unit slots it declared with their prompts, and now keeps them. Comments are found by the JavaScript tokenizer, so a call in a comment is not read and a regular expression hides no code. A kind gives models only to models and pictures only to pictures, and 2D actors share their kind's picture as 3D things do. One slot id may place many things, each with its own copy of a model loaded once, and a thing the game removes takes its copy with it. A model made before its thing is placed waits for it instead of reloading the stage. In an edit, the art check asks only about the problems the edit brought. Up to eight models are made with Tripo or Meshy, the slots of kinds first. The types the agent reads say how kinds work, and the new-game window says when no 3D service in use can make models."
+  },
+  "zh": {
+    "title": "Egret Wing 只在代码拼出名字的地方共用一类的美术，很多东西可以共用一个模型",
+    "body": "Egret Wing 现在按游戏代码拼槽位名的方式来判断。只有代码拼过名字的类，比如 `'city-' + c.id` 或 `(u.side ? 'enemy-' : 'ally-') + u.kind`，才会把自己的文件给还没有文件的东西，所以挨着 `player` 的 `player-bullet` 不会再显示成主角。工作区会请 Agent 为写在引号里的每个名字声明槽位，也会指出中间没有分隔符的拼接（比如 `'tree' + i`），这样的名字没有槽位能显示。Codex 写过的一个战斗游戏同时从两类拼出兵种名，Wing 此前把它声明的六个兵种槽位连同描述丢掉了，现在会保留。注释按 JavaScript 分词器来认：注释里的调用不再算数，正则表达式也不会把代码藏起来。一类东西只把模型给模型、把图片给图片，2D 角色也像 3D 东西一样共用这一类的图片。同一个槽位名可以摆放很多东西，每个东西有一份模型副本，模型只加载一次；游戏移除某个东西时，它的副本也一起移除。东西还没摆出来时就做好的模型会等它出现，不会重新加载舞台。修改游戏时，美术检查只问这次修改带来的问题。配置了 Tripo 或 Meshy 时最多自动生成八个模型，先做各类东西共用的槽位。Agent 读到的类型说明里写明了这些规则；没有在用能生成模型的 3D 服务时，新建窗口会说明。"
+  }
+}

@@ -24,7 +24,7 @@ import {
   describeEngineProblems,
   engineProblemKey
 } from './engine-check.mjs';
-import { reconcileSlots } from './play-preview.mjs';
+import { reconcileSlots, slotCalls, slotReached, slotServes } from './play-preview.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { engineKnowledgeSection } from './engine-knowledge.mjs';
@@ -205,7 +205,7 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
    - ${LOOK_3D_RULE}
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
-   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d(slotId, { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d(slotId, { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it.
+   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
    - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
    - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
@@ -1698,8 +1698,8 @@ export class AgentOrchestrator {
   /**
    * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center (Tripo or
    * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
-   * most eight, one after another: a slot of a kind gives its model to every thing of the kind, so eight cover the
-   * kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
+   * most eight, one after another, the slots of kinds first: a slot of a kind gives its model to every thing of the
+   * kind, so eight cover the kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
    * Resolves with each slot it tried, with its model or why it has none.
    */
   async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
@@ -1714,10 +1714,25 @@ export class AgentOrchestrator {
         return { slots: [] };
       }
     };
+    // The slot of a kind whose things the code places comes first, as its model reaches all of them; then a slot the
+    // code places by its own name; then the rest.
+    let calls = [];
+    try {
+      calls = slotCalls(bundleModularTsProject(dir)).filter(call => call.call === 'slot3d' && !call.unread);
+    } catch {}
+    const rank = slot =>
+      calls.some(call => call.shared && slotServes(slot.id, call))
+        ? 0
+        : calls.some(call => slotReached(slot.id, call))
+          ? 1
+          : 2;
     const wanted = (read().slots || [])
       .filter(
         slot => slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''))
       )
+      .map((slot, index) => ({ slot, index, rank: rank(slot) }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .map(entry => entry.slot)
       .slice(0, 8);
     const tried = [];
     for (const slot of wanted) {

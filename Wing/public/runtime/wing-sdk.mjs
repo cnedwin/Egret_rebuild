@@ -164,8 +164,23 @@ function createWingController(mode, initialConfig) {
   const audioSlotUrls = new Map();
   /** The sounds an audio slot replaces, when its definition names them; `sfx-<name>` replaces `<name>` otherwise. */
   const slotSounds = { ...(initialConfig.sounds || {}) };
-  /** 3D slots: the stand-in the game moves, and the model that follows it once the slot holds one. */
+  /**
+   * 3D slots, by slot id: every stand-in the game placed with `wing.slot3d`, which the game moves and tests, and the
+   * model that follows it once the slot holds one. An id may have many, as every soldier of a kind does.
+   */
   const modelHolders = new Map();
+  /** The slot id and holder of each stand-in, to let its model go when the game removes it. */
+  const standInHolders = new WeakMap();
+  /** What the workbench was last told of each 3D slot on the stage, so that a kind's many things tell it once. */
+  const announced = new Map();
+  /**
+   * The kinds whose things the game's code names by joining a thing's own name to them, as `'city-' + c.id`: `city`.
+   * Only such a kind gives its file to a thing with none of its own, so that `player-bullet` beside `player` never
+   * shows the player. Wing reads them from the code; a stage booted without them shares nothing.
+   */
+  const slotKindNames = new Set(Array.isArray(initialConfig.kinds) ? initialConfig.kinds.map(String) : []);
+  /** Models loaded once for all the stand-ins that show them, by address, with how many hold each. */
+  const loadedModels = new Map();
 
   /** Whether a slot id names one of the things of the slot `name`: `city-luoyang` of `city`, or of `city-`. */
   function belongsTo(slotId, name) {
@@ -176,21 +191,30 @@ function createWingController(mode, initialConfig) {
   }
 
   /**
-   * The slot whose file a slot id shows. Things that look alike share the slot of their kind: `city-luoyang` shows its
-   * own slot when it holds a file, else `city` (or `city-`), the longest such name that holds one. Null without one.
+   * The slot whose file a slot id shows: its own, when it holds one. Things that look alike share the slot of their
+   * kind: `city-luoyang`, whose name the code builds as `'city-' + c.id`, shows the file of `city` (or `city-`), the
+   * longest such kind holding a file of the sort asked for, a model (`model`) or a picture. Null without one.
    */
-  function slotSource(slotId) {
+  function slotSource(slotId, model) {
     if (slots[slotId]) return slotId;
     let kind = null;
     for (const [name, url] of Object.entries(slots)) {
-      if (url && belongsTo(slotId, name) && (!kind || name.length > kind.length)) kind = name;
+      if (
+        url &&
+        isModelUrl(url) === model &&
+        slotKindNames.has(name.replace(/[-_]+$/, '')) &&
+        belongsTo(slotId, name) &&
+        (!kind || name.length > kind.length)
+      ) {
+        kind = name;
+      }
     }
     return kind;
   }
 
-  /** The file a slot id shows, its own or its kind's (see `slotSource`); null without one. */
-  function slotFile(slotId) {
-    const source = slotSource(slotId);
+  /** The file a slot id shows, a model or a picture as `model` asks, its own or its kind's; null without one. */
+  function slotFile(slotId, model) {
+    const source = slotSource(slotId, model);
     return source ? slots[source] : null;
   }
   let bgmAudioEl = null;
@@ -641,7 +665,9 @@ function createWingController(mode, initialConfig) {
     return typeof url === 'string' && (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url) || url.startsWith('data:audio/'));
   }
 
+  /** Gives a picture, skeleton or sound slot a file, from the workbench. */
   async function applySlot2D(slotId, url) {
+    const before = new Map([...slotHolders.keys()].map(id => [id, slotFile(id, false)]));
     slots[slotId] = url;
     if (isAudioUrl(url) || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
       if (!url) {
@@ -660,10 +686,27 @@ function createWingController(mode, initialConfig) {
       return;
     }
 
+    const g = runtime.rawGame;
+    if (!g) return;
+    // A picture the game draws through `wing.asset`, and the things of the slot's kind, read the file when they were
+    // made: the stage loads again to show the new one.
+    const ofKind = [...slotHolders.keys()].some(id => id !== slotId && slotFile(id, false) !== before.get(id));
+    if (!slotHolders.has(slotId) || ofKind) {
+      postToWorkbench('slot-reload', { slotId });
+      return;
+    }
+    // Emptied, a thing of a kind shows its kind's picture again.
+    const source = slotSource(slotId, false);
+    await showSlot2D(slotId, source ? slots[source] : null, source || slotId);
+  }
+
+  /**
+   * Shows a file in the stand-in of a `wing.slot2d` call, or its own drawing again without one. `source` is the slot
+   * whose file it is, its own or its kind's, which the workbench hears of.
+   */
+  async function showSlot2D(slotId, url, source = slotId) {
     const holder = slotHolders.get(slotId);
     const g = runtime.rawGame;
-    // A picture the game draws through `wing.asset` was read when it was drawn: the stage loads again to show the new one.
-    if (!holder && g) postToWorkbench('slot-reload', { slotId });
     if (!holder || !g) return;
 
     const clearMountedVisuals = () => {
@@ -780,7 +823,7 @@ function createWingController(mode, initialConfig) {
           };
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
           postToWorkbench('slot-applied', {
-            slotId,
+            slotId: source,
             url,
             spine: true,
             animations: Object.keys(spineDoc.animations || {})
@@ -810,7 +853,7 @@ function createWingController(mode, initialConfig) {
           clearMountedVisuals();
           holder.animSprites = loaded;
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-          postToWorkbench('slot-applied', { slotId, url, animated: true, frameCount: loaded.length });
+          postToWorkbench('slot-applied', { slotId: source, url, animated: true, frameCount: loaded.length });
           return;
         }
       }
@@ -826,7 +869,7 @@ function createWingController(mode, initialConfig) {
       clearMountedVisuals();
       holder.imageSprite = img;
       if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-      postToWorkbench('slot-applied', { slotId, url });
+      postToWorkbench('slot-applied', { slotId: source, url });
     } catch (err) {
       runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
     }
@@ -891,12 +934,42 @@ function createWingController(mode, initialConfig) {
       holder.model = null;
     }
     if (holder.asset) {
-      try {
-        holder.asset.dispose();
-      } catch {}
+      releaseModel(holder.asset);
       holder.asset = null;
     }
     if (holder.placeholder && !holder.placeholder.removed) holder.placeholder.visible = true;
+  }
+
+  /**
+   * The model at `url`, loaded once however many stand-ins show it: a hold on it, which the stand-in lets go with
+   * `releaseModel`. A load that fails is tried again by the next stand-in.
+   */
+  function holdModel(url) {
+    let entry = loadedModels.get(url);
+    if (!entry) {
+      entry = { url, users: 0, loading: runtime.loadGltf(url) };
+      loadedModels.set(url, entry);
+      const made = entry;
+      entry.loading.catch(() => {
+        if (loadedModels.get(url) === made) loadedModels.delete(url);
+      });
+    }
+    entry.users++;
+    return entry;
+  }
+
+  /** Lets go of a hold on a loaded model; the last to let go releases its geometries, materials and textures. */
+  function releaseModel(entry) {
+    if (--entry.users > 0) return;
+    if (loadedModels.get(entry.url) === entry) loadedModels.delete(entry.url);
+    entry.loading.then(
+      asset => {
+        try {
+          asset.dispose();
+        } catch {}
+      },
+      () => {}
+    );
   }
 
   /** Places a slot's model where its stand-in is: the same middle, standing on the same ground, turned the same way. */
@@ -914,69 +987,102 @@ function createWingController(mode, initialConfig) {
     model.rotationY = ph.rotationY;
   }
 
-  /** Keeps a warning once, however many stand-ins of one kind give it. */
+  /** Keeps a warning once, however many stand-ins showing the slot `source` give it. */
   function warnOnce(text) {
     if (!runtime.warnings.includes(text)) runtime.warnings.push(text);
   }
 
   /**
-   * Puts the model at `url` where a stand-in is, fitted into its box; without a model the stand-in shows again.
-   * Resolves whether a model was placed.
+   * Puts the model at `url`, the file of the slot `source`, where a stand-in is, fitted into its box; without a model
+   * the stand-in shows again. Resolves whether a model was placed.
    */
-  async function placeModel(slotId, holder, url) {
+  async function placeModel(holder, url, source) {
     const g = runtime.rawGame;
     if (!g) return false;
     const ticket = ++holder.ticket;
     clearSlotModel(holder);
     if (!isModelUrl(url)) {
       // A picture, such as a model's preview, cannot stand in a 3D world; the game keeps its own shapes.
-      if (url) warnOnce(`资产槽 ${slotId} 需要 .glb 或 .gltf 模型，收到的是 ${url}`);
+      if (url) warnOnce(`资产槽 ${source} 需要 .glb 或 .gltf 模型，收到的是 ${url}`);
       return false;
     }
     if (!runtime.loadGltf) {
-      warnOnce(`资产槽 ${slotId}：当前引擎不能加载 glTF 模型`);
+      warnOnce(`资产槽 ${source}：当前引擎不能加载 glTF 模型`);
       return false;
     }
     try {
-      const asset = await runtime.loadGltf(url);
-      if (ticket !== holder.ticket || holder.placeholder.removed) {
-        asset.dispose();
+      // The stand-in holds the load from now on: a newer file or its leaving lets it go.
+      holder.asset = holdModel(url);
+      const asset = await holder.asset.loading;
+      if (ticket !== holder.ticket) return false;
+      if (holder.placeholder.removed) {
+        clearSlotModel(holder);
         return false;
       }
-      const model = g.add(asset.scene, { x: holder.placeholder.x, y: holder.placeholder.y, z: holder.placeholder.z });
+      // Each stand-in shows a copy of the model, sharing its geometries and materials.
+      const scene = typeof asset.scene?.clone === 'function' ? asset.scene.clone(true) : asset.scene;
+      const model = g.add(scene, { x: holder.placeholder.x, y: holder.placeholder.y, z: holder.placeholder.z });
       const ph = holder.placeholder;
       const ratios = [ph.halfX / model.halfX, ph.halfY / model.halfY, ph.halfZ / model.halfZ].filter(
         ratio => Number.isFinite(ratio) && ratio > 0
       );
       holder.fit = ratios.length ? Math.min(...ratios) : 1;
-      holder.asset = asset;
       holder.model = model;
       followStandIn(holder);
       ph.visible = false;
       return true;
     } catch (err) {
-      warnOnce(`资产槽 ${slotId} 的模型加载失败: ${err?.message || err}`);
+      if (ticket === holder.ticket) clearSlotModel(holder);
+      warnOnce(`资产槽 ${source} 的模型加载失败: ${err?.message || err}`);
       return false;
     }
   }
 
+  /** Lets a stand-in go, with its model and any model still loading for it. */
+  function dropStandIn(slotId, holder) {
+    holder.ticket++;
+    clearSlotModel(holder);
+    const holders = modelHolders.get(slotId);
+    if (!holders) return;
+    holders.delete(holder);
+    if (!holders.size) modelHolders.delete(slotId);
+  }
+
+  /** Every stand-in still in the world, as `[slot id, holder]`; one that has left it lets its model go. */
+  function standIns() {
+    const found = [];
+    for (const [slotId, holders] of [...modelHolders]) {
+      for (const holder of [...holders]) {
+        if (holder.placeholder?.removed) dropStandIn(slotId, holder);
+        else found.push([slotId, holder]);
+      }
+    }
+    return found;
+  }
+
   /**
    * Gives a 3D slot a file, from the workbench: each stand-in that shows the slot, its own or one of its kind, takes
-   * the model, or shows its own shapes again when the slot is emptied.
+   * the model, or shows its own shapes again when the slot is emptied. With no stand-in in the world, the file waits
+   * for the next one the game places.
    */
   async function applySlot3D(slotId, url) {
-    const before = new Map([...modelHolders.keys()].map(id => [id, slotFile(id)]));
+    const shown = standIns();
+    const before = new Map(shown.map(([id]) => [id, slotFile(id, true)]));
     slots[slotId] = url;
-    const changed = [...modelHolders].filter(([id]) => id === slotId || slotFile(id) !== before.get(id));
+    const changed = shown.filter(([id]) => id === slotId || slotFile(id, true) !== before.get(id));
     if (!changed.length || !runtime.rawGame) return;
-    const placed = await Promise.all(changed.map(([id, holder]) => placeModel(id, holder, slotFile(id))));
-    if (placed.some(Boolean)) postToWorkbench('slot-applied', { slotId, url });
-    else if (!isModelUrl(url)) postToWorkbench('slot-applied', { slotId, url: null });
+    const placed = await Promise.all(
+      changed.map(([id, holder]) => placeModel(holder, slotFile(id, true), slotSource(id, true) || id))
+    );
+    const told = placed.some(Boolean) ? url : isModelUrl(url) ? undefined : null;
+    if (told === undefined) return;
+    announced.set(slotId, told);
+    postToWorkbench('slot-applied', { slotId, url: told });
   }
 
   /** Whether a slot is shown by 3D stand-ins: its own, or those of its kind. */
   function holdsModels(slotId) {
-    return [...modelHolders.keys()].some(id => id === slotId || belongsTo(id, slotId));
+    return standIns().some(([id]) => id === slotId || belongsTo(id, slotId));
   }
 
   const wing = {
@@ -992,10 +1098,10 @@ function createWingController(mode, initialConfig) {
     },
     /**
      * The file a slot holds, to draw it as often as the game needs with `game.image`: the slot's own, or that of its
-     * kind (`portrait` for `portrait-caocao`); null for an empty slot.
+     * kind (`portrait` for `portrait-caocao`, when the code builds the name as `'portrait-' + id`); null without one.
      */
     asset(slotId) {
-      return slotFile(slotId);
+      return slotFile(slotId, false);
     },
     tune(key, fallback) {
       if (Object.prototype.hasOwnProperty.call(tuning, key)) {
@@ -1052,16 +1158,17 @@ function createWingController(mode, initialConfig) {
         actionTimer: 0,
         hurtTimer: 0
       });
-      if (slots[slotId]) {
-        void applySlot2D(slotId, slots[slotId]);
-      }
+      // One of the things of a kind, with no file of its own, shows the picture of its kind.
+      const source = slotSource(slotId, false);
+      if (source) void showSlot2D(slotId, slots[source], source);
       return container;
     },
     /**
      * A replaceable 3D model. The game moves and tests the stand-in it returns, made by `fallback` or a box of the
      * given size; once the slot holds a .glb or .gltf model, the model is fitted into the stand-in's box and follows it.
-     * Each id holds one stand-in; things of one kind (`city-luoyang`, `city-xuchang`) take the model of the slot of
-     * their kind (`city`) unless their own slot holds one.
+     * An id may have many stand-ins, each with its model, and a stand-in the game removes takes its model with it.
+     * Things of one kind, whose names the code builds as `'city-' + c.id`, take the model of the slot of their kind
+     * (`city`) until their own slot holds one.
      */
     slot3d(slotId, opts = {}) {
       const g = runtime.rawGame;
@@ -1080,17 +1187,19 @@ function createWingController(mode, initialConfig) {
         tunableKeys: opts.tunableKeys || [],
         source: parseCallerLine()
       });
-      const previous = modelHolders.get(slotId);
-      if (previous) clearSlotModel(previous);
       const holder = { placeholder, model: null, asset: null, fit: 1, ticket: 0 };
-      modelHolders.set(slotId, holder);
-      // The workbench hears which slot's file is on the stage: the slot of the kind, for one of its things.
-      const source = slotSource(slotId);
+      if (!modelHolders.has(slotId)) modelHolders.set(slotId, new Set());
+      modelHolders.get(slotId).add(holder);
+      if (placeholder && typeof placeholder === 'object') standInHolders.set(placeholder, [slotId, holder]);
+      // The workbench hears once which slot's file is on the stage: the slot of the kind, for one of its things.
+      const source = slotSource(slotId, true);
       if (source) {
         const url = slots[source];
-        void placeModel(slotId, holder, url).then(placed => {
-          if (placed) postToWorkbench('slot-applied', { slotId: source, url });
-          else if (!isModelUrl(url)) postToWorkbench('slot-applied', { slotId: source, url: null });
+        void placeModel(holder, url, source).then(placed => {
+          const told = placed ? url : isModelUrl(url) ? undefined : null;
+          if (told === undefined || announced.get(source) === told) return;
+          announced.set(source, told);
+          postToWorkbench('slot-applied', { slotId: source, url: told });
         });
       }
       return placeholder;
@@ -2072,18 +2181,20 @@ function createWingController(mode, initialConfig) {
         if (prop === 'remove') {
           return item => {
             if (item && item.__wingEntityId) entities.delete(item.__wingEntityId);
-            return target.remove(item);
+            const result = target.remove(item);
+            // A removed stand-in takes the model that followed it.
+            const standIn = item && typeof item === 'object' ? standInHolders.get(item) : null;
+            if (standIn) dropStandIn(...standIn);
+            return result;
           };
         }
         if (prop === 'restart') {
           return async () => {
             entities.clear();
             slotHolders.clear();
-            for (const holder of modelHolders.values()) {
-              holder.ticket++;
-              clearSlotModel(holder);
-            }
+            for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
             modelHolders.clear();
+            announced.clear();
             entitySeq = 1;
             if (!runtime.replaying) {
               runtime.currentRunInputs = [];
@@ -2142,7 +2253,7 @@ function createWingController(mode, initialConfig) {
       captureThumb(null);
     }
 
-    for (const holder of modelHolders.values()) {
+    for (const [, holder] of standIns()) {
       if (holder.model) followStandIn(holder);
     }
 
@@ -2645,7 +2756,10 @@ function createWingController(mode, initialConfig) {
       return JSON.parse(JSON.stringify(layout));
     },
     setSlot(slotId, url) {
-      return holdsModels(slotId) ? applySlot3D(slotId, url) : applySlot2D(slotId, url);
+      // A model, or a model slot emptied, goes the 3D way even before the game places a stand-in for it: it waits for
+      // one, where a picture would load the stage again.
+      const model = holdsModels(slotId) || isModelUrl(url) || (!url && isModelUrl(slots[slotId]));
+      return model ? applySlot3D(slotId, url) : applySlot2D(slotId, url);
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);

@@ -118,7 +118,10 @@ if (studio) {
   } else if (editing && !resumed) {
     reply = '这个改动不需要修改文件';
     if (process.env.FAKE_AGENT_STUDIO !== 'idle') {
-      fs.appendFileSync('src/main.ts', "\n// a lantern by the shore: wing.asset('lantern')\n");
+      fs.appendFileSync(
+        'src/main.ts',
+        "\n// a lantern by the shore\nexport const lantern = (w: { asset(id: string): string | null }) => w.asset('lantern');\n"
+      );
       fs.writeFileSync(
         'assets/lantern.svg',
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="#fc0"/></svg>'
@@ -158,7 +161,7 @@ if (studio) {
     fs.writeFileSync(
       'src/main.ts',
       gameMjs.replace("'/runtime/wing-sdk.mjs'", "'@egret/wing/runtime'") +
-        "\n// The art: wing.asset('hero-art'), wing.asset('fish')\n"
+        "\n// The art, drawn by its slots.\nexport const art = (w: { asset(id: string): string | null }) => [w.asset('hero-art'), w.asset('fish')];\n"
     );
     fs.writeFileSync(
       'assets/hero.svg',

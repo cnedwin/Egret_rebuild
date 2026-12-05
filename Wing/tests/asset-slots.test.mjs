@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { normalizeSlot, projectBoot, projectSlots, reconcileSlots, slotCalls } from '../server/play-preview.mjs';
+import {
+  normalizeSlot,
+  projectBoot,
+  projectSlots,
+  reconcileSlots,
+  slotCalls,
+  slotKinds
+} from '../server/play-preview.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const games = path.join(wing, 'games');
@@ -203,7 +210,59 @@ test('a slot of a kind serves the things the code names by joining their own nam
   );
 });
 
-test("things of one kind take the model of their kind's slot, unless their own slot holds one", async t => {
+// A name in quotes is a slot of its own, even beside a slot whose name begins it: a bullet beside `player` showed the
+// player's model, and a kind none of whose things the code builds stood as a slot nothing could show.
+test('a name in quotes is a slot of its own, and only names joined with a dash are things of a kind', () => {
+  const code = [
+    // A quote or a slash in a regular expression or a string is no comment.
+    "const clean = s => s.replace(/'/g, '').replace(/\\/*$/, '');",
+    "const api = 'https://example.com/';",
+    "w.slot3d('player', { label: '主角' });",
+    "w.slot3d('player-bullet', { label: '子弹' });",
+    "w.slot3d('city-capital', {});",
+    "for (let i = 0; i < 9; i++) w.slot3d('tree' + i, {});",
+    "const id = 'army-' + unit.id; w.slot3d(id, {});",
+    // A battle game Codex wrote placed its units so; Wing dropped the six unit slots it declared with their prompts.
+    "w.slot3d((u.side ? 'enemy-' : 'ally-') + u.kind, { width: 1 });",
+    'w.asset(`face${p.id}`);',
+    '/** Each thing is `wing.slot3d(id, opts)`. */',
+    "// w.slot3d('ghost', {});"
+  ].join('\n');
+  assert.deepEqual(
+    slotCalls(code).map(call =>
+      call.unread ? `${call.call} ? ${call.joined || ''}`.trim() : `${call.call} ${call.id}${call.shared ? ' *' : ''}`
+    ),
+    [
+      'slot3d player',
+      'slot3d player-bullet',
+      'slot3d city-capital',
+      'slot3d ? tree',
+      'slot3d ?',
+      'slot3d enemy *',
+      'slot3d ally *',
+      'asset ? face'
+    ]
+  );
+  // Only the kinds whose names the code builds give their files to things without their own.
+  assert.deepEqual(slotKinds(code).sort(), ['ally', 'army', 'enemy']);
+  const kept = reconcileSlots(
+    [
+      { id: 'player', kind: 'model3d', label: '主角', prompt: '披甲的骑士' },
+      { id: 'city', kind: 'model3d', label: '城池', prompt: '灰石城墙' },
+      { id: 'city-capital', kind: 'model3d', label: '都城', prompt: '金顶宫城' },
+      { id: 'ally-spear', kind: 'model3d', label: '我军枪兵', prompt: '持长枪的步兵方阵' },
+      { id: 'enemy-horse', kind: 'model3d', label: '敌军骑兵', prompt: '黑甲骑兵' }
+    ],
+    code,
+    '3d'
+  );
+  assert.deepEqual(
+    kept.map(slot => slot.id),
+    ['player', 'city-capital', 'ally-spear', 'enemy-horse', 'player-bullet']
+  );
+});
+
+test("things of a kind the code builds take the model of their kind's slot, and share one load of it", async t => {
   const previous = { window: globalThis.window };
   t.after(() => {
     globalThis.window = previous.window;
@@ -211,13 +270,18 @@ test("things of one kind take the model of their kind's slot, unless their own s
   const loaded = [];
   const told = [];
   const thing = () => ({ x: 0, y: 0, z: 0, halfX: 1, halfY: 1, halfZ: 1, scale: 1, rotationY: 0, visible: true });
+  const models = [];
   const game = {
     keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
     pointer: { x: 0, y: 0, down: false },
     sfx: { play: () => {} },
     time: 0,
     box: () => thing(),
-    add: () => thing(),
+    add: () => {
+      const model = thing();
+      models.push(model);
+      return model;
+    },
     remove: body => {
       body.removed = true;
     }
@@ -229,7 +293,15 @@ test("things of one kind take the model of their kind's slot, unless their own s
     __WING_STANDALONE_EGRET__: true,
     __WING_INLINE_BOOT__: {
       tuning: {},
-      slots: { city: '/m/city.glb', 'city-capital': '/m/capital.glb', portrait: '/p/face.png' },
+      slots: {
+        city: '/m/city.glb',
+        'city-capital': '/m/capital.glb',
+        player: '/m/player.glb',
+        soldier: '/m/soldier.glb',
+        portrait: '/p/face.png'
+      },
+      // The kinds whose names the game's code builds, as `'city-' + c.id`.
+      kinds: ['city', 'portrait', 'horse'],
       tables: {},
       layout: {}
     },
@@ -248,23 +320,33 @@ test("things of one kind take the model of their kind's slot, unless their own s
   globalThis.window = page;
   const { wingPlay3d } = await import('../public/runtime/wing-sdk.mjs');
   let wing;
+  let stage;
+  const soldiers = [];
   await wingPlay3d({
-    setup(_game, context) {
+    setup(wrapped, context) {
       wing = context;
+      stage = wrapped;
       wing.slot3d('city-luoyang', {});
       wing.slot3d('city-capital', {});
+      wing.slot3d('player-bullet', {});
       wing.slot3d('gate', {});
+      soldiers.push(wing.slot3d('soldier', {}), wing.slot3d('soldier', {}));
     }
   });
   const settle = () => new Promise(resolve => setTimeout(resolve, 10));
   await settle();
-  assert.deepEqual(loaded.sort(), ['/m/capital.glb', '/m/city.glb']);
+  // Luoyang shows the city, the capital its own model, and the bullet, of no kind the code builds, its box. The two
+  // soldiers share one load of their model.
+  assert.deepEqual(loaded.sort(), ['/m/capital.glb', '/m/city.glb', '/m/soldier.glb']);
   assert.equal(wing.asset('portrait-caocao'), '/p/face.png');
   assert.equal(wing.asset('portraits'), null);
+  // A picture is never a model's file, nor a model a picture's.
+  assert.equal(wing.asset('city-hall'), null);
   const applied = () => told.filter(message => message.type === 'slot-applied').map(m => [m.slotId, m.url]);
   assert.deepEqual(applied().sort(), [
     ['city', '/m/city.glb'],
-    ['city-capital', '/m/capital.glb']
+    ['city-capital', '/m/capital.glb'],
+    ['soldier', '/m/soldier.glb']
   ]);
 
   // A new model for the kind reaches every city of it but the one with a model of its own.
@@ -273,10 +355,113 @@ test("things of one kind take the model of their kind's slot, unless their own s
   await page.__wingController.setSlot('city', '/m/city-2.glb');
   assert.deepEqual(loaded, ['/m/city-2.glb']);
   assert.deepEqual(applied(), [['city', '/m/city-2.glb']]);
-  // Emptied, the capital's own slot gives way to its kind's.
+  // Emptied, the capital shows its kind's model, already loaded for Luoyang.
   loaded.length = 0;
   await page.__wingController.setSlot('city-capital', null);
-  assert.deepEqual(loaded, ['/m/city-2.glb']);
+  assert.deepEqual(loaded, []);
+  assert.deepEqual(applied().at(-1), ['city-capital', null]);
+  // Luoyang takes a model of its own, and the kind's again when its slot is emptied.
+  await page.__wingController.setSlot('city-luoyang', '/m/luoyang.glb');
+  await page.__wingController.setSlot('city-luoyang', null);
+  assert.deepEqual(loaded, ['/m/luoyang.glb']);
+
+  // Every soldier has its model; one the game removes takes its model with it, and a new model reaches the rest.
+  const soldierModels = models.filter(model => !model.removed).length;
+  stage.remove(soldiers[0]);
+  assert.equal(models.filter(model => !model.removed).length, soldierModels - 1);
+  loaded.length = 0;
+  await page.__wingController.setSlot('soldier', '/m/soldier-2.glb');
+  assert.deepEqual(loaded, ['/m/soldier-2.glb']);
+
+  // A model that arrives before its stand-in waits for it, without loading the stage again.
+  told.length = 0;
+  loaded.length = 0;
+  await page.__wingController.setSlot('horse', '/m/horse.glb');
+  assert.deepEqual(loaded, []);
+  assert.ok(!told.some(message => message.type === 'slot-reload'));
+  wing.slot3d('horse-red', {});
+  await settle();
+  assert.deepEqual(loaded, ['/m/horse.glb']);
+});
+
+test("in 2D, things of a kind the code builds show their kind's picture, and a new one reaches them all", async t => {
+  const previous = {
+    window: globalThis.window,
+    standalone: globalThis.__WING_STANDALONE_EGRET__,
+    egret: globalThis.Egret
+  };
+  t.after(() => {
+    globalThis.window = previous.window;
+    globalThis.__WING_STANDALONE_EGRET__ = previous.standalone;
+    globalThis.Egret = previous.egret;
+  });
+  const drawn = [];
+  const told = [];
+  const node = () => ({ x: 0, y: 0, visible: true });
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play: () => {} },
+    time: 0,
+    sprite: () => node(),
+    async image(url) {
+      drawn.push(url);
+      return node();
+    },
+    remove: () => {}
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: message => told.push(message) },
+    __WING_INLINE_BOOT__: {
+      tuning: {},
+      slots: { enemy: '/p/enemy.png', hero: '/p/hero.png', boss: '/m/boss.glb' },
+      kinds: ['enemy', 'boss'],
+      tables: {},
+      layout: {}
+    }
+  };
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  globalThis.Egret = {
+    async play(options) {
+      await options.setup(game);
+      return game;
+    }
+  };
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  await wingPlay({
+    setup(_game, wing) {
+      wing.slot2d('enemy', {});
+      wing.slot2d('enemy-bat', {});
+      wing.slot2d('hero-shadow', {});
+      wing.slot2d('boss-1', {});
+    }
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 10));
+  await settle();
+  const said = type => told.filter(message => message.type === type).map(m => [m.slotId, m.url]);
+  // The enemy and the bat show the enemy; the hero's shadow, of no kind the code builds, keeps its own drawing; a model
+  // is no picture for the boss.
+  assert.deepEqual(drawn, ['/p/enemy.png', '/p/enemy.png']);
+  assert.deepEqual(said('slot-applied'), [
+    ['enemy', '/p/enemy.png'],
+    ['enemy', '/p/enemy.png']
+  ]);
+
+  // A new picture for the kind loads the stage again, though the enemy has an actor of its own: the bat took the old
+  // picture when it was made.
+  told.length = 0;
+  drawn.length = 0;
+  const controller = globalThis.window.__wingController;
+  await controller.setSlot('enemy', '/p/enemy-2.png');
+  assert.deepEqual(said('slot-reload'), [['enemy', undefined]]);
+  assert.deepEqual(drawn, []);
+  // The shadow's own picture shows at once.
+  told.length = 0;
+  await controller.setSlot('hero-shadow', '/p/shadow.png');
+  assert.deepEqual(drawn, ['/p/shadow.png']);
+  assert.deepEqual(said('slot-applied'), [['hero-shadow', '/p/shadow.png']]);
 });
 
 test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {
@@ -287,6 +472,8 @@ test("a stage boots with each slot's model or file and the sounds its audio slot
     'sfx-coin': assets + 'chime.wav'
   });
   assert.deepEqual(boot.sounds, { 'sfx-powerup': ['powerup', 'jump'] });
+  // Its code builds no names of a kind, so no slot gives its file to another.
+  assert.deepEqual(boot.kinds, []);
 });
 
 test('an exported page carries a slot model and sound under their own types', t => {
@@ -302,6 +489,8 @@ test('an exported page carries a slot model and sound under their own types', t 
   assert.match(boot.slots['sfx-powerup'], /^data:audio\/wav;base64,/);
   assert.equal(file(boot.slots['sfx-powerup']), 'RIFF-sound');
   assert.deepEqual(boot.sounds, { 'sfx-powerup': ['powerup', 'jump'] });
+  // Its code builds no names of a kind, so no slot gives its file to another.
+  assert.deepEqual(boot.kinds, []);
 });
 
 test('a template slot change lands in one copy, and its model and sound reach the running game', {
