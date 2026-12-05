@@ -773,7 +773,9 @@ test('a model reached by its API works in the studio through the actions Wing do
         return answer([
           { action: 'list', path: '' },
           { action: 'read', path: 'src/main.ts' },
-          { action: 'write', path: '../escape.ts', content: 'export {};' }
+          { action: 'write', path: '../escape.ts', content: 'export {};' },
+          { action: 'write', path: 'src/../wing.project.json', content: '{}' },
+          { action: 'read', path: '/src/main.ts' }
         ]);
       }
       const plan = {
@@ -850,6 +852,9 @@ test('a model reached by its API works in the studio through the actions Wing do
   assert.match(seen, /### list\n[\s\S]*src\/main\.ts/);
   assert.match(seen, /### read src\/main\.ts\n[\s\S]*wing\.scenes/);
   assert.match(seen, /### write \.\.\/escape\.ts\nRefused: the path is outside the folder\./);
+  // A path that climbs back out of src/ is judged where it leads, and a leading slash means the folder.
+  assert.match(seen, /### write wing\.project\.json\nRefused: Wing writes no such file for you\./);
+  assert.equal(seen.split('### read src/main.ts\n').length - 1, 2);
   // The milestone continued the same conversation, and a file the model may not write was refused.
   const built = asked.find(body => /=== REQUEST ===\s*MILESTONE 1 of 2/.test(body.messages.at(-1).content));
   assert.match(built.messages.at(-1).content, /Now: the plan, and nothing else/);
@@ -910,6 +915,38 @@ test('a model that answers without actions is let go after three answers', async
   assert.equal(outcome.ok, false);
   assert.match(outcome.error, /连续 3 次/);
   assert.equal(calls, 3);
+});
+
+test('a long model session sends its earlier files by name, to be read again, and keeps the request whole', async t => {
+  const { createModelAgent } = await import('../server/model-studio.mjs');
+  const dir = tempDir(t, 'model-session');
+  const body = Array.from({ length: 50 }, (_, line) => `export const line${line} = ${line};`).join('\n');
+  const prompts = [];
+  const steps = [
+    [{ action: 'write', path: 'src/data.ts', content: body }],
+    ...Array.from({ length: 4 }, () => [{ action: 'read', path: 'src/data.ts' }]),
+    [{ action: 'done', say: '写好了' }]
+  ];
+  const agent = createModelAgent({
+    byok: {
+      generateMultimodalText: async ({ userPrompt }) => {
+        prompts.push(userPrompt);
+        return { text: '```json\n' + JSON.stringify(steps[prompts.length - 1]) + '\n```' };
+      }
+    },
+    dir
+  });
+  const outcome = await agent.run('THE WHOLE REQUEST');
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.text, '写好了');
+  assert.equal(fs.readFileSync(path.join(dir, 'src', 'data.ts'), 'utf8'), body);
+  const last = prompts.at(-1);
+  assert.match(last, /=== REQUEST ===\nTHE WHOLE REQUEST/);
+  assert.match(last, /- write src\/data\.ts \(50 lines\)/);
+  // The file is in the latest reads in full, and its first writing only by name.
+  const latestReads = last.split('=== WHAT CAME OF IT ===').slice(-3).join('');
+  assert.ok(latestReads.includes('export const line49 = 49;'));
+  assert.ok(!last.split('=== YOUR ANSWER ===')[1].includes('export const line49'));
 });
 
 // Games a real agent wrote, recorded turn by turn and replayed by the stand-in agent (scripts/studio-replay-fixture.mjs):

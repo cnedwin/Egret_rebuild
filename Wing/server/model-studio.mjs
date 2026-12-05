@@ -45,14 +45,20 @@ export function readActions(text) {
   }
 }
 
-/** A path a model named, inside `dir`; null for one outside it. */
+/**
+ * A path a model named, inside `dir`, with its path from `dir` as it resolves (so `src/../x` is `x`); null for one
+ * outside it.
+ */
 function inside(dir, named) {
-  const relative = String(named ?? '')
-    .replace(/\\/g, '/')
-    .replace(/^\.?\//, '');
   const root = path.resolve(dir);
-  const file = path.resolve(root, relative);
-  return file === root || file.startsWith(root + path.sep) ? { file, relative } : null;
+  const file = path.resolve(
+    root,
+    String(named ?? '')
+      .replace(/\\/g, '/')
+      .replace(/^\.?\/+/, '')
+  );
+  if (file !== root && !file.startsWith(root + path.sep)) return null;
+  return { file, relative: path.relative(root, file).split(path.sep).join('/') };
 }
 
 function walk(root, at, limit = 400) {
@@ -127,16 +133,39 @@ function actionNote(action) {
 }
 
 /**
- * The conversation as one request: the creator's requests in full, the model's answers, and what Wing answered, the
- * latest in full and the earlier shortened, so that a long session still fits.
+ * An earlier entry of the conversation, shortened: a model's answer to the actions it asked for (a file it wrote by
+ * its path and length), and what Wing answered to the first line of each result. The files stay in the folder to be
+ * read again.
+ */
+function shortened(entry) {
+  if (entry.role === 'model') {
+    const actions = readActions(entry.text);
+    if (!actions) return entry.text.split('\n').slice(0, 3).join('\n') + '\n… (shortened)';
+    return actions
+      .map(action =>
+        action.action === 'write'
+          ? `- write ${action.path} (${String(action.content ?? '').split('\n').length} lines)`
+          : `- ${action.action} ${action.path ?? ''}${action.text ? ` "${action.text}"` : ''}${action.say ? `: ${action.say}` : ''}`
+      )
+      .join('\n');
+  }
+  const lines = entry.text.split('\n');
+  return (
+    lines.flatMap((line, index) => (line.startsWith('### ') ? [line, lines[index + 1] ?? ''] : [])).join('\n') +
+    '\n… (shortened; read a file again to see it)'
+  );
+}
+
+/**
+ * The conversation as one request: the creator's requests in full, then the model's answers and what Wing answered,
+ * the latest in full and the earlier shortened, so that a long session still fits.
  */
 function transcript(history) {
   const keep = 6;
   return history
     .map((entry, index) => {
       const late = index >= history.length - keep;
-      const text =
-        entry.role === 'wing' && !late ? entry.text.split('\n').slice(0, 3).join('\n') + '\n… (shortened)' : entry.text;
+      const text = entry.role === 'creator' || late ? entry.text : shortened(entry);
       return `=== ${entry.role === 'creator' ? 'REQUEST' : entry.role === 'model' ? 'YOUR ANSWER' : 'WHAT CAME OF IT'} ===\n${text}`;
     })
     .join('\n\n');

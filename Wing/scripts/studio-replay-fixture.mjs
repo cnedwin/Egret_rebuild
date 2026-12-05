@@ -47,10 +47,7 @@ function fold(turns) {
       let text = fs.readFileSync(path.join(turn.files, name), 'utf8');
       const marked = (turn.bom || []).includes(name) || text.startsWith('﻿');
       const windows = (turn.crlf || []).includes(name) || text.includes('\r\n');
-      text = text
-        .replace(/^﻿/, '')
-        .replace(/\r\n?/g, '\n')
-        .replace(/\s*$/, '\n');
+      text = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/\s*$/, '\n');
       files.set(name, text);
       removed.delete(name);
       if (marked) bom.add(name);

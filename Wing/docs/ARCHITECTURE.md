@@ -275,7 +275,7 @@ A model reached by its API cannot open files or run tools, so it answered with t
 
 - **Actions.** `list` a folder, `read` a file (its first 60,000 characters), `search` for a text, `write` a whole file, and `done` with a line in Chinese.
 - **Bounds.** Every path stays inside the folder. It may write TypeScript modules under `src/`, SVG pictures and JSON in `assets/`, `tuning.json`, `tables.json`, `wing.game.json` and `plan.json`; Wing refuses anything else and says so.
-- **Rounds.** One request may take 40 rounds. Each round sends the conversation, the latest six entries in full and the earlier ones shortened. Three answers in a row without actions end the request.
+- **Rounds.** One request may take 40 rounds. Each round sends the request whole and the latest six entries in full; earlier ones are shortened, with a file the model wrote named by its path and length, to be read again. Three answers in a row without actions end the request.
 - **Pictures.** It is shown the creator's references, the style picture and the playtests' pictures as Codex is, when its provider reads pictures.
 
 It goes through the same plan, milestones, checks and playtests as a local agent, for a new game, an edit and a game made anew, and the creator sees it named as 主模型 (provider).

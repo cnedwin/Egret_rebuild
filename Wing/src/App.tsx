@@ -5756,7 +5756,8 @@ export default function App() {
                             checked={byokDraft.studioOn !== false}
                             onChange={e => setByokDraft({ ...byokDraft, studioOn: e.target.checked })}
                           />
-                          工作区：Codex、Claude Code 和配置了密钥的模型在自己的文件夹里写游戏、改游戏，Wing 检查和试玩后再交付
+                          工作区：Codex、Claude Code 和配置了密钥的模型在自己的文件夹里写游戏、改游戏，Wing
+                          检查和试玩后再交付
                         </label>
                         <label>
                           新游戏试玩
