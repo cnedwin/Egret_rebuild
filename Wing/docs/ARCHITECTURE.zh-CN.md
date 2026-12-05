@@ -175,6 +175,11 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 `GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
 
+**主模型**是配置了 API 密钥、在没有本机 Agent 可写时由它来写游戏的模型，分步创作、美术和声音也会用到它。`byokStatus.mainModel` 说明它是哪一个（`id`、`name`、`textModel`），以及上次测试的结果（`checked`：`ok`、`at`、`model`、`message`）。没有主模型时，它是 `{ configured: false, offline }`，`offline` 表示「AI 模型中心」选择了离线模板。
+
+- **测试通过就保存。** 「AI 模型中心」里的"⚡ 测活"按卡片上填写的内容测试（`POST /api/byok/ping`）。测试通过时，立即把测试用的密钥、地址和模型连同测试结果保存到 Wing 主目录的 `providers.local.json`，创作者没有点保存就关掉「AI 模型中心」也不会丢。测试失败时什么都不保存，填错的密钥不会顶掉能用的那个；对已保存的密钥测试失败，会记下这次结果。改了某个服务的密钥、地址或模型，之前的测试结果随之作废。
+- **提醒。** 没有主模型、主模型还没测试过（附一个测试按钮）、或上次测试没有通过时，Wing 在副导演台最上方提醒创作者，不论打开的是哪个标签页。点"稍后"，这条提醒在本次浏览器会话里不再出现。本机 Agent 能写、却没有模型可以接手时，新建游戏窗口也会提示；「AI 模型中心」顶部写明当前的主模型。在「AI 模型中心」选择离线模板是有意的选择，不算缺失，也不提醒。
+
 生成或修改进行时，编辑器 WebSocket 的 `agent-progress` 消息说明进展。本机 Agent 开始工作时发出阶段 `cli`，其中 `agent` 是它的名称。工作期间，阶段 `cli-activity` 带有 `chars`（到目前为止写出的字符数）；它还不时带有 `note`（一行通俗的说明）和 `plan`（Agent 的计划步骤，每步有 `text` 和 `done`）：
 
 - Codex 和 Claude Code 会被要求用各自的计划工具，以中文列出工作步骤，并在每一步前用一行中文说明在做什么。
