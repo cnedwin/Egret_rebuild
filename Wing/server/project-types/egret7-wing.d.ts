@@ -152,6 +152,12 @@ export interface WingCommercial {
 /** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */
 export interface WingContext<Game = PlayGame> {
   readonly mode: '2d' | '3d';
+  /**
+   * Whether Wing is playing the game by itself to check it (the stage was opened with `autoplay=1`). The game then
+   * plays itself, faster: the player's side decides by a simple policy or the game's own AI, and menus and
+   * confirmations are taken, so that one run shows every system at work and reaches an end.
+   */
+  readonly autoplay: boolean;
   readonly slots: Readonly<Record<string, string | null>>;
   /** The file a slot holds, to draw as often as the game needs with `game.image`; null for an empty slot. */
   asset(slotId: string): string | null;

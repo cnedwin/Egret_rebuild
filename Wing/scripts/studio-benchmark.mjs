@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Measures how Wing's studio makes games with a real local agent. For each description it makes a game through the
+ * workbench's own route, times it and keeps what Wing reported along the way; then it plays the game in a browser and
+ * keeps the pictures. With `--grow`, it then builds that many further milestones of the game's plan, as the creator
+ * would from the co-director's desk, and plays the game again after each.
+ *
+ * It runs real agents and spends their quota, so it is not part of the test suite:
+ *
+ *   node scripts/studio-benchmark.mjs --briefs <briefs.json> --out <folder> [--agent codex] [--build core|whole]
+ *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record]
+ *
+ * `briefs.json` is a list of `{ "id", "brief", "choices"? }`. Wing's home for the run is `<out>/home`, and the results
+ * are `<out>/results.json` with each game's pictures under `<out>/<id>/`. The results name no path outside `<out>`.
+ * With `--record`, each turn of the agent is kept under `<out>/record/` for Wing's replay tests (`WING_STUDIO_RECORD`).
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+function option(name, fallback) {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 && process.argv[at + 1] !== undefined ? process.argv[at + 1] : fallback;
+}
+
+const out = path.resolve(option('out', 'studio-benchmark'));
+const briefs = JSON.parse(fs.readFileSync(path.resolve(option('briefs', 'briefs.json')), 'utf8'));
+const agent = option('agent', 'codex');
+const build = option('build', 'core') === 'whole' ? 'whole' : 'core';
+const grow = Math.max(0, Number(option('grow', 0)) || 0);
+const rounds = Math.max(0, Math.min(4, Number(option('rounds', 1))));
+
+const home = path.join(out, 'home');
+fs.rmSync(home, { recursive: true, force: true });
+fs.mkdirSync(home, { recursive: true });
+fs.writeFileSync(
+  path.join(home, 'providers.local.json'),
+  JSON.stringify({ preferredBrain: 'local-cli', preferredCli: agent, studioReviewRounds: rounds })
+);
+process.env.EGRET_WING_HOME = home;
+if (process.argv.includes('--record')) process.env.WING_STUDIO_RECORD = path.join(out, 'record');
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const { createWingServer } = await import(pathToFileURL(path.join(wingDir, 'server', 'index.mjs')).href);
+const { checkSystems, playtestGame } = await import(pathToFileURL(path.join(wingDir, 'server', 'playtest.mjs')).href);
+const { readStudioPlan } = await import(pathToFileURL(path.join(wingDir, 'server', 'game-studio.mjs')).href);
+const autoplaySeconds = Math.max(0, Number(option('autoplay', 20)) || 0);
+const gamesRoot = path.join(home, 'games');
+const app = await createWingServer({ gamesRoot, port: 0 });
+
+/** A request to the workbench that may take as long as the agent does. */
+function call(route, body) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const request = http.request(
+      app.url + route,
+      {
+        method: data ? 'POST' : 'GET',
+        headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}
+      },
+      response => {
+        const chunks = [];
+        response.on('data', chunk => chunks.push(chunk));
+        response.on('end', () => {
+          try {
+            resolve({ status: response.statusCode, ...JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
+    );
+    request.setTimeout(0);
+    request.on('error', reject);
+    if (data) request.write(data);
+    request.end();
+  });
+}
+
+// What Wing reports while it works, for the timeline of each game.
+let events = [];
+let started = Date.now();
+const report = app.orchestrator.onProgress;
+app.orchestrator.onProgress = event => {
+  if (event.phase !== 'cli-activity') {
+    events.push({ at: Math.round((Date.now() - started) / 1000), phase: event.phase, detail: event.detail });
+  } else if (event.note) {
+    events.push({ at: Math.round((Date.now() - started) / 1000), phase: 'note', detail: event.note });
+  }
+  report?.(event);
+};
+
+/** How the game in `dir` is made: its modules and their lines, its pictures and its slots. */
+function inventory(dir) {
+  const files = sub =>
+    fs.existsSync(path.join(dir, sub))
+      ? fs
+          .readdirSync(path.join(dir, sub), { recursive: true, withFileTypes: true })
+          .filter(entry => entry.isFile())
+          .map(entry => path.join(entry.parentPath ?? entry.path, entry.name))
+      : [];
+  const modules = files('src').filter(file => /\.(?:ts|mts)$/.test(file));
+  let slots = [];
+  try {
+    slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
+  } catch {}
+  return {
+    modules: modules.length,
+    lines: modules.reduce((sum, file) => sum + fs.readFileSync(file, 'utf8').split('\n').length, 0),
+    assets: files('assets').length,
+    slots: slots.length,
+    slotsWithArt: slots.filter(slot => slot.url).length
+  };
+}
+
+/** Plays the game and keeps its pictures under `<out>/<id>/<name>/`; what the playtest saw, without paths. */
+async function play(projectId, meta, id, name) {
+  const { previewOrigin } = await call('/api/bootstrap');
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${encodeURIComponent(projectId)}&t=${Date.now()}`,
+    outDir: path.join(out, id, name),
+    width: meta.width || 960,
+    height: meta.height || 540,
+    autoplaySeconds
+  });
+  const played = seen.autoplay;
+  const plan = readStudioPlan(path.join(gamesRoot, projectId));
+  return seen.skipped
+    ? { skipped: seen.skipped }
+    : {
+        bootError: seen.bootError,
+        errors: seen.errors,
+        fps: seen.fps,
+        changed: seen.changed,
+        state: seen.state,
+        events: seen.events,
+        autoplay: played
+          ? {
+              seconds: played.seconds,
+              ended: played.ended,
+              final: played.final,
+              errors: played.errors.length,
+              systems: checkSystems(plan?.systems || [], played)
+            }
+          : null,
+        pictures: (seen.shots || []).map(shot => path.relative(out, shot.file).split(path.sep).join('/'))
+      };
+}
+
+/** The studio runs recorded so far, by their folder's name. */
+function recordedRuns() {
+  const root = process.env.WING_STUDIO_RECORD;
+  return root && fs.existsSync(root) ? fs.readdirSync(root) : [];
+}
+
+const results = [];
+const save = () =>
+  fs.writeFileSync(
+    path.join(out, 'results.json'),
+    JSON.stringify({ agent, build, grow, rounds, at: new Date().toISOString(), results }, null, 2) + '\n'
+  );
+
+try {
+  for (const item of briefs) {
+    events = [];
+    started = Date.now();
+    const recordedBefore = recordedRuns();
+    console.log(`[${item.id}] making the game…`);
+    const created = await call('/api/projects/spark-create', {
+      brief: item.brief,
+      choices: { ...(item.choices || {}), build }
+    });
+    const record = {
+      id: item.id,
+      brief: item.brief,
+      ok: created.status === 200,
+      seconds: Math.round((Date.now() - started) / 1000),
+      timeline: events
+    };
+    if (!record.ok) {
+      Object.assign(record, { error: created.error, attempts: created.attempts });
+    } else {
+      const project = created.project;
+      const dir = path.join(gamesRoot, project.id);
+      const bundle = await call(`/api/projects/${encodeURIComponent(project.id)}`);
+      Object.assign(record, {
+        title: project.title,
+        mode: project.mode,
+        synthesizedBy: project.synthesizedBy,
+        plan: project.plan || null,
+        notice: project.notice || '',
+        reply: bundle.chat?.at(-1)?.text || '',
+        made: inventory(dir),
+        playtest: await play(project.id, project, item.id, 'made')
+      });
+      record.grown = [];
+      for (let step = 0; step < grow; step++) {
+        const before = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
+        const next = (before.plan?.milestones || []).findIndex(milestone => !milestone.done);
+        if (next < 0) break;
+        events = [];
+        started = Date.now();
+        console.log(`[${item.id}] building milestone ${next + 1}…`);
+        const grown = await call(`/api/projects/${encodeURIComponent(project.id)}/iterate`, {
+          prompt: `继续搭建第 ${next + 1} 步：${before.plan.milestones[next].title}`,
+          milestone: next
+        });
+        record.grown.push({
+          milestone: next + 1,
+          title: before.plan.milestones[next].title,
+          ok: grown.status === 200,
+          seconds: Math.round((Date.now() - started) / 1000),
+          ...(grown.status === 200
+            ? {
+                reply: grown.assistantMessage?.text || '',
+                files: (grown.patchedFiles || []).length,
+                made: inventory(dir),
+                playtest: await play(project.id, before, item.id, `grown-${next + 1}`)
+              }
+            : { error: grown.error }),
+          timeline: events
+        });
+      }
+    }
+    // The recorded studio runs of this description, for scripts/studio-replay-fixture.mjs.
+    if (process.env.WING_STUDIO_RECORD) record.recorded = recordedRuns().filter(name => !recordedBefore.includes(name));
+    results.push(record);
+    save();
+    console.log(
+      `[${item.id}] ${record.ok ? 'made' : 'failed'} in ${record.seconds}s${record.ok ? '' : `: ${record.error}`}`
+    );
+  }
+} finally {
+  save();
+  await app.close();
+}

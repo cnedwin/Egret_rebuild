@@ -184,8 +184,8 @@ export function normalizeSlots(slots, mode) {
 /**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
  * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
- * `wing.asset` keeps its kind. One the code never uses is dropped, as is a sound slot none of whose sounds the code
- * names, and a slot the code uses without declaring it is added.
+ * `wing.asset`, by its id or through a helper that names it, keeps its kind. One the code never uses is dropped, as is
+ * a sound slot none of whose sounds the code names, and a slot the code uses without declaring it is added.
  */
 export function reconcileSlots(slots, code, mode) {
   const text = String(code ?? '');
@@ -194,7 +194,10 @@ export function reconcileSlots(slots, code, mode) {
     const call = name => new RegExp(`\\.${name}\\(\\s*['"\`]${literal(id)}['"\`]`).test(text);
     if (call('slot3d')) return 'model3d';
     if (call('slot2d')) return 'sprite2d';
-    return call('asset') ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
+    if (call('asset')) return kind === 'model3d' ? 'model3d' : 'sprite2d';
+    // Code that reaches its pictures through a helper, as `picture('city', …)` calling `wing.asset(id)`, names the
+    // slot as a word of its own.
+    return /\.asset\(/.test(text) && quoted(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
   };
   const kept = [];
   for (const slot of normalizeSlots(slots, mode)) {

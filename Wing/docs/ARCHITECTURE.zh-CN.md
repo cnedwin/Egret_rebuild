@@ -33,11 +33,16 @@ Wing/
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js 生成器、JSVM 沙箱预检与开发者工具拉起
 │   ├── exporter.mjs              # 微信/抖音小游戏分包 ZIP、单文件买量 HTML 与源码包导出
 │   ├── desktop-runtime.mjs       # 原生系统文件对话框、异常防护盾与 SHA-256 原子 OTA 热更新
-│   ├── agent-orchestrator.mjs    # AI 创意合成、局部迭代与静默自愈编排器
+│   ├── agent-orchestrator.mjs    # 由谁、按什么顺序编写游戏或修改；静默自愈
+│   ├── local-agents.mjs          # 运行本机 Agent，把它的事件读成创作者看到的进度说明
+│   ├── studio-replies.mjs        # 告诉创作者的话：回复、计划的各步，以及"下一步""重新生成"这类请求
+│   ├── builtin-edit.mjs          # 没有 AI 时 Wing 自己做的修改
+│   ├── model-studio.mjs          # 通过 API 使用的模型在工作区里编写：Wing 替它执行动作
 │   ├── guided-creation.mjs       # 分步创作：设定文档、美术、角色、玩法与音乐的逐步选择
 │   ├── score-synth.mjs           # 把 AI 写的短乐谱演奏成循环 WAV
 │   ├── canvas-marks.mjs          # 暂停画面上的批注：校验后随修改请求交给 AI
 │   ├── game-studio.mjs           # 工作区：Agent 在自己的文件夹里写新游戏，经过检查和试玩
+│   ├── skeletons/                # 新游戏起步用的骨架，每类游戏一个
 │   ├── engine-knowledge.mjs      # 交给 AI 阅读的引擎文档、指南卡片和示例游戏
 │   ├── gameplay-genes.mjs        # 玩法基因：按适合的游戏类型分类的机制，作为建议提供给创作者
 │   ├── playtest.mjs              # 在无界面的 Edge 或 Chrome 中试玩游戏并截图
@@ -63,7 +68,8 @@ Wing/
 │   ├── tauri/                    # Tauri v2 跨平台桌面壳（支持 Windows NSIS & macOS Universal .dmg）
 │   └── electron/                 # Electron + electron-builder 双端配置
 ├── scripts/
-│   └── build-desktop.mjs         # 免 Node 环境单文件 Setup.exe 一键编译打包管线
+│   ├── build-desktop.mjs         # 免 Node 环境单文件 Setup.exe 一键编译打包管线
+│   └── studio-benchmark.mjs      # 用真实 Agent 测量工作区；会消耗它的额度，所以不属于测试
 ├── .github/workflows/
 │   └── desktop-release.yml       # GitHub Actions Windows .exe + macOS .dmg 双端发版流水线
 └── tests/
@@ -94,6 +100,7 @@ Wing/
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
 | 修改游戏 | `POST /api/projects/:id/iterate` | 按创作者的要求修改游戏，可附带暂停画面上的批注 |
+| 路线图 | `POST /api/projects/:id/roadmap` | 挪动、跳过或添加游戏还没搭建的里程碑 |
 | 多模块 TS | `GET/POST /api/projects/:id/files` | 列出与保存模块（含 TS 语法门禁与快照） |
 | | `POST /api/projects/:id/upgrade-modular` | 一键升级为四目录模块化 TypeScript 工程 |
 | 资产与图集 | `POST /api/projects/:id/assets/import` | 拖拽导入图片/音频/Spine 4.x 资源 |
@@ -152,6 +159,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `GUIDED_OPTION_INVALID` | 400 | 这一步没有这个选项；创作者自己上传的图只能在图片步骤中选用。 |
 | `GUIDED_UPLOAD_EMPTY` | 400 | 上传到这一步的内容中没有 PNG、JPEG、WebP 或 GIF 图片。 |
 | `GUIDED_DOC_EMPTY` | 400 | 确认的设定文档是空的。 |
+| `ROADMAP_INVALID` | 400 | 路线图不能这样改：游戏没有路线图、这一步已搭建或不存在、不能再往这个方向挪、新的一步没有标题，或路线图已有五步。 |
 | `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |
 
 ## 6. AI 生成
@@ -163,7 +171,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
    新游戏，以及对模块化游戏的修改，由 Codex 和 Claude Code 在自己的文件夹里完成（见[工作区](#工作区)和[在工作区里修改](#在工作区里修改)）。其他 Agent 都以一条消息作答。这时 Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
-2. 配置了 API 密钥的模型。
+2. 配置了 API 密钥的模型。工作区开启时，它排在 Codex 和 Claude Code 之后，先在自己的文件夹里编写，除非「AI 模型中心」要求只用本机 Agent（见[工作区里的模型](#工作区里的模型)）。这样没有成功时，其他 Agent 和模型再以一条消息作答。
 
 `GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
 
@@ -227,7 +235,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 用一条消息交出整个游戏的 AI 是在盲写：它不能把游戏拆成模块，不能画素材，也不能运行游戏、看到画面。这样写出的游戏是一行很长的代码，所有角色都由基本形状拼成。所以 Codex 和 Claude Code 改为像开发者一样，在自己的文件夹里编写新游戏（`server/game-studio.mjs`）：
 
-1. **文件夹。** 任务写在 `AGENTS.md` 中，给 Claude Code 的同一份写在 `CLAUDE.md` 中。任务包括描述、创作者的选择、分步创作确定的设定、Wing 记住的创作者偏好，以及完成标准。`.wing/studio/` 下放着引擎的 `llms.txt`、文档、指南卡片和示例游戏（`engine/`），Wing 的玩法基因（`genes.md`），以及创作者的参考图。此外还有引擎的类型声明和一个起始的 `src/main.ts`。
+1. **文件夹。** 任务写在 `AGENTS.md` 中，给 Claude Code 的同一份写在 `CLAUDE.md` 中。任务包括描述、创作者的选择、分步创作确定的设定、Wing 记住的创作者偏好，以及完成标准。`.wing/studio/` 下放着引擎的 `llms.txt`、文档、指南卡片和示例游戏（`engine/`），Wing 的玩法基因（`genes.md`），以及创作者的参考图。此外还有引擎的类型声明和这类游戏的骨架（见[骨架](#骨架)）。
 2. **Agent 先定计划，再编写。** Codex 在这个文件夹里以 `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` 运行；Claude Code 以 `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS` 运行。两者都不在工具之外执行命令。
    - **计划。** 第一轮只写 `plan.json`：游戏类型、一句话说明的规模、各个系统（每个系统用 `connects` 说明它接在游戏的哪里），以及两到五个里程碑，每个里程碑完成后游戏都能启动和运行。像策略游戏这样大小的游戏，一轮写不完；而 Agent 做完一个场景就以为完成了，也就停在了那里。
    - **为生长而搭。** 游戏从核心长起来。第一个里程碑是游戏的核心，单独就能从开始玩到出结果：策略游戏就是一场完整的战斗。它搭在整个游戏的骨架上：完整的界面流程（后面里程碑的界面先用占位）、集中保存游戏状态的模块、放在数据表里的内容，以及与画面分开的规则。后面的里程碑读写这些状态、填上自己的占位界面，而不是重写游戏。
@@ -235,11 +243,55 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
    - **文件。** Agent 把游戏写成 `src/` 下的模块，把图画进 `assets/`，并在 `wing.game.json` 中说明游戏：名字、文案、游戏类型、适合的基因和槽位。`plan.json` 留在游戏里。项目把计划记为 `plan`（每个里程碑记录它要做什么、包含哪些系统、是否已搭建），把这次的选择记为 `build`。回复和作品设定集会列出规模、各个系统、已搭建（✅）和待搭建（⏭）的里程碑，以及下一步。
    - **没有计划时。** Agent 如果在第一轮就直接写完了游戏，就按写好的游戏接收。
 3. **美术。** 每张图都是一个槽位（`{ id, label, kind, file, cutout? }`），代码用 `game.image(wing.asset(id), …)` 按需绘制任意多次。Codex 用它的图像工具画图；它画了但没存进文件夹的图，按画的顺序依次放进缺少文件的槽位。标记了 `cutout` 的槽位，图片纯洋红色的背景会被去掉。Claude Code 画 SVG，只保留其中的形状。
+   - **统一风格。** 在画其他图之前，Agent 先画 `assets/style.png`：一张包含游戏世界、主角和配色的图（没有图像工具时画 `assets/style.svg`，即色板和一个按这种风格画的角色），之后的每张图都照它来画。风格图画好后，Codex 的每个请求都会附上它。
+   - **代码自己加载的图。** 用相对路径 `game.image('assets/…')` 加载的图，从游戏的文件夹读取。加载不了的图画成灰色占位，并作为页面报错记录下来，试玩会把它交给 Agent；游戏不会因此停下。通过游戏自己的辅助函数使用的槽位，只要代码在 `.asset(` 附近写出它的 id，就会保留。
 4. **检查。** Wing 按引擎的类型声明检查代码，并把发现的问题接着交给同一个 Agent 会话，做法见[贴合白鹭引擎 7](#贴合白鹭引擎-7)。
-5. **试玩。** Wing 在无界面的 Edge 或 Chrome 中按游戏的舞台尺寸试玩（`server/playtest.mjs`，由 `playwright-core` 驱动）。它截三张图：一张在任何操作之前；一张在按住方向键、WASD 和空格，并在舞台上点击和拖动时；一张在几秒之后。然后把这些截图接着交给同一个 Agent 会话：Codex 通过 `--image` 收到，Claude Code 从文件夹中读取。同时交去的还有页面报错、帧率、游戏通过 `wing.state` 报告的状态、它的事件，以及画面变化了多少。Agent 修正看到的问题，或者回答 DONE。每次修改后都重新试玩，默认 2 轮；「AI 模型中心」的设置可以用 `studioReviewRounds` 改为 0 到 4 轮，设为 0 时里程碑之间的试玩也一并跳过。没有浏览器时跳过试玩，游戏按写好的样子显示。
+5. **试玩。** Wing 在无界面的 Edge 或 Chrome 中按游戏的舞台尺寸试玩（`server/playtest.mjs`，由 `playwright-core` 驱动）。它截三张图：一张在任何操作之前；一张在按住方向键、WASD 和空格，并在舞台上点击和拖动时；一张在几秒之后。然后把这些截图接着交给同一个 Agent 会话：Codex 通过 `--image` 收到，Claude Code 从文件夹中读取。同时交去的还有页面报错、帧率、游戏通过 `wing.state` 报告的状态、它的事件，以及画面变化了多少。截图之后，游戏会自己玩一段，Wing 看它的各个系统有没有运转起来（见[游戏自己玩](#游戏自己玩)）。Agent 修正看到的问题，或者回答 DONE。每次修改后都重新试玩，默认 2 轮；「AI 模型中心」的设置可以用 `studioReviewRounds` 改为 0 到 4 轮，设为 0 时里程碑之间的试玩也一并跳过。没有浏览器时跳过试玩，游戏按写好的样子显示。
 6. **游戏。** 这个文件夹去掉任务文件和 `.wing/studio/` 后成为项目。Agent 没有写完游戏时，Wing 在同一会话中再请它完成一次；仍未写完则不创建游戏，并删除它的文件夹。
 
 Agent 编写期间，舞台以工作名 `studio-<id>` 运行这个文件夹，试玩打开的就是它。在「AI 模型中心」的设置中写 `"studio": false`，所有 Agent 都改为以一条消息作答。
+
+- **按 Wing 能读的方式读文本。** Windows 上的 PowerShell 写文件时会加字节顺序标记（BOM），而 `JSON.parse` 不接受它：Codex 的一次真实运行就这样写出了 `plan.json`，Wing 没有读到计划，游戏是在没有计划的情况下做出来的。现在每一轮之后，Wing 都会去掉 Agent 可写的文本文件开头的 BOM。
+- **创作者看到的。** 每次试玩的进度报告都带有试玩画面的小图（`shots`）和系统检查的一行结果，进度视图把它们显示在 Agent 的步骤下面。
+- **设置。** 「AI 模型中心」的本机 Agent 面板可以设置是否启用工作区（`studio`）、试玩轮数（`studioReviewRounds`）和游戏自己玩的秒数（`studioAutoplaySeconds`）。
+- **遗留的文件夹。** Wing 在 Agent 工作时停止，会留下工作区文件夹。下次启动时，Wing 删除其中超过六小时、不属于任何项目、也没有正在运行的工作区使用的文件夹。
+
+### 骨架
+
+一步步长成的游戏，从第一个里程碑起就需要能容纳整个游戏的结构；单独写出的第一个场景，会被后面的里程碑重写。所以工作区里的新游戏从这类游戏的骨架（`server/skeletons/`）开始，并按舞台尺寸调整：
+
+| 骨架 | 游戏类型 | 包含什么 |
+| --- | --- | --- |
+| `strategy` | 策略 | 数据表里的势力、地区和武将；按回合进行的地图、战斗和结局；按与玩家相同的规则行动的对手（`ai.ts`）。 |
+| `management` | 经营、放置 | 天数、金钱、库存和升级；准备、有顾客上门的店铺、每天的结算和结局。 |
+| `adventure` | 角色扮演、剧情、探索 | 主角、地点、敌人和任务；可以行走的世界、战斗和结局。 |
+| `levels` | 其他所有 2D 游戏 | 用图块地图画出的关卡，包括墙、玩家、可拾取物、危险、敌人和终点。 |
+| `action3d` | 所有 3D 游戏 | 一波波的竞技场、放在模型槽位里的主角、敌人和结局。 |
+
+每个骨架都能直接运行。`src/main.ts` 只加载一次数据表，注册各个场景并从标题画面开始；状态和它的 `report()` 在 `state.ts` 中，默认数据表在 `data.ts` 中，与画面分开的规则在 `rules.ts` 中，`autoplay.ts` 负责自动游玩。骨架按描述所属的游戏类型选择（`skeletonFor`），项目把它记为 `skeleton`。任务中的"The skeleton"一节说明每个文件的用途，并要求 Agent 在骨架上把游戏做大：第一个里程碑填上核心，后面里程碑的占位原样保留。没有骨架的游戏从单个 `src/main.ts` 开始。
+
+### 游戏自己玩
+
+截图只能说明游戏画出来了，说明不了它的系统能不能运转。截图之后，试玩以 `?autoplay=1` 再次打开游戏。这时 `wing.autoplay` 为真，游戏的 `src/autoplay.ts` 以三倍速度替玩家玩：移动、拾取、战斗、结束回合。Wing 每半秒读取一次游戏通过 `wing.state` 报告的状态，最多 20 秒（`studioAutoplaySeconds`，0 到 60；0 表示跳过），直到报告说游戏已经结束（`outcome` 为 `won` 或 `lost`、出现 `winner`，或进入 `end` 场景）或时间用完，然后再截第四张图。
+
+`plan.json` 中的系统可以写明 `check`：游戏报告的某个数值，以及游戏进行时它应当怎样变化：`increases`（增加）、`decreases`（减少）或 `changes`（变化）。`checkSystems` 拿看到的数值与之对照。Agent 会收到每个数值的变化、游戏是否结束，以及每项检查的 ✅ 或 ❌，并修正没有动起来的部分；给创作者的回复也用一行说明同样的结果。
+
+### 工作区里的模型
+
+通过 API 使用的模型不能打开文件、不能运行工具，所以过去只能以一条消息交出整个游戏。工作区开启时，在「AI 模型中心」配置了密钥的模型排在 Codex 和 Claude Code 之后，也在自己的文件夹里编写，除非「AI 模型中心」要求只用本机 Agent（`server/model-studio.mjs`）。它的每个回答都包含一个 `json` 代码块，列出要做的动作；Wing 在文件夹里执行这些动作，再把结果告诉它：
+
+- **动作。** `list` 列出文件夹，`read` 读取文件（前 60,000 个字符），`search` 查找文字，`write` 写入整个文件，`done` 用一行中文说明完成了什么。
+- **范围。** 所有路径都限制在文件夹之内。它可以写 `src/` 下的 TypeScript 模块、`assets/` 中的 SVG 图片和 JSON、`tuning.json`、`tables.json`、`wing.game.json` 和 `plan.json`；其他文件 Wing 一律拒绝，并告诉它原因。
+- **轮数。** 一个请求最多 40 轮。每一轮发送整段对话，最近六条完整发送，更早的缩短。连续三个回答里都没有动作时，这个请求结束。
+- **图片。** 如果所用的服务能读图，它会像 Codex 一样收到创作者的参考图、风格图和试玩截图。
+
+新游戏、修改和重新生成，它都与本机 Agent 走同样的计划、里程碑、检查和试玩，创作者看到的名称是"主模型 (服务名)"。
+
+### 测量与回放工作区
+
+`scripts/studio-benchmark.mjs` 用真实的 Agent，按一组描述、通过工作台自己的接口制作游戏。它为每个游戏计时，记录 Wing 的进度、试玩截图、自动游玩和系统检查，并可以用 `--grow` 继续搭建后面的里程碑。它会消耗 Agent 的额度，所以不属于测试；结果里不出现输出文件夹以外的路径。它第一次用 Codex 运行，就发现了测试里的替身 Agent 没有暴露的三个问题：`plan.json` 开头的 BOM；用相对路径加载的图片，舞台无法提供，游戏因此停下；以及通过辅助函数使用的图片槽位被 Wing 去掉了。
+
+设置 `WING_STUDIO_RECORD`（测量脚本中用 `--record`）时，Wing 把 Agent 的每一轮录在每次工作区运行各自的文件夹里。它写的文本文件按仓库的文本规范保存；`turn-<n>.json` 记录它收到的请求、它的回答、它删除的文件、带 BOM 或用 CRLF 换行写出的文件，以及它画的图（只记名称和大小）。测试里的替身 Agent 可以回放这样的录制（`FAKE_AGENT_REPLAY`），这样真实 Agent 写出的游戏不需要 Agent 本身，也能在测试中走完整个工作区流程。
 
 ### 在工作区里修改
 
@@ -258,6 +310,7 @@ Agent 编写期间，舞台以工作名 `studio-<id>` 运行这个文件夹，�
 
 - **路线图卡片。** 不论副导演的模式如何，副导演台都把下一个里程碑放在最前面，显示为"🧱 下一步 · 第 k/n 步"，并写明这一步要做什么、包含哪些系统。按钮"🧱 搭建这一步"会带上里程碑的序号 `milestone` 发出修改；这张卡片不能作为偏好被忽略。以前导播台上给每个游戏都一样的固定按钮已经去掉。
 - **用话说。** 「继续搭建」「做下一步」「下一步」或单独一句「继续做」，也表示要搭建下一个里程碑（`nextStepRequest`）；「继续做战斗的特效」仍按修改处理。
+- **路线图。** 卡片下方的"📋 路线图"列出各步。还没搭建的一步，可以和相邻的、同样没搭建的一步交换位置（↑ ↓），也可以跳过（✕）；还可以在最后加一步并写上标题，最多五步（`POST /api/projects/:id/roadmap`，`action` 为 `up`、`down`、`skip` 或 `add`）。项目的 `plan` 和游戏的 `plan.json` 一起改，`plan.json` 中 Agent 写的其他内容保持不变；不能做的改动以 `ROADMAP_INVALID` 拒绝。
 - **请求。** Agent 收到的是 `plan.json` 中描述的这个里程碑，包括它的系统和这些系统接在哪里，要求把它接进现有游戏：读写游戏状态，填上它的占位界面，保留之前里程碑做好的内容。最后一个里程碑还要补完美术、声音、开始画面和结局。创作者自己的话附在后面。这次修改和其他修改一样，在副本上完成，经过检查和试玩。
 - **计划。** AI 写完这次修改后，这个里程碑就记为已搭建。项目的 `plan` 跟随修改后的 `plan.json` 更新：修改中加了系统，计划里也会加上；之前搭好的里程碑仍记为已搭建。回复说明搭建了哪一步，列出各步，并写明下一步。每一步都是一个修订版本，不满意可以回滚。
 
@@ -313,6 +366,7 @@ Wing 的玩法基因（`server/gameplay-genes.mjs`）是能加深游戏的机制
 - 没有类型的槽位：如果列出了声音，或者名为 `sfx-…`、`…-bgm`，就是声音槽位；否则在 3D 游戏里是模型，在 2D 游戏里是图片。
 - 新建游戏时，槽位会与代码对齐：图片或模型槽位的类型以代码中的用法为准，代码没有用到的槽位会被去掉，代码用到却没有声明的槽位会被补上。
 - 在工作区里写成的游戏，用 `file` 指明每张图在 `assets/` 中的文件；以一条消息写成的游戏可以用 `svg` 给出图片，Wing 只保留其中的形状并存进 `assets/`。两种情况下，槽位都指向保存好的文件。
+- 3D 游戏做好或改完后，如果「AI 模型中心」配置了 Tripo 或 Meshy 的密钥，还没有模型的模型槽位会交给它按描述生成，最多四个。Wing 等每个任务完成（最多六分钟），把 `.glb` 存进 `assets/` 并放进槽位，再通知舞台，舞台用它替换替身显示。混元 3D 和 Rodin 暂时还不用于这一步。
 
 新增一个在游戏里不会显示的槽位（3D 游戏里的图片或骨骼，2D 游戏里的模型）会以 `SLOT_KIND_INVALID` 拒绝。面板只提供游戏能显示的类型；遇到游戏无法显示的槽位，会在该槽位上给出提示。
 

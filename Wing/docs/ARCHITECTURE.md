@@ -33,11 +33,16 @@ Wing/
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js generator, JSVM verifier & DevTools launcher
 │   ├── exporter.mjs              # WeChat/Douyin subpackage ZIP, Playable Ad HTML & source ZIP exporter
 │   ├── desktop-runtime.mjs       # Native OS file/folder dialogs, crash shield & SHA-256 OTA updater
-│   ├── agent-orchestrator.mjs    # AI game synthesis, surgical iteration & silent auto-heal
+│   ├── agent-orchestrator.mjs    # Who writes a game or an edit and in what order; auto-heal
+│   ├── local-agents.mjs          # Runs a local agent and reads its events as the creator's progress notes
+│   ├── studio-replies.mjs        # What the creator is told: replies, the plan's steps, requests for a step or a game anew
+│   ├── builtin-edit.mjs          # The edit Wing makes itself when no AI is available
+│   ├── model-studio.mjs          # A model reached by its API, working in the studio through actions Wing does for it
 │   ├── guided-creation.mjs       # Step-by-step creation: design document, art, characters, play and music picks
 │   ├── score-synth.mjs           # Plays a short score an AI wrote as a looping WAV
 │   ├── canvas-marks.mjs          # Marks drawn on the paused stage, checked and handed to the AI with an edit
 │   ├── game-studio.mjs           # The studio: an agent writes a new game in a folder of its own, checked and playtested
+│   ├── skeletons/                # The skeleton a new game starts from, one for each kind of game
 │   ├── engine-knowledge.mjs      # The engine's documents, guide cards and example games an AI reads
 │   ├── gameplay-genes.mjs        # Gameplay genes: mechanics tied to the kinds of game they suit, offered to the creator
 │   ├── playtest.mjs              # Plays a game in a headless Edge or Chrome and keeps pictures of it
@@ -63,7 +68,8 @@ Wing/
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)
 │   └── electron/                 # Electron + electron-builder cross-platform packaging config
 ├── scripts/
-│   └── build-desktop.mjs         # Zero-environment Windows Setup.exe compiler pipeline
+│   ├── build-desktop.mjs         # Zero-environment Windows Setup.exe compiler pipeline
+│   └── studio-benchmark.mjs      # Measures the studio with a real agent; spends its quota, so not a test
 ├── .github/workflows/
 │   └── desktop-release.yml       # GitHub Actions Windows .exe & macOS .dmg build workflow
 └── tests/
@@ -92,6 +98,7 @@ Wing/
 | New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
 | Guided creation | `POST /api/guided`, `GET`/`DELETE /api/guided/:id`, `POST /api/guided/:id/generate`, `upload`, `pick`, `build`, `GET /api/guided/:id/files/:name` | Settle a new game step by step, then write it |
 | Edits | `POST /api/projects/:id/iterate` | Change a game as the creator asks, with what they marked on the paused stage |
+| Roadmap | `POST /api/projects/:id/roadmap` | Move, skip or add a milestone the game has not built |
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
@@ -145,6 +152,7 @@ Every error of the theater's API is `{ code, error }`: `code` is stable and mean
 | `GUIDED_OPTION_INVALID` | 400 | The step has no such option; the creator's own pictures can be picked only in picture steps. |
 | `GUIDED_UPLOAD_EMPTY` | 400 | An upload to a step held no PNG, JPEG, WebP or GIF picture. |
 | `GUIDED_DOC_EMPTY` | 400 | The design document was confirmed empty. |
+| `ROADMAP_INVALID` | 400 | The roadmap cannot change so: the game has none, the step is built or not there, it cannot move that way, a new step has no title, or the roadmap holds five steps. |
 | `INTERNAL_ERROR` | 500 | An unexpected failure; the message says what failed. |
 
 ## 6. AI generation
@@ -156,7 +164,7 @@ A new game and an edit are written by the creator's AI, in this order:
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
    A new game, and an edit of a game written in modules, is written by Codex and Claude Code in a folder of their own (see [The studio](#the-studio) and [Edits in the studio](#edits-in-the-studio)). Every other agent answers in one message. Codex then runs as `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -`: it reads the specification on standard input, writes no files of the project, streams its events and leaves its answer in a temporary file. Claude Code runs as `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages`. An agent has 30 minutes.
-2. A model with an API key.
+2. A model with an API key. While the studio is on, it first works in a folder of its own after Codex and Claude Code, unless AI Center asks for local agents only (see [A model in the studio](#a-model-in-the-studio)). If that fails, the other agents and the model answer in one message.
 
 `GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
 
@@ -220,7 +228,7 @@ A guided creation is kept under `guided/` in Wing's home, until its game is writ
 
 An AI that answers with a whole game in one message writes blind: it cannot split the game into modules, draw its art, run it or see it. Its games came out as one long line of code with every figure made of plain shapes. So Codex and Claude Code write a new game in a folder of their own, as a developer would (`server/game-studio.mjs`):
 
-1. **The folder.** It holds the task as `AGENTS.md`, and as `CLAUDE.md` for Claude Code. The task carries the description, the creator's picks, a guided creation's settled design, Wing's memory of the creator's taste, and what done means. Under `.wing/studio/` lie the engine's `llms.txt`, its documents, the guide's cards and example games (`engine/`), Wing's gameplay genes (`genes.md`) and the creator's reference pictures. The engine's type declarations and a starting `src/main.ts` complete it.
+1. **The folder.** It holds the task as `AGENTS.md`, and as `CLAUDE.md` for Claude Code. The task carries the description, the creator's picks, a guided creation's settled design, Wing's memory of the creator's taste, and what done means. Under `.wing/studio/` lie the engine's `llms.txt`, its documents, the guide's cards and example games (`engine/`), Wing's gameplay genes (`genes.md`) and the creator's reference pictures. The engine's type declarations and the skeleton of the game's kind complete it (see [Skeletons](#skeletons)).
 2. **The agent plans, then writes.** Codex runs as `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` in the folder; Claude Code as `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS`. Neither runs commands outside its tools.
    - **The plan.** Its first turn writes `plan.json` and nothing else: the kind of game, its scale in a sentence, its systems (each with where it `connects` to the rest of the game), and two to five milestones, each leaving a game that starts and runs. One turn could not hold a game the size of a strategy game, and an agent that thought itself done after one scene stopped there.
    - **Built to grow.** The game grows from its core. The first milestone is the heart of the game, playable on its own from start to a result: in a strategy game, one whole battle. It is built on the skeleton of the whole game: the flow of its screens with stand-ins for the later milestones, one module holding the game's state, content in tables and rules apart from the view. A later milestone reads and changes that state and fills its stand-in, instead of rewriting the game.
@@ -228,11 +236,55 @@ An AI that answers with a whole game in one message writes blind: it cannot spli
    - **The files.** The agent writes the game as modules under `src/`, draws its pictures into `assets/` and describes the game in `wing.game.json`: its title, words, kind of game, the genes that fit it and its slots. `plan.json` stays with the game. The project keeps the plan as `plan` (each milestone with what it builds, its systems and whether it is built) and the choice as `build`. The reply and the living bible list the scale, the systems, the milestones built (✅) and to come (⏭), and the next one.
    - **Without a plan.** An agent that writes the game in its first turn instead is taken as it is.
 3. **The art.** Each picture is a slot (`{ id, label, kind, file, cutout? }`), drawn in code with `game.image(wing.asset(id), …)` as often as needed. Codex draws with its image tool. A picture it drew and did not save in the folder takes the next slot whose file is missing, in the order drawn. A slot marked `cutout` loses its flat magenta background. Claude Code writes SVG, which keeps its shapes only.
+   - **One style.** Before any other picture, the agent draws `assets/style.png`, one picture of the game's world, its main character and its palette (`assets/style.svg`, swatches and a figure, without an image tool), and every later picture follows it. Codex is given the style picture with every request once it exists.
+   - **A picture the code loads itself.** `game.image('assets/…')` with a relative path loads from the game's folder. A picture that cannot be loaded is drawn as a grey stand-in and reported as an error of the page, which the playtest shows the agent; the game does not stop. A slot reached through a helper of the game's own keeps its place when the code names its id near `.asset(`.
 4. **Checks.** Wing checks the code against the engine's declarations and continues the agent's session with what it found, as in [Keeping to Egret Engine 7](#keeping-to-egret-engine-7).
-5. **Playtests.** Wing plays the game in a headless Edge or Chrome (`server/playtest.mjs`, driven by `playwright-core`) at its stage size. It keeps a picture before any input, one while arrow keys, WASD and space are held and the stage is tapped and dragged, and one a few seconds later. It continues the agent's session with the pictures (Codex receives them with `--image`; Claude Code reads them from the folder), the page's errors, the frame rate, what the game reported through `wing.state`, its events and how much the picture changed. The agent fixes what it saw, or answers DONE. The game is played again after each change, for 2 rounds unless AI Center's settings give `studioReviewRounds` (0 to 4); at 0, the looks between milestones are skipped too. Without a browser, the playtests are skipped and the game shows as written.
+5. **Playtests.** Wing plays the game in a headless Edge or Chrome (`server/playtest.mjs`, driven by `playwright-core`) at its stage size. It keeps a picture before any input, one while arrow keys, WASD and space are held and the stage is tapped and dragged, and one a few seconds later. It continues the agent's session with the pictures (Codex receives them with `--image`; Claude Code reads them from the folder), the page's errors, the frame rate, what the game reported through `wing.state`, its events and how much the picture changed. After the pictures, the game plays itself and Wing reads whether its systems move (see [The game plays itself](#the-game-plays-itself)). The agent fixes what it saw, or answers DONE. The game is played again after each change, for 2 rounds unless AI Center's settings give `studioReviewRounds` (0 to 4); at 0, the looks between milestones are skipped too. Without a browser, the playtests are skipped and the game shows as written.
 6. **The game.** The folder becomes the project, without the task files and `.wing/studio/`. An agent that leaves the game unwritten is asked once more in the same session; if it still has not written it, no game is made and its folder is removed.
 
 While the agent writes, the stage plays the folder under a working name, `studio-<id>`, which the playtests open. `"studio": false` in AI Center's settings has every agent answer in one message instead.
+
+- **Text as Wing reads it.** PowerShell on Windows writes a byte order mark, and `JSON.parse` refuses one: a first Codex run wrote `plan.json` so, and Wing built the game without its plan. Wing takes the mark off every text file the agent may write after each turn.
+- **What the creator sees.** Each playtest's progress report carries small pictures of what it saw (`shots`) and the line of system checks, and the progress view shows them under the agent's steps.
+- **Settings.** AI Center's local-agent panel sets whether the studio is on (`studio`), the playtest rounds (`studioReviewRounds`) and the seconds a game plays itself (`studioAutoplaySeconds`).
+- **Left folders.** A studio folder left by a Wing that stopped while an agent worked is removed when Wing next starts, once it is six hours old, holds no project and no running studio uses it.
+
+### Skeletons
+
+A game that grows step by step needs a structure that holds the whole game from the first milestone; a first scene written on its own was rewritten by the milestones after it. A new game in the studio therefore starts from the skeleton of its kind (`server/skeletons/`), sized to its stage:
+
+| Skeleton | Kinds of game | What it holds |
+| --- | --- | --- |
+| `strategy` | strategy | Factions, regions and leaders in tables; a map played in turns, a battle and an end; a side that plays by the player's rules (`ai.ts`). |
+| `management` | management, idle | Days, money, stock and upgrades; preparing, the shop with its customers, the day's summary and an end. |
+| `adventure` | RPG, story, exploration | A hero, places, foes and quests; a world to walk, battles and an end. |
+| `levels` | every other 2D game | Levels drawn as tile maps, with walls, the player, pickups, hazards, foes and a goal. |
+| `action3d` | every 3D game | An arena in waves, a hero in a model slot, foes and an end. |
+
+Each runs as it is. `src/main.ts` loads the tables once, registers the scenes and starts the title; the state lives in `state.ts` with its `report()`, the default tables in `data.ts`, the rules apart from the view in `rules.ts`, and `autoplay.ts` plays the game. The kind comes from the description's genres (`skeletonFor`), and the project records it as `skeleton`. The task's section *The skeleton* says what each file is for and asks the agent to grow the game on it: the first milestone fills the core and leaves the stand-ins of later milestones where they are. A game made without a skeleton starts from a single `src/main.ts`.
+
+### The game plays itself
+
+A picture shows that a game draws, not that its systems work. After its pictures, a playtest opens the game again with `?autoplay=1`. `wing.autoplay` is then true, and the game's `src/autoplay.ts` plays it at three times its speed: it moves, takes, fights and ends turns as a player would. For up to 20 seconds (`studioAutoplaySeconds`, 0 to 60; 0 skips it), Wing reads what the game reports through `wing.state` every half second, until the report says the game has ended (`outcome` `won` or `lost`, a `winner`, or the `end` scene) or the time is up, and keeps a fourth picture.
+
+A system of `plan.json` may name a `check`: a value the game reports and what it should do while the game plays, `increases`, `decreases` or `changes`. `checkSystems` holds the values seen against it. The agent receives how each value moved, whether the game ended and each check with ✅ or ❌, and fixes what did not move; the reply to the creator says the same in a line.
+
+### A model in the studio
+
+A model reached by its API cannot open files or run tools, so it answered with the whole game in one message. While the studio is on, a model with a key in AI Center works in a folder of its own after Codex and Claude Code, unless AI Center asks for local agents only (`server/model-studio.mjs`). Each of its answers holds a `json` block of actions, which Wing does in the folder before answering with what came of them:
+
+- **Actions.** `list` a folder, `read` a file (its first 60,000 characters), `search` for a text, `write` a whole file, and `done` with a line in Chinese.
+- **Bounds.** Every path stays inside the folder. It may write TypeScript modules under `src/`, SVG pictures and JSON in `assets/`, `tuning.json`, `tables.json`, `wing.game.json` and `plan.json`; Wing refuses anything else and says so.
+- **Rounds.** One request may take 40 rounds. Each round sends the conversation, the latest six entries in full and the earlier ones shortened. Three answers in a row without actions end the request.
+- **Pictures.** It is shown the creator's references, the style picture and the playtests' pictures as Codex is, when its provider reads pictures.
+
+It goes through the same plan, milestones, checks and playtests as a local agent, for a new game, an edit and a game made anew, and the creator sees it named as 主模型 (provider).
+
+### Measuring and replaying the studio
+
+`scripts/studio-benchmark.mjs` makes games from a list of descriptions with a real agent, through the workbench's own route. It times each, keeps Wing's progress, the playtests' pictures, the self-play and the system checks, and builds further milestones with `--grow`. It spends the agent's quota and is not a test; its results name no path outside its output folder. Its first run with Codex found three faults the tests' stand-in agents had not shown: the byte order mark on `plan.json`, pictures loaded by a relative path, which the stage did not serve and which stopped the game, and picture slots reached through a helper, which Wing dropped.
+
+With `WING_STUDIO_RECORD` set (`--record` in the benchmark), Wing records each turn of an agent in a folder per studio run. The text files it wrote are kept as the repository keeps text, and `turn-<n>.json` holds what it was asked, its answer, the files it removed, those written with a byte order mark or CRLF line ends, and the pictures it drew, by name and size. The tests' stand-in agent replays such a recording (`FAKE_AGENT_REPLAY`), so a game a real agent wrote runs through the studio in the test suite without the agent.
 
 ### Edits in the studio
 
@@ -251,6 +303,7 @@ A game whose plan has milestones still to build grows by edits, one milestone at
 
 - **The roadmap card.** The co-director's desk shows the next milestone first, whatever its mode, as 🧱 下一步 · 第 k/n 步 with what it builds and its systems. Its button 🧱 搭建这一步 sends the edit with `milestone`, the milestone's index; the card cannot be dismissed as a taste. The fixed buttons the director's desk offered every game are gone.
 - **In words.** 「继续搭建」, 「做下一步」, 「下一步」 or a bare 「继续做」 ask for the next milestone too (`nextStepRequest`); 「继续做战斗的特效」 stays an edit.
+- **The roadmap.** Under the card, 📋 路线图 lists the steps. A step not yet built moves past a neighbour not yet built (↑ ↓) or is skipped (✕), and a step can be added at the end with its title, up to five steps (`POST /api/projects/:id/roadmap` with `action` `up`, `down`, `skip` or `add`). The project's `plan` and the game's `plan.json` change together, keeping what else the agent wrote in the plan; a change that cannot be made is refused with `ROADMAP_INVALID`.
 - **The request.** The agent is asked for the milestone as `plan.json` describes it, with its systems and where they connect, to plug it into the game as built: read and change the game state, fill its stand-in screen, keep what earlier milestones built. The last milestone also finishes the art, the sound, the first screen and the end. The creator's own words follow. The edit runs as any other, on a copy, checked and played.
 - **The plan.** Once an AI has written the edit, the milestone is built. The project's `plan` follows `plan.json` as the edit left it, so an edit that adds a system adds it to the plan, and keeps the milestones built before. The reply says which step was built, lists the steps, and names the next. Each step is a revision, so one the creator does not like can be rolled back.
 
@@ -306,6 +359,7 @@ A slot is `{ id, label, kind, prompt, sounds? }`. A 3D game uses `model3d` slots
 - A slot of no kind is a sound when it names sounds or is called `sfx-…` or `…-bgm`; otherwise it is a model in a 3D game and a picture in a 2D one.
 - When a game is created, its slots are made to agree with its code. A picture or model slot takes the kind the code uses it as, a slot the code does not use is dropped, and a slot the code uses without declaring it is added.
 - A game written in the studio names each picture's `file` in `assets/`. A game written in one message may give a picture as `svg`, which Wing saves in `assets/` with its shapes only. Either way the slot points at the saved file.
+- In a 3D game, the model slots still without a model after the game is made or changed are sent to Tripo or Meshy when AI Center has a key for one, up to four, each with its prompt. Wing waits for each task, six minutes at most, keeps the `.glb` in `assets/`, puts it in the slot and tells the stage, which shows it in place of the stand-in. Hunyuan 3D and Rodin are not used for this yet.
 
 Adding a slot that would show nothing in the game, a picture or skeleton in a 3D game or a model in a 2D one, is refused with `SLOT_KIND_INVALID`. The panel offers only the kinds the game can show, and warns at a slot whose kind the game cannot show.
 

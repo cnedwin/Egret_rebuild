@@ -9,9 +9,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { inferRichGameBlueprint, synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
 import {
   upgradeProjectToModularTs,
@@ -42,9 +40,27 @@ import {
   prepareStudioEdit,
   prepareStudioWorkspace,
   readStudioPlan,
+  skeletonFor,
   runStudio
 } from './game-studio.mjs';
+import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
+import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
+import { createModelAgent } from './model-studio.mjs';
 import { playtestGame } from './playtest.mjs';
+import {
+  fallbackNotice,
+  nextMilestone,
+  nextStepRequest,
+  planLines,
+  planRecord,
+  playtestLine,
+  refreshedPlan,
+  regenerateRequest,
+  regenerationOf,
+  selfPlayLine,
+  studioEditReply,
+  writerName
+} from './studio-replies.mjs';
 
 /** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
 const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
@@ -71,6 +87,9 @@ const STUDIO_NARRATION_RULE = `WHILE YOU WORK, the creator watches your progress
 
 /** How many times Wing sends a writer what the engine check found before it shows the game as it is. */
 const ENGINE_REPAIR_ROUNDS = 2;
+
+/** How long a studio playtest lets the game play itself (`wing.autoplay`) after the pictures, in seconds. */
+const STUDIO_AUTOPLAY_SECONDS = 20;
 
 /**
  * What an agent whose events Wing streams is asked while it works: the creator watches its plan and its steps, in
@@ -288,8 +307,6 @@ function extractJsonFence(rawText) {
 const DESIGN_PARTNER_ROLE =
   'You are the game design partner inside Egret Wing, the official game workbench of Egret Engine 7. Answer ONLY with the JSON code block the request asks for.';
 
-const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
-
 /** A picture file as an attachment a model can look at; null for a file it cannot, such as an SVG. */
 function pictureAttachment(file) {
   const mimeType = PICTURE_TYPES[path.extname(String(file)).toLowerCase()];
@@ -309,12 +326,6 @@ function validateGeneratedMjs(code) {
   }
   return null;
 }
-
-/** How long a local agent may take to write a whole game or a patch before Wing stops it. */
-const AGENT_CLI_TIMEOUT_MS = 30 * 60 * 1000;
-
-/** How often, at most, the count of what an agent has written is reported while it writes. */
-const AGENT_ACTIVITY_INTERVAL_MS = 1000;
 
 /**
  * No AI wrote what the creator asked for: the chosen AI is missing, or it ran and failed. Wing reports this instead of
@@ -544,165 +555,6 @@ function dimensionProblem(code, dimension) {
   return null;
 }
 
-/** What the creator is told when a later AI wrote what an earlier one could not; empty otherwise. */
-function fallbackNotice(written) {
-  // An agent left out because it said a while ago that it is not logged in is not reported again.
-  const tried = (written.attempts || []).filter(attempt => attempt.ran || !attempt.signedOut);
-  if (!written.parsed || !tried.length) return '';
-  const reasons = tried.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
-  const remembered = tried.some(attempt => attempt.ran && attempt.signedOut)
-    ? '接下来半小时，Wing 会先用其他 AI，不再每次先试没有登录的那个；登录后在「AI 模型中心」保存一次设置，就会立即再用它。'
-    : '';
-  return `ℹ️ ${reasons}。这次由${written.engineUsed}编写。${remembered}`;
-}
-
-/** What Wing saw when it played a changed game, as a line of the reply; empty when it did not play it. */
-function playtestLine(playtests = []) {
-  if (!playtests.length) return '';
-  const played = playtests.filter(round => !round.skipped);
-  if (!played.length) return `- **试玩**：跳过（${playtests[0].skipped}）`;
-  const last = played.at(-1);
-  const seen = last.bootError
-    ? `游戏没有启动（${last.bootError}）`
-    : last.errors?.length
-      ? `页面报错 ${last.errors.length} 条，第一条是「${String(last.errors[0]).slice(0, 100)}」`
-      : '没有发现报错';
-  const after = last.fixed ? '；AI 看过截图后又改了一次，改后的版本没有再试玩' : '';
-  return `- **试玩**：Wing 在浏览器里试玩并截图 ${played.length} 轮，最后一轮${seen}${after}`;
-}
-
-/** The circled numbers of milestones, as the reply lists them. */
-const STEP_MARKS = ['①', '②', '③', '④', '⑤'];
-
-/**
- * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it
- * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built.
- */
-function planRecordOf(plan, built) {
-  if (!plan) return null;
-  return {
-    kind: plan.kind,
-    scale: plan.scale,
-    systems: plan.systems,
-    milestones: plan.milestones.map((milestone, index) => ({
-      title: milestone.title,
-      build: milestone.build,
-      systems: milestone.systems,
-      done: Boolean(built(index, milestone))
-    }))
-  };
-}
-
-/** What a project keeps of the plan of a game an agent wrote in its folder, with the milestones it built. */
-function planRecord(studio) {
-  return planRecordOf(studio?.plan, index => studio.milestones?.[index]?.done);
-}
-
-/**
- * The game's plan after an edit: `plan.json` as the game now has it, which the edit may have changed, with the
- * milestones built before still built and `builtTitle`, the milestone this edit built, built too. Null without a plan.
- */
-function refreshedPlan(dir, previous, builtTitle = '') {
-  const done = new Set(
-    (previous?.milestones || []).filter(milestone => milestone.done).map(milestone => milestone.title)
-  );
-  if (builtTitle) done.add(builtTitle);
-  const read = readStudioPlan(dir);
-  if (read) return planRecordOf(read, (index, milestone) => done.has(milestone.title));
-  if (!previous) return null;
-  return {
-    ...previous,
-    milestones: previous.milestones.map(milestone => ({ ...milestone, done: done.has(milestone.title) }))
-  };
-}
-
-/** The index of the first milestone of a project's plan not yet built; -1 when there is none. */
-function nextMilestone(plan) {
-  return (plan?.milestones || []).findIndex(milestone => !milestone.done);
-}
-
-/**
- * What the reply says of a game's plan: its scale, its systems, each milestone as built or still to come, and the next
- * one to ask for. Empty lines for a game without a plan.
- */
-function planLines(record) {
-  if (!record) return [];
-  const steps = record.milestones.map(
-    (milestone, index) => `${STEP_MARKS[index] || `${index + 1}.`}${milestone.title} ${milestone.done ? '✅' : '⏭'}`
-  );
-  const next = record.milestones[nextMilestone(record)];
-  return [
-    record.scale ? `- **规模**：${record.scale}` : '',
-    record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
-    `- **搭建步骤**：${steps.join('  ')}`,
-    next
-      ? `- **下一步**：「${next.title}」。在副导演台点「🧱 搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
-      : ''
-  ].filter(Boolean);
-}
-
-/**
- * Whether the creator asks for the next milestone of the game's plan in words, as in「继续搭建」or「做下一步」.
- */
-export function nextStepRequest(prompt) {
-  // 「继续做」alone asks for the next step;「继续做战斗特效」is an edit.
-  return /^\s*(?:请)?\s*(?:(?:继续|接着)\s*(?:搭建|往下做|下一步)|(?:继续|接着)\s*做(?:下去|下一步)?\s*[。.!！]?\s*$|(?:搭建|做)下一步|下一步\s*[。.!！]?\s*$)/.test(
-    String(prompt ?? '')
-  );
-}
-
-/**
- * What the creator is told of an edit an agent made on a copy of the game: what the agent says changed, then what
- * Wing did and saw, which the agent cannot report.
- */
-function studioEditReply(edit) {
-  const [said, ...later] = edit.answers || [];
-  if (edit.unchanged) {
-    return `ℹ️ ${edit.engineUsed}看过游戏后没有改动任何文件，所以没有生成新版本。${said ? `它的回复：${said}` : ''}`;
-  }
-  const engine = !edit.engineChecked
-    ? ''
-    : edit.engineProblems?.length
-      ? `- **引擎检查**：还有 ${edit.engineProblems.length} 处调用与引擎接口不符（见上方）`
-      : '- **引擎检查**：按白鹭引擎 7 的类型声明检查通过';
-  const words = [said || '已按你的要求修改。', ...later.map(line => `试玩后又改了：${line}`)].join('\n');
-  const facts = [
-    `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
-    engine,
-    playtestLine(edit.playtests)
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return `${words}\n\n${facts}`;
-}
-
-/**
- * Whether the creator asks for the whole game anew, as in「重新生成这个游戏」or「重做一遍，节奏快一点」: `{ extra }`, what
- * they add, or null. A request to redo a part, as in「重新生成主角的图片」, is an edit.
- */
-export function regenerateRequest(prompt) {
-  const text = String(prompt ?? '').trim();
-  const chinese =
-    /^(?:请|帮我|麻烦你?)?\s*(?:(?:把|将)\s*)?(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:重新生成|重新制作|重新做|重做|重写|重新写|重新编写|推倒重来|从头(?:再)?(?:做|写|生成|开始|来过?))\s*(?:一[遍下次个版])?\s*(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:吧|一下)?\s*(?:$|[，,。.!！;；:：\n]\s*([\s\S]*)$)/.exec(
-      text
-    );
-  const english =
-    /^(?:please\s+)?(?:regenerate|rebuild|remake|start over)(?:\s+(?:the|this)\s+game)?\s*(?:$|[,.;:!\n]\s*([\s\S]*)$)/i.exec(
-      text
-    );
-  const found = chinese || english;
-  return found ? { extra: String(found[1] || '').trim() } : null;
-}
-
-/**
- * Whether a request of the director's desk makes the game anew (`regenerateRequest`): only when nothing is marked on
- * the stage, picked on it or attached, which make it an edit of what they point at.
- */
-export function regenerationOf({ prompt, marks = null, selectedEntity = null, attachments = [] }) {
-  if (marks || selectedEntity || (Array.isArray(attachments) && attachments.length)) return null;
-  return regenerateRequest(prompt);
-}
-
 /** Raises the error that tells the creator no AI wrote the game, when an AI was chosen or tried. */
 function refuseWithoutAi(attempts, what) {
   if (!attempts.length) return;
@@ -713,676 +565,6 @@ function refuseWithoutAi(attempts, what) {
     `${what}没有完成，因为 AI 不可用（${reasons}）。Wing 没有用离线模板代替你的描述；处理好后再试一次。`,
     attempts
   );
-}
-
-/** What a local agent says when it is not logged in. */
-const SIGNED_OUT = /not logged in|please run \/login|codex login|log ?in required|unauthori[sz]ed/i;
-
-/** The last lines of the first of `outputs` that says anything. */
-function agentSaid(outputs) {
-  const first = outputs.map(output => String(output ?? '').trim()).find(Boolean) || '';
-  return first.split('\n').slice(-3).join(' ').trim().slice(0, 300);
-}
-
-/**
- * Why a local agent wrote nothing, in its own words: the first of `outputs` that says anything. An agent may print its
- * error on either stream: Claude Code, for one, answers "Not logged in · Please run /login" on standard output.
- */
-export function agentFailure(code, ...outputs) {
-  const said = agentSaid(outputs);
-  if (SIGNED_OUT.test(said)) {
-    return `没有登录（它的回复：“${said}”）。请先用它登录，或在「AI 模型中心」改选其他 AI`;
-  }
-  if (code === 0) return '没有输出任何内容';
-  return said ? `运行失败（退出码 ${code}）：${said}` : `运行失败：退出码 ${code}`;
-}
-
-/** How long Wing asks other agents first after one answered that it is not logged in. */
-const SIGNED_OUT_MS = 30 * 60 * 1000;
-
-/**
- * The local agents that answered that they are not logged in. While AI Center leaves the choice of agent to Wing and
- * another way to write remains, Wing does not ask them again for half an hour, or until AI Center's settings are
- * saved or an agent is tested there: the creator is told once, not at every edit.
- */
-export class SignedOutAgents {
-  constructor(ms = SIGNED_OUT_MS) {
-    this.ms = ms;
-    this.since = new Map();
-  }
-
-  static key(cli) {
-    return `${cli.id}|${cli.binaryPath || ''}`;
-  }
-
-  add(cli) {
-    this.since.set(SignedOutAgents.key(cli), Date.now());
-  }
-
-  has(cli) {
-    const key = SignedOutAgents.key(cli);
-    const at = this.since.get(key);
-    if (at === undefined) return false;
-    if (Date.now() - at < this.ms) return true;
-    this.since.delete(key);
-    return false;
-  }
-
-  clear() {
-    this.since.clear();
-  }
-
-  /**
-   * `clis` without those signed out, and what is said of each left out, when Wing chooses the agent and something
-   * else can write (`others`, or an agent left in the list); otherwise every one of `clis`.
-   */
-  choose(clis, { auto = true, others = false } = {}) {
-    const left = clis.filter(cli => !this.has(cli));
-    if (!auto || left.length === clis.length || (!left.length && !others)) return { clis, skipped: [] };
-    return {
-      clis: left,
-      skipped: clis
-        .filter(cli => !left.includes(cli))
-        .map(cli => ({
-          name: cli.name,
-          ran: false,
-          signedOut: true,
-          detail: '不久前回复没有登录，这次没有再试。请先用它登录，或在「AI 模型中心」改选其他 AI'
-        }))
-    };
-  }
-}
-
-/** The first line of what an agent says, without Markdown marks. */
-function headline(text) {
-  const line =
-    String(text ?? '')
-      .split('\n')
-      .map(part => part.trim())
-      .find(Boolean) || '';
-  return line
-    .replace(/^#+\s*/, '')
-    .replace(/\*\*|__|`/g, '')
-    .slice(0, 120);
-}
-
-const CJK = /[㐀-鿿]/u;
-
-/** What the creator is told while an agent thinks in words they may not read. */
-const THINKING_NOTE = '正在构思玩法与画面';
-
-/**
- * What a command an agent runs does, in plain words. The command itself, its shell and its paths are never shown: a
- * file is named only when it lies outside the hidden folders an agent keeps its own things in.
- */
-export function describeAgentCommand(command) {
-  let text = String(command ?? '');
-  const wrapped = /\s-(?:Command|c)\s+(['"])([\s\S]*)\1\s*$/i.exec(text);
-  if (wrapped) text = wrapped[2];
-  const file = /([\w-]+(?:\.[\w-]+)*\.(?:md|txt|mjs|cjs|js|ts|json|html|css))(?=['"\s]|$)/i.exec(text)?.[1];
-  const named = file && !/(?:^|[\\/])\.[\w-]+[\\/]/.test(text) ? `「${file}」` : '';
-  if (/\b(?:Get-Content|gc|cat|type|head|tail|more|less|sed)\b/i.test(text)) return '查阅资料' + named;
-  if (/\b(?:rg|grep|Select-String|sls|findstr)\b/i.test(text)) return '搜索资料';
-  if (/\b(?:Get-ChildItem|gci|ls|dir|find|tree)\b/i.test(text)) return '浏览文件夹';
-  if (/\b(?:node|npm|npx|pnpm|tsc)\b/i.test(text)) return '试运行检查';
-  return '做一项准备工作';
-}
-
-/** What a tool Claude Code uses does, in plain words. */
-function describeClaudeTool(block) {
-  const input = block.input || {};
-  if (block.name === 'Bash' || block.name === 'PowerShell') return describeAgentCommand(input.command);
-  if (block.name === 'Read') return describeAgentCommand(`cat "${input.file_path ?? ''}"`);
-  if (block.name === 'Grep' || block.name === 'Glob') return '搜索资料';
-  if (block.name === 'WebSearch') return headline(input.query) ? '上网搜索：' + headline(input.query) : '上网搜索';
-  if (block.name === 'WebFetch') return '查阅网页';
-  return '使用工具';
-}
-
-/** A line the agent wrote for the creator: Chinese, and not its answer. */
-function narration(text) {
-  const line = headline(text);
-  return line && CJK.test(line) && !/[{}`]/.test(line) ? line : '';
-}
-
-/** What an agent's thinking tells the creator: its first line when it thinks in Chinese, otherwise that it thinks. */
-function thinking(text) {
-  const line = headline(text);
-  return line && CJK.test(line) ? '构思：' + line : THINKING_NOTE;
-}
-
-/** An agent's plan as steps: Codex's to-do list or Claude Code's TodoWrite. */
-function planSteps(items, done) {
-  const steps = (Array.isArray(items) ? items : [])
-    .map(item => ({ text: headline(item?.text ?? item?.content), done: done(item) }))
-    .filter(step => step.text);
-  return steps.length ? steps : undefined;
-}
-
-/**
- * Reads one event of a local agent's JSON stream: lines the creator can watch (`notes`), the agent's plan (`plan`),
- * text it has just written (`delta`), its final answer (`final`) or why it stopped (`failure`). Codex writes `codex
- * exec --json` events and Claude Code `--output-format stream-json` events; any other event reads as nothing. What the
- * creator reads is plain: an agent's commands are described, never shown.
- */
-export function readAgentEvent(kind, event) {
-  if (!event || typeof event !== 'object') return {};
-  const said = line => (line ? { notes: [line] } : {});
-  if (kind === 'codex') {
-    const item = event.item || {};
-    if (event.type === 'turn.started') return said('开始构思这款游戏');
-    if (event.type === 'turn.failed') return { failure: String(event.error?.message || '这一轮没有完成') };
-    if (event.type === 'error') return { failure: String(event.message || '出错了') };
-    if (item.type === 'todo_list' && event.type?.startsWith('item.')) {
-      const plan = planSteps(item.items, step => Boolean(step?.completed));
-      return plan ? { plan } : {};
-    }
-    if (event.type === 'item.completed' && item.type === 'reasoning') return said(thinking(item.text));
-    if (event.type === 'item.completed' && item.type === 'agent_message') {
-      return { final: String(item.text ?? ''), ...said(narration(item.text)) };
-    }
-    if (event.type === 'item.started' && item.type === 'command_execution') {
-      return said(describeAgentCommand(item.command));
-    }
-    if (event.type === 'item.started' && item.type === 'web_search') {
-      return said(headline(item.query) ? '上网搜索：' + headline(item.query) : '上网搜索');
-    }
-    if (event.type === 'item.started' && item.type === 'mcp_tool_call') return said('使用工具');
-    // A picture Codex drew with its image tool: Codex keeps the file and says where, or carries the picture itself.
-    if (item.type === 'image_generation' && event.type === 'item.started') return said('开始画一张图');
-    if (item.type === 'image_generation' && event.type === 'item.completed') {
-      const saved = item.saved_path ?? item.savedPath ?? item.path;
-      if (typeof saved === 'string' && saved) return { picture: { path: saved } };
-      if (typeof item.result === 'string' && item.result.length > 100) return { picture: { base64: item.result } };
-      return {};
-    }
-    return {};
-  }
-  if (kind === 'claude') {
-    if (event.type === 'system' && event.subtype === 'init') return said('开始构思这款游戏');
-    if (event.type === 'stream_event') {
-      // Thinking is told as it begins: the whole message, its thinking included, arrives only after it is written.
-      if (event.event?.type === 'content_block_start' && event.event.content_block?.type === 'thinking') {
-        return said(THINKING_NOTE);
-      }
-      const delta = event.event?.delta;
-      return delta?.type === 'text_delta' ? { delta: String(delta.text ?? '') } : {};
-    }
-    if (event.type === 'assistant') {
-      const notes = [];
-      let plan;
-      for (const block of event.message?.content || []) {
-        if (block.type === 'text') notes.push(narration(block.text));
-        else if (block.type === 'tool_use' && block.name === 'TodoWrite') {
-          plan = planSteps(block.input?.todos, step => step?.status === 'completed');
-        } else if (block.type === 'tool_use') notes.push(describeClaudeTool(block));
-      }
-      const kept = notes.filter(Boolean);
-      return { ...(kept.length ? { notes: kept } : {}), ...(plan ? { plan } : {}) };
-    }
-    if (event.type === 'result') {
-      return event.is_error
-        ? { failure: String(event.result || event.subtype || '出错了') }
-        : { final: String(event.result ?? '') };
-    }
-  }
-  return {};
-}
-
-/** How many lines of game code apart Wing tells the creator how far an answer it watches being written has got. */
-const CODE_LINES_STEP = 40;
-
-/**
- * Milestones of an answer that arrives as it is written, as Claude Code streams it: the game's name, the code begun and
- * how many lines of it, the feel settings and the replaceable art. `seen` keeps what was told.
- */
-export function answerMilestones(text, seen) {
-  const notes = [];
-  const once = (key, note) => {
-    if (seen.has(key)) return;
-    seen.add(key);
-    notes.push(note);
-  };
-  const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,40})"/.exec(text);
-  if (title) once('title', `定下游戏名《${title[1].replace(/\\(.)/g, '$1')}》`);
-  const code = text.indexOf('"gameMjs"');
-  if (code >= 0) {
-    once('code', '开始写游戏代码');
-    const lines = text.slice(code).split('\\n').length - 1;
-    const reached = Math.floor(lines / CODE_LINES_STEP) * CODE_LINES_STEP;
-    if (reached > 0) once('lines-' + reached, `游戏代码已写到第 ${reached} 行`);
-  }
-  if (/"tuning"\s*:/.test(text)) once('tuning', '设定手感参数');
-  if (/"slots"\s*:/.test(text)) once('slots', '列出可替换的美术与音效');
-  return notes;
-}
-
-/** Where Codex keeps its own files, the pictures it draws among them. */
-function codexHome() {
-  return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-}
-
-/**
- * The pictures a Codex session drew, oldest first, when its events did not say where they are: Codex keeps them in
- * a folder named after the session.
- */
-function codexSessionPictures(threadId) {
-  if (!threadId || !/^[\w-]+$/.test(threadId)) return [];
-  const dir = path.join(codexHome(), 'generated_images', threadId);
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter(name => /\.(png|jpe?g|webp)$/i.test(name))
-      .map(name => path.join(dir, name))
-      .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
- * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
- * agent, or one whose events cannot be read, answers in plain text.
- *
- * `images` are reference pictures the agent looks at: Codex receives them with its prompt, and any other agent is
- * told where they are (Claude Code may read their folders). The answer carries `pictures`, the files of the pictures
- * Codex drew with its image tool, in the order it drew them.
- *
- * With `write`, Codex or Claude Code works in `cwd` as a developer would: it reads and writes the files there and
- * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
- * with a new request, as Wing does after it has checked and played the game.
- */
-function tryRunLocalAgentCli(
-  cliPath,
-  kind,
-  promptText,
-  cwd,
-  { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity, images = [], write = false, resume = '' } = {}
-) {
-  return new Promise(resolve => {
-    const stdinInstruction = write
-      ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
-      : 'Read the full specification from stdin and output ONLY the requested JSON code block.';
-    const lastMessageFile =
-      kind === 'codex'
-        ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
-        : null;
-    const references = images.filter(file => fs.existsSync(file));
-    if (references.length && kind !== 'codex') {
-      promptText += `\n\nReference pictures the creator chose; look at each one before you answer:\n${references
-        .map(file => '- ' + file)
-        .join('\n')}`;
-    }
-    let args = [];
-    if (kind === 'claude') {
-      args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-      // A writing session may read, search and change the files of its folder, and nothing else.
-      if (write) {
-        args.push('--permission-mode', 'acceptEdits');
-        args.push('--allowedTools', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'LS');
-      }
-      if (resume) args.push('--resume', resume);
-      const outside = references.filter(file => !path.resolve(file).startsWith(path.resolve(cwd) + path.sep));
-      const folders = [...new Set(outside.map(file => path.dirname(file)))];
-      if (folders.length) args.push('--add-dir', ...folders);
-    } else if (kind === 'codex' && write) {
-      // Codex writes the files of its folder and nothing outside it; the session is kept so Wing can continue it.
-      args = resume
-        ? ['exec', 'resume', '--skip-git-repo-check', '-c', 'sandbox_mode="workspace-write"']
-        : ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write'];
-      args.push('--json', '--output-last-message', lastMessageFile);
-      for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
-      if (resume) args.push(resume);
-      args.push('-');
-    } else if (kind === 'codex') {
-      // Codex only reads the specification and answers: no repository check, no writes, no saved session.
-      args = [
-        'exec',
-        '--skip-git-repo-check',
-        '--sandbox',
-        'read-only',
-        '--ephemeral',
-        '--json',
-        '--output-last-message',
-        lastMessageFile,
-        '-'
-      ];
-      // Codex looks at raster pictures only; an SVG reference is left out.
-      for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
-    } else if (kind === 'gemini' || kind === 'qwen') {
-      args = ['-p', stdinInstruction];
-    } else if (kind === 'opencode') {
-      args = ['run', stdinInstruction];
-    } else {
-      args = ['-p', stdinInstruction];
-    }
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    // What the event stream says: the plain lines among it, the text written so far, the answer and any failure.
-    let pending = '';
-    let plain = '';
-    let written = 0;
-    let final = '';
-    let failure = '';
-    let reportedAt = 0;
-    let lastNote = '';
-    // The answer as it streams in, read for milestones every thousand characters or so.
-    let answer = '';
-    let answerReadAt = 0;
-    const milestones = new Set();
-    // The session Codex or Claude Code starts, and the pictures Codex says it drew.
-    let threadId = '';
-    let sessionId = '';
-    const pictures = [];
-    const report = ({ note, plan } = {}) => {
-      if (!onActivity) return;
-      if (note === lastNote) note = undefined;
-      const now = Date.now();
-      if (!note && !plan && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
-      reportedAt = now;
-      if (note) lastNote = note;
-      try {
-        onActivity({ chars: written, ...(note ? { note } : {}), ...(plan ? { plan } : {}) });
-      } catch {}
-    };
-    const streams = kind === 'codex' || kind === 'claude';
-    const readLine = line => {
-      // An event is a line holding one object with a `type`; a game written as one line of JSON is not one.
-      let event = null;
-      if (streams && line.trim().startsWith('{')) {
-        try {
-          const parsed = JSON.parse(line);
-          if (typeof parsed?.type === 'string') event = parsed;
-        } catch {}
-      }
-      if (!event) {
-        plain += line + '\n';
-        return;
-      }
-      if (event.type === 'thread.started' && typeof event.thread_id === 'string') threadId = event.thread_id;
-      if (kind === 'claude' && typeof event.session_id === 'string' && event.session_id) sessionId = event.session_id;
-      const read = readAgentEvent(kind, event);
-      if (read.picture) {
-        pictures.push(read.picture);
-        report({ note: `画好第 ${pictures.length} 张图` });
-      }
-      if (read.final !== undefined) final = read.final;
-      if (read.failure) failure = read.failure;
-      // The end of a streamed answer is read for what it adds since the last thousand characters.
-      if (read.final !== undefined && answer.length > answerReadAt) {
-        answerReadAt = answer.length;
-        for (const note of answerMilestones(answer, milestones)) report({ note });
-      }
-      if (read.plan) report({ plan: read.plan });
-      for (const note of read.notes || []) report({ note });
-      if (read.delta) {
-        written += read.delta.length;
-        answer += read.delta;
-        if (answer.length - answerReadAt >= 1000) {
-          answerReadAt = answer.length;
-          for (const note of answerMilestones(answer, milestones)) report({ note });
-        }
-        report();
-      }
-    };
-    const takeAnswer = () => {
-      let fromFile = '';
-      if (lastMessageFile) {
-        try {
-          fromFile = fs.readFileSync(lastMessageFile, 'utf8');
-        } catch {}
-        fs.rm(lastMessageFile, { force: true }, () => {});
-      }
-      return fromFile.trim() ? fromFile : final.trim() ? final : plain;
-    };
-    // The files of the pictures drawn: where Codex said, a picture it carried written out, or its session's folder.
-    const takePictures = () => {
-      const files = pictures
-        .map((picture, index) => {
-          if (picture.path) return fs.existsSync(picture.path) ? picture.path : null;
-          const file = path.join(os.tmpdir(), `wing-picture-${process.pid}-${Date.now()}-${index}.png`);
-          try {
-            fs.writeFileSync(file, Buffer.from(picture.base64, 'base64'));
-            return file;
-          } catch {
-            return null;
-          }
-        })
-        .filter(Boolean);
-      return files.length ? files : kind === 'codex' ? codexSessionPictures(threadId) : [];
-    };
-    const nodeDir = path.dirname(process.execPath);
-    const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
-    const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
-    const execArgs = useCmdShim ? ['/d', '/c', cliPath, ...args] : args;
-    const child = spawn(execBin, execArgs, {
-      cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH || ''}` },
-      windowsHide: true
-    });
-    try {
-      child.stdin?.write(promptText, 'utf8');
-      child.stdin?.end();
-    } catch {}
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        try {
-          child.kill();
-        } catch {}
-        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-        resolve({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
-      }
-    }, timeoutMs);
-    child.stdout?.setEncoding('utf8');
-    child.stderr?.setEncoding('utf8');
-    child.stdout?.on('data', chunk => {
-      stdout += chunk;
-      pending += chunk;
-      const lines = pending.split('\n');
-      pending = lines.pop();
-      for (const line of lines) readLine(line);
-    });
-    child.stderr?.on('data', chunk => {
-      stderr += chunk;
-    });
-    child.on('error', err => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-        resolve({ ok: false, error: '无法启动：' + err.message });
-      }
-    });
-    child.on('close', code => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        if (pending) readLine(pending);
-        const text = takeAnswer();
-        if (code === 0 && text.trim()) {
-          resolve({ ok: true, text, pictures: takePictures(), session: threadId || sessionId || resume });
-        } else {
-          const outputs = [failure, stderr, plain, stdout];
-          resolve({
-            ok: false,
-            error: agentFailure(code, ...outputs),
-            signedOut: SIGNED_OUT.test(agentSaid(outputs))
-          });
-        }
-      }
-    });
-  });
-}
-
-/**
- * Applies deep gameplay & feel evolutions when neither CLI nor BYOK key is active yet,
- * so natural-language gameplay design iterations work 100% live out-of-the-box!
- */
-function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, selectedEntity }) {
-  const p = String(prompt || '');
-  let nextCode = code;
-  const nextTuning = structuredClone(tuning);
-  const notes = [];
-
-  // 1. Numeric/directional tuning adjustments
-  const faster = /快|加速|提速|faster|speed up/i.test(p);
-  const slower = /慢|减速|降速|slower|slow down/i.test(p);
-  const easier = /简单|容易|宽松|放大判定|惬意|easier|forgiving/i.test(p);
-  const harder = /难|刺激|紧凑|高难|harder|intense/i.test(p);
-
-  for (const param of nextTuning.parameters || []) {
-    if (selectedEntity?.tunableKeys?.length && !selectedEntity.tunableKeys.includes(param.key) && !easier && !harder) {
-      continue;
-    }
-    if (/speed|rate|boost/i.test(param.key)) {
-      if (faster) {
-        param.value = Math.min(param.max, Number((param.value * 1.22).toFixed(2)));
-        notes.push(`上调「${param.label}」至 ${param.value}`);
-      } else if (slower) {
-        param.value = Math.max(param.min, Number((param.value * 0.82).toFixed(2)));
-        notes.push(`回调「${param.label}」至 ${param.value}`);
-      }
-    }
-    if (/window|radius|reveal|range|magnet|paddle/i.test(param.key)) {
-      if (easier || /大|宽|远/.test(p)) {
-        param.value = Math.min(param.max, Number((param.value * 1.28).toFixed(2)));
-        notes.push(`扩大「${param.label}」至 ${param.value}`);
-      } else if (harder || /小|严|窄/.test(p)) {
-        param.value = Math.max(param.min, Number((param.value * 0.78).toFixed(2)));
-        notes.push(`收紧「${param.label}」至 ${param.value}`);
-      }
-    }
-    if (/lead|warn/i.test(param.key) && /提前|早|半秒|预警/.test(p)) {
-      param.value = Math.min(param.max, Number((param.value + 0.35).toFixed(2)));
-      notes.push(`延长「${param.label}」至 ${param.value}s`);
-    }
-  }
-
-  // 2. Signature Project Gameplay Evolutions
-  if (
-    /飞鱼|鱼群|银河|彩蛋|满月.*鱼/.test(p) &&
-    project.id === 'catch-the-moon' &&
-    !nextCode.includes('moon-fish-finale')
-  ) {
-    nextCode = nextCode.replace(
-      "statusLabel.text = '🌕 连续接住！小海豹把璀璨满月顶回了夜空！';",
-      `statusLabel.text = '🌕 满月升空！银河飞鱼群跃出舞台谢幕！';
-            for (let fi = 0; fi < 8; fi++) {
-              const fish = game.sprite(fg => {
-                fg.beginFill(0x7dd3fc, 0.9).drawEllipse(-14, -6, 28, 12).endFill();
-                fg.beginFill(0xfef08a).moveTo(-14, 0).lineTo(-24, -8).lineTo(-24, 8).endFill();
-              });
-              fish.x = 120 + fi * 95;
-              fish.y = 470;
-              wing.tag(fish, { id: 'moon-fish-finale-' + fi, label: '月光谢幕飞鱼', role: 'fx' });
-              game.tween(fish).to({ y: 190 + (fi % 3) * 35, rotation: -18 }, 0.9 + fi * 0.08, 'backOut');
-            }`
-    );
-    notes.push('已植入「满月银河飞鱼群跃起谢幕」终章演出代码');
-  }
-
-  if (
-    /双子|快速星珠|双倍星尘|第二阶段/.test(p) &&
-    project.id === 'catch-the-moon' &&
-    !nextCode.includes('goldenRapidPearl')
-  ) {
-    nextCode = nextCode.replace(
-      'pearlVy = fallSpeed;',
-      `const goldenRapidPearl = streak >= 1;
-        pearlVy = goldenRapidPearl ? fallSpeed * 1.25 : fallSpeed;
-        if (goldenRapidPearl) {
-          wing.juice.popup(pearl.x, 155, '⚡ 疾速双倍星珠!', { color: 0xfde047, size: 18 });
-          game.burst(pearl.x, 128, { color: 0xfacc15, count: 14, speed: 160, life: 0.4 });
-        }`
-    );
-    notes.push('已加入连顶后的「金色疾速流星珠」二阶段变速挑战与街机飘字');
-  }
-
-  if (/芦苇|隐身|藏|掩护/.test(p) && project.id === 'mist-ferry' && !nextCode.includes('reed-shelter-zone')) {
-    nextCode = nextCode
-      .replace(
-        "wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });",
-        `wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });
-    const reedZone = game.sprite(rg => {
-      rg.beginFill(0x14532d, 0.48).drawCircle(0, 0, 58).endFill();
-      rg.lineStyle(2, 0x4ade80, 0.55).drawCircle(0, 0, 58);
-    });
-    reedZone.x = 430; reedZone.y = 355;
-    wing.tag(reedZone, { id: 'reed-shelter-zone', label: '青芦苇隐蔽湾', role: 'shelter' });
-    dock.__reedZone = reedZone;`
-      )
-      .replace(
-        'if (beastChasing > 0 && beastWarnTimer <= 0) {',
-        `const inReeds = dock.__reedZone && Math.hypot(boat.x - dock.__reedZone.x, boat.y - dock.__reedZone.y) < 58;
-    if (inReeds) { boat.alpha = 0.52; beastChasing = Math.max(0, beastChasing - dt * 2.5); } else { boat.alpha = 1; }
-    if (beastChasing > 0 && beastWarnTimer <= 0 && !inReeds) {`
-      );
-    notes.push('已在河道中央新增「青芦苇隐蔽湾」，驶入后半透明敛息并快速甩脱河灵追踪');
-  }
-
-  // 3. Universal Anti-Toy Roguelite 3-Choice Perk Draft Injector!
-  if (/肉鸽|三选一|卡牌|觉醒|构筑|流派|draftCards/i.test(p) && !nextCode.includes('draftCards')) {
-    nextCode = nextCode
-      .replace(
-        /setup\s*\(\s*game\s*,\s*wing\s*\)\s*\{/,
-        `setup(game, wing) {\n    wing.__perkHits = 0; wing.__perkTriggered = false;`
-      )
-      .replace(
-        /wing\.emitEvent\(\s*['"]hit['"]\s*,\s*([^)]+)\);/,
-        `wing.emitEvent('hit', $1);
-        wing.__perkHits = (wing.__perkHits || 0) + 1;
-        if (wing.__perkHits === 2 && !wing.__perkTriggered) {
-          wing.__perkTriggered = true;
-          wing.juice.draftCards('🎴 战技突破 · 选择本局构筑流派', [
-            { id: 'fury', icon: '⚡', tag: '节奏狂飙', name: '超频狂热律动', desc: '配乐进入高燃态，每次命中额外绽放黄金星尘暴击' },
-            { id: 'grace', icon: '🎯', tag: '容错加持', name: '星辉共鸣扩域', desc: '关键判定与感知反馈更从容，连击高潮更易达成' },
-            { id: 'finale', icon: '🌟', tag: '演出升华', name: '华彩巨星喝彩', desc: '触发华丽横幅宣告与双倍粒子烟花正反馈' }
-          ], (picked) => {
-            wing.__activePerk = picked.id;
-            game.music.intensity = 0.92;
-            wing.juice.banner('✨ 已觉醒：' + picked.name, picked.desc, '#fde047', 1.6);
-          });
-        }`
-      );
-    notes.push('已植入局中「🎴 三选一肉鸽战技觉醒卡牌（支持键 1/2/3 快选）」，每局可走出不同强化流派');
-  }
-
-  // 4. Universal Arcade Juice Injector (Floating Popups + HitStop + Shake!)
-  if (
-    /粒子|震|打击感|爽|连击|飘字|跳字|果冻|特效|正反馈|juice/i.test(p) &&
-    !nextCode.includes('/* wing-arcade-juice */')
-  ) {
-    nextCode = nextCode.replace(
-      /wing\.emitEvent\(\s*['"]hit['"]\s*,\s*([^)]+)\);/,
-      `/* wing-arcade-juice */ wing.emitEvent('hit', $1);
-        wing.juice.popup(${project.width ? Math.round(project.width / 2) : 480}, ${project.height ? Math.round(project.height * 0.36) : 200}, '✨ 暴击连奏!', { color: 0xfde047, size: 20 });
-        game.shake(5, 0.16);`
-    );
-    notes.push('已注入「街机暴击跳字飘字 + 顿帧微震」多维视听打击感');
-  }
-
-  if (!notes.length) {
-    for (const param of (nextTuning.parameters || []).slice(0, 1)) {
-      const nudged = Math.min(param.max, Math.max(param.min, Number((param.value * 1.08).toFixed(2))));
-      if (nudged !== param.value) {
-        param.value = nudged;
-        notes.push(`围绕「${selectedEntity?.label || project.title}」精调了「${param.label}」(${param.value})`);
-      }
-    }
-    if (!notes.length) {
-      notes.push(`已记录你针对「${selectedEntity?.label || project.title}」的深度设计意图并同步至作品设定集`);
-    }
-  }
-
-  return {
-    gameMjs: nextCode,
-    tuning: nextTuning,
-    summary: `已完成玩法进化：${notes.join('；')}。（可在舞台下方点击「⏪ 重放刚才 5s 操作对比」直观检验手感升级！）`
-  };
 }
 
 export class AgentOrchestrator {
@@ -1399,6 +581,33 @@ export class AgentOrchestrator {
     this.previewOrigin = '';
     // Local agents that said not long ago that they are not logged in.
     this.signedOut = new SignedOutAgents();
+  }
+
+  /**
+   * Removes the working folders (`studio-<id>`, with no `wing.project.json`) an earlier Wing left in the create root
+   * when it was closed while an agent worked. A folder changed within `olderThanMs` is left, in case another Wing on
+   * the same folder is still working in it. Returns the names removed.
+   */
+  clearLeftWorkspaces(olderThanMs = 6 * 60 * 60 * 1000) {
+    const root = this.getCreateRoot();
+    const removed = [];
+    let names = [];
+    try {
+      names = fs.readdirSync(root);
+    } catch {
+      return removed;
+    }
+    for (const name of names) {
+      const dir = path.join(root, name);
+      try {
+        if (!/^studio-[\w-]+$/.test(name) || this.studioDirs.has(name)) continue;
+        if (!fs.statSync(dir).isDirectory() || fs.existsSync(path.join(dir, 'wing.project.json'))) continue;
+        if (Date.now() - fs.statSync(dir).mtimeMs < olderThanMs) continue;
+        fs.rmSync(dir, { recursive: true, force: true });
+        removed.push(name);
+      } catch {}
+    }
+    return removed;
   }
 
   /** The folder of a game an agent is writing, for the stage to play while it is written. */
@@ -1498,7 +707,9 @@ export class AgentOrchestrator {
         guidedPrompt: guided?.prompt || '',
         memoryBrief,
         references: [...uploads.images, ...(guided?.images || [])],
-        build: picked.build
+        build: picked.build,
+        // The game starts from Wing's skeleton of its kind, which already runs and holds a whole game's structure.
+        skeleton: skeletonFor({ mode, genres: classifyGenres(brief) })
       });
       const raw = this.byok.loadRawConfig?.() || {};
       const rounds = Number.isInteger(raw.studioReviewRounds)
@@ -1525,8 +736,8 @@ export class AgentOrchestrator {
           progressId,
           writing:
             picked.build === 'whole'
-              ? `💻 正在由本机 ${cli.name} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
-              : `💻 正在由本机 ${cli.name} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做核心玩法，其余的之后逐步搭建）…`
+              ? `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
+              : `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做核心玩法，其余的之后逐步搭建）…`
         })
       });
       if (!outcome.ok) {
@@ -1535,7 +746,7 @@ export class AgentOrchestrator {
         return { ok: false, error: outcome.error, signedOut: outcome.signedOut };
       }
       finishStudioWorkspace(dir);
-      return { ok: true, dir, studioId, ...outcome, engineUsed: '本机 ' + cli.name };
+      return { ok: true, dir, studioId, ...outcome, skeleton: prepared.skeleton, engineUsed: writerName(cli) };
     } catch (error) {
       fs.rmSync(dir, { recursive: true, force: true });
       this.studioDirs.delete(studioId);
@@ -1553,10 +764,20 @@ export class AgentOrchestrator {
   studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set() }) {
     const tell = (phase, detail, extra = {}) =>
       this.reportProgress(progressId, phase, detail, { agent: cli.name, ...extra });
+    const raw = this.byok.loadRawConfig?.() || {};
+    const autoplaySeconds = Number.isInteger(raw.studioAutoplaySeconds)
+      ? Math.max(0, Math.min(60, raw.studioAutoplaySeconds))
+      : STUDIO_AUTOPLAY_SECONDS;
+    const model =
+      cli.kind === 'model'
+        ? createModelAgent({ byok: this.byok, dir, onActivity: activity => tell('cli-activity', '', activity) })
+        : null;
     return {
       report: tell,
-      run: (prompt, { resume = '', images = [] } = {}) => {
-        tell('cli', resume ? `🔧 正在由本机 ${cli.name} 按检查结果修改游戏…` : writing);
+      run: (prompt, { resume = '', images = [], label = '' } = {}) => {
+        tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
+        // A model reached by its API works through Wing's actions; a local agent with its own tools.
+        if (cli.kind === 'model') return model.run(prompt, { resume, images });
         return tryRunLocalAgentCli(cli.binaryPath, cli.id, `${prompt}\n\n${STUDIO_NARRATION_RULE}`, dir, {
           write: true,
           resume,
@@ -1580,7 +801,9 @@ export class AgentOrchestrator {
               // A round of the final playtests is numbered; a look between two milestones is named.
               outDir: path.join(dir, STUDIO_DIR, 'playtest', typeof round === 'number' ? `round-${round}` : round),
               width,
-              height
+              height,
+              // Then the game plays itself, to show its systems at work and whether it reaches an end.
+              autoplaySeconds
             })
           : Promise.resolve({ skipped: '舞台预览没有启动' })
     };
@@ -1588,18 +811,23 @@ export class AgentOrchestrator {
 
   /**
    * The agents that work in a folder of their own, in AI Center's order, when the studio is on (`"studio": false` in
-   * AI Center's settings has every agent answer in one message) and AI Center lets Wing use a local agent. `all` are
-   * those agents; `clis` leaves out one that said not long ago that it is not logged in while something else can
-   * write, and `skipped` says so of each left out.
+   * AI Center's settings has every agent answer in one message). `all` are the local agents among them, when AI
+   * Center lets Wing use one; `clis` leaves out one that said not long ago that it is not logged in while something
+   * else can write, and `skipped` says so of each left out. A model with a key in AI Center comes last in `clis`
+   * (`model-studio.mjs`), unless AI Center asks for local agents only, where it still answers in one message.
    */
   studioClis(status, localClis) {
-    const studioOn = (this.byok.loadRawConfig?.() || {}).studio !== false;
+    const none = { all: [], clis: [], skipped: [] };
+    if ((this.byok.loadRawConfig?.() || {}).studio === false) return none;
     const brain = status.preferredBrain;
-    if (!studioOn || (brain !== 'auto' && brain !== 'local-cli')) return { all: [], clis: [], skipped: [] };
+    const provider = brain === 'local-cli' ? null : this.byok.pickAvailableLlm();
+    const model = provider ? [{ id: 'model', kind: 'model', name: `主模型 (${provider})` }] : [];
+    if (brain !== 'auto' && brain !== 'local-cli') return { ...none, clis: model };
     const all = localClis.filter(cli => STUDIO_AGENTS.includes(cli.id));
     const others = localClis.some(cli => !all.includes(cli)) || Boolean(this.byok.pickAvailableLlm());
     const auto = !status.preferredCli || status.preferredCli === 'auto';
-    return { all, ...this.signedOut.choose(all, { auto, others }) };
+    const chosen = this.signedOut.choose(all, { auto, others });
+    return { all, clis: [...chosen.clis, ...model], skipped: chosen.skipped };
   }
 
   /**
@@ -1664,11 +892,11 @@ export class AgentOrchestrator {
           height,
           progressId: projectId,
           known,
-          writing: `💻 正在由本机 ${cli.name} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
+          writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
       if (!outcome.ok) return { ok: false, error: outcome.error, signedOut: outcome.signedOut };
-      const engineUsed = '本机 ' + cli.name;
+      const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
       return { ...outcome, ...applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId }), engineUsed };
@@ -1903,6 +1131,8 @@ export class AgentOrchestrator {
       ...(planRecord(studio) ? { plan: planRecord(studio) } : {}),
       // How much the creator asked to be built at first; a game made anew is built the same way.
       build: picked.build,
+      // The skeleton of Wing's that the game was built on.
+      ...(studio?.skeleton ? { skeleton: studio.skeleton } : {}),
       revision: 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -2005,7 +1235,12 @@ export class AgentOrchestrator {
     const playtested = studio?.playtests?.length
       ? studio.playtests[0].skipped
         ? `- **试玩检查**：跳过（${studio.playtests[0].skipped}）`
-        : `- **试玩检查**：在浏览器里试玩并截图 ${studio.playtests.filter(round => !round.skipped).length} 轮，截图交给 AI 对照修改`
+        : [
+            `- **试玩检查**：在浏览器里试玩并截图 ${studio.playtests.filter(round => !round.skipped).length} 轮，截图交给 AI 对照修改`,
+            selfPlayLine(studio.playtests.filter(round => !round.skipped).at(-1))
+          ]
+            .filter(Boolean)
+            .join('\n')
       : '';
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
@@ -2458,6 +1693,64 @@ export class AgentOrchestrator {
       engineUsed,
       ...(notice ? { notice } : {})
     };
+  }
+
+  /**
+   * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center (Tripo or
+   * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
+   * most four, one after another. Without such a service nothing is done: the models stay as the game's code builds
+   * them. Resolves with each slot it tried, with its model or why it has none.
+   */
+  async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
+    const provider = this.byok.pick3dProvider?.();
+    if (!['tripo', 'meshy'].includes(provider)) return [];
+    const dir = this.resolveDir(projectId);
+    const slotsFile = path.join(dir, 'slots.json');
+    const read = () => {
+      try {
+        return JSON.parse(fs.readFileSync(slotsFile, 'utf8'));
+      } catch {
+        return { slots: [] };
+      }
+    };
+    const wanted = (read().slots || [])
+      .filter(
+        slot => slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''))
+      )
+      .slice(0, 4);
+    const tried = [];
+    for (const slot of wanted) {
+      try {
+        this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${slot.label || slot.id}」的模型…`);
+        const task = await this.byok.generateSlotAsset({
+          slotId: slot.id,
+          label: slot.label,
+          kind: 'model3d',
+          prompt: slot.prompt,
+          projectDir: dir,
+          providerOverride: provider
+        });
+        const model = await this.byok.awaitModelTask({
+          provider: task.providerId || provider,
+          taskId: task.taskId,
+          projectDir: dir,
+          slotId: slot.id,
+          ...(pollMs ? { pollMs } : {}),
+          ...(timeoutMs ? { timeoutMs } : {})
+        });
+        // The slots are read again: the creator may have changed them while the model was made.
+        const now = read();
+        const target = (now.slots || []).find(entry => entry.id === slot.id);
+        if (!target) continue;
+        Object.assign(target, { glbUrl: model.glbUrl, lastProvider: task.provider });
+        fs.writeFileSync(slotsFile, JSON.stringify(now, null, 2) + '\n', 'utf8');
+        tried.push({ id: slot.id, glbUrl: model.glbUrl });
+        onSlot(target);
+      } catch (error) {
+        tried.push({ id: slot.id, error: error?.message || String(error) });
+      }
+    }
+    return tried;
   }
 
   /**

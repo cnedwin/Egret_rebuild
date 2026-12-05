@@ -17,9 +17,11 @@ import {
 } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
-import { AgentOrchestrator, WingAiError, regenerationOf } from './agent-orchestrator.mjs';
+import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
+import { RoadmapError, editRoadmap } from './game-studio.mjs';
+import { regenerationOf } from './studio-replies.mjs';
 import { geneById } from './gameplay-genes.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
@@ -209,6 +211,8 @@ export async function createWingServer(options = {}) {
       broadcast('agent-progress', progressEvt);
     }
   });
+  // Working folders that a Wing closed while an agent worked left behind are cleared away.
+  orchestrator.clearLeftWorkspaces();
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
   const audits = new Map();
 
@@ -231,6 +235,26 @@ export async function createWingServer(options = {}) {
 
   function listAllProjects() {
     return workspace.listCatalog().allProjects;
+  }
+
+  /**
+   * Has a 3D game's empty model slots made by the cloud 3D service, after the game is shown: each model reaches the
+   * stage as it arrives. Nothing waits on it, and a failure leaves the game's own models.
+   */
+  function fillModels(projectId, mode) {
+    if (mode !== '3d') return;
+    orchestrator
+      .fillModelSlots(projectId, {
+        onSlot: slot =>
+          broadcast('slot-updated', {
+            projectId,
+            slotId: slot.id,
+            url: slot.url,
+            stageUrl: slotStageUrl(slot),
+            kind: slot.kind
+          })
+      })
+      .catch(() => {});
   }
 
   function loadProjectBundle(projectId) {
@@ -708,6 +732,7 @@ export async function createWingServer(options = {}) {
           workspace: catalog,
           projects: catalog.allProjects
         });
+        fillModels(created.id, created.mode);
         return;
       }
 
@@ -771,6 +796,7 @@ export async function createWingServer(options = {}) {
               workspace: catalog,
               projects: catalog.allProjects
             });
+            fillModels(created.id, created.mode);
           }
           return;
         }
@@ -881,6 +907,7 @@ export async function createWingServer(options = {}) {
           projects: catalog.allProjects,
           tasteProfile: memory.getTasteProfile()
         });
+        fillModels(target.id, out.project.mode);
         return;
       }
 
@@ -912,6 +939,24 @@ export async function createWingServer(options = {}) {
           tuning: cur,
           pins: memory.getPins(projectId),
           projects: target.autoForked ? listAllProjects() : undefined
+        });
+        return;
+      }
+
+      // The creator changes the game's roadmap: skips a milestone, moves one, or adds one at the end.
+      const roadmapMatch = /^\/api\/projects\/([^/]+)\/roadmap$/.exec(pathname);
+      if (roadmapMatch && req.method === 'POST') {
+        const target = ensureWritableTarget(roadmapMatch[1]);
+        const body = await readBodyJson(req);
+        const metaPath = path.join(target.dir, 'wing.project.json');
+        const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        const plan = editRoadmap(target.dir, project.plan, body);
+        fs.writeFileSync(metaPath, JSON.stringify({ ...project, plan }, null, 2) + '\n', 'utf8');
+        broadcast('project-updated', { projectId: target.id, reason: 'roadmap' });
+        sendJson(res, 200, {
+          projectId: target.id,
+          autoForked: target.autoForked,
+          bundle: loadProjectBundle(target.id)
         });
         return;
       }
@@ -1474,7 +1519,7 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
-      if (err instanceof GuidedError || err instanceof CanvasMarksError) {
+      if (err instanceof GuidedError || err instanceof CanvasMarksError || err instanceof RoadmapError) {
         sendJson(res, err.status, { code: err.code, error: err.message });
         return;
       }

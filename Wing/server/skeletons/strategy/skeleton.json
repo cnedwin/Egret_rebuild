@@ -1,0 +1,18 @@
+{
+  "name": "strategy",
+  "title": "A strategy game on a map",
+  "flow": "title → map (turns: the player orders, the AI factions act, everyone's income) → battle → map … → end",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (factions, regions, leaders, the waiting battle, the turn, the winner) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (factions, regions, leaders), loaded into the state.",
+    "src/rules.ts": "Income, orders (move or attack), settling a battle, ending a turn, who wins. The AI uses the same rules.",
+    "src/ai.ts": "The other factions' turns.",
+    "src/scenes/title.ts": "The first screen.",
+    "src/scenes/map.ts": "The map: regions, roads, armies, picking and ordering, ending the turn.",
+    "src/scenes/battle.ts": "A stand-in battle in rounds, to be replaced by the real one; it ends with settleBattle(attackersLeft, defendersLeft).",
+    "src/scenes/end.ts": "Who won, and playing again.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): the same AI plays the player's faction, battles are settled, turns run on to the end."
+  }
+}

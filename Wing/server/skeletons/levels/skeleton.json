@@ -1,0 +1,15 @@
+{
+  "name": "levels",
+  "title": "A game of levels",
+  "flow": "title → level 1 → level 2 … (reaching the goal opens the next) → end (every level cleared, or no lives left)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the levels, which one is played, lives, score, pickups) and what is reported to Wing.",
+    "src/data.ts": "The levels as a table the creator can edit, each drawn in characters (# wall, P start, o pickup, x hazard, e enemy, G goal).",
+    "src/rules.ts": "What a pickup is worth, what a hit costs, what reaching the goal does.",
+    "src/scenes/screens.ts": "The title and the end.",
+    "src/scenes/level.ts": "A level: walls, a player moved by keys or the pointer, pickups, hazards, patrolling enemies and the goal. A stand-in for the game's own movement, foes and levels.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): starts at once; steer() leads the player to the pickups, then the goal."
+  }
+}
