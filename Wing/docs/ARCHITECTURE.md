@@ -291,6 +291,13 @@ It goes through the same plan, milestones, checks and playtests as a local agent
 
 With `WING_STUDIO_RECORD` set (`--record` in the benchmark), Wing records each turn of an agent in a folder per studio run. The text files it wrote are kept as the repository keeps text, and `turn-<n>.json` holds what it was asked, its answer, the files it removed, those written with a byte order mark or CRLF line ends, and the pictures it drew, by name and size. The tests' stand-in agent replays such a recording (`FAKE_AGENT_REPLAY`), so a game a real agent wrote runs through the studio in the test suite without the agent.
 
+`scripts/studio-replay-fixture.mjs` folds a recording into a replay: a new game as two turns, its plan and the game as the agent left it after its checks and playtests, and a step built later as one. A test plays every replay under `tests/fixtures/replays/`.
+- **The fixture.** `autumn-fox` is the platformer Codex wrote and grew in the run measured after the skeleton and self-play change. Its growth step holds a module written with a byte order mark and CRLF line ends.
+- **The record.** That run and the one before the change are recorded in [`verification/wing-studio-benchmark-20261205.json`](../../verification/wing-studio-benchmark-20261205.json).
+  - Before the change, three of four games stopped at boot, and the strategy game was built without its plan.
+  - After it, all four started; their plans named a check for every system, and three of the four played themselves to an end.
+  - The management game did not reach the end of a day in 20 seconds.
+
 ### Edits in the studio
 
 An edit answered in one message is a set of search-and-replace patches to the few modules Wing picked for it. The writer never sees the patches applied or the game played, and one wrote in its summary that its patch was "not yet applied or tested" after Wing had applied it. So Codex and Claude Code change a game written in modules the way they write a new one, on a copy of it:

@@ -1,0 +1,52 @@
+{
+  "asked": "MILESTONE 1 of 3: 小狐狸的第一段秋林路.",
+  "ok": true,
+  "answer": "现在可以操控小狐狸跑跳摘果、躲避尖刺，抵达灯门通关；三条生命耗尽会失败，并可重新挑战。",
+  "written": [
+    "slots.json",
+    "src/art.ts",
+    "src/autoplay.ts",
+    "src/data.ts",
+    "src/main.ts",
+    "src/rules.ts",
+    "src/scenes/level.ts",
+    "src/scenes/screens.ts",
+    "src/state.ts",
+    "tables.json",
+    "tuning.json",
+    "wing.game.json"
+  ],
+  "removed": [],
+  "bom": [],
+  "crlf": [],
+  "pictures": [
+    {
+      "name": "assets/berry.png",
+      "bytes": 1078287
+    },
+    {
+      "name": "assets/forest.png",
+      "bytes": 2647145
+    },
+    {
+      "name": "assets/fox.png",
+      "bytes": 1937261
+    },
+    {
+      "name": "assets/gate.png",
+      "bytes": 1830978
+    },
+    {
+      "name": "assets/platform.png",
+      "bytes": 2278853
+    },
+    {
+      "name": "assets/style.png",
+      "bytes": 3741466
+    },
+    {
+      "name": "assets/thorns.png",
+      "bytes": 2025301
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "brief": "横版平台跳跃：小狐狸在秋天的森林里奔跑跳跃，收集果子，躲开尖刺和野猪，到达每一关的终点",
+  "choices": {
+    "dimension": "2d",
+    "orientation": "landscape",
+    "build": "core"
+  },
+  "agent": "codex",
+  "turns": {
+    "create": 3,
+    "grow": 2
+  }
+}

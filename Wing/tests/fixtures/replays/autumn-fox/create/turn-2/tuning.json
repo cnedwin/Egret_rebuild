@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "speed",
+      "label": "奔跑速度",
+      "value": 270,
+      "min": 180,
+      "max": 340,
+      "step": 10,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "acceleration",
+      "label": "起步加速度",
+      "value": 2100,
+      "min": 1000,
+      "max": 3500,
+      "step": 100,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "friction",
+      "label": "停步阻力",
+      "value": 2500,
+      "min": 1200,
+      "max": 4000,
+      "step": 100,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "gravity",
+      "label": "重力",
+      "value": 1700,
+      "min": 1300,
+      "max": 2100,
+      "step": 50,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "jump",
+      "label": "起跳力度",
+      "value": 620,
+      "min": 540,
+      "max": 720,
+      "step": 10,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "coyote",
+      "label": "离地宽容",
+      "value": 0.1,
+      "min": 0.04,
+      "max": 0.18,
+      "step": 0.01,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "buffer",
+      "label": "跳跃缓冲",
+      "value": 0.13,
+      "min": 0.06,
+      "max": 0.2,
+      "step": 0.01,
+      "group": "狐狸手感"
+    },
+    {
+      "key": "lives",
+      "label": "初始生命",
+      "value": 3,
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "group": "旅程"
+    }
+  ],
+  "presets": []
+}

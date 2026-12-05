@@ -1,0 +1,130 @@
+{
+  "title": "秋林拾光",
+  "subtitle": "跟着果子，跑向秋林里的灯光",
+  "controls": "方向键或 A/D 左右移动；空格、W 或上方向键跳跃，长按跳得更高；鼠标或触屏按住画面下方方向与跳跃按钮。回车开始或重玩。",
+  "genre": "platformer",
+  "slots": [
+    {
+      "id": "forest",
+      "label": "秋林远景",
+      "prompt": "深青多层森林，铜金枫叶框景，中央留空，细腻纸纹，无地面无文字。",
+      "kind": "sprite2d",
+      "cutout": false,
+      "url": "/games-live/spark-game-wwvb/assets/forest.png",
+      "file": "assets/forest.png"
+    },
+    {
+      "id": "fox",
+      "label": "小狐狸",
+      "prompt": "朝右的橘色小狐狸，奶油色胸口与大尾尖，棕色脚掌，透明背景。",
+      "kind": "sprite2d",
+      "cutout": true,
+      "url": "/games-live/spark-game-wwvb/assets/fox.png",
+      "file": "assets/fox.png"
+    },
+    {
+      "id": "platform",
+      "label": "苔藓平台",
+      "prompt": "侧视平顶金绿苔藓泥土平台，纸纹树根碎石，透明背景。",
+      "kind": "sprite2d",
+      "cutout": true,
+      "url": "/games-live/spark-game-wwvb/assets/platform.png",
+      "file": "assets/platform.png"
+    },
+    {
+      "id": "berry",
+      "label": "秋果",
+      "prompt": "三颗红橙色森林果子与金绿叶片，剪纸绘本，透明背景。",
+      "kind": "sprite2d",
+      "cutout": true,
+      "url": "/games-live/spark-game-wwvb/assets/berry.png",
+      "file": "assets/berry.png"
+    },
+    {
+      "id": "thorns",
+      "label": "尖刺荆棘",
+      "prompt": "浅色尖锐荆棘与深棕枝条，可读的低矮障碍，透明背景。",
+      "kind": "sprite2d",
+      "cutout": true,
+      "url": "/games-live/spark-game-wwvb/assets/thorns.png",
+      "file": "assets/thorns.png"
+    },
+    {
+      "id": "gate",
+      "label": "林间灯门",
+      "prompt": "开放的木门框和温暖的琥珀灯笼，剪纸秋林，透明背景。",
+      "kind": "sprite2d",
+      "cutout": true,
+      "url": "/games-live/spark-game-wwvb/assets/gate.png",
+      "file": "assets/gate.png"
+    },
+    {
+      "id": "sfx-jump",
+      "kind": "audio_sfx",
+      "sounds": [
+        "jump"
+      ],
+      "url": null,
+      "prompt": "sfx-jump"
+    },
+    {
+      "id": "sfx-coin",
+      "kind": "audio_sfx",
+      "sounds": [
+        "coin"
+      ],
+      "url": null,
+      "prompt": "sfx-coin"
+    },
+    {
+      "id": "sfx-hurt",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ],
+      "url": null,
+      "prompt": "sfx-hurt"
+    },
+    {
+      "id": "sfx-click",
+      "kind": "audio_sfx",
+      "sounds": [
+        "click"
+      ],
+      "url": null,
+      "prompt": "sfx-click"
+    },
+    {
+      "id": "sfx-win",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ],
+      "url": null,
+      "prompt": "sfx-win"
+    },
+    {
+      "id": "sfx-lose",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lose"
+      ],
+      "url": null,
+      "prompt": "sfx-lose"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "theme-bgm"
+    },
+    {
+      "id": "boar",
+      "label": "巡逻野猪",
+      "kind": "sprite2d",
+      "file": "assets/boar.png",
+      "prompt": "秋林剪纸绘本风，朝右的棕色野猪、奶油色獠牙，透明背景",
+      "cutout": true
+    }
+  ]
+}
