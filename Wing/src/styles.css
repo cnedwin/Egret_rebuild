@@ -1709,6 +1709,60 @@ input[type="range"] {
   opacity: 0.7;
 }
 
+/* The main-model reminder under the top bar: fixed, so the page's two rows keep their sizes. */
+.main-model-reminder {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(760px, calc(100vw - 32px));
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.main-model-reminder.failed {
+  border-color: rgba(253, 164, 175, 0.55);
+}
+
+.main-model-reminder-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.main-model-reminder button {
+  flex: none;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+/* AI Center's line on the main model: set and tested, failing, or not set. */
+.main-model-status {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.main-model-status.ok {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.main-model-status.warn {
+  border-color: rgba(253, 230, 138, 0.5);
+  color: var(--gold-text);
+}
+
 /* AI Center's settings of the studio: on or off, the playtest rounds, the seconds a game plays itself. */
 .studio-settings {
   display: flex;

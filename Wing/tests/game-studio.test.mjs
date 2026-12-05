@@ -699,6 +699,75 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   assert.equal(thumbnailOf(path.join(path.dirname(file), 'missing.png')), null);
 });
 
+test('a main model that passes its test is kept at once, one that fails is not, and Wing says which', async t => {
+  // A stand-in for DeepSeek's chat interface that answers one key and refuses the rest.
+  let accepted = 'good-key';
+  const gateway = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      const ok = req.headers.authorization === `Bearer ${accepted}`;
+      res.statusCode = ok ? 200 : 401;
+      res.end(JSON.stringify(ok ? { choices: [{ message: { content: 'pong' } }] } : { error: 'invalid key' }));
+    });
+  });
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  t.after(() => gateway.close());
+  const baseUrl = `http://127.0.0.1:${gateway.address().port}/v1`;
+  const wing = await startWing(t);
+  // A key in the environment would be a main model already.
+  const catalog = (await wing.call('/api/byok')).byokStatus.catalog;
+  const names = [...catalog.map(spec => spec.envVar), 'ARK_API_KEY', 'VOLCENGINE_API_KEY'].filter(Boolean);
+  const environment = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  t.after(() => {
+    for (const [name, value] of Object.entries(environment)) if (value !== undefined) process.env[name] = value;
+  });
+  const status = async () => (await wing.call('/api/byok')).byokStatus;
+  assert.deepEqual((await status()).mainModel, { configured: false, offline: false });
+
+  // A key that fails is not saved.
+  const failed = await wing.call('/api/byok/ping', {
+    providerId: 'deepseek',
+    draft: { apiKey: 'typo-key', baseUrl, textModel: 'deepseek-chat' }
+  });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.saved, false);
+  assert.equal((await status()).mainModel.configured, false);
+
+  // A key that works is saved with its test, and holds for the next start of Wing.
+  const passed = await wing.call('/api/byok/ping', {
+    providerId: 'deepseek',
+    draft: { apiKey: 'good-key', baseUrl, textModel: 'deepseek-chat' }
+  });
+  assert.equal(passed.ok, true);
+  assert.equal(passed.saved, true);
+  assert.equal(passed.byokStatus.mainModel.id, 'deepseek');
+  assert.equal(passed.byokStatus.mainModel.checked.ok, true);
+  assert.equal(passed.byokStatus.providers.deepseek.maskedKey.includes('••••'), true);
+  const { MultimodalByokHub } = await import('../server/multimodal-byok.mjs');
+  const restarted = new MultimodalByokHub().getPublicStatus().mainModel;
+  assert.equal(restarted.configured, true);
+  assert.equal(restarted.id, 'deepseek');
+  assert.equal(restarted.textModel, 'deepseek-chat');
+  assert.equal(restarted.checked.ok, true);
+
+  // Another model is a setting not yet tested.
+  const changed = await wing.call('/api/byok', { providers: { deepseek: { textModel: 'deepseek-reasoner' } } });
+  assert.equal(changed.byokStatus.mainModel.checked, null);
+
+  // A failed test of the saved key is recorded, and the key is kept.
+  accepted = 'another-key';
+  const stopped = await wing.call('/api/byok/ping', { providerId: 'deepseek', draft: {} });
+  assert.equal(stopped.ok, false);
+  assert.equal(stopped.byokStatus.mainModel.configured, true);
+  assert.equal(stopped.byokStatus.mainModel.checked.ok, false);
+  assert.match(stopped.byokStatus.mainModel.checked.message, /401/);
+
+  // The offline templates, chosen in AI Center, are no main model and no omission.
+  const offline = await wing.call('/api/byok', { preferredBrain: 'builtin-synth' });
+  assert.deepEqual(offline.byokStatus.mainModel, { configured: false, offline: true });
+});
+
 test("a 3D game's empty model slots are made by the cloud 3D service and kept in its assets", async t => {
   // A stand-in for Tripo's task interface: the task runs once, then succeeds with a model to download.
   let polls = 0;
