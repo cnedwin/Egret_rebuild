@@ -49,6 +49,8 @@ import { createModelAgent } from './model-studio.mjs';
 import { playtestGame } from './playtest.mjs';
 import {
   fallbackNotice,
+  MODELS_MADE_AT_ONCE,
+  modelSlotsLine,
   nextMilestone,
   nextStepRequest,
   planLines,
@@ -59,6 +61,8 @@ import {
   regenerationOf,
   selfPlayLine,
   studioEditReply,
+  studioProjectLine,
+  waitsForModel,
   writerName
 } from './studio-replies.mjs';
 
@@ -1243,17 +1247,21 @@ export class AgentOrchestrator {
       tuning: spec.tuning
     });
     const notice = [offlineNotice || aiNotice, animationNotice].filter(Boolean).join('\n\n');
-    // What a writer in its own folder went through: the playtests Wing ran and showed it.
+    // What a writer in its own folder went through: the playtests Wing ran and showed it, then what the last one saw,
+    // a check of the agent's last change when it made one after the pictures.
+    const played = (studio?.playtests || []).filter(round => !round.skipped);
     const playtested = studio?.playtests?.length
       ? studio.playtests[0].skipped
         ? `- **试玩检查**：跳过（${studio.playtests[0].skipped}）`
         : [
-            `- **试玩检查**：在浏览器里试玩并截图 ${studio.playtests.filter(round => !round.skipped).length} 轮，截图交给 AI 对照修改`,
-            selfPlayLine(studio.playtests.filter(round => !round.skipped).at(-1))
+            `- **试玩检查**：在浏览器里试玩并截图 ${played.filter(round => !round.checkOnly).length} 轮，截图交给 AI 对照修改${played.at(-1)?.checkOnly ? '；AI 改完后，Wing 又试玩了改后的版本' : ''}`,
+            selfPlayLine(played.at(-1))
           ]
             .filter(Boolean)
             .join('\n')
       : '';
+    // A 3D game's model slots wait for a 3D service; without one, their stand-ins stay what the code built.
+    const modelsLine = mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.()) : '';
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
@@ -1266,8 +1274,9 @@ export class AgentOrchestrator {
             `- **驱动内核**：${engineUsed}`,
             ...planned,
             studio
-              ? `- **工程**：AI 在自己的工作区里写成 ${listSourceModules(dir).length} 个模块，美术在 \`assets/\` 并登记为可替换槽位`
+              ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
+            modelsLine,
             playtested,
             `- **操作**：${projectMeta.controls}`
           ].filter(Boolean)
@@ -1740,13 +1749,11 @@ export class AgentOrchestrator {
           ? 1
           : 2;
     const wanted = (read().slots || [])
-      .filter(
-        slot => slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''))
-      )
+      .filter(waitsForModel)
       .map((slot, index) => ({ slot, index, rank: rank(slot) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map(entry => entry.slot)
-      .slice(0, 8);
+      .slice(0, MODELS_MADE_AT_ONCE);
     const tried = [];
     for (const slot of wanted) {
       try {

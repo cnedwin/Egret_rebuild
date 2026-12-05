@@ -13,6 +13,7 @@ import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
 import {
+  briefNumbers,
   editRoadmap,
   laterSystems,
   milestonePrompt,
@@ -20,12 +21,14 @@ import {
   prepareStudioWorkspace,
   readStudioPlan,
   readStudioResult,
+  remainingTime,
   runStudio,
   scaleProblems,
   settleStudioArt,
   skeletonFor,
   slotProblems,
   stripByteOrderMarks,
+  studioTask,
   STUDIO_DIR
 } from '../server/game-studio.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
@@ -36,10 +39,20 @@ import {
   describePlaytest,
   endedState,
   playtestGame,
+  settingButton,
   stateSeries,
   thumbnailOf
 } from '../server/playtest.mjs';
-import { nextStepRequest, regenerateRequest, regenerationOf } from '../server/studio-replies.mjs';
+import {
+  modelSlotsLine,
+  nextStepRequest,
+  planLines,
+  playtestLine,
+  regenerateRequest,
+  regenerationOf,
+  selfPlayLine,
+  studioProjectLine
+} from '../server/studio-replies.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
@@ -535,6 +548,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     told,
     /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭\n- \*\*下一步\*\*：「潮汐与结局」/
   );
+  assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
 
   // The next milestone waits on the co-director's desk, and building it is an edit of the game.
   const card = (await wing.call(`/api/projects/${id}`)).coDirectorCards[0];
@@ -1665,6 +1679,179 @@ test('a plan whose checks count feedback is asked once for checks on the game it
   assert.match(asked[1], /"战斗" watches `feedbackEvents`/);
   assert.match(asked[2], /^MILESTONE 1 of 1: 核心\./);
   assert.equal(outcome.plan.systems[0].check.key, 'enemiesRouted');
+});
+
+// Three games' replies said their self-play never reached an end: it was of the version before the agent's last fix.
+test('a game the agent changed after its last playtest is played once more, and the reply tells of that play', async t => {
+  const dir = tempDir(t, 'studio-check-only');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '漕河', slots: [] }));
+  const edit = async fixes => {
+    const asked = [];
+    const played = [];
+    const outcome = await runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run: async prompt => {
+        asked.push(prompt);
+        if (asked.length === 1 || fixes) fs.appendFileSync(path.join(dir, 'src', 'main.ts'), `// ${asked.length}\n`);
+        return { ok: true, text: asked.length === 1 ? '加了一道水闸' : fixes ? '修好了结局' : 'DONE', session: 's' };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      // The game reaches its end only once the agent has fixed it after the first playtest.
+      playtest: async round => {
+        played.push(round);
+        const fixed = fixes && round > 1;
+        return {
+          shots: [],
+          errors: [],
+          fps: 60,
+          changed: 0.1,
+          autoplay: { seconds: 20, series: {}, ended: fixed, final: fixed ? { outcome: 'won' } : {}, errors: [] }
+        };
+      },
+      previewId: 'check-only',
+      rounds: 1,
+      edit: true
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+    return { outcome, asked, played };
+  };
+
+  // The agent fixed what it saw: Wing played the game again, and asked the agent nothing of that play.
+  const fixed = await edit(true);
+  assert.deepEqual(fixed.played, [1, 2]);
+  assert.equal(fixed.asked.length, 2);
+  assert.equal(fixed.outcome.rounds, 1);
+  assert.deepEqual(
+    fixed.outcome.playtests.map(round => [round.round, Boolean(round.fixed), Boolean(round.checkOnly)]),
+    [
+      [1, true, false],
+      [2, false, true]
+    ]
+  );
+  const told = playtestLine(fixed.outcome.playtests);
+  assert.match(told, /截图 1 轮，AI 看过截图后又改了一次，Wing 再试玩了改后的版本：没有发现报错/);
+  assert.match(told, /- \*\*自动试玩\*\*：游戏自己玩了约 20 秒，打到了结局/);
+
+  // An agent that changed nothing after the playtest leaves that playtest the last.
+  const done = await edit(false);
+  assert.deepEqual(done.played, [1]);
+  assert.equal(done.outcome.playtests.length, 1);
+  assert.match(playtestLine(done.outcome.playtests), /截图 1 轮，最后一轮没有发现报错\n.*20 秒内没有打到结局/);
+});
+
+test('the reply numbers every step, says which systems come later, and tells of the art as it is', () => {
+  const record = {
+    scale: '十二个建造位、十二波',
+    systems: [{ name: '建造' }, { name: '水闸' }],
+    milestones: Array.from({ length: 8 }, (_, index) => ({ title: `第${index + 1}步`, done: index < 6 }))
+  };
+  const steps = planLines(record).find(line => line.startsWith('- **搭建步骤**'));
+  assert.equal(
+    steps,
+    '- **搭建步骤**：①第1步 ✅  ②第2步 ✅  ③第3步 ✅  ④第4步 ✅  ⑤第5步 ✅  ⑥第6步 ✅  ⑦第7步 ⏭  ⑧第8步 ⏭'
+  );
+  assert.equal(
+    selfPlayLine({
+      autoplay: { seconds: 20, ended: false, errors: [] },
+      systems: [
+        { name: '建造', ok: true },
+        { name: '水闸', ok: false, saw: 'gates 0 → 0' },
+        { name: '外交', ok: false, later: true, saw: 'comes with a later milestone' }
+      ]
+    }).split('\n')[1],
+    '- **系统检查**：✅ 建造  ❌ 水闸（gates 0 → 0）  ⏳ 外交'
+  );
+
+  // A game drawn in code is not told its art is in assets/.
+  assert.equal(
+    studioProjectLine(9, []),
+    '- **工程**：AI 在自己的工作区里写成 9 个模块，画面全部由代码绘制，没有图片素材'
+  );
+  assert.equal(
+    studioProjectLine(9, [
+      { id: 'hero', kind: 'sprite2d', url: '/games-live/g/assets/hero.png' },
+      { id: 'bgm', kind: 'audio_bgm', url: '/games-live/g/assets/bgm.mp3' },
+      { id: 'boss', kind: 'sprite2d' }
+    ]),
+    '- **工程**：AI 在自己的工作区里写成 9 个模块，画了 1 张图，在 `assets/` 里，登记为可替换的槽位'
+  );
+  // A 3D game's model slots without a model are named, with the service that makes them or where to pick one.
+  const models = [
+    { id: 'hero', kind: 'model3d' },
+    { id: 'city', kind: 'model3d' },
+    { id: 'tree', kind: 'model3d', glbUrl: '/games-live/g/assets/tree.glb' },
+    { id: 'rock', kind: 'model3d', url: '/games-live/g/assets/rock.glb' }
+  ];
+  assert.equal(
+    modelSlotsLine(models, 'tripo'),
+    '- **3D 模型**：2 个模型槽位，接下来用 Tripo 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
+  );
+  assert.match(
+    modelSlotsLine(models, null),
+    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy/
+  );
+  assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+});
+
+test('a playtest passes over the buttons that change settings or leave the game', () => {
+  // A playtest pressed a language button, and the agent saw its Chinese game in English from then on.
+  for (const words of ['English', '中文', 'EN', '音效：开', 'Mute', '保存进度', '退出游戏', '全屏'])
+    assert.equal(settingButton(words), true, words);
+  for (const words of ['开始游戏', '下一波', 'Start', '建造', 'OPEN', '继续', '出征'])
+    assert.equal(settingButton(words), false, words);
+});
+
+test('the creator is told how long the steps still to build may take', () => {
+  assert.equal(remainingTime(10 * 60000, 0, 5), '');
+  assert.equal(remainingTime(20 * 60000, 2, 5), '（按前 2 步的速度，剩下的 3 步约需 30 分钟）');
+  assert.equal(remainingTime(1000, 1, 2), '（按前 1 步的速度，剩下的 1 步约需 1 分钟）');
+  assert.equal(remainingTime(50 * 60000, 5, 5), '');
+});
+
+// A strategy game asked for with nineteen kinds of troops planned the skeleton's own few.
+test('the amounts a description names are counts the plan holds at least', () => {
+  assert.deepEqual(briefNumbers('十二个建造位，十二波敌人，两道水闸能把河水调高'), [
+    '十二个建造位',
+    '十二波敌人',
+    '两道水闸'
+  ]);
+  // Ones and names that only look like amounts are left out.
+  assert.deepEqual(briefNumbers('三国时代，一个主角，3座城'), ['3座城']);
+  assert.deepEqual(briefNumbers(BRIEF), []);
+  assert.match(
+    studioTask({ brief: '守住十二波敌人，有三张地图' }),
+    /The description names 十二波敌人、三张地图: `counts` holds at least as many of each\./
+  );
+  assert.doesNotMatch(studioTask({ brief: BRIEF }), /The description names/);
+});
+
+// A tower defence's self-play won twelve waves without losing a life.
+test('a self-play that wins while nothing goes against it is told it may play better than a player', () => {
+  const series = stateSeries([
+    { lives: 3, wave: 1 },
+    { lives: 3, wave: 12 }
+  ]);
+  const seen = {
+    shots: [],
+    errors: [],
+    fps: 60,
+    changed: 0.1,
+    autoplay: { seconds: 20, series, ended: true, final: { outcome: 'won' }, errors: [] }
+  };
+  seen.systems = checkSystems(
+    [
+      { name: '守城', check: { key: 'lives', expect: 'decreases' } },
+      { name: '波次', check: { key: 'wave', expect: 'increases' } }
+    ],
+    seen.autoplay
+  );
+  assert.match(describePlaytest(seen), /It won while the values those checks expect to fall never fell/);
+  seen.autoplay.final = { outcome: 'lost' };
+  assert.doesNotMatch(describePlaytest(seen), /It won while/);
 });
 
 test('every skeleton starts on the stage, plays itself and moves the values of its systems', { skip }, async t => {

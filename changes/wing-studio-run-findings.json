@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing tells the creator of the game as the agent left it, and holds its self-play and scale to the description",
+    "body": "Three games made end to end in Egret Wing's studio with a real agent showed where Wing told the creator less than it knew. When the agent changes a game after the last playtest it was shown, Wing now plays it once more and the reply tells of that play; the replies had described the version before the agent's last fix. Every step of a plan is numbered with its circled number, the reply says whether the agent drew pictures or the code draws them all, and a 3D game's reply says how many model slots have no model yet and which 3D service makes them, or where to pick one. A playtest no longer presses buttons that change the language or the sound, save, quit or go full screen; one had switched a Chinese game to English. Each step's progress says how long the rest may take. A game's self-play plays as a fair player would, and one that wins while nothing goes against it is told so. Amounts the description names, such as twelve waves or nineteen kinds of troops, become the least the plan's scale holds. The benchmark keeps the new playtest readings and counts code in bytes as well as lines."
+  },
+  "zh": {
+    "title": "Egret Wing 按 Agent 最后改完的样子告诉创作者，并让自动试玩和规模符合描述",
+    "body": "用真实的 Agent 在 Egret Wing 工作区里从头到尾做了三个游戏，从中发现 Wing 告诉创作者的比它知道的少。Agent 在看过最后一次试玩后又改了游戏时，Wing 现在会再试玩一次，回复说的就是这次看到的情况；此前回复描述的是 Agent 最后一次修改之前的版本。计划的每一步都用带圈数字编号；回复会说明 Agent 画了图，还是画面全部由代码绘制；3D 游戏的回复会说明有几个模型槽位还没有模型，以及由哪个 3D 服务生成，或者到哪里选用。试玩不再按改语言、改声音、存档、退出或全屏的按钮；此前有一次试玩把中文游戏切成了英文。每一步的进度会估计剩下的还要多久。游戏的自动试玩要像公平的玩家那样玩，赢了却从没遇到阻力时会被指出。描述里写明的数量，例如十二波、十九个兵种，成为计划规模的下限。基准测试记录了新的试玩读数，并同时按字节和行数统计代码。"
+  }
+}
