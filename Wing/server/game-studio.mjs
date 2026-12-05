@@ -18,6 +18,7 @@ import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { writeEngineKnowledge } from './engine-knowledge.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
+import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 
@@ -149,15 +150,25 @@ function artSection(mode) {
   If you drew a picture with your tool and could not save it, still declare its slot with the file name you meant, in
   the order you drew them: Wing saves the pictures you drew in that order.
 - In code, \`wing.asset('<id>')\` is the picture's file: \`await game.image(wing.asset('<id>'), { x, y, width })\`, as
-  many times as the game needs. The main character, which the creator may replace, is \`wing.slot2d('<id>', { ... })\`.
+  many times as the game needs.${
+    mode === '3d' ? '' : " The main character, which the creator may replace, is `wing.slot2d('<id>', { ... })`."
+  }
 ${
   mode === '3d'
-    ? `- In 3D, give each character, creature and building that should look its best a \`model3d\` slot in
+    ? `- In 3D, the world is models. Give each kind of character, creature and building a \`model3d\` slot in
   \`wing.game.json\`, with a \`prompt\` that describes it fully (shape, materials, colours, the style of
   \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
   \`fallback\` is your own model, built in a module from the engine's shapes with colours and materials, grouped and
   named (see the cards on models in code and toon figures): it stands in until a 3D generation service the creator
-  set up makes the slot's model, which then takes its box and follows it. Pictures serve the interface and billboards.
+  set up makes the slot's model, which then takes its box and follows it.
+- Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
+  \`city-…\` takes the model of the slot \`city\`, unless you declare a slot of its own, such as \`city-capital\`.
+  Write the slot's name where you call it, as a string, or a string and the thing's own name joined to it; Wing reads
+  the name there, and cannot read one passed in a variable.
+- The interface of a 3D game is pictures: a portrait for each person the player chooses, reads about or talks to,
+  icons, the painted map of a strategy game, the backdrop of menus and panels. Draw them in the style, declare them as
+  \`sprite2d\` slots and show them on the interface with \`await game.image(wing.asset('<id>'), { x, y, width })\`; a
+  portrait is \`wing.asset('portrait-' + person.id)\`, with a slot for each person.
 `
     : ''
 }- Sound slots: \`{ "id": "sfx-<sound>", "kind": "audio_sfx", "sounds": ["<a sound the code plays>"] }\` and
@@ -201,8 +212,8 @@ export function studioTask({
 
 You are the game's developer. A creator described a game. Build it with Egret Engine 7, in this folder, as a game that
 grows: its core first, playable on its own and built on the skeleton of the whole game, then the rest a milestone at a
-time, until it is a complete small game that a player can start, play through and finish. Write the files yourself; do
-not answer with code.
+time, until it is the whole game the description asks for, one that a player can start, play through and finish. Write
+the files yourself; do not answer with code.
 
 ## The creator's game
 
@@ -215,9 +226,12 @@ The game is ${dimension}, on a stage ${width}×${height}.
 This is the game your plan leads to. Every milestone leaves it running, and the first already plays its core from start
 to a result.
 
-1. **A whole game, small.** The player goes from the first screen to an end: a win and a loss, or in a calm game a
-   clear long goal. Every system of your plan works and the player can reach it, at the plan's scale. One scene of a
-   bigger game is not done: a strategy game needs its map, its turns, its economy, its people and its battles, not a
+1. **A whole game, at the scale it calls for.** The player goes from the first screen to an end: a win and a loss, or
+   in a calm game a clear long goal. Every system of your plan works and the player can reach it. The scale is the
+   description's and, when it names a kind of game or a game, that of games of the kind: a grand strategy game has a
+   map of many places, many people each with a portrait and abilities of their own, and years of turns; a short arcade
+   game has a few levels. Reach that scale over the milestones; do not shrink the game to fit the first. One scene of
+   a bigger game is not done: a strategy game needs its map, its turns, its economy, its people and its battles, not a
    battle alone; a role-playing game needs its quest, its growth and its fights, not one room.
 2. **A clear start.** The first screen shows what the player does, and the core loop begins within a few seconds.
 3. **A crafted world.** Places, maps, levels and their layouts are data in modules, framed by the camera. Not shapes
@@ -227,8 +241,15 @@ to a result.
    highlights.
 5. **Life.** The other side acts on its own, by the same rules as the player: rivals, enemies and the world have
    behaviours or an AI of their own.
-6. **Art.** Every character, creature, item and place, and the backdrop, is a picture, all in one style (see Art).
-   Plain shapes are for effects, interface panels and debugging only.
+${
+  mode === '3d'
+    ? `6. **Art.** Every kind of character, creature and building in the world is a model with a slot (see Art), and
+   the interface shows its people, places and things as pictures: a portrait for each person the player chooses,
+   reads about or talks to, icons, the painted map of a strategy game, the backdrop of menus. All in one style. Plain
+   shapes are for effects, interface panels and debugging only.`
+    : `6. **Art.** Every character, creature, item and place, and the backdrop, is a picture, all in one style (see Art).
+   Plain shapes are for effects, interface panels and debugging only.`
+}
 7. **Sound.** Effects for the main actions, and music that fits the game.
 8. **Words the player reads are in Chinese**, unless the description says otherwise.
 9. **The game, and nothing laid on top.** The systems come from the description and, when it names a kind of game or
@@ -262,13 +283,14 @@ Wing runs the work in steps and continues your session for each:
 
 1. **Now: the plan, and nothing else.** Read the engine's README and the recipe of this kind of game (see The engine),
    then write \`plan.json\` and reply PLANNED:
-   \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": "一句话说明规模，例如 6 座城、12 名武将、3 个势力、30 回合",
+   \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
    "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
    "check": { "key": "<the wing.state value it moves>", "expect": "increases" | "decreases" | "changes" } }],
    "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
-   Give 2 to 5 milestones, each leaving a game that starts and runs. The first is the core, playable on its own, on the
-   skeleton of the whole game; the next ones add the other systems; the last finishes the art, the sound, the first
-   screen and the end. Keep the scale small enough for each milestone to take about twenty minutes.
+   Give 2 to ${STUDIO_MAX_MILESTONES} milestones, as many as the game's scale needs, each about twenty minutes of work
+   and each leaving a game that starts and runs. The first is the core, playable on its own, on the skeleton of the
+   whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
+   systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
 2. **${
     build === 'whole'
       ? 'Then every milestone, one at a time.** Build each completely'
@@ -319,7 +341,7 @@ line, or reply DONE if the milestones built so far work as your plan says.
 }
 
 /** The most milestones Wing runs for one game. */
-export const STUDIO_MAX_MILESTONES = 5;
+export const STUDIO_MAX_MILESTONES = 8;
 
 /**
  * The agent's plan, read from `plan.json`: its kind of game, its scale, its systems and its milestones, each with a
@@ -1036,6 +1058,61 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
   return slots;
 }
 
+/**
+ * What does not match between a game's art slots and its code, as sentences for the agent: a `wing.slot2d` or
+ * `wing.slot3d` call given its slot's name in a variable, which Wing cannot read; a slot the code shows that
+ * `wing.game.json` does not declare, so that nothing can be made for it; and a model slot with no description for a
+ * 3D generation service to make it from. Empty when they match.
+ */
+export function slotProblems(dir) {
+  const game = readJson(path.join(dir, 'wing.game.json'));
+  const declared = Array.isArray(game?.slots) ? game.slots.filter(slot => slot && typeof slot.id === 'string') : [];
+  const problems = [];
+  const named = new Set();
+  for (const file of filesUnder(dir, 'src').filter(name => /\.(?:ts|mts|js|mjs)$/.test(name))) {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const call of slotCalls(text)) {
+      const where = '`' + text.slice(call.at + 1, call.at + 41).split('\n')[0] + '…` in `' + file + '`';
+      if (call.unread) {
+        if (call.call !== 'asset') {
+          problems.push(
+            `${where} takes its slot's name from a variable, so Wing cannot tell which slot it shows. Write the name ` +
+              `in the call, as \`wing.${call.call}('army-' + unit.kind, …)\`, and declare the slot \`army\`.`
+          );
+        }
+        continue;
+      }
+      // A thing shows its own slot or its kind's; the things of a kind may each have slots of their own instead.
+      if (named.has(call.id) || declared.some(slot => slotReached(slot.id, call))) continue;
+      named.add(call.id);
+      problems.push(
+        `${where} shows the slot \`${call.id}\`, which wing.game.json does not declare: declare it, with a label and ` +
+          'a prompt that describes it fully.'
+      );
+    }
+  }
+  for (const slot of declared) {
+    const prompt = String(slot.prompt ?? slot.description ?? '').trim();
+    const model = slot.kind === 'model3d' || slot.type === 'model3d';
+    if (model && (!prompt || prompt === slot.id || prompt === String(slot.label ?? '').trim())) {
+      problems.push(
+        `The model slot \`${slot.id}\` has no description: write its prompt as what a 3D generation service makes ` +
+          'it from, its shape, materials and colours, in the style of assets/style.png.'
+      );
+    }
+  }
+  return problems;
+}
+
+/** What the agent is asked when the art slots do not match the code. */
+function slotRepairPrompt(problems) {
+  return [
+    "Wing could not match the game's art slots to its code (see Art in AGENTS.md):",
+    ...problems.slice(0, 12).map(problem => '- ' + problem),
+    'Fix the code and wing.game.json, keep the game working, and reply with one line in Chinese.'
+  ].join('\n');
+}
+
 /** A fingerprint of what the agent writes: the game's modules, its pictures and its description. */
 function workFingerprint(dir) {
   const hash = crypto.createHash('sha256');
@@ -1232,6 +1309,12 @@ export async function runStudio({
     if (!again.ok) return { ok: false, error: again.error };
     result = readStudioResult(dir, { starter });
     if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
+  }
+  // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
+  const art = slotProblems(dir);
+  if (art.length) {
+    report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
+    await turn(slotRepairPrompt(art));
   }
   report('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
   let engine = await repairEngine();

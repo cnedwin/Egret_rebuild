@@ -420,8 +420,12 @@ test('what the creator picks for a new game is told to the writer, and an unknow
   assert.match(picked.prompt, /2D 游戏：用 wingPlay 编写/);
   assert.match(picked.prompt, /竖屏：舞台宽 450、高 800/);
   assert.match(picked.prompt, /kind 为 spine2d/);
-  // A 3D game has no 2D animation to pick, and nonsense is no pick.
+  // A 3D game has no 2D animation to pick, and nonsense is no pick. Its world is models; its interface is pictures.
   assert.equal(creatorChoices({ dimension: '3d', animation: 'spine' }).animation, undefined);
+  const threeD = creatorChoices({ dimension: '3d' }).prompt;
+  assert.match(threeD, /世界里的人物、生物和建筑用 model3d 槽位/);
+  assert.match(threeD, /界面上的头像、图标、地图和菜单底图是图片，用 sprite2d 槽位/);
+  assert.doesNotMatch(threeD, /不要 sprite2d/);
   assert.deepEqual(creatorChoices({ dimension: '4d', orientation: 'round' }).prompt, '');
 });
 
@@ -487,6 +491,16 @@ test('a slot that would show nothing in its game is refused before anything is w
   const added = await wing.call('/api/projects/catch-the-moon/slots', { label: '星星', kind: 'sprite2d' });
   assert.equal(added.status, 200);
   assert.equal(added.slot.kind, 'sprite2d');
+  // A 3D game shows pictures on its interface, but no skeleton.
+  fs.cpSync(path.join(wingDir, 'games', 'snow-shrine-3d'), path.join(wing.gamesRoot, 'snow-shrine-3d'), {
+    recursive: true
+  });
+  const skeleton = await wing.call('/api/projects/snow-shrine-3d/slots', { label: '雪狐骨骼', kind: 'spine2d' });
+  assert.equal(skeleton.status, 400);
+  assert.equal(skeleton.code, 'SLOT_KIND_INVALID');
+  const portrait = await wing.call('/api/projects/snow-shrine-3d/slots', { label: '雪狐头像', kind: 'sprite2d' });
+  assert.equal(portrait.status, 200, portrait.error);
+  assert.equal(portrait.slot.kind, 'sprite2d');
 });
 
 test('a local agent that fails makes no game, and the API says why', async t => {
