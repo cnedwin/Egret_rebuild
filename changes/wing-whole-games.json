@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing builds a whole small game from a plan",
+    "body": "Egret Wing used to ask the AI for a vertical slice of the described game, and a request for a game in the manner of a classic strategy game came back as one battlefield. The AI is now asked for a complete small game that a player can start, play through and finish, with the systems its kind of game is made of. A game named in the description stands for its kind, and nothing else is taken from it. Codex and Claude Code first write a plan of the game's systems and two to five milestones, then build one milestone per turn of the same session; between milestones Wing checks the code, plays the game once and sends what it saw with the next one. The reply and the project list the scale, the systems and which milestones were finished. The director's desk no longer offers the same pick-of-three and hit-effect buttons for every game."
+  },
+  "zh": {
+    "title": "Egret Wing 按计划搭出一款小而完整的游戏",
+    "body": "Egret Wing 以前要求 AI 只做出所描述游戏的一个切片，于是一个“仿经典策略游戏”的请求只得到了一个战场。现在要求 AI 做出一款能从开始玩到结束的小而完整的游戏，并带有这类游戏应有的系统。描述里点名的游戏只代表它的类型，其余一概不借用。Codex 和 Claude Code 先写出游戏的系统和两到五个里程碑的计划，再在同一会话里每轮搭建一个里程碑；里程碑之间，Wing 检查代码、试玩一次，并把看到的情况随下一步交给 AI。回复和项目里会列出规模、各个系统，以及哪些里程碑已经完成。导播台不再给每个游戏都提供同样的三选一和打击感按钮。"
+  }
+}

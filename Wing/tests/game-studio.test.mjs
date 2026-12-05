@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { regenerateRequest, regenerationOf } from '../server/agent-orchestrator.mjs';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
@@ -115,7 +116,12 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.match(task, /一个塔防游戏：在路口建炮塔守住城门/);
   assert.match(task, /on a stage 450×800/);
   assert.match(task, /What done means/);
-  assert.match(task, /Nothing the description does not ask for/);
+  // A whole small game, built from a plan, with the systems its kind of game is made of and nothing laid on top.
+  assert.match(task, /A whole game, small/);
+  assert.match(task, /a strategy game needs its map, its turns, its economy, its people and its battles/);
+  assert.match(task, /The game, and nothing laid on top/);
+  assert.match(task, /Build an original game of that kind\. Take no names/);
+  assert.match(task, /write `plan\.json` and reply PLANNED/);
   assert.match(task, /\.wing\/studio\/references\/reference-1\.png/);
   assert.ok(fs.existsSync(path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')));
   assert.deepEqual(prepared.references, [path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')]);
@@ -279,10 +285,41 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(path.basename(first.cwd), /^studio-/);
   assert.match(first.specification, /What done means/);
   assert.match(first.specification, new RegExp(BRIEF));
+  // It planned the game first, then built it a milestone a turn, in the same session.
+  const steps = agent.calls().slice(1);
+  assert.deepEqual(
+    steps.map(call => /^MILESTONE (\d) of (\d): (.+)\./.exec(call.specification)?.slice(1)),
+    [
+      ['1', '2', '海湾与拾贝'],
+      ['2', '2', '潮汐与结局']
+    ]
+  );
+  for (const step of steps) assert.ok(step.args.includes('resume') && step.args.includes('thread-studio-1'));
+  assert.match(steps[1].specification, /This is the last milestone/);
 
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
-  assert.match(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /'@egret\/wing\/runtime'/);
+  const main = fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8');
+  assert.match(main, /'@egret\/wing\/runtime'/);
+  assert.match(main, /milestone 2: the tide/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).milestones.length, 2);
+  assert.deepEqual(created.project.plan, {
+    kind: 'collecting',
+    scale: '一片海湾、8 种贝壳、3 次涨潮',
+    systems: [
+      { name: '拾贝', what: '退潮时在沙滩上拾起贝壳' },
+      { name: '潮汐', what: '涨潮前要回到岸上' }
+    ],
+    milestones: [
+      { title: '海湾与拾贝', done: true },
+      { title: '潮汐与结局', done: true }
+    ]
+  });
+  const told = (await wing.call(`/api/projects/${id}`)).chat.at(-1).text;
+  assert.match(
+    told,
+    /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/
+  );
   for (const gone of ['AGENTS.md', 'CLAUDE.md', STUDIO_DIR]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
   assert.ok(!fs.readdirSync(path.dirname(dir)).some(name => name.startsWith('studio-')), 'no working folder is left');
   const fish = decodePngToRgba(fs.readFileSync(path.join(dir, 'assets', 'fish.png')));
@@ -327,7 +364,8 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
 });
 
 test('Claude Code writes in its folder with edits allowed, and an agent that writes nothing makes no game', async t => {
-  const claude = studioAgent(t, 'claude');
+  // This one writes the game at once, without a plan: the game is taken as it is.
+  const claude = studioAgent(t, 'claude', { FAKE_AGENT_PLAN: '0' });
   const wing = await startWing(t, {
     preferredBrain: 'local-cli',
     preferredCli: 'claude',
@@ -343,6 +381,9 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   );
   assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
   assert.ok(!first.args.includes('Bash'));
+  assert.equal(claude.calls().length, 1);
+  assert.equal(created.project.plan, undefined);
+  assert.equal(created.project.title, '海湾拾贝');
 
   const idle = studioAgent(t, 'codex', { FAKE_AGENT_STUDIO: 'idle' });
   const quiet = await startWing(t, {
@@ -360,6 +401,141 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   assert.equal(calls.length, 2);
   assert.ok(calls[1].args.includes('resume') && calls[1].args.includes('thread-studio-1'));
   assert.deepEqual(fs.readdirSync(quiet.gamesRoot).sort(), ['catch-the-moon']);
+});
+
+test('Codex changes a copy of a game; Wing brings back what changed and says what it did, then makes it anew', async t => {
+  const agent = studioAgent(t, 'codex');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin },
+    studioReviewRounds: 0
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  assert.equal(created.status, 200, created.error);
+  const id = created.project.id;
+  const dir = path.join(wing.gamesRoot, id);
+  // The creator fixed the speed by hand.
+  await wing.call(`/api/projects/${id}/pins`, { key: 'speed', value: 3 });
+
+  const edited = await wing.call(`/api/projects/${id}/iterate`, { prompt: '在岸边挂一盏灯笼' });
+  assert.equal(edited.status, 200, edited.error);
+  const call = agent.calls().at(-1);
+  assert.ok(call.args.includes('workspace-write'));
+  assert.match(path.basename(call.cwd), /^studio-/);
+  assert.notEqual(call.cwd, dir, 'the agent works on a copy');
+  assert.match(call.specification, /# Change this game in Egret Wing/);
+  assert.match(call.specification, /在岸边挂一盏灯笼/);
+  assert.match(call.specification, /Keep these values in `tuning\.json`: `speed`/);
+
+  // What the agent changed is in the game; the rest is as it was, and no copy is left.
+  assert.match(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /a lantern by the shore/);
+  assert.ok(fs.existsSync(path.join(dir, 'assets', 'lantern.svg')));
+  assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
+  for (const gone of ['AGENTS.md', 'CLAUDE.md', STUDIO_DIR]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  assert.deepEqual(
+    slots.filter(slot => ['hero-art', 'lantern'].includes(slot.id)).map(slot => [slot.id, slot.url]),
+    [
+      ['hero-art', `/games-live/${id}/assets/hero.svg`],
+      ['lantern', `/games-live/${id}/assets/lantern.svg`]
+    ]
+  );
+  // The agent moved the pinned speed; the pin keeps it.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8')).parameters[0].value, 3);
+  assert.deepEqual(edited.protectedKeys, ['speed']);
+  assert.deepEqual(
+    edited.patchedFiles.map(file => file.file),
+    ['src/main.ts', 'assets/lantern.svg', 'tuning.json']
+  );
+  assert.ok(edited.patchedFiles[0].addedLines >= 1);
+  assert.equal(edited.project.revision, 2);
+  // The reply is the agent's line about the change, then what Wing did, which the agent cannot report.
+  const reply = edited.assistantMessage.text;
+  assert.match(
+    reply,
+    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 3 个文件/
+  );
+  assert.doesNotMatch(reply, /尚未应用|补丁/);
+
+  // 「重新生成这个游戏」makes the game anew from its description and what the creator asked since.
+  const again = await wing.call(`/api/projects/${id}/iterate`, { prompt: '重新生成这个游戏，节奏快一点' });
+  assert.equal(again.status, 200, again.error);
+  assert.equal(again.regenerated, true);
+  const made = agent.calls().findLast(call => call.specification.includes('# Build this game in Egret Wing'));
+  assert.ok(made, 'the new game was asked for');
+  assert.match(made.specification, new RegExp(BRIEF));
+  assert.match(made.specification, /创作者之后提过这些修改，新版本也要做到：\n- 在岸边挂一盏灯笼/);
+  assert.match(made.specification, /这次重新生成时，创作者补充：节奏快一点/);
+  assert.equal(again.project.id, id);
+  assert.equal(again.project.title, '海湾拾贝');
+  assert.equal(again.project.revision, 3);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /a lantern by the shore/);
+  assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
+  assert.match(again.assistantMessage.text, /按游戏最初的描述、你之后提过的 1 条修改、这次的补充从头写成/);
+  assert.match(again.assistantMessage.text, /r2 留在修订历史里/);
+  assert.match(again.assistantMessage.text, /- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/);
+  assert.equal(again.project.plan.milestones.length, 2);
+  // The project as it was is kept in a snapshot taken before.
+  const { unzipSync, strFromU8 } = await import('fflate');
+  const labels = fs
+    .readdirSync(path.join(dir, '.wing', 'backups'))
+    .map(name => unzipSync(fs.readFileSync(path.join(dir, '.wing', 'backups', name))))
+    .map(files => JSON.parse(strFromU8(files['BACKUP_META.json'])).label);
+  assert.ok(labels.includes('重新生成前'), labels.join(', '));
+  const bundle = await wing.call(`/api/projects/${id}`);
+  assert.deepEqual(
+    bundle.revisions.map(revision => revision.revision),
+    [1, 2, 3]
+  );
+});
+
+test('an agent that changes nothing makes no new version, and one not logged in is not asked again', async t => {
+  const claude = studioAgent(t, 'claude', { FAKE_AGENT_STUDIO: 'signed-out' });
+  const codex = studioAgent(t, 'codex');
+  const wing = await startWing(t, {
+    preferredBrain: 'auto',
+    customCliPaths: { claude: claude.bin, codex: codex.bin },
+    studioReviewRounds: 0
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  assert.equal(created.status, 200, created.error);
+  assert.equal(claude.calls().length, 1);
+  assert.match(created.project.notice, /Claude Code CLI：没有登录/);
+  assert.match(created.project.notice, /接下来半小时，Wing 会先用其他 AI/);
+  const id = created.project.id;
+
+  // The edit goes to Codex without asking Claude Code again, and the creator is not told again.
+  const edited = await wing.call(`/api/projects/${id}/iterate`, { prompt: '在岸边挂一盏灯笼' });
+  assert.equal(edited.status, 200, edited.error);
+  assert.equal(claude.calls().length, 1);
+  assert.equal(edited.notice, undefined);
+  assert.equal(edited.project.revision, 2);
+
+  const idle = studioAgent(t, 'codex', { FAKE_AGENT_STUDIO: 'idle' });
+  await wing.call('/api/byok', { customCliPaths: { claude: claude.bin, codex: idle.bin } });
+  const same = await wing.call(`/api/projects/${id}/iterate`, { prompt: '灯笼再亮一点' });
+  assert.equal(same.status, 200, same.error);
+  assert.equal(same.project.revision, 2);
+  assert.deepEqual(same.patchedFiles, []);
+  assert.match(same.assistantMessage.text, /没有改动任何文件，所以没有生成新版本。它的回复：这个改动不需要修改文件/);
+  // Saved settings asked Claude Code again.
+  assert.equal(claude.calls().length, 2);
+});
+
+test('only a request for the whole game makes it anew', () => {
+  const extra = prompt => regenerateRequest(prompt)?.extra;
+  assert.equal(extra('重新生成这个游戏'), '');
+  assert.equal(extra('把这个游戏重新生成一遍'), '');
+  assert.equal(extra('重做一遍吧'), '');
+  assert.equal(extra('推倒重来！加入天气'), '加入天气');
+  assert.equal(extra('Regenerate the game. Make it harder'), 'Make it harder');
+  for (const edit of ['重新生成主角的图片', '重写敌人的AI', '重新生成这个游戏的背景', '重新做个关卡']) {
+    assert.equal(regenerateRequest(edit), null, edit);
+  }
+  // A request that points at something on the stage is an edit of it.
+  assert.equal(regenerationOf({ prompt: '重新生成', selectedEntity: { id: 'hero' } }), null);
+  assert.deepEqual(regenerationOf({ prompt: '重新生成' }), { extra: '' });
 });
 
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {
@@ -401,6 +577,11 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   });
   const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
   assert.equal(created.status, 200, created.error);
+  // Between the two milestones Wing looked at the game, and the second milestone came with the pictures.
+  const second = agent.calls().find(call => call.specification.startsWith('MILESTONE 2 of 2'));
+  assert.match(second.specification, /HOW THE GAME LOOKS NOW\. Wing ran your game in a browser/);
+  assert.equal(second.pictures.length, 3);
+  for (const picture of second.pictures) assert.ok(picture.bytes > 5000, picture.file);
   const reviews = agent.calls().filter(call => call.specification.includes('PLAYTEST'));
   // The first review brings a change, so the game is played again; the second is answered DONE.
   assert.equal(reviews.length, 2);
@@ -417,4 +598,28 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   assert.equal(meta.playtestRounds, 2);
   const bundle = await wing.call(`/api/projects/${created.project.id}`);
   assert.match(bundle.chat.at(-1).text, /试玩检查/);
+});
+
+test('Wing plays the changed copy of a game before it brings the change back, and says what it saw', {
+  skip
+}, async t => {
+  const agent = studioAgent(t, 'codex');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin },
+    studioReviewRounds: 1
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  assert.equal(created.status, 200, created.error);
+  const edited = await wing.call(`/api/projects/${created.project.id}/iterate`, { prompt: '在岸边挂一盏灯笼' });
+  assert.equal(edited.status, 200, edited.error);
+  // The copy was played on the stage: the agent saw three pictures of it, and was asked about its change.
+  const review = agent.calls().at(-1);
+  assert.match(review.specification, /PLAYTEST, round 1/);
+  assert.match(review.specification, /compare it with what the creator asked in AGENTS\.md/);
+  assert.equal(review.pictures.length, 3);
+  for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
+  assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);
+  assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
 });

@@ -191,13 +191,42 @@ export async function playtestGame({
   }
 }
 
-/** What an AI is told of a playtest, with the pictures named as `names` gives them (paths, or attachments). */
+/**
+ * What an AI is told of a playtest, with the pictures named as `names` gives them (paths, or attachments). With `edit`
+ * the pictures are compared with the change the creator asked for rather than with a new game's description.
+ */
 export function describePlaytest(
   report,
-  { round = 1, width = 960, height = 540, names = report.shots?.map(shot => shot.file) || [] } = {}
+  { round = 1, width = 960, height = 540, names = report.shots?.map(shot => shot.file) || [], edit = false } = {}
 ) {
+  return [
+    `PLAYTEST, round ${round}. ${seenLines(report, { width, height, names }).join('\n')}`,
+    edit
+      ? 'Look at each picture as the creator would, and compare it with what the creator asked in AGENTS.md. Does the change show, and does it work? Does the player character still answer the input? Is anything that worked before now broken, unreadable, overlapping, off-screen, too small or too dark?'
+      : 'Look at each picture as the creator would, and compare it with the description, "What done means" in AGENTS.md and the systems of plan.json. Is it the described game? Does it look finished, in one style, with the goal clear? Does the player character answer the input? Is anything broken, unreadable, overlapping, off-screen, too small or too dark?',
+    'Fix what is wrong in the files. Then reply with one line saying what you changed, or with DONE if nothing needs changing.'
+  ].join('\n');
+}
+
+/**
+ * What an agent is told between two milestones of what Wing saw when it played the game, to fix with the next
+ * milestone: the pictures, named as `names` gives them, the errors and what the game reported.
+ */
+export function describeLook(
+  report,
+  { width = 960, height = 540, names = report.shots?.map(shot => shot.file) || [] } = {}
+) {
+  if (report.skipped) return '';
+  return [
+    `HOW THE GAME LOOKS NOW. ${seenLines(report, { width, height, names }).join('\n')}`,
+    'Fix what these show to be broken while you build this milestone.'
+  ].join('\n');
+}
+
+/** What a playtest saw, line by line: the pictures, the errors, the frame rate, the change and the game's reports. */
+function seenLines(report, { width, height, names }) {
   const lines = [
-    `PLAYTEST, round ${round}. Wing ran your game in a browser at ${width}×${height}, played it as a new player would and kept these pictures:`
+    `Wing ran your game in a browser at ${width}×${height}, played it as a new player would and kept these pictures:`
   ];
   (report.shots || []).forEach((shot, index) => lines.push(`${index + 1}. ${names[index] ?? shot.name}: ${shot.says}`));
   if (report.bootError) lines.push(`The game did not start: ${report.bootError}`);
@@ -214,9 +243,5 @@ export function describePlaytest(
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);
     if (report.events?.length) lines.push(`Its latest events: ${report.events.join('; ')}`);
   }
-  lines.push(
-    'Look at each picture as the creator would, and compare it with the description and "What done means" in AGENTS.md. Is it the described game? Does it look finished, in one style, with the goal clear? Does the player character answer the input? Is anything broken, unreadable, overlapping, off-screen, too small or too dark?',
-    'Fix what is wrong in the files. Then reply with one line saying what you changed, or with DONE if nothing needs changing.'
-  );
-  return lines.join('\n');
+  return lines;
 }

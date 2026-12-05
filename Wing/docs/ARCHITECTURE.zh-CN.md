@@ -162,7 +162,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
    - `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe`
    - `%LOCALAPPDATA%\Claude-Data\<profile>\claude-code\<version>\<build>\claude.exe`
 
-   新游戏由 Codex 和 Claude Code 在自己的文件夹里编写（见[工作区](#工作区)）。其他 Agent 和所有修改都以一条消息作答。这时 Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
+   新游戏，以及对模块化游戏的修改，由 Codex 和 Claude Code 在自己的文件夹里完成（见[工作区](#工作区)和[在工作区里修改](#在工作区里修改)）。其他 Agent 都以一条消息作答。这时 Codex 以 `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --json --output-last-message <file> -` 运行：它从标准输入读取规格，不写项目里的任何文件，以事件流报告进展，并把答案留在一个临时文件中。Claude Code 以 `claude -p <instruction> --output-format stream-json --verbose --include-partial-messages` 运行。Agent 最多运行 30 分钟。
 2. 配置了 API 密钥的模型。
 
 `GET /api/bootstrap` 在 `byokStatus.gameWriters` 中列出它们，新建游戏窗口在生成前会显示由谁来写。
@@ -178,10 +178,14 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 新建游戏窗口还提供几个选项：2D 或 3D，横屏或竖屏，2D 游戏还可以选主角的动画方式（静态图、四态序列帧或 Spine 骨骼）。请求以 `choices` 带上这些选择，编写者必须遵守。写出的游戏维度与所选不符时会被拒绝，并改由下一个编写者尝试。选择序列帧或 Spine 时，Wing 会在游戏打开前为主角（第一个图片槽位）生成动画。没有 AI 时，离线玩法也会按所选的维度和方向生成。
 
-游戏由创作者的描述决定：题材、核心场景、操作和描述中提到的每个系统。Wing 要求编写者做出这款游戏的一个完整切片：3 秒内可玩，场景经过设计，主角有分量感和状态，有两三种其他角色或物体，美术风格统一，并且有声音。描述没有要求的东西一律不加：不加首领、波次、三选一卡片或评级。适合这款游戏的玩法基因改为作为建议提供给创作者（见[玩法基因](#玩法基因)）。
+游戏由创作者的描述决定：题材、核心玩法、操作和描述中提到的每个系统。Wing 要求编写者做出一款小而完整的游戏：玩家能从开始一直玩到结束，有胜有负（轻松的游戏则有清楚的长期目标），世界经过设计，操作立即有反馈，对手按与玩家相同的规则行动，美术风格统一，并且有声音。
+
+- **游戏类型。** 描述点名某类游戏或某款已有游戏（仿……、像……、like ……）时，游戏要有这类游戏应有的系统，规模可以小：策略游戏要有地图、回合、经济、人物和战斗，而不只是一场战斗。Wing 以前要求的是一个切片，结果一个"仿经典策略游戏"的请求只得到了一个战场。游戏是原创的：从点名的游戏只借用它的类型，历史和传说可以自由使用。
+- **不额外叠加。** 只会让游戏更有深度的机制，例如首领、波次、三选一卡片或评级，描述没有点名就不加。适合这款游戏的玩法基因改为作为建议提供给创作者（见[玩法基因](#玩法基因)），导播台上也不再放固定的机制按钮。
 
 - **选定的 AI 不可用或失败。** 请求以 `AI_UNAVAILABLE` 或 `AI_GENERATION_FAILED` 失败，不创建也不修改任何内容。失败的 Agent 以它自己的原话报告，取自标准错误或标准输出。
 - **前面的 AI 失败，后面的 AI 写出了游戏。** 项目或修改带有 `notice`，说明前面每个 AI 失败的原因，以及这次由哪个 AI 编写。例如 Claude 桌面应用自带的 Claude Code 只在应用自己的会话中登录；单独运行时，它回复 `Not logged in · Please run /login`。
+- **Agent 回复没有登录。** 只要「AI 模型中心」让 Wing 自己挑选 Agent（`auto`），并且还有别的 Agent 或模型能写，Wing 在 30 分钟内不再问这个 Agent，创作者只会被告知一次，而不是每次修改都看到同样的提示。在「AI 模型中心」保存设置或测试 Agent，会让 Wing 立即重新使用它。如果别的也都写不出，拒绝说明里会列出它。
 - **完全没有连接 AI。** Wing 用六种离线玩法之一生成游戏。项目带有 `notice`，说明套用的玩法，并说明它不是所描述的游戏。没有 AI 时做的修改也带有 `notice`。
 - **在「AI 模型中心」选择了离线模板。** Wing 直接使用这些玩法，不附加提示。
 
@@ -224,13 +228,38 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 用一条消息交出整个游戏的 AI 是在盲写：它不能把游戏拆成模块，不能画素材，也不能运行游戏、看到画面。这样写出的游戏是一行很长的代码，所有角色都由基本形状拼成。所以 Codex 和 Claude Code 改为像开发者一样，在自己的文件夹里编写新游戏（`server/game-studio.mjs`）：
 
 1. **文件夹。** 任务写在 `AGENTS.md` 中，给 Claude Code 的同一份写在 `CLAUDE.md` 中。任务包括描述、创作者的选择、分步创作确定的设定、Wing 记住的创作者偏好，以及完成标准。`.wing/studio/` 下放着引擎的 `llms.txt`、文档、指南卡片和示例游戏（`engine/`），Wing 的玩法基因（`genes.md`），以及创作者的参考图。此外还有引擎的类型声明和一个起始的 `src/main.ts`。
-2. **Agent 编写。** Codex 在这个文件夹里以 `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` 运行；Claude Code 以 `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS` 运行。两者都不在工具之外执行命令。Agent 把游戏写成 `src/` 下的模块，把图画进 `assets/`，并在 `wing.game.json` 中说明游戏：名字、文案、游戏类型、适合的基因和槽位。
+2. **Agent 先定计划，再编写。** Codex 在这个文件夹里以 `codex exec --skip-git-repo-check --sandbox workspace-write --json --output-last-message <file> -` 运行；Claude Code 以 `claude -p … --permission-mode acceptEdits --allowedTools Read Write Edit MultiEdit Glob Grep LS` 运行。两者都不在工具之外执行命令。
+   - **计划。** 第一轮只写 `plan.json`：游戏类型、一句话说明的规模、各个系统，以及两到五个里程碑，每个里程碑完成后游戏都能启动和运行。像策略游戏这样大小的游戏，一轮写不完；而 Agent 做完一个场景就以为完成了，也就停在了那里。
+   - **里程碑。** Wing 为每个里程碑接着同一会话请求一次，最多五个，告诉它这一步要做什么、包含哪些系统。第一步搭出世界、核心玩法和胜负方式，最后一步补完美术、声音、开始画面和结局。除最后一步外，每步之后 Wing 都检查一次代码（修正一轮），并试玩一次；下一步的请求会带上看到的情况，Codex 还会收到截图。某一步没有完成时，搭建就此停止，游戏按做到的样子交付。
+   - **文件。** Agent 把游戏写成 `src/` 下的模块，把图画进 `assets/`，并在 `wing.game.json` 中说明游戏：名字、文案、游戏类型、适合的基因和槽位。`plan.json` 留在游戏里；项目把各个系统和里程碑记为 `plan`，回复和作品设定集会列出它们，并标明每一步是否完成。
+   - **没有计划时。** Agent 如果在第一轮就直接写完了游戏，就按写好的游戏接收。
 3. **美术。** 每张图都是一个槽位（`{ id, label, kind, file, cutout? }`），代码用 `game.image(wing.asset(id), …)` 按需绘制任意多次。Codex 用它的图像工具画图；它画了但没存进文件夹的图，按画的顺序依次放进缺少文件的槽位。标记了 `cutout` 的槽位，图片纯洋红色的背景会被去掉。Claude Code 画 SVG，只保留其中的形状。
 4. **检查。** Wing 按引擎的类型声明检查代码，并把发现的问题接着交给同一个 Agent 会话，做法见[贴合白鹭引擎 7](#贴合白鹭引擎-7)。
-5. **试玩。** Wing 在无界面的 Edge 或 Chrome 中按游戏的舞台尺寸试玩（`server/playtest.mjs`，由 `playwright-core` 驱动）。它截三张图：一张在任何操作之前；一张在按住方向键、WASD 和空格，并在舞台上点击和拖动时；一张在几秒之后。然后把这些截图接着交给同一个 Agent 会话：Codex 通过 `--image` 收到，Claude Code 从文件夹中读取。同时交去的还有页面报错、帧率、游戏通过 `wing.state` 报告的状态、它的事件，以及画面变化了多少。Agent 修正看到的问题，或者回答 DONE。每次修改后都重新试玩，默认 2 轮；「AI 模型中心」的设置可以用 `studioReviewRounds` 改为 0 到 4 轮。没有浏览器时跳过试玩，游戏按写好的样子显示。
+5. **试玩。** Wing 在无界面的 Edge 或 Chrome 中按游戏的舞台尺寸试玩（`server/playtest.mjs`，由 `playwright-core` 驱动）。它截三张图：一张在任何操作之前；一张在按住方向键、WASD 和空格，并在舞台上点击和拖动时；一张在几秒之后。然后把这些截图接着交给同一个 Agent 会话：Codex 通过 `--image` 收到，Claude Code 从文件夹中读取。同时交去的还有页面报错、帧率、游戏通过 `wing.state` 报告的状态、它的事件，以及画面变化了多少。Agent 修正看到的问题，或者回答 DONE。每次修改后都重新试玩，默认 2 轮；「AI 模型中心」的设置可以用 `studioReviewRounds` 改为 0 到 4 轮，设为 0 时里程碑之间的试玩也一并跳过。没有浏览器时跳过试玩，游戏按写好的样子显示。
 6. **游戏。** 这个文件夹去掉任务文件和 `.wing/studio/` 后成为项目。Agent 没有写完游戏时，Wing 在同一会话中再请它完成一次；仍未写完则不创建游戏，并删除它的文件夹。
 
 Agent 编写期间，舞台以工作名 `studio-<id>` 运行这个文件夹，试玩打开的就是它。在「AI 模型中心」的设置中写 `"studio": false`，所有 Agent 都改为以一条消息作答。
+
+### 在工作区里修改
+
+以一条消息完成的修改，是对 Wing 为它挑出的几个模块做“查找并替换”的补丁。编写者既看不到补丁被应用，也看不到游戏运行；曾有编写者在 Wing 已经应用补丁之后，仍在总结里写“补丁尚未应用或进行游戏运行验证”。所以 Codex 和 Claude Code 修改模块化游戏时，也像编写新游戏一样，在游戏的副本上完成：
+
+1. **副本。** Wing 把游戏复制到一个单独的文件夹，不带 Wing 自己的记录（`.wing/`）、`design` 文件夹和 `wing.project.json`。副本中再加上任务、引擎资料、玩法基因、带批注的画面和附带的图片，以及列出游戏槽位的 `wing.game.json`，文件夹里的每张图都按文件标出。任务包括创作者的要求、在舞台上点选的对象、游戏最初的描述、Wing 对这个游戏和创作者的记忆，以及创作者锁定的手感参数。任务要求把要求的改动完整做出来，只改要求的部分，游戏的其余部分保持现在的玩法。
+2. **Agent 修改副本**，使用的工具与编写新游戏时相同，最后用一行中文回答玩家能看到的变化。
+3. **检查和试玩。** Wing 按引擎的类型声明检查代码（游戏原有的问题不算这次修改的），试玩一次副本，并把截图接着交给同一个 Agent 会话，问它改动有没有显示出来、能不能用，以及原来能用的地方有没有被改坏。「AI 模型中心」设置中的 `studioReviewRounds` 为 0 时跳过试玩。
+4. **放回游戏。** 改动和新增的模块、删除的模块、`assets/` 中新增和改动的文件、`tuning.json` 和 `tables.json` 放回游戏，Agent 新加的槽位并入游戏的槽位。锁定的手感参数保持原值。副本随后删除。Agent 没有改动任何文件时，不生成新的修订版本。
+
+回复先是 Agent 的那一行话，然后是 Wing 做了什么：放回了几个文件（列在回复下方）、引擎检查是否通过，以及最后一次试玩看到了什么，包括 Agent 在试玩后是否又改过游戏。用补丁完成的修改会补充说明 Wing 改了哪些模块，以及这次没有试玩。两个 Agent 都失败时，其他 Agent 和模型照旧以补丁作答。
+
+### 重新生成游戏
+
+「重新生成这个游戏」「重做一遍」“regenerate”这类请求，在没有批注、没有点选、没有附件时，表示要重新生成整个游戏，而不是修改（`regenerateRequest`）。请求后面接着写的内容，例如「重新生成这个游戏，节奏快一点」，会一并带上；只重做某一部分的请求，例如「重新生成主角的图片」，仍按修改处理。
+
+- **之前。** 工作台先为整个项目存一份快照，标签为“重新生成前”。
+- **编写者**按编写新游戏的方式（优先在工作区里）来写，依据是游戏最初的描述、创作者之后提过的要求（最近 12 条）和这次的补充。游戏保持原来的维度和横竖屏方向。
+- **游戏**保留它的 id、名字、`assets/` 中的图片、锁定参数和 Wing 对它的记忆。新的模块、手感参数、数据表和槽位替换旧的，布局清空。新版本是下一个修订版本，旧版本留在修订历史里。
+
+没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝，不会用离线玩法顶替这个游戏。
 
 ### 玩法基因
 

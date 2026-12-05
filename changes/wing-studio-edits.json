@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "en": {
+    "title": "Egret Wing changes games in the studio and can make a game anew",
+    "body": "Codex and Claude Code now change a game written in modules the way they write a new one: on a copy of the game, with its modules, the engine's documents and the creator's marks to read. Wing checks the copy against the engine, plays it once in a browser and shows the agent what it saw before the changed files come back. The reply says what changed, how many files came back, whether the engine check passed and what the playtest saw, instead of repeating what the agent guessed about its own patch. A request such as 重新生成这个游戏 now makes the game anew from its first description and the changes asked for since, keeping its name and id, the old version in the revisions and a snapshot taken before. An agent that answers that it is not logged in is no longer asked first at every edit: Wing uses another for half an hour, or until AI Center's settings are saved."
+  },
+  "zh": {
+    "title": "Egret Wing 在工作区里修改游戏，并能重新生成整个游戏",
+    "body": "Codex 和 Claude Code 修改模块化游戏时，现在也像编写新游戏一样，在游戏的副本上动手，可以阅读游戏的模块、引擎文档和创作者的批注。Wing 按引擎检查副本、在浏览器里试玩一次并把看到的画面交给 Agent，之后才把改动的文件放回游戏。回复说明改了什么、放回了几个文件、引擎检查是否通过、试玩看到了什么，不再转述 Agent 对自己补丁的猜测。「重新生成这个游戏」这类请求现在会按游戏最初的描述和之后提过的修改重新写出整个游戏，保留游戏的名字和 id，旧版本留在修订历史里，重新生成前还会存一份快照。回复没有登录的 Agent 不再在每次修改时被先试一次：Wing 在半小时内改用其他 AI，或者等到「AI 模型中心」的设置被保存。"
+  }
+}
