@@ -840,13 +840,56 @@ interface RoadmapMilestone {
   done?: boolean;
 }
 
+/** How many steps a game's roadmap holds; Wing joins any more into the last. */
+const ROADMAP_MAX_STEPS = 5;
+
+/**
+ * What the creator is told of the main model, the model with an API key that writes when no local agent does: that
+ * there is none, that it has not been tested, or that its last test failed. Nothing when it works or when AI Center
+ * asks for the offline templates.
+ */
+function mainModelNotice(status: any): { kind: 'missing' | 'untested' | 'failed'; text: string } | null {
+  const main = status?.mainModel;
+  if (!main) return null;
+  if (!main.configured) {
+    return main.offline
+      ? null
+      : {
+          kind: 'missing',
+          text: '还没有设置主模型。主模型是一个大模型的 API 密钥（如 DeepSeek、通义千问、OpenAI、Gemini）：本机 AI 不在或失败时由它来写游戏，分步创作、美术和音效也会用到它。'
+        };
+  }
+  if (!main.checked) return { kind: 'untested', text: `主模型 ${main.name} 还没有测试过，测一下能不能用。` };
+  if (!main.checked.ok) {
+    return { kind: 'failed', text: `主模型 ${main.name} 上次测试没有通过：${main.checked.message || '没有回应'}` };
+  }
+  return null;
+}
+
+/**
+ * Why a request to Wing failed, in the creator's words. A request that never got an answer ("Failed to fetch") lost
+ * its connection: Wing was closed or restarted while it worked, and what it was doing stopped with it.
+ */
+function requestFailure(err: any, fallback: string) {
+  const message = String(err?.message || '');
+  if (err instanceof TypeError && /fetch|network|load failed/i.test(message)) {
+    return '与 Wing 的连接断开了：Wing 在处理时被关闭或重启，这次没有完成。等 Wing 重新运行后再试一次。';
+  }
+  return message || fallback;
+}
+
+/** When a test was, in the creator's words. */
+function checkedWhen(at: string) {
+  const time = new Date(at);
+  return Number.isNaN(time.getTime())
+    ? ''
+    : time.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 /**
  * The game's roadmap under its next-step card: each milestone, built or to come, with the steps to come moved up or
  * down or skipped, and a new one added at the end. `onEdit` sends the change.
  */
-/** How many steps a game's roadmap holds; Wing joins any more into the last. */
-const ROADMAP_MAX_STEPS = 5;
-
 function RoadmapEditor({
   milestones,
   busy,
@@ -1076,6 +1119,15 @@ export default function App() {
   const [showBaseUrl, setShowBaseUrl] = useState<Record<string, boolean>>({});
   const [showCliCustomPath, setShowCliCustomPath] = useState<Record<string, boolean>>({});
   const [pingState, setPingState] = useState<Record<string, { loading?: boolean; ok?: boolean; message?: string }>>({});
+  // The main-model reminder the creator put off for this browser session, by its kind, and a test it started.
+  const [mainModelLater, setMainModelLater] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('wing-main-model-later') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [testingMainModel, setTestingMainModel] = useState(false);
   const [cliActionState, setCliActionState] = useState<
     Record<string, { installing?: boolean; pinging?: boolean; ok?: boolean; message?: string }>
   >({});
@@ -1168,6 +1220,43 @@ export default function App() {
   function openByokSettings() {
     syncDraftFromByokStatus(byokStatus);
     setByokModal(true);
+  }
+
+  /** Opens AI Center at the main model's card: the single-model view, which a local-agent choice would hide. */
+  function openMainModelSettings() {
+    openByokSettings();
+    setByokDraft((prev: any) => ({
+      ...prev,
+      byokMode: 'single-primary',
+      preferredBrain: prev.preferredBrain === 'local-cli' ? 'auto' : prev.preferredBrain
+    }));
+  }
+
+  /** Puts off the main-model reminder of this kind until the browser session ends. */
+  function remindMainModelLater(kind: string) {
+    setMainModelLater(kind);
+    try {
+      sessionStorage.setItem('wing-main-model-later', kind);
+    } catch {}
+  }
+
+  /** Tests the saved main model; Wing records the result, and the reminder follows it. */
+  async function handleTestMainModel(providerId: string) {
+    setTestingMainModel(true);
+    try {
+      const res = await fetch('/api/byok/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providerId, draft: {} })
+      });
+      const data = await res.json();
+      if (data.byokStatus) setByokStatus(data.byokStatus);
+      notify(data.ok ? `✅ 主模型可以用：${data.message}` : `⚠️ 主模型没有通过测试：${data.message}`);
+    } catch (err: any) {
+      notify(`⚠️ 没能测试主模型：${err?.message || '请求失败'}`);
+    } finally {
+      setTestingMainModel(false);
+    }
   }
 
   const mainIframeRef = useRef<HTMLIFrameElement>(null);
@@ -2065,7 +2154,7 @@ export default function App() {
     } catch (err: any) {
       // The request was not carried out, so the creator keeps what they typed.
       if (!customPrompt) setChatText(prompt);
-      notify(`⚠️ ${err?.message || '请求出错'}`, 12000);
+      notify(`⚠️ ${requestFailure(err, '请求出错')}`, 12000);
     } finally {
       setIterating(false);
       setAgentProgress(null);
@@ -2110,7 +2199,7 @@ export default function App() {
         GUIDED_STEPS[0].wait
       );
     } catch (err: any) {
-      setGuidedStartError(err?.message || '设定文档没有写成');
+      setGuidedStartError(requestFailure(err, '设定文档没有写成'));
     }
   }
 
@@ -2165,7 +2254,7 @@ export default function App() {
       }
     } catch (err: any) {
       // The window stays open with the description, and the reason stays beside it.
-      setSparkError(err?.message || '生成失败');
+      setSparkError(requestFailure(err, '生成失败'));
     } finally {
       setCreatingGame(false);
       setAgentProgress(null);
@@ -2547,12 +2636,25 @@ export default function App() {
         body: JSON.stringify({ providerId, draft: pDraft })
       });
       const data = await res.json();
+      // What tests well is saved by Wing at once; the form then shows the saved key, masked.
+      if (data.byokStatus) setByokStatus(data.byokStatus);
+      if (data.saved) {
+        setByokDraft((prev: any) => ({
+          ...prev,
+          providers: {
+            ...(prev.providers || {}),
+            [providerId]: { ...(prev.providers?.[providerId] || {}), apiKey: '', clearKey: false }
+          }
+        }));
+      }
       setPingState(prev => ({
         ...prev,
         [providerId]: {
           loading: false,
           ok: Boolean(data.ok),
-          message: data.message || (data.ok ? '连通成功' : '连通失败')
+          message:
+            (data.message || (data.ok ? '连通成功' : '连通失败')) +
+            (data.saved ? '，已保存，下次打开 Wing 仍然有效' : data.ok ? '' : '；没有保存这次填写的设置')
         }
       }));
     } catch (err: any) {
@@ -3776,6 +3878,42 @@ export default function App() {
               </button>
             </div>
           )}
+
+          {(() => {
+            // The main model: none set, not tested, or failing, first on the desk whatever its tab. Put off until the
+            // browser session ends, by its kind.
+            const notice = mainModelNotice(byokStatus);
+            if (!notice || mainModelLater === notice.kind) return null;
+            return (
+              <div className={`main-model-reminder ${notice.kind}`} data-testid="main-model-reminder" role="status">
+                <span>{notice.kind === 'missing' ? '🔑 ' : '⚠️ '}</span>
+                <span className="main-model-reminder-text">{notice.text}</span>
+                {notice.kind === 'untested' ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="main-model-test"
+                    disabled={testingMainModel}
+                    onClick={() => void handleTestMainModel(byokStatus.mainModel.id)}
+                  >
+                    {testingMainModel ? '测试中…' : '测试'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="main-model-open"
+                    onClick={openMainModelSettings}
+                  >
+                    {notice.kind === 'missing' ? '去设置' : '去检查'}
+                  </button>
+                )}
+                <button type="button" data-testid="main-model-later" onClick={() => remindMainModelLater(notice.kind)}>
+                  稍后
+                </button>
+              </div>
+            );
+          })()}
 
           {/* TAB 1: Chat + Proactive Co-Director */}
           {dockTab === 'chat' && (
@@ -5078,6 +5216,25 @@ export default function App() {
                         AI 模型中心
                       </button>
                     </div>
+                    {byokStatus?.gameWriters?.length > 0 && mainModelNotice(byokStatus)?.kind === 'missing' && (
+                      <div
+                        data-testid="spark-main-model"
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          alignItems: 'center',
+                          fontSize: 12,
+                          color: 'var(--gold-text)'
+                        }}
+                      >
+                        <span style={{ flex: 1 }}>
+                          🔑 还没有设置主模型：本机 AI 不可用或失败时，没有模型能接手写这个游戏。
+                        </span>
+                        <button type="button" style={{ fontSize: 11.5 }} onClick={openMainModelSettings}>
+                          设置主模型
+                        </button>
+                      </div>
+                    )}
                     <form
                       onSubmit={e => {
                         // The description is ready: the creator chooses how the game is made.
@@ -5488,6 +5645,32 @@ export default function App() {
               </button>
             </div>
 
+            {(() => {
+              // The main model as Wing has it saved: set and tested, set and failing, or not set.
+              const main = byokStatus?.mainModel;
+              if (!main) return null;
+              const tone = !main.configured || main.checked?.ok === false ? 'warn' : main.checked?.ok ? 'ok' : '';
+              return (
+                <div className={`main-model-status ${tone}`} data-testid="main-model-status">
+                  {main.configured ? (
+                    <>
+                      主模型：<strong>{main.name}</strong>
+                      {main.textModel ? `（${main.textModel}）` : ''}
+                      {main.checked
+                        ? main.checked.ok
+                          ? ` · ✅ ${checkedWhen(main.checked.at)} 测试通过，已保存`
+                          : ` · ⚠️ ${checkedWhen(main.checked.at)} 测试没有通过：${main.checked.message}`
+                        : ' · 还没有测试过：在它的卡片上点「⚡ 测活」'}
+                    </>
+                  ) : main.offline ? (
+                    '主模型：没有使用（已选择离线模板）'
+                  ) : (
+                    '主模型：还没有设置。选一个你有密钥的大模型，填入 API Key 后点「⚡ 测活」：测试通过就会自动保存，下次打开 Wing 仍然有效。'
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Top Mode Switcher: Local CLI Hub vs Single Primary API vs 13-Provider Specialist Matrix */}
             <div
               className="segmented"
@@ -5626,7 +5809,7 @@ export default function App() {
                           style={{ padding: '6px 11px', fontSize: 12, whiteSpace: 'nowrap' }}
                           disabled={ping?.loading}
                           onClick={() => void handlePingProvider(spec.id)}
-                          title="使用当前填写的密钥、模型与网关地址立即实测连通性"
+                          title="用当前填写的密钥、模型与网关地址实测；测试通过就立即保存"
                         >
                           {ping?.loading ? '探测中…' : '⚡ 测活'}
                         </button>
@@ -5642,11 +5825,23 @@ export default function App() {
                         )}
                       </div>
 
-                      {ping?.message && (
+                      {ping?.message ? (
                         <div className={`ping-banner ${ping.ok ? 'ok' : 'err'}`} data-testid={`ping-msg-${spec.id}`}>
                           {ping.ok ? '✅ ' : '⚠️ '}
                           {ping.message}
                         </div>
+                      ) : (
+                        pStatus.checked &&
+                        !pDraft.clearKey && (
+                          <div
+                            className={`ping-banner ${pStatus.checked.ok ? 'ok' : 'err'}`}
+                            data-testid={`checked-${spec.id}`}
+                          >
+                            {pStatus.checked.ok
+                              ? `✅ ${checkedWhen(pStatus.checked.at)} 测试通过`
+                              : `⚠️ ${checkedWhen(pStatus.checked.at)} 测试没有通过：${pStatus.checked.message}`}
+                          </div>
+                        )
                       )}
 
                       {renderModelSelector(spec.id, 'textModel', '🧠 主力代码与多模态模型', spec.textModels)}

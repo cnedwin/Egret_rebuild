@@ -168,6 +168,11 @@ A new game and an edit are written by the creator's AI, in this order:
 
 `GET /api/bootstrap` lists them as `byokStatus.gameWriters`, and the new-game window names them before anything is made.
 
+**The main model** is the model with an API key that writes when no local agent does, and that guided creation, pictures and sound also use. `byokStatus.mainModel` says which it is (`id`, `name`, `textModel`) and how it last tested (`checked`: `ok`, `at`, `model`, `message`). It is `{ configured: false, offline }` when there is none, where `offline` means AI Center asks for the offline templates.
+
+- **Testing keeps what works.** ⚡ 测活 in AI Center tests a provider with what its card holds (`POST /api/byok/ping`). A test that passes saves the key, address and models it tested at once, with the test, in `providers.local.json` in Wing's home, so a creator who closes AI Center without saving keeps them. A test that fails saves nothing, so a mistyped key does not replace a working one; a failed test of the key already saved is recorded. Changing a provider's key, address or model drops its earlier test.
+- **The reminder.** First on the co-director's desk, whichever tab is open, Wing reminds the creator when there is no main model, when it has not been tested (with a button that tests it) and when its last test failed. 稍后 puts off that reminder until the browser session ends. The new-game window says so too when a local agent would write but no model could take over, and AI Center states the main model at its top. Offline templates chosen in AI Center are no omission and bring no reminder.
+
 While a creation or an edit runs, the editor socket's `agent-progress` messages say where it is. A local agent's turn begins with phase `cli`, which names the `agent`. While it works, phase `cli-activity` carries `chars`, the characters it has written so far. From time to time it also carries `note`, a line in plain words, and `plan`, the agent's steps, each with `text` and `done`:
 
 - Codex and Claude Code are asked to lay out their work as a plan in Chinese with their plan tools, and to say each step in one Chinese line.

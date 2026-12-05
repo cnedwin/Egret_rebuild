@@ -1709,6 +1709,56 @@ input[type="range"] {
   opacity: 0.7;
 }
 
+/* The main-model reminder, first on the co-director's desk: in the desk's flow, so it covers none of the stage. */
+.main-model-reminder {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 10px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.main-model-reminder.failed {
+  border-color: rgba(253, 164, 175, 0.55);
+}
+
+.main-model-reminder-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.main-model-reminder button {
+  flex: none;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+/* AI Center's line on the main model: set and tested, failing, or not set. */
+.main-model-status {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.main-model-status.ok {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.main-model-status.warn {
+  border-color: rgba(253, 230, 138, 0.5);
+  color: var(--gold-text);
+}
+
 /* AI Center's settings of the studio: on or off, the playtest rounds, the seconds a game plays itself. */
 .studio-settings {
   display: flex;

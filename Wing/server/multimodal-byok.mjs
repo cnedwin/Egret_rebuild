@@ -695,9 +695,21 @@ export class MultimodalByokHub {
         imageModel: p.imageModel || undefined,
         model3d: p.model3d || undefined,
         audioModel: p.audioModel || undefined,
+        checked: p.apiKey && p.checked ? p.checked : null,
         ...(spec.id === 'tripo' ? { cliDetected: Boolean(localAgents.tripoCli) } : {})
       };
     }
+    // The main model: the model with a key that writes when no local agent does, or why there is none.
+    const mainId = this.pickAvailableLlm();
+    const mainModel = mainId
+      ? {
+          configured: true,
+          id: mainId,
+          name: CATALOG_MAP.get(mainId)?.name || mainId,
+          textModel: raw[mainId].textModel || '',
+          checked: raw[mainId].checked || null
+        }
+      : { configured: false, offline: raw.preferredBrain === 'builtin-synth' };
 
     // Compute "One-Key Omni Coverage" summary so user sees how 1 Primary Model handles ALL 4 creative jobs!
     const brainOrder = ['gemini', 'claude', 'openai', 'deepseek', 'qwen', 'doubao'];
@@ -777,6 +789,7 @@ export class MultimodalByokHub {
         autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20
       },
       gameWriters: this.listGameWriters(raw),
+      mainModel,
       omniPlan,
       catalog: PROVIDER_CATALOG,
       cliCatalog: cliCatalogStatus,
@@ -831,7 +844,7 @@ export class MultimodalByokHub {
       } else if (inc.apiKey !== undefined && String(inc.apiKey).trim() !== '' && !String(inc.apiKey).includes('••••')) {
         nextKey = String(inc.apiKey).trim();
       }
-      next[spec.id] = {
+      const entry = {
         ...curP,
         ...(inc.baseUrl !== undefined ? { baseUrl: String(inc.baseUrl).trim() || spec.defaultBaseUrl } : {}),
         ...(inc.textModel !== undefined && String(inc.textModel).trim()
@@ -846,6 +859,13 @@ export class MultimodalByokHub {
           : {}),
         apiKey: nextKey
       };
+      // The last test of a provider holds for the key, address and models it tested, and for nothing after them.
+      const retested = ['apiKey', 'baseUrl', 'textModel', 'imageModel', 'model3d', 'audioModel'].some(
+        field => entry[field] !== curP[field]
+      );
+      if (inc.checked && typeof inc.checked === 'object') entry.checked = inc.checked;
+      else if (retested || !entry.apiKey) delete entry.checked;
+      next[spec.id] = entry;
     }
 
     fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
@@ -854,10 +874,38 @@ export class MultimodalByokHub {
   }
 
   /**
-   * One-Click Connectivity Ping (`/api/byok/ping`)
-   * Supports testing unsaved form inputs directly (`draft` overrides saved config).
+   * Tests a provider with what AI Center's form holds (`draft`, over what is saved), as `/api/byok/ping` asks. What
+   * works is kept at once: the provider's key, address and models are saved with the test (`checked`), so a creator
+   * who tests and closes AI Center does not lose them. What fails is not saved, so a mistyped key does not replace a
+   * working one; a failed test of the key already saved is recorded, so Wing can say the main model stopped working.
+   * Resolves with the test, `saved`, and `byokStatus` when anything was recorded.
    */
   async pingProvider({ providerId, draft = {} }) {
+    const result = await this.probeProvider({ providerId, draft });
+    if (!CATALOG_MAP.has(providerId)) return { ...result, saved: false };
+    const checked = {
+      ok: Boolean(result.ok),
+      at: new Date().toISOString(),
+      model: result.modelTested || '',
+      message: String(result.message || '').slice(0, 200)
+    };
+    const typedKey = Boolean(draft.apiKey && String(draft.apiKey).trim() && !String(draft.apiKey).includes('••••'));
+    if (result.ok) {
+      const tested = {};
+      for (const field of ['apiKey', 'baseUrl', 'textModel', 'imageModel', 'model3d', 'audioModel']) {
+        if (draft[field] !== undefined && String(draft[field]).trim()) tested[field] = draft[field];
+      }
+      const byokStatus = this.saveConfig({ providers: { [providerId]: { ...tested, checked } } });
+      return { ...result, saved: true, byokStatus };
+    }
+    if (!typedKey && this.loadRawConfig()[providerId]?.apiKey) {
+      return { ...result, saved: false, byokStatus: this.saveConfig({ providers: { [providerId]: { checked } } }) };
+    }
+    return { ...result, saved: false };
+  }
+
+  /** Asks a provider whether its key and models answer, without saving anything. */
+  async probeProvider({ providerId, draft = {} }) {
     const spec = CATALOG_MAP.get(providerId);
     if (!spec) {
       return { ok: false, providerId, latencyMs: 0, message: `未知模型厂商: ${providerId}` };
