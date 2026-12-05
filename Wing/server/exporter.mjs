@@ -10,7 +10,7 @@ import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
-import { normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
+import { gameSlotKinds, normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
@@ -87,6 +87,7 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: inlineSlots,
+    kinds: gameSlotKinds(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc
@@ -267,6 +268,7 @@ g.__WING_INLINE_BOOT__ = ${JSON.stringify(
       seed: `wing-${project.id}`,
       tuning: tuningMap,
       slots: weappSlotMap,
+      kinds: gameSlotKinds(projectDir),
       sounds: slotSoundMap(slotsDoc.slots),
       tables: tablesDoc,
       layout: layoutDoc

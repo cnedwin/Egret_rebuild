@@ -159,7 +159,11 @@ export interface WingContext<Game = PlayGame> {
    */
   readonly autoplay: boolean;
   readonly slots: Readonly<Record<string, string | null>>;
-  /** The file a slot holds, to draw as often as the game needs with `game.image`; null for an empty slot. */
+  /**
+   * The file a slot holds, to draw as often as the game needs with `game.image`; null for an empty slot. A name built
+   * as `'portrait-' + person.id` is one of the things of the slot `portrait`, and gives that slot's picture until its
+   * own slot holds one; a name written out in quotes is declared as a slot of its own.
+   */
   asset(slotId: string): string | null;
   tune<T extends WingTuneValue = number>(key: string, fallback?: T): T;
   onTune(key: string, listener: (value: WingTuneValue) => void, options?: WingSubscriptionOptions): () => void;
@@ -170,7 +174,15 @@ export interface WingContext<Game = PlayGame> {
     options?: WingSubscriptionOptions
   ): () => void;
   tag<Node extends object>(node: Node, meta?: WingEntityMeta): Node;
+  /** A replaceable picture or skeleton actor. Write the slot's name in the call, as `asset` reads it. */
   slot2d(slotId: string, options?: WingSlotOptions): Sprite;
+  /**
+   * A replaceable model: the stand-in the game moves and tests, which the slot's model follows. Call it for every
+   * thing in the world, many times with one name if they look alike. `'city-' + city.id` places one of the things of
+   * the slot `city`, which shows that slot's model until its own slot holds one. Write the name in the call, in
+   * quotes or joined so with a string ending in `-`; Wing cannot read a name held in a variable. Stand-ins of one model
+   * share one load of it, and a stand-in removed with `game.remove` takes its model with it.
+   */
   slot3d(slotId: string, options?: WingSlot3dOptions): PlayThing3D;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;

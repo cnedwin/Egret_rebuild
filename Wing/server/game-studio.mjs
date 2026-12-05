@@ -162,9 +162,12 @@ ${
   named (see the cards on models in code and toon figures): it stands in until a 3D generation service the creator
   set up makes the slot's model, which then takes its box and follows it.
 - Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
-  \`city-…\` takes the model of the slot \`city\`, unless you declare a slot of its own, such as \`city-capital\`.
-  Write the slot's name where you call it, as a string, or a string and the thing's own name joined to it; Wing reads
-  the name there, and cannot read one passed in a variable.
+  \`city-…\` takes the model of the slot \`city\` until its own slot holds one; declare \`city-capital\`, with a prompt
+  of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of
+  its own: declare it. Call \`wing.slot3d\` for every thing in the world, many times with one name for things that
+  look alike, and take a thing away with \`game.remove\`, which takes its model with it. Write the slot's name where
+  you call it, as a string, or a string ending in \`-\` with the thing's own name joined to it; Wing reads the name
+  there, and cannot read one passed in a variable.
 - The interface of a 3D game is pictures: a portrait for each person the player chooses, reads about or talks to,
   icons, the painted map of a strategy game, the backdrop of menus and panels. Draw them in the style, declare them as
   \`sprite2d\` slots and show them on the interface with \`await game.image(wing.asset('<id>'), { x, y, width })\`; a
@@ -1060,9 +1063,10 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
 
 /**
  * What does not match between a game's art slots and its code, as sentences for the agent: a `wing.slot2d` or
- * `wing.slot3d` call given its slot's name in a variable, which Wing cannot read; a slot the code shows that
- * `wing.game.json` does not declare, so that nothing can be made for it; and a model slot with no description for a
- * 3D generation service to make it from. Empty when they match.
+ * `wing.slot3d` call given its slot's name in a variable, which Wing cannot read; a slot call that joins a thing's
+ * name to its kind's with nothing between (`'tree' + i`); a slot the code shows that `wing.game.json` does not
+ * declare, so that nothing can be made for it, a name in quotes always being a slot of its own; and a model slot
+ * with no description for a 3D generation service to make it from. Empty when they match.
  */
 export function slotProblems(dir) {
   const game = readJson(path.join(dir, 'wing.game.json'));
@@ -1074,15 +1078,21 @@ export function slotProblems(dir) {
     for (const call of slotCalls(text)) {
       const where = '`' + text.slice(call.at + 1, call.at + 41).split('\n')[0] + '…` in `' + file + '`';
       if (call.unread) {
-        if (call.call !== 'asset') {
+        if (call.joined) {
+          const kind = call.joined.replace(/\W+$/, '') || 'army';
+          problems.push(
+            `${where} joins a name straight to \`${call.joined}\`, with no \`-\` between, so Wing cannot tell its ` +
+              `slots from others. Write \`wing.${call.call}('${kind}-' + …)\` and declare the slot \`${kind}\`.`
+          );
+        } else if (call.call !== 'asset') {
           problems.push(
             `${where} takes its slot's name from a variable, so Wing cannot tell which slot it shows. Write the name ` +
-              `in the call, as \`wing.${call.call}('army-' + unit.kind, …)\`, and declare the slot \`army\`.`
+              `in the call, as \`wing.${call.call}('army-' + unit.id, …)\`, and declare the slot \`army\`.`
           );
         }
         continue;
       }
-      // A thing shows its own slot or its kind's; the things of a kind may each have slots of their own instead.
+      // A name in quotes is a slot of its own. A thing of a kind shows its kind's slot, or one of its own instead.
       if (named.has(call.id) || declared.some(slot => slotReached(slot.id, call))) continue;
       named.add(call.id);
       problems.push(
@@ -1228,6 +1238,8 @@ export async function runStudio({
   };
 
   const start = workFingerprint(dir);
+  // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
+  const knownArt = new Set(edit ? slotProblems(dir) : []);
   const first = await turn(task, { images: references });
   if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
   const answers = [answerLine(first.text)].filter(Boolean);
@@ -1311,7 +1323,7 @@ export async function runStudio({
     if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
-  const art = slotProblems(dir);
+  const art = slotProblems(dir).filter(problem => !knownArt.has(problem));
   if (art.length) {
     report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
     await turn(slotRepairPrompt(art));

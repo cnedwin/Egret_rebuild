@@ -5370,9 +5370,11 @@ export default function App() {
                         })}
                       </div>
 
-                      {/* A 3D game, picked or named in the description, whose models no service will make. */}
+                      {/* A 3D game, picked or named in the description, whose models no service will make. The words
+                          are those by which Wing makes a game 3D (inferRichGameBlueprint, gameplay-dna-library.mjs). */}
                       {(sparkChoices.dimension === '3d' ||
-                        (sparkChoices.dimension === 'auto' && /3d|三维|立体/i.test(newSparkBrief))) &&
+                        (sparkChoices.dimension === 'auto' &&
+                          /3d|三维|立体|第一人称|第三人称|山谷|世界/i.test(newSparkBrief))) &&
                         byokStatus &&
                         !byokStatus.modelService && (
                           <div
@@ -5386,8 +5388,9 @@ export default function App() {
                             }}
                           >
                             <span style={{ flex: 1 }}>
-                              🧊 没有配置 3D 模型服务（Tripo 或 Meshy）：人物、建筑会先用几何体拼成的替身。配好后，Wing
-                              会在游戏做好后按 AI 写的描述自动生成模型换上。
+                              🧊 还没有选用能自动生成模型的 3D 服务（Tripo 或
+                              Meshy）：人物、建筑会先用几何体拼成的替身。选用后，Wing 会在游戏做好后按 AI
+                              写的描述自动生成模型换上。
                             </span>
                             <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
                               去设置

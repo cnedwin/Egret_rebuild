@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { parse } from 'acorn';
+import { parse, tokenizer } from 'acorn';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -185,8 +185,8 @@ export function normalizeSlots(slots, mode) {
 const bareSlot = id => String(id).replace(/[-_]+$/, '');
 
 /**
- * Whether the slot id `id` names one of the things of the slot `kind`: `city-luoyang` of `city`. The stage gives such
- * a thing the file of its kind when its own slot holds none.
+ * Whether the slot id `id` names one of the things of the slot `kind`: `city-luoyang` of `city`. Such a thing, when
+ * the code builds its name as `'city-' + c.id`, shows the file of its kind until its own slot holds one.
  */
 export function slotOfKind(id, kind) {
   const name = bareSlot(kind);
@@ -194,14 +194,73 @@ export function slotOfKind(id, kind) {
 }
 
 /**
+ * Code with its comments blanked out, at the same length, so that a call shown in a comment is not read as one. The
+ * comments are those the JavaScript tokenizer finds, which tells a comment from a regular expression or a string;
+ * where it cannot read on, as at syntax of TypeScript's own, the rest of the code is kept as it is.
+ */
+function withoutComments(text) {
+  const spans = [];
+  try {
+    for (const _token of tokenizer(text, {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      allowHashBang: true,
+      onComment: (_block, _body, start, end) => spans.push([start, end])
+    })) {
+      // Reading on finds the comments.
+    }
+  } catch {
+    // The comments found before are comments.
+  }
+  if (!spans.length) return text;
+  let blanked = '';
+  let from = 0;
+  for (const [start, end] of spans) {
+    blanked += text.slice(from, start) + text.slice(start, end).replace(/[^\n]/g, ' ');
+    from = end;
+  }
+  return blanked + text.slice(from);
+}
+
+/** The first argument of a call whose arguments begin at `start`: up to its first comma or its end, outside brackets. */
+function firstArgument(text, start) {
+  let depth = 0;
+  for (let at = start; at < text.length && at < start + 400; at++) {
+    const char = text[at];
+    if (`'"\``.includes(char)) {
+      const close = text.indexOf(char, at + 1);
+      if (close < 0) return text.slice(start, at);
+      at = close;
+    } else if ('([{'.includes(char)) depth++;
+    else if (')]}'.includes(char)) {
+      if (depth === 0) return text.slice(start, at);
+      depth--;
+    } else if (char === ',' && depth === 0) return text.slice(start, at);
+  }
+  return '';
+}
+
+/**
+ * The kinds a name is joined from, when every string in it ends in `-` or `_` and a thing's own name is joined to it:
+ * `enemy` and `ally` for `(u.side ? 'enemy-' : 'ally-') + u.kind`. Empty otherwise.
+ */
+function joinedFromKinds(argument) {
+  const strings = [...argument.matchAll(/(['"])((?:(?!\1)[^\\\n])*)\1/g)].map(found => found[2]);
+  if (!strings.length || !/\+/.test(argument) || !strings.every(name => /^[\w-]*[\w][-_]$/.test(name))) return [];
+  return [...new Set(strings.map(bareSlot))];
+}
+
+/**
  * The slots a game's code names in its calls of `wing.slot2d`, `wing.slot3d` and `wing.asset`, read from each call's
- * first argument. A name in quotes is that slot (`id`). A name joined to the thing's own, as `'city-' + city.id` or
- * `` `city-${city.id}` ``, is the slot of the kind, `city`, and the call is `shared`. A first argument not written
- * there, such as a variable, is `unread`. `call` is the function, `at` where it is called, `label` the label its
- * options give in quotes.
+ * first argument; comments are left out. A name in quotes is that slot (`id`), a thing of its own. A name joined to
+ * the thing's own with `-` or `_`, as `'city-' + city.id` or `` `city-${city.id}` ``, is the slot of the kind, `city`,
+ * and the call is `shared`. A first argument not written there, such as a variable, is `unread`, as is a name joined
+ * with nothing between, `'tree' + i`, whose ids the stage cannot tell from other slots' (`joined`, `tree`). A name
+ * joined from one of several kinds, `(u.side ? 'enemy-' : 'ally-') + u.kind`, is read as a call of each kind. `call`
+ * is the function, `at` where it is called, `label` the label its options give in quotes.
  */
 export function slotCalls(code) {
-  const text = String(code ?? '');
+  const text = withoutComments(String(code ?? ''));
   const calls = [];
   for (const match of text.matchAll(/\.(slot2d|slot3d|asset)\(\s*/g)) {
     const start = match.index + match[0].length;
@@ -209,13 +268,19 @@ export function slotCalls(code) {
     const call = { call: match[1], at: match.index };
     const end = quote && `'"\``.includes(quote) ? text.indexOf(quote, start + 1) : -1;
     if (end < 0) {
-      calls.push({ ...call, unread: true });
+      const kinds = joinedFromKinds(firstArgument(text, start));
+      if (kinds.length) for (const id of kinds) calls.push({ ...call, id, shared: true });
+      else calls.push({ ...call, unread: true });
       continue;
     }
     const written = text.slice(start + 1, end);
     const template = quote === '`' && written.includes('${');
     const shared = template || /^\s*\+/.test(text.slice(end + 1));
     const name = template ? written.slice(0, written.indexOf('${')) : written;
+    if (shared && name && !/[-_]$/.test(name)) {
+      calls.push({ ...call, unread: true, joined: name });
+      continue;
+    }
     const id = shared ? bareSlot(name) : name;
     if (!id) {
       calls.push({ ...call, unread: true });
@@ -228,9 +293,27 @@ export function slotCalls(code) {
   return calls;
 }
 
-/** Whether the slot `slotId` gives its file to what a call shows: the call's own slot, or that of its kind. */
+/**
+ * The kinds whose things a game's code names by joining a thing's own name to them: `city` for `'city-' + c.id` in a
+ * slot call, and, when a slot call takes its name from a variable, for such a name built anywhere in the code. On the
+ * stage only a kind of these gives its file to a thing with none of its own, so that `player-bullet` beside `player`
+ * never shows the player unless the code builds `'player-' + …` names.
+ */
+export function slotKinds(code) {
+  const text = withoutComments(String(code ?? ''));
+  const calls = slotCalls(text);
+  const kinds = calls.some(call => call.unread && !call.joined) ? joinedKinds(text) : new Set();
+  for (const call of calls) if (call.shared) kinds.add(call.id);
+  return [...kinds];
+}
+
+/**
+ * Whether the slot `slotId` gives its file to what a call shows: the slot the call names in quotes, or the slot of
+ * the kind whose things the call shows.
+ */
 export function slotServes(slotId, call) {
-  return !call.unread && (bareSlot(slotId) === call.id || (!call.shared && slotOfKind(call.id, slotId)));
+  if (call.unread) return false;
+  return call.shared ? bareSlot(slotId) === call.id : slotId === call.id;
 }
 
 /** Whether a call may show the slot `slotId`: one it is given, or, for a call of a kind, the slot of one thing. */
@@ -239,12 +322,13 @@ export function slotReached(slotId, call) {
 }
 
 /**
- * The kinds whose names the code builds by joining a thing's own name to them, `'army-' + unit.id` or
- * `` `army-${unit.id}` ``: a call given such a name in a variable shows a slot of one of them.
+ * The kinds whose names the code builds by joining a thing's own name to them, `'army-' + unit.id`,
+ * `(side ? 'enemy-' : 'ally-') + kind` or `` `army-${unit.id}` ``: a string that ends in `-` or `_` is the start of
+ * such a name. A call given such a name in a variable shows a slot of one of them.
  */
 function joinedKinds(text) {
   const kinds = new Set();
-  for (const match of text.matchAll(/(['"])([\w-]*[-_])\1\s*\+|`([\w-]*[-_])\$\{/g)) {
+  for (const match of text.matchAll(/(['"])([\w-]*\w[-_])\1|`([\w-]*\w[-_])\$\{/g)) {
     const kind = bareSlot(match[2] ?? match[3]);
     if (kind) kinds.add(kind);
   }
@@ -260,7 +344,8 @@ function joinedKinds(text) {
  * the code uses without declaring it is added, a kind's under the kind's name.
  */
 export function reconcileSlots(slots, code, mode) {
-  const text = String(code ?? '');
+  // What a comment says is no use of a slot or a sound.
+  const text = withoutComments(String(code ?? ''));
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
   const read = slotCalls(text);
   const calls = read.filter(call => !call.unread);
@@ -305,6 +390,36 @@ export function slotStageUrl(slot) {
   return slot.kind === 'model3d' && slot.glbUrl ? slot.glbUrl : slot.url || null;
 }
 
+/**
+ * The kinds of a game's slots (see `slotKinds`), read from its code as written: `game.mjs`, or the revision's own,
+ * and its modules under `src/`, each on its own. Links are not followed out of the project, and a file that goes
+ * while an agent works is passed over.
+ */
+export function gameSlotKinds(dir, revision) {
+  const texts = [];
+  const read = file => {
+    try {
+      texts.push(fs.readFileSync(file, 'utf8'));
+    } catch {}
+  };
+  if (revision?.code) texts.push(String(revision.code));
+  else {
+    const entry = projectFile(dir, 'game.mjs');
+    if (entry) read(entry);
+  }
+  try {
+    const src = path.join(dir, 'src');
+    if (fs.existsSync(src) && fs.lstatSync(src).isDirectory()) {
+      for (const item of fs.readdirSync(src, { recursive: true, withFileTypes: true })) {
+        if (item.isFile() && /\.(?:[cm]?js|m?ts)$/i.test(item.name) && !/\.d\.ts$/i.test(item.name)) {
+          read(path.join(item.parentPath ?? item.path, item.name));
+        }
+      }
+    }
+  } catch {}
+  return [...new Set(texts.flatMap(slotKinds))];
+}
+
 /** The sounds each audio slot names as the ones it replaces; a slot `sfx-<name>` that names none replaces `<name>`. */
 export function slotSoundMap(slots) {
   return Object.fromEntries(
@@ -336,6 +451,7 @@ export function projectBoot(dir, projectId, revision) {
     slots: Object.fromEntries(
       (slots.slots || []).filter(slot => slotStageUrl(slot)).map(slot => [slot.id, slotStageUrl(slot)])
     ),
+    kinds: gameSlotKinds(dir, revision),
     sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
