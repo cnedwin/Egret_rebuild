@@ -42,20 +42,65 @@ if (mode === 'signed-out') {
 
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
 
-// Asked to work in its own folder, as Wing's studio asks Codex and Claude Code, it writes the game there: the game in
-// FAKE_AGENT_GAME as src/main.ts, an SVG with a script in it, wing.game.json, tuning and a table. Run as Codex with
-// FAKE_AGENT_PICTURE_DIR, it also draws a picture on magenta that it does not save in the folder. Continued with a
-// playtest, it changes the game once when FAKE_AGENT_STUDIO_FIX is 1 and otherwise answers DONE.
-// FAKE_AGENT_STUDIO=idle leaves the folder as it found it.
+// Asked to work in its own folder, as Wing's studio asks Codex and Claude Code, it first writes a plan of two
+// milestones (none with FAKE_AGENT_PLAN=0, when it writes the game at once). For the first milestone it writes the game
+// in FAKE_AGENT_GAME as src/main.ts, an SVG with a script in it, wing.game.json, tuning and a table; for the second it
+// adds a line. Run as Codex with FAKE_AGENT_PICTURE_DIR, it also draws a picture on magenta that it does not save in
+// the folder. Continued with a playtest, it changes the game once when FAKE_AGENT_STUDIO_FIX is 1 and otherwise
+// answers DONE.
+// FAKE_AGENT_STUDIO=idle leaves the folder as it found it. FAKE_AGENT_STUDIO=signed-out says it is not logged in
+// when asked to work in a folder.
 const asCodex = args[0] === 'exec';
 const studio = args.some(
   arg => arg === 'workspace-write' || arg === 'sandbox_mode="workspace-write"' || arg === 'acceptEdits'
 );
+if (studio && process.env.FAKE_AGENT_STUDIO === 'signed-out') {
+  process.stdout.write('Not logged in · Please run /login\n');
+  process.exit(1);
+}
 if (studio) {
   const resumed = args.includes('resume') || args.includes('--resume');
+  // Asked to change a copy of a game, it adds a lantern: a line in the entry, a picture with its slot and a number.
+  const editing = specification.includes('# Change this game in Egret Wing');
   let reply = 'DONE';
   let drawn = null;
-  if (!resumed && process.env.FAKE_AGENT_STUDIO !== 'idle') {
+  if (editing && !resumed) {
+    reply = '这个改动不需要修改文件';
+    if (process.env.FAKE_AGENT_STUDIO !== 'idle') {
+      fs.appendFileSync('src/main.ts', "\n// a lantern by the shore: wing.asset('lantern')\n");
+      fs.writeFileSync(
+        'assets/lantern.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="#fc0"/></svg>'
+      );
+      const game = JSON.parse(fs.readFileSync('wing.game.json', 'utf8'));
+      game.slots.push({ id: 'lantern', label: '灯笼', kind: 'sprite2d', file: 'assets/lantern.svg' });
+      fs.writeFileSync('wing.game.json', JSON.stringify(game));
+      const tuning = JSON.parse(fs.readFileSync('tuning.json', 'utf8'));
+      tuning.parameters = tuning.parameters.map(parameter => ({ ...parameter, value: parameter.value + 1 }));
+      fs.writeFileSync('tuning.json', JSON.stringify(tuning));
+      reply = '在岸边挂了一盏会发光的灯笼';
+    }
+  } else if (!resumed && process.env.FAKE_AGENT_STUDIO !== 'idle' && process.env.FAKE_AGENT_PLAN !== '0') {
+    fs.writeFileSync(
+      'plan.json',
+      JSON.stringify({
+        kind: 'collecting',
+        scale: '一片海湾、8 种贝壳、3 次涨潮',
+        systems: [
+          { name: '拾贝', what: '退潮时在沙滩上拾起贝壳' },
+          { name: '潮汐', what: '涨潮前要回到岸上' }
+        ],
+        milestones: [
+          { title: '海湾与拾贝', build: 'the bay and picking up shells', systems: ['拾贝'] },
+          { title: '潮汐与结局', build: 'the tide, the win and the loss', systems: ['潮汐'] }
+        ]
+      })
+    );
+    reply = 'PLANNED';
+  } else if (resumed && specification.includes('MILESTONE 2 of')) {
+    fs.appendFileSync('src/main.ts', '// milestone 2: the tide\n');
+    reply = '涨潮会把人赶回岸上';
+  } else if ((!resumed || specification.includes('MILESTONE 1 of')) && process.env.FAKE_AGENT_STUDIO !== 'idle') {
     const { gameMjs } = JSON.parse(fs.readFileSync(process.env.FAKE_AGENT_GAME, 'utf8'));
     fs.mkdirSync('src', { recursive: true });
     fs.mkdirSync('assets', { recursive: true });

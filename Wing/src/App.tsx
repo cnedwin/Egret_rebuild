@@ -3873,17 +3873,8 @@ export default function App() {
                       </button>
                     </>
                   )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleSendIterate('在局中阶段突破时弹出三选一肉鸽战技觉醒卡牌（wing.juice.draftCards）')
-                    }
-                  >
-                    🎴 加三选一肉鸽构筑
-                  </button>
-                  <button type="button" onClick={() => handleSendIterate('注入街机暴击跳字飘字与镜头顿帧微震打击感')}>
-                    💥 注入暴击飘字打击感
-                  </button>
+                  {/* The same mechanics are not offered to every game: the co-director's desk offers the genes that
+                      fit this one. */}
                 </div>
 
                 <div className="composer-input-row">

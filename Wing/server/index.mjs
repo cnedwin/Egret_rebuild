@@ -17,7 +17,7 @@ import {
 } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
-import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
+import { AgentOrchestrator, WingAiError, regenerationOf } from './agent-orchestrator.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { geneById } from './gameplay-genes.mjs';
@@ -851,20 +851,23 @@ export async function createWingServer(options = {}) {
           return;
         }
         const target = ensureWritableTarget(iterateMatch[1]);
-        const out = await orchestrator.iterateProject({
+        const request = {
           projectId: target.id,
           prompt,
           selectedEntity: body.selectedEntity || null,
           attachments: Array.isArray(body.attachments) ? body.attachments : [],
           sparkId: body.sparkId || null,
           marks
-        });
+        };
+        // A game made anew keeps the whole project as it was in a snapshot first.
+        if (regenerationOf(request)) workspace.saveSnapshotBackup(target.id, '重新生成前');
+        const out = await orchestrator.iterateProject(request);
         // A gene the creator tried is not offered to this game again, and counts for the gene in every game.
         if (geneById(body.geneId)) {
           memory.recordProjectGene(target.id, body.geneId, 'adopted');
           memory.voteGene(body.geneId, 1);
         }
-        workspace.saveSnapshotBackup(target.id, `迭代 r${out.project.revision}`);
+        workspace.saveSnapshotBackup(target.id, `${out.regenerated ? '重新生成' : '迭代'} r${out.project.revision}`);
         broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
@@ -1339,6 +1342,8 @@ export async function createWingServer(options = {}) {
       if (pathname === '/api/byok' && req.method === 'POST') {
         const body = await readBodyJson(req);
         const status = byok.saveConfig(body);
+        // Saved settings are a fresh start: an agent that said it was not logged in is asked again.
+        orchestrator.signedOut.clear();
         sendJson(res, 200, { byokStatus: status });
         return;
       }
@@ -1359,6 +1364,7 @@ export async function createWingServer(options = {}) {
           cliId: String(body.cliId || 'claude'),
           customPath: String(body.customPath || '')
         });
+        orchestrator.signedOut.clear();
         sendJson(res, 200, cliPing);
         return;
       }

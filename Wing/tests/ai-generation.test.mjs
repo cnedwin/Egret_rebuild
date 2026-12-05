@@ -535,9 +535,19 @@ test('an agent that is not signed in passes the game to the next installed one, 
   assert.ok(claude.given().specification.includes(FISHING_BRIEF));
   assert.equal(
     created.project.notice,
-    'ℹ️ Claude Code CLI：没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI。这次由本机 OpenAI Codex CLI编写。'
+    'ℹ️ Claude Code CLI：没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI。这次由本机 OpenAI Codex CLI编写。接下来半小时，Wing 会先用其他 AI，不再每次先试没有登录的那个；登录后在「AI 模型中心」保存一次设置，就会立即再用它。'
   );
   assert.ok(created.bundle.chat.at(-1).text.startsWith(created.project.notice));
+
+  // Told once: the next game goes straight to Codex, without asking Claude Code or saying so again.
+  const again = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(again.status, 200);
+  assert.equal(claude.calls().length, 1);
+  assert.equal(again.project.notice, undefined);
+  // Saved settings are a fresh start: Claude Code is asked again.
+  await wing.call('/api/byok', { preferredBrain: 'auto' });
+  await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(claude.calls().length, 2);
 });
 
 test('a chosen agent that is not installed makes and changes nothing', async t => {
