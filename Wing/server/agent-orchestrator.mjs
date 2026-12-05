@@ -836,7 +836,7 @@ export class AgentOrchestrator {
    * copy in a browser, and sends the agent what it found with pictures. Only then are the changed files brought back
    * to the game in `dir`. Resolves with what changed and what Wing saw, or with why it failed; the copy is removed.
    */
-  async editInStudio({ cli, projectId, dir, project, request, images, memoryBrief, pinned }) {
+  async editInStudio({ cli, projectId, dir, project, request, images, memoryBrief, pinned, building = null }) {
     const studioId = `studio-${crypto.randomUUID().slice(0, 12)}`;
     const work = path.join(this.getCreateRoot(), studioId);
     const mode = project.mode === '3d' ? '3d' : '2d';
@@ -884,6 +884,18 @@ export class AgentOrchestrator {
         width,
         height,
         edit: true,
+        // The systems of milestones still to come are not judged when the game plays itself.
+        built: Array.isArray(project.plan?.milestones)
+          ? [
+              ...project.plan.milestones.filter(entry => entry.done).map(entry => entry.title),
+              ...(building ? [building] : [])
+            ]
+          : null,
+        // An edit that builds the last milestone holds the game to its plan's scale.
+        completing:
+          Boolean(building) &&
+          Array.isArray(project.plan?.milestones) &&
+          project.plan.milestones.every(entry => entry.done || entry.title === building),
         ...this.studioRunners({
           cli,
           studioId,
@@ -1388,7 +1400,8 @@ export class AgentOrchestrator {
         request,
         images,
         memoryBrief,
-        pinned: this.memory.getPins(projectId).map(pin => pin.key)
+        pinned: this.memory.getPins(projectId).map(pin => pin.key),
+        building: step && !step.done ? step.title : null
       });
       if (outcome.ok) {
         studioEdit = outcome;

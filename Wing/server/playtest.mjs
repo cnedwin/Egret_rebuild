@@ -79,14 +79,65 @@ export const PLAYTEST_SHOTS = [
     label: '操作中',
     says: 'after about 4 seconds of input: arrow keys and WASD, space, a tap and a drag'
   },
-  { name: '3-later.png', label: '几秒后', says: 'after about 8 seconds, input continuing' }
+  {
+    name: '3-later.png',
+    label: '几秒后',
+    says: 'after about 8 seconds: more keys, Enter, and the buttons on the screen pressed one by one'
+  }
 ];
+
+/** How many buttons a playtest presses, one after another, on the screens they lead to. */
+const PRESSED_BUTTONS = 4;
+
+/** How many screens of a game playing itself keep a picture, the first time each shows. */
+const SCENE_SHOTS = 3;
+
+/**
+ * Presses Enter, then the buttons a player can press now (`getButtonTargets`), one by one, each on the screen the one
+ * before led to. Resolves with each button's words and whether the game answered: what it reported with `wing.state`,
+ * what it shows, or its picture changed. A page that goes away under a press ends the pressing, with what was seen.
+ */
+async function pressButtons(page) {
+  const look = async () => ({
+    ...(await page.evaluate(() => {
+      const controller = window.__wingController;
+      return {
+        state: JSON.stringify(controller?.runtime?.latestState || {}),
+        shown: (controller?.getEntityScreenBoxes?.() || []).map(box => box.label).join('|'),
+        buttons: controller?.getButtonTargets?.() || []
+      };
+    })),
+    picture: await page.screenshot({ scale: 'css', type: 'png' })
+  });
+  const pressed = [];
+  try {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    for (let count = 0; count < PRESSED_BUTTONS; count++) {
+      const before = await look();
+      const button = before.buttons.find(found => !pressed.some(done => done.words === found.words));
+      if (!button) break;
+      await page.mouse.click(Math.round(button.x), Math.round(button.y));
+      // A panel may slide in over half a second or so.
+      await page.waitForTimeout(700);
+      const after = await look();
+      pressed.push({
+        words: button.words,
+        answered: after.state !== before.state || after.shown !== before.shown || !after.picture.equals(before.picture)
+      });
+    }
+  } catch {
+    // The page reloaded or went away: what was pressed before stands.
+  }
+  return pressed;
+}
 
 /**
  * Plays the stage at `url` in a `width` by `height` window and writes its pictures into `outDir`. Resolves with what
  * was seen: `shots` (the files and what each shows), `errors`, `fps`, `state` (the last `wing.state`), `events`,
- * `changed` (the share of the picture that differed between the first and the last shot) and `bootError`. With no
- * browser, or when the browser cannot run, it resolves with `skipped` and why.
+ * `changed` (the share of the picture that differed between the first shot and the one under input, before any button
+ * was pressed), `buttons` (those pressed, and whether the game answered) and `bootError`. With no browser, or when the
+ * browser cannot run, it resolves with `skipped` and why.
  */
 export async function playtestGame({
   url,
@@ -174,6 +225,8 @@ export async function playtestGame({
     await page.mouse.click(...at(0.7, 0.4));
     await hold('KeyD', 900);
     await page.keyboard.press('Space');
+    // A game played through menus answers Enter and its buttons rather than arrows and a tap in the middle.
+    const buttons = await pressButtons(page);
     await page.waitForTimeout(400);
     await shoot(2);
     const seen = await page.evaluate(() => {
@@ -207,7 +260,7 @@ export async function playtestGame({
         }
         return differing / (a.length / 4);
       },
-      [pictures[0], pictures[pictures.length - 1]]
+      [pictures[0], pictures[1]]
     );
     await page.close();
     const autoplay =
@@ -215,13 +268,14 @@ export async function playtestGame({
         ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs })
         : null;
     return {
-      shots: autoplay?.shot ? [...shots, autoplay.shot] : shots,
+      shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : [])],
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
       fps: seen.fps,
       state: seen.state,
       events: seen.events,
       changed: Math.round(changed * 100) / 100,
+      buttons,
       ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
@@ -234,13 +288,17 @@ export async function playtestGame({
 /**
  * Whether each system of a plan was seen at work while the game played itself: the value its `check` names in
  * `wing.state` moved as the check says (`increases`, `decreases`, or by default `changes`). A system without a check
- * is not judged. Each comes back with what was seen of its value.
+ * is not judged, nor one named in `later`, whose milestone is not built yet: it comes back `later`. Each comes back
+ * with what was seen of its value.
  */
-export function checkSystems(systems = [], autoplay = null) {
+export function checkSystems(systems = [], autoplay = null, { later = [] } = {}) {
   return systems
     .filter(system => system?.check?.key)
     .map(system => {
       const { key, expect = 'changes' } = system.check;
+      if (later.includes(system.name)) {
+        return { name: system.name, key, expect, ok: false, later: true, saw: 'comes with a later milestone' };
+      }
       const seen = autoplay?.series?.[key];
       if (!seen) return { name: system.name, key, expect, ok: false, saw: `${key} was not reported` };
       const numeric = typeof seen.first === 'number';
@@ -306,6 +364,20 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     if (message.type() === 'error') errors.push(message.text());
   });
   try {
+    // The page's own frames, counted against the clock: the game's frame rate runs on its scaled time, three times as
+    // fast while it plays itself. Each frame also notes the screen of `wing.scenes` it shows, from the first, so that
+    // a screen gone through in a moment, as a title the self-play leaves at once, is seen.
+    await page.addInitScript(() => {
+      window.__wingPlaytestFrames = 0;
+      window.__wingPlaytestScenes = new Set();
+      const count = () => {
+        window.__wingPlaytestFrames++;
+        const current = window.__wingController?.wing?.scenes?.current;
+        if (current !== null && current !== undefined) window.__wingPlaytestScenes.add(String(current));
+        requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+    });
     await page.goto(url + (url.includes('?') ? '&' : '?') + 'autoplay=1', { waitUntil: 'domcontentloaded' });
     const booted = await page
       .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
@@ -319,15 +391,61 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     const samples = [];
     const started = Date.now();
     let ended = false;
+    // Each screen the game shows while it plays itself, by the scene it reports or the one `wing.scenes` holds, and a
+    // picture of the first few the first time each shows.
+    const scenes = [];
+    const sceneShots = [];
+    // The ids of `wing.scenes` it reached, apart from the names the game reports, to tell the registered screens never
+    // shown.
+    const reached = new Set();
+    let lowestFps = 0;
+    let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
+    // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
+    let settledAt = started + 1500;
     while (Date.now() - started < seconds * 1000) {
       await page.waitForTimeout(500);
-      const state = await page.evaluate(() => ({ ...(window.__wingController?.runtime?.latestState || {}) }));
+      const now = await page.evaluate(() => {
+        const controller = window.__wingController;
+        const current = controller?.wing?.scenes?.current;
+        return {
+          state: { ...(controller?.runtime?.latestState || {}) },
+          scene: current === null || current === undefined ? null : String(current),
+          frames: Number(window.__wingPlaytestFrames) || 0
+        };
+      });
+      const { state } = now;
       samples.push(state);
+      const at = Date.now();
+      const fps = at > last.at ? Math.round(((now.frames - last.frames) * 1000) / (at - last.at)) : 0;
+      last = { frames: now.frames, at };
+      if (now.scene) reached.add(now.scene);
+      const scene = typeof state.scene === 'string' && state.scene ? state.scene : now.scene;
+      if (scene && !scenes.includes(scene)) {
+        scenes.push(scene);
+        if (sceneShots.length < SCENE_SHOTS && !endedState(state)) {
+          const name = `5-scene-${sceneShots.length + 1}.png`;
+          const file = path.join(outDir, name);
+          await page.screenshot({ path: file });
+          settledAt = Date.now() + 1000;
+          sceneShots.push({
+            name,
+            label: `自动试玩：${scene}`,
+            says: `while the game played itself, the first time it showed the screen "${scene}"`,
+            file
+          });
+          continue;
+        }
+      }
+      if (at > settledAt && fps > 0) lowestFps = lowestFps ? Math.min(lowestFps, fps) : fps;
       if (endedState(state)) {
         ended = true;
         break;
       }
     }
+    const registered = await page.evaluate(() =>
+      (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
+    );
+    for (const id of await page.evaluate(() => [...(window.__wingPlaytestScenes || [])])) reached.add(id);
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
@@ -339,6 +457,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       ended,
       final: samples.at(-1) || {},
       errors: [...new Set([...errors, ...runtimeErrors])].slice(0, 12),
+      scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
+      unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
+      lowestFps,
+      sceneShots,
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
@@ -411,6 +533,16 @@ function seenLines(report, { width, height, names }) {
     lines.push(
       `The picture changed under input: ${report.changed >= 0.01 ? `yes (${Math.round(report.changed * 100)}% of it)` : 'barely or not at all: the player may not be able to tell that anything answers them'}.`
     );
+    if (report.buttons?.length) {
+      const dead = report.buttons.filter(button => !button.answered).map(button => `「${button.words}」`);
+      lines.push(
+        `Wing pressed Enter and these buttons on the screen, one by one: ${report.buttons.map(button => `「${button.words}」`).join(', ')}. ${
+          dead.length
+            ? `Nothing Wing could see changed after ${dead.join(', ')}: neither what the game reported nor what it shows.`
+            : 'The game answered each.'
+        }`
+      );
+    }
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);
     if (report.events?.length) lines.push(`Its latest events: ${report.events.join('; ')}`);
   }
@@ -438,17 +570,37 @@ function selfPlayLines(autoplay, systems = []) {
     moved.length
       ? `What it reported while playing itself: ${moved.join('; ')}.`
       : 'It reported nothing with wing.state while playing itself.',
+    ...(autoplay.scenes?.length ? [`The screens it showed while playing itself: ${autoplay.scenes.join(', ')}.`] : []),
+    ...(autoplay.unseen?.length
+      ? [
+          `Screens the game registers with wing.scenes that it never showed while playing itself: ${autoplay.unseen.join(', ')}. A player cannot be sure to reach them either: let the self-play go through them.`
+        ]
+      : []),
+    ...(autoplay.lowestFps && autoplay.lowestFps < 30
+      ? [
+          `While it played itself, the frames per second fell to ${autoplay.lowestFps}: as the world fills up the game stutters. Draw less of what is far or hidden, share models and pictures, and keep work out of update that need not run every frame.`
+        ]
+      : []),
     ...(autoplay.errors?.length
       ? [`Errors while playing itself:\n${autoplay.errors.map(error => '- ' + error).join('\n')}`]
       : []),
-    ...(systems.length
+    ...(systems.some(system => !system.later)
       ? [
           `The systems of plan.json, by the values their checks name: ${systems
+            .filter(system => !system.later)
             .map(
               system =>
                 `${system.ok ? '✓' : '✗'} ${system.name} (${system.saw}, expected to ${system.expect.replace(/s$/, '')})`
             )
             .join('; ')}.`
+        ]
+      : []),
+    ...(systems.some(system => system.later)
+      ? [
+          `Not judged yet, as their milestones come later: ${systems
+            .filter(system => system.later)
+            .map(system => system.name)
+            .join(', ')}.`
         ]
       : [])
   ];

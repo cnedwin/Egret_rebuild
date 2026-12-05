@@ -56,11 +56,17 @@ const SKELETON_OF = {
   exploration: 'adventure'
 };
 
-/** The skeleton a game starts from: `action3d` for a 3D game, else that of the first of its kinds with one. */
+/**
+ * The skeleton of each kind of 3D game that has one of its own; any other 3D game starts from `action3d`. A 3D
+ * strategy game started from the arena of the action skeleton, and every one rebuilt its map, turns and AI.
+ */
+const SKELETON_OF_3D = { strategy: 'strategy3d' };
+
+/** The skeleton a game starts from: that of the first of its kinds with one, else `action3d` or `levels`. */
 export function skeletonFor({ mode = '2d', genres = [] } = {}) {
-  if (mode === '3d') return 'action3d';
-  for (const genre of genres) if (SKELETON_OF[genre]) return SKELETON_OF[genre];
-  return 'levels';
+  const own = mode === '3d' ? SKELETON_OF_3D : SKELETON_OF;
+  for (const genre of genres) if (own[genre]) return own[genre];
+  return mode === '3d' ? 'action3d' : 'levels';
 }
 
 /**
@@ -191,10 +197,13 @@ tunableKeys })\` for what the creator may point at, \`wing.state({ ... })\` ever
 
 Wing checks a game by letting it play itself: it opens the stage with \`autoplay=1\`, and \`wing.autoplay\` is then
 true. In that mode the game plays a whole run by itself, faster (\`game.timeScale\` of 3 or so): the title and the menus
-go on by themselves, the player's side decides by a simple policy or by the game's own AI, and the run reaches an end
-within about a minute of play. Keep it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every
-frame, report with \`wing.state\` the value each system's check names in \`plan.json\`, and \`outcome\`: \`'playing'\`,
-\`'won'\` or \`'lost'\`. Wing reads them while the game plays itself and tells you which systems it saw at work.
+go on by themselves, and the player's side decides by a simple policy or by the game's own AI. Within about a minute of
+play it shows every system at work, and a short game reaches its end. Speed a long game up to get there, by
+\`game.timeScale\`, battles resolved at once or several turns a second; never make the game itself shorter for it. Keep
+it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every frame, report with \`wing.state\`
+the value each system's check names in \`plan.json\`, and \`outcome\`: \`'playing'\`, \`'won'\` or \`'lost'\`. Wing reads
+them while the game plays itself and tells you which systems it saw at work: report the game's own values, not counts
+of what the self-play did.
 `;
 
 /** The task as the agent reads it in `AGENTS.md`. */
@@ -241,7 +250,10 @@ to a result.
    scattered at random.
 4. **Feel.** What the player controls answers the keyboard and the mouse or a finger at once. A character speeds up and
    stops with weight, faces where it goes and shows its state; a map or a menu answers clicks and keys with clear
-   highlights.
+   highlights. Every action, hit, gain and loss shows and sounds: things move with
+   \`game.tween(thing).to({ ... }, seconds, 'quadOut')\` rather than jump, a hit throws \`game.burst\` and shakes the
+   view (\`game.shake\`, and \`game.hitStop\` for a hard one), a win or a loss flashes (\`game.flash\`), each plays a
+   \`game.sfx\` sound, and the interface counts its numbers up${mode === '3d' ? '' : ' (`wing.juice.popup` shows a number where it was won)'}.
 5. **Life.** The other side acts on its own, by the same rules as the player: rivals, enemies and the world have
    behaviours or an AI of their own.
 ${
@@ -257,8 +269,9 @@ ${
 8. **Words the player reads are in Chinese**, unless the description says otherwise.
 9. **The game, and nothing laid on top.** The systems come from the description and, when it names a kind of game or
    another game, from what games of that kind are made of. Mechanics that would only deepen it, such as a boss, waves,
-   pick-of-three cards, combo pop-ups or a score rank, stay out unless the description names them: list the ones that
-   fit as genes (see Genes), and the creator adds them later.
+   pick-of-three cards, a combo system or a score rank, stay out unless the description names them: list the ones that
+   fit as genes (see Genes), and the creator adds them later. This is about mechanics: the motion, effects and sound
+   that answer the player (see Feel) belong to every game.
 
 ## A game named in the description
 
@@ -286,14 +299,17 @@ Wing runs the work in steps and continues your session for each:
 
 1. **Now: the plan, and nothing else.** Read the engine's README and the recipe of this kind of game (see The engine),
    then write \`plan.json\` and reply PLANNED:
-   \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
+   \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": { "text": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
+   "counts": { "<the id of a table in tables.json>": <how many rows it holds when the game is done> } },
    "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
-   "check": { "key": "<the wing.state value it moves>", "expect": "increases" | "decreases" | "changes" } }],
+   "check": { "key": "<a value of the game's own state that only this system moves, such as gold, cities held or officers recruited: never a count of sounds, effects, scenes, steps or self-play decisions>", "expect": "increases" | "decreases" | "changes" } }],
    "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
    Give 2 to ${STUDIO_MAX_MILESTONES} milestones, as many as the game's scale needs, each about twenty minutes of work
    and each leaving a game that starts and runs. The first is the core, playable on its own, on the skeleton of the
    whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
    systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
+   The skeleton's numbers, such as its few regions and factions, are stand-ins, not a scale: \`counts\` is the game's
+   own, and Wing compares it with \`tables.json\` once the milestones are built.
 2. **${
     build === 'whole'
       ? 'Then every milestone, one at a time.** Build each completely'
@@ -400,12 +416,180 @@ export function readStudioPlan(dir) {
       }
     ];
   }
-  return { kind: text(read.kind, 40), scale: text(read.scale, 200), systems, milestones };
+  // The scale in a sentence, and how many rows each table holds when the game is done: `{ text, counts }`, or a
+  // sentence alone as earlier plans gave it.
+  const scale = read.scale && typeof read.scale === 'object' ? read.scale : { text: read.scale };
+  const counts = Object.fromEntries(
+    Object.entries(scale.counts && typeof scale.counts === 'object' ? scale.counts : {})
+      .map(([id, count]) => [text(id, 40), Math.floor(Number(count))])
+      .filter(([id, count]) => id && Number.isFinite(count) && count > 0)
+      .map(([id, count]) => [id, Math.min(count, 10000)])
+      .slice(0, 12)
+  );
+  return {
+    kind: text(read.kind, 40),
+    scale: text(scale.text, 200),
+    ...(Object.keys(counts).length ? { counts } : {}),
+    systems,
+    milestones
+  };
+}
+
+/**
+ * Where a built game falls short of its plan's scale: each table of `counts` that `tables.json` holds with fewer rows,
+ * or not at all, as sentences for the agent. Empty when it is at its scale, or the plan gives no counts.
+ */
+export function scaleProblems(dir, plan) {
+  const tables = readJson(path.join(dir, 'tables.json')) || {};
+  return Object.entries(plan?.counts || {}).flatMap(([id, count]) => {
+    // A table is `{ label, rows }`, or its rows alone, as `wing.table` reads both.
+    const table = tables[id];
+    const rows = Array.isArray(table) ? table.length : Array.isArray(table?.rows) ? table.rows.length : null;
+    if (rows === null) {
+      return [
+        `tables.json has no table \`${id}\`, which plan.json's scale says holds ${count} rows: its rows go in ` +
+          'tables.json, where the creator can change them, even when the code holds them as the defaults of `wing.table`.'
+      ];
+    }
+    return rows < count ? [`\`${id}\` holds ${rows} rows of the ${count} plan.json's scale says.`] : [];
+  });
+}
+
+/** Why a JSON file that is there cannot be read; empty when it reads, or is not there. */
+function jsonProblem(file) {
+  if (!fs.existsSync(file)) return '';
+  try {
+    JSON.parse(fs.readFileSync(file, 'utf8'));
+    return '';
+  } catch (error) {
+    return String(error?.message || error).split('\n')[0];
+  }
+}
+
+/** What the agent is asked when the game it built is smaller than its plan. */
+function scalePrompt(problems) {
+  return [
+    "The game is smaller than plan.json's scale:",
+    ...problems.map(problem => '- ' + problem),
+    "Fill tables.json to that scale with rows of the game's own, each with its names and numbers, and make sure the " +
+      'game shows and uses them all: the map holds every place, the lists every person. Keep the game working, and ' +
+      'reply with one line in Chinese.'
+  ].join('\n');
+}
+
+/**
+ * The systems of a plan not to be judged yet while the game plays itself: with `built` the number of its first
+ * milestones built, or the titles of those built, those that no built milestone names. Once every milestone is built,
+ * each system is judged, one a milestone names in other words too. A plan whose milestones name no system has every
+ * system judged. (A step the creator skips from the roadmap takes the systems only it named out of the plan.)
+ */
+export function laterSystems(plan, built) {
+  if (!plan || built == null) return [];
+  if (!plan.milestones.some(milestone => milestone.systems.length)) return [];
+  const done = Array.isArray(built)
+    ? plan.milestones.filter(milestone => built.includes(milestone.title))
+    : plan.milestones.slice(0, Math.max(0, built));
+  if (done.length >= plan.milestones.length) return [];
+  const now = new Set(done.flatMap(milestone => milestone.systems));
+  return plan.systems.map(system => system.name).filter(name => !now.has(name));
+}
+
+/**
+ * The words of a value that counts what the game showed or what its self-play did, not what a system changed:
+ * feedback, sounds, pop-ups, transitions, ticks and the self-play itself (`audioCues`, `sceneTransitions`,
+ * `autoplayDecisions`). It rises whether or not the system works. A scene or a frame counts so only when the value
+ * counts its changes or showings (`sceneChanges`, `framesShown`); `scenesUnlocked` and `framesBowled` are the game's.
+ */
+const COUNTER_WORDS = new Set([
+  'feedback',
+  'audio',
+  'sound',
+  'sounds',
+  'sfx',
+  'cue',
+  'cues',
+  'autoplay',
+  'popup',
+  'popups',
+  'transition',
+  'transitions',
+  'tick',
+  'ticks'
+]);
+const SHOWN_WORDS = new Set(['scene', 'scenes', 'frame', 'frames', 'screen', 'screens']);
+const COUNTED_WORDS = new Set(['count', 'changes', 'changed', 'shown', 'seen', 'visited']);
+
+/** Whether a value named `key` counts feedback or self-play steps (see `COUNTER_WORDS`), read word by word. */
+function countsFeedback(key) {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (words.join('') === 'autoplay' || (words.includes('auto') && words.includes('play'))) return true;
+  return (
+    words.some(word => COUNTER_WORDS.has(word)) ||
+    (words.some(word => SHOWN_WORDS.has(word)) && words.some(word => COUNTED_WORDS.has(word)))
+  );
+}
+
+/**
+ * The systems of a plan whose check watches a counter of feedback or self-play (`countsFeedback`) rather than the game's
+ * own state, or a value another system's check already watches, as sentences for the agent. Empty when none does.
+ */
+export function planCheckProblems(plan) {
+  if (!plan) return [];
+  const problems = [];
+  // The systems that watch each value, and how each expects it to move: one that earns gold and one that spends it can
+  // be told apart; two that expect the same of a value cannot, nor one that expects it only to change, which the
+  // other's moving passes.
+  const seen = new Map();
+  for (const system of plan.systems) {
+    const key = system.check?.key;
+    if (!key) continue;
+    const expect = system.check.expect || 'changes';
+    const other = (seen.get(key) || []).find(
+      entry => entry.expect === expect || entry.expect === 'changes' || expect === 'changes'
+    );
+    if (countsFeedback(key)) {
+      problems.push(
+        `The check of "${system.name}" watches \`${key}\`, a count of what the game showed or of what its self-play ` +
+          'did: it rises whether or not the system works.'
+      );
+    } else if (other) {
+      problems.push(
+        `The checks of "${other.name}" and "${system.name}" both watch \`${key}\`: one moving cannot show both at work.`
+      );
+    } else seen.set(key, [...(seen.get(key) || []), { name: system.name, expect }]);
+  }
+  return problems;
+}
+
+/** What the agent is asked when checks of its plan cannot show its systems at work. */
+function planCheckPrompt(problems) {
+  return [
+    'Wing cannot tell from these checks of plan.json whether the systems work:',
+    ...problems.map(problem => '- ' + problem),
+    "Give each a value of the game's own state that only that system moves (gold, cities held, officers recruited, the " +
+      'turn, the level reached), in plan.json, and reply PLANNED.'
+  ].join('\n');
 }
 
 /** What the last milestone is asked to finish, so that the game is complete. */
 const LAST_MILESTONE =
   'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json.';
+
+/** The scale the game grows to, as each milestone is reminded of it; empty when the plan gives none. */
+function scaleLine(plan) {
+  const counts = Object.entries(plan.counts || {}).map(([id, count]) => `${id} ${count}`);
+  if (!plan.scale && !counts.length) return '';
+  return `The game's scale when it is done: ${[
+    plan.scale,
+    counts.length ? `tables.json holds ${counts.join(', ')}` : ''
+  ]
+    .filter(Boolean)
+    .join('; ')}. Build toward it; do not shrink it.`;
+}
 
 /**
  * What the agent is asked for one milestone, with what Wing saw of the game after the one before (`look`). `through`
@@ -420,6 +604,7 @@ export function milestonePrompt(plan, index, { look = '', through = plan.milesto
     `MILESTONE ${index + 1} of ${count}: ${milestone.title}.`,
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
+    scaleLine(plan),
     index === 0
       ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json, on the skeleton of the whole game (see "Built to grow" in AGENTS.md): the game must start and run when you are done.'
       : 'Plug it into the skeleton as plan.json says, and keep everything the earlier milestones built working.',
@@ -454,6 +639,7 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
   const milestones = record.milestones.map(milestone => ({ ...milestone }));
   const at = Number(index);
   const target = milestones[at];
+  let dropped = [];
   if (action === 'add') {
     const name = String(title).trim().slice(0, 40);
     if (!name) throw new RoadmapError('新的一步要有标题');
@@ -468,6 +654,8 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
     throw new RoadmapError('已经搭建的一步不能跳过或挪动');
   } else if (action === 'skip') {
     milestones.splice(at, 1);
+    // The systems only the skipped step built leave the plan with it: nothing will build them, nor judge them.
+    dropped = (target.systems || []).filter(name => !milestones.some(other => (other.systems || []).includes(name)));
   } else if (action === 'up' || action === 'down') {
     const other = action === 'up' ? at - 1 : at + 1;
     if (!milestones[other] || milestones[other].done) throw new RoadmapError('这一步不能再往这个方向挪了');
@@ -475,7 +663,9 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
   } else {
     throw new RoadmapError('不认识的路线图操作');
   }
-  const next = { ...record, milestones };
+  const kept = systems =>
+    Array.isArray(systems) ? systems.filter(system => !dropped.includes(system?.name)) : systems;
+  const next = { ...record, milestones, ...(record.systems ? { systems: kept(record.systems) } : {}) };
   // The game's own plan.json follows, keeping what else the agent wrote in it.
   const file = path.join(dir, 'plan.json');
   const written = readJson(file) || {};
@@ -484,6 +674,7 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
     JSON.stringify(
       {
         ...written,
+        ...(written.systems ? { systems: kept(written.systems) } : {}),
         milestones: milestones.map(({ title: name, build: what, systems }) => ({
           title: name,
           build: what || '',
@@ -513,6 +704,7 @@ export function milestoneEditRequest(plan, index) {
       : milestone.systems.length
         ? `Its systems: ${milestone.systems.join(', ')}.`
         : '',
+    scaleLine(plan),
     'Plug it into the game as it is built: read and change the game state, fill the stand-in screen it belongs to, and keep everything the earlier milestones built working. Build the whole milestone, not a sketch of it.',
     index === count - 1 ? LAST_MILESTONE : ''
   ]
@@ -1168,7 +1360,14 @@ function shownShots(seen) {
     .filter(shot => shot.picture)
     .concat(
       (seen.systems || []).length
-        ? [{ label: seen.systems.map(system => `${system.ok ? '✅' : '❌'} ${system.name}`).join(' '), picture: null }]
+        ? [
+            {
+              label: seen.systems
+                .map(system => `${system.later ? '⏳' : system.ok ? '✅' : '❌'} ${system.name}`)
+                .join(' '),
+              picture: null
+            }
+          ]
         : []
     );
 }
@@ -1213,7 +1412,9 @@ export async function runStudio({
   width = 960,
   height = 540,
   edit = false,
-  through = Infinity
+  through = Infinity,
+  built = null,
+  completing = false
 }) {
   const drawn = [];
   let session = '';
@@ -1245,9 +1446,13 @@ export async function runStudio({
   const answers = [answerLine(first.text)].filter(Boolean);
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
 
-  // What a playtest saw of each system of the plan as it stands, while the game played itself.
-  const judge = seen => {
-    if (seen?.autoplay) seen.systems = checkSystems(readStudioPlan(dir)?.systems || [], seen.autoplay);
+  // What a playtest saw of each system of the plan as it stands, while the game played itself. The systems of the
+  // milestones not built yet are left for later: `done` is how many are built, or the titles of those built.
+  const judge = (seen, done = built) => {
+    if (seen?.autoplay) {
+      const written = readStudioPlan(dir);
+      seen.systems = checkSystems(written?.systems || [], seen.autoplay, { later: laterSystems(written, done) });
+    }
     return seen;
   };
 
@@ -1265,6 +1470,17 @@ export async function runStudio({
     }
     return checked;
   };
+
+  // A check that counts the game's feedback or the self-play's steps passes whether or not its system works: the
+  // plan is asked once for checks on the game's own values.
+  const counted = edit ? [] : planCheckProblems(readStudioPlan(dir));
+  if (counted.length) {
+    report(
+      'plan',
+      `🧭 计划里有 ${counted.length} 个系统的检查只数了反馈或自动试玩的步数，正在请 AI 换成游戏自己的数值…`
+    );
+    await turn(planCheckPrompt(counted));
+  }
 
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
   // Wing checks the code and looks at the game, and the next milestone brings what it saw.
@@ -1305,7 +1521,7 @@ export async function runStudio({
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
-      const seen = judge(await playtest(`step-${index + 1}`));
+      const seen = judge(await playtest(`step-${index + 1}`), index + 1);
       if (!seen.skipped) {
         const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
         look = describeLook(seen, { width, height, names });
@@ -1322,6 +1538,24 @@ export async function runStudio({
     result = readStudioResult(dir, { starter });
     if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   }
+  // A game whose every milestone is built is held to its plan's scale, once: a strategy game planned with forty
+  // cities that holds six is asked to fill its tables. An edit is held to it only when it builds the last milestone
+  // (`completing`), so that a later change is not asked to refill a game the creator made smaller.
+  const complete = plan
+    ? milestones.length === plan.milestones.length && milestones.every(milestone => milestone.done)
+    : completing;
+  const short = complete ? scaleProblems(dir, readStudioPlan(dir)) : [];
+  if (short.length) {
+    report('check', `📏 游戏还没有达到计划的规模（${short.length} 处），正在请 AI 补足…`);
+    await turn(scalePrompt(short));
+    // So large a rewrite of the tables is read back: a table that is no longer JSON would be read as none.
+    const broken = jsonProblem(path.join(dir, 'tables.json'));
+    if (broken) {
+      await turn(
+        `tables.json is no longer valid JSON: ${broken}. Fix it, keeping its rows, and reply with one line in Chinese.`
+      );
+    }
+  }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
   const art = slotProblems(dir).filter(problem => !knownArt.has(problem));
   if (art.length) {
@@ -1334,7 +1568,7 @@ export async function runStudio({
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
     report('playtest', `🎮 第 ${round} 轮试玩：正在浏览器里试玩并截图…`);
-    const seen = judge(await playtest(round));
+    const seen = judge(await playtest(round), plan ? now : built);
     if (seen.skipped) {
       playtests.push({ round, skipped: seen.skipped });
       report('playtest', `ℹ️ 跳过试玩截图：${seen.skipped}`);
@@ -1345,8 +1579,8 @@ export async function runStudio({
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
     const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
     const before = workFingerprint(dir);
-    const built = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
-    const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...built }), {
+    const partial = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
+    const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
       images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : []
     });
     if (!answer.ok) break;

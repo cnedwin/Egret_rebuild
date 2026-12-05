@@ -12,10 +12,35 @@ import path from 'node:path';
 
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 
-/** The documents of the engine a game in Wing uses, by the dimension of the game. */
+/**
+ * The documents of the engine a game in Wing uses, by the dimension of the game. A 3D game's `play3d` takes what
+ * `play` takes, so it reads the documents of phones, saves and drawing too, and `world3d.md` for what its world can
+ * hold beyond `play3d`: particles, animation, physics, paths, water, terrain and the renderer's effects.
+ */
 const ENGINE_DOCS = {
-  '2d': ['play.md', 'graphics.md', 'audio.md', 'game-kit.md', 'gestures.md', 'screen-fit.md', 'error-codes.md'],
-  '3d': ['play3d.md', 'play.md', 'world3d-app.md', 'audio.md', 'gestures.md', 'error-codes.md']
+  '2d': [
+    'play.md',
+    'graphics.md',
+    'ui-views.md',
+    'audio.md',
+    'game-kit.md',
+    'gestures.md',
+    'screen-fit.md',
+    'error-codes.md'
+  ],
+  '3d': [
+    'play3d.md',
+    'play.md',
+    'world3d-app.md',
+    'world3d.md',
+    'ui-views.md',
+    'graphics.md',
+    'audio.md',
+    'game-kit.md',
+    'gestures.md',
+    'screen-fit.md',
+    'error-codes.md'
+  ]
 };
 
 /** Complete games written with `play` and `play3d`. */
@@ -149,7 +174,7 @@ function knowledgeIndex({ mode, docs, examples, cards, recipes }) {
 
 Read \`llms.txt\` first: it is the engine's own short guide. Then read what the game needs:
 
-- \`docs/\`: ${docs.map(name => `\`${name}\``).join(', ')}. ${mode === '3d' ? '`play3d.md` and `world3d-app.md` cover the 3D world, models, materials, lights and shadows.' : '`play.md` is every option and call of `play` in full.'}
+- \`docs/\`: ${docs.map(name => `\`${name}\``).join(', ')}. ${mode === '3d' ? '`play3d.md` and `world3d-app.md` cover the 3D world, models, materials, lights and shadows; `world3d.md` what the world can hold beyond them: particles, animation clips, physics, paths, trails, water, terrain and the effects of the renderer.' : '`play.md` is every option and call of `play` in full.'} \`ui-views.md\` describes screens as data with \`game.show\`: panels, pictures, scrolling lists and rows for rosters, shops and inventories, kept bound to the game's state.
 - \`guide/cards/<area>/\`: small cards, each learnt from games built on the engine. Areas: ${areas.join(', ')}. Search them with your tools for a word or an API name. \`guide/cards/genre/\` holds a recipe for each kind of game: its loop, how its files are split, the cards to read first and what done means.
 - \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.
 - The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes.
@@ -159,7 +184,13 @@ ${recipes.length ? `\nThe recipes closest to this game: ${recipes.map(({ card })
 - Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`.
 - The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
 - Where a card names \`@egret/engine/...\` entries or \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
-`;
+${
+  mode === '3d'
+    ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` comes from \`'@egret/3d'\`. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
+`
+    : `- The 2D engine Wing serves has no \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` entry. Where a card or a recipe names one, use \`game.view\` to move the view, \`game.tiles\` for a grid of tiles, \`game.burst\` for pieces thrown out, and motion of your own.
+`
+}`;
 }
 
 /**
