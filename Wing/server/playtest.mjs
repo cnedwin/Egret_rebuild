@@ -457,6 +457,16 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
         break;
       }
     }
+    // A self-play that ended, or ran out, before a reading away from its pictures has its frame rate read once more,
+    // after the last picture settles: a run on a slow machine may show its screens and end within a few seconds.
+    if (!lowestFps) {
+      const frames = () => page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+      await page.waitForTimeout(Math.max(0, settledAt - Date.now()));
+      const from = { frames: await frames(), at: Date.now() };
+      await page.waitForTimeout(500);
+      const to = { frames: await frames(), at: Date.now() };
+      if (to.at > from.at) lowestFps = Math.max(0, Math.round(((to.frames - from.frames) * 1000) / (to.at - from.at)));
+    }
     const registered = await page.evaluate(() =>
       (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
     );

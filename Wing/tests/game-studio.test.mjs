@@ -1888,10 +1888,9 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     assert.deepEqual(seen.autoplay.errors, [], name);
     // It is seen on its screens as it plays itself, and how fast it runs.
     assert.ok(seen.autoplay.scenes.length >= 1, `${name} shows a screen while it plays itself`);
-    // The frame rate is read away from the moments its pictures are taken: a self-play over within a few seconds may
-    // end before such a moment, as the 3D strategy skeleton's did on the slower Windows runner.
-    assert.ok(seen.autoplay.lowestFps >= 0, `${name} frame rate`);
-    if (seen.autoplay.seconds >= 6) assert.ok(seen.autoplay.lowestFps > 0, `${name} reports its frame rate`);
+    // The frame rate is read away from the moments its pictures are taken, and once more after the run when it ended
+    // before such a moment, as the 3D strategy skeleton's did on the slower Windows runner.
+    assert.ok(seen.autoplay.lowestFps > 0, `${name} reports its frame rate`);
     for (const shot of seen.autoplay.sceneShots) assert.ok(fs.statSync(shot.file).size > 2000, shot.name);
     // A game played through menus has its buttons pressed.
     // A strategy game's self-play fights its battles on the battle screen, so that the screen is seen.
