@@ -28,15 +28,21 @@ export function playtestLine(playtests = []) {
   const played = playtests.filter(round => !round.skipped);
   if (!played.length) return `- **试玩**：跳过（${playtests[0].skipped}）`;
   const last = played.at(-1);
+  const shown = played.filter(round => !round.checkOnly).length;
   const seen = last.bootError
     ? `游戏没有启动（${last.bootError}）`
     : last.errors?.length
       ? `页面报错 ${last.errors.length} 条，第一条是「${String(last.errors[0]).slice(0, 100)}」`
       : '没有发现报错';
-  const after = last.fixed ? '；AI 看过截图后又改了一次，改后的版本没有再试玩' : '';
-  return [`- **试玩**：Wing 在浏览器里试玩并截图 ${played.length} 轮，最后一轮${seen}${after}`, selfPlayLine(last)]
-    .filter(Boolean)
-    .join('\n');
+  const after = last.checkOnly
+    ? 'AI 看过截图后又改了一次，Wing 再试玩了改后的版本：'
+    : last.fixed
+      ? '；AI 看过截图后又改了一次，改后的版本没有再试玩'
+      : '';
+  const line = last.checkOnly
+    ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
+    : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
+  return [line, selfPlayLine(last)].filter(Boolean).join('\n');
 }
 
 /**
@@ -48,7 +54,11 @@ export function selfPlayLine(playtest) {
   if (!autoplay) return '';
   const end = autoplay.bootError ? '没有启动' : autoplay.ended ? '打到了结局' : `${autoplay.seconds} 秒内没有打到结局`;
   const systems = (playtest.systems || [])
-    .map(system => `${system.ok ? '✅' : '❌'} ${system.name}${system.ok ? '' : `（${system.saw}）`}`)
+    .map(system =>
+      system.later
+        ? `⏳ ${system.name}`
+        : `${system.ok ? '✅' : '❌'} ${system.name}${system.ok ? '' : `（${system.saw}）`}`
+    )
     .join('  ');
   return [
     `- **自动试玩**：游戏自己玩了约 ${autoplay.seconds} 秒，${end}${autoplay.errors?.length ? `，页面报错 ${autoplay.errors.length} 条` : ''}`,
@@ -58,8 +68,43 @@ export function selfPlayLine(playtest) {
     .join('\n');
 }
 
-/** The circled numbers of milestones, as the reply lists them. */
-const STEP_MARKS = ['①', '②', '③', '④', '⑤'];
+/**
+ * What the reply says of a game an agent wrote in its folder: its `modules` and the pictures it drew, or that its code
+ * draws every picture. A game drawn in code had been told its art was in `assets/`.
+ */
+export function studioProjectLine(modules, slots = []) {
+  const drawn = slots.filter(slot => ['sprite2d', 'spine2d'].includes(slot.kind) && (slot.url || slot.file)).length;
+  return `- **工程**：AI 在自己的工作区里写成 ${modules} 个模块，${
+    drawn ? `画了 ${drawn} 张图，在 \`assets/\` 里，登记为可替换的槽位` : '画面全部由代码绘制，没有图片素材'
+  }`;
+}
+
+/** At most how many model slots of a new 3D game the cloud 3D service makes at once (`fillModelSlots`). */
+export const MODELS_MADE_AT_ONCE = 8;
+
+/** Whether a slot is a 3D model slot that has no model yet: neither one made for it nor one given by its address. */
+export function waitsForModel(slot) {
+  return slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''));
+}
+
+/**
+ * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo` or `meshy`) makes
+ * them next, or that they stand in as shapes the code built until the creator picks a service. Empty when every slot
+ * has its model.
+ */
+export function modelSlotsLine(slots = [], service = null) {
+  const waiting = slots.filter(waitsForModel).length;
+  if (!waiting) return '';
+  return service
+    ? `- **3D 模型**：${waiting} 个模型槽位，接下来用 ${service === 'tripo' ? 'Tripo' : 'Meshy'} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位`
+    : `- **3D 模型**：${waiting} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy 后，可以按 AI 写的描述生成模型`;
+}
+
+/**
+ * The circled numbers of milestones, as the reply lists them: as many as a plan holds. A plan of eight steps had its
+ * last three listed as 6., 7. and 8.
+ */
+const STEP_MARKS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
 /**
  * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it

@@ -89,6 +89,19 @@ export const PLAYTEST_SHOTS = [
 /** How many buttons a playtest presses, one after another, on the screens they lead to. */
 const PRESSED_BUTTONS = 4;
 
+/**
+ * The words of a button that changes a setting or leaves the game rather than plays it: its language, its sound, a
+ * save, quitting, resetting, the full screen. A playtest passes over them: one pressed a game's language button, and
+ * the agent saw its Chinese game in English from then on.
+ */
+const SETTING_BUTTON =
+  /中文|英文|English|\bEN\b|\bZH\b|语言|Language|音效|音乐|声音|静音|Sound|Music|Mute|Audio|保存|存档|读档|删除|Save|Load|Delete|退出|Quit|Exit|重置|清空|Reset|全屏|Fullscreen/i;
+
+/** Whether a button's words name a setting or a way out of the game (`SETTING_BUTTON`), which a playtest passes over. */
+export function settingButton(words) {
+  return SETTING_BUTTON.test(String(words || ''));
+}
+
 /** How many screens of a game playing itself keep a picture, the first time each shows. */
 const SCENE_SHOTS = 3;
 
@@ -115,7 +128,9 @@ async function pressButtons(page) {
     await page.waitForTimeout(300);
     for (let count = 0; count < PRESSED_BUTTONS; count++) {
       const before = await look();
-      const button = before.buttons.find(found => !pressed.some(done => done.words === found.words));
+      const button = before.buttons.find(
+        found => !settingButton(found.words) && !pressed.some(done => done.words === found.words)
+      );
       if (!button) break;
       await page.mouse.click(Math.round(button.x), Math.round(button.y));
       // A panel may slide in over half a second or so.
@@ -442,6 +457,16 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
         break;
       }
     }
+    // A self-play that ended, or ran out, before a reading away from its pictures has its frame rate read once more,
+    // after the last picture settles: a run on a slow machine may show its screens and end within a few seconds.
+    if (!lowestFps) {
+      const frames = () => page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+      await page.waitForTimeout(Math.max(0, settledAt - Date.now()));
+      const from = { frames: await frames(), at: Date.now() };
+      await page.waitForTimeout(500);
+      const to = { frames: await frames(), at: Date.now() };
+      if (to.at > from.at) lowestFps = Math.max(0, Math.round(((to.frames - from.frames) * 1000) / (to.at - from.at)));
+    }
     const registered = await page.evaluate(() =>
       (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
     );
@@ -601,6 +626,14 @@ function selfPlayLines(autoplay, systems = []) {
             .filter(system => system.later)
             .map(system => system.name)
             .join(', ')}.`
+        ]
+      : []),
+    // A self-play that wins while what should go against the player never does plays better than a player, or the
+    // game asks too little: a tower defence's self-play won twelve waves without losing a life.
+    ...(String(autoplay.final?.outcome || '').toLowerCase() === 'won' &&
+    systems.some(system => !system.later && !system.ok && system.expect === 'decreases')
+      ? [
+          'It won while the values those checks expect to fall never fell: the self-play may play better than a player can, or the game may ask too little of one. Let it play as a fair player would, and see whether the game is too easy.'
         ]
       : [])
   ];

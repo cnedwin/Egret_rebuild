@@ -91,7 +91,10 @@ app.orchestrator.onProgress = event => {
   report?.(event);
 };
 
-/** How the game in `dir` is made: its modules and their lines, its pictures and its slots. */
+/**
+ * How the game in `dir` is made: its modules, their lines and bytes, its pictures and its slots. Lines alone said
+ * little: agents write long lines, and a game of 63 KB counted 366 of them.
+ */
 function inventory(dir) {
   const files = sub =>
     fs.existsSync(path.join(dir, sub))
@@ -108,6 +111,7 @@ function inventory(dir) {
   return {
     modules: modules.length,
     lines: modules.reduce((sum, file) => sum + fs.readFileSync(file, 'utf8').split('\n').length, 0),
+    bytes: modules.reduce((sum, file) => sum + fs.statSync(file).size, 0),
     assets: files('assets').length,
     slots: slots.length,
     slotsWithArt: slots.filter(slot => slot.url).length
@@ -135,12 +139,16 @@ async function play(projectId, meta, id, name) {
         changed: seen.changed,
         state: seen.state,
         events: seen.events,
+        buttons: seen.buttons || [],
         autoplay: played
           ? {
               seconds: played.seconds,
               ended: played.ended,
               final: played.final,
               errors: played.errors.length,
+              scenes: played.scenes || [],
+              unseen: played.unseen || [],
+              lowestFps: played.lowestFps || 0,
               systems: checkSystems(plan?.systems || [], played)
             }
           : null,

@@ -197,14 +197,52 @@ tunableKeys })\` for what the creator may point at, \`wing.state({ ... })\` ever
 
 Wing checks a game by letting it play itself: it opens the stage with \`autoplay=1\`, and \`wing.autoplay\` is then
 true. In that mode the game plays a whole run by itself, faster (\`game.timeScale\` of 3 or so): the title and the menus
-go on by themselves, and the player's side decides by a simple policy or by the game's own AI. Within about a minute of
-play it shows every system at work, and a short game reaches its end. Speed a long game up to get there, by
+go on by themselves, and the player's side decides by a simple policy or by the game's own AI. It plays as a fair player
+would, by the player's rules and limits and with a player's mistakes: it may lose lives, miss notes or lose a battle,
+so that what the game asks of a player shows. Within about a minute of play it shows every system at work, and a short
+game reaches its end. Speed a long game up to get there, by
 \`game.timeScale\`, battles resolved at once or several turns a second; never make the game itself shorter for it. Keep
 it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every frame, report with \`wing.state\`
 the value each system's check names in \`plan.json\`, and \`outcome\`: \`'playing'\`, \`'won'\` or \`'lost'\`. Wing reads
 them while the game plays itself and tells you which systems it saw at work: report the game's own values, not counts
 of what the self-play did.
 `;
+
+/** The value of a number written in Chinese numerals (`十二`, `两`, `一百二十`) or in digits; NaN otherwise. */
+function numberValue(text) {
+  if (/^\d+$/.test(text)) return Number(text);
+  const digits = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const units = { 十: 10, 百: 100, 千: 1000, 万: 10000 };
+  let total = 0;
+  let digit = null;
+  for (const char of text) {
+    if (char in digits) digit = digits[char];
+    else if (char in units) {
+      total += (digit ?? 1) * units[char];
+      digit = null;
+    } else return Number.NaN;
+  }
+  return total + (digit ?? 0);
+}
+
+/**
+ * The amounts a description names, as it writes them: `十二波`, `十九个兵种`, `三张原创地图`. A plan's counts hold at
+ * least these; a strategy game asked for by name had come back far smaller than its kind. Ones and names that only look
+ * like amounts (`三国`) are left out.
+ */
+export function briefNumbers(brief) {
+  const found = [];
+  const pattern =
+    /(\d+|[零一二两三四五六七八九十百千万]+)\s*(个|种|座|名|位|张|首|波|关|章|回合|年|天|条|艘|支|处|道|级|档|幅|套|段|局|家|路|层|只|匹|项|门|类|部|轮|间|块|片|组)([一-龥]{0,5})/g;
+  for (const [phrase, number, , noun] of String(brief || '').matchAll(pattern)) {
+    if (!(numberValue(number) >= 2)) continue;
+    // The thing counted ends where the sentence goes on: `两道水闸能把` is `两道水闸`.
+    const thing = noun.split(/[上的里中和与及在后前能把各一起就都也还会被让给从向对性]/)[0];
+    const words = phrase.slice(0, phrase.length - noun.length) + thing;
+    if (!found.includes(words)) found.push(words);
+  }
+  return found.slice(0, 12);
+}
 
 /** The task as the agent reads it in `AGENTS.md`. */
 export function studioTask({
@@ -309,7 +347,12 @@ Wing runs the work in steps and continues your session for each:
    whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
    systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
    The skeleton's numbers, such as its few regions and factions, are stand-ins, not a scale: \`counts\` is the game's
-   own, and Wing compares it with \`tables.json\` once the milestones are built.
+   own, and Wing compares it with \`tables.json\` once the milestones are built.${(() => {
+     const named = briefNumbers(brief);
+     return named.length
+       ? `\n   The description names ${named.join('、')}: \`counts\` holds at least as many of each.`
+       : '';
+   })()}
 2. **${
     build === 'whole'
       ? 'Then every milestone, one at a time.** Build each completely'
@@ -1315,6 +1358,16 @@ function slotRepairPrompt(problems) {
   ].join('\n');
 }
 
+/**
+ * How long the milestones still to build this run may take, at the pace of the `done` built in `spent` milliseconds,
+ * as the creator reads it after a step's title; empty before the first is built, or for the last.
+ */
+export function remainingTime(spent, done, total) {
+  if (done < 1 || done >= total) return '';
+  const minutes = Math.max(1, Math.round(((spent / done) * (total - done)) / 60000));
+  return `（按前 ${done} 步的速度，剩下的 ${total - done} 步约需 ${minutes} 分钟）`;
+}
+
 /** A fingerprint of what the agent writes: the game's modules, its pictures and its description. */
 function workFingerprint(dir) {
   const hash = crypto.createHash('sha256');
@@ -1392,9 +1445,9 @@ function answerLine(text) {
  *
  * Resolves with `{ ok: true, spec, engineProblems, engineChecked, rounds, playtests, answers }`, where `answers` are
  * the agent's one-line answers that came with a change and each playtest says whether the agent changed the game
- * after it (`fixed`). A planned game adds `plan` and `milestones`, each with its title, whether its turn finished
- * (`done`) and what the agent said of it. An edit that left every file as it was resolves with `unchanged: true` and
- * is not played. With `{ ok: false, error, signedOut }` when the agent failed or left the game unwritten.
+ * after it (`fixed`); a last one Wing ran to check that change, shown to no agent, is `checkOnly`. A planned game adds
+ * `plan` and `milestones`, each with its title, whether its turn finished (`done`) and what the agent said of it. An
+ * edit that left every file as it was resolves with `unchanged: true` and is not played. With `{ ok: false, error, signedOut }` when the agent failed or left the game unwritten.
  */
 export async function runStudio({
   dir,
@@ -1500,9 +1553,14 @@ export async function runStudio({
     );
     let look = '';
     let lookImages = [];
+    // How long the steps built so far took tells the creator how long the rest may: a whole game took an hour or two.
+    const begun = Date.now();
     for (let index = 0; index < now; index++) {
       const label = `🧱 第 ${index + 1}/${titles.length} 步：${titles[index]}…`;
-      report('milestone', label, { milestone: index + 1, milestones: titles });
+      report('milestone', label + remainingTime(Date.now() - begun, index, now), {
+        milestone: index + 1,
+        milestones: titles
+      });
       const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
         images: lookImages,
         label
@@ -1594,6 +1652,17 @@ export async function runStudio({
     engine = await repairEngine();
     if (/^\s*DONE\b/i.test(answer.text)) break;
   }
+  // The agent changed the game after the last playtest it was shown: Wing plays it once more, asking nothing of the
+  // agent, so that the creator is told of the game as it is. The reply of three games had said their self-play never
+  // reached an end, of the version before the agent's last fix.
+  if (playtests.at(-1)?.fixed) {
+    report('playtest', '🔁 AI 按截图改过了，正在再试玩一次，确认改后的结果…');
+    const seen = judge(await playtest(playtests.length + 1), plan ? now : built);
+    if (!seen.skipped) {
+      playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
+      report('playtest', '✅ 改后的版本已再试玩一次', { shots: shownShots(seen) });
+    }
+  }
   result = readStudioResult(dir, { starter });
   if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   return {
@@ -1601,7 +1670,7 @@ export async function runStudio({
     spec: result.spec,
     engineProblems: engine.problems,
     engineChecked: engine.checked,
-    rounds: playtests.length,
+    rounds: playtests.filter(round => !round.checkOnly).length,
     playtests,
     answers,
     ...(plan ? { plan, milestones } : {})
