@@ -269,6 +269,28 @@ export function codeFacts(code) {
   };
 }
 
+/** The ids and links the creator gives in the publish panel, as they are named there. */
+const CREATOR_ASKS = [
+  [release => !release.wechat.appId, '微信 AppID'],
+  [release => !release.douyin.appId, '抖音 AppID'],
+  [release => !release.storeUrl, '商店链接'],
+  [release => !release.privacyContact, '隐私说明的联系方式']
+];
+
+/**
+ * The creator's line about the stores, for a whole game: whether its store page is written in both languages, its
+ * icon drawn and its screenshots kept, and what only the creator can fill before release.
+ */
+export function releaseLine(dir) {
+  const release = readRelease(dir);
+  const icon = gameIcon(dir, release);
+  const listed = release.given.name && release.given.summary && release.given.description;
+  const asks = CREATOR_ASKS.filter(([missing]) => missing(release)).map(([, label]) => label);
+  return `- **上架**：商店介绍${listed ? '中英文齐全' : '还不完整'}，图标${icon.drawn ? '已画好' : '暂用游戏名的第一个字'}，截图 ${
+    storeShots(dir).length
+  } 张，都在源码包的 store/ 里${asks.length ? `；发布前请在「发布导出」里填写${asks.join('、')}` : ''}`;
+}
+
 /** What an exported game's boot carries of its release: its version, and the address of its reports when it has one. */
 export function releaseBoot(release) {
   return { version: release.version, ...(release.analyticsUrl ? { analytics: { url: release.analyticsUrl } } : {}) };

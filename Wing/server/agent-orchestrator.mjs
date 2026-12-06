@@ -45,6 +45,7 @@ import {
 } from './game-studio.mjs';
 import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
+import { releaseLine } from './release-kit.mjs';
 import { reviewLine } from './game-review.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
@@ -956,7 +957,9 @@ export class AgentOrchestrator {
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
-      return { ...outcome, ...applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId }), engineUsed };
+      const applied = applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId });
+      // An edit that finishes the game tells the creator what the stores still need of them.
+      return { ...outcome, ...applied, engineUsed, releaseNote: outcome.complete ? releaseLine(dir) : '' };
     } catch (error) {
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
@@ -1321,6 +1324,7 @@ export class AgentOrchestrator {
             testsLine(studio?.tests),
             balanceLine(studio?.tests),
             readinessLine(studio?.readiness),
+            studio?.complete ? releaseLine(dir) : '',
             reviewLine(studio?.review),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)

@@ -364,6 +364,7 @@ export function studioEditReply(edit) {
     testsLine(edit.tests),
     balanceLine(edit.tests),
     readinessLine(edit.readiness),
+    edit.releaseNote || '',
     reviewLine(edit.review),
     playtestLine(edit.playtests)
   ]

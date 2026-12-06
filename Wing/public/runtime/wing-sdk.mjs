@@ -899,7 +899,13 @@ function miniGameHost() {
 
 /** Whether the game runs as exported, with its boot in its page or package, rather than on Wing's stage. */
 function exportedGame() {
-  return typeof globalThis !== 'undefined' && Boolean(globalThis.__WING_INLINE_BOOT__);
+  const scopes = [
+    typeof globalThis !== 'undefined' ? globalThis : null,
+    typeof window !== 'undefined' ? window : null,
+    // A mini-game's own global, where its game.js puts the boot.
+    typeof GameGlobal !== 'undefined' ? GameGlobal : null
+  ];
+  return scopes.some(scope => Boolean(scope?.__WING_INLINE_BOOT__));
 }
 
 /** A tracked moment's details as a report carries them: a few plain values, strings cut short. */

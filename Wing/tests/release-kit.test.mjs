@@ -18,6 +18,7 @@ import {
   mergeAgentRelease,
   privacyNote,
   readRelease,
+  releaseLine,
   releaseProblems,
   releaseState,
   storeShots,
@@ -270,6 +271,10 @@ test('the source package holds the whole game, installs on a phone, and carries 
   assert.match(strFromU8(files['store/privacy.en.md']), /^# Five Lamps: privacy/);
   assert.ok(names.includes('store/icon.png') && names.includes('store/screens/1-opening.png'));
   assert.ok(!names.some(name => name.startsWith('brand/')));
+  // And a README for the person who unpacks it, in both languages.
+  const readme = strFromU8(files['README.md']);
+  assert.match(readme, /^# 五行照夜 · Five Lamps 1\.2\.0\n/);
+  assert.match(readme, /## 中文[\s\S]*## English/);
 });
 
 test('the publish panel reads the release, its icon, its screenshots and what is missing', t => {
@@ -309,5 +314,18 @@ test("an edit brings back the agent's store page, keeps the creator's ids, and k
   assert.deepEqual(
     storeShots(target).map(shot => shot.name),
     ['1-opening.png']
+  );
+});
+
+test('a whole game tells its creator what the stores still need of them', t => {
+  const { projectDir } = releasedGame(t);
+  assert.equal(
+    releaseLine(projectDir),
+    '- **上架**：商店介绍中英文齐全，图标已画好，截图 1 张，都在源码包的 store/ 里；发布前请在「发布导出」里填写隐私说明的联系方式'
+  );
+  const bare = folder(t, { 'wing.project.json': { id: 'bay', title: '海湾' } });
+  assert.equal(
+    releaseLine(bare),
+    '- **上架**：商店介绍还不完整，图标暂用游戏名的第一个字，截图 0 张，都在源码包的 store/ 里；发布前请在「发布导出」里填写微信 AppID、抖音 AppID、商店链接、隐私说明的联系方式'
   );
 });

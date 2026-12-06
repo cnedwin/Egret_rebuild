@@ -1956,6 +1956,7 @@ export async function runStudio({
         }
       : {}),
     tests,
+    complete: Boolean(complete),
     ...(plan ? { plan, milestones } : {})
   };
 }

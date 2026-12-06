@@ -493,6 +493,29 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
     JSON.stringify(webManifest(release, icon, { landscape, lang: boot.language }), null, 2) + '\n'
   );
   Object.assign(files, storeKit(projectDir, { release, icon, facts: codeFacts(gameCode), landscape }));
+  // For the person who unpacks it: how to play the game, put it on a site, and what goes to a store.
+  files['README.md'] = strToU8(
+    [
+      `# ${release.name.zh || project.title}${release.name.en ? ` · ${release.name.en}` : ''} ${release.version}`,
+      '',
+      '## 中文',
+      '',
+      '- 试玩：在本目录运行一个静态网站服务（例如 `npx serve .`），用浏览器打开它的根地址。游戏从网站根目录读取 `/runtime/` 和 `/vendor/`，不能直接双击 `index.html` 打开。',
+      '- 上线：把本目录的全部文件放到网站的根目录。手机浏览器可以把游戏添加到主屏幕（`manifest.webmanifest`）。',
+      '- 小游戏：在 Egret Wing 的发布面板导出微信或抖音小游戏包。',
+      '- 上架：`store/` 里有中英文商店介绍、隐私说明、图标和截图；它们来自 `release.json`。',
+      '- 修改：源码在 `src/`，规则测试在 `tests/`，设计在 `design.md`，数值在 `tables.json` 和 `tuning.json`，美术与音效在 `assets/`。',
+      '',
+      '## English',
+      '',
+      '- Play: serve this folder as a static site (such as `npx serve .`) and open its root in a browser. The game reads `/runtime/` and `/vendor/` from the root of the site, so `index.html` does not play when opened as a file.',
+      '- Publish: put every file of this folder at the root of a site. A phone can add the game to its home screen (`manifest.webmanifest`).',
+      '- Mini-games: export a WeChat or Douyin package from the publish panel of Egret Wing.',
+      '- Stores: `store/` holds the store page and privacy note in Chinese and English, the icon and screenshots, written from `release.json`.',
+      '- Change: the source is in `src/`, the rule tests in `tests/`, the design in `design.md`, the numbers in `tables.json` and `tuning.json`, the art and sound in `assets/`.',
+      ''
+    ].join('\n')
+  );
 
   const pageSlots = {};
   for (const slot of slotsDoc.slots || []) {
