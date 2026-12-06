@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A measured comparison of Egret Wing's studio before and after its design, tests and model choice",
+    "body": "One game of the game library, the cards and match-three five-phases, was made twice by Egret Wing's studio with the same brief and settings. The earlier studio left Codex at its own settings (gpt-6.1-sol, low effort) and made 68 KB of code in 12 modules, with 3 of 27 art slots drawn and no tests. The studio with per-phase models, a design document and rule tests made 113 KB in 17 modules, with 49 passing rule tests in 10 files, every picture its design listed drawn and 10 of 10 systems seen at work. That is about half the original's code and two thirds of its modules. It imported none of the engine entries the original uses. The record is verification/wing-studio-ab-20261206.json."
+  },
+  "zh": {
+    "title": "Egret Wing 工作室在加入设计文档、规则测试和模型选择前后的实测对比",
+    "body": "用 Egret Wing 的工作室，以相同的描述和设置，把游戏案例库里的卡牌加三消游戏 five-phases 做了两次。旧版工作室让 Codex 按它自己的设置工作（gpt-6.1-sol、低强度），做出 12 个模块、68 KB 代码，27 个美术槽位只画了 3 个，没有测试。分阶段选择模型、加入设计文档和规则测试之后，做出 17 个模块、113 KB 代码，10 个文件里的 49 个规则测试全部通过，设计列出的图全部画好，10 个系统全部被看到在起作用。代码约为原作的一半，模块数约为原作的三分之二。原作用到的引擎入口，这次一个也没有用上。记录见 verification/wing-studio-ab-20261206.json。"
+  }
+}
