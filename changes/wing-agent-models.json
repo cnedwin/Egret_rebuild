@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Wing chooses the model and the effort of thought an agent works with",
+    "body": "Wing passed Codex neither a model nor an effort of thought, so Codex worked with its own settings, and every benchmark game had been written by a model its list calls the previous generation at the lowest effort. Each turn now works with the model and effort of its phase: planning at xhigh, building at high and fixing at medium, with the model Codex calls its most capable for planning and building, unless AI Center sets another for Codex or Claude Code. A deeper effort has an hour for a turn. What each turn actually used is read from the agent's own record and the reply says it, phase by phase."
+  },
+  "zh": {
+    "title": "Wing 为 agent 选择模型和思考强度",
+    "body": "以前 Wing 既不给 Codex 指定模型，也不指定思考强度，Codex 就按自己的设置工作：每个基准测试的游戏，都是用它列表里称为上一代的模型、以最低强度写出来的。现在每一轮都按所在阶段的模型和强度工作：规划用 xhigh，搭建用 high，修改用 medium；规划和搭建用 Codex 称为最强的模型。「AI 模型中心」可以为 Codex 和 Claude Code 另行设置。强度更高的一轮有一小时。每一轮实际用了什么，会从 agent 自己的记录里读出来，回复按阶段写明。"
+  }
+}

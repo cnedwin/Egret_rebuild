@@ -1218,6 +1218,9 @@ export default function App() {
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
+      studioAgents: Object.fromEntries(
+        Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
+      ),
       providers: provDraft
     });
   }
@@ -2768,6 +2771,7 @@ export default function App() {
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
+        studioAgents: byokDraft.studioAgents || {},
         providers: byokDraft.providers
       })
     });
@@ -6047,6 +6051,63 @@ export default function App() {
                             ))}
                           </select>
                         </label>
+                        {/* The model and effort of each phase: planning thinks hardest, a fix least. */}
+                        {(['codex', 'claude'] as const).map(kind => {
+                          const agent = byokStatus?.studio?.agents?.[kind];
+                          if (!agent) return null;
+                          const own = kind === 'codex' ? 'Codex' : 'Claude Code';
+                          return (
+                            <div key={kind} className="studio-agent-models" data-testid={`studio-models-${kind}`}>
+                              <span>{own} 的模型与思考强度</span>
+                              {(['plan', 'build', 'fix'] as const).map(phase => {
+                                const choice = byokDraft.studioAgents?.[kind]?.[phase] ?? agent.choices?.[phase] ?? {};
+                                const choose = (patch: { model?: string; effort?: string }) =>
+                                  setByokDraft({
+                                    ...byokDraft,
+                                    studioAgents: {
+                                      ...byokDraft.studioAgents,
+                                      [kind]: {
+                                        ...agent.choices,
+                                        ...byokDraft.studioAgents?.[kind],
+                                        [phase]: { ...choice, ...patch }
+                                      }
+                                    }
+                                  });
+                                return (
+                                  <label key={phase}>
+                                    {{ plan: '规划', build: '搭建', fix: '修改' }[phase]}
+                                    <select
+                                      data-testid={`studio-model-${kind}-${phase}`}
+                                      value={choice.model ?? ''}
+                                      disabled={byokDraft.studioOn === false}
+                                      onChange={e => choose({ model: e.target.value })}
+                                    >
+                                      <option value="">跟随 {own} 自己的设置</option>
+                                      {(agent.models || []).map((model: any) => (
+                                        <option key={model.slug} value={model.slug} title={model.description}>
+                                          {model.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <select
+                                      data-testid={`studio-effort-${kind}-${phase}`}
+                                      value={choice.effort ?? ''}
+                                      disabled={byokDraft.studioOn === false}
+                                      onChange={e => choose({ effort: e.target.value })}
+                                    >
+                                      <option value="">默认强度</option>
+                                      {(agent.efforts || []).map((effort: string) => (
+                                        <option key={effort} value={effort}>
+                                          {effort}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
                       </div>
 
                       <div className="provider-grid">

@@ -1525,6 +1525,8 @@ export async function runStudio({
   let session = '';
   const record = process.env.WING_STUDIO_RECORD ? path.join(process.env.WING_STUDIO_RECORD, previewId || 'studio') : '';
   let turns = 0;
+  // The model and effort of each turn, as the agent worked with them, by phase.
+  const worked = [];
   const turn = async (prompt, options = {}) => {
     // Codex and a model are shown the game's style picture with every request once it exists; Claude Code reads it
     // from assets/.
@@ -1532,8 +1534,10 @@ export async function runStudio({
     const given = options.images || [];
     const images = style && !given.includes(style) ? [...given, style] : given;
     const before = record ? textHashes(dir) : null;
-    const answer = await run(prompt, { ...options, images, resume: session });
+    const phase = options.phase || 'fix';
+    const answer = await run(prompt, { ...options, phase, images, resume: session });
     if (record) recordTurn(record, ++turns, dir, before, prompt, answer);
+    if (answer.ran) worked.push({ phase, ...answer.ran });
     if (answer.ok) {
       session = answer.session || session;
       drawn.push(...(answer.pictures || []));
@@ -1546,7 +1550,7 @@ export async function runStudio({
   const start = workFingerprint(dir);
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
-  const first = await turn(task, { images: references });
+  const first = await turn(task, { images: references, phase: edit ? 'build' : 'plan' });
   if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
   const answers = [answerLine(first.text)].filter(Boolean);
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
@@ -1615,7 +1619,8 @@ export async function runStudio({
       });
       const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
         images: lookImages,
-        label
+        label,
+        phase: 'build'
       });
       milestones.push({
         title: titles[index],
@@ -1725,6 +1730,22 @@ export async function runStudio({
     rounds: playtests.filter(round => !round.checkOnly).length,
     playtests,
     answers,
+    worked: workedSummary(worked),
     ...(plan ? { plan, milestones } : {})
   };
+}
+
+/**
+ * What the agent worked with, phase by phase: the model and the effort of its turns of the phase and how many there
+ * were, in the order the phases came; a phase whose turns changed model or effort is given each.
+ */
+export function workedSummary(worked) {
+  const seen = new Map();
+  for (const entry of worked) {
+    const key = `${entry.phase}|${entry.model || ''}|${entry.effort || ''}`;
+    const known = seen.get(key);
+    if (known) known.turns += 1;
+    else seen.set(key, { phase: entry.phase, model: entry.model || '', effort: entry.effort || '', turns: 1 });
+  }
+  return [...seen.values()];
 }

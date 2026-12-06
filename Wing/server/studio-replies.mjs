@@ -68,6 +68,24 @@ export function selfPlayLine(playtest) {
     .join('\n');
 }
 
+const PHASE_NAMES = { plan: '规划', build: '搭建', fix: '修改' };
+
+/**
+ * What the reply says the agent worked with, phase by phase, as the agent's own records say (`worked`, from
+ * `workedSummary`): `规划 gpt-6.2-astra · xhigh · 搭建 … (6 轮)`. Empty when nothing was recorded. The creator had no way
+ * to tell that every game was written by an older model at the lowest effort.
+ */
+export function workedLine(worked = []) {
+  if (!worked.length) return '';
+  const parts = worked.map(
+    entry =>
+      `${PHASE_NAMES[entry.phase] || entry.phase} ${entry.model || '默认模型'} · ${entry.effort || '默认强度'}${
+        entry.turns > 1 ? `（${entry.turns} 轮）` : ''
+      }`
+  );
+  return `- **模型与思考强度**：${parts.join('；')}`;
+}
+
 /**
  * What the reply says of a game an agent wrote in its folder: its `modules` and the pictures it drew, or that its code
  * draws every picture. A game drawn in code had been told its art was in `assets/`.

@@ -575,6 +575,25 @@ test('a model without file tools reads the recipe of its kind of game and the ca
 });
 
 test('Codex writes a new game in a folder of its own, and the game keeps its modules, art and genes', async t => {
+  // Codex lists its models; the one it calls most capable plans and builds the game.
+  const codexHome = tempDir(t, 'studio-codex-home');
+  const levels = ['low', 'medium', 'high', 'xhigh'].map(effort => ({ effort }));
+  fs.writeFileSync(
+    path.join(codexHome, 'models_cache.json'),
+    JSON.stringify({
+      models: [
+        { slug: 'model-quick', description: 'Fast model for everyday work.', supported_reasoning_levels: levels },
+        { slug: 'model-best', description: 'Our most capable model.', supported_reasoning_levels: levels },
+        { slug: 'model-hidden', description: 'Most capable, hidden.', visibility: 'hide' }
+      ]
+    })
+  );
+  const previousHome = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previousHome;
+  });
   // The pictures it draws lie outside the folder it works in.
   const agent = studioAgent(t, 'codex', { FAKE_AGENT_PICTURE_DIR: tempDir(t, 'studio-codex-pictures') });
   const wing = await startWing(t, {
@@ -605,6 +624,11 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
   assert.match(steps[0].specification, /on the skeleton of the whole game/);
   assert.match(steps[0].specification, /This is the version the creator plays first/);
+  // Planning thinks hardest, a milestone hard, a fix less; Codex had worked with its own settings, at its least effort.
+  const worksWith = call => call.args.filter(arg => /^model(_reasoning_effort)?=/.test(arg));
+  assert.deepEqual(worksWith(first), ['model="model-best"', 'model_reasoning_effort="xhigh"']);
+  assert.deepEqual(worksWith(steps[0]), ['model="model-best"', 'model_reasoning_effort="high"']);
+  assert.deepEqual(worksWith(steps[1]), ['model_reasoning_effort="medium"']);
 
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
@@ -631,6 +655,10 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭\n- \*\*下一步\*\*：「潮汐与结局」/
   );
   assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
+  assert.match(
+    told,
+    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 默认模型 · medium/
+  );
 
   // The next milestone waits on the co-director's desk, and building it is an edit of the game.
   const card = (await wing.call(`/api/projects/${id}`)).coDirectorCards[0];

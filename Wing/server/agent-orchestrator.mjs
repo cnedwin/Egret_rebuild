@@ -45,6 +45,7 @@ import {
 } from './game-studio.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
+import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { playtestGame } from './playtest.mjs';
 import {
@@ -63,6 +64,7 @@ import {
   selfPlayLine,
   studioEditReply,
   studioProjectLine,
+  workedLine,
   VOICE_LINES_AT_ONCE,
   voiceLinesLine,
   waitsForModel,
@@ -783,14 +785,26 @@ export class AgentOrchestrator {
         : null;
     return {
       report: tell,
-      run: (prompt, { resume = '', images = [], label = '' } = {}) => {
-        tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
-        // A model reached by its API works through Wing's actions; a local agent with its own tools.
-        if (cli.kind === 'model') return model.run(prompt, { resume, images });
+      run: (prompt, { resume = '', images = [], label = '', phase = resume ? 'fix' : 'build' } = {}) => {
+        // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
+        // model and effort of the phase.
+        if (cli.kind === 'model') {
+          tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
+          return model.run(prompt, { resume, images });
+        }
+        const choice = agentChoice(raw, cli.id, phase);
+        const worksWith = choiceLabel(choice);
+        tell(
+          'cli',
+          (label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing)) +
+            (worksWith ? `（${worksWith}）` : '')
+        );
         return tryRunLocalAgentCli(cli.binaryPath, cli.id, `${prompt}\n\n${STUDIO_NARRATION_RULE}`, dir, {
           write: true,
           resume,
           images,
+          ...choice,
+          timeoutMs: turnTimeoutMs(phase, choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
@@ -1279,6 +1293,7 @@ export class AgentOrchestrator {
           '',
           ...[
             `- **驱动内核**：${engineUsed}`,
+            workedLine(studio?.worked),
             ...planned,
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)

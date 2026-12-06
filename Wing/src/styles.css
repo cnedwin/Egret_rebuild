@@ -1786,6 +1786,19 @@ input[type="range"] {
   font-size: 12px;
 }
 
+/* An agent's model and effort, phase by phase, on a line of their own. */
+.studio-agent-models {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.studio-agent-models > span {
+  opacity: 0.8;
+}
+
 /* The pictures of Wing's latest playtest while the agent works, and the systems it saw at work. */
 .agent-run-shots {
   display: flex;
