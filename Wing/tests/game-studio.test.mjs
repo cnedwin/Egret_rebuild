@@ -289,6 +289,27 @@ test("a game's art slots are checked against its code, and what does not match i
   assert.equal(named.length, 2, named.join('\n'));
   assert.match(named[0], /shows the slot `player-bullet`, which wing\.game\.json does not declare/);
   assert.match(named[1], /joins a name straight to `tree`, with no `-` between.*wing\.slot3d\('tree-' \+ …\)/);
+
+  // A caravan game showed its style picture as the backdrop of its menus: by its slot, or by its file.
+  fs.writeFileSync(
+    path.join(dir, 'src', 'scenes', 'map.ts'),
+    [
+      "wing.slot3d('player', { label: '主角' });",
+      "const image = w.asset('style');",
+      '// The menus once showed assets/style.png.'
+    ].join('\n')
+  );
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'menu.ts'), "await g.image('assets/style.png', { x: 480 });\n");
+  const styled = slotProblems(dir);
+  assert.equal(styled.length, 2, styled.join('\n'));
+  assert.match(
+    styled[0],
+    /^`src\/scenes\/map\.ts` shows the style picture, assets\/style\.png, which is a sheet for drawing/
+  );
+  assert.match(styled[1], /^`src\/scenes\/menu\.ts` shows the style picture/);
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'menu.ts'), '// assets/style.png is only drawn from.\n');
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'map.ts'), "wing.slot3d('player', { label: '主角' });\n");
+  assert.deepEqual(slotProblems(dir), []);
 });
 
 test('an edit is asked to fix only the art problems it brings', async t => {
