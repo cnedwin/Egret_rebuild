@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing ships official templates built in its studio",
+    "body": "The templates Egret Wing shipped were small single-scene examples. Wing's official templates are whole games built in its studio and polished to a template standard: content read from tables, rule and balance tests passing, two languages, a store page and icon, one primary action on each screen, a wow moment, and a guide in English and Chinese that maps every module and says how to add content. The first is Lanterns of the Five, a portrait card battle on a shared match-3 board. The project hub shows official templates first, with a picture of play, the wow moment and the guide, and a new game of a template's kind reads it as a worked example."
+  },
+  "zh": {
+    "title": "Egret Wing 推出由工作室制作的官方模板",
+    "body": "Egret Wing 原先自带的模板只是小型的单场景示例。现在 Wing 的官方模板是工作室完整做出、再打磨到模板标准的游戏：内容从数据表读取，规则测试和平衡测试全部通过，中英双语，有商店介绍和图标，每个画面只有一个主操作，有一个惊艳点，并附中英文导读，说明每个模块以及怎样扩充内容。第一个官方模板是《五行照夜》，一款竖屏卡牌对战，双方共用一块三消珠盘。项目主页把官方模板排在前面，显示试玩画面、惊艳点和导读；同类的新游戏会把它当作范例来读。"
+  }
+}
