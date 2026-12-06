@@ -635,7 +635,7 @@ function planCheckPrompt(problems) {
 
 /** What the last milestone is asked to finish, so that the game is complete. */
 const LAST_MILESTONE =
-  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json.';
+  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now.';
 
 /** The scale the game grows to, as each milestone is reminded of it; empty when the plan gives none. */
 function scaleLine(plan) {

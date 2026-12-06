@@ -37,8 +37,9 @@ export function registerDossier(wing: WingContext): void {
       (open?.blanks ?? []).forEach((blank, index) => {
         const y = 110 + index * 76;
         game.text(blank.prompt, { x: W * 0.32, y: y - 12, size: 22, align: 'right', color: 0x3b3125 });
+        // A blank tapped with no word of its colour in the pouch says so, rather than doing nothing.
         const button = game.button('＿＿＿', { x: W * 0.5, y, width: 180, height: 48, color: category(blank.category)?.color ?? 0x888888 }, () => {
-          nextWord(blank.id);
+          if (!nextWord(blank.id) && hinted) hinted.text = `词囊里还没有「${category(blank.category)?.name ?? ''}」类的词：回现场勘查`;
         });
         blanks.push({ id: blank.id, button });
         game.button('提示', { x: W * 0.72, y, width: 80, height: 40, color: 0x7f8c8d }, () => {

@@ -635,6 +635,19 @@ function createWingController(mode, initialConfig) {
     return !ui || rootOf(node) === rootOf(ui);
   }
 
+  /** The words the game shows on the stage now, its texts and its buttons' labels, each once, for a playtest to read. */
+  function getShownWords() {
+    const out = [];
+    for (const rec of entities.values()) {
+      const n = rec.kind === 'text' ? rec.node : rec.kind === 'button' ? rec.node?.label : null;
+      if (!n || !shownOnStage(n)) continue;
+      const words = String(n.text ?? '').trim();
+      if (words && !out.includes(words)) out.push(words);
+      if (out.length === 120) break;
+    }
+    return out;
+  }
+
   /**
    * The words the game shows over other words now, for a playtest to tell: each pair of shown texts whose boxes on the
    * stage cross by at least a third of the smaller box. The same words twice, as a shadow or an outline is drawn, are
@@ -3102,6 +3115,7 @@ function createWingController(mode, initialConfig) {
     getEntityScreenBoxes,
     getButtonTargets,
     getTextOverlaps,
+    getShownWords,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

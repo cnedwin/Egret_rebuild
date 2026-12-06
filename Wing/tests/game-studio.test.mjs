@@ -39,6 +39,7 @@ import {
   describePlaytest,
   endedState,
   playtestGame,
+  promisesLater,
   settingButton,
   stateSeries,
   thumbnailOf
@@ -1743,6 +1744,23 @@ test('each system of a plan is judged by the value its check names while the gam
   );
   assert.doesNotMatch(looked, /Words the game draws over other words/);
 
+  // Words that promise work to come are named once the game is whole, and not while later milestones are stand-ins.
+  const promising = {
+    shots: [
+      { name: '1-opening.png', says: 'after about 1 second' },
+      { name: '5-scene-2.png', says: 'while the game played itself' }
+    ],
+    fps: 60,
+    changed: 0.2,
+    promised: [{ words: '车手选择将在后续开放。', where: '5-scene-2.png' }]
+  };
+  assert.match(
+    describePlaytest(promising),
+    /Words on the screen that still tell the player of work to come: 「车手选择将在后续开放。」 \(picture 2\)\. The game is to be whole now/
+  );
+  assert.match(describePlaytest(promising, { built: 6, of: 6 }), /still tell the player of work to come/);
+  assert.doesNotMatch(describePlaytest(promising, { built: 2, of: 6 }), /still tell the player of work to come/);
+
   // A check that counts feedback or self-play steps, or one two systems share, is sent back to the plan.
   const counted = planCheckProblems({
     systems: [
@@ -2178,6 +2196,32 @@ test('a playtest passes over the buttons that change settings or leave the game'
     assert.equal(settingButton(words), false, words);
 });
 
+test('a playtest knows the words a stand-in uses to tell the player of work to come', () => {
+  // Words three games a benchmark made showed their players while they were built.
+  for (const words of [
+    '跨賽程戰績與存檔將於第五階段加入。',
+    '当前驾驶：赤燕。车手选择将在后续开放。',
+    '本卷将在后续阶段展开。',
+    '「染缸余墨」将在下一阶段展开。',
+    '后续卷 · 待展',
+    '终卷判词 · 待展',
+    '敬请期待',
+    'Online play: coming soon',
+    'Trading will be added in a later milestone.'
+  ])
+    assert.equal(promisesLater(words), true, words);
+  // Words of a game's own story, its stages and its waiting are not such words.
+  for (const words of [
+    '首领进入第二阶段',
+    '第三阶段：决赛圈',
+    '等待展示',
+    '首案进度自动保存 · 后续案件与终判随卷展开',
+    '下一波将在 10 秒后到来',
+    'Next stage: the canyon'
+  ])
+    assert.equal(promisesLater(words), false, words);
+});
+
 test('the creator is told how long the steps still to build may take', () => {
   assert.equal(remainingTime(10 * 60000, 0, 5), '');
   assert.equal(remainingTime(20 * 60000, 2, 5), '（按前 2 步的速度，剩下的 3 步约需 30 分钟）');
@@ -2295,7 +2339,7 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
   }
 });
 
-test('a playtest finds words drawn over other words, but not a shadow, a hidden text or one taken off the stage', {
+test('a playtest finds words drawn over other words, but not a shadow, a hidden text or one taken off the stage, and words that promise work to come', {
   skip
 }, async t => {
   const wing = await startWing(t);
@@ -2323,6 +2367,9 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
       "    const gone = game.text('拿走的字', { x: 470, y: 48, size: 32 });",
       '    gone.parent?.removeChild(gone);',
       "    game.text('分数 0', { x: 40, y: 480, size: 24 });",
+      "    game.text('车手选择将在后续开放。', { x: 40, y: 400, size: 20 });",
+      "    game.button('终卷判词 · 待展', { x: 760, y: 480, width: 200, height: 44 }, () => {});",
+      "    game.text('首领将在第二阶段展开', { x: 40, y: 300, size: 20 }).visible = false;",
       '  }',
       '});',
       ''
@@ -2337,6 +2384,11 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
   assert.deepEqual(seen.errors, []);
   assert.deepEqual(seen.overlaps, [{ a: '台湾十六张麻将', b: '小美', where: '1-opening.png' }]);
   assert.match(describePlaytest(seen), /「台湾十六张麻将」 over 「小美」 \(picture 1\)/);
+  // A text and a button's label that promise work to come; a hidden text is not read.
+  assert.deepEqual(seen.promised, [
+    { words: '车手选择将在后续开放。', where: '1-opening.png' },
+    { words: '终卷判词 · 待展', where: '1-opening.png' }
+  ]);
 });
 
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {
