@@ -2192,7 +2192,21 @@ test('a playtest passes over the buttons that change settings or leave the game'
   // A playtest pressed a language button, and the agent saw its Chinese game in English from then on.
   for (const words of ['English', '中文', 'EN', '音效：开', 'Mute', '保存进度', '退出游戏', '全屏'])
     assert.equal(settingButton(words), true, words);
-  for (const words of ['开始游戏', '下一波', 'Start', '建造', 'OPEN', '继续', '出征'])
+  // A Traditional-Chinese mahjong game had its sound, save and settings buttons pressed instead of being played.
+  for (const words of ['聲音：開 M', '儲存 S', '設定', '繁中 L', '音樂', '全螢幕', '设置', 'Settings', '選項'])
+    assert.equal(settingButton(words), true, words);
+  for (const words of [
+    '开始游戏',
+    '下一波',
+    'Start',
+    '建造',
+    'OPEN',
+    '继续',
+    '出征',
+    '開桌 · Enter',
+    '開始遊戲',
+    '下一局'
+  ])
     assert.equal(settingButton(words), false, words);
 });
 

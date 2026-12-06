@@ -62,6 +62,42 @@ test('a transpiled module keeps its comments and each export where it is declare
   }
 });
 
+test('the bundle holds every module however its imports are laid out', () => {
+  // An agent wrote several imports to a line, as `import {a} from './a.ts';import {b} from './b.ts'`, and a reading
+  // line by line left most of a 21-module mahjong game, and the picture slots its modules show, out of the bundle.
+  const root = project({
+    'src/main.ts': [
+      "import {wingPlay} from '@egret/wing/runtime';import {drawRoom} from './view.ts';",
+      "import {state} from './state.ts';export * from './all.ts';",
+      'await wingPlay({ width: 960, height: 540, setup(game, wing) { drawRoom(game, wing); state.ready = true; } });',
+      ''
+    ].join('\n'),
+    'src/view.ts': [
+      "import type {PlayGame} from '@egret/2d';import {portrait} from './portraits.ts';",
+      "export function drawRoom(g: PlayGame, w: any){w.slot2d('room',{x:480,y:270});portrait(w,'portrait-ade');}",
+      ''
+    ].join('\n'),
+    'src/portraits.ts': 'export const portrait=(w: any,id: string)=>w.slot2d(id);export {portrait as face};\n',
+    'src/state.ts': 'export const state = { ready: false };\n',
+    'src/all.ts': "export const tableName = 'portrait-mei';\n"
+  });
+  try {
+    const bundle = bundleModularTsProject(root);
+    for (const module of ['view.ts', 'portraits.ts', 'state.ts', 'all.ts', 'main.ts']) {
+      assert.match(bundle, new RegExp(`^// --- Module: src/${module.replace('.', '\\.')} ---$`, 'm'), module);
+    }
+    assert.ok(bundle.indexOf('src/portraits.ts') < bundle.indexOf('src/view.ts'));
+    assert.match(bundle, /w\.slot2d\('room'/);
+    assert.match(bundle, /^const portrait=\(w,id\)=>w\.slot2d\(id\);$/m);
+    assert.match(bundle, /^function drawRoom\(g, w\)\{/m);
+    // One import is left, of the runtime, and no export.
+    assert.equal(bundle.match(/\bimport\s*[{*\w]/g).length, 1);
+    assert.doesNotMatch(bundle, /\bexport\b/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a module broken outside Wing reaches the stage and the bundle as its SyntaxError', () => {
   const root = project({
     'src/main.ts': "import { x } from './broken';\nconsole.log(x);\n",

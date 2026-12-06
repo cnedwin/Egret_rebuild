@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A game's bundle holds every module, and a playtest passes over Traditional-Chinese settings",
+    "body": "Wing found a game's imports line by line, and an agent that wrote several imports to a line had 17 of its mahjong game's 21 modules left out of the bundle that exports run and the studio reads slots from: the reply said the game had no pictures, and the art panel could not change its portraits. Imports and exports are now read by the module's syntax. The same playtest had pressed the game's 聲音, 儲存 and 設定 buttons rather than play it; settings, sound, saves and the like are now passed over in Traditional Chinese too, and the button that opens the settings."
+  },
+  "zh": {
+    "title": "游戏的打包包含所有模块，试玩也会跳过繁体中文的设置按钮",
+    "body": "Wing 以前逐行查找游戏的导入；有个 Agent 把好几条导入写在同一行，它做的麻将游戏 21 个模块里有 17 个没有进入打包，而导出运行的、工作室读取槽位用的都是这个包：回复说游戏没有图片素材，美术面板也换不了它的肖像。现在按模块的语法读取导入和导出。同一次试玩按的是这个游戏的「聲音」「儲存」和「設定」，没有去玩它；现在繁体中文的设置、声音、存档等按钮，以及打开设置的按钮，也都会跳过。"
+  }
+}
