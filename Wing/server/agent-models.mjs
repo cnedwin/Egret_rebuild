@@ -62,7 +62,8 @@ export function agentModels(kind) {
  * capable; for a fix, and for Claude Code, the agent's own choice ('').
  */
 export function defaultModel(kind, phase, models = agentModels(kind)) {
-  if (kind !== 'codex' || phase === 'fix') return '';
+  // Every phase works with the strongest model: a fix on an older one had undone what the newer one built.
+  if (kind !== 'codex') return '';
   return models.find(model => /most capable/i.test(model.description))?.slug ?? '';
 }
 

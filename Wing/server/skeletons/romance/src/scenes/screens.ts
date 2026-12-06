@@ -9,6 +9,8 @@ import { H, W } from '../stage.ts';
 
 export function registerScreens(wing: WingContext): void {
   wing.scenes.register('title', {
+    pause: false,
+    front: true,
     label: '标题',
     icon: '💌',
     setup(game: PlayGame, w: WingContext) {
@@ -40,6 +42,8 @@ export function registerScreens(wing: WingContext): void {
   });
 
   wing.scenes.register('end', {
+
+    pause: false,
     label: '星空祭',
     icon: '🌌',
     setup(game: PlayGame, w: WingContext) {

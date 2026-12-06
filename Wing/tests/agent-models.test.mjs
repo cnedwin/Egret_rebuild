@@ -52,7 +52,7 @@ test("Codex's own list of models is read, and its most capable model plans and b
   assert.deepEqual(models[1].efforts, ['low', 'medium', 'high', 'xhigh', 'max']);
   assert.equal(defaultModel('codex', 'plan', models), 'best');
   assert.equal(defaultModel('codex', 'build', models), 'best');
-  assert.equal(defaultModel('codex', 'fix', models), '');
+  assert.equal(defaultModel('codex', 'fix', models), 'best');
   assert.equal(defaultModel('claude', 'plan'), '');
   // Without a list, Codex keeps its own choice.
   assert.deepEqual(codexModels(codexHome(t)), []);
@@ -63,7 +63,7 @@ test('each phase has its model and effort, the creator may choose others, and wh
   const models = codexModels(codexHome(t, MODELS));
   assert.deepEqual(agentChoice({}, 'codex', 'plan', models), { model: 'best', effort: 'xhigh' });
   assert.deepEqual(agentChoice({}, 'codex', 'build', models), { model: 'best', effort: 'high' });
-  assert.deepEqual(agentChoice({}, 'codex', 'fix', models), { model: '', effort: 'medium' });
+  assert.deepEqual(agentChoice({}, 'codex', 'fix', models), { model: 'best', effort: 'medium' });
   assert.deepEqual(agentChoice({}, 'claude', 'plan', []), { model: '', effort: 'xhigh' });
   const raw = {
     studioAgents: {

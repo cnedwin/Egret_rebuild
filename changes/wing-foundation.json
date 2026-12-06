@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Every game made in Egret Wing gets settings, two languages, saves, a pause menu and credits",
+    "body": "Games made in Egret Wing had their systems working and nothing a player expects around them. Wing's runtime now gives every game a foundation built from the engine's own save store and data views, so it also works in mini-games. `wing.text` shows the words of a `strings` table in Chinese or English. `wing.settings` keeps volumes, language and less shaking, and Wing's own music and voices now follow them. `wing.progress` keeps versioned save slots with migrations. Escape or a pad's Start opens a pause menu. A screen registered as the `front` gets Settings, Credits and Continue. Every skeleton's title uses it. The studio checks each new game for eleven items of readiness, asks once for what is missing and reports the score. Codex now works with its strongest model in every phase."
+  },
+  "zh": {
+    "title": "Egret Wing 做的每个游戏都有设置、双语、存档、暂停菜单和制作人员",
+    "body": "此前在 Egret Wing 里做的游戏，系统都在运转，周围却没有玩家期待的任何东西。现在 Wing 的运行时为每个游戏提供一层基础。它由引擎自己的存档组件和数据界面拼成，小游戏里也能用。`wing.text` 按中文或英文显示 `strings` 表里的文字。`wing.settings` 保存音量、语言和“减少晃动”，Wing 自己的音乐和语音也会跟随这些设置。`wing.progress` 提供带版本和升级步骤的存档槽位。按 Esc 或手柄的 Start 键会打开暂停菜单。注册为 `front` 的画面会自动加上“设置”“制作人员”和“继续”；每个骨架的标题页都已用上。工作室会按十一项检查每个新游戏离上线还差什么，缺什么就请 AI 补一次，并在回复里给出得分。Codex 现在每个阶段都使用它最强的模型。"
+  }
+}

@@ -26,6 +26,7 @@ import {
   undrawnArtPrompt
 } from './game-design.mjs';
 import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
+import { readiness, readinessPrompt, readinessWanted } from './commercial-readiness.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
@@ -216,6 +217,31 @@ ${
 }
 
 /** The calls through which the game speaks to Wing. */
+/** What a game ready for players has beyond its systems, and the pieces Wing gives every game for it. */
+const FOUNDATION_SECTION = `## The foundation
+
+A game ready for players has more than its systems, and Wing gives every game the pieces. Use them from the first
+milestone; Wing checks for each and asks for what is missing (see Checks).
+
+- **Two languages.** Every word the player reads is a row of tables.json's \`strings\` table,
+  \`{ "id": "start", "zh": "开始游戏", "en": "Start" }\`, shown with \`wing.text('start')\`; \`{n}\` in a word is filled by
+  \`wing.text('wave', { n: 3 })\`. Write the Chinese and the English of each. Names and lines of content may stay in data
+  tables, with a column per language, chosen by \`wing.language\`.
+- **The front.** Register the title with \`{ pause: false, front: { resume } }\`. Wing adds Settings (volumes, language,
+  less shaking), Credits and, when a save exists, Continue, which calls \`resume(game, wing)\`. Fill tables.json's
+  \`credits\` table, rows \`{ role, name }\`. \`wing.theme({ panel, accent })\` gives Wing's screens the game's colours.
+- **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
+  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`
+  \`pauseButton: true\` so a phone can pause.
+- **Saves.** A game longer than one sitting saves with \`wing.progress.save('auto', state)\` at the moments a player
+  expects (a turn, a level, a day), and continues with \`wing.progress.load('auto')\`. When its state changes shape,
+  \`wing.progress.configure({ version, migrations })\` brings older saves forward. A short game keeps its record so.
+- **Phones.** Every action is reachable by a finger as well as by keys.
+- **A new player.** The first screens of play teach the controls and the goal while the player plays:
+  \`game.hints([{ action, key, pad, touch }])\`, and a first level or turn that asks one thing at a time.
+- **Music and sound.** Music for each mood (\`game.music.play\`), and a sound for every action, hit, gain, loss and button.
+`;
+
 const HOOKS_SECTION = `## Wing's hooks
 
 \`wing.tune\`, \`wing.table\`, \`wing.asset\`, \`wing.slot2d\` / \`wing.slot3d\`, \`wing.act(thing, move)\` when a slot's
@@ -340,6 +366,8 @@ ${
    pick-of-three cards, a combo system or a score rank, stay out unless the description names them: list the ones that
    fit as genes (see Genes), and the creator adds them later. This is about mechanics: the motion, effects and sound
    that answer the player (see Feel) belong to every game.
+10. **Ready for players.** Everything of The foundation, from the first milestone: two languages, a front with
+   settings and credits, pause, saves that continue, play by finger, a way in for a new player, music and sounds.
 
 ## A game named in the description
 
@@ -426,6 +454,7 @@ player) applies; their commands, test runs and project layout do not.
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
   Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 
+${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -922,6 +951,7 @@ ${ENGINE_SECTION}
   adds it there too.
 - Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 
+${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -1765,6 +1795,25 @@ export async function runStudio({
   let engine = await repairEngine();
   if (runTests) report('check', '🧪 正在运行游戏的规则测试…');
   await repairTests(2, { final: true });
+  // What a game ready for players has, asked for once: the foundation of a game built in part, everything of a whole
+  // one. An edit that builds no milestone is not asked: the creator asked for something else.
+  if (!edit || writeTests) {
+    const missing = readinessWanted(
+      readiness(dir, { tests, plan: readStudioPlan(dir), undrawn: complete ? undrawnArt(dir) : [] }),
+      { complete }
+    );
+    if (missing.length) {
+      report(
+        'check',
+        `🚀 离可以上线还差 ${missing.length} 项（${missing.map(item => item.label).join('、')}），正在请 AI 补上…`
+      );
+      const asked = await turn(readinessPrompt(missing));
+      if (asked.ok) {
+        engine = await repairEngine(1);
+        await repairTests(1, { final: true });
+      }
+    }
+  }
 
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
@@ -1820,6 +1869,16 @@ export async function runStudio({
     answers,
     worked: workedSummary(worked),
     design: designSummary(dir),
+    ...(!edit || writeTests
+      ? {
+          readiness: readiness(dir, {
+            tests,
+            plan: readStudioPlan(dir),
+            undrawn: complete ? undrawnArt(dir) : [],
+            shell: playtests.filter(round => !round.skipped).at(-1)?.shell
+          })
+        }
+      : {}),
     tests,
     ...(plan ? { plan, milestones } : {})
   };

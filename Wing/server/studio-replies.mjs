@@ -4,6 +4,7 @@
  * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
  */
 import { testsLine } from './game-tests.mjs';
+import { readinessLine } from './commercial-readiness.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -304,6 +305,7 @@ export function studioEditReply(edit) {
     `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
     engine,
     testsLine(edit.tests),
+    readinessLine(edit.readiness),
     playtestLine(edit.playtests)
   ]
     .filter(Boolean)

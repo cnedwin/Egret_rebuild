@@ -5,6 +5,8 @@ import { H, W } from '../stage.ts';
 
 export function registerTitle(wing: WingContext): void {
   wing.scenes.register('title', {
+    pause: false,
+    front: true,
     label: '标题',
     icon: '🏯',
     setup(game: PlayGame, w: WingContext) {

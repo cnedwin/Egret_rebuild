@@ -858,6 +858,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/commercial-readiness.mjs",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
       "path": "Wing/server/desktop-runtime.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -1506,6 +1510,10 @@
       "originRole": "First-party regression for marks on the paused stage: marks checked, the marked frame and attached pictures handed to the agent and removed after, and in a browser the pen, pins, notes and the frame sent with the edit."
     },
     {
+      "path": "Wing/tests/commercial-readiness.test.mjs",
+      "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
+    },
+    {
       "path": "Wing/tests/export-notices.test.mjs",
       "originRole": "First-party regression for original engine notices in the standalone HTML, source ZIP and mini-game ZIP."
     },
@@ -1620,6 +1628,10 @@
     {
       "path": "Wing/tests/fixtures/replays/autumn-fox/replay.json",
       "originRole": "Turns OpenAI Codex CLI wrote in Egret Wing's studio for a first-party benchmark description, recorded by Wing and folded by Wing/scripts/studio-replay-fixture.mjs into a replay fixture; AI-generated game code kept unchanged apart from text normalization; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/game-foundation.test.mjs",
+      "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },
     {
       "path": "Wing/tests/game-studio.test.mjs",

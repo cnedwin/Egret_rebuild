@@ -690,11 +690,15 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   const steps = agent.calls().slice(1);
   assert.deepEqual(
     steps.map(call => /^MILESTONE (\d) of (\d): (.+)\./.exec(call.specification)?.slice(1)),
-    [['1', '2', '海湾与拾贝'], undefined]
+    [['1', '2', '海湾与拾贝'], undefined, undefined]
   );
   // Then it is told once of the slots its code shows that it did not declare.
   assert.match(steps[1].specification, /^Wing could not match the game's art slots to its code/);
   assert.match(steps[1].specification, /shows the slot `seal-hero`, which wing\.game\.json does not declare/);
+  // And, its core built, once of the foundation it lacks: the items of the first milestone, not the whole game's.
+  assert.match(steps[2].specification, /^Wing checked the game against what a game ready for players has/);
+  assert.match(steps[2].specification, /- 中英双语: /);
+  assert.doesNotMatch(steps[2].specification, /- 存档与继续: |- 制作人员表: /);
   assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
   assert.match(steps[0].specification, /on the skeleton of the whole game/);
   assert.match(steps[0].specification, /This is the version the creator plays first/);
@@ -702,7 +706,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   const worksWith = call => call.args.filter(arg => /^model(_reasoning_effort)?=/.test(arg));
   assert.deepEqual(worksWith(first), ['model="model-best"', 'model_reasoning_effort="xhigh"']);
   assert.deepEqual(worksWith(steps[0]), ['model="model-best"', 'model_reasoning_effort="high"']);
-  assert.deepEqual(worksWith(steps[1]), ['model_reasoning_effort="medium"']);
+  assert.deepEqual(worksWith(steps[1]), ['model="model-best"', 'model_reasoning_effort="medium"']);
 
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
@@ -731,7 +735,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
   assert.match(
     told,
-    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 默认模型 · medium/
+    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 model-best · medium/
   );
   // The design the game is built to, and its rule tests as Wing ran them.
   assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 6 节，美术 4 项、声音 3 项、验收 2 条/);
@@ -772,9 +776,10 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     milestone: card.milestone
   });
   assert.equal(grown.status, 200, grown.error);
-  const asked = agent.calls().at(-1);
-  assert.match(asked.specification, /# Change this game in Egret Wing/);
+  const asked = agent.calls().findLast(call => /# Change this game in Egret Wing/.test(call.specification));
   assert.match(asked.specification, /Build milestone 2 of 2 of plan\.json: 潮汐与结局\./);
+  // The last milestone made the game whole, and it was asked once for all a game ready for players has.
+  assert.match(agent.calls().at(-1).specification, /^Wing checked the game against what a game ready for players has/);
   assert.match(asked.specification, /This is the last milestone/);
   assert.match(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /milestone 2: the tide/);
   assert.deepEqual(
@@ -847,8 +852,10 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   );
   assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
   assert.ok(!first.args.includes('Bash'));
-  // One turn writes the game; the next is told of the slots its code shows that it did not declare.
-  assert.equal(claude.calls().length, 2);
+  // One turn writes the game; the next is told of the slots its code shows that it did not declare, and the last of
+  // the foundation it lacks.
+  assert.equal(claude.calls().length, 3);
+  assert.match(claude.calls()[2].specification, /^Wing checked the game against what a game ready for players has/);
   assert.match(claude.calls()[1].specification, /^Wing could not match the game's art slots to its code/);
   assert.equal(created.project.plan, undefined);
   assert.equal(created.project.title, '海湾拾贝');
@@ -955,7 +962,11 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   // 「继续搭建」, in the creator's words, builds the next milestone.
   const next = await wing.call(`/api/projects/${id}/iterate`, { prompt: '继续搭建' });
   assert.equal(next.status, 200, next.error);
-  assert.match(agent.calls().at(-1).specification, /Build milestone 2 of 2 of plan\.json/);
+  const building = agent.calls().findLast(call => /# Change this game in Egret Wing/.test(call.specification));
+  assert.match(building.specification, /Build milestone 2 of 2 of plan\.json/);
+  // The last milestone makes the game whole: it is asked once for all a game ready for players has, saves included.
+  assert.match(agent.calls().at(-1).specification, /^Wing checked the game against what a game ready for players has/);
+  assert.match(agent.calls().at(-1).specification, /- 存档与继续: /);
   assert.deepEqual(
     next.project.plan.milestones.map(milestone => milestone.done),
     [true, true]
@@ -2136,7 +2147,9 @@ test('a plan gives its scale in counts of table rows, and a built game short of 
   assert.equal(outcome.ok, true, outcome.error);
   assert.match(asked[1], /^MILESTONE 1 of 1: 天下\./);
   assert.match(asked[2], /^The game is smaller than plan\.json's scale:\n- `cities` holds 6 rows of the 40/);
-  assert.equal(asked.length, 3);
+  // Then, whole, once for what a game ready for players has.
+  assert.match(asked[3], /^Wing checked the game against what a game ready for players has/);
+  assert.equal(asked.length, 4);
 
   // An edit is held to the scale only when it builds the last milestone: a later change is not asked to refill it.
   const edit = completing =>

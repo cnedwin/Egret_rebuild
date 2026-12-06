@@ -145,7 +145,699 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
   };
 }
 
-function createWingController(mode, initialConfig) {
+// =============================================================================
+// THE FOUNDATION: what every commercial game has and no game should write again.
+// Settings saved and applied, the game's words in its two languages, saves kept
+// by version in slots, a pause menu and the credits. Built from the engine's own
+// pieces (`createSaveStore`, `game.show`, `game.pause`), so it works wherever the
+// engine does, a mini-game included.
+// =============================================================================
+
+/** The words of Wing's own screens, in the two languages a game is played in. */
+const SHELL_WORDS = {
+  zh: {
+    paused: '暂停',
+    resume: '继续游戏',
+    settings: '设置',
+    title: '回到标题',
+    leave: '回到标题？没有保存的进度会丢失。',
+    yes: '确定',
+    no: '取消',
+    credits: '制作人员',
+    close: '关闭',
+    music: '音乐',
+    sfx: '音效',
+    voice: '语音',
+    language: '语言',
+    calm: '减少晃动和闪光',
+    madeWith: '使用 Egret Engine 7 与 Egret Wing 制作',
+    continue: '继续',
+    art: '美术'
+  },
+  en: {
+    paused: 'Paused',
+    resume: 'Resume',
+    settings: 'Settings',
+    title: 'Title screen',
+    leave: 'Back to the title? Progress not saved will be lost.',
+    yes: 'Leave',
+    no: 'Stay',
+    credits: 'Credits',
+    close: 'Close',
+    music: 'Music',
+    sfx: 'Sound effects',
+    voice: 'Voice',
+    language: 'Language',
+    calm: 'Reduce shaking and flashes',
+    madeWith: 'Made with Egret Engine 7 and Egret Wing',
+    continue: 'Continue',
+    art: 'Art'
+  }
+};
+
+/** The languages a game is played in, by the column a `strings` row gives each. */
+const SHELL_LANGUAGES = ['zh', 'en'];
+
+/** Storage for saves: the browser's, or one in memory where the page has none. */
+function shellStorage(kit) {
+  try {
+    if (typeof kit?.browserSaveStorage === 'function') return kit.browserSaveStorage();
+  } catch {}
+  try {
+    if (typeof kit?.createMemorySaveStorage === 'function') return kit.createMemorySaveStorage();
+  } catch {}
+  const memory = new Map();
+  return {
+    getItem: key => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => void memory.set(key, String(value)),
+    removeItem: key => void memory.delete(key)
+  };
+}
+
+/**
+ * A versioned save, as the engine's `createSaveStore` keeps it: older saves brought forward by `migrations`, one it
+ * cannot read kept aside rather than lost, a refused write answered with false. A bundle without the kit keeps the
+ * same shape without migrations.
+ */
+function openShellStore(kit, storage, options, problems) {
+  const onProblem = problem => {
+    problems.push(`${problem.kind} ${problem.key}`);
+    if (problems.length > 20) problems.shift();
+  };
+  if (typeof kit?.createSaveStore === 'function') {
+    try {
+      return kit.createSaveStore({ ...options, storage, onProblem });
+    } catch (error) {
+      onProblem({ kind: 'unreadable', key: options.key, cause: error });
+    }
+  }
+  let data = options.defaults();
+  try {
+    const raw = storage.getItem(options.key);
+    if (raw) data = JSON.parse(raw).data ?? data;
+  } catch {}
+  const write = () => {
+    try {
+      storage.setItem(options.key, JSON.stringify({ version: options.version, savedAt: Date.now(), data }));
+      return true;
+    } catch {
+      onProblem({ kind: 'write-failed', key: options.key });
+      return false;
+    }
+  };
+  return {
+    get data() {
+      return data;
+    },
+    loadedVersion: undefined,
+    save(next = data) {
+      data = next;
+      return write();
+    },
+    update(change) {
+      const copy = JSON.parse(JSON.stringify(data));
+      const result = change(copy);
+      data = result === undefined ? copy : result;
+      return write();
+    },
+    reset() {
+      data = options.defaults();
+      return write();
+    },
+    remove() {
+      try {
+        storage.removeItem(options.key);
+      } catch {}
+    }
+  };
+}
+
+/**
+ * The foundation of a game: its settings, its words, its saves, its pause menu and its credits. `deps` gives what it
+ * stands on: the engine's kit, the project, the game once it plays, the game's tables and screens, whether Wing is
+ * playing it by itself, and how Wing's own sounds take the volumes.
+ */
+function createWingShell(deps) {
+  const { kit, projectId, runtime, tables, boot } = deps;
+  const storage = shellStorage(kit);
+  const problems = [];
+  // The language the game is written in first: the one it starts in, and the one a word without a translation shows.
+  const primary = SHELL_LANGUAGES.includes(boot.language) ? boot.language : 'zh';
+  const asked = typeof window !== 'undefined' ? new URLSearchParams(window.location?.search || '').get('lang') : null;
+  const defaults = () => ({ music: 0.8, sfx: 0.9, voice: 1, language: primary, calm: false });
+  const settingsStore = openShellStore(
+    kit,
+    storage,
+    { key: `wing-settings:${projectId}`, version: 1, defaults },
+    problems
+  );
+  const values = { ...defaults(), ...(settingsStore.data || {}) };
+  if (SHELL_LANGUAGES.includes(asked)) values.language = asked;
+  if (!SHELL_LANGUAGES.includes(values.language)) values.language = primary;
+  const listeners = new Set();
+  // What a playtest is told of the foundation: what was opened, which words were asked for and not found.
+  const report = {
+    settingsOpened: 0,
+    pauseOpened: 0,
+    creditsOpened: 0,
+    languageChanges: 0,
+    textCalls: 0,
+    missingText: new Set(),
+    untranslated: new Set(),
+    saves: 0,
+    loads: 0
+  };
+  let theme = { panel: 0x172033, accent: 0x2f7dd1 };
+  let systemCalm = null;
+  let pauseView = null;
+  let settingsView = null;
+  let creditsView = null;
+  let pauseItems = [];
+
+  const game = () => runtime.rawGame;
+  const words = key => SHELL_WORDS[values.language]?.[key] ?? SHELL_WORDS.zh[key] ?? key;
+
+  /** The volumes and the calm on the game: its effects, its music, and Wing's own sounds. */
+  function apply() {
+    const g = game();
+    if (g) {
+      try {
+        g.sfx.volume = values.sfx;
+      } catch {}
+      try {
+        if (g.music) g.music.volume = 0.6 * values.music;
+      } catch {}
+      try {
+        if (systemCalm === null) systemCalm = Boolean(g.reducedMotion);
+        g.reducedMotion = values.calm ? true : systemCalm;
+      } catch {}
+    }
+    deps.onVolumes?.(values);
+  }
+
+  function setSettings(patch = {}) {
+    const before = values.language;
+    for (const key of ['music', 'sfx', 'voice']) {
+      if (patch[key] !== undefined) {
+        values[key] = Math.max(0, Math.min(1, Math.round(Number(patch[key]) * 10) / 10 || 0));
+      }
+    }
+    if (SHELL_LANGUAGES.includes(patch.language)) values.language = patch.language;
+    if (patch.calm !== undefined) values.calm = Boolean(patch.calm);
+    settingsStore.save({ ...values });
+    apply();
+    const languageChanged = values.language !== before;
+    if (languageChanged) report.languageChanges += 1;
+    for (const listener of [...listeners]) {
+      try {
+        listener({ ...values }, { languageChanged });
+      } catch (error) {
+        runtime.errors?.push(String(error?.message || error));
+      }
+    }
+    return { ...values };
+  }
+
+  // The game's words: a `strings` table of rows `{ id, zh, en }`, read again whenever the table is replaced.
+  let indexed = null;
+  let index = new Map();
+  function stringsIndex() {
+    const table = tables.strings;
+    if (table !== indexed) {
+      indexed = table;
+      index = new Map();
+      const rows = Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [];
+      for (const row of rows) if (row && row.id !== undefined) index.set(String(row.id), row);
+    }
+    return index;
+  }
+
+  function text(key, params) {
+    report.textCalls += 1;
+    const id = String(key);
+    const row = stringsIndex().get(id);
+    let word;
+    if (!row) {
+      report.missingText.add(id);
+      word = id;
+    } else {
+      word = row[values.language];
+      if (word === undefined || word === null || word === '') {
+        report.untranslated.add(id);
+        word = row[primary] ?? SHELL_LANGUAGES.map(language => row[language]).find(Boolean) ?? id;
+      }
+    }
+    return String(word).replace(/\{(\w+)\}/g, (whole, name) =>
+      params && params[name] !== undefined ? String(params[name]) : whole
+    );
+  }
+
+  // Saves in slots, each its own versioned store; an index says which slots hold a save and when it was made.
+  let progressOptions = { version: 1, defaults: () => ({}), migrations: undefined };
+  const stores = new Map();
+  const indexStore = openShellStore(
+    kit,
+    storage,
+    { key: `wing-progress:${projectId}`, version: 1, defaults: () => ({ slots: {} }) },
+    problems
+  );
+  const slotName = slot => String(slot ?? 'auto');
+  function storeFor(slot) {
+    const name = slotName(slot);
+    if (!stores.has(name)) {
+      stores.set(
+        name,
+        openShellStore(kit, storage, { key: `wing-progress:${projectId}:${name}`, ...progressOptions }, problems)
+      );
+    }
+    return stores.get(name);
+  }
+  const progress = {
+    configure(options = {}) {
+      progressOptions = {
+        version: Number.isInteger(options.version) && options.version > 0 ? options.version : 1,
+        defaults: typeof options.defaults === 'function' ? options.defaults : () => ({}),
+        migrations: options.migrations
+      };
+      stores.clear();
+    },
+    save(slot, data) {
+      if (data === null || typeof data !== 'object') return false;
+      const saved = storeFor(slot).save(JSON.parse(JSON.stringify(data)));
+      if (saved) {
+        indexStore.update(index => {
+          index.slots = index.slots || {};
+          index.slots[slotName(slot)] = { savedAt: Date.now(), version: progressOptions.version };
+        });
+        report.saves += 1;
+      }
+      return saved;
+    },
+    load(slot) {
+      if (!progress.has(slot)) return null;
+      report.loads += 1;
+      return JSON.parse(JSON.stringify(storeFor(slot).data));
+    },
+    has(slot) {
+      return Boolean(indexStore.data?.slots?.[slotName(slot)]);
+    },
+    list() {
+      return Object.entries(indexStore.data?.slots || {})
+        .map(([slot, meta]) => ({ slot, savedAt: Number(meta?.savedAt) || 0 }))
+        .sort((a, b) => b.savedAt - a.savedAt);
+    },
+    latest() {
+      return progress.list()[0] ?? null;
+    },
+    erase(slot) {
+      storeFor(slot).remove();
+      stores.delete(slotName(slot));
+      indexStore.update(index => {
+        if (index.slots) delete index.slots[slotName(slot)];
+      });
+    }
+  };
+
+  function firstScene() {
+    const listed = deps.scenes?.()?.list?.() || [];
+    return listed[0]?.id ?? null;
+  }
+
+  function closeView(view) {
+    try {
+      view?.close();
+    } catch {}
+  }
+
+  /** Holds the game while one of Wing's screens is open; says whether it was paused already. */
+  function holdGame() {
+    const g = game();
+    if (!g) return false;
+    const already = Boolean(g.paused);
+    try {
+      if (!already) g.pause();
+    } catch {}
+    runtime.shellPaused = true;
+    return already;
+  }
+
+  function releaseGame(wasPaused) {
+    runtime.shellPaused = Boolean(pauseView || settingsView || creditsView);
+    const g = game();
+    if (!runtime.shellPaused && g && !wasPaused) {
+      try {
+        g.resume();
+      } catch {}
+    }
+  }
+
+  // A card in the middle of a veil over the whole screen, so that the game behind it recedes.
+  const panel = (width, height, children) => ({
+    type: 'panel',
+    name: 'veil',
+    width: '100%',
+    height: '100%',
+    color: 0x05080f,
+    alpha: 0.62,
+    layout: 'free',
+    children: [
+      {
+        type: 'panel',
+        name: 'card',
+        card: true,
+        color: theme.panel,
+        anchor: 'center',
+        width,
+        height,
+        padding: 18,
+        layout: 'column',
+        gap: 10,
+        children
+      }
+    ]
+  });
+
+  const pause = {
+    enabled: true,
+    get paused() {
+      return Boolean(pauseView);
+    },
+    items(list = []) {
+      pauseItems = (Array.isArray(list) ? list : [])
+        .filter(item => item && typeof item.tap === 'function' && item.text)
+        .slice(0, 4)
+        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap }));
+    },
+    open() {
+      const g = game();
+      if (!g || pauseView || settingsView || deps.autoplay || typeof g.show !== 'function') return false;
+      holdGame();
+      report.pauseOpened += 1;
+      const close = () => pause.close();
+      const leave = firstScene();
+      const current = deps.scenes?.()?.current;
+      const showLeave = Boolean(leave && current && current !== leave);
+      const buttons = [
+        { type: 'button', name: 'resume', text: words('resume'), color: theme.accent, height: 48 },
+        { type: 'button', name: 'settings', text: words('settings'), height: 44 },
+        ...pauseItems.map(item => ({ type: 'button', name: item.id, text: item.text, height: 44 })),
+        ...(showLeave ? [{ type: 'button', name: 'title', text: words('title'), height: 44 }] : [])
+      ];
+      const bind = {
+        resume: { tap: close },
+        settings: {
+          tap: () => {
+            closeView(pauseView);
+            pauseView = null;
+            openSettings({ back: () => pause.open() });
+          }
+        }
+      };
+      for (const item of pauseItems) {
+        bind[item.id] = {
+          tap: () => {
+            pause.close();
+            item.tap();
+          }
+        };
+      }
+      if (showLeave) {
+        bind.title = {
+          tap: async () => {
+            const sure =
+              typeof g.confirm === 'function'
+                ? await g.confirm(words('leave'), { yes: words('yes'), no: words('no') })
+                : true;
+            if (!sure) return;
+            pause.close();
+            void deps.scenes?.()?.goto(leave);
+          }
+        };
+      }
+      pauseView = g.show(
+        {
+          label: words('paused'),
+          modal: true,
+          area: 'screen',
+          root: panel(320, 70 + buttons.length * 54, [
+            { type: 'text', name: 'heading', text: words('paused'), size: 26, bold: true, align: 'center', height: 36 },
+            ...buttons
+          ])
+        },
+        { initialFocus: 'resume', dismiss: close, resume: close, bind }
+      );
+      return true;
+    },
+    close() {
+      if (!pauseView) return;
+      closeView(pauseView);
+      pauseView = null;
+      releaseGame(false);
+    }
+  };
+
+  /** The settings over the game, which waits until they close. `back` is shown again after, as the pause menu is. */
+  function openSettings({ back = null } = {}) {
+    const g = game();
+    if (!g || settingsView || typeof g.show !== 'function') return false;
+    const wasPaused = back ? false : holdGame();
+    runtime.shellPaused = true;
+    report.settingsOpened += 1;
+    const before = values.language;
+    const view = { ...values };
+    const finish = () => {
+      closeView(settingsView);
+      settingsView = null;
+      const languageChanged = values.language !== before;
+      if (back) back();
+      else releaseGame(wasPaused);
+      // The game's words are drawn again in the language chosen: its screen is set up anew from its state.
+      if (languageChanged && !back) {
+        const scenes = deps.scenes?.();
+        if (scenes?.current) void scenes.goto(scenes.current);
+      }
+    };
+    const change = patch => Object.assign(view, setSettings(patch));
+    const volumeRow = key => ({
+      type: 'panel',
+      layout: 'row',
+      gap: 8,
+      height: 40,
+      children: [
+        { type: 'text', name: `${key}Label`, text: words(key), width: 110, align: 'left' },
+        { type: 'button', name: `${key}Down`, text: '−', width: 44 },
+        { type: 'bar', name: key, value: values[key], color: theme.accent, width: 'fill' },
+        { type: 'button', name: `${key}Up`, text: '+', width: 44 }
+      ]
+    });
+    const bind = { close: { tap: finish } };
+    for (const key of ['music', 'sfx', 'voice']) {
+      bind[key] = { value: state => state[key] };
+      bind[`${key}Down`] = { tap: state => change({ [key]: state[key] - 0.1 }) };
+      bind[`${key}Up`] = { tap: state => change({ [key]: state[key] + 0.1 }) };
+    }
+    for (const language of SHELL_LANGUAGES) {
+      bind[`lang_${language}`] = { checked: state => state.language === language, tap: () => change({ language }) };
+    }
+    bind.calm = { checked: state => state.calm, tap: state => change({ calm: !state.calm }) };
+    settingsView = g.show(
+      {
+        label: words('settings'),
+        modal: true,
+        area: 'screen',
+        root: panel(440, 440, [
+          { type: 'text', name: 'heading', text: words('settings'), size: 26, bold: true, align: 'center', height: 36 },
+          volumeRow('music'),
+          volumeRow('sfx'),
+          volumeRow('voice'),
+          {
+            type: 'panel',
+            layout: 'row',
+            gap: 8,
+            height: 40,
+            children: [
+              { type: 'text', name: 'languageLabel', text: words('language'), width: 110, align: 'left' },
+              { type: 'toggle', name: 'lang_zh', text: '中文', width: 'fill' },
+              { type: 'toggle', name: 'lang_en', text: 'English', width: 'fill' }
+            ]
+          },
+          { type: 'toggle', name: 'calm', text: words('calm'), height: 40 },
+          { type: 'space', height: 'fill' },
+          { type: 'button', name: 'close', text: words('close'), color: theme.accent, height: 46 }
+        ])
+      },
+      { state: view, initialFocus: 'close', dismiss: finish, bind }
+    );
+    return true;
+  }
+
+  /** The people and tools that made the game: the `credits` table's rows, the art's makers, the engine. */
+  function openCredits() {
+    const g = game();
+    if (!g || creditsView || typeof g.show !== 'function') return false;
+    const wasPaused = holdGame();
+    report.creditsOpened += 1;
+    const table = tables.credits;
+    const rows = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
+      .filter(row => row && (row.name || row.role))
+      .slice(0, 10)
+      .map(row => `${row.role ? `${row.role}　` : ''}${row.name ?? ''}`);
+    const art = Array.isArray(boot.artBy) && boot.artBy.length ? [`${words('art')}　${boot.artBy.join('、')}`] : [];
+    const lines = [...rows, ...art, words('madeWith')];
+    const finish = () => {
+      closeView(creditsView);
+      creditsView = null;
+      releaseGame(wasPaused);
+    };
+    creditsView = g.show(
+      {
+        label: words('credits'),
+        modal: true,
+        area: 'screen',
+        root: panel(460, 150 + lines.length * 34, [
+          {
+            type: 'text',
+            name: 'heading',
+            text: boot.title ? String(boot.title) : words('credits'),
+            size: 26,
+            bold: true,
+            align: 'center',
+            height: 38
+          },
+          ...lines.map((line, at) => ({
+            type: 'text',
+            name: `line${at}`,
+            text: line,
+            size: 17,
+            align: 'center',
+            height: 28
+          })),
+          { type: 'space', height: 'fill' },
+          { type: 'button', name: 'close', text: words('close'), color: theme.accent, height: 44 }
+        ])
+      },
+      { initialFocus: 'close', dismiss: finish, bind: { close: { tap: finish } } }
+    );
+    return true;
+  }
+
+  /**
+   * On the game's front (a screen registered with `front`), a row of Wing's buttons along its foot: Continue when a
+   * save exists and the screen says how to resume it, then Settings and Credits.
+   */
+  function front(g) {
+    const current = deps.scenes?.()?.current;
+    const declared = current ? deps.sceneFront?.(current) : null;
+    if (!declared || typeof g?.button !== 'function') return;
+    const resume = typeof declared === 'object' && typeof declared.resume === 'function' ? declared.resume : null;
+    const items = [
+      ...(resume && progress.latest() ? [{ text: words('continue'), tap: () => resume(g, deps.wing?.()) }] : []),
+      { text: words('settings'), tap: () => openSettings() },
+      { text: words('credits'), tap: () => openCredits() }
+    ];
+    const width = runtime.designWidth || 960;
+    const height = runtime.designHeight || 540;
+    const y = typeof declared === 'object' && Number.isFinite(declared.y) ? declared.y : height - 40;
+    const each = Math.min(150, (width - 40) / items.length - 12);
+    items.forEach((item, at) => {
+      const x = width / 2 + (at - (items.length - 1) / 2) * (each + 12);
+      g.button(
+        item.text,
+        { x, y, width: each, height: 44, color: at === 0 && resume ? theme.accent : theme.panel },
+        () => {
+          try {
+            g.sfx?.play?.('click');
+          } catch {}
+          item.tap();
+        }
+      );
+    });
+  }
+
+  /** Whether the screen shown now may be paused: one registered with `pause: false`, such as a title, may not. */
+  function pausable() {
+    const current = deps.scenes?.()?.current;
+    if (current && deps.sceneAllows && !deps.sceneAllows(current)) return false;
+    return pause.enabled !== false;
+  }
+
+  // An exported game pauses itself when the page is hidden or loses focus; the stage inside Wing does not, as the
+  // creator clicks the workbench around it all the time.
+  if (typeof window !== 'undefined' && window.parent === window && typeof document !== 'undefined') {
+    const away = () => {
+      if (!deps.autoplay && runtime.rawGame && !pauseView && !settingsView && !creditsView && pausable()) pause.open();
+    };
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') away();
+    });
+    window.addEventListener?.('blur', away);
+  }
+
+  return {
+    settings: {
+      get values() {
+        return { ...values };
+      },
+      set: setSettings,
+      open: () => openSettings(),
+      onChange(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }
+    },
+    text,
+    get language() {
+      return values.language;
+    },
+    progress,
+    pause,
+    credits: openCredits,
+    theme(next = {}) {
+      for (const key of ['panel', 'accent']) if (Number.isFinite(next[key])) theme[key] = next[key];
+      return { ...theme };
+    },
+    /** After each setup of the game: the settings on it again, and the pause button where the game asked for one. */
+    afterSetup(g, options = {}) {
+      apply();
+      if (options.pauseButton && typeof g?.button === 'function' && !deps.autoplay && pausable()) {
+        const at = typeof options.pauseButton === 'object' ? options.pauseButton : {};
+        const width = runtime.designWidth || 960;
+        g.button('II', { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel }, () =>
+          pause.open()
+        );
+      }
+      front(g);
+    },
+    /** Each frame, before the game's update: Escape or a pad's Start opens the pause menu. */
+    watch(g) {
+      if (deps.autoplay || !g?.keys || pauseView || settingsView || creditsView || g.asking) return;
+      try {
+        if (g.keys.pressed('escape', 'pad:start') && pausable()) pause.open();
+      } catch {}
+    },
+    get blocking() {
+      return Boolean(pauseView || settingsView || creditsView);
+    },
+    report() {
+      return {
+        settings: { ...values },
+        settingsOpened: report.settingsOpened,
+        pauseOpened: report.pauseOpened,
+        creditsOpened: report.creditsOpened,
+        languageChanges: report.languageChanges,
+        textCalls: report.textCalls,
+        missingText: [...report.missingText].slice(0, 40),
+        untranslated: [...report.untranslated].slice(0, 40),
+        saves: report.saves,
+        loads: report.loads,
+        slots: progress.list().map(entry => entry.slot),
+        problems: [...problems]
+      };
+    }
+  };
+}
+
+function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
     (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '') ||
@@ -226,6 +918,8 @@ function createWingController(mode, initialConfig) {
     return source ? slots[source] : null;
   }
   let bgmAudioEl = null;
+  /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
+  const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
   /** The music slot whose file plays as `bgmAudioEl`. */
   let bgmSlotId = null;
   /** Music files that could not be played, not tried again as the game's scenes set it up anew. */
@@ -270,7 +964,7 @@ function createWingController(mode, initialConfig) {
       if (bgmAudioEl) bgmAudioEl.pause();
       const music = new Audio(url);
       music.loop = true;
-      music.volume = 0.42;
+      music.volume = 0.42 * shellVolumes.music;
       bgmAudioEl = music;
       bgmSlotId = slotId;
       music.addEventListener?.('error', () => {
@@ -1583,10 +2277,47 @@ function createWingController(mode, initialConfig) {
     return standIns().some(([id]) => id === slotId || belongsTo(id, slotId));
   }
 
+  const shell = createWingShell({
+    kit,
+    projectId,
+    runtime,
+    tables,
+    boot: initialConfig,
+    autoplay: AUTOPLAY,
+    scenes: () => wing.scenes,
+    sceneAllows: id => sceneDefs.get(id)?.pause !== false,
+    sceneFront: id => sceneDefs.get(id)?.front || null,
+    wing: () => wing,
+    onVolumes(values) {
+      shellVolumes.music = values.music;
+      shellVolumes.sfx = values.sfx;
+      shellVolumes.voice = values.voice;
+      try {
+        if (bgmAudioEl) bgmAudioEl.volume = 0.42 * values.music;
+      } catch {}
+    }
+  });
+
   const wing = {
     get mode() {
       return runtime.mode;
     },
+    /** The player's settings: volumes, language and calm, saved and applied; `open()` shows them over the game. */
+    settings: shell.settings,
+    /** A word of the game in the language chosen, from its `strings` table: `wing.text('start')`. */
+    text: shell.text,
+    /** The language the game is shown in now: 'zh' or 'en'. */
+    get language() {
+      return shell.language;
+    },
+    /** Saves in slots, by version, with migrations: `wing.progress.save('auto', state)`, `load`, `latest`. */
+    progress: shell.progress,
+    /** The pause menu: Escape or a pad's Start opens it, `items` adds the game's own choices. */
+    pause: shell.pause,
+    /** Shows the credits: the `credits` table, the makers of the art and the engine. */
+    credits: shell.credits,
+    /** The colours of Wing's own screens: `{ panel, accent }`. */
+    theme: shell.theme,
     /** Whether Wing is playing the game by itself to check it: the stage was opened with `autoplay=1`. */
     get autoplay() {
       return AUTOPLAY;
@@ -1725,7 +2456,7 @@ function createWingController(mode, initialConfig) {
       try {
         if (voiceLine) voiceLine.pause();
         voiceLine = new Audio(url);
-        voiceLine.volume = 0.9 * volume;
+        voiceLine.volume = 0.9 * volume * shellVolumes.voice;
         voiceLine.play().catch(() => {});
         return true;
       } catch {
@@ -2048,7 +2779,10 @@ function createWingController(mode, initialConfig) {
           label: def.label || id,
           icon: def.icon || '🎬',
           setup: def.setup,
-          update: def.update
+          update: def.update,
+          pause: def.pause !== false,
+          // The game's front: Wing adds Settings and Credits to it, and Continue when the game saved and says how.
+          front: def.front || null
         });
         postToWorkbench('scenes-updated', {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
@@ -2612,7 +3346,7 @@ function createWingController(mode, initialConfig) {
         if (replacement) {
           // The slot's file plays in place of the game's own sound, at the volume the game asked for.
           const clip = new Audio(replacement);
-          clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1)));
+          clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
           clip.play().catch(() => {});
           return undefined;
         }
@@ -3178,6 +3912,8 @@ function createWingController(mode, initialConfig) {
 
   // Expose live controller API to stage.html & Playwright/Headless harness
   const api = {
+    shell,
+    getShellReport: () => shell.report(),
     runtime,
     wing,
     cleanupJuiceOverlays,
@@ -3586,7 +4322,15 @@ export async function wingPlay(options) {
     typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play
       ? { play: globalThis.Egret.play }
       : await import('/vendor/egret/egret2d.mjs');
-  const ctrl = createWingController('2d', boot);
+  const ctrl = createWingController(
+    '2d',
+    boot,
+    typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play
+      ? globalThis.Egret
+      : egret2d
+  );
+  // Wing's own options, which the engine does not take.
+  const { pauseButton, ...playOptions } = options;
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
 
@@ -3604,7 +4348,7 @@ export async function wingPlay(options) {
   const weappCanvas = typeof globalThis !== 'undefined' ? globalThis.__WING_WEAPP_MAIN_CANVAS__ : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
   const rawGame = await egret2d.play({
-    ...options,
+    ...playOptions,
     ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
     ...(weappInsets && !options.insets ? { insets: weappInsets } : {}),
     seed: options.seed ?? boot.seed ?? 'egret-wing-7',
@@ -3628,9 +4372,12 @@ export async function wingPlay(options) {
       ctrl.runtime.wrappedGame = wrappedGame;
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
       ctrl.spawnSavedLevelProps();
+      ctrl.shell.afterSetup(g, { pauseButton });
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
+      ctrl.shell.watch(ctrl.runtime.rawGame);
       if (ctrl.runtime.lowEndSim && !ctrl.runtime.replaying) {
         lowEndOdd = !lowEndOdd;
         if (lowEndOdd) return;
@@ -3671,7 +4418,12 @@ export async function wingPlay3d(options) {
           Skeleton3D: window.Egret.Skeleton3D
         }
       : await import('/vendor/egret/egret3d.mjs');
-  const ctrl = createWingController('3d', boot);
+  const ctrl = createWingController(
+    '3d',
+    boot,
+    typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
+  );
+  const { pauseButton, ...playOptions } = options;
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;
@@ -3690,7 +4442,7 @@ export async function wingPlay3d(options) {
   };
 
   const rawGame = await egret3d.play3d({
-    ...options,
+    ...playOptions,
     seed: options.seed ?? boot.seed ?? 'egret-wing-7-3d',
     onError(err) {
       const msg = err?.message || String(err);
@@ -3707,9 +4459,12 @@ export async function wingPlay3d(options) {
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      ctrl.shell.afterSetup(g, { pauseButton });
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
+      ctrl.shell.watch(ctrl.runtime.rawGame);
       stepOne(dt);
     }
   });

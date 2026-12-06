@@ -111,6 +111,13 @@ export interface WingJuice {
 export interface WingScene<Game = PlayGame> {
   readonly label?: string;
   readonly icon?: string;
+  /** False on a screen where pausing means nothing, such as a title or an end: Escape there is the game's own. */
+  readonly pause?: boolean;
+  /**
+   * The game's front, its title: Wing adds Settings and Credits along its foot, and Continue when a save exists and
+   * `resume` says how to go back into it, as `{ resume: (game, wing) => { load(wing.progress.load('auto')); void wing.scenes.goto('map'); } }`.
+   */
+  readonly front?: boolean | { readonly y?: number; resume?(game: Game, wing: WingContext<Game>): void };
   setup?(game: Game, wing: WingContext<Game>): void | Promise<void>;
   update?(seconds: number, game: Game, wing: WingContext<Game>): void;
 }
@@ -128,6 +135,64 @@ export interface WingScenes<Game = PlayGame> {
   step(seconds: number, game?: Game): void;
   readonly current: string | null;
   list(): WingSceneSummary[];
+}
+
+/** The player's settings, saved for the next visit. */
+export interface WingSettingsValues {
+  /** Music volume, 0 to 1. */
+  readonly music: number;
+  /** Sound effects volume, 0 to 1. */
+  readonly sfx: number;
+  /** Voice volume, 0 to 1. */
+  readonly voice: number;
+  /** The language the game is shown in. */
+  readonly language: 'zh' | 'en';
+  /** Less shaking and fainter flashes (`game.reducedMotion`). */
+  readonly calm: boolean;
+}
+
+export interface WingSettings {
+  readonly values: WingSettingsValues;
+  /** Changes settings, saves and applies them; volumes go in steps of 0.1. */
+  set(patch: Partial<WingSettingsValues>): WingSettingsValues;
+  /** Shows Wing's settings screen over the game, which waits until it closes. A changed language sets the screen up again. */
+  open(): boolean;
+  /** Told after each change, with whether the language changed. Returns a function that stops listening. */
+  onChange(listener: (values: WingSettingsValues, change: { readonly languageChanged: boolean }) => void): () => void;
+}
+
+/** How a game's saves are kept: the version it writes, a new game's data, and the steps from older versions. */
+export interface WingProgressOptions<T = Record<string, unknown>> {
+  readonly version?: number;
+  readonly defaults?: () => T;
+  /** `migrations[n]` turns a save of version n into version n + 1. */
+  readonly migrations?: Readonly<Record<number, (data: unknown) => unknown>>;
+}
+
+/** Saves in slots ('auto', 'slot1', …), each kept by version; a save that cannot be read is kept aside, not lost. */
+export interface WingProgress {
+  configure<T = Record<string, unknown>>(options: WingProgressOptions<T>): void;
+  /** Saves an object in a slot; false when the storage refused. */
+  save<T extends object>(slot: string, data: T): boolean;
+  /** The save of a slot, brought to the current version, or null when the slot holds none. */
+  load<T = Record<string, unknown>>(slot: string): T | null;
+  has(slot: string): boolean;
+  /** The slots that hold a save, the newest first. */
+  list(): { readonly slot: string; readonly savedAt: number }[];
+  /** The newest save, for a Continue button; null when there is none. */
+  latest(): { readonly slot: string; readonly savedAt: number } | null;
+  erase(slot: string): void;
+}
+
+/** The pause menu: Continue, Settings, the game's own items, and back to the first screen. */
+export interface WingPause {
+  /** False turns the pause menu off until it is set true again. */
+  enabled: boolean;
+  readonly paused: boolean;
+  /** Up to four items of the game's own, as `{ text: wing.text('save'), tap: () => save() }`. */
+  items(list: { readonly text: string; tap(): void }[]): void;
+  open(): boolean;
+  close(): void;
 }
 
 export interface WingSave {
@@ -204,9 +269,28 @@ export interface WingContext<Game = PlayGame> {
   readonly scenes: WingScenes<Game>;
   readonly save: WingSave;
   readonly commercial: WingCommercial;
+  /** The player's settings: volumes, language and calm, saved and applied to the game and Wing's sounds. */
+  readonly settings: WingSettings;
+  /**
+   * A word of the game in the language chosen, from the `strings` table of tables.json, rows `{ id, zh, en }`:
+   * `wing.text('wave', { n: 3 })` fills `{n}`. A key without a row shows the key and is reported by playtests.
+   */
+  text(key: string, params?: Readonly<Record<string, string | number>>): string;
+  /** The language the game is shown in now. */
+  readonly language: 'zh' | 'en';
+  /** Saves in versioned slots, with migrations, and the newest one for Continue. */
+  readonly progress: WingProgress;
+  /** The pause menu Escape and a pad's Start open, with the game's own items. */
+  readonly pause: WingPause;
+  /** Shows the credits: the `credits` table's rows `{ role, name }`, the art's makers and the engine. */
+  credits(): boolean;
+  /** The colours of Wing's own screens (pause, settings, credits), to match the game's. */
+  theme(theme: { readonly panel?: number; readonly accent?: number }): { readonly panel: number; readonly accent: number };
 }
 
 export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 'setup' | 'update'> {
+  /** A pause button on the screen, for a phone: true at the top right, or where given. */
+  readonly pauseButton?: boolean | { readonly x?: number; readonly y?: number };
   /** 960 unless given. */
   readonly width?: number;
   /** 540 unless given. */
@@ -216,6 +300,7 @@ export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 
 }
 
 export interface WingPlay3dOptions extends Omit<Play3DOptions, 'width' | 'height' | 'setup' | 'update'> {
+  readonly pauseButton?: boolean | { readonly x?: number; readonly y?: number };
   readonly width?: number;
   readonly height?: number;
   readonly setup?: (game: Play3DGame, wing: WingContext<Play3DGame>) => void | Promise<void>;

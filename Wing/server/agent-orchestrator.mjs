@@ -44,6 +44,7 @@ import {
   runStudio
 } from './game-studio.mjs';
 import { runGameTests, testsLine } from './game-tests.mjs';
+import { readinessLine } from './commercial-readiness.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
@@ -1302,6 +1303,7 @@ export class AgentOrchestrator {
             ...planned,
             designLine(studio?.design),
             testsLine(studio?.tests),
+            readinessLine(studio?.readiness),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',

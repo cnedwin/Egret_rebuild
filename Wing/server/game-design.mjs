@@ -74,7 +74,30 @@ export function readDesign(dir) {
 
 /** The lines of a section that list one thing each: `- ` or `* ` or `1. ` items. */
 function items(body = '') {
-  return body.split('\n').filter(line => /^\s*(?:[-*]|\d+[.)])\s+\S/.test(line));
+  const found = [];
+  let header = true;
+  for (const line of body.split('\n')) {
+    if (/^\s*(?:[-*]|\d+[.)])\s+\S/.test(line)) {
+      found.push(line);
+      continue;
+    }
+    // A table lists one thing a row, after its header: `| map-china | 地图 |` reads as `- map-china：地图`.
+    if (!/^\s*\|/.test(line)) {
+      header = true;
+      continue;
+    }
+    if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line)) continue;
+    if (header) {
+      header = false;
+      continue;
+    }
+    const cells = line
+      .split('|')
+      .map(cell => cell.trim())
+      .filter(Boolean);
+    if (cells.length) found.push(`- ${cells[0]}：${cells.slice(1).join('，')}`);
+  }
+  return found;
 }
 
 /** How much a section says, in characters that are not space or markup. */

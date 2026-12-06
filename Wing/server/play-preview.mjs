@@ -447,6 +447,38 @@ function readRevision(dir, rev) {
   return revisions.find(r => r.revision === Number(rev));
 }
 
+/**
+ * What a game's own screens need of its folder beyond its tables: its title, the language it is written in first
+ * (`language` of wing.game.json, Chinese unless it says English) and who made its art, for the credits.
+ */
+export function bootMeta(dir, slots = []) {
+  const read = name => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  const meta = read('wing.project.json');
+  const game = read('wing.game.json');
+  const artBy = [
+    ...new Set(
+      (Array.isArray(slots) ? slots : [])
+        .map(slot =>
+          String(slot?.lastProvider ?? '')
+            .trim()
+            .slice(0, 40)
+        )
+        .filter(Boolean)
+    )
+  ].slice(0, 3);
+  return {
+    title: String(meta.title || game.title || ''),
+    language: game.language === 'en' || meta.language === 'en' ? 'en' : 'zh',
+    artBy
+  };
+}
+
 export function projectBoot(dir, projectId, revision) {
   function read(name, fallback) {
     const file = projectFile(dir, name);
@@ -465,7 +497,8 @@ export function projectBoot(dir, projectId, revision) {
     sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
-    seed: 'wing-' + projectId
+    seed: 'wing-' + projectId,
+    ...bootMeta(dir, slots.slots)
   };
 }
 

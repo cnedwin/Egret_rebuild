@@ -17,6 +17,8 @@ export function chooseReward(game: PlayGame, w: WingContext, index: number): voi
 
 export function registerScreens(wing: WingContext): void {
   wing.scenes.register('title', {
+    pause: false,
+    front: true,
     label: '标题',
     icon: '🃏',
     setup(game: PlayGame, w: WingContext) {
@@ -74,6 +76,8 @@ export function registerScreens(wing: WingContext): void {
   });
 
   wing.scenes.register('end', {
+
+    pause: false,
     label: '结局',
     icon: '🏁',
     setup(game: PlayGame, w: WingContext) {

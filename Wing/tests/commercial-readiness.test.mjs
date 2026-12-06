@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a game ready for players has, read from its folder: games Wing made had every system working and no settings,
+// no second language, no saves, no credits and no way in for a new player.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  READINESS_ITEMS,
+  readiness,
+  readinessLine,
+  readinessPrompt,
+  readinessWanted
+} from '../server/commercial-readiness.mjs';
+import { runStudio } from '../server/game-studio.mjs';
+import { runGameTests } from '../server/game-tests.mjs';
+
+function game(t, files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-readiness-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), typeof text === 'string' ? text : JSON.stringify(text));
+  }
+  return dir;
+}
+
+const DESIGN = [
+  '## 玩法',
+  '',
+  '每一局玩家在海湾里拾贝，退潮时贝壳出现，涨潮前要回到岸上。每枚贝壳按稀有度得一到五分，三次涨潮后结算总分。',
+  '方向键或手指拖动移动，空格或轻点拾取；集齐八种贝壳获胜，被潮水追上就失去这一轮的贝壳。潮水从右往左漫上沙滩。',
+  '每次涨潮前三十秒响起警告，潮线每秒前进十个单位，最后一次涨潮会漫过整个沙滩；稀有贝壳只在最后一次退潮时出现。',
+  '',
+  '## 内容',
+  '',
+  '- 贝壳：八种，各有分值、出现的位置和被潮水带走的概率，图鉴里逐一记录，稀有的只在最后一次退潮出现。',
+  '- 潮汐：三次，一次比一次来得快，警告的时间也越来越短，玩家要提前规划回岸的路线。',
+  '',
+  '## 画面',
+  '',
+  '- 标题：开始、继续、设置和制作人员。',
+  '- 海滩：玩家、贝壳、潮线和计时，右上角是分数，左上角是暂停。',
+  '- 结算：这一局拾到的贝壳、新记入图鉴的种类和最高分，可以再来一局或回到标题。',
+  '',
+  '## 美术',
+  '',
+  '水彩风格，暖色的沙滩和透亮的海水，人物圆润可爱。',
+  '',
+  '- hero：拾贝的孩子',
+  '- shell：贝壳',
+  '- bay：海湾',
+  '- tide：潮水',
+  '',
+  '## 声音',
+  '',
+  '- 海浪：一直在背景里，涨潮时更响',
+  '- 拾起：清脆的一声，稀有贝壳更亮',
+  '- 警告：低沉的海螺号，提醒回岸',
+  '',
+  '## 验收',
+  '',
+  '- 拾贝：靠近贝壳按空格或轻点，贝壳消失，分数按它的分值增加，状态里的分数和图鉴随之变化。',
+  '- 整局：从标题开始，三次涨潮后进入结算，每个画面都能进入和返回。',
+  ''
+].join('\n');
+
+const WORDS = ['start', 'continue', 'score', 'tide', 'win', 'lose', 'shell', 'hint', 'save', 'again', 'title'].map(
+  id => ({
+    id,
+    zh: `词${id}`,
+    en: `word ${id}`
+  })
+);
+
+const READY_MAIN = `import { wingPlay } from '@egret/wing/runtime';
+await wingPlay({
+  pauseButton: true,
+  async setup(game, wing) {
+    wing.scenes.register('title', {
+      pause: false,
+      front: { resume: (g, w) => { Object.assign(state, w.progress.load('auto')); void w.scenes.goto('beach'); } },
+      setup(g, w) { g.button(w.text('start'), { x: 480, y: 300 }, () => void w.scenes.goto('beach')); }
+    });
+    wing.scenes.register('beach', {
+      setup(g, w) {
+        g.music.play('calm');
+        g.hints([{ action: w.text('hint'), key: 'space', touch: w.text('hint') }]);
+        g.sfx.play('coin');
+        g.sfx.play('click');
+        g.sfx.play('hurt');
+        g.sfx.play('win');
+        g.sfx.play('lose');
+        w.progress.save('auto', state);
+      }
+    });
+    await wing.scenes.start('title', game);
+  }
+});
+const state = { score: 0 };
+`;
+
+test('a bare game misses what players expect, and a game built in part is asked for its foundation alone', t => {
+  const dir = game(t, { 'src/main.ts': "game.text('开始', { x: 1 });\n" });
+  const result = readiness(dir, {});
+  assert.equal(result.total, READINESS_ITEMS.length);
+  const missing = result.items.filter(item => !item.ok).map(item => item.id);
+  for (const id of ['languages', 'front', 'phone', 'saves', 'credits', 'onboarding', 'music', 'tests', 'design']) {
+    assert.ok(missing.includes(id), id);
+  }
+  assert.match(result.items.find(item => item.id === 'languages').saw, /1 Chinese words written in the view's code/);
+  assert.deepEqual(
+    readinessWanted(result, { complete: false }).map(item => item.id),
+    ['languages', 'front', 'phone']
+  );
+  assert.ok(readinessWanted(result).length > 3);
+  const prompt = readinessPrompt(readinessWanted(result, { complete: false }));
+  assert.match(prompt, /^Wing checked the game against what a game ready for players has/);
+  assert.match(prompt, /- 中英双语: strings has 0 rows/);
+  assert.match(prompt, /`pauseButton: true`/);
+  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/11 项（还差：中英双语、标题页的设置与制作人员、/);
+});
+
+test('a game with the foundation, its saves, credits, hints, music, sounds, tests, design and art is ready', t => {
+  const dir = game(t, {
+    'src/main.ts': READY_MAIN,
+    'design.md': DESIGN,
+    'tables.json': { strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } }
+  });
+  const result = readiness(dir, { tests: { files: ['tests/a.test.ts'], passed: 3, failed: [] }, undrawn: [] });
+  assert.deepEqual(
+    result.items.filter(item => !item.ok).map(item => `${item.id}: ${item.saw}`),
+    []
+  );
+  assert.equal(readinessLine(result), '- **上线准备**：11/11 项，全部具备');
+  // What the stage saw counts: a key the strings table lacks, or a stand-in on the screen.
+  const seen = readiness(dir, {
+    tests: { files: ['tests/a.test.ts'], passed: 3, failed: [] },
+    shell: { missingText: ['wave'], standIns: ['hero'] }
+  });
+  assert.deepEqual(
+    seen.items.filter(item => !item.ok).map(item => item.id),
+    ['languages', 'art']
+  );
+});
+
+test('a whole game is asked once for what it lacks, and the reply counts what it has', async t => {
+  const dir = game(t, {});
+  const plan = { kind: 'collecting', systems: [{ name: '拾贝' }], milestones: [{ title: '海湾', build: '拾贝' }] };
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) {
+      fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+      fs.writeFileSync(path.join(dir, 'design.md'), DESIGN);
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    if (/^MILESTONE 1 of 1/.test(prompt)) {
+      // A game of its systems alone, with a rule test.
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+      fs.writeFileSync(
+        path.join(dir, 'tests', 'shell.test.ts'),
+        "import test from 'node:test';\ntest('a shell', () => {});\n"
+      );
+      fs.writeFileSync(
+        path.join(dir, 'wing.game.json'),
+        JSON.stringify({ title: '海湾', slots: ['hero', 'shell', 'bay', 'tide'].map(id => ({ id, kind: 'sprite2d' })) })
+      );
+      return { ok: true, text: '可以拾贝', session: 's' };
+    }
+    if (/^Wing checked the game against what a game ready for players has/.test(prompt)) {
+      fs.writeFileSync(path.join(dir, 'src', 'main.ts'), READY_MAIN);
+      fs.writeFileSync(
+        path.join(dir, 'tables.json'),
+        JSON.stringify({ strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } })
+      );
+      return { ok: true, text: '补上了设置、存档和双语', session: 's' };
+    }
+    return { ok: true, text: 'DONE', session: 's' };
+  };
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    runTests: folder => runGameTests(folder),
+    previewId: 'readiness',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  const readinessAsks = asked.filter(prompt => /^Wing checked the game against/.test(prompt));
+  assert.equal(readinessAsks.length, 1);
+  for (const label of [
+    '中英双语',
+    '标题页的设置与制作人员',
+    '手机上能玩能暂停',
+    '存档与继续',
+    '制作人员表',
+    '新手引导'
+  ]) {
+    assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
+  }
+  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：11/11 项，全部具备');
+});
