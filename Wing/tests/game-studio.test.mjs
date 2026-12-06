@@ -346,6 +346,7 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'action3d',
     'tabletop',
     'cardbattle',
+    'romance',
     'deduction'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
@@ -368,6 +369,8 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   // A card battler draws a hand and spends energy against a foe: it is no game at a table.
   assert.equal(skeletonFor({ genres: ['cards', 'puzzle', 'tabletop'] }), 'cardbattle');
   assert.equal(skeletonFor({ genres: ['deduction'] }), 'deduction');
+  // A campus romance had started from a world map with battles.
+  assert.equal(skeletonFor({ genres: ['romance', 'story', 'rpg'] }), 'romance');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -474,6 +477,13 @@ test('a game is of the kind its description names, however often a passing word 
   assert.equal(classifyGenres(mahjong)[0], 'tabletop');
   assert.equal(classifyGenres(rally)[0], 'driving');
   assert.equal(classifyGenres(inquest)[0], 'deduction');
+  // A campus romance from the demo library is a romance first, and a card battler over a match-three board is cards.
+  const elective =
+    '做一款校园恋爱养成游戏。大一新生选了一门只有一份作业的选修课：三十天后的星空祭之前，真正认识一个人，并把心意告诉她。七位学姐各有四章带分支的故事和两种结局；每天分四段时间去上课、训练、打工、买礼物。对话有立绘和表情。';
+  const phases =
+    '做一款卡牌对战加三消的游戏，竖屏。上半屏是回合制卡牌对战，下半屏是 8×8 的消除盘：消掉什么颜色就攒什么能量，每张卡按五行元素收费，消除还会掉新卡。';
+  assert.equal(classifyGenres(elective)[0], 'romance');
+  assert.equal(classifyGenres(phases)[0], 'cards');
   // A word that recurs counts each time; one character, part of many words, once.
   assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
   assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
@@ -2321,6 +2331,7 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     levels: 'picked',
     tabletop: 'played',
     cardbattle: 'played',
+    romance: 'talks',
     deduction: 'collected',
     action3d: 'defeated'
   };

@@ -1,0 +1,16 @@
+{
+  "name": "romance",
+  "title": "A dating sim",
+  "flow": "title → day (a part of the day spent on an activity, or on a person found where she is now) → talk (her chapter's lines, a choice of how near to stand, a gift, and how she took it) → day … → end (the festival after the last day: a confession to the person known best, and her answer)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the people and where they are, their chapters, the activities and gifts, the day and its part, the player's stats, money and bag, each person's affection and the chapters seen, the talk under way, the ending and the record) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (the people, their chapters, the activities, the gifts), loaded into the state; the days, the affection a confession needs and the starting money are tuning.",
+    "src/rules.ts": "The days and their parts, what an activity raises, buying a gift, a talk and the chapter it shows, how a person takes a tone and a gift, and the confession at the festival.",
+    "src/scenes/screens.ts": "The title and the festival at the end, with the answer and the record of endings.",
+    "src/scenes/day.ts": "A part of the day: the date and stats, the activities, and the people to be found now with their affection.",
+    "src/scenes/talk.ts": "A talk: the person, her lines one by one, the choice of tone, a gift to give, and how she took it.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): it gets to know the person it likes best so far, learns which tone pleases her, buys gifts and spends the rest of the day on what she values."
+  }
+}

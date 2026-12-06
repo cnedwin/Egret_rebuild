@@ -56,7 +56,8 @@ const SKELETON_OF = {
   exploration: 'adventure',
   tabletop: 'tabletop',
   cards: 'cardbattle',
-  deduction: 'deduction'
+  deduction: 'deduction',
+  romance: 'romance'
 };
 
 /**

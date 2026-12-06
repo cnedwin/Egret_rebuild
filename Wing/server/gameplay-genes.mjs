@@ -122,6 +122,13 @@ export const GENRES = [
     name: '叙事',
     words: ['剧情', '故事', '对话', '选择', '视觉小说', '恋爱', 'story', 'narrative', 'visual novel']
   },
+  {
+    // A campus romance had been read as a story and an RPG, and started from a world map with battles.
+    id: 'romance',
+    name: '恋爱养成',
+    words: ['好感', '告白', '心意', '约会', '学姐', '学长', '攻略', '送礼', '礼物', 'affection', 'confess'],
+    names: ['恋爱', '乙女', 'galgame', 'dating sim', 'otome']
+  },
   { id: 'sports', name: '体育', words: ['足球', '篮球', '高尔夫', '台球', '乒乓', '网球', 'sports', 'golf', 'soccer'] },
   {
     id: 'breakout',
@@ -250,7 +257,7 @@ export const GENES = [
     id: 'collection-book',
     name: '图鉴收集',
     badge: '📖',
-    fits: ['collecting', 'rpg', 'management', 'cards', 'idle', 'driving', 'deduction'],
+    fits: ['collecting', 'rpg', 'management', 'cards', 'idle', 'driving', 'deduction', 'romance'],
     from: 'common',
     about: 'A book of everything there is to find, with silhouettes for what is still missing.',
     why: '给玩家一个长期目标：还有什么没找到。',
@@ -340,7 +347,7 @@ export const GENES = [
     id: 'branching-choices',
     name: '分支选择',
     badge: '🔀',
-    fits: ['story', 'rpg', 'strategy', 'deduction'],
+    fits: ['story', 'rpg', 'strategy', 'deduction', 'romance'],
     from: 'common',
     about: 'Choices that change what happens next and are remembered.',
     why: '玩家的决定有后果，故事因人而异。',
