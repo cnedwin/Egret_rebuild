@@ -40,7 +40,12 @@ export const GENRES = [
     name: '物理解谜',
     words: ['物理', '弹射', '抛', '绳', '堆叠', '平衡', 'physics', 'ragdoll', 'catapult']
   },
-  { id: 'rhythm', name: '节奏音乐', words: ['节奏', '音游', '节拍', '鼓点', 'rhythm', 'beat', 'music game'] },
+  {
+    id: 'rhythm',
+    name: '节奏音乐',
+    words: ['节奏', '节拍', '鼓点', 'rhythm', 'beat'],
+    names: ['音游', '节奏游戏', 'music game', 'rhythm game']
+  },
   {
     id: 'timing',
     name: '反应时机',
@@ -54,7 +59,8 @@ export const GENRES = [
   {
     id: 'driving',
     name: '驾驶竞速',
-    words: ['赛车', '驾驶', '开车', '开船', '行船', '竞速', '漂移', 'driving', 'racing', 'drift', 'boat']
+    words: ['驾驶', '开车', '开船', '行船', '漂移', '车手', '赛道', '圈速', 'driving', 'drift', 'boat', 'lap'],
+    names: ['赛车', '卡丁车', '竞速', 'racing', 'kart']
   },
   {
     id: 'collecting',
@@ -66,13 +72,31 @@ export const GENRES = [
     name: '经营模拟',
     words: ['经营', '餐厅', '开店', '农场', '种田', '模拟', '大亨', 'management', 'tycoon', 'farm', 'shop']
   },
-  { id: 'tower-defence', name: '塔防', words: ['塔防', '防守', '炮塔', '守城', 'tower defense', 'tower defence'] },
+  {
+    id: 'tower-defence',
+    name: '塔防',
+    words: ['炮塔', '守城', '建造位', '一波', 'turret'],
+    names: ['塔防', 'tower defense', 'tower defence']
+  },
   {
     id: 'strategy',
     name: '策略战棋',
-    words: ['策略', '战棋', '回合', '兵', '城池', '三国', '国家', 'strategy', 'tactics', 'turn-based']
+    words: ['策略', '回合', '兵', '城池', '三国', '国家', 'strategy', 'tactics', 'turn-based'],
+    names: ['战棋', '大战略', '即时战略', 'strategy game']
   },
-  { id: 'cards', name: '卡牌', words: ['卡牌', '卡组', '出牌', '牌', 'deck', 'card'] },
+  { id: 'cards', name: '卡牌', words: ['卡组', '出牌', '手牌', '牌', 'deck', 'card'], names: ['卡牌', '集换式', 'deckbuilder'] },
+  {
+    id: 'tabletop',
+    name: '棋牌桌游',
+    words: ['牌友', '牌桌', '对局', '庄家', '骰子', '棋子', '棋盘', '桌游', 'dice', 'board game', 'tabletop'],
+    names: ['麻将', '象棋', '围棋', '五子棋', '跳棋', '军棋', '斗地主', '扑克', '德州', '桥牌', 'mahjong', 'chess', 'poker']
+  },
+  {
+    id: 'deduction',
+    name: '推理断案',
+    words: ['线索', '证据', '证物', '嫌疑', '口供', '卷宗', '案情', '验尸', 'clue', 'evidence', 'suspect', 'verdict'],
+    names: ['推理', '侦探', '刑侦', '破案', '断案', '探案', 'detective', 'deduction', 'mystery', 'whodunit']
+  },
   { id: 'rpg', name: '角色扮演', words: ['角色扮演', 'rpg', '冒险', '任务', '升级', '装备', 'quest', 'adventure'] },
   {
     id: 'story',
@@ -207,7 +231,7 @@ export const GENES = [
     id: 'collection-book',
     name: '图鉴收集',
     badge: '📖',
-    fits: ['collecting', 'rpg', 'management', 'cards', 'idle', 'driving'],
+    fits: ['collecting', 'rpg', 'management', 'cards', 'idle', 'driving', 'deduction'],
     from: 'common',
     about: 'A book of everything there is to find, with silhouettes for what is still missing.',
     why: '给玩家一个长期目标：还有什么没找到。',
@@ -277,7 +301,7 @@ export const GENES = [
     id: 'score-rank',
     name: '评级与最佳纪录',
     badge: '🏆',
-    fits: ['rhythm', 'timing', 'breakout', 'driving', 'sports', 'shooter', 'platformer'],
+    fits: ['rhythm', 'timing', 'breakout', 'driving', 'sports', 'shooter', 'platformer', 'tabletop'],
     from: 'all offline genres',
     about: 'A rank at the end of a run and a saved best: a reason to try again.',
     why: '给重玩一个明确的理由：打破自己的纪录。',
@@ -297,7 +321,7 @@ export const GENES = [
     id: 'branching-choices',
     name: '分支选择',
     badge: '🔀',
-    fits: ['story', 'rpg', 'strategy'],
+    fits: ['story', 'rpg', 'strategy', 'deduction'],
     from: 'common',
     about: 'Choices that change what happens next and are remembered.',
     why: '玩家的决定有后果，故事因人而异。',
@@ -348,7 +372,7 @@ export const GENES = [
     id: 'hints-undo',
     name: '提示与撤销',
     badge: '💡',
-    fits: ['puzzle', 'physics-puzzle', 'cards', 'strategy'],
+    fits: ['puzzle', 'physics-puzzle', 'cards', 'strategy', 'tabletop', 'deduction'],
     from: 'common',
     about: 'An undo and a hint so a puzzle stays a puzzle, not a trap.',
     why: '卡住时有出路，玩家愿意继续思考。',
@@ -363,12 +387,21 @@ export function geneById(id) {
   return GENE_BY_ID.get(String(id));
 }
 
-/** The kinds of game a description names, the most named first. */
+/**
+ * The kinds of game a description names, the most named first. Each word of a kind counts as often as the
+ * description says it (a single character once), and a word that names the kind outright (`麻将`, `塔防`, `推理`) as
+ * ten. A mahjong game whose players 重防守 and 看准时机 was once taken for timing and tower defence, each word counting
+ * once, and a detective game was taken for no kind at all.
+ */
 export function classifyGenres(text) {
   const said = String(text || '').toLowerCase();
+  // One character, as 牌 or 兵, is part of too many words to count each time: it counts once.
+  const times = word => Math.min(said.split(word.toLowerCase()).length - 1, word.length > 1 ? Infinity : 1);
   return GENRES.map(genre => ({
     id: genre.id,
-    hits: genre.words.filter(word => said.includes(word.toLowerCase())).length
+    hits:
+      genre.words.reduce((sum, word) => sum + times(word), 0) +
+      10 * (genre.names || []).filter(word => times(word) > 0).length
   }))
     .filter(found => found.hits > 0)
     .sort((a, b) => b.hits - a.hits)

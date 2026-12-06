@@ -447,6 +447,25 @@ test('what an agent made is read from its folder, and its art settled once', asy
   assert.equal(spec.slots.find(slot => slot.id === 'escape').file, undefined);
 });
 
+test('a game is of the kind its description names, however often a passing word of another kind comes', () => {
+  // Descriptions of three games of the demo library, cut short.
+  const mahjong =
+    '做一款台湾十六张麻将游戏。雨夜的牌室里，你和三位电脑牌友打牌：每人十六张，庄家十七张先打；能吃、碰、槓或胡。阿德看牌河、重防守，小美看准时机就吃碰。牌面用代码画成象牙白釉面、深青牌底。';
+  const rally =
+    '做一款 3D 卡丁车赛车游戏。八位车手在山水环道上同场竞速：转向时按住漂移，冲过加速带、从木坡道起跳都能加速；撞开红灯笼拿道具。';
+  const inquest =
+    '做一款宋代刑侦推理游戏。每一案是一幅长卷：点人、点物，翻文书和账簿，把关键的人名、器物、痕迹收进词囊；卷宗逐页填空，提示分三级，永远不给答案。';
+  assert.equal(classifyGenres(mahjong)[0], 'tabletop');
+  assert.equal(classifyGenres(rally)[0], 'driving');
+  assert.equal(classifyGenres(inquest)[0], 'deduction');
+  // A word that recurs counts each time; one character, part of many words, once.
+  assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
+  assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
+  // The genes of the new kinds.
+  const offered = rankGenes({ genres: ['deduction'] }).map(entry => entry.gene.id);
+  for (const id of ['hints-undo', 'branching-choices', 'collection-book']) assert.ok(offered.includes(id), id);
+});
+
 test('genes are offered by how they fit the game and by what the creator adopted and dismissed', () => {
   assert.deepEqual(classifyGenres('一个塔防游戏，守住城门').slice(0, 1), ['tower-defence']);
   assert.deepEqual(readGeneChoice(['economy-loop', 'economy-loop', { id: 'nope' }]), [{ id: 'economy-loop', why: '' }]);

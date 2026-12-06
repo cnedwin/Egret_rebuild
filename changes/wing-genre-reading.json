@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing reads a game's kind from the words that name it",
+    "body": "Egret Wing reads the kinds of a game from its description to pick its starting skeleton, its kind and the gameplay genes it suggests. Each word used to count once, so a mahjong game whose players 'defend' and 'pick their moment' was taken for a timing game and a tower defence, and a Song-dynasty detective game for no kind at all. A word now counts as often as the description says it (a single character once), a word that names the kind outright, such as mahjong, tower defence or detective, counts as ten, and tabletop and detective games are kinds of their own with genes that suit them."
+  },
+  "zh": {
+    "title": "Egret Wing 按点出类型的词读出游戏类型",
+    "body": "Egret Wing 从描述里读出游戏类型，用来选起步的骨架、定游戏类型和推荐玩法基因。以前每个词只算一次，一款麻将游戏因为牌友「重防守」「看准时机」被当成了反应时机和塔防游戏，一款宋代刑侦游戏则没有读出任何类型。现在一个词出现几次就算几次（单字只算一次），直接点出类型的词，例如麻将、塔防、推理，算十次；棋牌桌游和推理断案单独成类，并配有适合它们的基因。"
+  }
+}

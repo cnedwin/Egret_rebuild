@@ -345,6 +345,7 @@ Wing's gameplay genes (`server/gameplay-genes.mjs`) are mechanics that deepen a 
 
 - No gene is built into a game unasked. The AI that writes a game picks two to four that fit it, each with a reason, and the project keeps them as `genes` with its kind of game as `gameGenre`.
 - The co-director's desk offers two at a time. The writer's picks come first, then the genes of the game's kinds as its description names them.
+- A game's kinds are read from its description (`classifyGenres`), and they pick its skeleton, its `gameGenre` and these genes. Each word of a kind counts as often as the description says it, a single character such as 牌 or 兵 once, and a word that names the kind outright (麻将, 塔防, 推理, 赛车) as ten. Tabletop games (`tabletop`) and detective games (`deduction`) are kinds of their own, as the guide has recipes for them. A mahjong game whose players 重防守 and 看准时机 had been read as a timing game and a tower defence, each word counting once, and a Song-dynasty detective game as no kind at all.
 - Trying one sends its change as an edit. The game is not offered it again, and the gene gains a vote in the creator's taste.
 - Dismissing one removes it from this game's suggestions and costs it a vote. A gene at two votes against is offered in no game.
 
