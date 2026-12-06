@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "record": "egret-wing-studio-benchmark",
+  "checkedAtUtc": "2026-12-06T10:05:17.361Z",
+  "purpose": "Compare one game made by Egret Wing's studio before and after the studio-depth change: per-phase model and effort, the whole engine, a design document, rule tests, art coverage and the benchmark's gap report. The same brief, build and playtest settings were used, and the game library's original is the reference.",
+  "tool": "Wing/scripts/studio-benchmark.mjs",
+  "environment": {
+    "os": "Windows 11 Home 10.0.26300",
+    "node": "v26.7.0",
+    "agent": "OpenAI Codex CLI (codex exec, workspace-write sandbox)",
+    "browser": "Microsoft Edge, headless, through playwright-core 1.65.2"
+  },
+  "settings": {
+    "build": "whole",
+    "grow": 0,
+    "studioReviewRounds": 1,
+    "selfPlaySeconds": 20
+  },
+  "sources": {
+    "baseline": "Wing at 3be6b0b1; Wing passed Codex no model or effort, so Codex used its own configuration (gpt-6.1-sol, effort low)",
+    "candidate": "Wing as merged in #699 (8bcd9092). The run started from the working tree just before its last commit. The two later edits, a progress line shown only when tests run and the AI Center select colours, did not change what this run exercised.",
+    "original": "cnedwin/PortedGamesEgret FivePhases, measured from the repository tree: the bytes and modules of src/, test files and assets. Engine entries were counted from the src/ imports."
+  },
+  "conditions": [
+    "One run per source; agent output varies from run to run.",
+    "The two runs were made at different times on the same machine and account, so their times are not a controlled comparison.",
+    "Byte and module counts measure size, not quality. Feel, balance and fun were not measured.",
+    "The original is a library demo, not a commercial product; it is a reference for scale, not a target.",
+    "The pictures Codex drew and the playtest screenshots are kept with the run, not in this record."
+  ],
+  "brief": {
+    "id": "five-phases",
+    "brief": "做一款卡牌对战加三消的游戏，竖屏。上半屏是回合制卡牌对战，敌我都有会动的立绘；下半屏是 8×8 的消除盘：消掉什么颜色就攒什么能量，每张卡按自己的五行元素收费，消除还会掉新卡。五行是消除的五种颜色和形状，也是五个流派：火爆发、土护盾反击、金破甲暴击、水控场改盘、木持续成长；相生让下一张牌伤害加五成，相克只影响伤害、不改棋盘。卡与卡之间有羁绊（例如剑盾同源、连锁），反过来决定该怎么消。三关递进，每关之间三选一奖励。立绘按 Spine 骨骼槽位的结构来做，先用代码画占位，以后换成正式美术。鼠标和触屏都能玩。",
+    "choices": { "dimension": "2d", "orientation": "portrait", "build": "whole" }
+  },
+  "original": {
+    "bytes": 222879,
+    "modules": 26,
+    "testFiles": 5,
+    "assets": 63,
+    "engineEntries": 7
+  },
+  "results": {
+    "baseline": {
+      "ok": true,
+      "seconds": 6123,
+      "made": { "modules": 12, "lines": 974, "bytes": 69247, "assets": 8, "slots": 27, "slotsWithArt": 3 },
+      "ruleTests": null,
+      "design": null,
+      "playtest": { "errors": 0, "fps": 120, "selfPlayEnded": true, "systemsSeenWorking": "8/8", "lowestFps": 143 }
+    },
+    "candidate": {
+      "ok": true,
+      "seconds": 4182,
+      "worked": "plan gpt-6.2-astra xhigh; build gpt-6.2-astra high (5 turns); fix gpt-6.1-sol medium",
+      "made": {
+        "modules": 17,
+        "lines": 2431,
+        "bytes": 113020,
+        "assets": 49,
+        "slots": 56,
+        "slotsWithArt": 36,
+        "testFiles": 10,
+        "engineEntries": 0,
+        "designedArt": 36
+      },
+      "ruleTests": { "files": 10, "passed": 49, "failed": 0 },
+      "design": { "sections": 6, "art": 36, "sounds": 20 },
+      "playtest": {
+        "errors": 0,
+        "fps": 120,
+        "selfPlayEnded": true,
+        "systemsSeenWorking": "10/10",
+        "lowestFps": 146,
+        "slotsShown": 22,
+        "standInsShown": 0
+      },
+      "gapToOriginal": { "bytes": 0.51, "modules": 0.65, "testFiles": 2, "assets": 0.78, "engineEntries": 0 }
+    }
+  },
+  "findings": [
+    "The candidate game was about 1.6 times the baseline's code and held ten rule-test files where the baseline had none. It drew every picture its design listed, and the playtest saw no stand-ins.",
+    "The candidate imported no engine entry beyond the play kit, although every entry was served and typed; the original imports seven. Allowing the entries was not enough to have them used.",
+    "Fix turns ran on Codex's configured model (gpt-6.1-sol), because the default keeps an agent's own model for fixing.",
+    "The design's acceptance section was written as prose and a table, which the reply's count of list items read as zero checks."
+  ]
+}
