@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing's studio writes a design, tests a game's rules and counts its drawn art",
+    "body": "Games made in Egret Wing passed every check while far smaller than the games they were measured against: their checks saw a value move while the game played itself, and a romance game of 251 art slots with 92 drawn read as done. An agent now writes the game's design document with its plan, covering rules, content, screens, every picture and sound, and how each system is known to work. Wing reads the design against the plan, and every milestone builds to it. The agent writes rule tests for each milestone. Wing runs them on a sandboxed copy of the game, which they can read but not change, and sends back what failed with its line. A playtest names the slots it saw only as stand-ins. A finished game is asked for the pictures its design lists that it never declared, and the reply tells the design, the tests and the art. The benchmark records each game's gap to its original, in a table."
+  },
+  "zh": {
+    "title": "Egret Wing 的工作室会写设计文档、测试游戏规则，并统计画好的美术",
+    "body": "此前在 Egret Wing 里做的游戏远小于用来对照的原作，却能通过全部检查：检查只看游戏自动试玩时数值有没有变化；一款有 251 个美术槽位、只画了 92 个的恋爱游戏也被当作做完了。现在 Agent 会和计划一起写游戏的设计文档，写明规则、内容、画面、每张图和每个声音，以及怎样确认每个系统在起作用。Wing 拿设计文档和计划对照，每个里程碑都按它来做。Agent 会为每个里程碑写规则测试。Wing 在游戏的受限副本上运行这些测试：测试只能读取副本，不能改动它；没通过的测试会连同行号交回 Agent。试玩会列出只以占位出现的槽位。游戏做完时，设计文档里列出、游戏却没有声明槽位的图，会请 Agent 补上。回复会说明设计文档、测试和美术的情况。基准测试会记下每个游戏与原作的差距，并整理成表。"
+  }
+}

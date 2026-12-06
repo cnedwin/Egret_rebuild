@@ -3,6 +3,7 @@
  * What the creator is told of what the AI did: which AI wrote the game and why an earlier one did not, what Wing saw
  * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
  */
+import { testsLine } from './game-tests.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -42,7 +43,20 @@ export function playtestLine(playtests = []) {
   const line = last.checkOnly
     ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
     : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
-  return [line, selfPlayLine(last)].filter(Boolean).join('\n');
+  return [line, selfPlayLine(last), artLine(last)].filter(Boolean).join('\n');
+}
+
+/**
+ * Which of the art slots a playtest saw shows its picture or model, and which still shows a plain stand-in; empty
+ * when it saw none.
+ */
+export function artLine(playtest) {
+  const art = playtest?.art;
+  if (!art?.shown) return '';
+  const left = art.standIns || [];
+  return left.length
+    ? `- **美术**：试玩中出现的 ${art.shown} 个美术槽位里，${left.length} 个还是占位方块（${left.slice(0, 5).join('、')}${left.length > 5 ? ' 等' : ''}）`
+    : `- **美术**：试玩中出现的 ${art.shown} 个美术槽位都显示了图片或模型`;
 }
 
 /**
@@ -95,6 +109,12 @@ export function studioProjectLine(modules, slots = []) {
   return `- **工程**：AI 在自己的工作区里写成 ${modules} 个模块，${
     drawn ? `画了 ${drawn} 张图，在 \`assets/\` 里，登记为可替换的槽位` : '画面全部由代码绘制，没有图片素材'
   }`;
+}
+
+/** What the game's design document holds, from `designSummary`; empty when the game has none. */
+export function designLine(design) {
+  if (!design) return '';
+  return `- **设计文档**：\`design.md\` 写了 ${design.sections} 节，美术 ${design.art} 项、声音 ${design.sounds} 项、验收 ${design.checks} 条，之后每一步都按它来做`;
 }
 
 /** At most how many model slots of a new 3D game the cloud 3D service makes at once (`fillModelSlots`). */
@@ -283,6 +303,7 @@ export function studioEditReply(edit) {
   const facts = [
     `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
     engine,
+    testsLine(edit.tests),
     playtestLine(edit.playtests)
   ]
     .filter(Boolean)

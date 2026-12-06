@@ -46,7 +46,10 @@ import {
   thumbnailOf
 } from '../server/playtest.mjs';
 import { glbClipNames, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
+import { designProblems, undrawnArt, undrawnArtPrompt } from '../server/game-design.mjs';
 import {
+  artLine,
+  designLine,
   modelMadeLine,
   modelSlotsLine,
   nextStepRequest,
@@ -164,13 +167,18 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.match(task, /a grand strategy game has a\s+map of many places, many people each with a portrait/);
   assert.match(task, /do not shrink the game to fit the first/);
   assert.match(task, /Give as many milestones as the game's scale needs, each about twenty minutes/);
-  assert.doesNotMatch(task, /Give 2 to d+ milestones/);
+  assert.doesNotMatch(task, /Give 2 to \d+ milestones/);
   assert.doesNotMatch(task, /例如 6 座城|small enough/);
   assert.match(task, /a strategy game needs its map, its turns, its economy, its people and its battles/);
   assert.match(task, /The main character, which the creator may replace, is `wing\.slot2d/);
   assert.match(task, /The game, and nothing laid on top/);
   assert.match(task, /Build an original game of that kind\. Take no names/);
-  assert.match(task, /write `plan\.json` and reply PLANNED/);
+  assert.match(task, /write `design\.md` and `plan\.json`, and reply PLANNED/);
+  // The design document a commercial game is built from: its rules, content, screens, every picture and sound, and
+  // how each system is known to work, each under a heading Wing reads.
+  for (const heading of ['玩法', '内容', '画面', '美术', '声音', '验收'])
+    assert.match(task, new RegExp(`- \`## ${heading}\``));
+  assert.match(task, /`design\.md`: the game's design\. It stays with the game/);
   assert.match(task, /\.wing\/studio\/references\/reference-1\.png/);
   assert.ok(fs.existsSync(path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')));
   assert.deepEqual(prepared.references, [path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')]);
@@ -725,6 +733,11 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     told,
     /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 默认模型 · medium/
   );
+  // The design the game is built to, and its rule tests as Wing ran them.
+  assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 6 节，美术 4 项、声音 3 项、验收 2 条/);
+  assert.match(told, /- \*\*规则测试\*\*：1 个全部通过（1 个文件）/);
+  assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'tests', 'shells.test.ts')), 'the tests stay with the game');
+  assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'design.md')), 'the design stays with the game');
 
   // The next milestone waits on the co-director's desk, and building it is an edit of the game.
   const card = (await wing.call(`/api/projects/${id}`)).coDirectorCards[0];
@@ -1035,10 +1048,14 @@ test('working folders an earlier Wing left behind are cleared, and a recent one 
 test('AI Center keeps the studio settings, and a playtest picture is made small for the creator', async t => {
   const wing = await startWing(t);
   const saved = await wing.call('/api/byok', { studio: false, studioReviewRounds: 3, studioAutoplaySeconds: 40 });
-  assert.deepEqual(saved.byokStatus.studio, { on: false, reviewRounds: 3, autoplaySeconds: 40 });
+  const { agents, ...studio } = saved.byokStatus.studio;
+  assert.deepEqual(studio, { on: false, reviewRounds: 3, autoplaySeconds: 40 });
+  // Each agent's models and efforts, phase by phase, come with the settings (tests/agent-models.test.mjs).
+  assert.deepEqual(Object.keys(agents), ['codex', 'claude']);
   // Out of range, a setting is held to its bounds.
   const bounded = await wing.call('/api/byok', { studio: true, studioReviewRounds: 9, studioAutoplaySeconds: 600 });
-  assert.deepEqual(bounded.byokStatus.studio, { on: true, reviewRounds: 4, autoplaySeconds: 60 });
+  const { agents: _, ...held } = bounded.byokStatus.studio;
+  assert.deepEqual(held, { on: true, reviewRounds: 4, autoplaySeconds: 60 });
 
   const file = path.join(tempDir(t, 'thumbnail'), 'shot.png');
   fs.writeFileSync(file, magentaPicture(16));
@@ -1466,7 +1483,7 @@ test('a model reached by its API works in the studio through the actions Wing do
     const prompt = body.messages.at(-1).content;
     const request = prompt.split('=== REQUEST ===').at(-1);
     const answered = (request.match(/=== YOUR ANSWER ===/g) || []).length;
-    if (request.includes('Now: the plan, and nothing else')) {
+    if (request.includes('Now: the design and the plan, and nothing else')) {
       if (!answered) {
         return answer([
           { action: 'list', path: '' },
@@ -1485,8 +1502,11 @@ test('a model reached by its API works in the studio through the actions Wing do
           { title: '潮汐', build: 'the tide', systems: [] }
         ]
       };
+      const design = tempDir(t, 'model-design');
+      writeDesign(design, { systems: ['拾贝'] });
       return answer([
         { action: 'write', path: 'plan.json', content: JSON.stringify(plan) },
+        { action: 'write', path: 'design.md', content: fs.readFileSync(path.join(design, 'design.md'), 'utf8') },
         { action: 'done', say: '定好了计划' }
       ]);
     }
@@ -1555,7 +1575,7 @@ test('a model reached by its API works in the studio through the actions Wing do
   assert.equal(seen.split('### read src/main.ts\n').length - 1, 2);
   // The milestone continued the same conversation, and a file the model may not write was refused.
   const built = asked.find(body => /=== REQUEST ===\s*MILESTONE 1 of 2/.test(body.messages.at(-1).content));
-  assert.match(built.messages.at(-1).content, /Now: the plan, and nothing else/);
+  assert.match(built.messages.at(-1).content, /Now: the design and the plan, and nothing else/);
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
   assert.ok(!fs.existsSync(path.join(dir, 'src', 'escape.js')));
@@ -2084,14 +2104,22 @@ test('a plan gives its scale in counts of table rows, and a built game short of 
     JSON.stringify({ cities: { rows: Array.from({ length: 6 }, (_, index) => ({ id: `c${index}` })) } })
   );
 
-  // Once its every milestone is built, the game is asked once to fill its tables.
+  // Once its every milestone is built, the game is asked once to fill its tables. Its design is whole, and the game
+  // declares a slot for each picture the design lists.
+  writeDesign(dir, { systems: ['内政'], tables: ['cities', 'officers'] });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   const asked = [];
   const run = async prompt => {
     asked.push(prompt);
     if (asked.length === 2) {
       fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
-      fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '天下', slots: [] }));
+      fs.writeFileSync(
+        path.join(dir, 'wing.game.json'),
+        JSON.stringify({
+          title: '天下',
+          slots: ['map-china', 'portrait', 'icon-gold', 'bg-title'].map(id => ({ id, kind: 'sprite2d' }))
+        })
+      );
     }
     return { ok: true, text: asked.length === 1 ? 'PLANNED' : '好了', session: 's' };
   };
@@ -2137,6 +2165,126 @@ test('a plan gives its scale in counts of table rows, and a built game short of 
   assert.match(asked[1], /^The game is smaller than plan\.json's scale/);
 });
 
+/** A whole design document for a game of these systems and tables, as an agent writes it with its plan. */
+function writeDesign(dir, { systems = [], tables = [] } = {}) {
+  const text = [
+    '# 设计文档',
+    '',
+    '## 玩法',
+    '',
+    '玩家每回合先看地图，再调动军队、征收钱粮、任免官员，回合结束时敌方势力按同样的规则行动。占领全部城池获胜，',
+    '失去都城失败。每座城每回合产出 100 金与 200 粮，军队每回合消耗粮食，粮尽则士气下降。键盘、鼠标和手指都可以操作。',
+    '每场战斗按兵力、士气和将领能力结算，胜者夺城，败者退回相邻的己方城池；外交可以结盟、停战和要求割地。',
+    '',
+    '## 内容',
+    '',
+    ...tables.map(id => `- \`${id}\`：四十座城，各有人口、城防、特产和所属势力，地形和位置各不相同，决定行军的路线。`),
+    '- 武将：八十名，各有统率、武力、智力和专属技能。',
+    '- 物品：三十种，兵器、坐骑和书籍各有用途，可以在城中买卖，也可以赏赐给武将提升忠诚。',
+    '- 事件：二十个历史事件，按年份和条件触发，改变势力关系。',
+    '',
+    '## 画面',
+    '',
+    '- 标题：开始、读档和设置。',
+    '- 地图：全国城池、行军路线和回合信息，点击城池打开内政面板。',
+    '- 战斗：两军对阵、指令和战果，结束后回到地图。',
+    '- 结局：胜利或失败的总结。',
+    '',
+    '## 美术',
+    '',
+    '水墨淡彩的风格，线条克制，人物写实。',
+    '',
+    '- map-china：全国地图底图',
+    '- portrait-hero：主角立绘',
+    '- portrait-rival：对手立绘',
+    '- icon-gold：金钱图标',
+    '- bg-title：标题背景',
+    '',
+    '## 声音',
+    '',
+    '- 地图音乐：沉稳的古琴',
+    '- 战斗音乐：鼓点急促',
+    '- 攻城：城门破开的声响',
+    '',
+    '## 验收',
+    '',
+    ...systems.map(name => `- ${name}：玩家做一次${name}，地图上的数值随之变化，游戏状态里对应的值改变。`),
+    '- 整局：从标题开始，经过地图和战斗，到结局，每个画面都能进入和返回。',
+    ''
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'design.md'), text);
+}
+
+test('a design document is read against the plan once, and the reply says what it holds', async t => {
+  const dir = tempDir(t, 'studio-design');
+  assert.deepEqual(designProblems(dir), ['There is no design.md.']);
+  const plan = {
+    kind: 'strategy',
+    scale: { text: '四十座城', counts: { cities: 40 } },
+    systems: [
+      { name: '外交', check: { key: 'allies', expect: 'increases' } },
+      { name: '内政', check: { key: 'gold', expect: 'increases' } }
+    ],
+    milestones: [{ title: '核心', build: '一个回合', systems: ['外交', '内政'] }]
+  };
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) {
+      fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+      // A design of a sentence: a strategy game of forty cities with two pictures and no checks.
+      fs.writeFileSync(path.join(dir, 'design.md'), '## 玩法\n\n打仗。\n\n## 美术\n\n- map：地图\n- hero：主角\n');
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    if (asked.length === 2) {
+      writeDesign(dir, { systems: ['外交', '内政'], tables: ['cities'] });
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+    fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '天下', slots: [] }));
+    return { ok: true, text: '可以过一个回合', session: 's' };
+  };
+  const phases = [];
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run: async (prompt, options) => {
+      phases.push(options.phase);
+      return run(prompt);
+    },
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    previewId: 'design',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.match(asked[1], /^Wing read design\.md against plan\.json\. It is not whole yet:/);
+  for (const missing of ['## 内容', '## 画面', '## 声音', '## 验收'])
+    assert.match(asked[1], new RegExp(`no \`${missing}\``));
+  assert.match(asked[1], /Its `## 玩法` section says too little/);
+  assert.match(asked[1], /Its `## 美术` lists 2 pictures: list every one/);
+  assert.deepEqual(phases.slice(0, 3), ['plan', 'plan', 'build']);
+  // Every milestone builds to the design.
+  assert.match(asked[2], /^MILESTONE 1 of 1: 核心\./);
+  assert.match(asked[2], /Build to design\.md: its rules and numbers, its screens, its content/);
+  assert.match(asked[2], /holds every picture, sound and screen of design\.md/);
+  // A whole design is not asked again, and the reply says what it holds.
+  assert.deepEqual(designProblems(dir, readStudioPlan(dir)), []);
+  assert.deepEqual(outcome.design, { sections: 6, art: 5, sounds: 3, checks: 3 });
+  assert.equal(
+    designLine(outcome.design),
+    '- **设计文档**：`design.md` 写了 6 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
+  );
+  // A design that leaves a system of the plan without its check, or a counted table out of its content, is not whole.
+  writeDesign(dir, { systems: ['外交'], tables: [] });
+  assert.deepEqual(designProblems(dir, readStudioPlan(dir)), [
+    'Its `## 验收` does not say how to know these systems work: 内政.',
+    'Its `## 内容` does not describe the rows of `cities`, which plan.json counts.'
+  ]);
+});
+
 test('a plan whose checks count feedback is asked once for checks on the game itself', async t => {
   const dir = tempDir(t, 'studio-plan-checks');
   const asked = [];
@@ -2151,6 +2299,7 @@ test('a plan whose checks count feedback is asked once for checks on the game it
           milestones: [{ title: '核心', build: '一场战斗', systems: ['战斗'] }]
         })
       );
+      writeDesign(dir, { systems: ['战斗'] });
       return { ok: true, text: 'PLANNED', session: 's' };
     }
     if (asked.length === 2) {
@@ -2776,6 +2925,78 @@ test('a playtest keeps three pictures of a game played as a new player would', {
   assert.match(told, /1\. a\.png: after about 1 second/);
   assert.match(told, /with DONE if nothing needs changing/);
   assert.match(told, /Its latest events: .*miss/);
+});
+
+// A game of 251 slots, 92 of them drawn, passed every check: the others showed plain boxes, and nothing said so.
+test('a playtest tells which slots the game showed only as stand-ins', { skip }, async t => {
+  const wing = await startWing(t);
+  const id = 'stand-ins';
+  const dir = path.join(wing.gamesRoot, id);
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'hero.png'), magentaPicture(16));
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'hero', kind: 'sprite2d', url: `/games-live/${id}/assets/hero.png` },
+        { id: 'rock', kind: 'sprite2d' },
+        { id: 'cloud', kind: 'sprite2d' }
+      ]
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'game.mjs'),
+    [
+      "import { wingPlay } from '/runtime/wing-sdk.mjs';",
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      "    wing.slot2d('hero', { x: 200, y: 200, width: 64, height: 64 });",
+      "    wing.slot2d('rock', { x: 400, y: 200, width: 64, height: 64 });",
+      "    wing.slot2d('cloud', { x: 600, y: 200, width: 64, height: 64 }).visible = false;",
+      '    wing.state({ ready: true });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'stand-ins')
+  });
+  assert.equal(seen.bootError, '');
+  // The hidden one is not shown; the picture of the hero is.
+  assert.deepEqual(seen.art, { shown: 2, standIns: ['rock'] });
+  assert.match(
+    describePlaytest(seen),
+    /Things the game showed only as plain stand-ins, with no picture of their own or of their kind: `rock` \(1 of the 2 slots it showed\)\./
+  );
+  assert.equal(artLine(seen), '- **美术**：试玩中出现的 2 个美术槽位里，1 个还是占位方块（rock）');
+  assert.equal(artLine({ art: { shown: 3, standIns: [] } }), '- **美术**：试玩中出现的 3 个美术槽位都显示了图片或模型');
+});
+
+test('a whole game is asked for the pictures its design lists and declares no slot for', t => {
+  const dir = tempDir(t, 'undrawn');
+  writeDesign(dir, { systems: ['外交'] });
+  // Its design lists map-china, portrait-hero, portrait-rival, icon-gold and bg-title.
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({ slots: [{ id: 'map-china' }, { id: 'portrait' }, { id: 'icon-gold-big' }] })
+  );
+  // A kind's slot draws its things, and a slot of a thing of the listed kind draws the kind.
+  assert.deepEqual(undrawnArt(dir), ['bg-title']);
+  assert.match(
+    undrawnArtPrompt(undrawnArt(dir)),
+    /^design\.md's `## 美术` lists pictures the game declares no slot for: `bg-title`\.\nDraw each in the game's style/
+  );
+  fs.rmSync(path.join(dir, 'wing.game.json'));
+  assert.equal(undrawnArt(dir).length, 5);
 });
 
 test('Wing plays the game an agent wrote, sends it the pictures, and the agent fixes what it saw', {
