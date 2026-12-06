@@ -129,7 +129,15 @@ const TEMPLATES = path.resolve(import.meta.dirname, '..', 'games');
 
 /** What of a template an agent reads as an example: its code, tests, design and data, not its art. */
 const TEMPLATE_PARTS = ['src', 'tests'];
-const TEMPLATE_FILES = ['GUIDE.md', 'GUIDE.zh-CN.md', 'design.md', 'plan.json', 'tables.json', 'release.json'];
+const TEMPLATE_FILES = [
+  'GUIDE.md',
+  'GUIDE.zh-CN.md',
+  'design.md',
+  'design.zh-CN.md',
+  'plan.json',
+  'tables.json',
+  'release.json'
+];
 
 /**
  * Copies the official template that is the example of the skeleton `name` into `dir`, under a folder of its id, and
@@ -1066,6 +1074,12 @@ const EDIT_LEFT_OUT = new Set(['.wing', 'design', 'node_modules', 'AGENTS.md', '
 const EDIT_START_FILE = 'edit-start.json';
 
 /**
+ * The folders of a copy that are not the game's own code: Wing's records, the engine's declarations Wing writes into
+ * `types/`, and `assets/`, whose files come back by their own rule.
+ */
+const NOT_OWN_FOLDERS = new Set([...EDIT_LEFT_OUT, '.wing', 'types', 'assets', 'node_modules']);
+
+/**
  * Prepares `dir` for an agent to change the game in `source`: a copy of the game's files, the task, the engine's
  * knowledge, the genes, the creator's pictures, and `wing.game.json` with the game's slots, each picture in the folder
  * named by its file. The copy plays on the stage as `previewId`. Returns the task and the pictures.
@@ -1187,8 +1201,9 @@ function lineDelta(before, after) {
 const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
 
 /**
- * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/` and the rule
- * tests under `tests/` (added, changed and removed), the files of `assets/` (added and changed, and removed when the
+ * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/`, the rule
+ * tests under `tests/` and the files of the game's other folders, as `tools/` and `checks/` (added, changed and
+ * removed), the files of `assets/` (added and changed, and removed when the
  * copy began with them), `tuning.json`, `tables.json`, `plan.json`, `design.md` and the slots of `wing.game.json` when
  * the agent changed them. Returns each
  * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
@@ -1225,8 +1240,14 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
           : '新增'
     });
   };
-  // The modules and the rule tests come back as the copy holds them, a file removed there removed here.
-  for (const sub of ['src', 'tests']) {
+  // The modules, the rule tests and every other folder of the game's own, as the scripts a template keeps under
+  // `tools/` and `checks/`, come back as the copy holds them, a file removed there removed here. A template's agent had
+  // repaired the browser checks of its `checks/` folder in the copy, and the game kept the broken ones.
+  const ownFolders = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && !NOT_OWN_FOLDERS.has(entry.name))
+    .map(entry => entry.name);
+  for (const sub of ['src', 'tests', ...ownFolders.filter(name => name !== 'src' && name !== 'tests').sort()]) {
     const kept = filesUnder(dir, sub);
     for (const name of kept) take(name);
     for (const name of filesUnder(target, sub)) {

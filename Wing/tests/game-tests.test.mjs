@@ -158,20 +158,33 @@ test('a game without tests is asked for them, and one whose tests cannot load sa
 test("an edit's tests and design come back to the game with its modules", t => {
   const target = game(t, {
     'src/main.ts': 'export const a = 1;\n',
-    'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n"
+    'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n",
+    'checks/phone.mjs': 'console.log("old");\n',
+    'tools/stale.mjs': 'console.log("stale");\n',
+    'types/egret/engine.d.ts': 'export {};\n'
   });
+  // The game's own scripts come back with its modules; the engine's declarations Wing writes into types/ do not.
   const copy = game(t, {
     'src/main.ts': 'export const a = 2;\n',
     'tests/rules.test.ts': "import test from 'node:test';\ntest('a rule', () => {});\n",
-    'design.md': '## 玩法\n\n新的规则。\n'
+    'design.md': '## 玩法\n\n新的规则。\n',
+    'checks/phone.mjs': 'console.log("fixed");\n',
+    'tools/prepare.mjs': 'console.log("new");\n',
+    'types/egret/engine.d.ts': 'export declare const changed: 1;\n'
   });
   const { changed } = applyStudioEdit({ dir: copy, target, previewId: 'p', projectId: 'q' });
   assert.deepEqual(changed.map(entry => entry.file).sort(), [
+    'checks/phone.mjs',
     'design.md',
     'src/main.ts',
     'tests/old.test.ts',
-    'tests/rules.test.ts'
+    'tests/rules.test.ts',
+    'tools/prepare.mjs',
+    'tools/stale.mjs'
   ]);
+  assert.equal(fs.readFileSync(path.join(target, 'checks', 'phone.mjs'), 'utf8'), 'console.log("fixed");\n');
+  assert.ok(!fs.existsSync(path.join(target, 'tools', 'stale.mjs')));
+  assert.equal(fs.readFileSync(path.join(target, 'types', 'egret', 'engine.d.ts'), 'utf8'), 'export {};\n');
   assert.equal(changed.find(entry => entry.file === 'tests/old.test.ts').deltaSummary, '已删除');
   assert.deepEqual(gameTestFiles(target), ['tests/rules.test.ts']);
   assert.equal(fs.readFileSync(path.join(target, 'design.md'), 'utf8'), '## 玩法\n\n新的规则。\n');

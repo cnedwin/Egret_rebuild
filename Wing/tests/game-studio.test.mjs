@@ -46,7 +46,14 @@ import {
   thumbnailOf
 } from '../server/playtest.mjs';
 import { glbClipNames, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
-import { designProblems, undrawnArt, undrawnArtPrompt } from '../server/game-design.mjs';
+import {
+  DESIGN_CHINESE_FILE,
+  designedArt,
+  designProblems,
+  designSummary,
+  undrawnArt,
+  undrawnArtPrompt
+} from '../server/game-design.mjs';
 import {
   artLine,
   designLine,
@@ -2334,6 +2341,15 @@ test('a design document is read against the plan once, and the reply says what i
     'Its `## 验收` does not say how to know these systems work: 内政.',
     'Its `## 内容` does not describe the rows of `cities`, which plan.json counts.'
   ]);
+  // A template's English edition is read by the same sections, its original kept as design.zh-CN.md.
+  fs.renameSync(path.join(dir, 'design.md'), path.join(dir, DESIGN_CHINESE_FILE));
+  fs.writeFileSync(
+    path.join(dir, 'design.md'),
+    '## Play\n\nWar.\n\n## Art\n\n- `map`: the map\n- hero: the hero\n\n## Sound — music and effects\n\n- drum: a battle\n'
+  );
+  assert.deepEqual(designSummary(dir), { sections: 3, art: 2, sounds: 1, checks: 0 });
+  assert.deepEqual(designedArt(dir), ['map', 'hero']);
+  assert.equal(designSummary(dir, DESIGN_CHINESE_FILE).sections, 7);
 });
 
 test('a plan whose checks count feedback is asked once for checks on the game itself', async t => {
