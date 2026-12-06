@@ -176,6 +176,18 @@ test('a slot is read by its kind whatever an AI called it, and agrees with the c
     ['sfx-prep']
   );
   assert.deepEqual(reconcileSlots(sounds, playing, '2d'), []);
+  // The store icon is kept though no code names it: the export and the store page show it.
+  assert.deepEqual(
+    reconcileSlots(
+      [
+        { id: 'icon', kind: 'sprite2d' },
+        { id: 'unused', kind: 'sprite2d' }
+      ],
+      'game.start();',
+      '2d'
+    ).map(slot => slot.id),
+    ['icon']
+  );
 
   // A project an AI already wrote is read the same way, its 3D mode deciding a slot of no kind.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slot-kinds-'));

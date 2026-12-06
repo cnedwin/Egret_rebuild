@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
+import { ICON_SLOT } from './release-kit.mjs';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -397,6 +398,10 @@ export function reconcileSlots(slots, code, mode, tables = null) {
     } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
       if (sounds.some(sound => quoted(sound) || tabled.has(sound))) kept.push(slot);
+    } else if (ICON_SLOT.test(slot.id) && slot.kind !== 'model3d') {
+      // The store icon is the export's and the store page's, not the game's: a puzzle drew its icon and named it in
+      // no code, and the slot that let the creator replace it had been dropped.
+      kept.push({ ...slot, kind: 'sprite2d' });
     } else {
       const used = usedAs(slot.id, slot.kind);
       if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });

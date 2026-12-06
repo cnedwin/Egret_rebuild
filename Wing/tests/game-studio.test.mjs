@@ -3046,6 +3046,47 @@ test('a playtest tells which slots the game showed only as stand-ins', { skip },
   );
   assert.equal(artLine(seen), '- **美术**：试玩中出现的 2 个美术槽位里，1 个还是占位方块（rock）');
   assert.equal(artLine({ art: { shown: 3, standIns: [] } }), '- **美术**：试玩中出现的 3 个美术槽位都显示了图片或模型');
+
+  // In 3D, a model the game builds itself is its art; only Wing's plain box of a slot's size stands in. A tower
+  // defence, told its built models were stand-ins, had exported each into a .glb for its slot.
+  const solid = 'stand-ins-3d';
+  const dir3d = path.join(wing.gamesRoot, solid);
+  fs.mkdirSync(dir3d, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir3d, 'wing.project.json'),
+    JSON.stringify({ id: solid, title: solid, mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir3d, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'tower', kind: 'model3d' },
+        { id: 'crate', kind: 'model3d' }
+      ]
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir3d, 'game.mjs'),
+    [
+      "import { wingPlay3d } from '/runtime/wing-sdk.mjs';",
+      'await wingPlay3d({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      "    wing.slot3d('tower', { width: 1, height: 2, depth: 1, fallback: () => game.cylinder(0.5, 2, 0x8d9099) });",
+      "    wing.slot3d('crate', { width: 1, height: 1, depth: 1, x: 3 });",
+      '    wing.state({ ready: true });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen3d = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${solid}`,
+    outDir: tempDir(t, 'stand-ins-3d')
+  });
+  assert.equal(seen3d.bootError, '');
+  assert.deepEqual(seen3d.art, { shown: 2, standIns: ['crate'] });
 });
 
 test('a whole game is asked for the pictures its design lists and declares no slot for', t => {

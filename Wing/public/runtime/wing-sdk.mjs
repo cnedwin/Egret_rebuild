@@ -1729,7 +1729,9 @@ function createWingController(mode, initialConfig, kit = null) {
         const ph = holder.placeholder;
         if (!ph || ph.removed || ph.isDisposed || holder.shown === false) continue;
         shown.add(slotId);
-        if (holder.model && !holder.model.removed) pictured.add(slotId);
+        // A model the game builds itself is its art, as one made elsewhere is; only Wing's plain box stands in. The
+        // agent of a tower defence, told its built models were stand-ins, had exported each into a .glb for its slot.
+        if (holder.built || (holder.model && !holder.model.removed)) pictured.add(slotId);
       }
     }
     return {
@@ -3126,6 +3128,8 @@ function createWingController(mode, initialConfig, kit = null) {
       });
       const holder = {
         placeholder,
+        // The game's own model, built in code, rather than Wing's plain box of the slot's size.
+        built: Boolean(opts.fallback),
         model: null,
         asset: null,
         fit: 1,
