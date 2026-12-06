@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "灯湾夜市",
+    "en": "Lantern Bay Market"
+  },
+  "summary": {
+    "zh": "从舟伯的一份早饭做起，把湾口三间小摊开成一场满街灯宴。",
+    "en": "Pack breakfast for the ferryman, then light a whole riverside street for a feast."
+  },
+  "description": {
+    "zh": "舟伯赶早船，还差一枚热米团。把案板上的青叶团叠起来，揭开竹笼的那一刻，阿箬的小摊就开张了。\n\n竹蒸、琥珀糖、汀茶各有十级食谱。你可以把做好的小吃递给排到柜前的街坊，也可以留作镇摊招牌。翻新铺面，亲手挂起风铃、鱼幡和花窗。合出高级菜时，一束金星从炉口飞上屋脊，一盏盏街灯映进河里。喜欢安静看灯，可以在设置里打开「减少动态效果」，看暖光轻轻铺过街面和河湾。\n\n离店时，摊位最多替你记八小时的账。回街结算时，可以直接领取离线收益，也可以自愿看一段视频领双倍。回到街上核对摊价，在历页上领差事酬金、盖营业戳。等八盏灯全亮、三间铺子备齐招牌，把十级好菜摆上柜，邀齐七位街坊拍一张合影。散席以后，熟客还会照常来。",
+    "en": "Uncle Zhou has a ferry to catch and a breakfast to collect. Slide two leaf parcels together on the wooden board. When the bamboo lid lifts, Ruo’s little stall is open.\n\nDiscover ten dishes in each of three recipes: steamed treats, spun sugar and riverside tea. Pack an order for the next neighbour in line, or keep a favourite dish on display to earn coins. Renovate three stalls and hang a wind chime, a fish banner and a paper-cut window. A high-tier merge sends sparks from the stove along the rooftops. Turn on reduced motion for a gentler celebration that lights the street and its reflection.\n\nYour stalls keep an itemised bill for up to eight hours away. When you return, collect your offline earnings straight away or watch an optional video to double them. Check your stall prices, finish the day’s errands and stamp your journal on seven visits. Light all eight lanterns, display a tier-ten speciality and invite the whole street to a feast. Keep the portrait, then open the shutters again."
+  },
+  "keywords": {
+    "zh": [
+      "合成",
+      "放置经营",
+      "夜市",
+      "小吃",
+      "江南",
+      "竖屏"
+    ],
+    "en": [
+      "merge",
+      "idle management",
+      "night market",
+      "food",
+      "lanterns",
+      "portrait"
+    ]
+  }
+}

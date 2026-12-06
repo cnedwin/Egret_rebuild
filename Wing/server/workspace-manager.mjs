@@ -14,7 +14,7 @@ import { upgradeProjectToModularTs } from './ts-modular.mjs';
  * Wing's official templates: whole games built in its studio and polished to its template standard, each the
  * example of one of its skeletons, with a reading guide (`GUIDE.md`, `GUIDE.zh-CN.md`) and a picture of play.
  */
-export const FEATURED_TEMPLATE_IDS = ['five-lanterns'];
+export const FEATURED_TEMPLATE_IDS = ['five-lanterns', 'lantern-bay-market'];
 
 /** The first templates Wing shipped: small examples of a single scene, kept beside the official templates. */
 export const STARTER_TEMPLATE_IDS = [
