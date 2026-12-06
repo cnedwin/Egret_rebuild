@@ -5,6 +5,7 @@
  */
 import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
+import { reviewLine } from './game-review.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -115,7 +116,7 @@ export function selfPlayLine(playtest) {
     .join('\n');
 }
 
-const PHASE_NAMES = { plan: '规划', build: '搭建', fix: '修改' };
+const PHASE_NAMES = { plan: '规划', build: '搭建', fix: '修改', review: '评审' };
 
 /**
  * What the reply says the agent worked with, phase by phase, as the agent's own records say (`worked`, from
@@ -339,6 +340,7 @@ export function studioEditReply(edit) {
     testsLine(edit.tests),
     balanceLine(edit.tests),
     readinessLine(edit.readiness),
+    reviewLine(edit.review),
     playtestLine(edit.playtests)
   ]
     .filter(Boolean)

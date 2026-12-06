@@ -45,6 +45,7 @@ import {
 } from './game-studio.mjs';
 import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
+import { reviewLine } from './game-review.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
@@ -811,6 +812,21 @@ export class AgentOrchestrator {
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
+      review: (prompt, { images = [] } = {}) => {
+        // A model reached by its API has no tools to read the folder with: it is not asked to review.
+        if (cli.kind === 'model')
+          return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
+        const choice = agentChoice(raw, cli.id, 'review');
+        const worksWith = choiceLabel(choice);
+        tell('review', `🧐 正在由${writerName(cli)}作为独立评审试玩这一版${worksWith ? `（${worksWith}）` : ''}…`);
+        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, dir, {
+          write: false,
+          images,
+          ...choice,
+          timeoutMs: turnTimeoutMs('review', choice.effort),
+          onActivity: activity => tell('cli-activity', '', activity)
+        });
+      },
       runTests: folder => runGameTests(folder),
       checkEngine: async folder => {
         const checked = await checkProjectEngineUse(folder);
@@ -1305,6 +1321,7 @@ export class AgentOrchestrator {
             testsLine(studio?.tests),
             balanceLine(studio?.tests),
             readinessLine(studio?.readiness),
+            reviewLine(studio?.review),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',

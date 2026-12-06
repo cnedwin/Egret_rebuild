@@ -58,6 +58,27 @@ if (studio && process.env.FAKE_AGENT_STUDIO === 'signed-out') {
   process.stdout.write('Not logged in · Please run /login\n');
   process.exit(1);
 }
+// Asked to review a build, in a session that only reads, it answers with a verdict and a minor issue, and writes
+// nothing: no polish follows.
+if (specification.startsWith('You are the lead designer and the QA lead')) {
+  const review = JSON.stringify({
+    verdict: '能从头玩到结局，细节还可以打磨',
+    issues: [{ severity: 'minor', area: 'audio', issue: 'The shell sound is quiet.', fix: 'Raise it.' }]
+  });
+  const reply = '```json\n' + review + '\n```';
+  if (asCodex) {
+    emit({ type: 'turn.started' });
+    emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: reply } });
+    const file = args[args.indexOf('--output-last-message') + 1];
+    if (args.includes('--output-last-message') && file) fs.writeFileSync(file, reply);
+    emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
+  } else {
+    emit({ type: 'system', subtype: 'init', model: 'claude-test', session_id: 'session-review-1' });
+    emit({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] } });
+    emit({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'session-review-1' });
+  }
+  process.exit(0);
+}
 
 // With FAKE_AGENT_REPLAY, a replay (scripts/studio-replay-fixture.mjs) of the turns Wing recorded of a real agent
 // (WING_STUDIO_RECORD), it replays them: a session that begins with a new game replays the replay's `create` turns,

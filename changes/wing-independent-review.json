@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "An independent reviewer plays each new game in Egret Wing before the creator does",
+    "body": "The agent that built a game judged its own pictures and found them done. After a new game's playtests, and after a milestone is built, Egret Wing now asks the same local agent, in a fresh session that may only read the folder, to review the build as a paying player and a publisher would. It reads the description, the design and the code, looks at the playtest's pictures and is told what Wing found. It answers with a verdict and issues marked blocker, major or minor. The builder fixes the blockers and majors once, the game is checked and played again, and the reply gives the verdict. The review has its own model and effort in AI Center."
+  },
+  "zh": {
+    "title": "Egret Wing 的每个新游戏都会先由独立评审试玩，再交给创作者",
+    "body": "此前搭建游戏的 Agent 自己评判自己的截图，总觉得已经做完了。现在新游戏试玩之后，以及搭建完一个里程碑之后，Egret Wing 会请同一个本机 Agent 在一个只能读取文件夹的新会话里评审这一版，像付费玩家和发行商那样评判：阅读描述、设计文档和代码，查看试玩截图，并得知 Wing 发现的问题。它给出结论，以及标为阻断、重要或次要的问题。搭建游戏的会话会把阻断和重要问题修改一次，之后再检查、再试玩，回复里给出评审结论。评审在「AI 模型中心」里有自己的模型和思考强度设置。"
+  }
+}

@@ -3049,6 +3049,16 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     assert.ok(review.args.includes('resume') && review.args.includes('thread-studio-1'));
     assert.equal(review.pictures.length, 5);
     assert.equal(path.basename(review.pictures.at(-1).file), '7-language.png');
+  });
+  // Then a session that did not build the game reviews it: it only reads, keeps no session, and gets its pictures
+  // before the `-` that gives it the prompt. Its one minor issue asks for no polish.
+  const reviewer = agent.calls().find(call => call.specification.startsWith('You are the lead designer'));
+  assert.ok(reviewer.args.includes('read-only') && reviewer.args.includes('--ephemeral'));
+  assert.ok(!reviewer.args.includes('resume'));
+  assert.ok(reviewer.args.includes('--image') && reviewer.args.lastIndexOf('--image') < reviewer.args.indexOf('-'));
+  assert.ok(reviewer.pictures.some(picture => path.basename(picture.file) === '4-autoplay.png'));
+  assert.ok(!agent.calls().some(call => call.specification.startsWith('An independent reviewer')));
+  reviews.forEach(review => {
     for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   });
   const dir = path.join(wing.gamesRoot, created.project.id);

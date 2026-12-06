@@ -45,6 +45,7 @@ Wing/
 │   ├── game-design.mjs           # A game's design document, read against its plan; the pictures it lists
 │   ├── game-tests.mjs            # Runs a game's rule tests on a sandboxed copy and reads what failed
 │   ├── commercial-readiness.mjs  # What a game ready for players has: languages, front, saves, credits, hints
+│   ├── game-review.mjs           # An independent review of a build, and the polish of what is serious
 │   ├── agent-models.mjs          # The model and effort an agent works with, phase by phase
 │   ├── skeletons/                # The skeleton a new game starts from, one for each kind of game
 │   ├── engine-knowledge.mjs      # The engine's documents, guide cards and example games an AI reads
@@ -313,6 +314,10 @@ The task's foundation section asks for these from the first milestone, and `serv
 
 - **The walk.** After its self-play, a playtest walks through the game on the same page, so that the self-play's saves are there (Playwright gives each new page a storage of its own). It finds the front as a returning player does, opens and pictures every screen the game registers (`6-screen-N.png`), presses Escape on the first screen of play, and sets the game to its other language (`7-language.png`), whose screen it reads for words still in Chinese. The agent gets the pictures of screens its self-play never reached and the one in English, and is told what failed: a screen that does not open from another, Escape that does not pause, words outside the strings table, keys it lacks. The reply says it as `全流程`, and readiness counts what the stage showed.
 - **Balance.** A game's balance test plays whole runs with the game's own AI over a dozen seeds and asserts the targets design.md's 验收 sets: how long a run lasts, how often each side wins. It prints what it measured with `t.diagnostic('balance ' + JSON.stringify({ … }))`; Wing reads those lines from the test report and shows them as `数值平衡`, and a whole game without one is asked for it.
+
+### An independent review
+
+The agent that built a game judged its own pictures and found them done. A studio has someone else play the build. After a new game's playtests, and after an edit that builds a milestone, Wing asks a reviewer (`server/game-review.mjs`). The reviewer is the same local agent in a fresh session that may only read the folder (Codex `--sandbox read-only --ephemeral`), with the model and effort of the `review` phase, `high` unless AI Center says otherwise. It is told to judge the build as a player who paid for it and as a publisher would. It reads the creator's description, design.md and the code, and looks at up to eight pictures of the last playtest, the self-play's first, then the screens of the walk. It is also told what Wing found: the items of readiness still missing and what the walk met. It answers with one JSON block: a verdict in Chinese and up to twelve issues, each `blocker`, `major` or `minor`, with where and what to change. The builder's session is given the blockers and the majors to fix once, the most serious first. Its code and tests are checked again, and the game is played once more so that the reply tells of the polished build. The reply gives the verdict and the count of each kind as `独立评审`. A model reached by its API has no tools to read the folder with and is not asked; nor is an edit that builds no milestone. Read-only Codex is given its pictures before the `-` that reads the prompt, which had come after it.
 
 ### A model in the studio
 

@@ -10,7 +10,7 @@ import path from 'node:path';
  * The phases of a studio's work: `plan` reads the engine and writes the design and the plan, `build` builds a
  * milestone or an edit, `fix` answers what Wing found (the engine's declarations, the art slots, a playtest, a test).
  */
-export const AGENT_PHASES = ['plan', 'build', 'fix'];
+export const AGENT_PHASES = ['plan', 'build', 'fix', 'review'];
 
 /** The efforts each agent takes, from least to most. */
 export const AGENT_EFFORTS = {
@@ -19,7 +19,7 @@ export const AGENT_EFFORTS = {
 };
 
 /** The effort of each phase unless the creator chose another: most where the game is designed, least for a fix. */
-export const DEFAULT_EFFORTS = { plan: 'xhigh', build: 'high', fix: 'medium' };
+export const DEFAULT_EFFORTS = { plan: 'xhigh', build: 'high', fix: 'medium', review: 'high' };
 
 /** The models Claude Code names by alias, its latest of each family. */
 export const CLAUDE_MODELS = [

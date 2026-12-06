@@ -365,11 +365,11 @@ export function tryRunLocalAgentCli(
         '--json',
         '--output-last-message',
         lastMessageFile,
-        ...agentArgs('codex', { model, effort }),
-        '-'
+        ...agentArgs('codex', { model, effort })
       ];
-      // Codex looks at raster pictures only; an SVG reference is left out.
+      // Codex looks at raster pictures only; an SVG reference is left out. They come before the `-` that reads the prompt.
       for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
+      args.push('-');
     } else if (kind === 'gemini' || kind === 'qwen') {
       args = ['-p', stdinInstruction];
     } else if (kind === 'opencode') {

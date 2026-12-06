@@ -6060,7 +6060,7 @@ export default function App() {
                           return (
                             <div key={kind} className="studio-agent-models" data-testid={`studio-models-${kind}`}>
                               <span>{own} 的模型与思考强度</span>
-                              {(['plan', 'build', 'fix'] as const).map(phase => {
+                              {(['plan', 'build', 'fix', 'review'] as const).map(phase => {
                                 const choice = byokDraft.studioAgents?.[kind]?.[phase] ?? agent.choices?.[phase] ?? {};
                                 const choose = (patch: { model?: string; effort?: string }) =>
                                   setByokDraft({
@@ -6076,7 +6076,7 @@ export default function App() {
                                   });
                                 return (
                                   <label key={phase}>
-                                    {{ plan: '规划', build: '搭建', fix: '修改' }[phase]}
+                                    {{ plan: '规划', build: '搭建', fix: '修改', review: '评审' }[phase]}
                                     <select
                                       data-testid={`studio-model-${kind}-${phase}`}
                                       value={choice.model ?? ''}

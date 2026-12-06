@@ -27,9 +27,10 @@ import {
 } from './game-design.mjs';
 import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
 import { readiness, readinessPrompt, readinessWanted } from './commercial-readiness.mjs';
+import { polishPrompt, readReview, reviewPictures, reviewPrompt, seriousIssues } from './game-review.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
-import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
+import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 
 /** The local agents that can work in a folder of their own. */
@@ -1592,7 +1593,10 @@ export async function runStudio({
   // Runs the game's rule tests (`runGameTests`); null runs none. A new game, or an edit that builds a milestone, is
   // asked to write them when it has none (`writeTests`); another edit only keeps those it has passing.
   runTests = null,
-  writeTests = !edit
+  writeTests = !edit,
+  // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
+  // no review.
+  review = null
 }) {
   const drawn = [];
   let session = '';
@@ -1844,6 +1848,43 @@ export async function runStudio({
     engine = await repairEngine();
     if (/^\s*DONE\b/i.test(answer.text)) break;
   }
+  // Someone who did not build the game plays the build: the agent judged its own pictures and found them done. Its
+  // serious issues are polished once, by the builder, and the game is played again below.
+  let reviewed = null;
+  const lastSeen = playtests.filter(round => !round.skipped && !round.checkOnly).at(-1);
+  if (review && lastSeen && (!edit || writeTests)) {
+    report('review', '🧐 正在请一位没有参与制作的独立评审试玩这一版并挑问题…');
+    const pictures = reviewPictures(lastSeen);
+    const findings = [
+      ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
+        item => `Not yet ready for players: ${item.label} (${item.saw}).`
+      ),
+      ...journeyLines(lastSeen.journey).slice(1)
+    ];
+    const asked = await review(
+      reviewPrompt({
+        seen: lastSeen,
+        findings,
+        names: pictures.map(shot => path.relative(dir, shot.file).split(path.sep).join('/'))
+      }),
+      { images: SEEING_AGENTS.includes(kind) ? pictures.map(shot => shot.file) : [] }
+    );
+    reviewed = asked?.ok ? (readReview(asked.text) ?? { verdict: '', issues: [], unread: true }) : null;
+    const serious = seriousIssues(reviewed);
+    if (serious.length) {
+      report('review', `🛠️ 评审提出 ${serious.length} 个重要问题，正在请 AI 按评审打磨…`);
+      const before = workFingerprint(dir);
+      const polished = await turn(polishPrompt(serious), { phase: 'build' });
+      if (polished.ok && workFingerprint(dir) !== before) {
+        reviewed.polished = true;
+        if (answerLine(polished.text)) answers.push(answerLine(polished.text));
+        engine = await repairEngine(1);
+        await repairTests(1, { final: true });
+        const last = playtests.at(-1);
+        if (last && !last.skipped) last.fixed = true;
+      }
+    }
+  }
   // The agent changed the game after the last playtest it was shown: Wing plays it once more, asking nothing of the
   // agent, so that the creator is told of the game as it is. The reply of three games had said their self-play never
   // reached an end, of the version before the agent's last fix.
@@ -1869,6 +1910,7 @@ export async function runStudio({
     answers,
     worked: workedSummary(worked),
     design: designSummary(dir),
+    ...(reviewed ? { review: reviewed } : {}),
     ...(!edit || writeTests
       ? {
           readiness: readiness(dir, {
