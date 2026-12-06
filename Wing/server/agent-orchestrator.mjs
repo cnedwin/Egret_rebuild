@@ -63,7 +63,10 @@ import {
   selfPlayLine,
   studioEditReply,
   studioProjectLine,
+  VOICE_LINES_AT_ONCE,
+  voiceLinesLine,
   waitsForModel,
+  waitsForVoice,
   wantsRig,
   writerName
 } from './studio-replies.mjs';
@@ -1264,6 +1267,8 @@ export class AgentOrchestrator {
       : '';
     // A 3D game's model slots wait for a 3D service; without one, their stand-ins stay what the code built.
     const modelsLine = mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.()) : '';
+    // A character's lines wait for a voice service; without one, the game shows them as text.
+    const voicesLine = voiceLinesLine(slots, this.byok.voiceProvider?.());
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
@@ -1279,6 +1284,7 @@ export class AgentOrchestrator {
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
             modelsLine,
+            voicesLine,
             playtested,
             `- **操作**：${projectMeta.controls}`
           ].filter(Boolean)
@@ -1810,6 +1816,57 @@ export class AgentOrchestrator {
         tried.push({ id: slot.id, error: error?.message || String(error) });
       }
     }
+    return tried;
+  }
+
+  /**
+   * Has the lines of a game's characters spoken by the voice service set up in AI Center (ElevenLabs or MiniMax): each
+   * voice slot with a `line` and no file yet is said, in the voice its prompt describes, kept in `assets/`, and
+   * `onSlot` is told as each arrives. At most `VOICE_LINES_AT_ONCE`, one after another. Without such a service nothing
+   * is done: the lines stay silent and the game shows them as text. Resolves with each slot it tried, with its file or
+   * why it has none.
+   */
+  async fillVoiceSlots(projectId, { onSlot = () => {} } = {}) {
+    const provider = this.byok.voiceProvider?.();
+    if (!provider) return [];
+    const dir = this.resolveDir(projectId);
+    const slotsFile = path.join(dir, 'slots.json');
+    const read = () => {
+      try {
+        return JSON.parse(fs.readFileSync(slotsFile, 'utf8'));
+      } catch {
+        return { slots: [] };
+      }
+    };
+    const wanted = (read().slots || []).filter(waitsForVoice).slice(0, VOICE_LINES_AT_ONCE);
+    const tried = [];
+    if (wanted.length) {
+      this.reportProgress(projectId, 'voice', `🗣️ 正在给 ${wanted.length} 句台词配音…`);
+    }
+    for (const slot of wanted) {
+      try {
+        const made = await this.byok.generateSlotAsset({
+          slotId: slot.id,
+          label: slot.label,
+          kind: 'audio_voice',
+          prompt: slot.line,
+          voice: slot.prompt || '',
+          projectDir: dir,
+          providerOverride: provider
+        });
+        const now = read();
+        const target = (now.slots || []).find(entry => entry.id === slot.id);
+        if (!target) continue;
+        Object.assign(target, { url: made.url, lastProvider: made.provider });
+        fs.writeFileSync(slotsFile, JSON.stringify(now, null, 2) + '\n', 'utf8');
+        tried.push({ id: slot.id, url: made.url });
+        onSlot(target);
+      } catch (error) {
+        tried.push({ id: slot.id, error: error?.message || String(error) });
+      }
+    }
+    const voiced = tried.filter(entry => entry.url).length;
+    if (wanted.length) this.reportProgress(projectId, 'voice', `🗣️ 配好了 ${voiced} 句台词`);
     return tried;
   }
 

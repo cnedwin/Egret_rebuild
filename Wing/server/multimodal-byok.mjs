@@ -304,6 +304,23 @@ async function tencentAi3d({ baseUrl, apiKey, action, body }) {
   }
 }
 
+/**
+ * The voice of MiniMax's international list (read on 6 December 2026) that a line's description fits: a woman's or a
+ * man's, young or older, Mandarin for a line in Chinese characters and English otherwise.
+ */
+export function minimaxVoice(description = '', line = '') {
+  const said = String(description).toLowerCase();
+  const woman = /女|姑娘|少女|夫人|娘|婆|妈|姐|妹|woman|girl|lady|female|she\b/.test(said);
+  const young = /少年|少女|男孩|女孩|小|young|boy|girl|teen|child/.test(said);
+  const old = /老|长者|爷|婆|old|elder|grand/.test(said);
+  if (!/[一-鿿]/.test(String(line))) {
+    return woman ? 'English_Graceful_Lady' : old ? 'English_Gentle-voiced_man' : 'English_expressive_narrator';
+  }
+  if (woman) return young ? 'Chinese (Mandarin)_Warm_Girl' : 'Chinese (Mandarin)_Sweet_Lady';
+  if (old) return 'Chinese (Mandarin)_Gentleman';
+  return young ? 'Chinese (Mandarin)_Gentle_Youth' : 'Chinese (Mandarin)_Male_Announcer';
+}
+
 /** The GLB a downloaded model is: itself, or the first `.glb` of a zip a service packs its files in. */
 export function glbOf(bytes) {
   if (bytes.length >= 4 && bytes.toString('latin1', 0, 4) === 'glTF') return bytes;
@@ -1561,6 +1578,15 @@ export class MultimodalByokHub {
     return Boolean(cfg.minimax?.apiKey) && ['auto', 'minimax', undefined].includes(chosen);
   }
 
+  /** The service that speaks a game's lines: ElevenLabs or MiniMax, as AI Center picks or has a key for; else null. */
+  voiceProvider() {
+    const cfg = this.loadRawConfig();
+    const chosen = cfg.preferredAudioProvider;
+    if (['elevenlabs', 'minimax'].includes(chosen)) return cfg[chosen]?.apiKey ? chosen : null;
+    if (!['auto', undefined].includes(chosen)) return null;
+    return ['elevenlabs', 'minimax'].find(id => cfg[id]?.apiKey) || null;
+  }
+
   /**
    * Multimodal Text & Egret 7 Code Generation across:
    * Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
@@ -2005,7 +2031,8 @@ export class MultimodalByokHub {
     prompt,
     projectDir,
     providerOverride = null,
-    rig = false
+    rig = false,
+    voice = ''
   }) {
     const cfg = this.loadRawConfig();
     const assetsDir = path.join(projectDir, 'assets');
@@ -2082,8 +2109,9 @@ export class MultimodalByokHub {
         const model = cfg.minimax.audioModel || 'speech-2.8-hd';
         const isMusic = kind === 'audio_bgm';
         const endpoint = isMusic ? `${base}/music_generation` : `${base}/t2a_v2`;
-        // The Chinese platform's examples speak with `male-qn-qingse`; the international list has no such voice.
-        const voice = /minimax\.io/.test(base) ? 'Chinese (Mandarin)_Gentle_Youth' : 'male-qn-qingse';
+        // The Chinese platform's examples speak with `male-qn-qingse`; the international platform lists its voices,
+        // and a line takes the one its slot's description and language fit.
+        const speaker = /minimax\.io/.test(base) ? minimaxVoice(voice, effectivePrompt) : 'male-qn-qingse';
         // MiniMax stopped offering music to new users on 20 August 2026; its earlier paying users keep it.
         const payload = isMusic
           ? { model: 'music-3.0', prompt: effectivePrompt.slice(0, 2000), is_instrumental: true, output_format: 'hex' }
@@ -2091,7 +2119,7 @@ export class MultimodalByokHub {
               model,
               text: effectivePrompt,
               stream: false,
-              voice_setting: { voice_id: voice, speed: 1.0, vol: 1.0, pitch: 0 },
+              voice_setting: { voice_id: speaker, speed: 1.0, vol: 1.0, pitch: 0 },
               audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 }
             };
 
@@ -2119,6 +2147,9 @@ export class MultimodalByokHub {
         }
         // Music refused, as to an account opened since August 2026, is composed by Wing below.
       }
+
+      // A line no voice service spoke is not made into a tone: it stays unvoiced, and the game shows it as text.
+      if (kind === 'audio_voice') throw new Error('台词配音需要在「AI 模型中心」配置 ElevenLabs 或 MiniMax');
 
       // Primary Brain Cross-Modal Acoustic Compensation! (1 Primary Model composes multi-oscillator WAV!)
       const activeBrain = this.pickAvailableLlm();

@@ -162,6 +162,8 @@ function createWingController(mode, initialConfig) {
   const tableListeners = new Map();
   const slotHolders = new Map();
   const audioSlotUrls = new Map();
+  /** The line a character is saying (`wing.say`): one at a time, the next cuts it off. */
+  let voiceLine = null;
   /** The sounds an audio slot replaces, when its definition names them; `sfx-<name>` replaces `<name>` otherwise. */
   const slotSounds = { ...(initialConfig.sounds || {}) };
   /**
@@ -1583,6 +1585,25 @@ function createWingController(mode, initialConfig) {
         });
       }
       return placeholder;
+    },
+    /**
+     * Says a character's line: plays the file of the voice slot `slotId`, cutting off the line said before it, at the
+     * volume asked (1 unless given; 0 says nothing). Returns whether a file played: a slot not voiced yet is silent,
+     * so the game shows the line as text too.
+     */
+    say(slotId, options = {}) {
+      const url = audioSlotUrls.get(String(slotId));
+      const volume = Math.max(0, Math.min(1, Number(options?.volume ?? 1)));
+      if (!url || !volume || typeof Audio === 'undefined') return false;
+      try {
+        if (voiceLine) voiceLine.pause();
+        voiceLine = new Audio(url);
+        voiceLine.volume = 0.9 * volume;
+        voiceLine.play().catch(() => {});
+        return true;
+      } catch {
+        return false;
+      }
     },
     /**
      * What a thing does now: 'attack', 'hit', 'die', 'jump', 'cheer', or a move of the game's own. The game still

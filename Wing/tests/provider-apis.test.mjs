@@ -10,7 +10,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { zipSync } from 'fflate';
-import { glbOf, MultimodalByokHub, tencentSignedHeaders, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
+import {
+  glbOf,
+  MultimodalByokHub,
+  minimaxVoice,
+  tencentSignedHeaders,
+  withoutRetiredSettings
+} from '../server/multimodal-byok.mjs';
+import { voiceLinesLine } from '../server/studio-replies.mjs';
 
 /** A stand-in service: `answer(request)` gives `{ status, json }`, `{ bytes }`, or nothing for 404. */
 async function standIn(t, answer) {
@@ -447,4 +454,63 @@ test('settings an earlier Wing saved name what each service offers now', () => {
   // A model still offered, and a creator's own address, are kept.
   assert.deepEqual(now('claude', { textModel: 'claude-opus-4-6' }), { textModel: 'claude-opus-4-6' });
   assert.deepEqual(now('openai', { baseUrl: 'https://proxy.example/v1' }), { baseUrl: 'https://proxy.example/v1' });
+});
+
+// The mahjong game of the demo library has its three players speak at the table; Wing had no voices for a game.
+test("a character's lines are said by the voice service, each in a voice its description fits", async t => {
+  const service = await standIn(t, request => {
+    if (request.url.startsWith('/text-to-speech/')) return { bytes: Buffer.from('ID3 eleven line') };
+    if (request.url.endsWith('/t2a_v2')) return { json: { data: { audio: 'abcd' } } };
+  });
+  const { hub, project } = hubWith(t, {
+    elevenlabs: { apiKey: 'e', baseUrl: service.base },
+    minimax: { apiKey: 'm', baseUrl: service.base.replace('127.0.0.1', 'localhost') + '/minimax.io' }
+  });
+  assert.equal(hub.voiceProvider(), 'elevenlabs');
+  const line = await hub.generateSlotAsset({
+    slotId: 'voice-mei-pong',
+    kind: 'audio_voice',
+    prompt: '碰！',
+    voice: '活泼的年轻女孩',
+    projectDir: project,
+    providerOverride: 'elevenlabs'
+  });
+  assert.match(line.url, /voice-mei-pong-\d+\.mp3$/);
+  assert.deepEqual(service.requests.at(-1).json, { text: '碰！', model_id: 'eleven_v3' });
+  // MiniMax's international list names its voices: a line takes the one its description and language fit.
+  assert.equal(minimaxVoice('活泼的年轻女孩', '碰！'), 'Chinese (Mandarin)_Warm_Girl');
+  assert.equal(minimaxVoice('沙哑的老先生', '胡了'), 'Chinese (Mandarin)_Gentleman');
+  assert.equal(minimaxVoice('沉稳的中年人', '过'), 'Chinese (Mandarin)_Male_Announcer');
+  assert.equal(minimaxVoice('a young woman', 'Pong!'), 'English_Graceful_Lady');
+  await hub.generateSlotAsset({
+    slotId: 'voice-chen-win',
+    kind: 'audio_voice',
+    prompt: '胡了，清一色！',
+    voice: '沙哑的老先生',
+    projectDir: project,
+    providerOverride: 'minimax'
+  });
+  const speech = service.requests.at(-1).json;
+  assert.equal(speech.text, '胡了，清一色！');
+  assert.equal(speech.voice_setting.voice_id, 'Chinese (Mandarin)_Gentleman');
+  // A line no voice service speaks is not made into a tone.
+  await assert.rejects(
+    hub.generateSlotAsset({
+      slotId: 'voice-x',
+      kind: 'audio_voice',
+      prompt: '过',
+      projectDir: project,
+      providerOverride: 'procedural-wav'
+    }),
+    /ElevenLabs 或 MiniMax/
+  );
+  // The reply says how many lines wait, and who says them.
+  const slots = [
+    { id: 'voice-mei-pong', kind: 'audio_voice', line: '碰！' },
+    { id: 'voice-chen-win', kind: 'audio_voice', line: '胡了', url: '/a/win.mp3' },
+    { id: 'voice-empty', kind: 'audio_voice', line: '' }
+  ];
+  assert.equal(voiceLinesLine(slots, 'minimax'), '- **配音**：1 句台词，接下来用 MiniMax 配音');
+  assert.match(voiceLinesLine(slots, null), /1 句台词还没有声音，游戏里以文字显示/);
+  assert.equal(voiceLinesLine(slots.slice(1), 'elevenlabs'), '');
 });

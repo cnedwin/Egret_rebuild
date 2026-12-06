@@ -1160,6 +1160,62 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
 });
 
+test("a game's lines are voiced after it is made, and a line the code says without its words is told", async t => {
+  const voiced = [];
+  const elevenlabs = await modelServiceStandIn(t, {
+    'POST /text-to-speech/JBFqnCBsd6RMkjVDRZzb': body => {
+      voiced.push(body.text);
+      return Buffer.from(`ID3 ${body.text}`);
+    }
+  });
+  const wing = await startWing(t, { elevenlabs: { apiKey: 'e', baseUrl: elevenlabs.base } });
+  const dir = path.join(wing.gamesRoot, 'mahjong');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'mahjong', title: '雀室', mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'voice-mei-pong', kind: 'audio_voice', label: '小美·碰', line: '碰！', prompt: '活泼的年轻女孩' },
+        { id: 'voice-chen-win', kind: 'audio_voice', label: '老陈·胡', line: '胡了，清一色！', prompt: '老先生' },
+        { id: 'voice-ade-hello', kind: 'audio_voice', label: '阿德·招呼', line: '', prompt: '沉稳的中年人' },
+        { id: 'sfx-tile', kind: 'audio_sfx', sounds: ['tile'] }
+      ]
+    })
+  );
+  const tried = await wing.app.orchestrator.fillVoiceSlots('mahjong');
+  assert.deepEqual(voiced, ['碰！', '胡了，清一色！']);
+  assert.deepEqual(
+    tried.map(entry => entry.id),
+    ['voice-mei-pong', 'voice-chen-win']
+  );
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  const pong = slots.find(slot => slot.id === 'voice-mei-pong');
+  assert.match(pong.url, /^\/games-live\/mahjong\/assets\/voice-mei-pong-\d+\.mp3$/);
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(pong.url)), 'utf8'), 'ID3 碰！');
+  // A voiced line is not said again.
+  assert.deepEqual(await wing.app.orchestrator.fillVoiceSlots('mahjong'), []);
+
+  // The agent hears of a line the code says that is not declared, of one with no words, and of a name in a variable.
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'table.ts'),
+    "wing.say('voice-mei-pong');\nwing.say('voice-mei-chow');\nwing.say(line.id);\n"
+  );
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({ title: '雀室', slots: JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots })
+  );
+  const problems = slotProblems(dir).join('\n');
+  assert.match(problems, /says the line `voice-mei-chow`, which wing\.game\.json does not declare/);
+  assert.match(problems, /says a line whose slot's name is in a variable/);
+  assert.match(problems, /The voice slot `voice-ade-hello` has no `line`/);
+  assert.doesNotMatch(problems, /says the line `voice-mei-pong`/);
+});
+
 test('Meshy rigs a figure as a biped with five moves of its library, and a model it cannot rig stays as made', async t => {
   let made = 0;
   const moves = ['Idle', 'Casual_Walk', 'Attack', 'Hit_Reaction', 'Dead'];

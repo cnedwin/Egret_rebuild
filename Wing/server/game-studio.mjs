@@ -189,6 +189,11 @@ ${
 }- Sound slots: \`{ "id": "sfx-<sound>", "kind": "audio_sfx", "sounds": ["<a sound the code plays>"] }\` and
   \`{ "id": "theme-bgm", "kind": "audio_bgm" }\`; the creator can replace them. Until then \`game.sfx\` and
   \`game.music\` make the sound.
+- Characters who speak have a voice slot for each line they say at its moments (a greeting, a call such as 碰 or
+  将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
+  "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
+  it with \`wing.say('voice-<who>-<what>')\` where it happens. A voice service the creator set up speaks the lines;
+  until then a line is silent, so show it as text too. A few short lines per character, not a script.
 `;
 }
 
@@ -1326,6 +1331,11 @@ export function slotProblems(dir) {
             `${where} joins a name straight to \`${call.joined}\`, with no \`-\` between, so Wing cannot tell its ` +
               `slots from others. Write \`wing.${call.call}('${kind}-' + …)\` and declare the slot \`${kind}\`.`
           );
+        } else if (call.call === 'say') {
+          problems.push(
+            `${where} says a line whose slot's name is in a variable, so Wing cannot tell which line it is. Write the ` +
+              "name in the call, as `wing.say('voice-mei-pong')` or `wing.say('voice-' + who + '-pong')`."
+          );
         } else if (call.call !== 'asset') {
           problems.push(
             `${where} takes its slot's name from a variable, so Wing cannot tell which slot it shows. Write the name ` +
@@ -1338,12 +1348,21 @@ export function slotProblems(dir) {
       if (named.has(call.id) || declared.some(slot => slotReached(slot.id, call))) continue;
       named.add(call.id);
       problems.push(
-        `${where} shows the slot \`${call.id}\`, which wing.game.json does not declare: declare it, with a label and ` +
-          'a prompt that describes it fully.'
+        call.call === 'say'
+          ? `${where} says the line \`${call.id}\`, which wing.game.json does not declare: declare it as an ` +
+              '`audio_voice` slot with its words as `line` and how the voice sounds as `prompt`.'
+          : `${where} shows the slot \`${call.id}\`, which wing.game.json does not declare: declare it, with a label ` +
+              'and a prompt that describes it fully.'
       );
     }
   }
   for (const slot of declared) {
+    if ((slot.kind === 'audio_voice' || /^voice-/.test(slot.id)) && !String(slot.line ?? '').trim()) {
+      problems.push(
+        `The voice slot \`${slot.id}\` has no \`line\`: write the words the character says there, in the game's ` +
+          'language, for a voice service to speak.'
+      );
+    }
     const prompt = String(slot.prompt ?? slot.description ?? '').trim();
     const model = slot.kind === 'model3d' || slot.type === 'model3d';
     if (model && (!prompt || prompt === slot.id || prompt === String(slot.label ?? '').trim())) {

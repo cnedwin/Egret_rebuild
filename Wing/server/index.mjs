@@ -238,23 +238,22 @@ export async function createWingServer(options = {}) {
   }
 
   /**
-   * Has a 3D game's empty model slots made by the cloud 3D service, after the game is shown: each model reaches the
-   * stage as it arrives. Nothing waits on it, and a failure leaves the game's own models.
+   * Has a game's characters' lines spoken by the voice service and, in a 3D game, its empty model slots made by the
+   * cloud 3D service, after the game is shown: each file reaches the stage as it arrives. Nothing waits on it, and a
+   * failure leaves the lines as text and the game's own models.
    */
   function fillModels(projectId, mode) {
+    const onSlot = slot =>
+      broadcast('slot-updated', {
+        projectId,
+        slotId: slot.id,
+        url: slot.url,
+        stageUrl: slotStageUrl(slot),
+        kind: slot.kind
+      });
+    orchestrator.fillVoiceSlots(projectId, { onSlot }).catch(() => {});
     if (mode !== '3d') return;
-    orchestrator
-      .fillModelSlots(projectId, {
-        onSlot: slot =>
-          broadcast('slot-updated', {
-            projectId,
-            slotId: slot.id,
-            url: slot.url,
-            stageUrl: slotStageUrl(slot),
-            kind: slot.kind
-          })
-      })
-      .catch(() => {});
+    orchestrator.fillModelSlots(projectId, { onSlot }).catch(() => {});
   }
 
   function loadProjectBundle(projectId) {
@@ -1081,6 +1080,8 @@ export async function createWingServer(options = {}) {
           sendJson(res, 404, { code: 'SLOT_NOT_FOUND', error: '未找到指定资产槽位' });
           return;
         }
+        // A voice slot says its line, in the voice its prompt describes.
+        const voiced = slot.kind === 'audio_voice';
         const prompt = body.prompt || slot.prompt || slot.label;
         const gen = body.animate
           ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
@@ -1088,7 +1089,8 @@ export async function createWingServer(options = {}) {
               slotId,
               label: slot.label,
               kind: slot.kind || 'sprite2d',
-              prompt,
+              prompt: voiced ? slot.line || slot.label || slotId : prompt,
+              voice: voiced ? prompt : '',
               projectDir: dir,
               providerOverride: body.provider || null
             });
