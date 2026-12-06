@@ -7,6 +7,7 @@
     "src/stage.ts": "The stage size of the interface.",
     "src/state.ts": "The whole game's state (the waves, which one is fought, the hero's health, score, foes defeated) and what is reported to Wing.",
     "src/data.ts": "The waves as a table the creator can edit.",
+    "src/models.ts": "The arena's models, built with Wing's modeling kit (src/kit/model3d.ts): the hero and the foes, each kind built once and shared. Stand-ins for the game's own models.",
     "src/rules.ts": "What a strike does to a foe and to the hero, what clearing a wave does.",
     "src/scenes/screens.ts": "The title and the end, over a 3D ground.",
     "src/scenes/arena.ts": "The arena: the hero in a replaceable model slot followed by the camera, foes that chase, a strike and a dash. A stand-in for the game's own place, models and moves.",

@@ -168,8 +168,15 @@ export function wantsRig(slot) {
   return slot.rig === true || FIGURE_WORDS.some(words => words.test(name));
 }
 
-/** The names the reply gives the cloud 3D services. */
-const MODEL_SERVICES = { tripo: 'Tripo', meshy: 'Meshy', hunyuan3d: '腾讯混元 3D', rodin: 'Rodin' };
+/** The names the reply gives the cloud 3D services, and their command-line tools. */
+const MODEL_SERVICES = {
+  tripo: 'Tripo',
+  meshy: 'Meshy',
+  hunyuan3d: '腾讯混元 3D',
+  rodin: 'Rodin',
+  'tripo-cli': 'Tripo CLI',
+  'meshy-cli': 'Meshy CLI'
+};
 
 /**
  * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo`, `meshy`,
@@ -182,6 +189,9 @@ export function modelSlotsLine(slots = [], service = null) {
   if (!waiting.length) return '';
   const figures = waiting.filter(wantsRig).length;
   const name = MODEL_SERVICES[service] || service;
+  // A command-line tool spends the creator's own credits a slot at a time, when they ask in the art panel.
+  if (/-cli$/.test(String(service)))
+    return `- **3D 模型**：${waiting.length} 个模型槽位现在是 AI 在代码里建的模型；已选 ${name}，为免自动扣点不会自动去做：在美术面板逐个点「生成 3D 模型」，它会照游戏里这个模型的正面和背面来做`;
   return service
     ? `- **3D 模型**：${waiting.length} 个模型槽位，接下来用 ${name} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位${
         figures && ['tripo', 'meshy'].includes(service)

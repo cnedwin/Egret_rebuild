@@ -5,6 +5,7 @@
 import type { Play3DGame, PlayText, PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { aim } from '../autoplay.ts';
+import { foeModel } from '../models.ts';
 import { advance, fire, hit, hurt, reload } from '../rules.ts';
 import { foeKindOf, type FoeKind, goal, state } from '../state.ts';
 import { H, W } from '../stage.ts';
@@ -80,15 +81,14 @@ export function registerMission(wing: WingContext<Play3DGame>): void {
         const at = goal();
         for (let i = 0; i < coming.count; i++) {
           const angle = game.random.next() * Math.PI * 2;
+          // A foe in the colour of its kind (src/models.ts), standing on the ground, until the slot holds a model.
           const body = w.slot3d('foe', {
             label: '敌人',
-            x: at.x + Math.cos(angle) * 9,
-            y: FOE_MIDDLE,
-            z: at.z + Math.sin(angle) * 9,
             width: 0.8,
             height: 1.8,
             depth: 0.6,
-            color: kind.color
+            fallback: () =>
+              foeModel(kind.color).add(game, { x: at.x + Math.cos(angle) * 9, z: at.z + Math.sin(angle) * 9 })
           });
           foes.push({ body, kind, hp: kind.hp, ready: kind.cooldown });
         }

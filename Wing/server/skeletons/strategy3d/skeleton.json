@@ -7,6 +7,7 @@
     "src/stage.ts": "The stage size of the interface.",
     "src/state.ts": "The whole game's state (factions, regions, leaders, the waiting battle, the turn, the winner) and what is reported to Wing.",
     "src/data.ts": "The content as tables the creator can edit (factions, regions, leaders), loaded into the state. Its six regions and three factions are stand-ins, not the game's scale.",
+    "src/models.ts": "The models of the map and the battle, built with Wing's modeling kit (src/kit/model3d.ts): a walled city and a soldier in each side's colour. Stand-ins for the game's own models.",
     "src/rules.ts": "Income, orders (move or attack), settling a battle, ending a turn, who wins. The AI uses the same rules.",
     "src/ai.ts": "The other factions' turns.",
     "src/scenes/title.ts": "The first screen, over the land.",

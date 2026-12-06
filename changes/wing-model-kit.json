@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing gives 3D games a modeling kit, checks their models after each playtest, and lets the creator choose who makes them",
+    "body": "A 3D game made in Egret Wing without a 3D service builds its world in code, and its agent had stacked engine boxes and balls at guessed coordinates, each a mesh of its own: parts floated, left cracks or hid inside others, and a unit of thirty parts was thirty draws. Every 3D game now holds Wing's modeling kit, src/kit/model3d.ts: a model is low-poly parts placed against each other, mirrored and repeated, built once as one mesh that every thing of its kind shares. After each playtest Wing reads every stand-in, names the part that floats loose, leaves a crack, hides inside another or sinks below the ground, and shows the agent a sheet of its models from four sides. The 3D skeletons build their stand-ins with the kit. AI Center's 3D route can now keep to the agent's models alone, or use Tripo's or Meshy's own command-line tool that the creator signs in to: Wing says what the waiting models would cost and makes each only when the creator asks, from the front and back of the game's own model. The method follows a study of Forma (wrong-nebula/forma, GPL-3.0-or-later), whose code is not used."
+  },
+  "zh": {
+    "title": "Egret Wing 给 3D 游戏一套建模工具，每次试玩后检查模型，并让创作者选择由谁来做模型",
+    "body": "没有 3D 服务时，Egret Wing 做的 3D 游戏在代码里搭出整个世界，此前 Agent 把引擎的方块和球按猜出来的坐标堆在一起，每块都是单独的网格：部件悬空、留缝或藏在别的部件里，一个由三十块拼成的兵就是三十次绘制。现在每个 3D 游戏都带有 Wing 的建模工具 src/kit/model3d.ts：模型由低多边形部件组成，部件互相贴着摆放，可以镜像和重复，每类模型只建一次，合成一个网格，供这一类的所有东西共用。每次试玩后，Wing 读取每个替身模型，点名悬空、留缝、藏在别的部件里或陷进地面的部件，并给 Agent 一张从四个方向看的模型设定图。3D 骨架的替身也改用这套工具来建。「AI 模型中心」的 3D 路由现在可以只用 Agent 的代码模型，也可以用创作者自己登录的 Tripo 或 Meshy 命令行工具：Wing 说明等待中的模型大约要花多少点数，只在创作者要求时才逐个去做，并照游戏里这个模型的正面和背面来做。方法来自对 Forma（wrong-nebula/forma，GPL-3.0-or-later）的研究，没有使用它的代码。"
+  }
+}
