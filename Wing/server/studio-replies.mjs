@@ -88,16 +88,53 @@ export function waitsForModel(slot) {
 }
 
 /**
+ * Words of a model slot's name that say it is a figure: a person, an animal or a creature. An English word stands
+ * apart from letters around it, so that `torch` is no orc and `shelf` no elf.
+ */
+const FIGURE_WORDS = [
+  /人|兵|将|帅|卒|侠|骑|弓手|法师|术士|刺客|僧|武士|勇士|英雄|角色|兽|怪|妖|魔|鬼|精灵|龙|狼|虎|豹|熊|狐|马|牛|羊|猪|狗|犬|猫|鸟|鹰|蛇|蛛/,
+  /(?<![a-z])(?:knight|soldier|warrior|hero|character|creature|monster|beast|dragon|wolf|wolves|tiger|bear|fox|horse|dog|cat|bird|eagle|archer|mage|wizard|witch|villager|person|people|king|queen|princess|prince|goblin|orc|elf|elves|zombie|skeleton|robot|ninja|samurai|pirate|guard|infantry|cavalry|army|armies|troop|enemy|enemies|player|npc|unit)(?:e?s)?(?![a-z])/i
+];
+
+/**
+ * Whether the model of a slot is rigged and given moves once it is made: a slot the game declares a figure
+ * (`"rig": true`), or one whose name or label says it is a person, an animal or a creature, unless it is declared
+ * `"rig": false`. The service checks the model before it rigs anything, so a name read wrongly costs a check alone.
+ */
+export function wantsRig(slot) {
+  if (slot?.kind !== 'model3d' || slot.rig === false) return false;
+  // `enemyArcher` is the words `enemy` and `Archer`.
+  const name = `${slot.id || ''} ${slot.label || ''}`.replace(/([a-z])([A-Z])/g, '$1 $2');
+  return slot.rig === true || FIGURE_WORDS.some(words => words.test(name));
+}
+
+/**
  * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo` or `meshy`) makes
- * them next, or that they stand in as shapes the code built until the creator picks a service. Empty when every slot
- * has its model.
+ * them next, and rigs the figures among them with the moves of `wing.act`; or that they stand in as shapes the code
+ * built until the creator picks a service. Empty when every slot has its model.
  */
 export function modelSlotsLine(slots = [], service = null) {
-  const waiting = slots.filter(waitsForModel).length;
-  if (!waiting) return '';
+  const waiting = slots.filter(waitsForModel);
+  if (!waiting.length) return '';
+  const figures = waiting.filter(wantsRig).length;
   return service
-    ? `- **3D 模型**：${waiting} 个模型槽位，接下来用 ${service === 'tripo' ? 'Tripo' : 'Meshy'} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位`
-    : `- **3D 模型**：${waiting} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy 后，可以按 AI 写的描述生成模型`;
+    ? `- **3D 模型**：${waiting.length} 个模型槽位，接下来用 ${service === 'tripo' ? 'Tripo' : 'Meshy'} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位${
+        figures
+          ? `；其中 ${figures} 个是人物或动物，${service === 'tripo' ? 'Tripo' : 'Meshy'} 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作`
+          : ''
+      }`
+    : `- **3D 模型**：${waiting.length} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy 后，可以按 AI 写的描述生成模型${
+        figures ? '，人物和动物还能绑上骨骼、配上动作' : ''
+      }`;
+}
+
+/** What the progress says of a model made for a slot: the moves it was given, or why it stays still. */
+export function modelMadeLine(label, model) {
+  if (model?.clips?.length)
+    return `🦴「${label}」的模型绑好了骨骼，带 ${model.clips.length} 段动作：${model.clips.join('、')}`;
+  if (model?.rig) return `🦴「${label}」的模型绑好了骨骼，但文件里没有动作`;
+  if (model?.rigProblem) return `🧊「${label}」的模型做好了，没有绑上骨骼（${model.rigProblem}），用的是静态模型`;
+  return `🧊「${label}」的模型做好了`;
 }
 
 /**

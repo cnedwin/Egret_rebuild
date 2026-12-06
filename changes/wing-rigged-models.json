@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing has Tripo and Meshy rig a 3D game's figures and give them moves, through the services' current interfaces",
+    "body": "The models Tripo and Meshy made for a 3D game in Egret Wing stood still. Wing now has the service check each figure's model (a slot the game declares with \"rig\": true, or one whose name says it is a person, an animal or a creature), rig it and put idle, walk, attack, hit and die moves on it, which the stage plays with wing.act; a model that cannot be rigged is kept as made, and the progress and the art panel say which moves each model has, or why it has none. Tripo is reached through its v3 interface, where a model must be made to be rigged and where the model Wing used was retired on 1 December 2026; Meshy makes a model in one call, textured for a figure, in place of its deprecated preview mode. Settings an earlier Wing saved are read as their current successors. The interfaces follow the services' documentation as of 6 December 2026; no request was made to either service."
+  },
+  "zh": {
+    "title": "Egret Wing 让 Tripo 和 Meshy 给 3D 游戏的角色绑骨骼、配动作，并改用两个服务的现行接口",
+    "body": "此前 Tripo 和 Meshy 为 Egret Wing 的 3D 游戏生成的模型都是静止的。现在 Wing 会让服务先检查每个角色的模型（游戏声明了 \"rig\": true 的槽位，或名字表明是人物、动物或怪物的槽位），再绑上骨骼，配上待机、行走、攻击、受击、倒下的动作，舞台用 wing.act 播放这些动作；不能绑骨骼的模型保持原样，进度和美术面板会说明每个模型带哪些动作，或者为什么没有。Tripo 改用 v3 接口：模型必须在那里生成才能绑骨骼，Wing 原来用的模型也已于 2026 年 12 月 1 日在那里停用。Meshy 改为一次调用生成模型，角色带贴图，取代已弃用的预览模式。以前的 Wing 存下的设置会被换成现行的对应设置。这些接口依据两个服务 2026 年 12 月 6 日的文档，没有向任何一个服务真正发出请求。"
+  }
+}

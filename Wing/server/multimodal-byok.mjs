@@ -156,11 +156,10 @@ export const PROVIDER_CATALOG = [
     subtitle: '文/图一键生成游戏可用 GLB 三维网格（支持本机 tripo CLI 自动协同）',
     categories: ['model3d'],
     envVar: 'TRIPO_API_KEY',
-    defaultBaseUrl: 'https://api.tripo3d.ai/v2/openapi',
+    defaultBaseUrl: 'https://openapi.tripo3d.ai/v3',
     model3dList: [
-      { id: 'v2.5-20250123', label: 'Tripo v2.5（高精细 PBR 材质与干净拓扑）' },
-      { id: 'Turbo-v1.0-20250506', label: 'Tripo Turbo v1.0（秒级快速三维白模/贴图验证）' },
-      { id: 'v2.0-20240919', label: 'Tripo v2.0（经典低多边形小游戏资产）' }
+      { id: 'v3.1-20260211', label: 'Tripo v3.1（推荐：PBR 材质，可绑骨骼配动作）' },
+      { id: 'v3.0-20250812', label: 'Tripo v3.0（稳定版）' }
     ]
   },
   {
@@ -186,8 +185,9 @@ export const PROVIDER_CATALOG = [
     envVar: 'MESHY_API_KEY',
     defaultBaseUrl: 'https://api.meshy.ai/openapi/v2',
     model3dList: [
-      { id: 'meshy-5', label: 'Meshy-5（最新游戏级 PBR 与四边面网格）' },
-      { id: 'meshy-4', label: 'Meshy-4（经典卡通/低多边形风格化资产）' }
+      { id: 'latest', label: 'Meshy 最新模型（推荐，可绑骨骼配动作）' },
+      { id: 'meshy-7.5', label: 'Meshy-7.5' },
+      { id: 'meshy-6-lite', label: 'Meshy-6 Lite（更快、更省）' }
     ]
   },
   {
@@ -327,6 +327,67 @@ function buildDefaultProvidersState() {
 
 const DEFAULT_PROVIDERS = buildDefaultProvidersState();
 
+/**
+ * Addresses and models a service no longer takes, by provider, and what Wing uses in their place, so that settings
+ * saved by an earlier Wing keep working. Tripo moved to its v3 API at another address, where `v2.5-20250123` was
+ * retired on 1 December 2026 and only v3 tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
+ */
+const RETIRED_SETTINGS = {
+  tripo: {
+    baseUrl: { 'https://api.tripo3d.ai/v2/openapi': 'https://openapi.tripo3d.ai/v3' },
+    model3d: {
+      'v2.5-20250123': 'v3.1-20260211',
+      'Turbo-v1.0-20250506': 'v3.1-20260211',
+      'v2.0-20240919': 'v3.1-20260211'
+    }
+  },
+  meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest' } }
+};
+
+/**
+ * The moves Wing asks a rigged figure for, as `wing.act` names them: idle, walk, attack, hit and die. Tripo takes five
+ * presets in one task (`slash` for the attack, `hurt` and `fall`); Meshy takes moves of its library by number: 0 Idle,
+ * 30 Casual_Walk, 4 Attack, 178 Hit_Reaction and 8 Dead, which name the clips of the file it makes. Read in Tripo's
+ * and Meshy's API documentation on 6 December 2026.
+ */
+const TRIPO_BIPED_MOVES = ['preset:idle', 'preset:walk', 'preset:slash', 'preset:hurt', 'preset:fall'];
+const MESHY_MOVES = [0, 30, 4, 178, 8];
+/** Tripo's one move for a rig of another body: its walk. */
+const TRIPO_WALKS = {
+  quadruped: 'preset:quadruped:walk',
+  hexapod: 'preset:hexapod:walk',
+  octopod: 'preset:octopod:walk',
+  serpentine: 'preset:serpentine:march',
+  aquatic: 'preset:aquatic:march'
+};
+
+/** The names of the animation clips a GLB file holds, read from its JSON chunk; none for what is not a GLB. */
+export function glbClipNames(bytes) {
+  try {
+    if (bytes.length < 20 || bytes.toString('latin1', 0, 4) !== 'glTF') return [];
+    const length = bytes.readUInt32LE(12);
+    if (bytes.toString('latin1', 16, 20) !== 'JSON' || 20 + length > bytes.length) return [];
+    const json = JSON.parse(bytes.toString('utf8', 20, 20 + length));
+    return (Array.isArray(json.animations) ? json.animations : []).map((clip, index) =>
+      String(clip?.name || `clip ${index + 1}`)
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** A provider's saved settings with what its service retired put in its place. */
+export function withoutRetiredSettings(providerId, entry) {
+  const retired = RETIRED_SETTINGS[providerId];
+  if (!retired || !entry) return entry;
+  const out = { ...entry };
+  for (const [key, replaced] of Object.entries(retired)) {
+    const value = typeof out[key] === 'string' ? out[key].trim().replace(/\/+$/, '') : out[key];
+    if (Object.prototype.hasOwnProperty.call(replaced, value)) out[key] = replaced[value];
+  }
+  return out;
+}
+
 function maskSecret(s) {
   if (!s || typeof s !== 'string' || s.length < 8) return s ? '••••' : '';
   return `${s.slice(0, 4)}••••••••${s.slice(-4)}`;
@@ -446,12 +507,12 @@ export class MultimodalByokHub {
       for (const spec of PROVIDER_CATALOG) {
         const savedEntry = saved[spec.id] || saved.providers?.[spec.id] || {};
         const defEntry = DEFAULT_PROVIDERS[spec.id];
-        merged[spec.id] = {
+        merged[spec.id] = withoutRetiredSettings(spec.id, {
           ...defEntry,
           ...savedEntry,
           baseUrl: String(savedEntry.baseUrl || defEntry.baseUrl).trim(),
           apiKey: savedEntry.apiKey || getEnvApiKey(spec) || ''
-        };
+        });
       }
       return merged;
     } catch {
@@ -918,12 +979,15 @@ export class MultimodalByokHub {
     const raw = this.loadRawConfig();
     const cur = raw[providerId] || {};
     const apiKey = draft.apiKey && !String(draft.apiKey).includes('••••') ? String(draft.apiKey).trim() : cur.apiKey;
-    const baseUrl = String(draft.baseUrl || cur.baseUrl || spec.defaultBaseUrl)
-      .trim()
-      .replace(/\/$/, '');
+    // A draft from an earlier Wing may still name what the service retired.
+    const asked = withoutRetiredSettings(providerId, {
+      baseUrl: String(draft.baseUrl || cur.baseUrl || spec.defaultBaseUrl),
+      model3d: String(draft.model3d || cur.model3d || spec.model3dList?.[0]?.id || '')
+    });
+    const baseUrl = asked.baseUrl.trim().replace(/\/$/, '');
     const textModel = String(draft.textModel || cur.textModel || spec.textModels?.[0]?.id || '').trim();
     const imageModel = String(draft.imageModel || cur.imageModel || spec.imageModels?.[0]?.id || '').trim();
-    const model3d = String(draft.model3d || cur.model3d || spec.model3dList?.[0]?.id || '').trim();
+    const model3d = asked.model3d.trim();
     const audioModel = String(draft.audioModel || cur.audioModel || spec.audioModels?.[0]?.id || '').trim();
 
     if (!apiKey) {
@@ -1072,7 +1136,7 @@ export class MultimodalByokHub {
       }
 
       if (providerId === 'tripo') {
-        const res = await fetch(`${baseUrl}/user/balance`, {
+        const res = await fetch(`${baseUrl}/account/balance`, {
           method: 'GET',
           signal,
           headers: { Authorization: `Bearer ${apiKey}` }
@@ -1099,7 +1163,7 @@ export class MultimodalByokHub {
       }
 
       if (providerId === 'meshy') {
-        const res = await fetch(`${baseUrl}/text-to-3d?page_size=1`, {
+        const res = await fetch(`${baseUrl}/tasks?page_size=1`, {
           method: 'GET',
           signal,
           headers: { Authorization: `Bearer ${apiKey}` }
@@ -1387,36 +1451,60 @@ export class MultimodalByokHub {
   }
 
   /**
-   * Waits for a cloud 3D task to finish and keeps its model in the game's `assets/` as a GLB. Tripo and Meshy are
-   * asked how the task stands every `pollMs` until it succeeds, fails or `timeoutMs` passes. Resolves with the model's
-   * address on the stage; throws when the task fails, times out, or the service is one Wing cannot ask.
+   * A cloud 3D service whose tasks Wing follows, Tripo (v3) or Meshy (v2): how a task is started at a path of its
+   * interface, and how one stands, ended with its output or failed with why. Throws for a service with no key or one
+   * Wing cannot ask.
    */
-  async awaitModelTask({ provider, taskId, projectDir, slotId, pollMs = 5000, timeoutMs = 6 * 60 * 1000 }) {
-    const cfg = this.loadRawConfig();
-    const entry = cfg[provider];
-    if (!entry?.apiKey || !taskId) throw new Error('没有可以查询的三维建模任务');
+  modelService(provider) {
+    const entry = this.loadRawConfig()[provider];
+    if (!entry?.apiKey) throw new Error('没有可以查询的三维建模任务');
     const base = entry.baseUrl.replace(/\/$/, '');
-    const headers = { Authorization: `Bearer ${entry.apiKey}` };
-    const ask = {
-      tripo: async () => {
-        const data =
-          (await (await fetch(`${base}/task/${encodeURIComponent(taskId)}`, { headers })).json())?.data || {};
-        const url =
-          data.output?.pbr_model ||
-          data.output?.model ||
-          data.result?.pbr_model?.url ||
-          data.result?.model?.url ||
-          null;
-        if (data.status === 'success') return { done: true, url };
-        if (['failed', 'cancelled', 'banned', 'expired', 'unknown'].includes(data.status)) {
-          return { failed: `Tripo 任务结束于 ${data.status}` };
+    const headers = { Authorization: `Bearer ${entry.apiKey}`, 'Content-Type': 'application/json' };
+    const name = { tripo: 'Tripo', meshy: 'Meshy' }[provider];
+    if (!name) throw new Error(`Wing 还不能查询 ${provider} 的建模任务`);
+    const call = async (pathname, body) => {
+      const res = await fetch(
+        base + pathname,
+        body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }
+      );
+      const text = await res.text();
+      if (!res.ok) throw new Error(`${name} HTTP ${res.status}: ${text.slice(0, 180)}`);
+      try {
+        return text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(`${name} 的回复不是 JSON：${text.slice(0, 120)}`);
+      }
+    };
+    const id = encodeURIComponent;
+    if (provider === 'tripo') {
+      return {
+        async start(pathname, body) {
+          const reply = await call(pathname, body);
+          const task = reply?.data?.task_id;
+          if (!task) throw new Error(`Tripo 没有开始任务：${reply?.message || JSON.stringify(reply).slice(0, 120)}`);
+          return task;
+        },
+        async ask(task) {
+          const data = (await call(`/tasks/${id(task)}`))?.data || {};
+          if (data.status === 'success') return { output: data.output || {} };
+          // Banned and expired are how earlier tasks ended; a status Tripo adds later is waited on.
+          if (['failed', 'cancelled', 'banned', 'expired'].includes(data.status)) {
+            return { failed: `Tripo 任务结束于 ${data.status}${data.error_message ? '：' + data.error_message : ''}` };
+          }
+          return {};
         }
-        return {};
+      };
+    }
+    return {
+      async start(pathname, body) {
+        const reply = await call(pathname, body);
+        const task = reply?.id || reply?.result;
+        if (!task) throw new Error(`Meshy 没有开始任务：${JSON.stringify(reply).slice(0, 120)}`);
+        return task;
       },
-      meshy: async () => {
-        const data =
-          (await (await fetch(`${base}/text-to-3d/${encodeURIComponent(taskId)}`, { headers })).json()) || {};
-        if (data.status === 'SUCCEEDED') return { done: true, url: data.model_urls?.glb || null };
+      async ask(task) {
+        const data = (await call(`/tasks/${id(task)}`)) || {};
+        if (data.status === 'SUCCEEDED') return { output: data.output || data };
         if (['FAILED', 'CANCELED', 'EXPIRED'].includes(data.status)) {
           return {
             failed: `Meshy 任务结束于 ${data.status}${data.task_error?.message ? '：' + data.task_error.message : ''}`
@@ -1424,33 +1512,151 @@ export class MultimodalByokHub {
         }
         return {};
       }
-    }[provider];
-    if (!ask) throw new Error(`Wing 还不能查询 ${provider} 的建模任务`);
+    };
+  }
+
+  /** Waits for a task of a service to end, asking every `pollMs`: its output, or a throw when it fails or runs late. */
+  async followTask(service, task, { pollMs, timeoutMs, late }) {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const state = await ask();
+      const state = await service.ask(task);
       if (state.failed) throw new Error(state.failed);
-      if (state.done) {
-        if (!state.url) throw new Error('建模任务完成了，但没有给出模型文件');
-        const res = await fetch(state.url);
-        if (!res.ok) throw new Error(`模型下载失败：HTTP ${res.status}`);
-        const bytes = Buffer.from(await res.arrayBuffer());
-        if (bytes.length > 64 * 1024 * 1024) throw new Error('模型文件超过 64 MB');
-        const file = `${slotId}-${Date.now()}.glb`;
-        fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
-        fs.writeFileSync(path.join(projectDir, 'assets', file), bytes);
-        return { glbUrl: `/games-live/${path.basename(projectDir)}/assets/${file}`, bytes: bytes.length };
-      }
-      if (Date.now() >= deadline) throw new Error(`${Math.round(timeoutMs / 60000)} 分钟内没有建好模型`);
+      if (state.output) return state.output;
+      if (Date.now() >= deadline) throw new Error(`${Math.round(timeoutMs / 60000)} 分钟内没有${late}`);
       await new Promise(resolve => setTimeout(resolve, pollMs));
     }
+  }
+
+  /**
+   * Rigs the model a task of Tripo or Meshy made, and has the moves of `wing.act` put on it. The service checks first
+   * whether the model can be rigged and as what body, then rigs it and animates the rig, each step a task of its own.
+   * Resolves with the address of the animated model and the body it was rigged as, or with why there is none: a
+   * building, or a body the service has no moves for.
+   */
+  async rigModel({ provider, taskId, pollMs, timeoutMs, onStage = () => {} }) {
+    const service = this.modelService(provider);
+    const follow = task => this.followTask(service, task, { pollMs, timeoutMs, late: '绑好骨骼、配好动作' });
+    onStage('check');
+    if (provider === 'tripo') {
+      const check = await follow(await service.start('/animations/rig-check', { input: taskId }));
+      if (!check.riggable) return { why: 'Tripo 判断这个模型不能绑骨骼' };
+      const body = check.rig_type || 'biped';
+      const moves = body === 'biped' ? TRIPO_BIPED_MOVES : TRIPO_WALKS[body] ? [TRIPO_WALKS[body]] : [];
+      if (!moves.length) return { why: `Tripo 没有给 ${body} 骨骼准备的动作` };
+      onStage('rig');
+      const rig = await service.start('/animations/rig', {
+        input: taskId,
+        model: body === 'biped' ? 'v3.0-20260909' : 'v2.5-20260210',
+        rig_type: body,
+        out_format: 'glb'
+      });
+      await follow(rig);
+      onStage('animate');
+      const animated = await follow(
+        await service.start('/animations/retarget', {
+          input: rig,
+          ...(moves.length === 1 ? { animation: moves[0] } : { animations: moves }),
+          out_format: 'glb',
+          export_with_geometry: true,
+          // The game moves the stand-in; a walk that carried the model off would leave it behind.
+          animate_in_place: true
+        })
+      );
+      return { url: animated.model_url || null, body };
+    }
+    const check = await follow(await service.start('/rigging/check', { input_task_id: taskId }));
+    const body = check.animation_type;
+    if (!check.riggable || !['biped', 'quadruped'].includes(body)) {
+      const reasons = (Array.isArray(check.reasons) ? check.reasons : [])
+        .map(reason => reason?.message)
+        .filter(Boolean);
+      return { why: `Meshy 判断这个模型不能绑骨骼${reasons.length ? '：' + reasons.join('；') : ''}` };
+    }
+    onStage('rig');
+    const rig = await service.start('/rigging', { input_task_id: taskId, animation_type: body });
+    const rigged = await follow(rig);
+    // A four-legged rig comes with its walk; Meshy's library of moves to ask for by number is for a biped.
+    if (body !== 'biped') return { url: rigged.basic_animations?.walking_glb_url || null, body };
+    onStage('animate');
+    const animated = await follow(await service.start('/animations', { rig_task_id: rig, action_ids: MESHY_MOVES }));
+    return { url: animated.animation_glb_url || null, body };
+  }
+
+  /**
+   * Waits for a cloud 3D task to finish and keeps its model in the game's `assets/` as a GLB. Tripo and Meshy are
+   * asked how a task stands every `pollMs` until it succeeds, fails or `timeoutMs` passes. With `rig`, the model is
+   * then rigged and given the moves of `wing.act` (`rigModel`), and the animated model is kept in its place; when that
+   * cannot be done the plain model is kept and `rigProblem` says why. Resolves with the model's address on the stage,
+   * and for an animated one the body it was rigged as and the names of its clips; throws when the model itself fails,
+   * runs late, or the service is one Wing cannot ask.
+   */
+  async awaitModelTask({
+    provider,
+    taskId,
+    projectDir,
+    slotId,
+    rig = false,
+    onStage = () => {},
+    pollMs = 5000,
+    timeoutMs = 6 * 60 * 1000
+  }) {
+    if (!taskId) throw new Error('没有可以查询的三维建模任务');
+    const service = this.modelService(provider);
+    const made = await this.followTask(service, taskId, { pollMs, timeoutMs, late: '建好模型' });
+    const plain = provider === 'tripo' ? made.model_url || made.pbr_model || made.model : made.model_urls?.glb;
+    if (!plain) throw new Error('建模任务完成了，但没有给出模型文件');
+    let rigged = null;
+    let rigProblem = '';
+    if (rig) {
+      try {
+        const result = await this.rigModel({ provider, taskId, pollMs, timeoutMs, onStage });
+        if (result.url) rigged = result;
+        else rigProblem = result.why || '绑骨骼的任务没有给出模型文件';
+      } catch (error) {
+        rigProblem = error?.message || String(error);
+      }
+    }
+    const download = async url => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`模型下载失败：HTTP ${res.status}`);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (bytes.length > 64 * 1024 * 1024) throw new Error('模型文件超过 64 MB');
+      return bytes;
+    };
+    let bytes = null;
+    if (rigged) {
+      try {
+        bytes = await download(rigged.url);
+      } catch (error) {
+        rigProblem = error?.message || String(error);
+        rigged = null;
+      }
+    }
+    bytes ??= await download(plain);
+    const file = `${slotId}-${Date.now()}.glb`;
+    fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, 'assets', file), bytes);
+    return {
+      glbUrl: `/games-live/${path.basename(projectDir)}/assets/${file}`,
+      bytes: bytes.length,
+      ...(rigged ? { rig: rigged.body, clips: glbClipNames(bytes) } : {}),
+      ...(rigProblem ? { rigProblem } : {})
+    };
   }
 
   /**
    * Generates a 2D Sprite, 3D GLB Mesh, or Game SFX / Voice / Music asset via BYOK,
    * with instant high-craft Studio SVG / 44.1kHz WAV zero-key fallbacks!
    */
-  async generateSlotAsset({ slotId, label, kind = 'sprite2d', prompt, projectDir, providerOverride = null }) {
+  async generateSlotAsset({
+    slotId,
+    label,
+    kind = 'sprite2d',
+    prompt,
+    projectDir,
+    providerOverride = null,
+    rig = false
+  }) {
     const cfg = this.loadRawConfig();
     const assetsDir = path.join(projectDir, 'assets');
     const projectId = path.basename(projectDir);
@@ -1587,17 +1793,14 @@ export class MultimodalByokHub {
             : order3d.find(id => cfg[id]?.apiKey);
 
       if (chosen3d === 'tripo' && cfg.tripo?.apiKey) {
-        const createRes = await fetch(`${cfg.tripo.baseUrl.replace(/\/$/, '')}/task`, {
+        // Tripo's v3 interface: only a model it made there can be rigged and animated afterwards.
+        const createRes = await fetch(`${cfg.tripo.baseUrl.replace(/\/$/, '')}/generation/text-to-model`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${cfg.tripo.apiKey}`
           },
-          body: JSON.stringify({
-            type: 'text_to_model',
-            model_version: cfg.tripo.model3d || 'v2.5-20250123',
-            prompt: effectivePrompt
-          })
+          body: JSON.stringify({ model: cfg.tripo.model3d || 'v3.1-20260211', prompt: effectivePrompt.slice(0, 1024) })
         });
         if (!createRes.ok) {
           throw new Error(`Tripo 3D API HTTP ${createRes.status}: ${(await createRes.text()).slice(0, 180)}`);
@@ -1639,6 +1842,8 @@ export class MultimodalByokHub {
       }
 
       if (chosen3d === 'meshy' && cfg.meshy?.apiKey) {
+        // One call makes the model; a figure to be rigged is textured, as Meshy rigs a textured model, and anything
+        // else is the bare mesh the earlier preview mode gave.
         const res = await fetch(`${cfg.meshy.baseUrl.replace(/\/$/, '')}/text-to-3d`, {
           method: 'POST',
           headers: {
@@ -1646,9 +1851,10 @@ export class MultimodalByokHub {
             Authorization: `Bearer ${cfg.meshy.apiKey}`
           },
           body: JSON.stringify({
-            mode: 'preview',
-            ai_model: cfg.meshy.model3d || 'meshy-5',
-            prompt: effectivePrompt,
+            ai_model: cfg.meshy.model3d || 'latest',
+            prompt: effectivePrompt.slice(0, 800),
+            should_texture: Boolean(rig),
+            ...(rig ? { texture_model: 'meshy-7' } : {}),
             should_remesh: true
           })
         });
@@ -1659,7 +1865,7 @@ export class MultimodalByokHub {
         return {
           provider: `Meshy AI (${cfg.meshy.model3d})`,
           providerId: 'meshy',
-          taskId: data?.result || null,
+          taskId: data?.id || data?.result || null,
           status: 'submitted',
           message: `已提交 Meshy AI (${cfg.meshy.model3d}) 三维网格生成任务`
         };
