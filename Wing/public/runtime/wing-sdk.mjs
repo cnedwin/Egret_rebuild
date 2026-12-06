@@ -1489,6 +1489,26 @@ function createWingController(mode, initialConfig) {
     }
   }
 
+  /** Forgets every thing of the game as it restarts for a new run: its entities, picture slots and stand-ins. */
+  function forgetGameObjects() {
+    entities.clear();
+    slotHolders.clear();
+    for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
+    modelHolders.clear();
+    announced.clear();
+    entitySeq = 1;
+  }
+
+  /**
+   * Forgets the entities and picture slots whose objects have ended, as a change of screen ends the screen before.
+   * `wing.scenes.goto` restarts the game itself, and the frame had gone on moving the picture slots of the screen
+   * before, whose sprites the restart had ended: a survivors-like's hero, and a mahjong game's portraits.
+   */
+  function forgetEnded() {
+    for (const [id, rec] of entities) if (rec.node?.isDisposed) entities.delete(id);
+    for (const [slotId, holder] of slotHolders) if (holder.container?.isDisposed) slotHolders.delete(slotId);
+  }
+
   /** Lets a stand-in go, with its model and any model still loading for it. */
   function dropStandIn(slotId, holder) {
     holder.ticket++;
@@ -2035,6 +2055,7 @@ function createWingController(mode, initialConfig) {
         if (runtime.rawGame && !runtime.replaying) {
           const setups = sceneSetups;
           await runtime.rawGame.restart();
+          forgetEnded();
           if (activeSceneId !== nextSceneId) return;
           // A game that sets its screens up without `start` shows this one now.
           if (sceneSetups === setups) readySceneId = nextSceneId;
@@ -2747,12 +2768,7 @@ function createWingController(mode, initialConfig) {
         }
         if (prop === 'restart') {
           return async () => {
-            entities.clear();
-            slotHolders.clear();
-            for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
-            modelHolders.clear();
-            announced.clear();
-            entitySeq = 1;
+            forgetGameObjects();
             if (!runtime.replaying) {
               runtime.currentRunInputs = [];
             }
@@ -2821,7 +2837,8 @@ function createWingController(mode, initialConfig) {
       const stepDt = dt > 0 ? dt : 1 / 60;
       const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
       for (const h of slotHolders.values()) {
-        if (!h.container || h.container.removed) continue;
+        // A slot whose sprite a change of screen ended is not moved: its parts can no longer be changed.
+        if (!h.container || h.container.removed || h.container.isDisposed) continue;
         const dx = (Number(h.container.x) || 0) - h.prevX;
         const dy = (Number(h.container.y) || 0) - h.prevY;
         h.prevX = Number(h.container.x) || 0;

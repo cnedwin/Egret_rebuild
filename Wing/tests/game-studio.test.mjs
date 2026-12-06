@@ -2472,6 +2472,61 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
   ]);
 });
 
+test('a picture slot of the screen before is not moved after a change of screen', { skip }, async t => {
+  // A survivors-like's hero, a picture slot, was moved by the runtime on the market screen, after the change of screen
+  // had ended its sprite: the game stopped with OBJECT_DISPOSED, as a mahjong game's portraits had.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'slot-left-behind';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let frames = 0;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  async setup(game, wing) {',
+      '    wing.scenes.register("field", {',
+      '      setup(g, w) { w.slot2d("hero", { x: 480, y: 270, width: 40, height: 40 }); },',
+      '      update(seconds, g, w) {',
+      '        time += seconds;',
+      '        if (time > 0.5) void w.scenes.goto("shop");',
+      '      }',
+      '    });',
+      '    wing.scenes.register("shop", {',
+      '      setup(g) { g.text("shop", { x: 100, y: 100 }); },',
+      '      update() { frames += 1; }',
+      '    });',
+      '    await wing.scenes.start("field", game);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    wing.scenes.step(seconds, game);',
+      '    wing.state({ scene: wing.scenes.current, frames });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'slot-left-behind'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.state.scene, 'shop');
+  assert.ok(seen.state.frames > 10, JSON.stringify(seen.state));
+});
+
 test('a screen changed twice in one frame is set up before it is updated', { skip }, async t => {
   // The tabletop skeleton's table went to its result and its self-play on to the next hand in one frame: the second
   // change joined the first's restart, and on a slower runner the table's update ran on texts it had not made yet.
