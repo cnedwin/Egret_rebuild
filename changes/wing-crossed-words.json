@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Wing tells an agent which words its game draws over other words",
+    "body": "On each playtest picture and each screen the self-play shows, Wing reads which texts the game draws over other texts, by their boxes on the stage, and tells the agent each pair with the picture it is in. A mahjong game made in a benchmark had drawn a player's nameplate over its title. A shadow drawn as the same words twice, a hidden text and one taken off the stage are no pair. The benchmark records the pairs."
+  },
+  "zh": {
+    "title": "Wing 告诉 Agent 游戏把哪些字画在了别的字上",
+    "body": "每张试玩截图上，以及自动试玩出现的每个画面上，Wing 按文字在舞台上的方框，找出游戏画在其他文字上面的文字，连同所在的截图告诉 Agent。基准测试做出的一个麻将游戏曾把玩家的名牌画在标题上。同样的字画两遍（例如阴影）、隐藏的文字和不在舞台上的文字都不算。基准测试也记录这些文字。"
+  }
+}

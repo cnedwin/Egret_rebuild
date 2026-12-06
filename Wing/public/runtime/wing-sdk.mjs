@@ -617,6 +617,68 @@ function createWingController(mode, initialConfig) {
     return out;
   }
 
+  /** The outermost container a display object sits in. */
+  function rootOf(node) {
+    let at = node;
+    while (at?.parent) at = at.parent;
+    return at;
+  }
+
+  /** Whether a display object and every container it sits in are shown, on the stage the game's interface is on. */
+  function shownOnStage(node) {
+    for (let at = node; at; at = at.parent) {
+      if (at.isDisposed || at.removed || at.visible === false || (typeof at.alpha === 'number' && at.alpha <= 0.05)) {
+        return false;
+      }
+    }
+    const ui = runtime.rawGame?.ui;
+    return !ui || rootOf(node) === rootOf(ui);
+  }
+
+  /**
+   * The words the game shows over other words now, for a playtest to tell: each pair of shown texts whose boxes on the
+   * stage cross by at least a third of the smaller box. The same words twice, as a shadow or an outline is drawn, are
+   * no pair. At most eight.
+   */
+  function getTextOverlaps() {
+    const boxes = [];
+    for (const rec of entities.values()) {
+      const n = rec.node;
+      if (rec.kind !== 'text' || !n || !shownOnStage(n)) continue;
+      const words = String(n.text ?? '').trim();
+      if (!words) continue;
+      try {
+        const bounds = n.getBounds();
+        if (!(bounds?.width > 0) || !(bounds?.height > 0)) continue;
+        const from = n.localToGlobal(bounds.x, bounds.y);
+        const to = n.localToGlobal(bounds.x + bounds.width, bounds.y + bounds.height);
+        boxes.push({
+          words,
+          left: Math.min(from.x, to.x),
+          top: Math.min(from.y, to.y),
+          right: Math.max(from.x, to.x),
+          bottom: Math.max(from.y, to.y)
+        });
+      } catch {
+        // A text not drawn yet has no box.
+      }
+    }
+    const area = box => (box.right - box.left) * (box.bottom - box.top);
+    const out = [];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (a.words === b.words) continue;
+        const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (width <= 0 || height <= 0 || width * height < Math.min(area(a), area(b)) / 3) continue;
+        out.push({ a: a.words.slice(0, 24), b: b.words.slice(0, 24) });
+        if (out.length === 8) return out;
+      }
+    }
+    return out;
+  }
+
   function getEntityScreenBoxes() {
     const g = runtime.rawGame;
     if (!g || !g.canvas) return [];
@@ -3039,6 +3101,7 @@ function createWingController(mode, initialConfig) {
     stepInstrumentation,
     getEntityScreenBoxes,
     getButtonTargets,
+    getTextOverlaps,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

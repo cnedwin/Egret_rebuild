@@ -140,6 +140,7 @@ async function play(projectId, meta, id, name) {
         state: seen.state,
         events: seen.events,
         buttons: seen.buttons || [],
+        overlaps: seen.overlaps || [],
         autoplay: played
           ? {
               seconds: played.seconds,

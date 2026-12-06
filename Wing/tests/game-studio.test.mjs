@@ -1730,6 +1730,19 @@ test('each system of a plan is judged by the value its check names while the gam
   assert.match(looked, /never showed while playing itself: officers, diplomacy/);
   assert.match(looked, /the frames per second fell to 18: as the world fills up the game stutters/);
 
+  // Words drawn over other words are named, with the picture they were seen in.
+  const crossed = describePlaytest({
+    shots: [{ name: '1-opening.png', says: 'after about 1 second' }],
+    fps: 60,
+    changed: 0.2,
+    overlaps: [{ a: '小美', b: '台湾十六张麻将', where: '1-opening.png' }]
+  });
+  assert.match(
+    crossed,
+    /Words the game draws over other words, so that neither reads: 「小美」 over 「台湾十六张麻将」 \(picture 1\)\./
+  );
+  assert.doesNotMatch(looked, /Words the game draws over other words/);
+
   // A check that counts feedback or self-play steps, or one two systems share, is sent back to the plan.
   const counted = planCheckProblems({
     systems: [
@@ -2254,6 +2267,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     // before such a moment, as the 3D strategy skeleton's did on the slower Windows runner.
     assert.ok(seen.autoplay.lowestFps > 0, `${name} reports its frame rate`);
     for (const shot of seen.autoplay.sceneShots) assert.ok(fs.statSync(shot.file).size > 2000, shot.name);
+    // A skeleton shows no words over other words, on any screen it was seen on.
+    assert.deepEqual(seen.overlaps, [], name);
     // A game played through menus has its buttons pressed.
     // A strategy game's self-play fights its battles on the battle screen, so that the screen is seen.
     if (name.startsWith('strategy')) {
@@ -2278,6 +2293,50 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
           .join(', ')}`
     );
   }
+});
+
+test('a playtest finds words drawn over other words, but not a shadow, a hidden text or one taken off the stage', {
+  skip
+}, async t => {
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'crossed-words';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game) {',
+      "    game.text('台湾十六张麻将', { x: 480, y: 40, size: 40, align: 'center', bold: true });",
+      "    game.text('台湾十六张麻将', { x: 482, y: 42, size: 40, align: 'center', bold: true, color: 0x000000 });",
+      "    game.text('小美', { x: 470, y: 48, size: 32 });",
+      "    game.text('藏起来的字', { x: 470, y: 48, size: 32 }).visible = false;",
+      "    const gone = game.text('拿走的字', { x: 470, y: 48, size: 32 });",
+      '    gone.parent?.removeChild(gone);',
+      "    game.text('分数 0', { x: 40, y: 480, size: 24 });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'crossed-words'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.deepEqual(seen.overlaps, [{ a: '台湾十六张麻将', b: '小美', where: '1-opening.png' }]);
+  assert.match(describePlaytest(seen), /「台湾十六张麻将」 over 「小美」 \(picture 1\)/);
 });
 
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {

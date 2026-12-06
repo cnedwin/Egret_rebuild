@@ -209,10 +209,12 @@ export async function playtestGame({
       };
     }
     const shots = [];
+    const overlaps = new Map();
     const shoot = async index => {
       const file = path.join(outDir, PLAYTEST_SHOTS[index].name);
       await page.screenshot({ path: file });
       shots.push({ ...PLAYTEST_SHOTS[index], file });
+      await readOverlaps(page, overlaps, PLAYTEST_SHOTS[index].name);
     };
     const hold = async (key, ms) => {
       await page.keyboard.down(key);
@@ -282,6 +284,8 @@ export async function playtestGame({
       autoplaySeconds > 0
         ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs })
         : null;
+    for (const pair of autoplay?.overlaps || [])
+      if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
     return {
       shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : [])],
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
@@ -291,6 +295,7 @@ export async function playtestGame({
       events: seen.events,
       changed: Math.round(changed * 100) / 100,
       buttons,
+      overlaps: [...overlaps.values()].slice(0, 8),
       ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
@@ -367,11 +372,24 @@ export function stateSeries(samples) {
 }
 
 /**
+ * Adds the words the game shows over other words now (`getTextOverlaps` of the runtime) to `found`, each pair once, with
+ * where it was seen.
+ */
+async function readOverlaps(page, found, where) {
+  const pairs = await page.evaluate(() => window.__wingController?.getTextOverlaps?.() || []).catch(() => []);
+  for (const pair of pairs) {
+    const key = pair.a + '|' + pair.b;
+    if (!found.has(key)) found.set(key, { a: pair.a, b: pair.b, where });
+  }
+}
+
+/**
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
 async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs }) {
   const errors = [];
+  const overlaps = new Map();
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(timeoutMs);
   page.on('pageerror', error => errors.push(String(error?.message || error)));
@@ -441,6 +459,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
           const name = `5-scene-${sceneShots.length + 1}.png`;
           const file = path.join(outDir, name);
           await page.screenshot({ path: file });
+          await readOverlaps(page, overlaps, name);
           settledAt = Date.now() + 1000;
           sceneShots.push({
             name,
@@ -473,6 +492,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     for (const id of await page.evaluate(() => [...(window.__wingPlaytestScenes || [])])) reached.add(id);
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
+    await readOverlaps(page, overlaps, '4-autoplay.png');
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     return {
@@ -485,6 +505,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
       unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
       lowestFps,
+      overlaps: [...overlaps.values()],
       sceneShots,
       shot: {
         name: '4-autoplay.png',
@@ -566,6 +587,17 @@ function seenLines(report, { width, height, names }) {
             ? `Nothing Wing could see changed after ${dead.join(', ')}: neither what the game reported nor what it shows.`
             : 'The game answered each.'
         }`
+      );
+    }
+    if (report.overlaps?.length) {
+      const picture = where => {
+        const at = (report.shots || []).findIndex(shot => shot.name === where);
+        return at >= 0 ? `picture ${at + 1}` : where;
+      };
+      lines.push(
+        `Words the game draws over other words, so that neither reads: ${report.overlaps
+          .map(pair => `「${pair.a}」 over 「${pair.b}」 (${picture(pair.where)})`)
+          .join(', ')}. Move one of each pair, shorten it or give the screen more room.`
       );
     }
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);
