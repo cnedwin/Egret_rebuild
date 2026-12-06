@@ -4928,11 +4928,11 @@ export default function App() {
                             <option value="auto">⚡ 跟随全局路由</option>
                             {!isAudio && !is3d && (
                               <>
-                                <option value="openai">OpenAI (gpt-image-1 / DALL·E 3)</option>
-                                <option value="gemini">Google Gemini / Imagen 3</option>
-                                <option value="fal">FAL.ai (Recraft V3 / Flux)</option>
-                                <option value="doubao">字节即梦 Seedream 3.0</option>
-                                <option value="qwen">阿里通义万相 2.1</option>
+                                <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
+                                <option value="gemini">Google Gemini (Nano Banana)</option>
+                                <option value="fal">FAL.ai (Recraft / FLUX)</option>
+                                <option value="doubao">字节即梦 Seedream 5.5</option>
+                                <option value="qwen">阿里通义万相 2.7</option>
                                 <option value="procedural-hd">内置高精矢量绘师</option>
                               </>
                             )}
@@ -4946,8 +4946,8 @@ export default function App() {
                             )}
                             {isAudio && (
                               <>
-                                <option value="elevenlabs">ElevenLabs (SFX 音效/配音)</option>
-                                <option value="minimax">MiniMax (海螺语音/Music配乐)</option>
+                                <option value="elevenlabs">ElevenLabs (音效/配音/配乐)</option>
+                                <option value="minimax">MiniMax (海螺语音)</option>
                                 <option value="procedural-wav">内置 44.1kHz 合成器</option>
                               </>
                             )}
@@ -5855,7 +5855,9 @@ export default function App() {
                           placeholder={
                             pStatus.hasApiKey && !pDraft.clearKey
                               ? `已保存 (${pStatus.maskedKey})，留空保持不变…`
-                              : `只需填入 1 个 ${spec.envVar}…`
+                              : spec.keyHint
+                                ? `填入${spec.keyHint}…`
+                                : `只需填入 1 个 ${spec.envVar}…`
                           }
                           value={pDraft.apiKey || ''}
                           onChange={e => updateProviderDraft(spec.id, { apiKey: e.target.value, clearKey: false })}
@@ -6384,11 +6386,11 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferredImageProvider: e.target.value })}
                         >
                           <option value="auto">⚡ 自动优选 (有生图Key用生图，否则主模型代偿精绘)</option>
-                          <option value="openai">🎨 OpenAI (gpt-image-1 透明贴图 / DALL·E 3)</option>
-                          <option value="gemini">✨ Google Gemini (Nano Banana / Imagen 3)</option>
-                          <option value="fal">🖌️ FAL.ai (Recraft V3 矢量 / Flux 1.1 Pro)</option>
-                          <option value="doubao">🌋 字节即梦 Seedream 3.0</option>
-                          <option value="qwen">☁️ 阿里通义万相 2.1</option>
+                          <option value="openai">🎨 OpenAI (gpt-image 2.5 透明贴图 / 2.6)</option>
+                          <option value="gemini">✨ Google Gemini (Nano Banana 2.1)</option>
+                          <option value="fal">🖌️ FAL.ai (Recraft V4.1 / FLUX.2)</option>
+                          <option value="doubao">🌋 字节即梦 Seedream 5.5</option>
+                          <option value="qwen">☁️ 阿里通义万相 2.7</option>
                           <option value="procedural-hd">💎 仅用内置高精矢量绘师</option>
                         </select>
                       </div>
@@ -6402,10 +6404,10 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferred3dProvider: e.target.value })}
                         >
                           <option value="auto">⚡ 自动优选 (有3D Key用云端，否则主模型拓扑直出 .glb)</option>
-                          <option value="tripo">🧊 Tripo 3D (v2.5 / Turbo)</option>
-                          <option value="hunyuan3d">🐉 腾讯混元 3D (Hunyuan 3D 2.5)</option>
-                          <option value="meshy">🗿 Meshy AI (Meshy-5)</option>
-                          <option value="rodin">🏛️ Hyper3D Rodin (Gen-2)</option>
+                          <option value="tripo">🧊 Tripo 3D (v3.1，可绑骨骼配动作)</option>
+                          <option value="hunyuan3d">🐉 腾讯混元生3D (极速版 / 专业版 3.1)</option>
+                          <option value="meshy">🗿 Meshy AI (最新模型，可绑骨骼配动作)</option>
+                          <option value="rodin">🏛️ Hyper3D Rodin (Gen-2.5)</option>
                         </select>
                       </div>
 
@@ -6418,8 +6420,8 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferredAudioProvider: e.target.value })}
                         >
                           <option value="auto">⚡ 自动优选 (有音频Key用云端，否则主模型多轨合成 .wav)</option>
-                          <option value="elevenlabs">🔊 ElevenLabs (Sound Effects v2 / 配音)</option>
-                          <option value="minimax">🎵 MiniMax (海螺 Speech-02 / Music-01 配乐)</option>
+                          <option value="elevenlabs">🔊 ElevenLabs (Sound Effects v3 / 配音 / Music 配乐)</option>
+                          <option value="minimax">🎵 MiniMax (海螺 Speech 2.8 配音)</option>
                           <option value="procedural-wav">🎹 仅用内置 44.1kHz 声学合成器</option>
                         </select>
                       </div>

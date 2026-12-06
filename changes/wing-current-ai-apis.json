@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing asks every AI service it uses through the service's current interface and models",
+    "body": "Egret Wing calls thirteen AI services for code, pictures, 3D models and sound, and many of the models and interfaces it named had been retired since they were written. Claude's Sonnet 4 and Opus 4, OpenAI's o4-mini, gpt-image-1 and DALL·E 3, DeepSeek's deepseek-chat and deepseek-reasoner, Gemini's Imagen and several Qwen models are no longer served; Tencent's 3D generation and Hyper3D's Rodin are reached at other addresses and in other ways. Each call was checked against its service's documentation as of 6 December 2026 and changed to match: the current models of each service, the current Anthropic API version, Gemini's key in a header, no sampling temperature where a model refuses one, Tencent's ai3d signed with a SecretId and SecretKey, Rodin by form at api.hyper3d.com, ElevenLabs' newer sound and music models, and MiniMax at its documented address. Settings saved by an earlier Wing are read as their current successors. Wing now follows the tasks of all four 3D services when it fills a game's models. The calls are tested against stand-ins that answer as the documents show; no request was made to a real service."
+  },
+  "zh": {
+    "title": "Egret Wing 按每家 AI 服务现行的接口和模型调用它们",
+    "body": "Egret Wing 用十三家 AI 服务写代码、画图、做 3D 模型和声音，写下这些调用之后，其中很多模型和接口已经停用。Claude 的 Sonnet 4 和 Opus 4、OpenAI 的 o4-mini、gpt-image-1 和 DALL·E 3、DeepSeek 的 deepseek-chat 和 deepseek-reasoner、Gemini 的 Imagen 以及几个通义千问模型都已不再提供；腾讯的 3D 生成和 Hyper3D 的 Rodin 换了地址和调用方式。每个调用都对照各家 2026 年 12 月 6 日的文档核对并改正：使用各家现行的模型和 Anthropic 现行的 API 版本，Gemini 的密钥放进请求头，模型不接受温度时不再传，腾讯 ai3d 用 SecretId 和 SecretKey 签名，Rodin 在 api.hyper3d.com 用表单提交，ElevenLabs 换用更新的音效和音乐模型，MiniMax 使用文档里的地址。以前的 Wing 存下的设置会被换成现行的对应设置。Wing 现在给游戏补模型时，会跟踪四家 3D 服务的任务。这些调用都用按文档作答的模拟服务测试过，没有向任何真实服务发出请求。"
+  }
+}

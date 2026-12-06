@@ -1350,6 +1350,10 @@
       "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },
     {
+      "path": "Wing/tests/provider-apis.test.mjs",
+      "originRole": "First-party regression for the AI services Egret Wing calls: each asked as its documentation of 6 December 2026 shows, against stand-ins that keep what Wing sends, with settings an earlier Wing saved read as their successors."
+    },
+    {
       "path": "Wing/tests/guided-creation.test.mjs",
       "originRole": "First-party regression for guided creation: each step offered and picked, pictures from Codex or as cleaned SVG, steps sent back by a new pick, the game written from the picks, and the score synthesizer."
     },

@@ -108,23 +108,28 @@ export function wantsRig(slot) {
   return slot.rig === true || FIGURE_WORDS.some(words => words.test(name));
 }
 
+/** The names the reply gives the cloud 3D services. */
+const MODEL_SERVICES = { tripo: 'Tripo', meshy: 'Meshy', hunyuan3d: '腾讯混元 3D', rodin: 'Rodin' };
+
 /**
- * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo` or `meshy`) makes
- * them next, and rigs the figures among them with the moves of `wing.act`; or that they stand in as shapes the code
- * built until the creator picks a service. Empty when every slot has its model.
+ * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo`, `meshy`,
+ * `hunyuan3d` or `rodin`) makes them next, and that Tripo and Meshy rig the figures among them with the moves of
+ * `wing.act`; or that they stand in as shapes the code built until the creator picks a service. Empty when every slot
+ * has its model.
  */
 export function modelSlotsLine(slots = [], service = null) {
   const waiting = slots.filter(waitsForModel);
   if (!waiting.length) return '';
   const figures = waiting.filter(wantsRig).length;
+  const name = MODEL_SERVICES[service] || service;
   return service
-    ? `- **3D 模型**：${waiting.length} 个模型槽位，接下来用 ${service === 'tripo' ? 'Tripo' : 'Meshy'} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位${
-        figures
-          ? `；其中 ${figures} 个是人物或动物，${service === 'tripo' ? 'Tripo' : 'Meshy'} 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作`
+    ? `- **3D 模型**：${waiting.length} 个模型槽位，接下来用 ${name} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位${
+        figures && ['tripo', 'meshy'].includes(service)
+          ? `；其中 ${figures} 个是人物或动物，${name} 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作`
           : ''
       }`
-    : `- **3D 模型**：${waiting.length} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy 后，可以按 AI 写的描述生成模型${
-        figures ? '，人物和动物还能绑上骨骼、配上动作' : ''
+    : `- **3D 模型**：${waiting.length} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin 后，可以按 AI 写的描述生成模型${
+        figures ? '，用 Tripo 或 Meshy 时人物和动物还能绑上骨骼、配上动作' : ''
       }`;
 }
 
