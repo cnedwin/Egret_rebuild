@@ -235,18 +235,9 @@ export function letteredIcon(name) {
  * name. `{ name, mime, bytes, drawn }`, `name` being `icon` with the picture's extension.
  */
 export function gameIcon(dir, release = readRelease(dir)) {
-  const assets = path.resolve(dir, 'assets');
-  for (const slot of rowsOf(readJson(path.join(dir, 'slots.json'), {}).slots)) {
-    if (!ICON_SLOT.test(String(slot?.id ?? ''))) continue;
-    const rel =
-      typeof slot.url === 'string' && slot.url.includes('/assets/')
-        ? slot.url.split('/assets/')[1]
-        : typeof slot.file === 'string'
-          ? slot.file.replace(/^assets\//, '')
-          : '';
-    const ext = path.extname(rel).toLowerCase();
-    const file = path.resolve(assets, ...rel.split('/'));
-    if (!rel || !ICON_TYPES[ext] || !file.startsWith(assets + path.sep) || !fs.existsSync(file)) continue;
+  const file = iconFile(dir);
+  if (file) {
+    const ext = path.extname(file).toLowerCase();
     return { name: 'icon' + ext, mime: ICON_TYPES[ext], bytes: fs.readFileSync(file), drawn: true };
   }
   return {
@@ -255,6 +246,41 @@ export function gameIcon(dir, release = readRelease(dir)) {
     bytes: Buffer.from(letteredIcon(release.name.zh || release.name.en)),
     drawn: false
   };
+}
+
+/**
+ * The file of the game's drawn icon: the picture of its `icon` slot, else a picture named `icon` or `app-icon` in
+ * `assets/` (an agent had drawn `assets/icon.png` without a slot for it); null without one.
+ */
+export function iconFile(dir) {
+  const assets = path.resolve(dir, 'assets');
+  const inAssets = rel => {
+    const file = path.resolve(assets, ...String(rel).split('/'));
+    return rel &&
+      ICON_TYPES[path.extname(file).toLowerCase()] &&
+      file.startsWith(assets + path.sep) &&
+      fs.existsSync(file)
+      ? file
+      : null;
+  };
+  for (const slot of rowsOf(readJson(path.join(dir, 'slots.json'), {}).slots)) {
+    if (!ICON_SLOT.test(String(slot?.id ?? ''))) continue;
+    const rel =
+      typeof slot.url === 'string' && slot.url.includes('/assets/')
+        ? slot.url.split('/assets/')[1]
+        : typeof slot.file === 'string'
+          ? slot.file.replace(/^assets\//, '')
+          : '';
+    const file = inAssets(rel);
+    if (file) return file;
+  }
+  for (const base of ['icon', 'app-icon', 'app_icon']) {
+    for (const ext of Object.keys(ICON_TYPES)) {
+      const file = inAssets(base + ext);
+      if (file) return file;
+    }
+  }
+  return null;
 }
 
 /** What the game's code does that its privacy note must say: reach the network, or show ads. */

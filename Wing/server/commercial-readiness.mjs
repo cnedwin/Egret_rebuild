@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
-import { ICON_SLOT, readRelease } from './release-kit.mjs';
+import { ICON_SLOT, iconFile, readRelease } from './release-kit.mjs';
 
 /** The source of a game's modules under `src/`, each with its path from the folder. */
 function sources(dir) {
@@ -149,7 +149,7 @@ export function readiness(dir, known = {}) {
     'Make every action reachable by a finger (`game.button`, `onTap`, `game.touchStick`, `game.touchButton`), and give `wingPlay` `pauseButton: true` so a phone can pause.'
   );
   const saving = /\.progress\.save\(/.test(code);
-  const resuming = /\.progress\.(?:load|latest)\(/.test(code) && /\bresume\s*[:(]/.test(code);
+  const resuming = /\.progress\.(?:load|latest)\(/.test(code) && /\bresume\s*[:(,}]/.test(code);
   add(
     'saves',
     saving && resuming,
@@ -237,14 +237,15 @@ export function readiness(dir, known = {}) {
   // What a store shows of the game: its page in both languages, its version and its icon. The ids a platform gives
   // the creator are the creator's to fill, in the publish panel.
   const release = readRelease(dir);
-  const icon = slots.some(slot => ICON_SLOT.test(String(slot?.id ?? '')));
+  // A drawn `assets/icon.png` counts as well as a slot: an agent had drawn one without declaring its slot.
+  const icon = slots.some(slot => ICON_SLOT.test(String(slot?.id ?? ''))) || Boolean(iconFile(dir));
   const listed = ['name', 'summary', 'description'].filter(field => release.given[field]);
   add(
     'release',
     listed.length === 3 && release.given.version && icon,
     `release.json has ${listed.length ? listed.join(', ') : 'nothing'} in both languages${
       release.given.version ? `, version ${release.version}` : ', no version'
-    }; ${icon ? 'an `icon` slot' : 'no `icon` slot'}`,
+    }; ${icon ? 'an icon' : 'no `icon` slot and no drawn icon'}`,
     'Write release.json for the stores, true to the game as built: `{ "version": "1.0.0", "name": { "zh", "en" }, "summary": { "zh", "en" }, "description": { "zh", "en" }, "keywords": { "zh": [], "en": [] } }`. A summary is one line under 80 characters; a description is a store page of a few short paragraphs: what the player does, what makes the game its own, how much there is to play. Declare an image slot `icon`: the emblem of the game, square, without words, readable at the size of a thumb. Leave the ids of WeChat and Douyin and the link of the store to the creator.'
   );
   // What the game notes for its maker once players play it: where they begin, win, lose and stop.

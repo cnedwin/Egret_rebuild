@@ -329,3 +329,10 @@ test('a whole game tells its creator what the stores still need of them', t => {
     '- **上架**：商店介绍还不完整，图标暂用游戏名的第一个字，截图 0 张，都在源码包的 store/ 里；发布前请在「发布导出」里填写微信 AppID、抖音 AppID、商店链接、隐私说明的联系方式'
   );
 });
+
+test("an icon drawn into assets without a slot is still the game's icon", t => {
+  const dir = folder(t, { 'wing.project.json': { id: 'bay', title: '海湾' }, 'assets/icon.png': 'png' });
+  const icon = gameIcon(dir);
+  assert.equal(icon.drawn, true);
+  assert.equal(icon.name, 'icon.png');
+});

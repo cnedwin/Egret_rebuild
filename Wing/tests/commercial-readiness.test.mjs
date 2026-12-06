@@ -154,7 +154,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
   fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify({ ...RELEASE, description: { zh: '三次涨潮。' } }));
   const half = readiness(dir, { tests, undrawn: [] }).items.find(item => item.id === 'release');
   assert.equal(half.ok, false);
-  assert.equal(half.saw, 'release.json has name, summary in both languages, version 1.0.0; an `icon` slot');
+  assert.equal(half.saw, 'release.json has name, summary in both languages, version 1.0.0; an icon');
   fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify(RELEASE));
   // A game whose tests measure no balance lacks that item alone.
   assert.deepEqual(
@@ -276,4 +276,21 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
     assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
   }
   assert.equal(readinessLine(outcome.readiness), '- **上线准备**：14/14 项，全部具备');
+});
+
+test('a front given its resume in shorthand continues a save, and a drawn icon counts without its slot', t => {
+  const dir = game(t, {
+    'src/main.ts': [
+      'const resume = (g, w) => Object.assign(state, w.progress.load("auto"));',
+      "wing.scenes.register('title', { pause: false, front: { y: 776, resume } });",
+      "w.progress.save('auto', state);"
+    ].join('\n'),
+    'release.json': RELEASE,
+    'assets/icon.png': 'png'
+  });
+  const items = readiness(dir, {}).items;
+  assert.equal(items.find(item => item.id === 'saves').ok, true);
+  const release = items.find(item => item.id === 'release');
+  assert.equal(release.ok, true, release.saw);
+  assert.match(release.saw, /; an icon$/);
 });

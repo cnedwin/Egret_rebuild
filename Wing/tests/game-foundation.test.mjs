@@ -116,6 +116,8 @@ test('after its self-play, Wing walks through a game as a returning player would
   assert.ok(feel.counts.tweens > 0 && feel.counts.sounds > 0, JSON.stringify(feel));
   assert.equal(feel.counts.slotActors, 1);
   assert.ok(feel.moved > 0, JSON.stringify(feel));
+  // Read per minute of the game's own seconds since the page opened, which a scene's restart does not set back.
+  assert.ok(feel.seconds >= 3, JSON.stringify(feel));
   assert.ok(seen.shots.some(shot => shot.name === '8-motion.png'));
   assert.match(
     describePlaytest(seen),

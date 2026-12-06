@@ -1191,6 +1191,12 @@ function createWingController(mode, initialConfig, kit = null) {
     slotActors: 0,
     images: 0
   };
+  /**
+   * The game's own seconds since the page opened, summed frame by frame: the counts above are read per minute of them.
+   * The game's clock begins again when a scene restarts it, and a card game's twenty seconds of self-play had read as
+   * two, at eighty thousand effects a minute.
+   */
+  let feelSeconds = 0;
   const FEEL_CALLS = { tween: 'tweens', burst: 'bursts', shake: 'shakes', flash: 'flashes', hitStop: 'hitStops' };
   /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
   const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
@@ -3907,6 +3913,7 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   function stepInstrumentation(dt) {
+    if (Number.isFinite(dt) && dt > 0) feelSeconds += dt;
     if (!runtime.inFrame) {
       runtime.inFrame = true;
       queueMicrotask(() => {
@@ -4298,7 +4305,7 @@ function createWingController(mode, initialConfig, kit = null) {
       };
     },
     /** What the game did to answer its player since the page opened, and over how many seconds of its own time. */
-    getFeelReport: () => ({ seconds: Number(runtime.rawGame?.time) || 0, ...feel }),
+    getFeelReport: () => ({ seconds: feelSeconds || Number(runtime.rawGame?.time) || 0, ...feel }),
     /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
     sceneMeta: () =>
       Array.from(sceneDefs.values()).map(scene => ({
