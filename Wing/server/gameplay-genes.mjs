@@ -84,12 +84,31 @@ export const GENRES = [
     words: ['策略', '回合', '兵', '城池', '三国', '国家', 'strategy', 'tactics', 'turn-based'],
     names: ['战棋', '大战略', '即时战略', 'strategy game']
   },
-  { id: 'cards', name: '卡牌', words: ['卡组', '出牌', '手牌', '牌', 'deck', 'card'], names: ['卡牌', '集换式', 'deckbuilder'] },
+  {
+    id: 'cards',
+    name: '卡牌',
+    words: ['卡组', '出牌', '手牌', '牌', 'deck', 'card'],
+    names: ['卡牌', '集换式', 'deckbuilder']
+  },
   {
     id: 'tabletop',
     name: '棋牌桌游',
     words: ['牌友', '牌桌', '对局', '庄家', '骰子', '棋子', '棋盘', '桌游', 'dice', 'board game', 'tabletop'],
-    names: ['麻将', '象棋', '围棋', '五子棋', '跳棋', '军棋', '斗地主', '扑克', '德州', '桥牌', 'mahjong', 'chess', 'poker']
+    names: [
+      '麻将',
+      '象棋',
+      '围棋',
+      '五子棋',
+      '跳棋',
+      '军棋',
+      '斗地主',
+      '扑克',
+      '德州',
+      '桥牌',
+      'mahjong',
+      'chess',
+      'poker'
+    ]
   },
   {
     id: 'deduction',
