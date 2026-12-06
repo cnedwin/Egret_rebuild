@@ -997,12 +997,15 @@ const CRASH_WORDS = {
 
 /**
  * What a player of an exported game sees when an error stops it, instead of a picture that no longer moves: that
- * their saves are safe, and a way to start again. A page reloads; a mini-game asks its host to restart it. Shown once.
+ * their saves are safe, and a way to start again. A page reloads; a mini-game shows its host's dialog and asks the
+ * host to restart it. A mini-game's adapter only imitates a page, so a mini-game never draws one. Shown once, and
+ * nothing it does throws: a screen that throws would be a second error.
  */
 function showCrashScreen(language) {
   const words = CRASH_WORDS[language === 'en' ? 'en' : 'zh'];
   const host = miniGameHost();
-  if (host && typeof host.showModal === 'function') {
+  if (host) {
+    if (typeof host.showModal !== 'function') return null;
     try {
       host.showModal({
         title: words.title,
@@ -1018,6 +1021,15 @@ function showCrashScreen(language) {
     } catch {}
     return 'modal';
   }
+  try {
+    return crashPage(words);
+  } catch {
+    return null;
+  }
+}
+
+/** The crash screen of a page, laid over the game. */
+function crashPage(words) {
   if (typeof document === 'undefined' || !document.body) return null;
   if (document.getElementById('wing-crash-screen')) return 'page';
   const veil = document.createElement('div');
@@ -1050,7 +1062,9 @@ function showCrashScreen(language) {
       window.location.reload();
     } catch {}
   };
-  card.append(title, body, retry);
+  card.appendChild(title);
+  card.appendChild(body);
+  card.appendChild(retry);
   veil.appendChild(card);
   document.body.appendChild(veil);
   try {
@@ -1071,9 +1085,11 @@ function gameStopped(ctrl, error) {
     .slice(0, 6)
     .join('\n')
     .slice(0, 800);
-  ctrl.live.track('error', { message, stack, screen: ctrl.wing.scenes?.current || '' });
-  ctrl.live.flush();
-  ctrl.runtime.crashShown = showCrashScreen(ctrl.wing.language);
+  try {
+    ctrl.live.track('error', { message, stack, screen: ctrl.wing.scenes?.current || '' });
+    ctrl.live.flush();
+    ctrl.runtime.crashShown = showCrashScreen(ctrl.wing.language);
+  } catch {}
 }
 
 function createWingController(mode, initialConfig, kit = null) {

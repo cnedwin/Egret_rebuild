@@ -3096,3 +3096,32 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);
   assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
 });
+
+test('a new game reads the official template grown from its skeleton, without its art', t => {
+  const templates = tempDir(t, 'templates');
+  const template = path.join(templates, 'ember-horde');
+  fs.mkdirSync(path.join(template, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(template, 'assets'), { recursive: true });
+  fs.writeFileSync(
+    path.join(template, 'wing.project.json'),
+    JSON.stringify({ id: 'ember-horde', title: '余烬潮', exampleOf: 'survivors' })
+  );
+  fs.writeFileSync(path.join(template, 'src', 'main.ts'), '// the template\n');
+  fs.writeFileSync(path.join(template, 'GUIDE.md'), '# Guide\n');
+  fs.writeFileSync(path.join(template, 'assets', 'hero.png'), 'png');
+  const dir = tempDir(t, 'reads-template');
+  prepareStudioWorkspace({ dir, mode: '2d', brief: '割草', skeleton: 'survivors', templates });
+  const copy = path.join(dir, '.wing', 'studio', 'engine', 'template', 'ember-horde');
+  assert.ok(fs.existsSync(path.join(copy, 'src', 'main.ts')));
+  assert.ok(fs.existsSync(path.join(copy, 'GUIDE.md')));
+  assert.ok(!fs.existsSync(path.join(copy, 'assets')));
+  assert.match(
+    fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'),
+    /A whole game of this kind is in `\.wing\/studio\/engine\/template\/ember-horde\/`: Wing's official template\n余烬潮/
+  );
+  // A skeleton no template grew from adds nothing.
+  const other = tempDir(t, 'no-template');
+  prepareStudioWorkspace({ dir: other, mode: '2d', brief: '桌游', skeleton: 'tabletop', templates });
+  assert.ok(!fs.existsSync(path.join(other, '.wing', 'studio', 'engine', 'template')));
+  assert.doesNotMatch(fs.readFileSync(path.join(other, 'AGENTS.md'), 'utf8'), /A whole game of this kind/);
+});

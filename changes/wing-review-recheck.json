@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing's reviewer checks the polish it asked for",
+    "body": "After the builder polishes what the independent reviewer found, Egret Wing now plays the polished build and has the reviewer check it against its own issues: which a player still meets, and what the polish brought. What is still open is polished once more. The reply gives the last check's verdict and how many issues were fixed and are still open, where it had given the first verdict, before the polish. The reviewer also judges the game as it is, after the agent's last fix. Exported games show their recovery screen through a mini-game's own dialog, and the WeChat pre-check now says when the game stopped in the sandbox."
+  },
+  "zh": {
+    "title": "Egret Wing 的评审会复核它要求的打磨",
+    "body": "现在搭建的会话按独立评审的意见打磨之后，Egret Wing 会试玩打磨后的版本，请评审对照自己提出的问题复核：哪些玩家仍会遇到，打磨又带来了什么。仍未解决的问题会再打磨一轮。回复给出的是最后一次复核的结论，以及修好和仍未解决的问题数量；此前给出的是打磨之前的首评结论。评审评判的也是 Agent 最后一次修改之后的版本。导出的小游戏通过平台自己的对话框显示恢复画面；微信预检现在也会说明游戏是否在沙箱里停了下来。"
+  }
+}

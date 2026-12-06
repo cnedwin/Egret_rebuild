@@ -1198,8 +1198,16 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     runtimeErrors.push(err?.message || String(err));
   }
 
+  // What the game itself recorded as stopping it, which its engine hands to the game rather than throwing: a forked
+  // game had stopped drawing in the sandbox while the check found no error. The sandbox imitates a phone's WebGL, so
+  // these are told beside the result rather than failing it.
+  const controller = sandbox.__wingController ?? sandbox.window?.__wingController;
+  const gameErrors = Array.isArray(controller?.runtime?.errors)
+    ? [...new Set(controller.runtime.errors.map(error => String(error).slice(0, 300)))].slice(0, 5)
+    : [];
   return {
     ok: runtimeErrors.length === 0 && leakedSvgs.length === 0 && Boolean(sandbox.__WING_WEAPP_MAIN_CANVAS__),
+    gameErrors,
     adapterMounted: Boolean(sandbox.__EGRET7_WEAPP_ADAPTED__),
     mainCanvasIndex: sandbox.__WING_WEAPP_MAIN_CANVAS__?._canvasIndex || 0,
     totalCanvasesCreated: createdCanvasCount,

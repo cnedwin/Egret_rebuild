@@ -3,11 +3,45 @@
  * An independent review of a game before the creator sees it. The agent that built a game judged its own pictures and
  * found them done; a studio has someone else play the build. A fresh session that did not build the game, and may only
  * read its folder, looks at every picture of the last playtest with what Wing found, and answers with the issues a
- * player or a publisher would raise, the most serious first. The builder then polishes the serious ones once.
+ * player or a publisher would raise, the most serious first. The builder then polishes the serious ones; Wing plays
+ * the polished build, and the reviewer checks it again: which of its issues a player still meets, and what the polish
+ * brought. What is still open is polished once more. The creator is told what the re-check found, not the first
+ * verdict: a build had been told as held back for issues the polish had fixed, and as polished for issues it had not.
  */
 
 /** How serious an issue is: a blocker stops a player, a major makes the game feel unfinished or unfair. */
 export const SEVERITIES = ['blocker', 'major', 'minor'];
+
+/** How many times the builder polishes what the reviewer finds, each followed by the reviewer's re-check. */
+export const REVIEW_POLISHES = 2;
+
+/** A reviewer's issues as Wing keeps them, the most serious first, at most `max`. */
+function readIssues(list, max) {
+  return (Array.isArray(list) ? list : [])
+    .filter(issue => issue && typeof issue.issue === 'string' && issue.issue.trim())
+    .slice(0, max)
+    .map(issue => ({
+      severity: SEVERITIES.includes(issue.severity) ? issue.severity : 'minor',
+      area: typeof issue.area === 'string' ? issue.area.slice(0, 20) : '',
+      issue: issue.issue.trim().slice(0, 400),
+      fix: typeof issue.fix === 'string' ? issue.fix.trim().slice(0, 400) : ''
+    }))
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+}
+
+/** The first JSON object of a reviewer's answer that `accept` takes, fenced or bare; null without one. */
+function jsonAnswer(text, accept) {
+  const source = String(text || '');
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(source)?.[1];
+  const candidates = [fenced, source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1)].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && accept(parsed)) return parsed;
+    } catch {}
+  }
+  return null;
+}
 
 /** The pictures a reviewer is shown, at most this many: the self-play's, then the screens of the walk. */
 const REVIEW_PICTURES = 8;
@@ -60,30 +94,12 @@ export function reviewPrompt({ seen = null, findings = [], names = [] } = {}) {
 
 /** The reviewer's answer, read: `{ verdict, issues }`, or null when it gave no JSON with issues. */
 export function readReview(text) {
-  const source = String(text || '');
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(source)?.[1];
-  const candidates = [fenced, source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1)].filter(Boolean);
-  for (const candidate of candidates) {
-    let parsed;
-    try {
-      parsed = JSON.parse(candidate);
-    } catch {
-      continue;
-    }
-    if (!parsed || !Array.isArray(parsed.issues)) continue;
-    const issues = parsed.issues
-      .filter(issue => issue && typeof issue.issue === 'string' && issue.issue.trim())
-      .slice(0, 12)
-      .map(issue => ({
-        severity: SEVERITIES.includes(issue.severity) ? issue.severity : 'minor',
-        area: typeof issue.area === 'string' ? issue.area.slice(0, 20) : '',
-        issue: issue.issue.trim().slice(0, 400),
-        fix: typeof issue.fix === 'string' ? issue.fix.trim().slice(0, 400) : ''
-      }))
-      .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
-    return { verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '', issues };
-  }
-  return null;
+  const parsed = jsonAnswer(text, answer => Array.isArray(answer.issues));
+  if (!parsed) return null;
+  return {
+    verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '',
+    issues: readIssues(parsed.issues, 12)
+  };
 }
 
 /** The issues the builder is asked to fix: the blockers and the majors. */
@@ -91,19 +107,84 @@ export function seriousIssues(review) {
   return (review?.issues || []).filter(issue => issue.severity !== 'minor');
 }
 
-/** What the builder is asked after a review: the serious issues, most serious first. */
-export function polishPrompt(issues) {
+/** What the builder is asked after a review, or after a re-check that found issues still open: the serious ones. */
+export function polishPrompt(issues, { again = false } = {}) {
   return [
-    'An independent reviewer who did not build the game played this build and found these issues. Fix them, the most serious first, the way the game is built:',
+    again
+      ? 'The reviewer checked your changes against the game as it plays now. A player still meets these issues, or the changes brought them. Fix them, the most serious first, the way the game is built:'
+      : 'An independent reviewer who did not build the game played this build and found these issues. Fix them, the most serious first, the way the game is built:',
     ...issues.map(
       issue =>
-        `- [${issue.severity}${issue.area ? ` · ${issue.area}` : ''}] ${issue.issue}${issue.fix ? ` Fix: ${issue.fix}` : ''}`
+        `- [${issue.severity}${issue.area ? ` · ${issue.area}` : ''}] ${issue.issue}${issue.why ? ` Still: ${issue.why}` : ''}${
+          issue.fix ? ` Fix: ${issue.fix}` : ''
+        }`
     ),
     'Keep everything that works, keep the tests passing and design.md in step, and reply with one line in Chinese saying what changed for the player.'
   ].join('\n');
 }
 
-/** The creator's line: the reviewer's verdict, how many issues of each kind, and whether the builder polished. */
+/**
+ * What the reviewer is asked once the builder has polished: for each of its issues, whether a player still meets it
+ * in the polished build, whose pictures it is shown, and any blocker or major the polish brought or it missed.
+ */
+export function recheckPrompt({ issues = [], seen = null, names = [], said = '' } = {}) {
+  const pictures = reviewPictures(seen);
+  return [
+    `You are the lead designer and the QA lead who reviewed this game. The builder changed it to fix the issues you raised${
+      said ? ` and says: "${said}"` : ''
+    }. Wing played the changed build again. Check it as a player would meet it, not by what the builder says: read what you need of this folder and change nothing.`,
+    '',
+    pictures.length
+      ? [
+          'Look at each of these pictures of the changed build:',
+          ...pictures.map((shot, at) => `${at + 1}. ${names[at] ?? shot.name}: ${shot.says ?? shot.label ?? ''}`)
+        ].join('\n')
+      : 'Wing has no pictures of the changed build; judge it from its files.',
+    '',
+    'The issues you raised:',
+    ...issues.map(
+      (issue, at) => `${at + 1}. [${issue.severity}${issue.area ? ` · ${issue.area}` : ''}] ${issue.issue}`
+    ),
+    '',
+    'Answer with one JSON block and nothing else:',
+    '```json',
+    '{ "verdict": "一句中文结论：这一版离可以给玩家玩还差什么",',
+    '  "fixed": [1, 2],',
+    '  "open": [{ "n": 3, "why": "what a player still meets, in English" }],',
+    '  "new": [{ "severity": "blocker" | "major", "area": "rules" | "feel" | "art" | "ui" | "onboarding" | "balance" | "audio" | "content" | "stability",',
+    '           "issue": "what is wrong and where, in English", "fix": "what to change, in English" }] }',
+    '```',
+    'Put every issue you raised in "fixed" or "open". In "new" list at most 6 blockers and majors that the changes brought or that you missed before; leave out minors.'
+  ].join('\n');
+}
+
+/**
+ * The reviewer's re-check, read against the issues it was asked of: `{ verdict, fixed, open, unsure, fresh }`, each a
+ * list of issues (`open` ones with `why`, `unsure` those it did not place), or null when it gave no re-check.
+ */
+export function readRecheck(text, issues) {
+  const parsed = jsonAnswer(text, answer => Array.isArray(answer.fixed) || Array.isArray(answer.open));
+  if (!parsed) return null;
+  const numbered = n => (Number.isInteger(Number(n)) && issues[Number(n) - 1] ? Number(n) : null);
+  const fixed = new Set((Array.isArray(parsed.fixed) ? parsed.fixed : []).map(numbered).filter(Boolean));
+  const open = new Map();
+  for (const entry of Array.isArray(parsed.open) ? parsed.open : []) {
+    const n = numbered(entry?.n);
+    if (n && !fixed.has(n)) open.set(n, typeof entry.why === 'string' ? entry.why.trim().slice(0, 300) : '');
+  }
+  return {
+    verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '',
+    fixed: [...fixed].sort((a, b) => a - b).map(n => issues[n - 1]),
+    open: [...open.entries()].sort((a, b) => a[0] - b[0]).map(([n, why]) => ({ ...issues[n - 1], why })),
+    unsure: issues.filter((_, at) => !fixed.has(at + 1) && !open.has(at + 1)),
+    fresh: readIssues(parsed.new, 6).filter(issue => issue.severity !== 'minor')
+  };
+}
+
+/**
+ * The creator's line: the reviewer's verdict, how many issues of each kind it first found, how often the builder
+ * polished them, and what the last re-check found: the issues fixed, those still open, those it did not place.
+ */
 export function reviewLine(review) {
   if (!review) return '';
   if (review.unread) return '- **独立评审**：评审没有给出可读的结论';
@@ -113,7 +194,16 @@ export function reviewLine(review) {
     count('major') ? `重要 ${count('major')}` : '',
     count('minor') ? `次要 ${count('minor')}` : ''
   ].filter(Boolean);
+  const polished = Number(review.polished) || 0;
+  const rounds = polished === 1 ? '一轮' : ` ${polished} 轮`;
+  const recheck = review.recheck;
+  if (recheck) {
+    const left = recheck.open.length + recheck.fresh.length;
+    return `- **独立评审**：${recheck.verdict || review.verdict || '已评审'}（首评 ${counts.join(' · ') || '没有问题'}；按评审打磨${rounds}后复核：修好 ${recheck.fixed.length} 个${
+      left ? `，还有 ${left} 个没解决` : '，重要问题都已解决'
+    }${recheck.unsure.length ? `，${recheck.unsure.length} 个未确认` : ''}）`;
+  }
   return `- **独立评审**：${review.verdict || '已评审'}${counts.length ? `（${counts.join(' · ')}）` : '（没有发现问题）'}${
-    review.polished ? '，已按评审打磨一轮' : ''
+    polished ? `，已按评审打磨${rounds}` : ''
   }`;
 }

@@ -2399,7 +2399,9 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'JSVM 沙箱预检失败');
       setWeappVerifyState({ loading: false, report: data.report });
-      if (data.report?.ok) {
+      if (data.report?.ok && data.report?.gameErrors?.length) {
+        notify(`⚠️ 沙箱里能启动，但游戏在模拟环境中停下了：${data.report.gameErrors[0]}`, 9000);
+      } else if (data.report?.ok) {
         notify('✅ 微信真机 JSVM 沙箱预检零报错通过！主屏 WebGL2 画布与安全区挂载正常');
       } else {
         notify(`⚠️ 沙箱发现潜在兼容性问题：${(data.report?.errors || []).join('；')}`);
