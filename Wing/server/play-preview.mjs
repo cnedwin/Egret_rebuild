@@ -341,15 +341,30 @@ function joinedKinds(text) {
   return kinds;
 }
 
+/** Every word the cells of a game's tables hold, at any depth; empty without tables. */
+function tableWords(tables) {
+  const words = new Set();
+  const visit = value => {
+    if (typeof value === 'string') words.add(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(tables);
+  return words;
+}
+
 /**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
  * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
  * `wing.asset`, by its id or through a helper that names it, keeps its kind. A slot is used by its own name, as the
  * slot of a kind whose things the code names (`city` for `'city-' + city.id`), or as one of the things of a kind the
- * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code names, and a slot
- * the code uses without declaring it is added, a kind's under the kind's name.
+ * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code or the game's
+ * `tables` name, and a slot the code uses without declaring it is added, a kind's under the kind's name.
  */
-export function reconcileSlots(slots, code, mode) {
+export function reconcileSlots(slots, code, mode, tables = null) {
+  // A sound a row of the tables names is played by that row: a night market's three preparers each had their own
+  // sound, played from the preparer's row, and the slot that replaced all three had been dropped.
+  const tabled = tableWords(tables);
   // What a comment says is no use of a slot or a sound.
   const text = withoutComments(String(code ?? ''));
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
@@ -381,7 +396,7 @@ export function reconcileSlots(slots, code, mode) {
       if (quoted(slot.id) || said.some(call => slotReached(slot.id, call))) kept.push(slot);
     } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
-      if (sounds.some(quoted)) kept.push(slot);
+      if (sounds.some(sound => quoted(sound) || tabled.has(sound))) kept.push(slot);
     } else {
       const used = usedAs(slot.id, slot.kind);
       if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });

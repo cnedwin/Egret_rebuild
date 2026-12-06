@@ -1062,6 +1062,9 @@ Reply with one line in Chinese that says what changed, as the player will see it
 /** What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files. */
 const EDIT_LEFT_OUT = new Set(['.wing', 'design', 'node_modules', 'AGENTS.md', 'CLAUDE.md', 'wing.project.json']);
 
+/** Where a copy records, in its studio folder, the slots it showed the agent and the files of its `assets/`. */
+const EDIT_START_FILE = 'edit-start.json';
+
 /**
  * Prepares `dir` for an agent to change the game in `source`: a copy of the game's files, the task, the engine's
  * knowledge, the genes, the creator's pictures, and `wing.game.json` with the game's slots, each picture in the folder
@@ -1109,9 +1112,12 @@ export async function prepareStudioEdit({
     }
     return url ? rest : slot;
   });
+  const shown = { title, subtitle, controls, genre, slots: listed };
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify(shown, null, 2) + '\n');
+  // What the copy held when the agent began, for `applyStudioEdit` to tell what it removed and whether it declared.
   fs.writeFileSync(
-    path.join(dir, 'wing.game.json'),
-    JSON.stringify({ title, subtitle, controls, genre, slots: listed }, null, 2) + '\n'
+    path.join(studio, EDIT_START_FILE),
+    JSON.stringify({ game: shown, assets: filesUnder(dir, 'assets') }, null, 2)
   );
   // The pictures already cut out are not cut again.
   const cut = {};
@@ -1182,8 +1188,9 @@ const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
 
 /**
  * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/` and the rule
- * tests under `tests/` (added, changed and removed), the files of `assets/` (added and changed), `tuning.json`,
- * `tables.json`, `plan.json` and `design.md`. Returns each
+ * tests under `tests/` (added, changed and removed), the files of `assets/` (added and changed, and removed when the
+ * copy began with them), `tuning.json`, `tables.json`, `plan.json`, `design.md` and the slots of `wing.game.json` when
+ * the agent changed them. Returns each
  * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
  * `projectId`.
  */
@@ -1229,9 +1236,33 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
       changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
     }
   }
-  for (const name of filesUnder(dir, 'assets')) take(name);
+  const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
+  const assets = filesUnder(dir, 'assets');
+  for (const name of assets) take(name);
+  // A picture or sound the agent removed from its copy is removed from the game; one the creator added while the
+  // agent worked was never in the copy, and stays. A template's agent had dropped a picture no screen showed, with its
+  // slot, and the picture left behind failed the game's own test that every picture has a slot.
+  for (const name of Array.isArray(start?.assets) ? start.assets : []) {
+    if (assets.includes(name) || !fs.existsSync(path.join(target, name))) continue;
+    fs.rmSync(path.join(target, name), { force: true });
+    changed.push({ file: name, addedLines: 0, removedLines: 0, deltaSummary: '已删除' });
+  }
   for (const name of ['tuning.json', 'tables.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
+  }
+  // The slots the agent declared, changed or dropped come back to the game's own `wing.game.json`, which its code and
+  // tests read; the game's other fields stay as they are, and a slot keeps no address of the copy.
+  const declared = readJson(path.join(dir, 'wing.game.json'));
+  if (start?.game && Array.isArray(declared?.slots) && JSON.stringify(declared) !== JSON.stringify(start.game)) {
+    const own = readJson(path.join(target, 'wing.game.json')) || {};
+    const { slots: _shown, ...fields } = declared;
+    const slots = declared.slots.map(slot => {
+      if (!slot || typeof slot !== 'object') return slot;
+      const { url: _url, lastProvider: _provider, previewUrl: _preview, ...kept } = slot;
+      return kept;
+    });
+    fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ ...fields, ...own, slots }, null, 2) + '\n');
+    take('wing.game.json');
   }
   // The store page comes back as the agent wrote it; the ids and the link only the creator gives stay as they were.
   if (fs.existsSync(path.join(dir, RELEASE_FILE))) {

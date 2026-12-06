@@ -157,6 +157,25 @@ test('a slot is read by its kind whatever an AI called it, and agrees with the c
       ['lamp', 'model3d', '船灯']
     ]
   );
+  // A sound a row of the game's tables names is played by that row, though the code names no sound of it.
+  const preparers = {
+    generators: {
+      rows: [
+        { id: 'steamer', sound: 'prep' },
+        { id: 'kettle', sound: 'prep-tea' }
+      ]
+    }
+  };
+  const sounds = [
+    { id: 'sfx-prep', kind: 'audio_sfx', sounds: ['prep', 'prep-tea'] },
+    { id: 'sfx-gong', kind: 'audio_sfx', sounds: ['gong'] }
+  ];
+  const playing = 'for (const row of generators) game.sfx.play(row.sound);';
+  assert.deepEqual(
+    reconcileSlots(sounds, playing, '2d', preparers).map(slot => slot.id),
+    ['sfx-prep']
+  );
+  assert.deepEqual(reconcileSlots(sounds, playing, '2d'), []);
 
   // A project an AI already wrote is read the same way, its 3D mode deciding a slot of no kind.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slot-kinds-'));

@@ -1132,7 +1132,7 @@ export class AgentOrchestrator {
     const declared = studio
       ? studioSlots(dir, studio.studioId, projectId)
       : await drawnSlots(spec.slots, dir, projectId);
-    const slots = reconcileSlots(declared, code, mode);
+    const slots = reconcileSlots(declared, code, mode, spec.tables);
     // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
     const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
     if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
@@ -1486,7 +1486,11 @@ export class AgentOrchestrator {
     if (studioEdit) {
       const code = bundleModularTsProject(dir);
       if (!studioEdit.unchanged) {
-        const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d');
+        let tables = null;
+        try {
+          tables = JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'));
+        } catch {}
+        const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d', tables);
         fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
       }
       let tuning = currentTuning;
@@ -1995,7 +1999,7 @@ export class AgentOrchestrator {
     }
     const code = studio ? spec.code : spec.gameMjs;
     const mode = String(code).includes('wingPlay3d') ? '3d' : '2d';
-    const slots = reconcileSlots(declared, code, mode);
+    const slots = reconcileSlots(declared, code, mode, spec.tables);
     const tables = spec.tables && typeof spec.tables === 'object' && !Array.isArray(spec.tables) ? spec.tables : {};
     const { tuningDoc, protectedKeys } = this.memory.enforcePinsOnTuning(
       projectId,

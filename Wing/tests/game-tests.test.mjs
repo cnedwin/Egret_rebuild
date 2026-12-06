@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { applyStudioEdit, runStudio } from '../server/game-studio.mjs';
+import { applyStudioEdit, prepareStudioEdit, runStudio } from '../server/game-studio.mjs';
 import {
   balanceLine,
   gameTestFiles,
@@ -175,6 +175,61 @@ test("an edit's tests and design come back to the game with its modules", t => {
   assert.equal(changed.find(entry => entry.file === 'tests/old.test.ts').deltaSummary, '已删除');
   assert.deepEqual(gameTestFiles(target), ['tests/rules.test.ts']);
   assert.equal(fs.readFileSync(path.join(target, 'design.md'), 'utf8'), '## 玩法\n\n新的规则。\n');
+});
+
+test("an edit's slots come back to the game's own wing.game.json, and a picture it removed leaves the game", async t => {
+  const declared = [
+    { id: 'lamp-lit', kind: 'sprite2d', label: '亮灯', file: 'assets/lamp-lit.png' },
+    { id: 'lamp-unlit', kind: 'sprite2d', label: '暗灯', file: 'assets/lamp-unlit.png' }
+  ];
+  const target = game(t, {
+    'src/main.ts': "wing.slot2d('lamp-lit');\n",
+    'assets/lamp-lit.png': 'lit',
+    'assets/lamp-unlit.png': 'unlit',
+    'wing.game.json': JSON.stringify({ title: '灯湾', summary: '一条夜市街', genes: ['g'], slots: declared }, null, 2)
+  });
+  const live = declared.map(({ file, ...slot }) => ({ ...slot, url: `/games-live/q/${file}` }));
+  const edit = async (change = () => {}) => {
+    const work = game(t, {});
+    await prepareStudioEdit({
+      dir: work,
+      source: target,
+      previewId: 'p',
+      projectId: 'q',
+      slots: live,
+      title: '灯湾',
+      request: '整理'
+    });
+    change(work);
+    return applyStudioEdit({ dir: work, target, previewId: 'p', projectId: 'q' });
+  };
+  // An edit that leaves the slots and the pictures alone leaves the game's own file as it was.
+  const before = fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8');
+  await edit();
+  assert.equal(fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8'), before);
+  // The agent drops the picture no screen shows, with its slot, and declares a sound; the creator puts a picture
+  // into the game while it works.
+  const { changed } = await edit(work => {
+    fs.rmSync(path.join(work, 'assets', 'lamp-unlit.png'));
+    const shown = JSON.parse(fs.readFileSync(path.join(work, 'wing.game.json'), 'utf8'));
+    shown.slots = [
+      ...shown.slots.filter(slot => slot.id !== 'lamp-unlit'),
+      { id: 'sfx-water', kind: 'audio_sfx', label: '水声' }
+    ];
+    fs.writeFileSync(path.join(work, 'wing.game.json'), JSON.stringify(shown));
+    fs.writeFileSync(path.join(target, 'assets', 'banner.png'), 'banner');
+  });
+  assert.deepEqual(fs.readdirSync(path.join(target, 'assets')).sort(), ['banner.png', 'lamp-lit.png']);
+  const own = JSON.parse(fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8'));
+  assert.equal(own.summary, '一条夜市街');
+  assert.deepEqual(own.genes, ['g']);
+  assert.deepEqual(own.slots, [
+    { id: 'lamp-lit', kind: 'sprite2d', label: '亮灯', file: 'assets/lamp-lit.png' },
+    { id: 'sfx-water', kind: 'audio_sfx', label: '水声' }
+  ]);
+  assert.equal(changed.find(entry => entry.file === 'assets/lamp-unlit.png')?.deltaSummary, '已删除');
+  assert.ok(changed.some(entry => entry.file === 'wing.game.json' && entry.addedLines > 0));
+  assert.ok(!changed.some(entry => entry.file === 'assets/banner.png'));
 });
 
 test('a studio game is asked to test its rules after a milestone, and to fix the rules its tests find wrong', async t => {

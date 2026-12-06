@@ -67,7 +67,8 @@ for (const id of FEATURED_TEMPLATE_IDS) {
       .filter(file => /^\.?[\\/]?src[\\/].*\.ts$/.test(file) || file.endsWith('game.mjs'))
       .map(file => fs.readFileSync(path.join(dir, file), 'utf8'))
       .join('\n');
-    const kept = new Set(reconcileSlots(slots, code, meta.mode).map(slot => slot.id));
+    const tables = readJson(path.join(dir, 'tables.json'));
+    const kept = new Set(reconcileSlots(slots, code, meta.mode, tables).map(slot => slot.id));
     assert.deepEqual(
       slots.filter(slot => !kept.has(slot.id)).map(slot => slot.id),
       [],

@@ -931,9 +931,13 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   // The agent moved the pinned speed; the pin keeps it.
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8')).parameters[0].value, 3);
   assert.deepEqual(edited.protectedKeys, ['speed']);
+  // The lantern the agent declared is in the game's own wing.game.json, which its code and tests read.
   assert.deepEqual(
     edited.patchedFiles.map(file => file.file),
-    ['src/main.ts', 'assets/lantern.svg', 'tuning.json']
+    ['src/main.ts', 'assets/lantern.svg', 'tuning.json', 'wing.game.json']
+  );
+  assert.ok(
+    JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8')).slots.some(slot => slot.id === 'lantern')
   );
   assert.ok(edited.patchedFiles[0].addedLines >= 1);
   assert.equal(edited.project.revision, 2);
@@ -941,7 +945,7 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   const reply = edited.assistantMessage.text;
   assert.match(
     reply,
-    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 3 个文件/
+    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 4 个文件/
   );
   assert.doesNotMatch(reply, /尚未应用|补丁/);
 
