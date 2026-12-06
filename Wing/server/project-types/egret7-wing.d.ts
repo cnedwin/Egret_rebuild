@@ -254,7 +254,7 @@ export interface WingUiButtonOptions {
   /** The size of its words. */
   readonly size?: number;
   /** Where it is drawn: `game.ui` unless given. */
-  readonly layer?: unknown;
+  readonly layer?: Sprite;
   readonly disabled?: boolean;
   /** What a press says while it is disabled. */
   readonly why?: string;
@@ -263,7 +263,7 @@ export interface WingUiButtonOptions {
 /** A button of `wing.ui`: its words can change, and it can be disabled with a reason. */
 export interface WingUiButton {
   readonly role: WingUiRole;
-  readonly sprite: unknown;
+  readonly sprite: Sprite;
   readonly disabled: boolean;
   readonly why: string;
   text: string;
@@ -285,10 +285,10 @@ export interface WingUi {
     readonly width?: number;
     readonly height?: number;
     readonly tone?: 'surface' | 'raised';
-    readonly layer?: unknown;
-  }): unknown;
+    readonly layer?: Sprite;
+  }): Sprite | null;
   /** A short message near the bottom of the screen, gone after a moment. */
-  toast(words: string, options?: { readonly seconds?: number }): unknown;
+  toast(words: string, options?: { readonly seconds?: number }): Sprite | null;
 }
 
 /** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */

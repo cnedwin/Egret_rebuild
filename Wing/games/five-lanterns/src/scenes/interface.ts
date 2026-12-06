@@ -77,18 +77,3 @@ function menuLayout(view: ViewDescription): ViewDescription {
     root:{...veil,children:[{...card,width:412,height:Math.max(460,contentHeight+children.length*10+40),
       children}]}};
 }
-
-// The project ships the declarations from before Wing added its interface kit.
-// Keep the kit's public contract here alongside the game's theme.
-declare module '@egret/wing/runtime' {
-  interface WingContext<Game> {
-    readonly ui: {
-      theme(tokens: typeof lanternTheme): void;
-      toast(words: string): void;
-      button(words: string, options: {
-        x: number; y: number; width: number; height?: number; size?: number; layer?: Sprite;
-        role: 'primary' | 'secondary' | 'text' | 'danger'; disabled?: boolean; why?: string;
-      }, tap: () => void): { sprite: Sprite; disable(why: string): void; enable(): void; remove(): void };
-    };
-  }
-}

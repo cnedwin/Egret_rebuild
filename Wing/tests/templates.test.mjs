@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { checkProjectEngineUse } from '../server/engine-check.mjs';
 import { runGameTests } from '../server/game-tests.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots } from '../server/play-preview.mjs';
@@ -90,6 +91,17 @@ for (const id of FEATURED_TEMPLATE_IDS) {
     assert.ok(tests.files.length >= 3, `${id} has ${tests.files.length} test files`);
     assert.deepEqual(tests.failed, [], `${id} fails its rule tests`);
     assert.ok(tests.balance?.length, `${id} measures no balance`);
+    // The engine's own types accept it, as they will a creator's clone of it. Checked on a copy: the check writes the
+    // engine's declarations into the folder it reads.
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-template-check-'));
+    try {
+      fs.cpSync(dir, path.join(copy, id), { recursive: true });
+      const engine = await checkProjectEngineUse(path.join(copy, id));
+      assert.equal(engine.checked, true, `${id} was not checked against the engine`);
+      assert.deepEqual(engine.problems, [], `${id} uses the engine wrongly`);
+    } finally {
+      fs.rmSync(copy, { recursive: true, force: true });
+    }
   });
 }
 
