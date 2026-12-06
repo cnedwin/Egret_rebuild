@@ -345,7 +345,7 @@ export function planLines(record) {
     record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
     `- **搭建步骤**：${steps.join('  ')}`,
     next
-      ? `- **下一步**：「${next.title}」。在副导演台点「🧱 搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
+      ? `- **下一步**：「${next.title}」。在副导演台点「搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
       : ''
   ].filter(Boolean);
 }

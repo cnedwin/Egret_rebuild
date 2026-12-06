@@ -88,6 +88,26 @@ export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups'])
   }
 }
 
+/** How long a deleted project waits in the recycle bin before it is emptied. */
+export const TRASH_DAYS = 30;
+
+/**
+ * Moves a folder, snapshots and all. A move to another drive cannot be a rename: the folder is copied, then the
+ * original removed; a folder another program still holds open on Windows gets a few tries.
+ */
+function moveDirSync(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  if (fs.existsSync(to)) throw new Error(`目标位置已经有文件夹：${to}`);
+  try {
+    fs.renameSync(from, to);
+    return;
+  } catch (error) {
+    if (!['EXDEV', 'EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error;
+  }
+  fs.cpSync(from, to, { recursive: true });
+  fs.rmSync(from, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}
+
 function slugifyId(prefix = 'wing-proj') {
   const clean =
     String(prefix || 'wing-proj')
@@ -418,24 +438,129 @@ export class WorkspaceManager {
     return this.decorateMeta(info.dir, info.storageSource, false);
   }
 
+  /**
+   * Takes a project out of the creator's list. Nothing is destroyed: a project in the workspace moves, with its
+   * snapshots, to Wing's recycle bin (`<home>/trash`), from which it can be restored for `TRASH_DAYS` days; a project
+   * opened from elsewhere on disk is only taken off the list, its folder left where it is. Returns the catalog and the
+   * bin's entry.
+   */
   deleteUserProject(projectId) {
-    if (OFFICIAL_TEMPLATE_IDS.includes(projectId)) {
-      throw new Error('官方内置模板受只读保护，不可删除');
+    if (OFFICIAL_TEMPLATE_IDS.includes(projectId) && this.isOfficialTemplate(projectId)) {
+      throw new Error('官方模板是只读的，不能删除');
     }
     const info = this.resolveProject(projectId);
-    if (!info) throw new Error(`未找到工程: ${projectId}`);
+    if (!info || info.isTemplate) throw new Error(`未找到项目：${projectId}`);
+    let title = projectId;
+    try {
+      title = JSON.parse(fs.readFileSync(path.join(info.dir, 'wing.project.json'), 'utf8')).title || projectId;
+    } catch {}
 
     const cfg = this.getConfig();
     const wasExternal = cfg.externalProjects.some(e => e.id === projectId);
+    const entryId = `${new Date().toISOString().replace(/[:.]/g, '-')}--${projectId}`;
+    const entryDir = path.join(this.trashRoot(), entryId);
+    fs.mkdirSync(entryDir, { recursive: true });
+    const entry = {
+      entryId,
+      id: projectId,
+      title,
+      deletedAt: new Date().toISOString(),
+      external: wasExternal,
+      path: info.dir
+    };
     if (wasExternal) {
-      // Remove from external registry; if inside userWorkspaceRoot delete folder, otherwise safely unlink external folder unless requested
       cfg.externalProjects = cfg.externalProjects.filter(e => e.id !== projectId);
       this.saveConfig(cfg);
+    } else {
+      moveDirSync(info.dir, path.join(entryDir, 'project'));
     }
-    if (!wasExternal && fs.existsSync(info.dir)) {
-      fs.rmSync(info.dir, { recursive: true, force: true });
+    writeJsonAtomic(path.join(entryDir, 'trash.json'), entry);
+    return { catalog: this.listCatalog(), trashed: entry };
+  }
+
+  trashRoot() {
+    return path.join(this.homeDir, 'trash');
+  }
+
+  /** What the recycle bin holds, newest first. Entries older than `TRASH_DAYS` days are emptied as it is read. */
+  listTrash() {
+    const root = this.trashRoot();
+    if (!fs.existsSync(root)) return [];
+    const items = [];
+    for (const name of fs.readdirSync(root)) {
+      const entry = readJsonSafe(path.join(root, name, 'trash.json'), null);
+      if (!entry?.entryId || entry.entryId !== name) continue;
+      const age = Date.now() - Date.parse(entry.deletedAt);
+      if (Number.isFinite(age) && age > TRASH_DAYS * 24 * 60 * 60 * 1000) {
+        fs.rmSync(path.join(root, name), { recursive: true, force: true });
+        continue;
+      }
+      items.push(entry);
     }
-    return this.listCatalog();
+    return items.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+  }
+
+  /** The entry of the bin named `entryId`, or an error the creator can read. */
+  trashEntry(entryId) {
+    if (typeof entryId !== 'string' || path.basename(entryId) !== entryId || entryId.startsWith('.')) {
+      throw new Error('回收站里没有这一项');
+    }
+    const entry = readJsonSafe(path.join(this.trashRoot(), entryId, 'trash.json'), null);
+    if (!entry || entry.entryId !== entryId) throw new Error('回收站里没有这一项');
+    return entry;
+  }
+
+  /**
+   * Puts a project back where it was: a workspace project into the workspace under its own name, an external one back
+   * on the list when its folder is still there. Refused when a project of the same name is there now.
+   */
+  restoreFromTrash(entryId) {
+    const entry = this.trashEntry(entryId);
+    const entryDir = path.join(this.trashRoot(), entryId);
+    if (this.resolveProject(entry.id) && !this.isOfficialTemplate(entry.id)) {
+      throw new Error(`已经有一个叫「${entry.id}」的项目，先把它改名或移走再恢复`);
+    }
+    const cfg = this.getConfig();
+    if (entry.external) {
+      if (!fs.existsSync(path.join(entry.path, 'wing.project.json'))) {
+        throw new Error(`原来的文件夹已经不在了：${entry.path}`);
+      }
+      cfg.externalProjects = [
+        ...cfg.externalProjects.filter(e => e.id !== entry.id),
+        { id: entry.id, path: entry.path, addedAt: new Date().toISOString() }
+      ];
+      this.saveConfig(cfg);
+    } else {
+      moveDirSync(path.join(entryDir, 'project'), path.join(this.getUserWorkspaceRoot(), entry.id));
+    }
+    fs.rmSync(entryDir, { recursive: true, force: true });
+    return { catalog: this.listCatalog(), restored: entry };
+  }
+
+  /** Empties one entry of the bin for good. */
+  purgeTrash(entryId) {
+    this.trashEntry(entryId);
+    fs.rmSync(path.join(this.trashRoot(), entryId), { recursive: true, force: true });
+    return this.listTrash();
+  }
+
+  /** Remembers the project the creator opened last, for Wing to open it again next time. */
+  noteOpened(projectId) {
+    if (!this.resolveProject(projectId)) return;
+    const cfg = this.getConfig();
+    const recent = Array.isArray(cfg.recentProjectIds) ? cfg.recentProjectIds : [];
+    if (recent[0] === projectId) return;
+    cfg.recentProjectIds = [projectId, ...recent.filter(id => id !== projectId)].slice(0, 10);
+    this.saveConfig(cfg);
+  }
+
+  /** The project opened last that is still there; null when none is. */
+  lastOpened() {
+    const cfg = this.getConfig();
+    for (const id of Array.isArray(cfg.recentProjectIds) ? cfg.recentProjectIds : []) {
+      if (this.resolveProject(id)) return id;
+    }
+    return null;
   }
 
   /**

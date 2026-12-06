@@ -24,7 +24,9 @@ function readIssues(list, max) {
       severity: SEVERITIES.includes(issue.severity) ? issue.severity : 'minor',
       area: typeof issue.area === 'string' ? issue.area.slice(0, 20) : '',
       issue: issue.issue.trim().slice(0, 400),
-      fix: typeof issue.fix === 'string' ? issue.fix.trim().slice(0, 400) : ''
+      fix: typeof issue.fix === 'string' ? issue.fix.trim().slice(0, 400) : '',
+      // The same issue in a line of Chinese, for the creator to read in the game's health.
+      zh: typeof issue.zh === 'string' ? issue.zh.trim().slice(0, 200) : ''
     }))
     .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
 }
@@ -84,7 +86,8 @@ export function reviewPrompt({ seen = null, findings = [], names = [] } = {}) {
     '```json',
     '{ "verdict": "一句中文结论：这一版离可以给玩家玩还差什么",',
     '  "issues": [{ "severity": "blocker" | "major" | "minor", "area": "rules" | "feel" | "art" | "ui" | "onboarding" | "balance" | "audio" | "content" | "stability",',
-    '               "issue": "what is wrong and where, in English", "fix": "what to change, in English" }] }',
+    '               "issue": "what is wrong and where, in English", "fix": "what to change, in English",',
+    '               "zh": "the issue in one short line of Chinese, for the creator" }] }',
     '```',
     'List at most 12 issues, the most serious first. A blocker stops a player or breaks the game; a major makes it feel unfinished, unclear or unfair; a minor is polish. Name screens, things and numbers; do not list what works.'
   ]
@@ -152,7 +155,8 @@ export function recheckPrompt({ issues = [], seen = null, names = [], said = '' 
     '  "fixed": [1, 2],',
     '  "open": [{ "n": 3, "why": "what a player still meets, in English" }],',
     '  "new": [{ "severity": "blocker" | "major", "area": "rules" | "feel" | "art" | "ui" | "onboarding" | "balance" | "audio" | "content" | "stability",',
-    '           "issue": "what is wrong and where, in English", "fix": "what to change, in English" }] }',
+    '           "issue": "what is wrong and where, in English", "fix": "what to change, in English",',
+    '           "zh": "the issue in one short line of Chinese, for the creator" }] }',
     '```',
     'Put every issue you raised in "fixed" or "open". In "new" list at most 6 blockers and majors that the changes brought or that you missed before; leave out minors.'
   ].join('\n');

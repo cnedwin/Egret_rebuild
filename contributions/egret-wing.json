@@ -3990,12 +3990,20 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/ai-services.mjs",
+      "originRole": "First-party overview of what Egret Wing found to make games with: the AI that writes games, the main model as a stand-by and the services for pictures, 3D models, voice and music, with what each missing one leaves the games without; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/server/asset-pipeline.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/server/atlas-baker.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/build-jobs.mjs",
+      "originRole": "First-party registry of the builds Egret Wing runs: their stages, steps, pace, agent, model and effort, kept across a reload and a restart, and stopped on the creator's word with their agents; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/server/builtin-edit.mjs",
@@ -4036,6 +4044,10 @@
     {
       "path": "Wing/server/game-design.mjs",
       "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/game-health.mjs",
+      "originRole": "First-party record of a game's health in Egret Wing: readiness item by item, the steps of its plan, the last playtest and the independent review, the stores' needs and players' data; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/server/game-review.mjs",
@@ -4650,7 +4662,27 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/src/BuildPanel.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/ConfirmDialog.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/HealthPanel.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/ProjectHub.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/src/ReleasePanel.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/ServicesCard.tsx",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
@@ -4892,6 +4924,14 @@
     {
       "path": "Wing/tests/wing-e2e.test.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/workbench-builds.test.mjs",
+      "originRole": "First-party regression for the workbench's builds, recycle bin, project opened last, game health and services overview; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/workbench-ui.test.mjs",
+      "originRole": "First-party browser regression for the workbench as a creator meets it: the first run, a build followed and stopped, a confirmed delete and restore, a game's health, input methods and the layout from a laptop to a phone; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/tsconfig.json",

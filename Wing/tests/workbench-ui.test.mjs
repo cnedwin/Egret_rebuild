@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+// The workbench as a creator meets it: the hub the first time, with what Wing found to make games with, and the last
+// project after that; a build that shows its stage and step, is still there after a reload and stops on the creator's
+// word; a project deleted only after asking, and back from the recycle bin; a game's health in one tab; Chinese typed
+// with an input method not sent half-way; and a layout that fits a laptop and keeps the stage on a phone.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createWingServer } from '../server/index.mjs';
+import { recordBuild } from '../server/game-health.mjs';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
+
+function tempDir(t, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
+  t.after(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
+  });
+  return dir;
+}
+
+/**
+ * A workbench with its own home, the given AI settings and copies of the given templates, open in a page of the given
+ * size. `prepare(home)` may put projects in the home before Wing starts.
+ */
+async function openWing(t, { providers = { preferredBrain: 'builtin-synth' }, templates = ['catch-the-moon'], viewport, prepare } = {}) {
+  const { chromium } = await import('playwright-core');
+  const home = tempDir(t, 'ui-home');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
+  const gamesRoot = path.join(home, 'games');
+  for (const template of templates) {
+    fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
+  }
+  prepare?.(home);
+  const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
+  const page = await browser.newPage({ viewport: viewport ?? { width: 1440, height: 900 } });
+  await page.goto(app.url);
+  return { page, app, home, gamesRoot };
+}
+
+/** A Codex stand-in that writes its plan at once, then takes a minute over each step, recording each call's process. */
+function slowStudioCodex(t, pids) {
+  const dir = tempDir(t, 'ui-agent');
+  const game = path.join(dir, 'game.json');
+  fs.writeFileSync(
+    game,
+    JSON.stringify({ gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8') })
+  );
+  const env = {
+    FAKE_AGENT_MODE: 'game',
+    FAKE_AGENT_GAME: game,
+    FAKE_AGENT_PID_FILE: pids,
+    FAKE_AGENT_STUDIO_PAUSE_MS: '120000',
+    FAKE_AGENT_STUDIO_PAUSE_AFTER: '1'
+  };
+  const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
+  if (process.platform === 'win32') {
+    const bin = path.join(dir, 'codex.cmd');
+    const sets = Object.entries(env).map(([key, value]) => `@set "${key}=${value}"\r\n`);
+    fs.writeFileSync(bin, `${sets.join('')}@"${process.execPath}" "${script}" %*\r\n`);
+    return bin;
+  }
+  const bin = path.join(dir, 'codex');
+  const exports = Object.entries(env).map(([key, value]) => `${key}='${value}'`);
+  fs.writeFileSync(bin, `#!/bin/sh\nexport ${exports.join(' ')}\nexec "${process.execPath}" "${script}" "$@"\n`, {
+    mode: 0o755
+  });
+  return bin;
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('the first time, the hub shows what Wing found; after that Wing opens the project opened last', { skip }, async t => {
+  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'] });
+  const hub = page.getByTestId('project-hub');
+  await hub.waitFor();
+  const services = hub.getByTestId('hub-services');
+  await services.waitFor();
+  // Every row says what a missing service leaves the games without.
+  assert.match(await services.getByTestId('service-models').innerText(), /几何体/);
+  assert.match(await services.getByTestId('service-voice').innerText(), /只显示文字/);
+  assert.match(await services.getByTestId('service-writer').innerText(), /写游戏与改游戏/);
+
+  await page.getByTestId('project-select').selectOption('mist-ferry');
+  await hub.waitFor({ state: 'detached' });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]')?.value === 'mist-ferry');
+  // Not the first time any more: the stage, not the hub.
+  await page.getByTestId('main-stage-iframe').waitFor();
+  assert.equal(await page.getByTestId('project-hub').count(), 0);
+});
+
+test('a build shows its stage and step, is still there after a reload, and stops on the creator’s word', { skip }, async t => {
+  const pids = path.join(tempDir(t, 'ui-pids'), 'pids.txt');
+  const { page, app } = await openWing(t, {
+    providers: { preferredBrain: 'local-cli', preferredCli: 'codex', customCliPaths: { codex: slowStudioCodex(t, pids) } }
+  });
+  await page.getByTestId('open-new-spark').click();
+  await page.getByTestId('new-spark-textarea').fill('在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上');
+  // The window says how long a game built in the studio takes.
+  await page.getByTestId('new-spark-submit').click();
+  assert.match(await page.getByTestId('spark-timing').innerText(), /工作室.*一小时/);
+  await page.getByTestId('spark-mode-quick').click();
+
+  const run = page.getByTestId('spark-progress-banner');
+  await run.locator('.build-stages li.active', { hasText: '搭建 1/2' }).waitFor({ timeout: 60_000 });
+  await run.getByTestId('spark-progress-banner-steps').getByText('海湾与拾贝').waitFor();
+  await run.getByTestId('spark-progress-banner-steps').getByText('潮汐与结局').waitFor();
+  assert.match(await run.getByTestId('spark-progress-banner-agent').innerText(), /^OpenAI Codex CLI/);
+  assert.match(await run.innerText(), /可以关掉这个窗口/);
+  // No picture characters in the build's lines.
+  assert.doesNotMatch(await run.innerText(), /\p{Extended_Pictographic}/u);
+
+  // A reload does not lose the build: the topbar shows where it is.
+  await page.reload();
+  const chip = page.getByTestId('builds-chip');
+  await chip.waitFor();
+  assert.match(await chip.innerText(), /搭建 · 第 1\/2 步/);
+  // The hub shows the game being made.
+  await page.getByTestId('open-project-hub').click();
+  await page.getByTestId('project-hub').getByTestId('hub-creating').waitFor();
+
+  // Stopping asks first, then ends the build and its agent, and makes no game.
+  await chip.click();
+  const list = page.getByTestId('builds-list');
+  await list.locator('[data-testid$="-stop"]').first().click();
+  const confirm = page.getByTestId('confirm-dialog');
+  await confirm.waitFor();
+  assert.match(await confirm.innerText(), /新游戏不会创建/);
+  await page.getByTestId('confirm-ok').click();
+  await list.getByText('已停止').waitFor({ timeout: 30_000 });
+  await chip.waitFor({ state: 'detached' });
+  const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
+  assert.equal(catalog.userProjects.length, 0);
+  const calls = fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number);
+  const deadline = Date.now() + 10_000;
+  while (calls.some(alive) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.deepEqual(calls.filter(alive), []);
+});
+
+test('a project is deleted only after asking, and comes back from the recycle bin', { skip }, async t => {
+  const { page } = await openWing(t);
+  const hub = page.getByTestId('project-hub');
+  await hub.waitFor();
+  await page.getByTestId('btn-fork-catch-the-moon').click();
+  await hub.waitFor({ state: 'detached' });
+  const id = await page.getByTestId('project-select').inputValue();
+  assert.notEqual(id, 'catch-the-moon');
+
+  await page.getByTestId('open-project-hub').click();
+  const card = page.getByTestId(`user-proj-card-${id}`);
+  await card.waitFor();
+  await page.getByTestId(`btn-delete-proj-${id}`).click();
+  const confirm = page.getByTestId('confirm-dialog');
+  await confirm.waitFor();
+  assert.match(await confirm.innerText(), /最近删除/);
+  // Cancelling, or Escape, keeps it.
+  await page.keyboard.press('Escape');
+  await confirm.waitFor({ state: 'detached' });
+  assert.equal(await card.count(), 1);
+
+  await page.getByTestId(`btn-delete-proj-${id}`).click();
+  await page.getByTestId('confirm-ok').click();
+  await card.waitFor({ state: 'detached' });
+  const bin = page.getByTestId('hub-trash');
+  await bin.locator('summary').click();
+  await page.getByTestId(`trash-restore-${id}`).click();
+  await card.waitFor();
+  assert.equal(await page.getByTestId('hub-trash').count(), 0);
+});
+
+test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {
+  const { page } = await openWing(t, {
+    templates: ['catch-the-moon'],
+    prepare(home) {
+      const dir = path.join(home, 'projects', 'five-health');
+      fs.cpSync(path.join(wingDir, 'games', 'five-lanterns'), dir, { recursive: true });
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
+      fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ ...meta, id: 'five-health', title: '五行体检' }));
+      recordBuild(dir, {
+        kind: 'edit',
+        engineUsed: '本机 OpenAI Codex CLI',
+        outcome: {
+          worked: [{ phase: 'build', model: 'gpt-6.2-astra', effort: 'high', turns: 3 }],
+          tests: { files: ['tests/rules.test.ts'], passed: 3, failed: [{ name: '守关人反击' }] },
+          playtests: [
+            {
+              round: 1,
+              shell: { missingText: [] },
+              journey: {
+                phone: { fps: 22, slowdown: 4, on: 'battle' },
+                screens: [{ id: 'battle', ui: [{ kind: 'many-primaries', zh: '2 个主按钮互相争抢（施放、收手）' }] }]
+              }
+            }
+          ],
+          review: {
+            verdict: '能玩到结局，手机上偏卡',
+            issues: [{ severity: 'major', area: 'feel', issue: 'Spells land flat.', zh: '施法没有打击感', fix: 'Shake.' }]
+          }
+        }
+      });
+    }
+  });
+  await page.getByTestId('project-hub').waitFor({ state: 'detached' }).catch(() => {});
+  await page.getByTestId('project-select').selectOption('five-health');
+  await page.getByTestId('dock-tab-health').click();
+  const health = page.getByTestId('health-panel');
+  await health.getByTestId('health-score').waitFor();
+  assert.match(await health.getByTestId('health-score').innerText(), /\/17/);
+  assert.match(await health.getByTestId('health-last-build').innerText(), /本机 OpenAI Codex CLI/);
+  assert.match(await health.getByTestId('health-playtest').innerText(), /每秒 22 帧，会卡顿/);
+  assert.match(await health.getByTestId('health-playtest').innerText(), /2 个主按钮互相争抢/);
+  // The reviewer's issue, in the creator's language, not only a count.
+  assert.match(await health.getByTestId('health-issues').innerText(), /施法没有打击感/);
+  assert.match(await health.getByTestId('health-tests').innerText(), /守关人反击/);
+  assert.ok((await health.getByTestId('health-release').innerText()).includes('微信'));
+  await health.getByTestId('health-fix-missing').waitFor();
+
+  // The hub's card says how far the game is.
+  await page.getByTestId('open-project-hub').click();
+  assert.match(await page.getByTestId('hub-health-five-health').innerText(), /上线准备 \d+\/17/);
+});
+
+test('Enter that picks a word of an input method does not send the half-typed request', { skip }, async t => {
+  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'] });
+  await page.getByTestId('project-select').selectOption('mist-ferry');
+  const sent = [];
+  page.on('request', request => {
+    if (request.url().includes('/iterate')) sent.push(request.url());
+  });
+  const input = page.getByTestId('chat-input');
+  await input.fill('把雾');
+  await input.evaluate(element =>
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true }))
+  );
+  await input.evaluate(element =>
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))
+  );
+  await page.waitForTimeout(400);
+  assert.deepEqual(sent, []);
+  assert.equal(await input.inputValue(), '把雾');
+  assert.equal(await input.isDisabled(), false);
+});
+
+test('the workbench fits a laptop in one row and keeps the stage on a phone', { skip }, async t => {
+  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'], viewport: { width: 1280, height: 800 } });
+  await page.getByTestId('project-select').selectOption('mist-ferry');
+  await page.getByTestId('main-stage-iframe').waitFor();
+  const laptop = await page.evaluate(() =>
+    [...document.querySelectorAll('.wing-topbar button, .wing-topbar select')]
+      .filter(el => el.offsetParent !== null)
+      .map(el => {
+        const box = el.getBoundingClientRect();
+        return { text: el.textContent.trim().slice(0, 10), height: box.height, right: box.right };
+      })
+      // A label that wraps to a second line is over 44 pixels high; the logo is 42.
+      .filter(box => box.height > 44 || box.right > window.innerWidth)
+  );
+  assert.deepEqual(laptop, []);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  const phone = await page.evaluate(() => {
+    const stage = document.querySelector('.stage-zone').getBoundingClientRect();
+    const controls = [...document.querySelectorAll('.wing-topbar button, .wing-topbar select')]
+      .filter(el => el.offsetParent !== null)
+      .map(el => el.getBoundingClientRect());
+    const overlaps = controls.some((a, i) =>
+      controls.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+    );
+    return { stage: stage.width, stageHeight: stage.height, page: document.documentElement.scrollWidth, overlaps };
+  });
+  assert.ok(phone.stage >= 360, `the stage is ${phone.stage} wide`);
+  assert.ok(phone.stageHeight >= 360, `the stage is ${phone.stageHeight} high`);
+  assert.equal(phone.page, 390);
+  assert.equal(phone.overlaps, false);
+  // The project hub is reached by its own button, not by another one lying over it.
+  await page.getByTestId('open-project-hub').click();
+  await page.getByTestId('project-hub').waitFor();
+});

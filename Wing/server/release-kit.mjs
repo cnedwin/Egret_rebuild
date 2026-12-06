@@ -314,7 +314,7 @@ export function releaseLine(dir) {
   const asks = CREATOR_ASKS.filter(([missing]) => missing(release)).map(([, label]) => label);
   return `- **上架**：商店介绍${listed ? '中英文齐全' : '还不完整'}，图标${icon.drawn ? '已画好' : '暂用游戏名的第一个字'}，截图 ${
     storeShots(dir).length
-  } 张，都在源码包的 store/ 里${asks.length ? `；发布前请在「发布导出」里填写${asks.join('、')}` : ''}`;
+  } 张，都在源码包的 store/ 里${asks.length ? `；发布前请在「发布」里填写${asks.join('、')}` : ''}`;
 }
 
 /** What an exported game's boot carries of its release: its version, and the address of its reports when it has one. */

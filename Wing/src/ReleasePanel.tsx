@@ -103,9 +103,9 @@ export function ReleasePanel({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || '导入失败');
       setPlayed(data.lines || []);
-      notify(`✅ 导入了 ${data.kept} 批玩家数据${data.refused ? `，${data.refused} 条不是上报的格式` : ''}`);
+      notify(`导入了 ${data.kept} 批玩家数据${data.refused ? `，${data.refused} 条不是上报的格式` : ''}`);
     } catch (error: any) {
-      notify(`⚠️ ${error?.message || '导入失败'}`);
+      notify(`${error?.message || '导入失败'}`);
     }
   }
 
@@ -146,9 +146,9 @@ export function ReleasePanel({
       setState(data);
       setDraft(data.release);
       onSaved?.(data);
-      notify('✅ 上架信息已保存，导出时会用上');
+      notify('上架信息已保存，导出时会用上');
     } catch (error: any) {
-      notify(`⚠️ ${error?.message || '保存失败'}`);
+      notify(`${error?.message || '保存失败'}`);
     } finally {
       setSaving(false);
     }
@@ -177,7 +177,7 @@ export function ReleasePanel({
           style={{ borderRadius: 12, flexShrink: 0, objectFit: 'cover' }}
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <strong style={{ fontSize: 14 }}>🏷️ 上架信息</strong>
+          <strong style={{ fontSize: 14 }}>上架信息</strong>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
             {state.icon.drawn ? '图标来自 icon 槽位的画。' : '还没有画好的图标，暂用游戏名的第一个字。'}
             导出的网页、试玩广告和小游戏都用这里的名字、图标和编号；源码包的 <code>store/</code>{' '}
@@ -283,7 +283,7 @@ export function ReleasePanel({
         data-testid="release-players"
         style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}
       >
-        <strong style={{ fontSize: 13, color: 'var(--text-primary, #f8fafc)' }}>📈 玩家数据</strong>
+        <strong style={{ fontSize: 13, color: 'var(--text-primary, #f8fafc)' }}>玩家数据</strong>
         {played.length ? (
           <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
             {played.map(line => (
@@ -349,7 +349,7 @@ export function ReleasePanel({
           onClick={() => void save()}
           style={{ padding: '8px 14px' }}
         >
-          {saving ? '⏳ 正在保存…' : '💾 保存上架信息'}
+          {saving ? '正在保存…' : '保存上架信息'}
         </button>
       </div>
     </div>

@@ -39,6 +39,8 @@ async function openWing(t, providers, template = 'catch-the-moon') {
   });
   const page = await browser.newPage();
   await page.goto(app.url);
+  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
+  await page.getByTestId('hub-back').click();
   return page;
 }
 
@@ -79,20 +81,20 @@ test('a new game shows its steps, clock and what the agent reports while it is w
     preferredCli: 'codex',
     customCliPaths: { codex: slowCodex(t) }
   });
-  await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
+  await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个海边开船捕鱼的游戏，有收集和成就系统');
   await page.getByRole('button', { name: /开始生成/ }).click();
   await page.getByTestId('spark-mode-quick').click();
 
   const run = page.getByTestId('spark-progress-banner');
   // Each state is waited for, not sampled: a slow machine sees the agent's events later, never in another order.
-  // The agent's plan shows, under the step "AI 编写".
+  // The agent's plan shows, under the stage "搭建".
   const plan = run.getByTestId('spark-progress-banner-plan');
   await plan.getByText('搭建海湾与沙滩场景').waitFor();
-  await run.locator('.agent-run-steps li.active', { hasText: 'AI 编写' }).waitFor();
+  await run.locator('.build-stages li.active', { hasText: '搭建' }).waitFor();
   await run
     .getByTestId('spark-progress-banner-agent')
-    .filter({ hasText: /^OpenAI Codex CLI 已工作 \d\d:\d\d/ })
+    .filter({ hasText: /^OpenAI Codex CLI/ })
     .waitFor();
   const clock = run.getByTestId('spark-progress-banner-clock');
   const first = await clock.innerText();
@@ -101,7 +103,7 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   await run.getByTestId('spark-progress-banner-log').getByText('先搭建海湾和沙滩场景。').waitFor();
   await plan.locator('li.done', { hasText: '搭建海湾与沙滩场景' }).waitFor();
   await plan.locator('li.active', { hasText: '设计八种鱼和它们的稀有度' }).waitFor();
-  await run.getByTestId('spark-progress-banner-agent').filter({ hasText: '已完成 1/3 步' }).waitFor();
+  await run.getByTestId('spark-progress-banner-agent').filter({ hasText: '已完成 1/3 项' }).waitFor();
   const shown = await run.innerText();
   assert.match(shown, /查阅资料/);
   assert.doesNotMatch(shown, /powershell|Get-Content|\.codex|C:\\|C:\//i);
@@ -155,7 +157,7 @@ test('a guided creation walks the creator through each pick and opens the game m
     preferredCli: 'codex',
     customCliPaths: { codex: guidedCodex(t) }
   });
-  await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
+  await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花');
   await page.getByRole('button', { name: /开始生成/ }).click();
   // The creator is asked how the game is made; the guided way starts with the design document.
@@ -262,7 +264,7 @@ async function runningStage(page, projectId) {
 test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { skip }, async t => {
   const page = await openWing(t, undefined, 'snow-shrine-3d');
   // The new-game window: picking 3D turns the main-character animation off and says why; 2D turns it back on.
-  await page.getByRole('button', { name: /新建 \/ 导入/ }).click();
+  await page.getByTestId('open-new-spark').click();
   const spine = page.getByTestId('spark-choice-animation-spine');
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);
@@ -289,8 +291,8 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
 
   // The asset panel of a 3D game adds 3D models, pictures for its interface and sounds, and starts at a model.
   await runningStage(page, 'snow-shrine-3d');
-  await page.getByRole('button', { name: /换美术音效/ }).click();
-  await page.getByText('🎨 3D 模型、界面图片与音效槽位').waitFor();
+  await page.getByTestId('dock-tab-assets').click();
+  await page.getByText('3D 模型、界面图片与音效槽位').waitFor();
   assert.equal(
     await page.getByTestId('asset-file-input').getAttribute('accept'),
     '.mp3,.wav,.ogg,.m4a',

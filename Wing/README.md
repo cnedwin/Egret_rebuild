@@ -2,7 +2,7 @@
 
 > Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.0.6 (`egret2d` & `egret3d` World3D)**.
 
-Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
+Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
 ---
 
@@ -11,6 +11,10 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)
 - **Read-Only Official Showcase Templates**: All 5 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
 - **Custom Disk Workspaces & Local Folder Mount**: Pick any drive or folder (such as `D:\MyGames`) via native OS folder dialogs or mount existing game directories directly, with automatic ZIP snapshot backups in `.wing/backups/`.
+
+- **Builds in view**: A studio build of a whole game takes hours. The workbench shows its stage and step, the steps of the plan, how long the rest may take at the pace so far, and the agent with its model and effort; the build is still there after a reload, and it can be stopped, leaving the game as it was.
+- **A game's health**: The 体检 tab shows readiness item by item, the last playtest on a phone, the reviewer's issues and the re-check, the rule tests, what the stores need and players' data; what is missing can be handed to the AI in one request. Each card of the project hub says how far its game is.
+- **Recycle bin**: A deleted project waits 30 days with its snapshots, after a confirmation, and can be restored from the hub.
 
 ### 2. Modular TypeScript Engineering & Surgical Diff Patching (P0-2)
 - **Four-Directory Modular Scaffolding**: Automatically structures projects into `src/scenes/stage.scene.ts`, `src/entities/actors.ts`, `src/ui/hud.ts`, `src/systems/gameplay.ts`, and `src/main.ts`, complete with `tsconfig.json` and `types/egret7-wing.d.ts`.

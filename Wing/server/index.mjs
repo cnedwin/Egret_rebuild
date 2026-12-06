@@ -18,6 +18,9 @@ import {
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
+import { BuildBusy, BuildJobs, BuildStopped } from './build-jobs.mjs';
+import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
+import { servicesOverview } from './ai-services.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
@@ -203,6 +206,33 @@ export async function createWingServer(options = {}) {
 
   const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
   const byok = new MultimodalByokHub();
+  // AI Center's status with the overview of what Wing found to make games with.
+  const aiStatus = (status = byok.getPublicStatus()) => ({ ...status, services: servicesOverview(status, byok) });
+
+  // The builds Wing runs, told to every open workbench as they change: at once when a build begins, moves to another
+  // stage or step, or ends; at most twice a second while an agent only writes.
+  const buildSent = new Map();
+  const sendBuild = snapshot => {
+    const last = buildSent.get(snapshot.id);
+    const key = [snapshot.state, snapshot.stage, snapshot.milestone?.index, snapshot.turns, snapshot.notes.length].join('|');
+    const now = Date.now();
+    if (last?.timer) clearTimeout(last.timer);
+    if (!last || last.key !== key || now - last.at >= 500 || snapshot.state !== 'running') {
+      buildSent.set(snapshot.id, { key, at: now });
+      broadcast('build-updated', { build: snapshot });
+      if (snapshot.state !== 'running' && snapshot.state !== 'stopping') buildSent.delete(snapshot.id);
+      return;
+    }
+    // The latest of a quick run of changes is still sent.
+    const timer = setTimeout(() => {
+      buildSent.set(snapshot.id, { key, at: Date.now() });
+      const fresh = jobs.get(snapshot.id);
+      if (fresh) broadcast('build-updated', { build: fresh });
+    }, 500 - (now - last.at));
+    buildSent.set(snapshot.id, { ...last, timer });
+  };
+  const jobs = new BuildJobs({ file: path.join(homeDir, 'builds.json'), onChange: sendBuild });
+
   const orchestrator = new AgentOrchestrator({
     gamesRoot,
     memory,
@@ -210,7 +240,8 @@ export async function createWingServer(options = {}) {
     resolveProjectDir,
     getCreateRootDir,
     onProgress(progressEvt) {
-      broadcast('agent-progress', progressEvt);
+      const job = jobs.progress(progressEvt);
+      broadcast('agent-progress', job ? { ...progressEvt, buildId: job.id } : progressEvt);
     }
   });
   // Working folders that a Wing closed while an agent worked left behind are cleared away.
@@ -405,7 +436,10 @@ export async function createWingServer(options = {}) {
           workspace: catalog,
           tasteProfile: memory.getTasteProfile(),
           globalSparks: memory.getSparks(null),
-          byokStatus: byok.getPublicStatus(),
+          byokStatus: aiStatus(),
+          // The project to open: the one the creator opened last, while it is still there.
+          lastProjectId: workspace.lastOpened(),
+          builds: jobs.list(),
           desktopStatus: desktop.getStatus(),
           previewOrigin: localPreview.url,
           lanUrl: lanPreview?.url ?? null,
@@ -469,6 +503,69 @@ export async function createWingServer(options = {}) {
 
       if (pathname === '/api/workspace' && req.method === 'GET') {
         sendJson(res, 200, workspace.listCatalog());
+        return;
+      }
+
+      // The project the creator has open, remembered for the next time Wing opens.
+      if (pathname === '/api/workspace/opened' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        workspace.noteOpened(String(body.projectId || ''));
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // The recycle bin: deleted projects, which can be put back or emptied.
+      if (pathname === '/api/trash' && req.method === 'GET') {
+        sendJson(res, 200, { items: workspace.listTrash() });
+        return;
+      }
+      const trashMatch = /^\/api\/trash\/([^/]+)\/(restore|purge)$/.exec(pathname);
+      if (trashMatch && req.method === 'POST') {
+        const [, entryId, action] = trashMatch;
+        try {
+          if (action === 'restore') {
+            const { catalog, restored } = workspace.restoreFromTrash(decodeURIComponent(entryId));
+            broadcast('project-created', { project: { id: restored.id } });
+            sendJson(res, 200, {
+              restored,
+              items: workspace.listTrash(),
+              workspace: catalog,
+              projects: catalog.allProjects
+            });
+          } else {
+            sendJson(res, 200, { items: workspace.purgeTrash(decodeURIComponent(entryId)) });
+          }
+        } catch (err) {
+          sendJson(res, 400, { code: 'TRASH_REFUSED', error: err?.message || String(err) });
+        }
+        return;
+      }
+
+      // The builds Wing runs and remembers; a running one can be stopped.
+      if (pathname === '/api/builds' && req.method === 'GET') {
+        sendJson(res, 200, jobs.list());
+        return;
+      }
+      const stopBuildMatch = /^\/api\/builds\/([^/]+)\/stop$/.exec(pathname);
+      if (stopBuildMatch && req.method === 'POST') {
+        const stopped = jobs.stop(stopBuildMatch[1]);
+        if (!stopped) {
+          sendJson(res, 404, { code: 'BUILD_NOT_RUNNING', error: '这次构建已经结束了' });
+          return;
+        }
+        sendJson(res, 200, { build: stopped });
+        return;
+      }
+
+      // What the hub shows of each of the creator's games: steps built, readiness and last build.
+      if (pathname === '/api/health-summary' && req.method === 'GET') {
+        const summaries = {};
+        for (const project of workspace.listCatalog().userProjects) {
+          try {
+            summaries[project.id] = healthSummary(project.diskPath, project);
+          } catch {}
+        }
+        sendJson(res, 200, { summaries });
         return;
       }
 
@@ -720,15 +817,22 @@ export async function createWingServer(options = {}) {
           sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请输入一句话游戏灵感或拖入参考素材' });
           return;
         }
-        const created = await orchestrator.createProjectFromSpark({
-          brief: String(body.brief).trim(),
-          attachments: Array.isArray(body.attachments) ? body.attachments : [],
-          choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
-        });
+        const job = jobs.start({ id: body.buildId, kind: 'create', title: String(body.brief).trim() });
+        const created = await jobs.run(
+          job,
+          () =>
+            orchestrator.createProjectFromSpark({
+              brief: String(body.brief).trim(),
+              attachments: Array.isArray(body.attachments) ? body.attachments : [],
+              choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
+            }),
+          made => ({ projectId: made.id, title: made.title })
+        );
         workspace.saveSnapshotBackup(created.id, '灵感新建基线');
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: created });
         sendJson(res, 200, {
+          buildId: job.id,
           project: created,
           bundle: loadProjectBundle(created.id),
           workspace: catalog,
@@ -741,12 +845,15 @@ export async function createWingServer(options = {}) {
       // Guided creation: the design document, then a pick at each step, then the game written from what was picked.
       if (pathname === '/api/guided' && req.method === 'POST') {
         const body = await readBodyJson(req, 60 * 1024 * 1024);
-        const draft = await guided.start({
-          brief: body.brief,
-          attachments: Array.isArray(body.attachments) ? body.attachments : [],
-          choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
-        });
-        sendJson(res, 200, { draft });
+        const job = jobs.start({ id: body.buildId, kind: 'guided', title: String(body.brief || '') });
+        const draft = await jobs.run(job, () =>
+          guided.start({
+            brief: body.brief,
+            attachments: Array.isArray(body.attachments) ? body.attachments : [],
+            choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
+          })
+        );
+        sendJson(res, 200, { draft, buildId: job.id });
         return;
       }
       const guidedFile = /^\/api\/guided\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
@@ -781,18 +888,38 @@ export async function createWingServer(options = {}) {
           const body = await readBodyJson(req, 60 * 1024 * 1024);
           const attachments = Array.isArray(body.attachments) ? body.attachments : [];
           if (action === 'generate') {
-            const draft = await guided.generate(draftId, String(body.step), { notes: body.notes, attachments });
-            sendJson(res, 200, { draft });
+            const stepName =
+              { doc: '设定文档', style: '美术风格', hero: '主角', cast: '其他角色', mode: '核心玩法', music: '音乐' }[
+                String(body.step)
+              ] || String(body.step);
+            const job = jobs.start({ id: body.buildId, kind: 'guided', title: `分步创作：${stepName}` });
+            const draft = await jobs.run(job, () =>
+              guided.generate(draftId, String(body.step), { notes: body.notes, attachments })
+            );
+            sendJson(res, 200, { draft, buildId: job.id });
           } else if (action === 'upload') {
             sendJson(res, 200, { draft: guided.upload(draftId, String(body.step), attachments) });
           } else if (action === 'pick') {
             sendJson(res, 200, { draft: guided.pick(draftId, String(body.step), body.option, { doc: body.doc }) });
           } else {
-            const created = await guided.build(draftId);
+            const named = (() => {
+              try {
+                return guided.load(draftId).doc?.title || '';
+              } catch {
+                return '';
+              }
+            })();
+            const job = jobs.start({ id: body.buildId, kind: 'create', title: named || '分步创作的游戏' });
+            const created = await jobs.run(
+              job,
+              () => guided.build(draftId),
+              made => ({ projectId: made.id, title: made.title })
+            );
             workspace.saveSnapshotBackup(created.id, '分步创作新建基线');
             const catalog = workspace.listCatalog();
             broadcast('project-created', { project: created });
             sendJson(res, 200, {
+              buildId: job.id,
               project: created,
               bundle: loadProjectBundle(created.id),
               workspace: catalog,
@@ -828,12 +955,17 @@ export async function createWingServer(options = {}) {
 
       const autoHealMatch = /^\/api\/projects\/([^/]+)\/auto-heal$/.exec(pathname);
       if (autoHealMatch && req.method === 'POST') {
+        const busy = jobs.runningFor(autoHealMatch[1]);
+        if (busy) throw new BuildBusy(jobs.get(busy.id));
         const target = ensureWritableTarget(autoHealMatch[1]);
         const body = await readBodyJson(req);
-        const healed = await orchestrator.autoHealProject({
-          projectId: target.id,
-          errorMessage: String(body.errorMessage || '')
-        });
+        const job = jobs.start({ id: body.buildId, kind: 'heal', projectId: target.id, title: '修复舞台报错' });
+        const healed = await jobs.run(job, () =>
+          orchestrator.autoHealProject({
+            projectId: target.id,
+            errorMessage: String(body.errorMessage || '')
+          })
+        );
         broadcast('project-updated', { projectId: target.id, reason: 'auto-healed' });
         sendJson(res, 200, {
           ...healed,
@@ -847,13 +979,45 @@ export async function createWingServer(options = {}) {
       const deleteProjMatch = /^\/api\/projects\/([^/]+)\/delete$/.exec(pathname);
       if (deleteProjMatch && req.method === 'POST') {
         const projectId = deleteProjMatch[1];
+        // A project a build is working on is not taken away from it.
+        const busy = jobs.runningFor(projectId);
+        if (busy) {
+          sendJson(res, 409, {
+            code: 'BUILD_RUNNING',
+            error: '这个项目正在构建，先停止构建再删除',
+            build: jobs.get(busy.id)
+          });
+          return;
+        }
         try {
-          const catalog = workspace.deleteUserProject(projectId);
+          const { catalog, trashed } = workspace.deleteUserProject(projectId);
           broadcast('project-created', { deletedId: projectId });
-          sendJson(res, 200, { deletedId: projectId, workspace: catalog, projects: catalog.allProjects });
+          sendJson(res, 200, {
+            deletedId: projectId,
+            trashed,
+            workspace: catalog,
+            projects: catalog.allProjects
+          });
         } catch (err) {
           sendJson(res, 400, { code: 'PROJECT_DELETE_REFUSED', error: err?.message || String(err) });
         }
+        return;
+      }
+
+      // A game's health: readiness, steps, the last build's playtest and review, the stores' needs and players' data.
+      const healthMatch = /^\/api\/projects\/([^/]+)\/health(\/check)?$/.exec(pathname);
+      if (healthMatch && (req.method === 'GET' || (healthMatch[2] && req.method === 'POST'))) {
+        const resolved = workspace.resolveProject(healthMatch[1]);
+        if (!resolved) {
+          sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '项目不存在' });
+          return;
+        }
+        const project = workspace.decorateMeta(resolved.dir, resolved.storageSource, resolved.isTemplate);
+        // A template is read-only: its fresh check is shown, not kept.
+        const health = healthMatch[2]
+          ? await recheckHealth(resolved.dir, project, { keep: !resolved.isTemplate })
+          : gameHealth(resolved.dir, project);
+        sendJson(res, 200, { projectId: project.id, isTemplate: Boolean(resolved.isTemplate), health });
         return;
       }
 
@@ -878,6 +1042,9 @@ export async function createWingServer(options = {}) {
           sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请写一句要改什么，或在批注钉旁写下说明。' });
           return;
         }
+        // One build at a time works on a game.
+        const busy = jobs.runningFor(iterateMatch[1]);
+        if (busy) throw new BuildBusy(jobs.get(busy.id));
         const target = ensureWritableTarget(iterateMatch[1]);
         const request = {
           projectId: target.id,
@@ -891,7 +1058,8 @@ export async function createWingServer(options = {}) {
         };
         // A game made anew keeps the whole project as it was in a snapshot first.
         if (regenerationOf(request)) workspace.saveSnapshotBackup(target.id, '重新生成前');
-        const out = await orchestrator.iterateProject(request);
+        const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: target.id, title: prompt || '按批注修改' });
+        const out = await jobs.run(job, () => orchestrator.iterateProject(request));
         // A gene the creator tried is not offered to this game again, and counts for the gene in every game.
         if (geneById(body.geneId)) {
           memory.recordProjectGene(target.id, body.geneId, 'adopted');
@@ -1483,7 +1651,7 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/byok' && req.method === 'GET') {
-        sendJson(res, 200, { byokStatus: byok.getPublicStatus() });
+        sendJson(res, 200, { byokStatus: aiStatus() });
         return;
       }
 
@@ -1492,7 +1660,7 @@ export async function createWingServer(options = {}) {
         const status = byok.saveConfig(body);
         // Saved settings are a fresh start: an agent that said it was not logged in is asked again.
         orchestrator.signedOut.clear();
-        sendJson(res, 200, { byokStatus: status });
+        sendJson(res, 200, { byokStatus: aiStatus(status) });
         return;
       }
 
@@ -1622,6 +1790,15 @@ export async function createWingServer(options = {}) {
     } catch (err) {
       if (err instanceof GuidedError || err instanceof CanvasMarksError || err instanceof RoadmapError) {
         sendJson(res, err.status, { code: err.code, error: err.message });
+        return;
+      }
+      // A build the creator stopped left the game as it was; one refused waits for the build already running.
+      if (err instanceof BuildStopped) {
+        sendJson(res, 409, { code: err.code, error: '已停止。游戏保持开始前的样子，新游戏不会创建。' });
+        return;
+      }
+      if (err instanceof BuildBusy) {
+        sendJson(res, 409, { code: err.code, error: err.message, build: err.job });
         return;
       }
       if (err instanceof WingAiError) {

@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { ReactNode } from 'react';
+
+/** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
+export interface BuildSnapshot {
+  id: string;
+  kind: 'create' | 'edit' | 'guided' | 'heal';
+  kindName: string;
+  projectId: string | null;
+  title: string;
+  state: 'running' | 'stopping' | 'done' | 'failed' | 'stopped' | 'interrupted';
+  startedAt: number;
+  updatedAt: number;
+  endedAt: number | null;
+  error: string;
+  stage: string;
+  stageName: string;
+  stages: Record<string, number>;
+  detail: string;
+  milestone: { index: number; total: number; through: number; titles: string[] } | null;
+  remainingMinutes: number | null;
+  typical: { minutes: number; count: number } | null;
+  agent: string;
+  model: string;
+  effort: string;
+  turn: string;
+  turns: number;
+  chars: number;
+  notes: { at: number; text: string }[];
+  plan: { text: string; done: boolean }[] | null;
+  shots: { label: string; picture: string | null }[];
+}
+
+export interface BuildList {
+  running: BuildSnapshot[];
+  recent: BuildSnapshot[];
+}
+
+export const RUNNING_STATES = new Set(['running', 'stopping']);
+
+/** The stages of a build, in order, as the creator reads them. */
+const STAGES: [string, string][] = [
+  ['prepare', '准备'],
+  ['plan', '规划'],
+  ['build', '搭建'],
+  ['check', '检查与测试'],
+  ['playtest', '试玩'],
+  ['review', '评审与打磨'],
+  ['finish', '完成']
+];
+
+/** The stages a kind of build goes through: a change has no plan of its own and no review unless it builds a step. */
+function stagesOf(build: BuildSnapshot) {
+  if (build.kind === 'guided') return STAGES.filter(([key]) => ['prepare', 'build', 'finish'].includes(key));
+  if (build.kind === 'heal') return STAGES.filter(([key]) => ['prepare', 'build', 'check', 'finish'].includes(key));
+  if (build.kind === 'edit') {
+    return STAGES.filter(([key]) => key !== 'plan' && (key !== 'review' || build.stages.review));
+  }
+  return STAGES;
+}
+
+/** How hard the agent thinks, as AI Center calls it. */
+export const EFFORT_NAMES: Record<string, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '很高',
+  max: '最高',
+  ultra: '极限'
+};
+
+/** Minutes and seconds, as 03:07, or hours too once a run passes an hour. */
+export function formatElapsed(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/** A length of time in the creator's words: 40 分钟, 2 小时 15 分. */
+export function spokenMinutes(minutes: number) {
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
+}
+
+/** The step of the build the creator reads first: its stage, and for a game built step by step, which step. */
+export function buildHeadline(build: BuildSnapshot) {
+  const step =
+    build.milestone && build.milestone.index > 0 && build.stage !== 'finish'
+      ? ` · 第 ${build.milestone.index}/${build.milestone.total} 步`
+      : '';
+  if (build.state === 'stopping') return '正在停止';
+  return `${build.stageName}${step}`;
+}
+
+/** After this long without a report, the view says the agent may be thinking at length. */
+const QUIET_MS = 60_000;
+
+/**
+ * A build while it runs: its stages in order with the current one marked, the steps of its plan, how long it has
+ * taken and how long the rest may take, the agent with its model and effort, what the agent reports, the latest
+ * playtest's pictures, and a button to stop it. Before the server has told of the build, `fallback` says what began.
+ */
+export function BuildView({
+  build,
+  now,
+  fallback,
+  hint,
+  testId,
+  onStop,
+  modelName = slug => slug,
+  startedAt
+}: {
+  build: BuildSnapshot | null;
+  now: number;
+  fallback: string;
+  hint?: ReactNode;
+  testId: string;
+  onStop?: (build: BuildSnapshot) => void;
+  modelName?: (slug: string) => string;
+  /** When the request began, for the clock before the server has told of the build. */
+  startedAt?: number;
+}) {
+  const began = build?.startedAt ?? startedAt ?? now;
+  const stages = build ? stagesOf(build) : STAGES.slice(0, 1);
+  const currentAt = stages.findIndex(([key]) => key === (build?.stage ?? 'prepare'));
+  const plan = build?.plan ?? null;
+  const planNext = plan ? plan.findIndex(entry => !entry.done) : -1;
+  const steps = build?.milestone;
+  const quiet = build ? now - build.updatedAt > QUIET_MS : false;
+  const works = build?.agent
+    ? [
+        build.agent,
+        build.model ? modelName(build.model) : '',
+        build.effort ? `思考强度 ${EFFORT_NAMES[build.effort] ?? build.effort}` : '',
+        build.turns > 1 ? `第 ${build.turns} 轮` : ''
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  const timing = build?.remainingMinutes
+    ? `剩下的步骤约需 ${spokenMinutes(build.remainingMinutes)}（按已完成步骤的速度），之后还有检查、试玩与评审`
+    : build?.typical
+      ? `这台电脑上最近 ${build.typical.count} 次${build.kindName}平均用时 ${spokenMinutes(build.typical.minutes)}`
+      : '';
+  return (
+    <div className="agent-run build-view" data-testid={testId} role="status" aria-live="polite">
+      <ol className="build-stages" aria-label="构建阶段">
+        {stages.map(([key, name], index) => (
+          <li
+            key={key}
+            className={index === currentAt ? 'active' : build?.stages[key] || index < currentAt ? 'done' : ''}
+            aria-current={index === currentAt ? 'step' : undefined}
+          >
+            {name}
+            {key === 'build' && steps && steps.index > 0 ? ` ${steps.index}/${steps.total}` : ''}
+          </li>
+        ))}
+      </ol>
+      <div className="agent-run-head">
+        <span className="agent-progress-dot" />
+        <span className="agent-run-detail">{build?.detail || fallback}</span>
+        <span className="agent-run-clock" data-testid={`${testId}-clock`} title="已用时间">
+          {formatElapsed(now - began)}
+        </span>
+      </div>
+      <div className="agent-run-bar" aria-hidden="true">
+        <span />
+      </div>
+      {timing && (
+        <div className="agent-run-meta" data-testid={`${testId}-timing`}>
+          {timing}
+        </div>
+      )}
+      {works && (
+        <div className="agent-run-meta" data-testid={`${testId}-agent`}>
+          {works}
+          {build && build.chars > 0 ? ` · 已写 ${build.chars.toLocaleString()} 个字符` : ''}
+          {plan ? ` · 已完成 ${plan.filter(entry => entry.done).length}/${plan.length} 项` : ''}
+          {quiet ? ' · 一分钟以上没有新动态，AI 可能在长时间思考，这很正常' : ''}
+        </div>
+      )}
+      {steps && steps.titles.length > 1 && (
+        <ol className="build-steps" data-testid={`${testId}-steps`} aria-label="游戏的搭建步骤">
+          {steps.titles.map((title, index) => {
+            const number = index + 1;
+            const state =
+              number < steps.index || (number === steps.index && build?.stage !== 'build')
+                ? 'done'
+                : number === steps.index
+                  ? 'active'
+                  : number > steps.through
+                    ? 'later'
+                    : '';
+            return (
+              <li key={`${index}-${title}`} className={state}>
+                <span className="agent-run-mark">{state === 'done' ? '✓' : state === 'active' ? '●' : '○'}</span>
+                <span>
+                  {title}
+                  {state === 'later' ? '（之后在副导演台搭建）' : ''}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {plan && (
+        <ol className="agent-run-plan" data-testid={`${testId}-plan`}>
+          {plan.map((entry, index) => (
+            <li key={`${index}-${entry.text}`} className={entry.done ? 'done' : index === planNext ? 'active' : ''}>
+              <span className="agent-run-mark">{entry.done ? '✓' : index === planNext ? '●' : '○'}</span>
+              <span>{entry.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {build && build.notes.length > 0 && (
+        <ul className="agent-run-log" data-testid={`${testId}-log`}>
+          {build.notes.map((note, index) => (
+            <li key={`${note.at}-${note.text}`} className={index === build.notes.length - 1 ? 'active' : 'done'}>
+              <time>{formatElapsed(note.at - began)}</time>
+              <span className="agent-run-mark">{index === build.notes.length - 1 ? '●' : '✓'}</span>
+              <span>{note.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {build && build.shots.length > 0 && (
+        <div className="agent-run-shots" data-testid={`${testId}-shots`}>
+          {build.shots.map((shot, index) =>
+            shot.picture ? (
+              <figure key={index}>
+                <img src={shot.picture} alt={`试玩截图：${shot.label}`} />
+                <figcaption>{shot.label}</figcaption>
+              </figure>
+            ) : (
+              <div key={index} className="agent-run-systems">
+                {shot.label}
+              </div>
+            )
+          )}
+        </div>
+      )}
+      {(hint || (build && onStop)) && (
+        <div className="build-foot">
+          {hint && <div className="agent-run-hint">{hint}</div>}
+          {build && onStop && RUNNING_STATES.has(build.state) && (
+            <button
+              type="button"
+              data-testid={`${testId}-stop`}
+              disabled={build.state === 'stopping'}
+              onClick={() => onStop(build)}
+            >
+              {build.state === 'stopping' ? '正在停止…' : '停止'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The topbar's sign of the builds under way: how many, and where the first one is. */
+export function BuildsChip({ running, now, onOpen }: { running: BuildSnapshot[]; now: number; onOpen: () => void }) {
+  if (!running.length) return null;
+  const first = running[0];
+  return (
+    <button
+      type="button"
+      className="builds-chip"
+      data-testid="builds-chip"
+      onClick={onOpen}
+      title="查看正在进行的构建"
+    >
+      <span className="agent-progress-dot" aria-hidden="true" />
+      <span className="builds-chip-short">构建</span>
+      <span className="builds-chip-text">
+        {running.length > 1 ? `${running.length} 个构建 · ` : ''}
+        {buildHeadline(first)}
+      </span>
+      <span className="builds-chip-clock">{formatElapsed(now - first.startedAt)}</span>
+    </button>
+  );
+}
+
+const ENDED: Record<string, string> = {
+  done: '完成',
+  failed: '失败',
+  stopped: '已停止',
+  interrupted: '中断'
+};
+
+/**
+ * Every build Wing knows of: those under way, each with its whole view and its stop button, and those that ended,
+ * with how they ended, how long they took and the game they made or changed.
+ */
+export function BuildsList({
+  builds,
+  now,
+  onStop,
+  onOpenProject,
+  projectTitle,
+  modelName
+}: {
+  builds: BuildList;
+  now: number;
+  onStop: (build: BuildSnapshot) => void;
+  onOpenProject: (projectId: string) => void;
+  projectTitle: (projectId: string) => string | null;
+  modelName?: (slug: string) => string;
+}) {
+  return (
+    <div className="builds-list" data-testid="builds-list">
+      {builds.running.length === 0 && <p className="builds-empty">现在没有正在进行的构建。</p>}
+      {builds.running.map(build => (
+        <section key={build.id} className="builds-item">
+          <header>
+            <strong>
+              {build.kindName}：{build.title || projectTitle(build.projectId || '') || '未命名'}
+            </strong>
+            {build.projectId && projectTitle(build.projectId) && (
+              <button type="button" onClick={() => onOpenProject(build.projectId!)}>
+                打开项目
+              </button>
+            )}
+          </header>
+          <BuildView
+            build={build}
+            now={now}
+            fallback="正在准备…"
+            testId={`build-${build.id}`}
+            onStop={onStop}
+            modelName={modelName}
+          />
+        </section>
+      ))}
+      {builds.recent.length > 0 && (
+        <>
+          <h3 className="builds-heading">最近的构建</h3>
+          <ul className="builds-recent">
+            {builds.recent.slice(0, 12).map(build => (
+              <li key={build.id} className={`ended-${build.state}`} data-testid={`build-recent-${build.id}`}>
+                <span className="builds-recent-state">{ENDED[build.state] ?? build.state}</span>
+                <span className="builds-recent-title">
+                  {build.kindName}：{build.title || projectTitle(build.projectId || '') || '未命名'}
+                  {build.error ? <small>{build.error}</small> : null}
+                </span>
+                <span className="builds-recent-time">
+                  {build.endedAt
+                    ? build.endedAt - build.startedAt < 60_000
+                      ? '不到 1 分钟'
+                      : spokenMinutes(Math.round((build.endedAt - build.startedAt) / 60000))
+                    : ''}
+                </span>
+                {build.state === 'done' && build.projectId && projectTitle(build.projectId) && (
+                  <button type="button" onClick={() => onOpenProject(build.projectId!)}>
+                    打开
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

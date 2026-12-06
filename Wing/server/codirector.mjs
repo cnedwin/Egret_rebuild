@@ -157,7 +157,7 @@ export function evaluateCoDirectorCards({
       kind: 'tip',
       badge: '📌 手感保护建议',
       title: `调准手感后建议锁定「${unpinnedCore.label}」防止后续扩写漂移`,
-      reason: '开启 📌 人工保留锁后，无论后续让 AI 如何扩写新波次与首领战，该数值都受数学级保护',
+      reason: '锁定后，之后无论让 AI 怎么改游戏，这个数值都保持你调好的样子',
       pinSuggestion: { key: unpinnedCore.key, value: unpinnedCore.value, label: unpinnedCore.label }
     });
   }

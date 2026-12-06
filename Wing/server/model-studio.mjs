@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PICTURE_TYPES } from './local-agents.mjs';
+import { buildStopped } from './build-jobs.mjs';
 
 /** How many rounds of actions one request may take. */
 export const MODEL_STUDIO_ROUNDS = 40;
@@ -196,6 +197,8 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
       let written = 0;
       let idle = 0;
       for (let round = 0; round < rounds; round++) {
+        // A stopped build asks the model nothing more.
+        if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
         let answer;
         try {
           answer = await byok.generateMultimodalText({
@@ -206,6 +209,7 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
         } catch (error) {
           return { ok: false, error: '请求失败：' + String(error?.message || error).split('\n')[0] };
         }
+        if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
         if (!answer?.text) return { ok: false, error: '没有回答' };
         history.push({ role: 'model', text: answer.text });
         const actions = readActions(answer.text);
