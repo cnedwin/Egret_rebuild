@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+// The rule tests a game carries: Wing runs them on a JavaScript copy of the game, allowed to read that copy alone, and
+// sends the agent what failed, with its message and its place in the game's own files.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { applyStudioEdit, runStudio } from '../server/game-studio.mjs';
+import { gameTestFiles, runGameTests, testsLine, testsPrompt, testsWanted } from '../server/game-tests.mjs';
+
+function game(t, files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-case-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  }
+  return dir;
+}
+
+const RULES = [
+  'export enum Side { Red, Blue }',
+  'export class Army {',
+  '  constructor(public side: Side, public men: number) {}',
+  '}',
+  '/** The larger army wins; a tie goes to the defender, the second. */',
+  'export function clash(attacker: Army, defender: Army): Side {',
+  '  return attacker.men >= defender.men ? attacker.side : defender.side;',
+  '}',
+  ''
+].join('\n');
+
+const RULE_TESTS = [
+  "import test from 'node:test';",
+  "import assert from 'node:assert/strict';",
+  "import { Army, Side, clash } from '../src/rules';",
+  "import tables from '../tables.json' with { type: 'json' };",
+  "test('the larger army wins', () => assert.equal(clash(new Army(Side.Red, 9), new Army(Side.Blue, 4)), Side.Red));",
+  "test('a tie goes to the defender', () => {",
+  "  assert.equal(clash(new Army(Side.Red, 5), new Army(Side.Blue, 5)), Side.Blue, 'the defender holds a tie');",
+  '});',
+  "test('the map holds three cities', () => assert.equal(tables.cities.rows.length, 3));",
+  ''
+].join('\n');
+
+test("a game's rule tests run as TypeScript, with enums, extensionless imports and its tables", async t => {
+  const dir = game(t, {
+    'src/rules.ts': RULES,
+    'tests/rules.test.ts': RULE_TESTS,
+    'tables.json': JSON.stringify({ cities: { rows: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } })
+  });
+  assert.deepEqual(gameTestFiles(dir), ['tests/rules.test.ts']);
+  const result = await runGameTests(dir);
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 2);
+  assert.deepEqual(
+    result.failed.map(failure => failure.name),
+    ['a tie goes to the defender']
+  );
+  // What failed, as the agent reads it: the message, the values and the line in the game's own test file.
+  assert.match(result.failed[0].detail, /the defender holds a tie/);
+  assert.match(result.failed[0].detail, /expected 1, got 0/);
+  assert.match(result.failed[0].detail, /at tests\/rules\.test\.ts:6/);
+  assert.ok(testsWanted(result));
+  const prompt = testsPrompt(result);
+  assert.match(
+    prompt,
+    /^Wing ran the game's tests with `node --test` \(tests\/rules\.test\.ts\): 2 passed, 1 failed\./
+  );
+  assert.match(prompt, /- a tie goes to the defender \(the defender holds a tie/);
+  assert.match(prompt, /change a test only where it asks for what design\.md does not say/);
+  assert.equal(testsLine(result), '- **规则测试**：3 个里有 1 个没有通过（a tie goes to the defender）');
+  // The game's own folder is left as it was: the copy that ran is gone.
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['src', 'tables.json', 'tests']);
+});
+
+test('the tests read the copy of the game and nothing else, and start no process', async t => {
+  const outside = path.join(os.tmpdir(), `wing-game-tests-outside-${process.pid}.txt`);
+  const dir = game(t, {
+    'tests/sandbox.test.mjs': [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import fs from 'node:fs';",
+      "import { execSync } from 'node:child_process';",
+      `test('writes outside', () => fs.writeFileSync(${JSON.stringify(outside)}, 'x'));`,
+      `test('reads outside', () => fs.readdirSync(${JSON.stringify(os.homedir())}));`,
+      "test('starts a process', () => execSync('echo hi'));",
+      "test('reads its own folder', () => assert.ok(fs.readdirSync('.').includes('tests')));",
+      ''
+    ].join('\n')
+  });
+  const result = await runGameTests(dir);
+  assert.equal(result.passed, 1, JSON.stringify(result));
+  assert.deepEqual(
+    result.failed.map(failure => failure.name),
+    ['writes outside', 'reads outside', 'starts a process']
+  );
+  for (const failure of result.failed)
+    assert.match(failure.detail, /ERR_ACCESS_DENIED|Access to this API has been restricted/);
+  assert.equal(fs.existsSync(outside), false);
+});
+
+test('a game without tests is asked for them, and one whose tests cannot load says why', async t => {
+  const none = game(t, { 'src/main.ts': 'export const x = 1;\n' });
+  const empty = await runGameTests(none);
+  assert.deepEqual(empty, { files: [], passed: 0, failed: [] });
+  assert.ok(testsWanted(empty));
+  assert.match(
+    testsPrompt(empty),
+    /^The game has no tests yet \(see Tests in AGENTS\.md\)\. Write `tests\/<system>\.test\.ts`/
+  );
+  assert.equal(testsLine(empty), '- **规则测试**：游戏还没有规则测试');
+  // A test of a module that loads the engine cannot run outside the stage: the failure names the import.
+  const engine = game(t, {
+    'src/view.ts': "import { play } from '@egret/2d';\nexport const view = play;\n",
+    'tests/view.test.ts':
+      "import test from 'node:test';\nimport { view } from '../src/view.ts';\ntest('a view', () => view);\n"
+  });
+  const loaded = await runGameTests(engine);
+  assert.equal(loaded.passed, 0);
+  assert.equal(loaded.failed.length, 1);
+  assert.match(loaded.failed[0].detail, /@egret\/2d/);
+});
+
+test("an edit's tests and design come back to the game with its modules", t => {
+  const target = game(t, {
+    'src/main.ts': 'export const a = 1;\n',
+    'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n"
+  });
+  const copy = game(t, {
+    'src/main.ts': 'export const a = 2;\n',
+    'tests/rules.test.ts': "import test from 'node:test';\ntest('a rule', () => {});\n",
+    'design.md': '## 玩法\n\n新的规则。\n'
+  });
+  const { changed } = applyStudioEdit({ dir: copy, target, previewId: 'p', projectId: 'q' });
+  assert.deepEqual(changed.map(entry => entry.file).sort(), [
+    'design.md',
+    'src/main.ts',
+    'tests/old.test.ts',
+    'tests/rules.test.ts'
+  ]);
+  assert.equal(changed.find(entry => entry.file === 'tests/old.test.ts').deltaSummary, '已删除');
+  assert.deepEqual(gameTestFiles(target), ['tests/rules.test.ts']);
+  assert.equal(fs.readFileSync(path.join(target, 'design.md'), 'utf8'), '## 玩法\n\n新的规则。\n');
+});
+
+test('a studio game is asked to test its rules after a milestone, and to fix the rules its tests find wrong', async t => {
+  const dir = game(t, {});
+  const plan = {
+    kind: 'strategy',
+    systems: [{ name: '战斗', check: { key: 'cities', expect: 'increases' } }],
+    milestones: [
+      { title: '一场战斗', build: '两军交战', systems: ['战斗'] },
+      { title: '地图', build: '三座城', systems: [] }
+    ]
+  };
+  const asked = [];
+  const run = async prompt => {
+    asked.push(prompt);
+    if (asked.length === 1) {
+      fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+      return { ok: true, text: 'PLANNED', session: 's' };
+    }
+    if (/^MILESTONE 1 of 2/.test(prompt)) {
+      // The core, with a rule its design states otherwise, and no tests.
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+      fs.writeFileSync(path.join(dir, 'src', 'rules.ts'), RULES);
+      fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '战', slots: [] }));
+      fs.writeFileSync(
+        path.join(dir, 'tables.json'),
+        JSON.stringify({ cities: { rows: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } })
+      );
+      return { ok: true, text: '可以打一场仗', session: 's' };
+    }
+    if (/^The game has no tests yet/.test(prompt)) {
+      fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'tests', 'rules.test.ts'), RULE_TESTS);
+      return { ok: true, text: '补上了战斗的测试', session: 's' };
+    }
+    if (/^Wing ran the game's tests/.test(prompt)) {
+      fs.writeFileSync(path.join(dir, 'src', 'rules.ts'), RULES.replace('>=', '>'));
+      return { ok: true, text: '平局归守方', session: 's' };
+    }
+    return { ok: true, text: '地图做好了', session: 's' };
+  };
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    runTests: folder => runGameTests(folder),
+    previewId: 'rule-tests',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  // Each milestone is asked for the tests of its rules.
+  assert.match(
+    asked.find(prompt => /^MILESTONE 1 of 2/.test(prompt)),
+    /Write tests\/<system>\.test\.ts for the rules this milestone brings/
+  );
+  const kind = prompt =>
+    /^MILESTONE \d/.exec(prompt)?.[0] ??
+    (/^Wing read design\.md/.test(prompt)
+      ? 'design'
+      : /^The game has no tests/.test(prompt)
+        ? 'no tests'
+        : /^Wing ran the game's tests/.test(prompt)
+          ? 'tests failed'
+          : 'plan');
+  // The core is asked for its tests, which then find its tie rule wrong; the last milestone's checks send that back.
+  assert.deepEqual(asked.map(kind), ['plan', 'design', 'MILESTONE 1', 'no tests', 'MILESTONE 2', 'tests failed']);
+  assert.match(asked.at(-1), /once more: 2 passed, 1 failed\.\n- a tie goes to the defender/);
+  assert.equal(outcome.tests.passed, 3);
+  assert.deepEqual(outcome.tests.failed, []);
+  assert.equal(testsLine(outcome.tests), '- **规则测试**：3 个全部通过（1 个文件）');
+});

@@ -8986,6 +8986,272 @@ export const semanticTapActivation: typeof Shared.semanticTapActivation;
 export const directViewActivation: typeof Shared.directViewActivation;
 export const viewTapActivation: typeof Shared.viewTapActivation;
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/index.d.ts' {
+/** Optional owned sequence controls share the Engine clock without loading into the default entry. */
+export { createSequenceController } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceController.d.ts';
+export type { SequenceMarker, SequenceControllerOptions, SequenceControllerState, SequenceEventSource, SequenceControllerEvent, SequenceSeekRequest, SequenceControllerStatus, SequenceController } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+export { createSequenceResetSlot } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetSlot.d.ts';
+export type { SequenceResetInitial, SequenceResetActive, SequenceResetRequest, SequenceResetState, SequenceResetTicket, SequenceResetSlot } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/sequenceController.d.ts' {
+import type { Bitmap, Scope, SequenceClip } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { SequenceControllerEnginePort } from '__egret_types_egret2d__/packages/engine/dist/internal/sequenceControllerFactoryState.d.ts';
+import type { SequenceController, SequenceControllerOptions } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+/** Optional assembly only: authenticate the exact Engine, original controller and Bitmap. */
+export function requireResetController(value: unknown, port: SequenceControllerEnginePort, bitmap: Bitmap): () => object;
+/** Reserve the replacement pause revision before synchronous event delivery can reenter the slot. */
+export function pauseSequenceForReplacement(value: SequenceController, port: SequenceControllerEnginePort, bitmap: Bitmap, revision: object): void;
+export function requireSequencePreserveSource(value: SequenceController, port: SequenceControllerEnginePort, bitmap: Bitmap): {
+    clip: SequenceClip;
+    totalPlays: number | 'infinite';
+    markers: readonly {
+        readonly id: string;
+        readonly timeSeconds: number;
+        readonly markerIndex: number;
+    }[];
+};
+/** Stage an event-free successor at the paused source position. The slot has checked both timelines. */
+export function stageSequencePreserve(port: SequenceControllerEnginePort, from: SequenceController, fromBitmap: Bitmap, to: SequenceController, toBitmap: Bitmap, running: boolean): () => void;
+/** Opt-in sequence controls share Engine ownership but never create a second timer. */
+export function createSequenceController(engine: Engine, scope: Scope, bitmap: Bitmap, clip: SequenceClip, options: SequenceControllerOptions): SequenceController;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/internal/sequenceControllerFactoryState.d.ts' {
+import { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Diagnostic, ScopeValue } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { GameClock } from '__egret_types_egret2d__/packages/engine/dist/time/gameClockTypes.d.ts';
+import type { SequenceTargetClaims } from '__egret_types_egret2d__/packages/engine/dist/sequence/sequenceTargetClaims.d.ts';
+export interface SequenceScopePort {
+    readonly scope: Scope;
+    assertOpen(): void;
+    use(value: ScopeValue): void;
+    dispose(): void;
+    add(listener: () => void): void;
+    remove(listener: () => void): void;
+}
+export interface SequenceControllerEnginePort {
+    assertOpen(): void;
+    scope(value: unknown): SequenceScopePort;
+    createScope(): SequenceScopePort;
+    readonly clock: GameClock;
+    isClockBusy(): boolean;
+    readonly claims: SequenceTargetClaims;
+    onClose(callback: () => void): () => void;
+    report(diagnostic: Diagnostic): void;
+    captureCleanup(cause: unknown): void;
+}
+interface SequenceControllerAssembly {
+    assertOpen(): void;
+    createScope(): Scope;
+    readonly clock: GameClock;
+    isClockBusy(): boolean;
+    readonly claims: SequenceTargetClaims;
+    report(diagnostic: Diagnostic): void;
+    captureCleanup(cause: unknown): void;
+}
+export interface SequenceControllerEngineOwner {
+    registerScope(scope: Scope): void;
+    close(): void;
+}
+/** Capture authentic lifecycle and clock authority without loading optional animation logic. */
+export function registerSequenceControllerEngine(engine: object, assembly: SequenceControllerAssembly): SequenceControllerEngineOwner;
+/** Public factory arguments grant no authority: only the original Engine identity is admitted. */
+export function requireSequenceControllerEngine(engine: unknown): SequenceControllerEnginePort;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/sequence/sequenceTargetClaims.d.ts' {
+import type { Bitmap } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+/** Private Engine-owned claims shared by the original and optional playback profiles. */
+export interface SequenceTargetClaims {
+    readonly size: number;
+    has(target: Bitmap): boolean;
+    acquire(target: Bitmap, token: object): void;
+    release(target: Bitmap, token: object): void;
+}
+export function createSequenceTargetClaims(): SequenceTargetClaims;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts' {
+import type { SequenceSample } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+/** Immutable authored marker; its input index breaks equal-time ties. */
+export interface SequenceMarker {
+    readonly id: string;
+    readonly timeSeconds: number;
+}
+/** How a sequence controller plays: how many times, how fast, which markers it reports and where. */
+export interface SequenceControllerOptions {
+    readonly profile: 'egret.sequence-control/1';
+    readonly totalPlays?: number | 'infinite';
+    readonly rate?: number;
+    readonly markers?: readonly SequenceMarker[];
+    readonly onEvent?: (event: SequenceControllerEvent) => undefined;
+}
+/** Whether a sequence controller is idle, running, paused, completed, stopped or faulted. */
+export type SequenceControllerState = 'idle' | 'running' | 'paused' | 'completed' | 'stopped' | 'faulted';
+/** What caused a controller event: starting, the clock, a seek or a control call. */
+export type SequenceEventSource = 'start' | 'clock' | 'seek' | 'control';
+/** An event a sequence controller reports: a marker it passed, or the end of its plays. */
+export type SequenceControllerEvent = Readonly<{
+    kind: 'marker';
+    id: string;
+    markerIndex: number;
+    playIndex: number;
+    timelineSeconds: number;
+    positionSeconds: number;
+    clockTickId: number;
+    sequence: number;
+    source: SequenceEventSource;
+}> | Readonly<{
+    kind: 'complete';
+    totalPlays: number;
+    timelineSeconds: number;
+    clockTickId: number;
+    sequence: number;
+    source: SequenceEventSource;
+}>;
+/** Where to seek to, and whether the events passed over are reported. */
+export interface SequenceSeekRequest {
+    readonly timeSeconds: number;
+    readonly replayEvents?: boolean;
+}
+/** Where a sequence controller is: its state, its time and position, and its last sample and issue. */
+export interface SequenceControllerStatus {
+    readonly state: SequenceControllerState;
+    readonly isDisposed: boolean;
+    readonly elapsedSeconds: number;
+    readonly positionSeconds: number;
+    readonly playIndex: number;
+    readonly rate: number;
+    readonly totalPlays: number | 'infinite';
+    readonly lastSample: SequenceSample | undefined;
+    readonly pendingCommands: number;
+    readonly committedEventCount: number;
+    readonly lastIssue: Readonly<{
+        code: string;
+        clockTickId: number;
+    }> | undefined;
+}
+const controllerBrand: unique symbol;
+/** Receiver-checked owned handle; time is driven only by its genuine Engine. */
+export interface SequenceController {
+    readonly [controllerBrand]: true;
+    readonly profile: 'egret.sequence-control/1';
+    start(): void;
+    pause(): void;
+    resume(): void;
+    setRate(rate: number): void;
+    seek(request: SequenceSeekRequest): void;
+    stop(): void;
+    dispose(): void;
+    getStatus(): SequenceControllerStatus;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetSlot.d.ts' {
+import { DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { SequenceResetInitial, SequenceResetSlot } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetTypes.d.ts';
+/** One ordinary sole-child container; all candidates use existing content and clock ownership. */
+export function createSequenceResetSlot(engine: Engine, scope: Scope, target: DisplayObjectContainer, initial: SequenceResetInitial): SequenceResetSlot;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetTypes.d.ts' {
+import type { Bitmap } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { SharedFrameOptions2D, SharedRenderFrame2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { ContentLoader } from '__egret_types_egret2d__/packages/engine/dist/content/contentTypes.d.ts';
+import type { SequenceController, SequenceControllerOptions } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+/** The sequence a reset slot starts with: its version label, its bitmap and its controller. */
+export interface SequenceResetInitial {
+    /** Application label only, never resource or Host generation authority. */
+    readonly version: string;
+    readonly bitmap: Bitmap;
+    readonly controller: SequenceController;
+}
+/** The sequence a reset slot shows now, and whether the slot owns it or borrows it. */
+export interface SequenceResetActive extends SequenceResetInitial {
+    readonly ownership: 'borrowed' | 'owned';
+}
+/** A request to replace a slot's sequence with another version, loaded from a content loader. */
+export interface SequenceResetRequest {
+    readonly policy: 'reset';
+    readonly version: string;
+    readonly loader: ContentLoader;
+    readonly imageId: string;
+    readonly sequenceId: string;
+    readonly playback: SequenceControllerOptions;
+}
+/** Where a reset request is: loading, ready, prepared, committed, cancelled or failed. */
+export type SequenceResetState = 'loading' | 'ready' | 'prepared' | 'committed' | 'cancelled' | 'failed';
+/** One pending replacement: wait for it to be ready, then commit it or dispose of it. */
+export interface SequenceResetTicket {
+    /** CPU content readiness only, not Host upload or submission. */
+    readonly ready: Promise<void>;
+    readonly state: SequenceResetState;
+    /** Pauses only the affected predecessor during the final bounded window. */
+    capture(options: SharedFrameOptions2D): SharedRenderFrame2D;
+    /** Publishes the prepared successor. RESET starts paused at zero. Preserve carries forward the captured controller state. */
+    commit(): SequenceResetActive;
+    dispose(): void;
+}
+/** Holds a bitmap's sequence and replaces it with a new version without a gap. */
+export interface SequenceResetSlot {
+    readonly isDisposed: boolean;
+    getActive(): SequenceResetActive;
+    request(request: SequenceResetRequest): SequenceResetTicket;
+    /** Preserve a live controller across ContentLoader clips with identical frame boundaries. */
+    requestPreserving(request: Omit<SequenceResetRequest, 'policy' | 'playback'>): SequenceResetTicket;
+    /** Initial content is borrowed; only candidates and owned successors are disposed. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/content/contentTypes.d.ts' {
+import type { AssetLease, AssetProvider, Scope, SequenceClip, SpriteSheet, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ManifestBinding, ManifestGroupOptions } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceTypes.d.ts';
+/** One resource a content loader binds: its id, its kind and its manifest binding. */
+export interface ContentBinding {
+    readonly id: string;
+    readonly kind: 'image' | 'atlas' | 'sequence';
+    readonly binding: ManifestBinding;
+}
+/** Host providers own byte integrity/UTF-8 decoding; the core validates artifact semantics. */
+export interface ContentProviders {
+    readonly textures: AssetProvider<Texture>;
+    readonly metadata: AssetProvider<string>;
+}
+/** Makes the providers that load a content loader's resources, given what they bind. */
+export type ContentProviderFactory = (bindings: readonly ContentBinding[]) => ContentProviders;
+/** All returned values are borrowed until this group or its owning Scope retires. */
+export interface ContentGroup {
+    readonly ready: Promise<void>;
+    readonly isDisposed: boolean;
+    getImage(id: string): AssetLease<Texture>;
+    getAtlas(id: string): SpriteSheet;
+    /** Exact logical page names of an admitted multipage atlas; borrowed metadata. */
+    getAtlasPages(id: string): readonly string[];
+    /** The page borrows the same resource-group lifetime as legacy single sheets. */
+    getAtlasPage(id: string, page: string): SpriteSheet;
+    getSequence(id: string): SequenceClip;
+    dispose(): void;
+}
+/** One manifest/source identity; multiple groups share the existing asset manager. */
+export interface ContentLoader {
+    readonly isDisposed: boolean;
+    load(scope: Scope, roots: readonly string[], options?: ManifestGroupOptions): ContentGroup;
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/audio.d.ts' {
+/** Optional sound for a 2D game, free of the DOM; importing it creates no output and starts no work. */
+export { createAudioMixer } from '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts';
+export type { AudioBackend, AudioBackendBus, AudioBackendSound, AudioBackendStart, AudioBackendVoice, AudioBus, AudioBusOptions, AudioBusSnapshot, AudioEndReason, AudioFade, AudioMixer, AudioMixerOptions, AudioMixerSnapshot, AudioMixerState, AudioMusicOptions, AudioPlayOptions, AudioSound, AudioVoice, AudioVoiceState } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts' {
+import type { AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
+/**
+ * Volumes, voices and one music over a backend that makes the sound. It keeps no clock of its own
+ * and starts no work: a fade is a line the backend follows, and the end of a voice is told by it.
+ */
+export function createAudioMixer(options: AudioMixerOptions): AudioMixer;
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/camera.d.ts' {
 /** Optional 2D camera: a view of a world container that follows, zooms, shakes and moves layers at their own speed. */
 export { createCamera2D } from '__egret_types_egret2d__/packages/engine/dist/camera/camera2d.d.ts';
@@ -9126,212 +9392,40 @@ export interface Camera2D {
     dispose(): void;
 }
 }
-declare module '__egret_types_egret2d__/packages/engine/dist/tilemap.d.ts' {
-/** Optional tile maps: Tiled maps read into plain data, and drawn in chunks of meshes. */
-export { importTiledMap, TILE_FLIP_MASK } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tiledImport.d.ts';
-export { createTileMap } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tileMapDraw.d.ts';
-export type { ObjectLayerData, TileAnimationFrame, TiledImportOptions, TileInfo, TileLayerData, TileMap, TileMapChunk, TileMapData, TileMapLayer, TileMapLayerData, TileMapObject, TileMapOptions, TileMapProperties, TileMapPropertyValue, TileSetData } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+declare module '__egret_types_egret2d__/packages/engine/dist/layout.d.ts' {
+import type { LinearLayoutOptions, LinearLayoutPlan } from '__egret_types_egret2d__/packages/engine/dist/layout/layoutTypes.d.ts';
+export type { LinearLayoutItem, LinearLayoutOptions, LinearLayoutPlacement, LinearLayoutPlan } from '__egret_types_egret2d__/packages/engine/dist/layout/layoutTypes.d.ts';
+/** Capture ordered numeric inputs, then plan local rectangle origins without scene writes. */
+export function planLinearLayout(options: LinearLayoutOptions): LinearLayoutPlan;
 }
-declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tiledImport.d.ts' {
-import type { TiledImportOptions, TileMapData } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
-/** The top three bits of a global id say how the tile is turned; the rest is the id. */
-export const TILE_FLIP_MASK = 3758096384;
-/**
- * Reads a map saved by Tiled as JSON (`.tmj`, or `.json`), orthogonal, with tile layers as arrays or as
- * base64 without compression, finite or infinite, object layers and groups. What it cannot read it refuses.
- */
-export function importTiledMap(json: unknown, options?: TiledImportOptions): TileMapData;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts' {
-import type { AssetLease, DisplayObjectContainer, Mesh2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
-import type { TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
-/** The value of a tile map property. */
-export type TileMapPropertyValue = string | number | boolean;
-/** The properties of a map, layer, tile or object, by name. */
-export type TileMapProperties = Readonly<Record<string, TileMapPropertyValue>>;
-/** One frame of an animated tile: the tile it shows and for how long. */
-export interface TileAnimationFrame {
-    readonly tileId: number;
-    readonly duration: number;
-}
-/** A tileset: its tiles' size and count, its image, and the properties and animations of its tiles. */
-export interface TileSetData {
-    readonly name: string;
-    /** The global id of the first tile of the set. */
-    readonly firstGid: number;
-    readonly tileWidth: number;
-    readonly tileHeight: number;
-    readonly columns: number;
-    readonly tileCount: number;
-    readonly spacing: number;
-    readonly margin: number;
-    /** Where the image is, as the map says it; the game loads it. */
-    readonly image: string;
-    readonly imageWidth: number;
-    readonly imageHeight: number;
-    readonly properties: TileMapProperties;
-    /** What a tile of the set says of itself, by its id in the set. */
-    readonly tiles: ReadonlyMap<number, {
-        readonly properties: TileMapProperties;
-        readonly animation?: readonly TileAnimationFrame[];
-        readonly type?: string;
-    }>;
-}
-/** A layer of tiles: its name, size, offset, opacity and parallax, and its tiles' global ids. */
-export interface TileLayerData {
-    readonly type: 'tile';
-    readonly name: string;
-    /** Cells across and down. An infinite map is cut to the cells it has, starting at `startX`, `startY`. */
+declare module '__egret_types_egret2d__/packages/engine/dist/layout/layoutTypes.d.ts' {
+/** Caller-authored dimensions in the intended local coordinate system. */
+export interface LinearLayoutItem {
     readonly width: number;
     readonly height: number;
-    readonly startX: number;
-    readonly startY: number;
-    readonly offsetX: number;
-    readonly offsetY: number;
-    readonly opacity: number;
-    readonly visible: boolean;
-    readonly parallaxX: number;
-    readonly parallaxY: number;
-    readonly properties: TileMapProperties;
-    /** A global id with its flip flags in the top three bits, row by row. 0 is no tile. */
-    readonly data: Uint32Array;
 }
-/** An object of an object layer: its place and size, its shape or tile, its text and properties. */
-export interface TileMapObject {
-    readonly id: number;
-    readonly name: string;
-    readonly type: string;
+/** Explicit membership and spacing; omitted optional values use planner defaults. */
+export interface LinearLayoutOptions {
+    readonly axis: 'horizontal' | 'vertical';
+    readonly items: readonly LinearLayoutItem[];
+    readonly gap?: number;
+    readonly padding?: number;
+    readonly crossAlign?: 'start' | 'center' | 'end';
+}
+/** A rectangle origin and captured dimensions, without a display-object reference. */
+export interface LinearLayoutPlacement {
+    readonly index: number;
     readonly x: number;
     readonly y: number;
     readonly width: number;
     readonly height: number;
-    readonly rotation: number;
-    readonly visible: boolean;
-    /** A tile drawn as the object, with its flip flags. */
-    readonly gid?: number;
-    readonly shape: 'rectangle' | 'ellipse' | 'point' | 'polygon' | 'polyline' | 'text';
-    readonly points?: readonly {
-        readonly x: number;
-        readonly y: number;
-    }[];
-    readonly text?: string;
-    readonly properties: TileMapProperties;
 }
-/** A layer of objects: its name, offset, opacity and objects. */
-export interface ObjectLayerData {
-    readonly type: 'object';
-    readonly name: string;
-    readonly offsetX: number;
-    readonly offsetY: number;
-    readonly opacity: number;
-    readonly visible: boolean;
-    readonly properties: TileMapProperties;
-    readonly objects: readonly TileMapObject[];
-}
-/** A layer of a map: tiles or objects. */
-export type TileMapLayerData = TileLayerData | ObjectLayerData;
-/** A map as plain, frozen data: what a tile map is made from. */
-export interface TileMapData {
-    readonly orientation: 'orthogonal';
-    /** Cells across and down, and the size of one. */
+/** Immutable numeric result; applying it to a scene remains the caller's operation. */
+export interface LinearLayoutPlan {
     readonly width: number;
     readonly height: number;
-    readonly tileWidth: number;
-    readonly tileHeight: number;
-    readonly infinite: boolean;
-    readonly backgroundColor: number | undefined;
-    readonly properties: TileMapProperties;
-    readonly tilesets: readonly TileSetData[];
-    /** Back to front. Layers inside groups are given with the names of their groups before theirs, `group/layer`. */
-    readonly layers: readonly TileMapLayerData[];
+    readonly placements: readonly LinearLayoutPlacement[];
 }
-/** Tilesets kept in files of their own, for importing a map from Tiled. */
-export interface TiledImportOptions {
-    /** Tilesets kept in files of their own, by the `source` the map names, as the JSON Tiled writes for them. */
-    readonly tilesets?: Readonly<Record<string, unknown>>;
-}
-/** What a cell holds: its tile, tileset and flips, and the tile's properties. */
-export interface TileInfo {
-    /** The global id, without flip flags. */
-    readonly gid: number;
-    readonly tileset: TileSetData;
-    /** The id inside its set. */
-    readonly id: number;
-    readonly flippedHorizontally: boolean;
-    readonly flippedVertically: boolean;
-    readonly flippedDiagonally: boolean;
-    readonly properties: TileMapProperties;
-}
-/** A chunk of a layer drawn as one: its first cell, whether it shows, and its meshes. */
-export interface TileMapChunk {
-    /** The first cell of the chunk. */
-    readonly column: number;
-    readonly row: number;
-    readonly visible: boolean;
-    /** One mesh for each tileset the chunk draws from. */
-    readonly meshes: readonly {
-        readonly tileset: string;
-        readonly mesh: Mesh2D;
-        readonly geometry: TexturedGeometry2D;
-        readonly tiles: number;
-    }[];
-}
-/** A layer as drawn: its name and data, its display object and its chunks. */
-export interface TileMapLayer {
-    readonly name: string;
-    readonly data: TileLayerData;
-    readonly display: DisplayObjectContainer;
-    readonly chunks: readonly TileMapChunk[];
-}
-/** A tile map to make: its map, its tileset textures and the size of its chunks. */
-export interface TileMapOptions {
-    readonly map: TileMapData;
-    /** The image of each tileset that is drawn, by its name. A set without one cannot be drawn. */
-    readonly textures: Readonly<Record<string, AssetLease<Texture>>>;
-    /** Cells across and down in one chunk, 4 to 128. Defaults to 32. */
-    readonly chunkSize?: number;
-}
-/** A map drawn: one container for each tile layer, cut into chunks of meshes that can be left out when they cannot be seen. */
-export interface TileMap {
-    readonly state: 'active' | 'closed';
-    readonly data: TileMapData;
-    /** Holds the layers back to front. Put it in the world. */
-    readonly display: DisplayObjectContainer;
-    readonly layers: readonly TileMapLayer[];
-    layer(name: string): TileMapLayer;
-    /** The tile at a cell of a layer, or undefined for none or a cell outside it. */
-    tileAt(layer: string, column: number, row: number): TileInfo | undefined;
-    /** Puts a tile, with its flip flags, at a cell, or takes it away with 0. Its chunk is drawn again. */
-    setTile(layer: string, column: number, row: number, gid: number): void;
-    /** What a tile says of itself, by global id. */
-    propertiesOf(gid: number): TileMapProperties;
-    /** The cell under a point of the map, and the top left corner of a cell. */
-    cellAt(x: number, y: number): {
-        readonly column: number;
-        readonly row: number;
-    };
-    cellOrigin(column: number, row: number): {
-        readonly x: number;
-        readonly y: number;
-    };
-    /** Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. */
-    cull(view: {
-        readonly x: number;
-        readonly y: number;
-        readonly width: number;
-        readonly height: number;
-    }): number;
-    /** Takes the meshes off the display and lets go of them. A scope can own a tile map through this. */
-    dispose(): void;
-}
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tileMapDraw.d.ts' {
-import type { TileMap, TileMapOptions } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
-/**
- * A map drawn from its tilesets. Each tile layer is a container of chunks, and each chunk one mesh
- * for each tileset it draws from, so that a large map is a few hundred meshes, not a node per tile.
- */
-export function createTileMap(options: TileMapOptions): TileMap;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/particles.d.ts' {
 /** Optional 2D particles: emitters drawn as one mesh each, moved by the time a game gives them. */
@@ -9702,4 +9796,3401 @@ export interface PhysicsWorld {
     /** Removes every body. A scope can own a world through this. */
     dispose(): void;
 }
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/resources.d.ts' {
+/** Optional metadata assembly; importing it creates no provider or CPU value. */
+export { createManifestAssetBinding } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceState.d.ts';
+export { createContentLoader } from '__egret_types_egret2d__/packages/engine/dist/content/contentLoader.d.ts';
+export type { ContentBinding, ContentProviders, ContentProviderFactory, ContentGroup, ContentLoader } from '__egret_types_egret2d__/packages/engine/dist/content/contentTypes.d.ts';
+export type { ManifestBinding, ManifestAssetBinding, ManifestAssetGroup, ManifestGroupOptions } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceTypes.d.ts';
+export { createFontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/content/fontContentLoader.d.ts';
+export type { FontContentBinding, FontContentAsset, FontContentGroup, FontContentLoader, FontContentProviderFactory } from '__egret_types_egret2d__/packages/engine/dist/content/fontContentTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceState.d.ts' {
+import type { AdmittedResourceManifest, ResourceManifestEntry } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { AssetRef, AssetType } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ManifestAssetBinding } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceTypes.d.ts';
+/** Private immutable metadata, shared only through the exact assembly alias. */
+export interface ManifestBindingState {
+    readonly manifest: AdmittedResourceManifest;
+    readonly entry: ResourceManifestEntry;
+    readonly ref: AssetRef<unknown>;
+}
+/** Authentication never reads a structural lookalike or proxy property. */
+export function requireManifestBinding(value: unknown): ManifestBindingState;
+/** A matching ref ID alone cannot turn caller metadata into a verified source. */
+export function requireManifestAssetRef(value: unknown): ManifestBindingState;
+/** Binds one asset of an admitted manifest to an asset type, for its group to load. */
+export function createManifestAssetBinding<T>(manifest: AdmittedResourceManifest, assetId: string, type: AssetType<T>): ManifestAssetBinding<T>;
+export type { ManifestBinding } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/content/contentLoader.d.ts' {
+import type { AdmittedResourceManifest } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { ContentLoader, ContentProviderFactory } from '__egret_types_egret2d__/packages/engine/dist/content/contentTypes.d.ts';
+/** One manifest/source catalog, independent of global IDs and of other loaders. */
+export function createContentLoader(engine: Engine, manifest: AdmittedResourceManifest, factory: ContentProviderFactory): ContentLoader;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/content/fontContentLoader.d.ts' {
+import type { AdmittedResourceManifest } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { FontContentLoader, FontContentProviderFactory } from '__egret_types_egret2d__/packages/engine/dist/content/fontContentTypes.d.ts';
+/** One typed font catalog over the existing manager and genuine dependency groups. */
+export function createFontContentLoader(engine: Engine, manifest: AdmittedResourceManifest, factory: FontContentProviderFactory): FontContentLoader;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/content/fontContentTypes.d.ts' {
+import type { AssetProvider, Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ManifestAssetBinding, ManifestGroupOptions } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceTypes.d.ts';
+/** One font a font content loader binds: its id, family and manifest binding. */
+export interface FontContentBinding {
+    readonly id: string;
+    readonly family: string;
+    readonly binding: ManifestAssetBinding<Uint8Array>;
+}
+/** Makes the provider that loads the bytes of a font content loader's fonts. */
+export type FontContentProviderFactory = (bindings: readonly FontContentBinding[]) => AssetProvider<Uint8Array>;
+/** A loaded font: its id, family and identity, its size and format, and a copy of its bytes. */
+export interface FontContentAsset {
+    readonly id: string;
+    readonly family: string;
+    readonly identity: string;
+    readonly byteLength: number;
+    readonly format: 'truetype' | 'opentype';
+    /** Returns a fresh owned copy only while the genuine source group is ready. */
+    copyBytes(): Uint8Array;
+}
+/** Fonts loaded together: wait for them, read them, and dispose of them together. */
+export interface FontContentGroup {
+    readonly ready: Promise<void>;
+    readonly closed: Promise<void>;
+    readonly isDisposed: boolean;
+    getFonts(): readonly FontContentAsset[];
+    dispose(): void;
+}
+/** Loads groups of fonts from a manifest. */
+export interface FontContentLoader {
+    readonly isDisposed: boolean;
+    load(scope: Scope, roots: readonly string[], options?: ManifestGroupOptions): FontContentGroup;
+    getStatus(): Readonly<{
+        groups: number;
+        sourceBytes: number;
+    }>;
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/tilemap.d.ts' {
+/** Optional tile maps: Tiled maps read into plain data, and drawn in chunks of meshes. */
+export { importTiledMap, TILE_FLIP_MASK } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tiledImport.d.ts';
+export { createTileMap } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tileMapDraw.d.ts';
+export type { ObjectLayerData, TileAnimationFrame, TiledImportOptions, TileInfo, TileLayerData, TileMap, TileMapChunk, TileMapData, TileMapLayer, TileMapLayerData, TileMapObject, TileMapOptions, TileMapProperties, TileMapPropertyValue, TileSetData } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tiledImport.d.ts' {
+import type { TiledImportOptions, TileMapData } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+/** The top three bits of a global id say how the tile is turned; the rest is the id. */
+export const TILE_FLIP_MASK = 3758096384;
+/**
+ * Reads a map saved by Tiled as JSON (`.tmj`, or `.json`), orthogonal, with tile layers as arrays or as
+ * base64 without compression, finite or infinite, object layers and groups. What it cannot read it refuses.
+ */
+export function importTiledMap(json: unknown, options?: TiledImportOptions): TileMapData;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts' {
+import type { AssetLease, DisplayObjectContainer, Mesh2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+/** The value of a tile map property. */
+export type TileMapPropertyValue = string | number | boolean;
+/** The properties of a map, layer, tile or object, by name. */
+export type TileMapProperties = Readonly<Record<string, TileMapPropertyValue>>;
+/** One frame of an animated tile: the tile it shows and for how long. */
+export interface TileAnimationFrame {
+    readonly tileId: number;
+    readonly duration: number;
+}
+/** A tileset: its tiles' size and count, its image, and the properties and animations of its tiles. */
+export interface TileSetData {
+    readonly name: string;
+    /** The global id of the first tile of the set. */
+    readonly firstGid: number;
+    readonly tileWidth: number;
+    readonly tileHeight: number;
+    readonly columns: number;
+    readonly tileCount: number;
+    readonly spacing: number;
+    readonly margin: number;
+    /** Where the image is, as the map says it; the game loads it. */
+    readonly image: string;
+    readonly imageWidth: number;
+    readonly imageHeight: number;
+    readonly properties: TileMapProperties;
+    /** What a tile of the set says of itself, by its id in the set. */
+    readonly tiles: ReadonlyMap<number, {
+        readonly properties: TileMapProperties;
+        readonly animation?: readonly TileAnimationFrame[];
+        readonly type?: string;
+    }>;
+}
+/** A layer of tiles: its name, size, offset, opacity and parallax, and its tiles' global ids. */
+export interface TileLayerData {
+    readonly type: 'tile';
+    readonly name: string;
+    /** Cells across and down. An infinite map is cut to the cells it has, starting at `startX`, `startY`. */
+    readonly width: number;
+    readonly height: number;
+    readonly startX: number;
+    readonly startY: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly opacity: number;
+    readonly visible: boolean;
+    readonly parallaxX: number;
+    readonly parallaxY: number;
+    readonly properties: TileMapProperties;
+    /** A global id with its flip flags in the top three bits, row by row. 0 is no tile. */
+    readonly data: Uint32Array;
+}
+/** An object of an object layer: its place and size, its shape or tile, its text and properties. */
+export interface TileMapObject {
+    readonly id: number;
+    readonly name: string;
+    readonly type: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly rotation: number;
+    readonly visible: boolean;
+    /** A tile drawn as the object, with its flip flags. */
+    readonly gid?: number;
+    readonly shape: 'rectangle' | 'ellipse' | 'point' | 'polygon' | 'polyline' | 'text';
+    readonly points?: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[];
+    readonly text?: string;
+    readonly properties: TileMapProperties;
+}
+/** A layer of objects: its name, offset, opacity and objects. */
+export interface ObjectLayerData {
+    readonly type: 'object';
+    readonly name: string;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly opacity: number;
+    readonly visible: boolean;
+    readonly properties: TileMapProperties;
+    readonly objects: readonly TileMapObject[];
+}
+/** A layer of a map: tiles or objects. */
+export type TileMapLayerData = TileLayerData | ObjectLayerData;
+/** A map as plain, frozen data: what a tile map is made from. */
+export interface TileMapData {
+    readonly orientation: 'orthogonal';
+    /** Cells across and down, and the size of one. */
+    readonly width: number;
+    readonly height: number;
+    readonly tileWidth: number;
+    readonly tileHeight: number;
+    readonly infinite: boolean;
+    readonly backgroundColor: number | undefined;
+    readonly properties: TileMapProperties;
+    readonly tilesets: readonly TileSetData[];
+    /** Back to front. Layers inside groups are given with the names of their groups before theirs, `group/layer`. */
+    readonly layers: readonly TileMapLayerData[];
+}
+/** Tilesets kept in files of their own, for importing a map from Tiled. */
+export interface TiledImportOptions {
+    /** Tilesets kept in files of their own, by the `source` the map names, as the JSON Tiled writes for them. */
+    readonly tilesets?: Readonly<Record<string, unknown>>;
+}
+/** What a cell holds: its tile, tileset and flips, and the tile's properties. */
+export interface TileInfo {
+    /** The global id, without flip flags. */
+    readonly gid: number;
+    readonly tileset: TileSetData;
+    /** The id inside its set. */
+    readonly id: number;
+    readonly flippedHorizontally: boolean;
+    readonly flippedVertically: boolean;
+    readonly flippedDiagonally: boolean;
+    readonly properties: TileMapProperties;
+}
+/** A chunk of a layer drawn as one: its first cell, whether it shows, and its meshes. */
+export interface TileMapChunk {
+    /** The first cell of the chunk. */
+    readonly column: number;
+    readonly row: number;
+    readonly visible: boolean;
+    /** One mesh for each tileset the chunk draws from. */
+    readonly meshes: readonly {
+        readonly tileset: string;
+        readonly mesh: Mesh2D;
+        readonly geometry: TexturedGeometry2D;
+        readonly tiles: number;
+    }[];
+}
+/** A layer as drawn: its name and data, its display object and its chunks. */
+export interface TileMapLayer {
+    readonly name: string;
+    readonly data: TileLayerData;
+    readonly display: DisplayObjectContainer;
+    readonly chunks: readonly TileMapChunk[];
+}
+/** A tile map to make: its map, its tileset textures and the size of its chunks. */
+export interface TileMapOptions {
+    readonly map: TileMapData;
+    /** The image of each tileset that is drawn, by its name. A set without one cannot be drawn. */
+    readonly textures: Readonly<Record<string, AssetLease<Texture>>>;
+    /** Cells across and down in one chunk, 4 to 128. Defaults to 32. */
+    readonly chunkSize?: number;
+}
+/** A map drawn: one container for each tile layer, cut into chunks of meshes that can be left out when they cannot be seen. */
+export interface TileMap {
+    readonly state: 'active' | 'closed';
+    readonly data: TileMapData;
+    /** Holds the layers back to front. Put it in the world. */
+    readonly display: DisplayObjectContainer;
+    readonly layers: readonly TileMapLayer[];
+    layer(name: string): TileMapLayer;
+    /** The tile at a cell of a layer, or undefined for none or a cell outside it. */
+    tileAt(layer: string, column: number, row: number): TileInfo | undefined;
+    /** Puts a tile, with its flip flags, at a cell, or takes it away with 0. Its chunk is drawn again. */
+    setTile(layer: string, column: number, row: number, gid: number): void;
+    /** What a tile says of itself, by global id. */
+    propertiesOf(gid: number): TileMapProperties;
+    /** The cell under a point of the map, and the top left corner of a cell. */
+    cellAt(x: number, y: number): {
+        readonly column: number;
+        readonly row: number;
+    };
+    cellOrigin(column: number, row: number): {
+        readonly x: number;
+        readonly y: number;
+    };
+    /** Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. */
+    cull(view: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    }): number;
+    /** Takes the meshes off the display and lets go of them. A scope can own a tile map through this. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tileMapDraw.d.ts' {
+import type { TileMap, TileMapOptions } from '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+/**
+ * A map drawn from its tilesets. Each tile layer is a container of chunks, and each chunk one mesh
+ * for each tileset it draws from, so that a large map is a few hundred meshes, not a node per tile.
+ */
+export function createTileMap(options: TileMapOptions): TileMap;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/index.d.ts' {
+export { createUiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/uiRoot.d.ts';
+export { registerScreenOccluder } from '__egret_types_egret2d__/packages/engine/dist/internal/uiControlReportState.d.ts';
+export type { ScreenOccluderRect, ScreenOccluderOptions, ScreenOccluder } from '__egret_types_egret2d__/packages/engine/dist/internal/uiControlReportState.d.ts';
+export type { LayoutNode, UiInvalidationKind, UiLimits, VirtualRecord, VirtualDataSource, RowBindContext, UiLeafPrepareContext, UiLeafContent, RowBinding, RowUnbindInfo, RowRetention, UiRowPointerNotification, UiRootOptions, UiKeyboardOptions, UiPreparation, UiCommitResult, UiRowSnapshot, UiCounters, VirtualListSnapshot, UiSnapshot, VirtualListHandle, VirtualListRevealOptions, UiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+export { createUiTheme, selectUiSkin } from '__egret_types_egret2d__/packages/engine/dist/ui/theme.d.ts';
+export type { UiTheme, UiThemeDescriptor, UiThemeTypography, UiThemeSkin, UiThemeNode, UiSkinState, UiSkinStateName } from '__egret_types_egret2d__/packages/engine/dist/ui/theme.d.ts';
+export { createMovementControl, createActionControl } from '__egret_types_egret2d__/packages/engine/dist/ui/controls.d.ts';
+export type { MovementValue, MovementControl, MovementControlOptions, ActionControl, ActionControlOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/controls.d.ts';
+export { createHoverControl, createToggleControl, createSelectionGroup } from '__egret_types_egret2d__/packages/engine/dist/ui/stateControls.d.ts';
+export type { HoverControl, HoverControlOptions, ToggleControl, ToggleControlOptions, SelectionItem, SelectionGroup, SelectionGroupOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/stateControls.d.ts';
+export { createScrollControl } from '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts';
+export type { ScrollAxis, ScrollControl, ScrollControlOptions, ScrollThumb, ScrollThumbOptions, ScrollWheelOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts';
+export { createTextFieldControl } from '__egret_types_egret2d__/packages/engine/dist/ui/textFieldControl.d.ts';
+export type { TextFieldChange, TextFieldControl, TextFieldControlOptions, TextFieldEditor, TextFieldRectangle, TextFieldSession } from '__egret_types_egret2d__/packages/engine/dist/ui/textFieldControl.d.ts';
+export { createRangeControl } from '__egret_types_egret2d__/packages/engine/dist/ui/rangeControl.d.ts';
+export type { RangeAxis, RangeControl, RangeControlOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/rangeControl.d.ts';
+export { createControlKeys } from '__egret_types_egret2d__/packages/engine/dist/ui/controlKeys.d.ts';
+export type { ActionKeysOptions, ControlKeys, ControlKeysOptions, ControlKeysSource, MovementKeysOptions, RangeKeysOptions, ScrollKeysOptions, SelectionKeysOptions, TextFieldKeysOptions, ToggleKeysOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/controlKeys.d.ts';
+export { createUiLayerManager } from '__egret_types_egret2d__/packages/engine/dist/ui/layers.d.ts';
+export type { UiLayerTarget, UiLayerAnchor, UiLayerManagerOptions, UiLayerOptions, UiLayerRegistration, UiLayerCommitResult, UiLayerSnapshot, UiLayerManager } from '__egret_types_egret2d__/packages/engine/dist/ui/layerTypes.d.ts';
+export { createUiScreenStack } from '__egret_types_egret2d__/packages/engine/dist/ui/screenStack.d.ts';
+export type { UiScreenContext, UiScreenDefinition, UiScreenHandle, UiScreenLayer, UiScreenStack, UiScreenStackOptions, UiScreenStackSnapshot } from '__egret_types_egret2d__/packages/engine/dist/ui/screenStack.d.ts';
+export { gameViewRuntime } from '__egret_types_egret2d__/packages/engine/dist/ui/gameViewRuntime.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/uiRoot.d.ts' {
+import type { UiRoot, UiRootOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+/** One owned transaction domain over the genuine display and input authorities. */
+export function createUiRoot(options: UiRootOptions): UiRoot;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts' {
+import type { UiTheme, UiThemeNode } from '__egret_types_egret2d__/packages/engine/dist/ui/theme.d.ts';
+import type { CancellationSignal } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { DisplayObject, DisplayObjectContainer, Event, Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { UiLayoutNode, UiDirtyKind, UiLayoutBox } from '__egret_types_egret2d__/packages/runtime/dist/ui/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { KeyboardInput, KeyboardFocusOptions } from '__egret_types_egret2d__/packages/engine/dist/input/keyboardInputTypes.d.ts';
+import type { PointerInput, PointerContact, PointerCancelReason } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+type LayoutDimensions = Omit<UiLayoutNode, 'kind' | 'children' | 'source' | 'initialScrollOffset' | 'measure' | 'fill'> & {
+    readonly theme?: UiThemeNode;
+};
+/** A node of a UI layout tree: a leaf, a stack of children, or a virtual list. */
+export type LayoutNode = (LayoutDimensions & {
+    readonly kind: 'leaf';
+    readonly fill?: NonNullable<UiLayoutNode['fill']>;
+} & ({
+    readonly measure?: NonNullable<UiLayoutNode['measure']>;
+    readonly content?: never;
+} | {
+    readonly measure?: never;
+    readonly content: UiLeafContent;
+})) | (LayoutDimensions & {
+    readonly kind: 'row' | 'column';
+    readonly children: readonly LayoutNode[];
+}) | (LayoutDimensions & {
+    readonly kind: 'virtualList';
+    readonly source: VirtualDataSource<unknown>;
+    readonly initialScrollOffset?: number;
+});
+/** What of a UI root has to be done again: its layout, its content, or both. */
+export type UiInvalidationKind = UiDirtyKind;
+/** How far past the viewport a list keeps rows, and how many rows it keeps resident and retained. */
+export interface UiLimits {
+    readonly overscan?: number;
+    readonly residentCap?: number;
+    readonly retainedCap?: number;
+}
+/** One record of a virtual list: its key, its content version, its estimated height and its value. */
+export interface VirtualRecord<T> {
+    readonly key: string;
+    readonly contentVersion: number;
+    readonly estimatedHeight: number;
+    readonly value: T;
+}
+/** The records of a virtual list, and how a row is bound to a record and unbound from it. */
+export interface VirtualDataSource<T> {
+    readonly revision: number;
+    readonly records: readonly VirtualRecord<T>[];
+    bind(context: RowBindContext<T>): RowBinding | Promise<RowBinding>;
+    unbind(info: RowUnbindInfo): void;
+}
+/** What binding a row is given: the record, its place, the theme and density, its scope, signal and target. */
+export interface RowBindContext<T> {
+    readonly theme: UiTheme | undefined;
+    readonly key: string;
+    readonly index: number;
+    readonly value: T;
+    readonly contentVersion: number;
+    readonly bindingGeneration: number;
+    readonly width: number;
+    readonly density: number;
+    readonly scope: Scope;
+    readonly signal: CancellationSignal;
+    /**
+     * The display object of the row: what a press on the row and a pointer over it reach once the
+     * row is committed, and the `target` of its pointer notifications. A control of the application
+     * may listen on it. It belongs to the root: add nothing to it, and do not move or dispose it.
+     */
+    readonly target: DisplayObject;
+}
+/** Detached content is prepared at the leaf's available inner width. */
+export interface UiLeafPrepareContext {
+    readonly theme: UiTheme | undefined;
+    readonly scope: Scope;
+    readonly width: number;
+    readonly density: number;
+    readonly signal: CancellationSignal;
+}
+/** What a leaf shows, prepared for the size it is given. */
+export interface UiLeafContent {
+    readonly revision: number;
+    prepare(context: UiLeafPrepareContext): RowBinding | Promise<RowBinding>;
+    /** Once per fresh binding, after publication and old leaf cleanup. Register attached controls in this scope. */
+    onAttach?(context: UiLeafPrepareContext & Readonly<{
+        content: DisplayObjectContainer;
+        committedRevision: number;
+    }>): void;
+}
+/** What a bound row shows, and its measured height. */
+export interface RowBinding {
+    readonly content: DisplayObjectContainer;
+    readonly measuredHeight: number;
+}
+/** A row that was unbound: its key, its binding and content versions, and why. */
+export interface RowUnbindInfo {
+    readonly key: string;
+    readonly bindingGeneration: number;
+    readonly contentVersion: number;
+    readonly reason: 'recycle' | 'replace' | 'delete' | 'cancel' | 'dispose' | 'error';
+}
+/** A row kept bound after it leaves the viewport; release it to let it go. */
+export interface RowRetention {
+    release(): void;
+}
+/** A pointer that began, moved, ended or was cancelled on a row of a list. */
+export type UiRowPointerNotification = Readonly<{
+    kind: 'begin' | 'move' | 'end';
+    listId: string;
+    key: string;
+    index: number;
+    bindingGeneration: number;
+    contentVersion: number;
+    layoutRevision: number;
+    target: DisplayObject;
+    event: Event<PointerContact>;
+}> | Readonly<{
+    kind: 'cancel';
+    listId: string;
+    key: string;
+    index: number;
+    bindingGeneration: number;
+    contentVersion: number;
+    layoutRevision: number;
+    target: DisplayObject;
+    event: Event<PointerContact & {
+        readonly reason: PointerCancelReason;
+    }>;
+}>;
+/** Explicit namespace prevents independently authored panels from sharing focus IDs. */
+export interface UiKeyboardOptions {
+    readonly input: KeyboardInput;
+    readonly idPrefix: string;
+    /**
+     * Makes the rows of a list one stop of the keyboard, of this index among the stops of the
+     * channel (0 to 32,767). Tab enters the list at the row that last held the focus, or at the first
+     * that shows, and the application moves the focus among the rows. Without it every row that
+     * shows is a stop of its own.
+     */
+    readonly tabStop?: number;
+}
+/** A UI root to make: its theme, engine and scope, its viewport, density and tree, its input, and its limits. */
+export interface UiRootOptions {
+    readonly theme?: UiTheme;
+    readonly engine: Engine;
+    readonly scope: Scope;
+    readonly id: string;
+    readonly viewport: Readonly<{
+        width: number;
+        height: number;
+    }>;
+    readonly origin?: Readonly<{
+        x: number;
+        y: number;
+    }>;
+    readonly density: number;
+    readonly tree: LayoutNode;
+    readonly input?: PointerInput;
+    readonly keyboard?: UiKeyboardOptions;
+    readonly onRowPointer?: (notification: UiRowPointerNotification) => void;
+    readonly limits?: UiLimits;
+}
+const preparationBrand: unique symbol;
+/** Where a preparation is, and the revisions it works from. */
+export interface UiPreparation {
+    readonly [preparationBrand]: true;
+    readonly status: 'ready' | 'pending' | 'unchanged';
+    readonly desiredRevision: number;
+    readonly baseCommittedRevision: number;
+}
+/** What a commit did, and any errors after it. */
+export interface UiCommitResult {
+    readonly kind: 'unchanged' | 'committed' | 'stale' | 'closed';
+    readonly revision: number;
+    readonly postCommitErrors: readonly unknown[];
+}
+/** One row as committed: its key and place, its versions, its box and whether it shows. */
+export interface UiRowSnapshot {
+    readonly key: string;
+    readonly index: number;
+    readonly bindingGeneration: number;
+    readonly contentVersion: number;
+    readonly box: Readonly<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    readonly visible: boolean;
+}
+/** What a UI root counted in its last passes: layouts, records, rows, bindings and measurements. */
+export interface UiCounters {
+    /** Cumulative planner calls, including detached constraint discovery. */
+    readonly layoutPasses: number;
+    readonly recordCount: number;
+    readonly heightIndexEntries: number;
+    readonly heightIndexBytes: number;
+    readonly measuredRecordCount: number;
+    readonly liveShells: number;
+    readonly visibleRows: number;
+    readonly overscanOnlyRows: number;
+    readonly retainedOnlyRows: number;
+    readonly freeShells: number;
+    readonly activeBindings: number;
+    readonly stagedBindings: number;
+    readonly unsettledBindCalls: number;
+    readonly measurementCalls: number;
+    readonly reusedMeasurements: number;
+    readonly bindTotal: number;
+    readonly unbindTotal: number /** Undefined: custom binding resource ownership is not introspected. */;
+    readonly resourceDemands: number | undefined;
+    readonly resourceLeases: number | undefined;
+}
+/** A virtual list as committed: its rows, scroll offset and extent, its anchor and counters. */
+export interface VirtualListSnapshot {
+    readonly id: string;
+    readonly rows: readonly UiRowSnapshot[];
+    readonly scrollOffset: number;
+    readonly scrollExtent: number;
+    readonly anchor: Readonly<{
+        key: string;
+        offset: number;
+    }> | undefined;
+    readonly counters: UiCounters;
+}
+/** A UI root as committed: its theme, revisions, origin, viewport, density and boxes. */
+export interface UiSnapshot extends VirtualListSnapshot {
+    readonly theme: UiTheme | undefined;
+    readonly rootId: string;
+    readonly committedRevision: number;
+    /** Present only when a UI layer manager publishes root placement/interaction. */
+    readonly layerRevision?: number;
+    readonly desiredRevision: number;
+    readonly origin: Readonly<{
+        x: number;
+        y: number;
+    }>;
+    readonly viewport: Readonly<{
+        width: number;
+        height: number;
+    }>;
+    readonly density: number;
+    readonly boxes: readonly UiLayoutBox[];
+}
+/** Alignment within the list's authored viewport; tall rows can remain clipped. */
+export interface VirtualListRevealOptions {
+    readonly align?: 'nearest' | 'start' | 'center' | 'end';
+}
+/** A virtual list of a UI root: reveal a record, change its source or scroll, and read its snapshot. */
+export interface VirtualListHandle<T> {
+    /** Stage key-directed scrolling. Undefined cancels an uncommitted reveal. */
+    reveal(key: string | undefined, options?: VirtualListRevealOptions): void;
+    setSource(source: VirtualDataSource<T>): void;
+    setScrollOffset(offset: number): void;
+    updateHeights(updates: readonly {
+        readonly key: string;
+        readonly height: number;
+        readonly contentVersion: number;
+    }[]): void;
+    retain(key: string, reason: 'focus' | 'composition'): RowRetention;
+    focus(key: string | undefined, options?: KeyboardFocusOptions): void;
+    getFocus(): Readonly<{
+        key: string | undefined;
+        focusVisible: boolean;
+    }>;
+    snapshot(): VirtualListSnapshot;
+}
+/** A tree of UI laid out in a viewport: change its tree, theme or input, then prepare and commit it. */
+export interface UiRoot {
+    readonly id: string;
+    readonly state: 'open' | 'closed';
+    setViewport(viewport: Readonly<{
+        width: number;
+        height: number;
+    }>, density: number): void;
+    setOrigin(origin: Readonly<{
+        x: number;
+        y: number;
+    }>): void;
+    /** Opt into structural changes to ordinary nodes; the initial virtual-list identity remains fixed. */
+    setTree(tree: LayoutNode, options?: Readonly<{
+        responsive?: boolean;
+    }>): void;
+    /** Stage a generation; restore snapshot().theme to cancel a pending theme switch. */
+    setTheme(theme: UiTheme | undefined): void;
+    setInput(input: PointerInput | undefined): void;
+    list<T>(id: string): VirtualListHandle<T>;
+    invalidate(id: string, kind: UiInvalidationKind): void;
+    prepare(): Promise<UiPreparation>;
+    commit(preparation: UiPreparation): UiCommitResult;
+    snapshot(): UiSnapshot;
+    dispose(): void;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/theme.d.ts' {
+import type { UiLayoutTree } from '__egret_types_egret2d__/packages/runtime/dist/ui/index.d.ts';
+/** A theme's type: its font family, size and line height. */
+export interface UiThemeTypography {
+    readonly fontFamily: string;
+    readonly fontSize: number;
+    readonly lineHeight: number;
+}
+/** Skin names resolve through application-owned, typed asset references, never URLs. */
+export interface UiThemeSkin {
+    readonly default: string;
+    readonly hover?: string;
+    readonly pressed?: string;
+    readonly disabled?: string;
+    readonly focus?: string;
+    readonly checked?: string;
+    readonly selected?: string;
+    readonly expanded?: string;
+}
+/** A theme to make: its id, colors, spacing, type and skins. */
+export interface UiThemeDescriptor {
+    readonly id: string;
+    readonly colors?: Readonly<Record<string, number>>;
+    readonly spacing?: Readonly<Record<string, number>>;
+    readonly typography?: Readonly<Record<string, UiThemeTypography>>;
+    readonly skins?: Readonly<Record<string, UiThemeSkin>>;
+}
+const themeBrand: unique symbol;
+/** Every factory result is a distinct immutable generation, including equal descriptors. */
+export interface UiTheme {
+    readonly [themeBrand]: true;
+    readonly id: string;
+    readonly colors: Readonly<Record<string, number>>;
+    readonly spacing: Readonly<Record<string, number>>;
+    readonly typography: Readonly<Record<string, UiThemeTypography>>;
+    readonly skins: Readonly<Record<string, UiThemeSkin>>;
+}
+/** How a node of a theme is filled and spaced. */
+export interface UiThemeNode {
+    readonly fill?: string;
+    readonly padding?: string;
+    readonly gap?: string;
+}
+/** Checks and freezes a theme from its description. */
+export function createUiTheme(descriptor: UiThemeDescriptor): UiTheme;
+/** The states of a control that a skin may have a name for. */
+export type UiSkinStateName = Exclude<keyof UiThemeSkin, 'default'>;
+/** Which named states of a control are on, to choose its skin. */
+export type UiSkinState = {
+    readonly [Name in UiSkinStateName]?: boolean;
+};
+/**
+ * The name a skin gives to the state of a control: of the states that hold, the first in `order`
+ * that the skin has a name for, and `default` when it has none. The usual order is the one a player
+ * reads a control in: unavailable, held, set, focused, pointed at. A state left out of `order` is
+ * never chosen.
+ */
+export function selectUiSkin(skin: UiThemeSkin, state?: UiSkinState, order?: readonly UiSkinStateName[]): string;
+export function requireUiTheme(value: UiTheme | undefined): void;
+export function sameThemeMetrics(a: UiTheme | undefined, b: UiTheme | undefined): boolean;
+export function captureThemeNode(value: unknown): UiThemeNode;
+/** Resolve a captured numeric tree without callbacks or resource acquisition. */
+export function applyUiTheme(tree: UiLayoutTree, bindings: ReadonlyMap<string, UiThemeNode>, theme: UiTheme | undefined): UiLayoutTree;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/index.d.ts' {
+export { createUiDisplayOperations } from '__egret_types_egret2d__/packages/runtime/dist/ui/displayCommit.d.ts';
+export type { UiDisplayOperations, UiDisplayUpdate } from '__egret_types_egret2d__/packages/runtime/dist/ui/displayCommit.d.ts';
+export { captureUiLayout, planUiLayout } from '__egret_types_egret2d__/packages/runtime/dist/ui/layout.d.ts';
+export { UiHeightIndex } from '__egret_types_egret2d__/packages/runtime/dist/ui/heightIndex.d.ts';
+export type * from '__egret_types_egret2d__/packages/runtime/dist/ui/types.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/displayCommit.d.ts' {
+import type { Rectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import { DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { Stage } from '__egret_types_egret2d__/packages/runtime/dist/Stage.d.ts';
+import { Scope } from '__egret_types_egret2d__/packages/runtime/dist/Scope.d.ts';
+/** Internal cross-package assembly, never exposed by the Engine facade. */
+export interface UiDisplayUpdate {
+    readonly wrapper: DisplayObjectContainer;
+    readonly children?: readonly DisplayObject[];
+    readonly x?: number;
+    readonly y?: number;
+    readonly visible?: boolean;
+    readonly clipRect?: Rectangle2D | undefined;
+    readonly hitArea?: Rectangle2D | undefined;
+    readonly touchEnabled?: boolean;
+    readonly touchChildren?: boolean;
+}
+export interface UiDisplayOperations {
+    createWrapper(scope: Scope): DisplayObjectContainer;
+    validateContent(content: DisplayObject, scope: Scope): void;
+    prepare(root: DisplayObjectContainer, updates: readonly UiDisplayUpdate[]): object;
+    commit(token: object): void;
+    detach(root: DisplayObjectContainer): void;
+    disposeWrapper(wrapper: DisplayObjectContainer): void;
+    assertStage(): void;
+    /** Authenticated root-only presentation; does not traverse/rebuild its content. */
+    presentRoot(root: DisplayObjectContainer, value: Readonly<{
+        x: number;
+        y: number;
+        visible: boolean;
+        interactive: boolean;
+        index?: number;
+    }>): void;
+    /** Lifetime revocation, like detach: remains legal while the owning Scope/Engine closes. */
+    releaseRoot(root: DisplayObjectContainer, value: Readonly<{
+        x: number;
+        y: number;
+        visible: boolean;
+    }>): void;
+}
+/** Create a single root publication authority over the original genuine Stage. */
+export function createUiDisplayOperations(stage: Stage): UiDisplayOperations;
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/layout.d.ts' {
+import type { UiLayoutNode, UiLayoutTree, UiLayoutPlan, UiDirtyKind, UiSize } from '__egret_types_egret2d__/packages/runtime/dist/ui/types.d.ts';
+/** Bounded capture reads each authored property once and retains no mutable child arrays. */
+export function captureUiLayout(tree: UiLayoutNode, limits?: {
+    readonly maxNodes?: number;
+    readonly maxDepth?: number;
+}): UiLayoutTree;
+/** One postorder measure and preorder arrange. No convergence callbacks or live scene writes. */
+export function planUiLayout(tree: UiLayoutTree, viewport: UiSize, density: number, previous?: UiLayoutPlan, dirty?: ReadonlyMap<string, UiDirtyKind>): UiLayoutPlan;
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/types.d.ts' {
+/** Numeric implementation contracts; Engine owns display and source admission. */
+export type UiDirtyKind = 'measure' | 'arrange' | 'paint' | 'interaction' | 'semantic';
+export interface UiSize {
+    readonly width: number;
+    readonly height: number;
+}
+export interface UiMeasureInput {
+    readonly availableWidth: number;
+    readonly availableHeight: number;
+    readonly density: number;
+}
+export interface UiMeasurement extends UiSize {
+    readonly dependencyRevision: number;
+}
+export interface UiFill {
+    readonly color: number;
+    readonly alpha?: number;
+}
+export interface UiLayoutNode {
+    readonly id: string;
+    readonly kind: 'leaf' | 'row' | 'column' | 'virtualList';
+    readonly explicitWidth?: number;
+    readonly explicitHeight?: number;
+    readonly minWidth?: number;
+    readonly minHeight?: number;
+    readonly maxWidth?: number;
+    readonly maxHeight?: number;
+    readonly padding?: number;
+    readonly gap?: number;
+    readonly crossAlign?: 'start' | 'center' | 'end' | 'stretch';
+    readonly children?: readonly UiLayoutNode[];
+    readonly measure?: (input: UiMeasureInput) => UiMeasurement;
+    readonly fill?: UiFill;
+    readonly source?: unknown;
+    readonly initialScrollOffset?: number;
+}
+export interface UiLayoutTree {
+    readonly root: UiLayoutNode;
+    readonly nodes: ReadonlyMap<string, UiLayoutNode>;
+}
+export interface UiLayoutBox extends UiSize {
+    readonly id: string;
+    readonly parentId: string | undefined;
+    readonly order: number;
+    readonly x: number;
+    readonly y: number;
+    readonly innerX: number;
+    readonly innerY: number;
+    readonly innerWidth: number;
+    readonly innerHeight: number;
+    readonly clip: boolean;
+    readonly dependencyRevision: number;
+}
+export interface UiLayoutPlan {
+    readonly boxes: readonly UiLayoutBox[];
+    readonly measurementCalls: number;
+    readonly reusedMeasurements: number;
+}
+export interface UiHeightRecord {
+    readonly key: string;
+    readonly contentVersion: number;
+    readonly estimatedHeight: number;
+}
+export interface UiHeightUpdate {
+    readonly key: string;
+    readonly contentVersion: number;
+    readonly height: number;
+}
+export interface UiScrollAnchor {
+    readonly key: string;
+    readonly offset: number;
+}
+export interface UiRowRange {
+    readonly start: number;
+    readonly end: number;
+    readonly visibleStart: number;
+    readonly visibleEnd: number;
+}
+export interface UiHeightView {
+    readonly size: number;
+    readonly totalHeight: number;
+    readonly measuredCount: number;
+    keyAt(index: number): string;
+    versionAt(index: number): number;
+    heightAt(index: number): number;
+    indexOf(key: string): number;
+    prefix(end: number): number;
+    find(offset: number): number;
+    range(scroll: number, viewport: number, overscan?: number): UiRowRange;
+    anchor(scroll: number): UiScrollAnchor | undefined;
+    clampScroll(scroll: number, viewport: number): number;
+    preserveAnchor(anchor: UiScrollAnchor | undefined, old: UiHeightView, viewport: number): number;
+}
+export interface UiHeightJournal extends UiHeightView {
+    readonly cellWork: number;
+    readonly changedCount: number;
+    apply(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/heightIndex.d.ts' {
+import type { UiHeightRecord, UiHeightUpdate, UiHeightView, UiHeightJournal, UiRowRange, UiScrollAnchor } from '__egret_types_egret2d__/packages/runtime/dist/ui/types.d.ts';
+abstract class HeightView implements UiHeightView {
+    abstract readonly size: number;
+    abstract readonly totalHeight: number;
+    abstract readonly measuredCount: number;
+    abstract keyAt(i: number): string;
+    abstract versionAt(i: number): number;
+    abstract heightAt(i: number): number;
+    abstract indexOf(k: string): number;
+    protected abstract cell(i: number): number;
+    prefix(end: number): number;
+    find(offset: number): number;
+    clampScroll(scroll: number, viewport: number): number;
+    range(scroll: number, viewport: number, overscan?: number): UiRowRange;
+    anchor(scroll: number): UiScrollAnchor | undefined;
+    preserveAnchor(anchor: UiScrollAnchor | undefined, old: UiHeightView, viewport: number): number;
+}
+/** O(n) structural rebuild; point candidates retain only sparse changed cells. */
+export class UiHeightIndex extends HeightView {
+    #private;
+    constructor(records: readonly UiHeightRecord[], width: number, density: number, previous?: UiHeightIndex);
+    get size(): number;
+    get totalHeight(): number;
+    get measuredCount(): number;
+    /** Numeric typed-array bytes only; string, map and JS heap storage excluded. */
+    get logicalBytes(): number;
+    keyAt(i: number): string;
+    versionAt(i: number): number;
+    heightAt(i: number): number;
+    indexOf(k: string): number;
+    protected cell(i: number): number;
+    stageHeights(updates: readonly UiHeightUpdate[]): UiHeightJournal;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/controls.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+/**
+ * Reusable movement and action controls over the existing contact stream.
+ *
+ * These own control state only: they add no host listener, scheduler or gesture framework, and they
+ * do not decide routing. A control takes one contact at most, refuses a second rather than stealing
+ * it, and always ends at exactly one released value so a suspended or disposed control can never
+ * leave an action held.
+ */
+export interface MovementValue {
+    readonly x: number;
+    readonly y: number;
+}
+interface MovementGeometry {
+    /** Full-deflection distance: target-local when center is given, stage units otherwise. */
+    readonly radius: number;
+    /** Distance at or below which the control reports rest. Defaults to a tenth of the radius. */
+    readonly deadZone?: number;
+    /** Fixed point in target-local units. Omit to use the contact's own stage-space origin. */
+    readonly center?: MovementValue;
+}
+/** A movement control to make: its input and target, its geometry, and what it calls. */
+export interface MovementControlOptions extends MovementGeometry {
+    readonly input: PointerInput;
+    /** The surface that owns this control; contacts routed elsewhere are not claimed. */
+    readonly target: DisplayObject;
+    readonly onMovement?: (value: MovementValue) => void;
+}
+/** A virtual stick: where it points now, whether it is held, and calls that set or disable it. */
+export interface MovementControl {
+    readonly value: MovementValue;
+    readonly active: boolean;
+    readonly enabled: boolean;
+    /** Keyboard or scripted equivalents issue movement through the same value. */
+    setDirection(x: number, y: number): void;
+    /** Replace the geometry. A change retires the held contact and returns to rest. */
+    setGeometry(geometry: MovementGeometry): void;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** An action control to make: its input and target, and what is called when it is activated or pressed. */
+export interface ActionControlOptions {
+    readonly input: PointerInput;
+    readonly target: DisplayObject;
+    /** Pointer-only release policy. Defaults to capturedRelease, preserving captured delivery. */
+    readonly activation?: 'capturedRelease' | 'releaseInside' | 'tap';
+    /** For tap only: maximum excursion from down, in stage units. Defaults to 12. */
+    readonly tapTolerance?: number;
+    readonly onActivate?: () => void;
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** A button control: whether it is pressed, how often it was activated, and calls that press or disable it. */
+export interface ActionControl {
+    readonly pressed: boolean;
+    readonly enabled: boolean;
+    readonly activationCount: number;
+    /** Keyboard or scripted equivalents share the pointer activation path. */
+    press(): void;
+    release(): void;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** A virtual stick on a target: dragging from its contact origin or a fixed center gives a direction. */
+export function createMovementControl(options: MovementControlOptions): MovementControl;
+/** A button on a target: a captured press and release activates it by default. */
+export function createActionControl(options: ActionControlOptions): ActionControl;
+/** A selection item's action still has its existing delivery path; reporting also reads its group's enable state. */
+export function createSelectionItemAction(options: ActionControlOptions, reportEnabled: () => boolean): ActionControl;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/stateControls.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { HoverInput } from '__egret_types_egret2d__/packages/engine/dist/input/hoverInputTypes.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+/**
+ * Hover, toggle and single-selection state for controls an application draws itself.
+ *
+ * Like the movement and action controls these own state only. They add no host listener and draw
+ * nothing: the application paints each state, and binds keys to the same methods a pointer reaches.
+ */
+export interface HoverControlOptions {
+    readonly hover: HoverInput;
+    /** The surface of the control. A pointer over it or over one of its descendants hovers it. */
+    readonly target: DisplayObject;
+    readonly onHoverChange?: (hovered: boolean) => void;
+}
+/** Whether a pointer hovers over a target; dispose of it to stop. */
+export interface HoverControl {
+    /** Whether an enabled control has a pointer over it. */
+    readonly hovered: boolean;
+    readonly enabled: boolean;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** A toggle to make: its input and target, whether it starts checked, and what it calls. */
+export interface ToggleControlOptions {
+    readonly input: PointerInput;
+    readonly target: DisplayObject;
+    /** The value it starts with. Defaults to false. */
+    readonly checked?: boolean;
+    readonly onChange?: (checked: boolean) => void;
+    readonly onPressChange?: (pressed: boolean) => void;
+    /** Pointer-only release policy of a press, as an action control's: capturedRelease (default), releaseInside or tap. */
+    readonly activation?: 'capturedRelease' | 'releaseInside' | 'tap';
+    /** With activation 'tap': how far a press may move and still count, in logical stage units. 12 by default. */
+    readonly tapTolerance?: number;
+}
+/** A checkbox or switch: whether it is checked and pressed, and calls that toggle or set it. */
+export interface ToggleControl {
+    readonly checked: boolean;
+    readonly pressed: boolean;
+    readonly enabled: boolean;
+    /** One activation, as a completed press is: the value flips and the change is reported. */
+    toggle(): void;
+    /** Sets the value without an activation. A change is reported only when the value differs. */
+    setChecked(checked: boolean): void;
+    /** Keyboard or scripted equivalents share the pointer activation path. */
+    press(): void;
+    release(): void;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** One item of a selection group: its key, its target and whether it can be chosen. */
+export interface SelectionItem {
+    readonly key: string;
+    readonly target: DisplayObject;
+    /** Defaults to true. A disabled item is skipped by movement and refuses a press. */
+    readonly enabled?: boolean;
+}
+/** A selection group to make: its input and items, the one selected, whether it wraps, and what it calls. */
+export interface SelectionGroupOptions {
+    readonly input: PointerInput;
+    /** One to 256 items with distinct keys and distinct targets, in the order movement follows. */
+    readonly items: readonly SelectionItem[];
+    /** The key selected at first. Without it nothing is selected until an item is chosen. */
+    readonly selected?: string;
+    /** Whether movement past either end continues at the other. Defaults to true. */
+    readonly wrap?: boolean;
+    readonly onChange?: (selected: string, previous: string | undefined) => void;
+    /** Pointer-only release policy of a press, as an action control's: capturedRelease (default), releaseInside or tap. */
+    readonly activation?: 'capturedRelease' | 'releaseInside' | 'tap';
+    /** With activation 'tap': how far a press may move and still count, in logical stage units. 12 by default. */
+    readonly tapTolerance?: number;
+}
+/** One of several: a radio group, a segmented control, or a listbox with a single selection. */
+export interface SelectionGroup {
+    readonly selected: string | undefined;
+    readonly keys: readonly string[];
+    readonly enabled: boolean;
+    /** Selects an enabled item. Returns whether the selection changed. */
+    select(key: string): boolean;
+    /** Move the selection among the enabled items. Each returns whether it changed. */
+    next(): boolean;
+    previous(): boolean;
+    first(): boolean;
+    last(): boolean;
+    isItemEnabled(key: string): boolean;
+    /** A disabled item that is selected stays selected. */
+    setItemEnabled(key: string, enabled: boolean): void;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** Tells whether a pointer hovers over a target. */
+export function createHoverControl(options: HoverControlOptions): HoverControl;
+/** A checkbox or switch on a target: a press and release inside it toggles it. */
+export function createToggleControl(options: ToggleControlOptions): ToggleControl;
+/** Radio buttons or tabs: one item of the group is selected at a time. */
+export function createSelectionGroup(options: SelectionGroupOptions): SelectionGroup;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { HoverInput } from '__egret_types_egret2d__/packages/engine/dist/input/hoverInputTypes.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+/**
+ * The scroll position of one axis of a clipped viewport an application draws itself.
+ *
+ * It owns the offset only. The wheel arrives from the hover input, a drag of the scrollbar thumb
+ * from the contact input, and keys through its methods. The application moves its content and
+ * draws its thumb from what the control reports. Panning the content with a finger is a gesture
+ * and is not recognized here.
+ */
+export type ScrollAxis = 'x' | 'y';
+/** How the wheel scrolls: the hover input, the target, and how far one line is. */
+export interface ScrollWheelOptions {
+    readonly hover: HoverInput;
+    /** The viewport. A wheel over it or over a descendant scrolls. */
+    readonly target: DisplayObject;
+    /** Logical units of one wheel line. Defaults to 40. */
+    readonly lineLength?: number;
+    /**
+     * Reads the other axis of the wheel when its own is still: an ordinary mouse wheel, which turns only up and down,
+     * then scrolls a sideways list. Leave it off for a list inside a page that scrolls the other way, whose wheel should
+     * scroll the page. Defaults to false.
+     */
+    readonly crossAxis?: boolean;
+}
+/** A scroll thumb to drag: its input and target, its track's length and its shortest length. */
+export interface ScrollThumbOptions {
+    readonly input: PointerInput;
+    /** The thumb of the scrollbar. One contact drags it. */
+    readonly target: DisplayObject;
+    /** Length of the track the thumb moves along, in logical units. */
+    readonly trackLength: number;
+    /** The shortest the thumb is drawn. Defaults to 16, and is never more than the track. */
+    readonly minimumLength?: number;
+}
+/** A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. */
+export interface ScrollControlOptions {
+    /** The axis of the stage the offset moves along. Defaults to 'y'. */
+    readonly axis?: ScrollAxis;
+    /** Lengths of the viewport and of the content along the axis, in logical units. */
+    readonly viewportLength: number;
+    readonly contentLength: number;
+    /** Where it starts. Defaults to 0 and is clamped to the range. */
+    readonly offset?: number;
+    readonly wheel?: ScrollWheelOptions;
+    readonly thumb?: ScrollThumbOptions;
+    readonly onScroll?: (offset: number) => void;
+    readonly onDragChange?: (dragging: boolean) => void;
+}
+/** Where the thumb is on its track and how long it is. */
+export interface ScrollThumb {
+    /** Where the thumb begins on its track, and how long it is, in logical units. */
+    readonly start: number;
+    readonly length: number;
+}
+/** Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. */
+export interface ScrollControl {
+    readonly axis: ScrollAxis;
+    readonly offset: number;
+    /** The largest offset: the content that does not fit, or zero. */
+    readonly maximum: number;
+    readonly viewportLength: number;
+    readonly contentLength: number;
+    /** Present when a thumb was given. A thumb as long as its track means nothing can scroll. */
+    readonly thumb: ScrollThumb | undefined;
+    readonly dragging: boolean;
+    readonly enabled: boolean;
+    /** Each returns whether the offset changed. */
+    scrollTo(offset: number): boolean;
+    scrollBy(delta: number): boolean;
+    /** One wheel line, or one viewport less one line, toward the end (1) or the start (-1). */
+    line(direction: 1 | -1): boolean;
+    page(direction: 1 | -1): boolean;
+    toStart(): boolean;
+    toEnd(): boolean;
+    /** New lengths after a layout or a change of content. The offset is clamped to the new range. */
+    setLengths(viewportLength: number, contentLength: number): void;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** Scrolls content past a viewport along one axis, by wheel, by dragging a thumb, or by calls. */
+export function createScrollControl(options: ScrollControlOptions): ScrollControl;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/textFieldControl.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+/**
+ * The state of a text field an application draws itself: its text, and whether it is being edited.
+ *
+ * The control types nothing. A completed press, a key or a request of assistive technology begins
+ * an edit, and the control asks an editor to show a field over the place the application names.
+ * The platform text input of the browser is such an editor, so an input method, an on-screen
+ * keyboard and paste are the platform's own. When the editor commits, the control has the text.
+ */
+export interface TextFieldRectangle {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+/** A text field's value after a change, and whether a composition is under way. */
+export interface TextFieldChange {
+    readonly value: string;
+    /** True while an input method still holds provisional text. */
+    readonly composing: boolean;
+}
+/** What the control adds to the presentation of a field when it opens one. */
+export interface TextFieldSession {
+    readonly value: string;
+    readonly multiline: boolean;
+    readonly password: boolean;
+    readonly maxLength?: number;
+    readonly placeholder?: string;
+    readonly label?: string;
+    readonly onChange: (change: TextFieldChange) => void;
+    readonly onCommit: (value: string) => void;
+    readonly onCancel: () => void;
+}
+/**
+ * Shows one field at a time. Opening a field while another is open cancels that one first, and
+ * every session ends with exactly one `onCommit` or `onCancel`.
+ */
+export interface TextFieldEditor<Request> {
+    open(request: Request): void;
+    commit(): void;
+    cancel(): void;
+    setValue(value: string): void;
+}
+/** A text field to make: its input, target and editor, its value and limits, its labels, and what it calls. */
+export interface TextFieldControlOptions<Presentation extends TextFieldRectangle> {
+    readonly input: PointerInput;
+    /** The surface of the field. A completed press on it begins an edit. */
+    readonly target: DisplayObject;
+    readonly editor: TextFieldEditor<Presentation & TextFieldSession>;
+    /**
+     * Where the field is on the stage and how its text looks, asked each time an edit begins.
+     * Whatever else the editor's request has (a font, a colour) is passed through.
+     */
+    readonly field: () => Presentation;
+    /** The text it starts with. Defaults to the empty string. */
+    readonly value?: string;
+    readonly multiline?: boolean;
+    /** Hidden characters. A password is a single line. */
+    readonly password?: boolean;
+    /** Most characters, counted as code points: one Chinese character or one emoji counts once. */
+    readonly maxLength?: number;
+    readonly placeholder?: string;
+    /** The accessible name the editor gives its field. */
+    readonly label?: string;
+    /** The text changed: an edit was committed with other text, or `setValue` set other text. */
+    readonly onChange?: (value: string, previous: string) => void;
+    /** The text in the open field changed. It is not the value until the edit is committed. */
+    readonly onInput?: (change: TextFieldChange) => void;
+    readonly onEditingChange?: (editing: boolean) => void;
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** A text field: its value and draft, whether it is being edited, and calls that edit, commit or cancel. */
+export interface TextFieldControl {
+    /** The committed text. */
+    readonly value: string;
+    /** The text of the open field, and the value when none is open. */
+    readonly draft: string;
+    readonly composing: boolean;
+    readonly editing: boolean;
+    readonly pressed: boolean;
+    readonly enabled: boolean;
+    /** Begins an edit, as a completed press does. Returns whether one began. */
+    edit(): boolean;
+    /** Ends the edit and keeps its text. Nothing happens when no edit is open. */
+    commit(): void;
+    /** Ends the edit and keeps the text from before it. */
+    cancel(): void;
+    /** Sets the text without an edit. While a field is open its text is replaced as well. */
+    setValue(value: string): void;
+    /** Keyboard or scripted equivalents share the pointer activation path. */
+    press(): void;
+    release(): void;
+    /** Disabling cancels an open edit. */
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** A text field on a target: pressing it opens the platform's editing, and the value is committed or cancelled. */
+export function createTextFieldControl<Presentation extends TextFieldRectangle>(options: TextFieldControlOptions<Presentation>): TextFieldControl;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/rangeControl.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+/**
+ * One value out of a range, for a slider an application draws itself: a volume, a share, an amount.
+ *
+ * It owns the value only. A press on the track moves the value to where it is pressed and the same
+ * contact then drags it; keys reach its methods. The application draws the track and the thumb from
+ * what the control reports.
+ */
+export type RangeAxis = 'x' | 'y';
+/** A range control to make: its input and target, its axis and track, its range and step, and what it calls. */
+export interface RangeControlOptions {
+    readonly input: PointerInput;
+    /** The track. A press on it or on something inside it moves the value there. */
+    readonly target: DisplayObject;
+    /** The axis of the track in its own coordinates. Defaults to 'x'. Along 'y' the value grows upward. */
+    readonly axis?: RangeAxis;
+    /** Where the track begins along its axis, in the coordinates of the target. Defaults to 0. */
+    readonly start?: number;
+    /** How long the track is along its axis, in the coordinates of the target. */
+    readonly length: number;
+    /** The ends of the range. Default to 0 and 100. */
+    readonly min?: number;
+    readonly max?: number;
+    /** The distance between two values, counted from `min`. Defaults to 1. The far end is always a value. */
+    readonly step?: number;
+    /** Where it starts. Defaults to `min`, and is brought to a value of the range. */
+    readonly value?: number;
+    readonly onChange?: (value: number, previous: number) => void;
+    readonly onDragChange?: (dragging: boolean) => void;
+}
+/** A slider: its value and range, whether it is dragged, and calls that set or step it. */
+export interface RangeControl {
+    readonly value: number;
+    readonly min: number;
+    readonly max: number;
+    readonly step: number;
+    /** The value as a share of the range, from 0 to 1: where the thumb is drawn along the track. */
+    readonly fraction: number;
+    readonly dragging: boolean;
+    readonly enabled: boolean;
+    /** Sets the value without a press or a key, also while disabled. It is brought to a value of the range. Returns whether it changed. */
+    setValue(value: number): boolean;
+    /** One activation from a key or a script: so many steps up, or down when negative. Nothing while disabled. */
+    stepBy(steps: number): boolean;
+    toMin(): boolean;
+    toMax(): boolean;
+    setEnabled(enabled: boolean): void;
+    dispose(): void;
+}
+/** A slider on a target: dragging along its track or pressing keys sets a value between its least and greatest. */
+export function createRangeControl(options: RangeControlOptions): RangeControl;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/controlKeys.d.ts' {
+import type { DisplayObject, EventType } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { KeyboardCancelPayload, KeyboardKeyPayload } from '__egret_types_egret2d__/packages/engine/dist/input/keyboardInputTypes.d.ts';
+/**
+ * The usual keys of the controls an application draws itself.
+ *
+ * A binding listens for the keys the keyboard input delivers to one display object and calls the
+ * control a pointer already reaches. It adds no host listener and moves no focus. A key that a
+ * display object below has taken, and a key held with Alt, Control or the platform key, is left
+ * alone.
+ */
+/** The keyboard input, or anything that delivers its three key events. */
+export interface ControlKeysSource {
+    readonly events: {
+        readonly keyDown: EventType<KeyboardKeyPayload>;
+        readonly keyUp: EventType<KeyboardKeyPayload>;
+        readonly cancel: EventType<KeyboardCancelPayload>;
+    };
+}
+interface ControlKeysTarget {
+    readonly keyboard: ControlKeysSource;
+    /** The display object that takes the focus, or one above it: keys rise through the tree. */
+    readonly target: DisplayObject;
+}
+/** Space or Enter, released, activates. A hold that loses the focus activates nothing. */
+export interface ActionKeysOptions extends ControlKeysTarget {
+    readonly kind: 'action';
+    readonly control: {
+        readonly enabled: boolean;
+        press(): void;
+        release(): void;
+    };
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** Keys for a toggle: which kind of toggle, the control, and what is called when its press changes. */
+export interface ToggleKeysOptions extends ControlKeysTarget {
+    readonly kind: 'toggle';
+    readonly control: {
+        readonly enabled: boolean;
+        toggle(): void;
+    };
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** The field opens when the key is released, so that the key types nothing into it. */
+export interface TextFieldKeysOptions extends ControlKeysTarget {
+    readonly kind: 'textField';
+    readonly control: {
+        readonly enabled: boolean;
+        edit(): boolean;
+    };
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** Arrow keys move the selection, Home and End go to its ends. A held key repeats. */
+export interface SelectionKeysOptions extends ControlKeysTarget {
+    readonly kind: 'selection';
+    readonly control: {
+        readonly enabled: boolean;
+        next(): boolean;
+        previous(): boolean;
+        first(): boolean;
+        last(): boolean;
+    };
+    /** Which arrow keys move it. Defaults to 'both'. */
+    readonly orientation?: 'horizontal' | 'vertical' | 'both';
+}
+/** The arrow keys of its axis, Page Up, Page Down, Home and End. A key that moved nothing is left to whatever is outside. */
+export interface ScrollKeysOptions extends ControlKeysTarget {
+    readonly kind: 'scroll';
+    readonly control: {
+        readonly enabled: boolean;
+        readonly axis: 'x' | 'y';
+        line(direction: 1 | -1): boolean;
+        page(direction: 1 | -1): boolean;
+        toStart(): boolean;
+        toEnd(): boolean;
+    };
+}
+/** Arrow keys move the value by one step, Page Up and Page Down by a page of steps, Home and End go to its ends. A held key repeats. */
+export interface RangeKeysOptions extends ControlKeysTarget {
+    readonly kind: 'range';
+    readonly control: {
+        readonly enabled: boolean;
+        stepBy(steps: number): boolean;
+        toMin(): boolean;
+        toMax(): boolean;
+    };
+    /** Which arrow keys move it: Right and Left, Up and Down, or all four. Defaults to 'both'. Right and Up raise the value. */
+    readonly orientation?: 'horizontal' | 'vertical' | 'both';
+    /** How many steps Page Up and Page Down move. Defaults to 10. */
+    readonly page?: number;
+}
+/** The keys that are down give the direction; opposite keys cancel each other. */
+export interface MovementKeysOptions extends ControlKeysTarget {
+    readonly kind: 'movement';
+    readonly control: {
+        readonly enabled: boolean;
+        setDirection(x: number, y: number): void;
+    };
+    /** Arrow keys, the W A S D positions of the keyboard, or both. Defaults to 'both'. */
+    readonly keys?: 'arrows' | 'wasd' | 'both';
+    readonly onPressChange?: (pressed: boolean) => void;
+}
+/** Keys for one control: an action, a toggle, a text field or a selection group. */
+export type ControlKeysOptions = ActionKeysOptions | ToggleKeysOptions | TextFieldKeysOptions | SelectionKeysOptions | ScrollKeysOptions | RangeKeysOptions | MovementKeysOptions;
+/** Keys bound to a control: which are pressed now; dispose of it to unbind them. */
+export interface ControlKeys {
+    /** Whether a key of this binding is held: an activation that waits for its release, or a direction. */
+    readonly pressed: boolean;
+    dispose(): void;
+}
+/** Binds the keyboard to a control: Space and Enter press an action or a toggle, arrows move a selection. */
+export function createControlKeys(options: ControlKeysOptions): ControlKeys;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/layers.d.ts' {
+import type { UiLayerManager, UiLayerManagerOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/layerTypes.d.ts';
+/** Optional Root composition. Intent changes never publish during routed application callbacks. */
+export function createUiLayerManager(options: UiLayerManagerOptions): UiLayerManager;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/layerTypes.d.ts' {
+import type { Rectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { Scope as EngineScope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+import type { KeyboardInput } from '__egret_types_egret2d__/packages/engine/dist/input/keyboardInputTypes.d.ts';
+import type { UiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+/** What a layer is anchored to: a leaf of the tree, or a row of a list. */
+export type UiLayerTarget = Readonly<{
+    kind: 'leaf';
+    id: string;
+}> | Readonly<{
+    kind: 'row';
+    listId: string;
+    key: string;
+}>;
+/** Where a layer is placed beside its target: on which side, how aligned, and how far from it. */
+export interface UiLayerAnchor {
+    readonly root: UiRoot;
+    readonly target: UiLayerTarget;
+    readonly placement?: 'below' | 'above';
+    /** Which edges meet across the anchor: its start and the overlay's (the default), their centres, or their ends. */
+    readonly align?: 'start' | 'center' | 'end';
+    readonly gap?: number;
+}
+/** A layer manager to make: its engine, scope and input, its viewport and limits. */
+export interface UiLayerManagerOptions {
+    readonly engine: Engine;
+    readonly scope: EngineScope;
+    readonly input: PointerInput;
+    readonly keyboard?: KeyboardInput;
+    readonly viewport: Rectangle2D;
+    readonly maxLayers?: number;
+    readonly editorPolicy?: 'commit' | 'cancel';
+    /** Request the caller's existing UI publication/capture path, never a second loop. */
+    readonly onInvalidate?: () => void;
+}
+/** A layer to open: its id and root, its kind and anchor, where focus goes, how it closes, and its backdrop. */
+export interface UiLayerOptions {
+    readonly id: string;
+    readonly root: UiRoot;
+    readonly kind: 'base' | 'popup' | 'modal';
+    readonly anchor?: UiLayerAnchor;
+    readonly initialFocus?: Readonly<{
+        listId: string;
+        key: string;
+    }>;
+    readonly closeOnEscape?: boolean;
+    readonly closeOnOutside?: boolean;
+    readonly backdropColor?: number;
+    readonly backdropAlpha?: number;
+}
+/** An open layer; dispose of it to close it. */
+export interface UiLayerRegistration {
+    readonly id: string;
+    dispose(): void;
+}
+/** What committing the layers did, and any errors after the commit. */
+export interface UiLayerCommitResult {
+    readonly kind: 'committed' | 'unchanged' | 'pending' | 'closed';
+    readonly revision: number;
+    readonly postCommitErrors: readonly unknown[];
+}
+/** The layers as they are now: committed and desired stacks, each layer, and counters. */
+export interface UiLayerSnapshot {
+    readonly state: 'open' | 'closed';
+    readonly committedRevision: number;
+    readonly desiredRevision: number;
+    readonly viewport: Rectangle2D;
+    readonly openStack: readonly string[];
+    readonly desiredStack: readonly string[];
+    readonly layers: readonly Readonly<{
+        id: string;
+        kind: UiLayerOptions['kind'];
+        visible: boolean;
+        pointerEnabled: boolean;
+        keyboardEnabled: boolean;
+        origin: Readonly<{
+            x: number;
+            y: number;
+        }>;
+    }>[];
+    readonly counters: Readonly<{
+        registered: number;
+        open: number;
+        backdrops: number;
+    }>;
+}
+/** Stage intents, publish participating roots, then sync before editor placement/capture. */
+export interface UiLayerManager {
+    register(options: UiLayerOptions): UiLayerRegistration;
+    open(id: string): void;
+    close(id: string): void;
+    setViewport(viewport: Rectangle2D): void;
+    sync(): UiLayerCommitResult;
+    snapshot(): UiLayerSnapshot;
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/screenStack.d.ts' {
+import type { CancellationSignal } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+/** Where a screen goes: a page of the stack, a popup over the pages, or a modal, of which one is shown at a time. */
+export type UiScreenLayer = 'page' | 'popup' | 'modal';
+/** What a screen is told. Every call is optional; one that throws does not stop the stack. */
+export interface UiScreenHandle {
+    /** It is now on the screen. */
+    show?(): void;
+    /** It is no longer on the screen, just before `close`. */
+    hide?(): void;
+    /** A full-screen page opened over it: hide it, and pause what moves in it. */
+    cover?(): void;
+    /** The page over it closed: show it again, and go on. */
+    reveal?(): void;
+    /** It is the screen in front, the one that takes input. */
+    activate?(): void;
+    /** Another screen is in front of it now. */
+    deactivate?(): void;
+    /** It has closed: let go of what it made. */
+    close?(): void;
+}
+/** What a screen is given when it is made: its parameters, how it closes itself, and whether it is covered. */
+export interface UiScreenContext<P = undefined, R = undefined> {
+    readonly params: P;
+    /** Closes this screen, giving `result` to whoever opened it. */
+    close(result?: R): void;
+    /** Aborted when this screen closes: hand it to what the screen starts, such as a request. */
+    readonly signal: CancellationSignal;
+    /** Whether a full-screen page is over it now. */
+    readonly covered: boolean;
+    /** Whether it is the screen in front now. */
+    readonly active: boolean;
+}
+/** A kind of screen: its name, its layer, what the back key does on it, and how it is made. */
+export interface UiScreenDefinition<P = undefined, R = undefined> {
+    /** A name for the screen, unique in a stack: letters, digits, `.`, `-` and `_`. */
+    readonly id: string;
+    readonly layer: UiScreenLayer;
+    /** For a page: whether it hides the pages under it. True unless false is given. */
+    readonly fullScreen?: boolean;
+    /** What the back key does while it is in front: close it (the default), nothing, or what the function does. */
+    readonly back?: 'close' | 'none' | (() => void);
+    /** Makes the screen. It may return a promise: the screen opens when it settles. */
+    open(context: UiScreenContext<P, R>): UiScreenHandle | void | Promise<UiScreenHandle | void>;
+}
+/** A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. */
+export interface UiScreenStackOptions {
+    /** How many screens may be open or waiting at once: 32 unless given, at most 256. */
+    readonly maxScreens?: number;
+    /** Told of a failure of a screen's handle when an earlier one was already given to the caller. */
+    readonly onError?: (cause: unknown) => void;
+}
+/** The stack as it is now, by the screens' ids. */
+export interface UiScreenStackSnapshot {
+    readonly state: 'open' | 'closed';
+    /** Pages from the bottom up, popups from the bottom up, the modal shown and those waiting their turn. */
+    readonly pages: readonly string[];
+    readonly popups: readonly string[];
+    readonly modal: string | undefined;
+    readonly waiting: readonly string[];
+    /** The screen in front, which takes input; undefined when none is open. */
+    readonly active: string | undefined;
+    /** The pages a full-screen page above hides. */
+    readonly covered: readonly string[];
+}
+/** Pages, popups and modals, opened and closed in turn. */
+export interface UiScreenStack {
+    /**
+     * Opens a screen with its parameters, after what was asked before is done. The promise settles when it closes:
+     * with what it gave to `close`, or undefined. Opening a screen that is open, or opening, with equal parameters gives
+     * the same promise; with other parameters it is refused.
+     */
+    open<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
+    /** Closes a screen, giving `result` to whoever opened it. A screen not open is left alone. */
+    close<R>(screen: UiScreenDefinition<never, R> | UiScreenDefinition<any, R>, result?: R): Promise<void>;
+    /** Closes the page on top, if any, and opens `screen` as a page in its place. */
+    replace<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
+    /**
+     * What the back key does: to the screen in front, what its `back` says. A page with nothing over it and no page
+     * under it is not closed. True when something was done.
+     */
+    back(): Promise<boolean>;
+    /** Closes every screen over `screen`, which stays. */
+    popTo(screen: UiScreenDefinition<any, any>): Promise<void>;
+    /** Closes every screen of a layer, or of all of them, waiting modals too. */
+    closeAll(layer?: UiScreenLayer): Promise<void>;
+    /** Whether a screen is open, opening or waiting. */
+    isOpen(screen: UiScreenDefinition<any, any>): boolean;
+    /** The screen in front, or undefined. */
+    readonly active: UiScreenDefinition<any, any> | undefined;
+    snapshot(): UiScreenStackSnapshot;
+    /** Calls `listener` with the stack after each change. Returns its removal. */
+    onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
+    /** Closes every screen, then refuses what is asked after. */
+    dispose(): Promise<void>;
+}
+/**
+ * Makes a screen stack. Each call that changes it waits for the ones before, so a screen opened from a button while
+ * another is being made opens after it. Screens are told, in this order: when one opens, `show`, then `cover` on the
+ * pages it hides, then `deactivate` on the screen that was in front and `activate` on the new one; when one closes,
+ * `deactivate` if it was in front, `hide`, `close`, then `reveal` and `activate` on what is in front after it.
+ */
+export function createUiScreenStack(options?: UiScreenStackOptions): UiScreenStack;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/gameViewRuntime.d.ts' {
+import { prepareConfirmCopy, planConfirmLayout } from '__egret_types_egret2d__/packages/engine/dist/ui/gameViewConfirm.d.ts';
+import { checkView, planView, createBadges, createRequest, formatCompact, keyCap } from '__egret_types_egret2d__/packages/engine/dist/ui/gameView.d.ts';
+import { createPlayViewSession, pointerTapActivation, semanticTapActivation, directViewActivation, viewTapActivation, rectanglePolygon, polygonBounds, intersectClipPolygons, clippedDisplayRect, createPlayViewScrolls } from '__egret_types_egret2d__/packages/engine/dist/ui/viewSession.d.ts';
+/** Stable grouped runtime seam for browser adapters using the existing UI entry.
+ * Raw ESM games need no new import-map keys to keep using Play or its old view API.
+ * The optional view entries retain the same function and object identities.
+ */
+export const gameViewRuntime: Readonly<{
+    DEFAULT_VIEW_SKIN: import("__egret_types_egret2d__/packages/engine/dist/ui/gameView.d.ts").ViewSkin;
+    TABLET_SHORT_SIDE: 600;
+    checkView: typeof checkView;
+    planView: typeof planView;
+    createBadges: typeof createBadges;
+    createRequest: typeof createRequest;
+    formatCompact: typeof formatCompact;
+    keyCap: typeof keyCap;
+    createPlayViewSession: typeof createPlayViewSession;
+    pointerTapActivation: typeof pointerTapActivation;
+    semanticTapActivation: typeof semanticTapActivation;
+    directViewActivation: typeof directViewActivation;
+    viewTapActivation: typeof viewTapActivation;
+    rectanglePolygon: typeof rectanglePolygon;
+    polygonBounds: typeof polygonBounds;
+    intersectClipPolygons: typeof intersectClipPolygons;
+    clippedDisplayRect: typeof clippedDisplayRect;
+    createPlayViewScrolls: typeof createPlayViewScrolls;
+    prepareConfirmCopy: typeof prepareConfirmCopy;
+    planConfirmLayout: typeof planConfirmLayout;
+}>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/gameViewConfirm.d.ts' {
+import type { ViewDescription, ViewSkin } from '__egret_types_egret2d__/packages/engine/dist/ui/gameView.d.ts';
+interface ConfirmSpace {
+    readonly width: number;
+    readonly height: number;
+    readonly cssScale: number;
+}
+export interface ConfirmCopy {
+    readonly message: string;
+    readonly title?: string;
+    readonly yes: string;
+    readonly no: string;
+    readonly skin?: Partial<ViewSkin>;
+    readonly noColor: number;
+}
+type Measure = (words: string, size: number, bold: boolean) => number;
+type Graphemes = (words: string) => readonly string[];
+/** Snapshot all copy and theme fields at the point confirm is called, before it takes a turn in the queue. */
+export function prepareConfirmCopy(message: unknown, options: unknown): ConfirmCopy;
+/** A confirm uses view-local safe space; only the touch minimum is converted from CSS pixels. */
+export function planConfirmLayout(copy: ConfirmCopy, screen: ConfirmSpace, measure: Measure, segment?: Graphemes): ViewDescription;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/editing.d.ts' {
+export { createUiTextEditor } from '__egret_types_egret2d__/packages/engine/dist/ui/textEditor.d.ts';
+export type { UiTextEditor, UiTextEditorOptions, UiTextEditorStyle, UiTextEditorStyleInput, UiTextEditorFontSet, UiTextEditorChange, UiTextEditorTarget, UiTextEditorSnapshot, UiTextEditorSetOptions, TextEditSelection } from '__egret_types_egret2d__/packages/engine/dist/ui/textEditorTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/textEditor.d.ts' {
+import type { TextEditState, TextEditSession, TextEditSample, TextEditResult } from '__egret_types_egret2d__/packages/runtime/dist/ui/editing.d.ts';
+import type { ParagraphTextGeometry } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
+import type { UiRootAccess } from '__egret_types_egret2d__/packages/engine/dist/internal/uiRootState.d.ts';
+import type { UiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+import type { UiTextEditor, UiTextEditorOptions, UiTextEditorStyle, UiTextEditorStyleInput, UiTextEditorTarget } from '__egret_types_egret2d__/packages/engine/dist/ui/textEditorTypes.d.ts';
+export interface EditorLogicalBox {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+export interface EditorPresentation {
+    readonly contentRevision: number;
+    readonly source: string;
+    readonly style: UiTextEditorStyle;
+    readonly geometry: ParagraphTextGeometry | undefined;
+    readonly box: EditorLogicalBox;
+    readonly clip: EditorLogicalBox;
+    readonly scaleX: number;
+    readonly scaleY: number;
+    readonly localWidth: number;
+    readonly localHeight: number;
+    readonly rowVisible: boolean;
+}
+interface HostHooks {
+    changed(): void;
+    dispose(): void;
+    viewRetired(): void;
+}
+export interface TextEditorHostPort {
+    readonly engine: object;
+    readonly mode: UiTextEditor['mode'];
+    readonly maxLength: number;
+    snapshot(): ReturnType<TextEditState['snapshot']>;
+    contentRevision(): number;
+    style(): UiTextEditorStyle;
+    begin(): TextEditSession;
+    observe(session: TextEditSession, revision: number, sample: TextEditSample): TextEditResult;
+    compositionStart(session: TextEditSession, revision: number): boolean;
+    compositionUpdate(session: TextEditSession, revision: number, sample: TextEditSample): boolean;
+    compositionEnd(session: TextEditSession, revision: number, sample: TextEditSample): TextEditResult;
+    end(session: TextEditSession, revision: number, how: 'commit' | 'cancel', sample?: TextEditSample): TextEditResult;
+    root(root: UiRoot): UiRootAccess;
+    presentation(root: UiRootAccess, target: UiTextEditorTarget): EditorPresentation | undefined;
+    showNative(value: boolean): void;
+    setStyle(style: UiTextEditorStyleInput): void;
+    release(): void;
+}
+/** Browser-only package alias; the public UI entry never exposes native session operations. */
+export function bindTextEditorHost(editor: UiTextEditor, hooks: HostHooks): TextEditorHostPort;
+/** A text editor drawn by the engine, its text and selection kept by the platform's text input. */
+export function createUiTextEditor(options: UiTextEditorOptions): UiTextEditor;
+export { requireUiEngine as requireEditorEngine } from '__egret_types_egret2d__/packages/engine/dist/internal/uiFactoryState.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/editing.d.ts' {
+export { createTextEditState } from '__egret_types_egret2d__/packages/runtime/dist/ui/textEditState.d.ts';
+export type { TextEditSelection, TextEditSample, TextEditSession, TextEditSnapshot, TextEditResult, TextEditStateOptions, TextEditState } from '__egret_types_egret2d__/packages/runtime/dist/ui/textEditTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/textEditState.d.ts' {
+import type { TextEditState, TextEditStateOptions } from '__egret_types_egret2d__/packages/runtime/dist/ui/textEditTypes.d.ts';
+/** One committed value, one provisional composition and one opaque activation. No history or host globals. */
+export function createTextEditState(options: TextEditStateOptions): TextEditState;
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/ui/textEditTypes.d.ts' {
+/** Source offsets are UTF-16, never glyph indices or guessed advance widths. */
+export interface TextEditSelection {
+    readonly anchor: number;
+    readonly focus: number;
+    readonly affinity?: 'upstream' | 'downstream';
+}
+export interface TextEditSample {
+    readonly value: string;
+    readonly selection: TextEditSelection;
+}
+const sessionBrand: unique symbol;
+export interface TextEditSession {
+    readonly [sessionBrand]: true;
+}
+export interface TextEditSnapshot {
+    readonly state: 'idle' | 'editing' | 'composing' | 'closed';
+    readonly revision: number;
+    readonly value: string;
+    readonly selection: Required<TextEditSelection>;
+    readonly session: TextEditSession | undefined;
+    readonly draft: TextEditSample | undefined;
+}
+export type TextEditResult = 'changed' | 'unchanged' | 'stale';
+export interface TextEditStateOptions {
+    readonly mode: 'single-line' | 'multiline';
+    readonly value?: string;
+    readonly selection?: TextEditSelection;
+    /** At most the existing paragraph profile's 8192 UTF-16 units. */
+    readonly maxLength?: number;
+}
+/** Pure bounded state. The host owns actual composition, selection and undo. */
+export interface TextEditState {
+    readonly mode: TextEditStateOptions['mode'];
+    readonly maxLength: number;
+    snapshot(): TextEditSnapshot;
+    setValue(value: string, selection?: TextEditSelection, expectedRevision?: number, cancelComposition?: boolean): TextEditResult;
+    setSelection(selection: TextEditSelection, expectedRevision?: number): TextEditResult;
+    begin(): TextEditSession;
+    observe(session: TextEditSession, expectedRevision: number, sample: TextEditSample): TextEditResult;
+    beginComposition(session: TextEditSession, expectedRevision: number): boolean;
+    updateComposition(session: TextEditSession, expectedRevision: number, sample: TextEditSample): boolean;
+    endComposition(session: TextEditSession, expectedRevision: number, sample: TextEditSample): TextEditResult;
+    /** Cancel drops provisional composition, retaining ordinary committed edits. */
+    end(session: TextEditSession, expectedRevision: number, mode: 'commit' | 'cancel', sample?: TextEditSample): TextEditResult;
+    dispose(): void;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/internal/uiRootState.d.ts' {
+import type { DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { UiRoot, UiSnapshot, RowRetention } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+import type { KeyboardInput } from '__egret_types_egret2d__/packages/engine/dist/input/keyboardInputTypes.d.ts';
+export type UiRootTarget = Readonly<{
+    kind: 'leaf';
+    id: string;
+}> | Readonly<{
+    kind: 'row';
+    listId: string;
+    key: string;
+}>;
+export interface UiRootContent {
+    readonly content: DisplayObjectContainer;
+    readonly visible: boolean;
+    readonly bindingGeneration?: number;
+    readonly contentVersion?: number;
+}
+export interface UiRootLayerPresentation {
+    readonly x: number;
+    readonly y: number;
+    readonly visible: boolean;
+    readonly pointerEnabled: boolean;
+    readonly keyboardEnabled: boolean;
+    readonly index?: number;
+}
+export interface UiRootLayerState {
+    readonly snapshot: UiSnapshot;
+    readonly ready: boolean;
+    readonly mutable: boolean;
+    readonly lifetimeOpen: boolean;
+    readonly visible: boolean;
+    readonly pointerEnabled: boolean;
+    readonly keyboardEnabled: boolean;
+    readonly input: PointerInput | undefined;
+    readonly keyboard: KeyboardInput | undefined;
+}
+interface RootPort {
+    readonly wrapper: DisplayObjectContainer;
+    state(): 'open' | 'closed';
+    snapshot(): UiSnapshot;
+    lookup(target: UiRootTarget): UiRootContent | undefined;
+    retain(listId: string, key: string): RowRetention;
+    layerState(): UiRootLayerState;
+    presentLayer(value: UiRootLayerPresentation): void;
+    releaseLayer(visible: boolean): void;
+    layerOwnership(active: boolean): void;
+    anchor(target: UiRootTarget): Readonly<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }> | undefined;
+}
+export interface UiRootAccess extends RootPort {
+    onClose(callback: () => void): () => void;
+    onInteractionChange(callback: (active: boolean, policy: 'commit' | 'cancel') => void): () => void;
+    notifyInteraction(policy: 'commit' | 'cancel'): readonly unknown[];
+    claimLayer(owner: object, dismiss: () => boolean): () => void;
+    editorInteractive(): boolean;
+    requestDismiss(): boolean;
+}
+/** The genuine root installs all ports once; structural copies grant no authority. */
+export function registerUiRoot(root: UiRoot, engine: object, port: RootPort): () => readonly unknown[];
+export function requireUiRoot(root: unknown, engine: object): UiRootAccess;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/ui/textEditorTypes.d.ts' {
+import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { TextEditSelection, TextEditSnapshot } from '__egret_types_egret2d__/packages/runtime/dist/ui/editing.d.ts';
+import type { ParagraphCache, ParagraphTextGeometry } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { UiLeafContent, UiLeafPrepareContext, RowBinding, UiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/types.d.ts';
+/** How a text editor's text looks: its fonts and size, line height, locale and direction, colors and alignment. */
+export interface UiTextEditorStyle {
+    readonly fontSet: string;
+    readonly fontFamilies: readonly string[];
+    readonly fontSize: number;
+    readonly lineHeight?: number;
+    readonly locale: string;
+    readonly direction: 'ltr' | 'rtl';
+    readonly fillColor: number;
+    readonly backgroundColor?: number;
+    readonly textAlign?: 'left' | 'right' | 'center' | 'start' | 'end';
+}
+/** Fonts for an editor as a font provider gives them, such as a set of `createBrowserEditorFontProvider`. */
+export interface UiTextEditorFontSet {
+    /** The key of the paragraph font set. */
+    readonly key: string;
+    readonly fontFamilies: readonly string[];
+}
+/**
+ * A style to give an editor: as its style, but `fontSet` may be the font set itself, whose key is taken, and whose
+ * families are taken unless `fontFamilies` is given. With a key alone, `fontFamilies` is needed.
+ */
+export interface UiTextEditorStyleInput extends Omit<UiTextEditorStyle, 'fontSet' | 'fontFamilies'> {
+    readonly fontSet: string | UiTextEditorFontSet;
+    readonly fontFamilies?: readonly string[];
+}
+/** A change to a text editor's content or selection, and what made it. */
+export interface UiTextEditorChange {
+    readonly kind: 'value' | 'style';
+    readonly source: 'native' | 'programmatic';
+    readonly revision: number;
+    readonly contentRevision: number;
+    readonly value: string;
+    readonly selection: Required<TextEditSelection>;
+}
+/** A text editor to make: its engine, scope and cache, its mode, value and limits, its style and size, and what it calls. */
+export interface UiTextEditorOptions {
+    readonly engine: Engine;
+    readonly scope: Scope;
+    readonly cache: ParagraphCache;
+    readonly mode: 'single-line' | 'multiline';
+    readonly value?: string;
+    readonly selection?: TextEditSelection;
+    readonly maxLength?: number;
+    readonly style: UiTextEditorStyleInput;
+    readonly padding?: number;
+    /** Minimum inner content height, independent from natural paragraph metrics. */
+    readonly minHeight?: number;
+    /** Readonly display limit; the native control still edits the complete source. */
+    readonly visibleLines?: number;
+    /** Stage a new existing UI tree/source revision; never run another frame loop. */
+    readonly onChange?: (change: UiTextEditorChange) => void;
+}
+/** What a text editor is drawn in: a leaf of the tree, or a row of a list. */
+export type UiTextEditorTarget = Readonly<{
+    kind: 'leaf';
+    id: string;
+}> | Readonly<{
+    kind: 'row';
+    listId: string;
+    key: string;
+}>;
+/** A text editor as it is now: its content revision, style, and whether the native editor shows. */
+export interface UiTextEditorSnapshot extends Omit<TextEditSnapshot, 'session'> {
+    readonly contentRevision: number;
+    readonly style: UiTextEditorStyle;
+    readonly nativeVisible: boolean;
+    readonly livePresentations: number;
+}
+/** How a value is set: the selection after it, the revision it expects, and whether a composition is cancelled. */
+export interface UiTextEditorSetOptions {
+    readonly selection?: TextEditSelection;
+    readonly expectedRevision?: number;
+    readonly cancelComposition?: boolean;
+}
+const editorBrand: unique symbol;
+/** A text editor: its content, the calls that set its value, selection and style, and the geometry of its text. */
+export interface UiTextEditor {
+    readonly [editorBrand]: true;
+    readonly mode: UiTextEditorOptions['mode'];
+    readonly maxLength: number;
+    readonly content: UiLeafContent;
+    /** A virtual source may use the same preparation through its RowBindContext. */
+    prepare(context: UiLeafPrepareContext): Promise<RowBinding>;
+    snapshot(): UiTextEditorSnapshot;
+    setValue(value: string, options?: UiTextEditorSetOptions): void;
+    setSelection(selection: TextEditSelection, expectedRevision?: number): void;
+    setStyle(style: UiTextEditorStyleInput): void;
+    /** This is the actual committed readonly source geometry, possibly preceding pending text. */
+    getTextGeometry(root: UiRoot, target: UiTextEditorTarget): ParagraphTextGeometry | undefined;
+    dispose(): void;
+}
+export type { TextEditSelection } from '__egret_types_egret2d__/packages/runtime/dist/ui/editing.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/internal/uiFactoryState.d.ts' {
+import { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Stage, DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { CancellationSignal, Diagnostic, ScopeValue } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { createUiDisplayOperations, UiDisplayOperations } from '__egret_types_egret2d__/packages/runtime/dist/ui/index.d.ts';
+import type { PointerInputEvents, PointerRouterState } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+import type { KeyboardInput } from '__egret_types_egret2d__/packages/engine/dist/input/keyboardInputTypes.d.ts';
+export interface UiScopePort {
+    readonly scope: Scope;
+    readonly signal: CancellationSignal;
+    assertOpen(): void;
+    use(value: ScopeValue): void;
+    dispose(): void;
+    add(listener: () => void): void;
+    remove(listener: () => void): void;
+}
+export interface UiInputPort {
+    readonly events: PointerInputEvents;
+    state(): PointerRouterState;
+    activeContacts(): number;
+    sync(): void;
+}
+export interface UiKeyboardScope {
+    setRoots(roots: readonly DisplayObjectContainer[] | undefined): void;
+    /** Default layer focus is programmatic, never a synthetic Tab gesture. */
+    focusFirst(): void;
+    release(): void;
+}
+export interface UiEnginePort {
+    readonly stage: Stage;
+    terminal(): boolean;
+    keyboardScope(input: KeyboardInput, owner: object): UiKeyboardScope;
+    assertOpen(): void;
+    assertIdle(): void;
+    /** Neither a frame is drawn nor input delivered now. */
+    isIdle(): boolean;
+    /** Refuses while a frame is drawn; input being delivered is allowed. */
+    assertNotDrawing(): void;
+    isEngineScope(value: unknown): value is Scope;
+    createScope(): Scope;
+    scope(value: unknown): UiScopePort;
+    display(factory: typeof createUiDisplayOperations): UiDisplayOperations;
+    requireInput(value: unknown): UiInputPort;
+    requireKeyboard(value: unknown): KeyboardInput;
+    onClose(callback: () => void): () => void;
+}
+interface UiAssembly {
+    readonly stage: Stage;
+    assertOpen(): void;
+    isFrameBusy(): boolean;
+    createScope(): Scope;
+    report(diagnostic: Diagnostic): void;
+    captureCleanup(cause: unknown): void;
+}
+export interface UiEngineOwner {
+    registerScope(scope: Scope): void;
+    deliver<T>(callback: () => T): T;
+    close(): void;
+}
+/** Eager assembly captures authority; optional UI logic and numerical modules stay lazy. */
+export function registerUiEngine(engine: object, assembly: UiAssembly): UiEngineOwner;
+/** Genuine Engine and PointerInput facades are admitted by identity, never shape. */
+export function requireUiEngine(engine: unknown): UiEnginePort;
+export function captureUiInputDelivery(engine: object): UiEngineOwner['deliver'];
+export function registerUiPointerInput(input: object, engine: object, port: UiInputPort): void;
+/** Register only an authentic channel assembled against this Engine. */
+export function registerUiKeyboardInput(input: KeyboardInput, engine: object, claim: (owner: object) => UiKeyboardScope): void;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/video.d.ts' {
+/** Optional video: the pictures of a source shown as a display object, each new one leased as a texture. */
+export { createVideo } from '__egret_types_egret2d__/packages/engine/dist/video/videoPlayer.d.ts';
+export type { Video, VideoFrame, VideoOptions, VideoSnapshot, VideoSource, VideoSourceState, VideoState } from '__egret_types_egret2d__/packages/engine/dist/video/videoTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/video/videoPlayer.d.ts' {
+import type { Video, VideoOptions } from '__egret_types_egret2d__/packages/engine/dist/video/videoTypes.d.ts';
+/** A video as a display object: each new picture its source gives becomes, through the Engine's assets, the texture of one Bitmap. */
+export function createVideo(options: VideoOptions): Video;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/video/videoTypes.d.ts' {
+import type { AssetManager, DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+/** Where a source is: still opening, able to show a frame, playing, paused, at its end, or unable to play. */
+export type VideoSourceState = 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'failed';
+/** Whether a video is loading, ready, playing, paused, ended, failed or closed. */
+export type VideoState = VideoSourceState | 'closed';
+/** One picture of a video, the time of the video it shows. */
+export interface VideoFrame {
+    readonly image: ImageData2D;
+    readonly time: number;
+}
+/**
+ * What a video player reads its pictures from and is driven through. The browser video entry makes one from a video
+ * element of the page; a game or a test may give its own.
+ */
+export interface VideoSource {
+    readonly state: VideoSourceState;
+    /** The size of the pictures it gives, which is 0 by 0 until it knows. */
+    readonly width: number;
+    readonly height: number;
+    /** Seconds; Infinity for a stream, NaN until it knows. */
+    readonly duration: number;
+    readonly currentTime: number;
+    loop: boolean;
+    muted: boolean;
+    volume: number;
+    /** The newest picture not yet read, or undefined when it has not changed since the last read. */
+    readFrame(): VideoFrame | undefined;
+    /** Resolves when it plays; rejects when the page does not let it, as a browser does with sound before a press. */
+    play(): Promise<void>;
+    pause(): void;
+    seek(seconds: number): void;
+    dispose(): void;
+}
+/** A video to show: the asset manager that leases its pictures, and its source. */
+export interface VideoOptions {
+    /** The Engine's assets, which lease each picture as a texture. */
+    readonly assets: AssetManager;
+    readonly source: VideoSource;
+}
+/** A video as it is now: its state, its pictures shown and skipped, and its times. */
+export interface VideoSnapshot {
+    readonly state: VideoState;
+    /** Pictures shown since it was made. */
+    readonly frames: number;
+    /** Times a newer picture was waiting while the last was still being made a texture, and was taken next time instead. */
+    readonly skipped: number;
+    readonly currentTime: number;
+    /** The time of the picture shown, or NaN before the first. */
+    readonly shownTime: number;
+}
+/** A video shown as a display object: each new picture of its source becomes the texture of one Bitmap. */
+export interface Video {
+    readonly state: VideoState;
+    /** Holds the Bitmap once there is a first picture. */
+    readonly display: DisplayObjectContainer;
+    readonly width: number;
+    readonly height: number;
+    readonly duration: number;
+    readonly currentTime: number;
+    loop: boolean;
+    muted: boolean;
+    volume: number;
+    play(): Promise<void>;
+    pause(): void;
+    seek(seconds: number): void;
+    /**
+     * Shows the newest picture of the source, if there is one: call it once a frame. Resolves true when a new picture is
+     * shown; false when there was none, or one is still being made a texture.
+     */
+    update(): Promise<boolean>;
+    /** Called when the source reaches its end without looping. Returns a function that stops it. */
+    onEnded(listener: () => void): () => void;
+    snapshot(): VideoSnapshot;
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/audio.d.ts' {
+export { createBrowserAudio, createWebAudioBackend } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
+export type { BrowserAudio, BrowserAudioOptions, BrowserAudioInput, BrowserAudioInputOptions, BrowserAudioGlide, WebAudioBackend, WebAudioBackendOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts' {
+import type { AudioBackend, AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio.d.ts';
+/** Browser audio to make: its audio context, what unlocks it, whether it pauses when the page is hidden, and its limiter. */
+export interface BrowserAudioOptions extends Omit<AudioMixerOptions, 'backend' | 'locked'> {
+    /** An output the page made. It is used as it is and is not closed with the mixer. Without it one is made. */
+    readonly context?: BaseAudioContext;
+    /** Where the first touch or key of the person is listened for. Defaults to the document. */
+    readonly unlockTarget?: EventTarget;
+    /** Silence while the page is hidden. Defaults to true. */
+    readonly pauseWhenHidden?: boolean;
+    /**
+     * Told what failed where nothing could be returned: in a listener of the page, or after the
+     * output was asked to start or stop. Without it the failure is reported to the page.
+     */
+    readonly onError?: (cause: unknown) => void;
+    /**
+     * A limiter on the way out, so many sounds at once do not clip. `true` uses a gentle setting that leaves
+     * ordinary transients alone; an object sets the compressor itself. Off by default.
+     */
+    readonly limiter?: boolean | BrowserAudioLimiter;
+}
+/** The compressor of the limiter, in its own units: decibels for threshold and knee, seconds for the times. */
+export interface BrowserAudioLimiter {
+    readonly threshold?: number;
+    readonly knee?: number;
+    readonly ratio?: number;
+    readonly attack?: number;
+    readonly release?: number;
+}
+/** The Web Audio half of browser sound alone: its output, what unlocks it, whether it pauses when hidden, its limiter. */
+export interface WebAudioBackendOptions {
+    readonly context?: BaseAudioContext;
+    readonly unlockTarget?: EventTarget;
+    readonly pauseWhenHidden?: boolean;
+    readonly onError?: (cause: unknown) => void;
+    readonly limiter?: boolean | BrowserAudioLimiter;
+}
+/**
+ * A backend for `createAudioMixer` that plays through Web Audio. Give `locked` to the mixer as it is made, and then the
+ * mixer to `attach`, so the lock follows the first touch and the sound pauses while the page is hidden.
+ */
+export interface WebAudioBackend extends AudioBackend {
+    readonly context: BaseAudioContext;
+    /** What every sound passes on its way out, once the mixer has made its master bus. */
+    readonly output: AudioNode | undefined;
+    /** Whether the output is waiting for the person to touch the page before it may sound. */
+    readonly locked: boolean;
+    /** The mixer made on this backend: its lock follows the output from now on. Once only. */
+    attach(mixer: AudioMixer): void;
+    /** Feed a caller-owned Web Audio graph into a named mixer bus after attaching the mixer. */
+    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
+}
+/** A sound mixer playing through Web Audio, with its context and output node. */
+export interface BrowserAudio {
+    readonly mixer: AudioMixer;
+    readonly context: BaseAudioContext;
+    /** What every sound passes on its way out. An analyser of the page can listen here. */
+    readonly output: AudioNode;
+    /** Feed a caller-owned Web Audio graph into a named mixer bus. */
+    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
+    /** The same as disposing the mixer. A scope can own the sound of a game through this. */
+    dispose(): void;
+}
+/** Initial levels for an external input. Optional pan and lowpass enable those processors. */
+export interface BrowserAudioInputOptions {
+    /** 0 to 1. Defaults to 1. */
+    readonly volume?: number;
+    /** Independent attenuation, 0 to 1. Defaults to 1. */
+    readonly duck?: number;
+    /** Native equal-power stereo pan, -1 to 1. Omitted means no panner. */
+    readonly pan?: number;
+    /** Initial lowpass cutoff in Hz, greater than zero and no higher than Nyquist. Omit to bypass. */
+    readonly lowpass?: number;
+}
+/** An exponential approach to a parameter's new value, with a time constant in seconds. */
+export interface BrowserAudioGlide {
+    /** (0, 60]; by default a short linear ramp prevents steps. */
+    readonly timeConstant?: number;
+}
+/** A mixer-owned input strip; its upstream generators, decoded buffers and transport are caller-owned. */
+export interface BrowserAudioInput {
+    readonly input: AudioNode;
+    readonly disposed: boolean;
+    setVolume(value: number, options?: BrowserAudioGlide): void;
+    setDuck(value: number, options?: BrowserAudioGlide): void;
+    /** Present only when pan was requested and the host has a native stereo panner. */
+    readonly setPan?: (value: number, options?: BrowserAudioGlide) => void;
+    /** Present only if a lowpass filter was requested. */
+    readonly setLowpass?: (frequency: number, options?: BrowserAudioGlide) => void;
+    dispose(): void;
+}
+/**
+ * A Web Audio backend for a mixer the page makes itself with `createAudioMixer`:
+ *
+ *     const backend = createWebAudioBackend();
+ *     const mixer = createAudioMixer({ backend, locked: backend.locked });
+ *     backend.attach(mixer);
+ *
+ * `createBrowserAudio` does these three steps in one call.
+ */
+export function createWebAudioBackend(options?: WebAudioBackendOptions): WebAudioBackend;
+/**
+ * Sound for a page on Web Audio. A page may not sound before the person has touched it: until
+ * then the mixer is locked, music asked for waits, and the first touch or key lets it start.
+ */
+export function createBrowserAudio(options?: BrowserAudioOptions): BrowserAudio;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/editing.d.ts' {
+export { createBrowserTextEditor } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextEditor.d.ts';
+export type { BrowserTextEditor, BrowserTextEditorOptions, BrowserTextEditorSnapshot } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextEditor.d.ts';
+export { createBrowserEditorFontProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/editorFonts.d.ts';
+export type { BrowserEditorFontProvider, BrowserEditorFontProviderOptions, BrowserEditorFontSet, EditorParagraphFontLoader } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/editorFonts.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextEditor.d.ts' {
+import type { KeyboardInput } from '__egret_types_egret2d__/packages/engine/dist/web/keyboard.d.ts';
+import type { UiRoot } from '__egret_types_egret2d__/packages/engine/dist/ui/index.d.ts';
+import type { UiTextEditor, UiTextEditorTarget } from '__egret_types_egret2d__/packages/engine/dist/ui/editing.d.ts';
+import type { BrowserEditorFontSet } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/editorFonts.d.ts';
+/** A browser text editor to make: its editor, root and target, its canvas, fonts and size, its label and keyboard, and what it calls. */
+export interface BrowserTextEditorOptions {
+    readonly editor: UiTextEditor;
+    readonly root: UiRoot;
+    readonly target: UiTextEditorTarget;
+    readonly canvas: HTMLCanvasElement;
+    readonly fonts: BrowserEditorFontSet;
+    readonly logicalWidth: number;
+    readonly logicalHeight: number;
+    readonly label: string;
+    readonly keyboard?: KeyboardInput;
+    readonly zIndex?: number;
+    readonly onError?: (cause: unknown) => void;
+    /** Schedule the application's existing frame path when native/canvas visibility changes. */
+    readonly onInvalidate?: () => void;
+}
+/** A browser text editor as it is now: its state, revisions, native element and font. */
+export interface BrowserTextEditorSnapshot {
+    readonly state: 'inactive' | 'editing' | 'composing' | 'settling' | 'closed';
+    readonly interactive: boolean;
+    readonly contentRevision: number;
+    readonly layoutRevision: number;
+    readonly nativeElement: boolean;
+    readonly fontKey: string;
+}
+/** A UI text editor edited through a native element over the canvas: activate, finish or cancel editing. */
+export interface BrowserTextEditor {
+    /** Logical scene point uses the committed paragraph hit result, not character widths. */
+    activate(point?: Readonly<{
+        x: number;
+        y: number;
+    }>): void;
+    finish(): void;
+    cancel(): void;
+    /** Call after every UI commit and before rendering the corresponding shared frame. */
+    sync(viewport?: Readonly<{
+        width: number;
+        height: number;
+    }>): void;
+    setFontSet(fonts: BrowserEditorFontSet): void;
+    /** Modal/surface owners suspend this adapter explicitly; resume never fabricates focus. */
+    setInteractive(value: boolean): void;
+    snapshot(): BrowserTextEditorSnapshot;
+    dispose(): void;
+}
+/** One visible native editor over an authenticated committed UI binding. Importing performs no host work. */
+export function createBrowserTextEditor(options: BrowserTextEditorOptions): BrowserTextEditor;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/editorFonts.d.ts' {
+import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { FontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/resources.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { ParagraphFontSet } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts';
+/** Loads the paragraph fonts a text editor uses. */
+export interface EditorParagraphFontLoader {
+    load(scope: Scope, loader: FontContentLoader, roots: readonly string[]): Promise<ParagraphFontSet>;
+}
+/** An editor font provider to make: its engine and scope, its paragraph provider and deadline. */
+export interface BrowserEditorFontProviderOptions {
+    readonly engine: Engine;
+    readonly scope: Scope;
+    readonly paragraphProvider: EditorParagraphFontLoader;
+    readonly deadlineMs?: number;
+}
+const fontSetBrand: unique symbol;
+/** Fonts loaded for a text editor: its key, families and identities; dispose of it when done. */
+export interface BrowserEditorFontSet {
+    readonly [fontSetBrand]: true;
+    /** The same key is consumed by the existing paragraph provider. */
+    readonly key: string;
+    readonly fontFamilies: readonly string[];
+    readonly identities: readonly string[];
+    readonly isDisposed: boolean;
+    readonly closed: Promise<void>;
+    dispose(): void;
+}
+/** Loads font sets for browser text editors. */
+export interface BrowserEditorFontProvider {
+    load(scope: Scope, loader: FontContentLoader, roots: readonly string[]): Promise<BrowserEditorFontSet>;
+    getStatus(): Readonly<{
+        closed: boolean;
+        sets: number;
+        fontBytes: number;
+        pendingJobs: number;
+        editorLeases: number;
+    }>;
+    /** Retire new demand; actual registration/source cleanup waits for native loads and editor leases. */
+    close(): Promise<void>;
+}
+export interface EditorFontLease {
+    readonly key: string;
+    readonly document: Document;
+    readonly isDisposed: boolean;
+    families(names: readonly string[]): string;
+    release(): void;
+}
+/** Private host admission: CSS aliases are never caller-provided or inferred from a family name. */
+export function borrowEditorFonts(set: BrowserEditorFontSet, engine: object, retired: () => void): EditorFontLease;
+export function assertEditorFonts(set: BrowserEditorFontSet, engine: object): void;
+/** CSS registration is a consumer of existing immutable font resources, not another asset cache. */
+export function createBrowserEditorFontProvider(options: BrowserEditorFontProviderOptions): BrowserEditorFontProvider;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts' {
+import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { FontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/resources.d.ts';
+import type { ParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
+import type { CanvasKitParagraphModule } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';
+/** A set of fonts loaded for paragraphs: its key and families; dispose of it when done. */
+export interface ParagraphFontSet {
+    readonly key: string;
+    readonly fontFamilies: readonly string[];
+    readonly isDisposed: boolean;
+    /** Retires new demand immediately; native cleanup waits for in-flight shaping. */
+    dispose(): void;
+    readonly closed: Promise<void>;
+}
+/** Loads font sets for CanvasKit paragraphs. */
+export interface CanvasKitFontSetProvider extends ParagraphProvider {
+    load(scope: Scope, loader: FontContentLoader, roots: readonly string[]): Promise<ParagraphFontSet>;
+    getStatus(): Readonly<{
+        closed: boolean;
+        sets: number;
+        fontBytes: number;
+        pendingJobs: number;
+    }>;
+    close(): Promise<void>;
+}
+/** A CanvasKit font set provider to make: its CanvasKit and build identity. */
+export interface CanvasKitFontSetProviderOptions {
+    readonly canvasKit: CanvasKitParagraphModule;
+    readonly buildIdentity?: string;
+}
+/** A stable cache provider routes immutable generations; it never mutates a live native font table. */
+export function createCanvasKitFontSetProvider(options: CanvasKitFontSetProviderOptions): CanvasKitFontSetProvider;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts' {
+import type { NativeGeometryParagraph } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/canvasKitParagraphGeometry.d.ts';
+import type { ParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
+interface NativeOwned {
+    delete(): void;
+}
+export interface NativeTypeface extends NativeOwned {
+}
+interface NativeFontProvider extends NativeOwned {
+    _registerFont(face: NativeTypeface, alias: number): void;
+}
+interface NativeLine {
+    readonly left?: number;
+    readonly startIndex: number;
+    readonly endIndex: number;
+    readonly baseline: number;
+    readonly ascent: number;
+    readonly descent: number;
+    readonly height: number;
+    readonly width: number;
+}
+interface NativeRun {
+    readonly typeface: NativeTypeface;
+    readonly size: number;
+    readonly scaleX?: number;
+    readonly offsets?: Uint32Array;
+    readonly glyphs: Uint16Array;
+    readonly positions: Float32Array;
+}
+interface NativeShapedLine {
+    readonly runs: readonly NativeRun[];
+}
+interface NativeParagraph extends NativeOwned, NativeGeometryParagraph {
+    layout(width: number): void;
+    getLineMetrics(): readonly NativeLine[];
+    getHeight(): number;
+    getShapedLines(): readonly NativeShapedLine[];
+    unresolvedCodepoints(): readonly number[];
+    didExceedMaxLines?(): boolean;
+    hasLineEllipsis?(index: number): boolean;
+}
+interface NativeBuilder extends NativeOwned {
+    addText(text: string): void;
+    build(): NativeParagraph | null;
+    pushStyle?(style: object): void;
+    pop?(): void;
+}
+interface NativeFont extends NativeOwned {
+    setSubpixel(enabled: boolean): void;
+    setHinting(hinting: unknown): void;
+    setEdging(edging: unknown): void;
+    getGlyphBounds(glyphs: Uint16Array): Float32Array;
+}
+interface NativeCanvas {
+    clear(color: Float32Array): void;
+    scale(x: number, y: number): void;
+    translate(x: number, y: number): void;
+    drawParagraph(paragraph: NativeParagraph, x: number, y: number): void;
+    readPixels(x: number, y: number, info: {
+        width: number;
+        height: number;
+        colorType: unknown;
+        alphaType: unknown;
+        colorSpace: unknown;
+    }): Uint8Array | null;
+}
+interface NativeSurface {
+    getCanvas(): NativeCanvas;
+    flush(): void;
+    dispose(): void;
+}
+/** Minimal host-injected CanvasKit port. The adapter performs no module loading. */
+export interface CanvasKitParagraphModule {
+    readonly Typeface: {
+        MakeTypefaceFromData(bytes: Uint8Array): NativeTypeface | null;
+        _MakeTypefaceFromData?(pointer: number, length: number): NativeTypeface | null;
+    };
+    readonly TypefaceFontProvider: {
+        Make(): NativeFontProvider | null;
+    };
+    readonly ParagraphBuilder: {
+        readonly prototype?: {
+            readonly pushStyle?: unknown;
+            readonly pop?: unknown;
+        };
+        MakeFromFontProvider(style: object, fonts: NativeFontProvider): NativeBuilder | null;
+    };
+    readonly ParagraphStyle: new (style: object) => object;
+    readonly TextStyle?: new (style: object) => object;
+    readonly Paragraph?: {
+        readonly prototype: {
+            readonly didExceedMaxLines?: unknown;
+            readonly hasLineEllipsis?: unknown;
+            readonly getGlyphInfoAt?: unknown;
+            readonly getShapedLines?: unknown;
+        };
+    };
+    readonly EgretParagraphLayoutVersion?: number;
+    readonly Font: new (face: NativeTypeface, size: number, scaleX: number, skewX: number) => NativeFont;
+    readonly TextDirection: {
+        readonly LTR: unknown;
+        readonly RTL: unknown;
+    };
+    readonly TextAlign: {
+        readonly Left: unknown;
+        readonly Right?: unknown;
+        readonly Center?: unknown;
+        readonly Justify?: unknown;
+    };
+    readonly FontHinting: {
+        readonly Slight: unknown;
+    };
+    readonly FontEdging: {
+        readonly AntiAlias: unknown;
+    };
+    readonly ColorType: {
+        readonly RGBA_8888: unknown;
+    };
+    readonly AlphaType: {
+        readonly Unpremul: unknown;
+    };
+    readonly ColorSpace: {
+        readonly SRGB: unknown;
+    };
+    readonly TRANSPARENT: Float32Array;
+    readonly HEAPU8: Uint8Array;
+    Color4f(red: number, green: number, blue: number, alpha: number): Float32Array;
+    MakeSurface(width: number, height: number): NativeSurface | null;
+    _malloc(bytes: number): number;
+    _free(pointer: number): void;
+}
+/** One font for CanvasKit paragraphs: its family, bytes and identity. */
+export interface CanvasKitParagraphFont {
+    readonly family: string;
+    readonly data: Uint8Array;
+    /** Caller-declared immutable font identity, preferably the original byte SHA-256. */
+    readonly identity: string;
+}
+/** A CanvasKit paragraph provider to make: its CanvasKit, build identity and fonts. */
+export interface CanvasKitParagraphProviderOptions {
+    readonly canvasKit: CanvasKitParagraphModule;
+    /** Host-declared build identity; omission identifies only this module instance. */
+    readonly buildIdentity?: string;
+    readonly fonts: readonly CanvasKitParagraphFont[];
+}
+/** Lays out and draws paragraphs with CanvasKit; dispose of it when done. */
+export interface CanvasKitParagraphProvider extends ParagraphProvider {
+    /** Explicitly retires this provider's font wrappers; caches borrow the provider. */
+    dispose(): void;
+}
+/**
+ * CPU raster adapter using standard CanvasKit paragraph APIs and explicit font bytes.
+ * Hosts select a qualified native build; final-line and layout controls share its glyph plan.
+ * No private qualification snapshot or its 1024-byte/16-line envelope is used.
+ */
+/** Internal capability port shared by fixed and generation-aware adapters. */
+export function canvasKitParagraphCapabilities(ck: CanvasKitParagraphModule): Readonly<{
+    styledRuns: boolean;
+    textGeometry: boolean;
+    textAlign: boolean;
+    maxLines: boolean;
+}>;
+/** Lays out and draws paragraphs with CanvasKit and the fonts it is given. */
+export function createCanvasKitParagraphProvider(options: CanvasKitParagraphProviderOptions): CanvasKitParagraphProvider;
+/** Internal native ownership port; the public fixed-font API is unchanged. */
+export interface NativeFontBorrow {
+    readonly face: NativeTypeface;
+    release(): void;
+}
+/** CanvasKit's raw binding takes ownership of the allocation, including a null decode result. */
+export function decodeCanvasKitFont(ck: CanvasKitParagraphModule, data: Uint8Array): NativeTypeface | null;
+export function createCanvasKitParagraphProviderOwned(options: CanvasKitParagraphProviderOptions, borrowFont?: (font: CanvasKitParagraphFont) => NativeFontBorrow): CanvasKitParagraphProvider;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/canvasKitParagraphGeometry.d.ts' {
+import type { ParagraphMetrics, ParagraphRequest, ParagraphTextGeometryData } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
+export interface NativeGeometryLine {
+    readonly startIndex: number;
+    readonly endIndex: number;
+    readonly left?: number;
+    readonly width: number;
+    readonly baseline: number;
+    readonly ascent: number;
+    readonly height: number;
+}
+export interface NativeGeometryParagraph {
+    getGlyphInfoAt?(index: number): {
+        readonly graphemeClusterTextRange: {
+            readonly start: number;
+            readonly end: number;
+        };
+        readonly graphemeLayoutBounds: readonly number[];
+        readonly dir: unknown;
+        readonly isEllipsis: boolean;
+    } | null;
+}
+/** Copy standard native grapheme advances while the painted paragraph is alive. */
+export function captureCanvasKitTextGeometry(paragraph: NativeGeometryParagraph, nativeLines: readonly NativeGeometryLine[], request: ParagraphRequest, metrics: ParagraphMetrics, layout: {
+    readonly text: string;
+    readonly boundaries: Uint32Array | undefined;
+}, rtl: unknown, ltr: unknown, native: <T>(work: () => T) => T): ParagraphTextGeometryData;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/image.d.ts' {
+/** Explicit browser image adapter; cold import performs no browser resource work. */
+export { createBrowserTextureProvider } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+export type { BrowserPngDecodeOptions, BrowserPngPorts, BrowserTextureProviderOptions, BrowserTextureProvider } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts' {
+import { Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { AssetProvider, AssetRef, AssetLoadContext } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ManifestPngOwner } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+/** How the browser decodes a PNG: its orientation, alpha and color space conversion. */
+export interface BrowserPngDecodeOptions {
+    readonly imageOrientation: 'from-image';
+    readonly premultiplyAlpha: 'none';
+    readonly colorSpaceConversion: 'none';
+}
+/** How the browser decodes a PNG and makes a canvas, for PNG textures. */
+export interface BrowserPngPorts {
+    readonly decode: (blob: Blob, options: BrowserPngDecodeOptions) => Promise<ImageBitmap>;
+    readonly createCanvas: () => HTMLCanvasElement;
+}
+/** A PNG texture provider to make: where it reads bytes from, and the ports it decodes with. */
+export interface BrowserTextureProviderOptions {
+    readonly readBytes: (ref: AssetRef<Texture>, context: AssetLoadContext) => Promise<Uint8Array<ArrayBuffer>>;
+    readonly ports?: BrowserPngPorts;
+}
+/** Loads PNG textures in the browser; close it when done. */
+export interface BrowserTextureProvider extends AssetProvider<Texture> {
+    readonly profile: 'png-rgb-rgba8-browser-normalized-v1';
+    readonly isClosed: boolean;
+    close(): Promise<void>;
+}
+interface ManifestTextureProviderCounters {
+    readonly jobs: number;
+    readonly encodedCreditBytes: number;
+    readonly ownedEncodedBytes: number;
+    readonly blobLogicalBytes: number;
+    readonly activeDecodes: number;
+    readonly bitmapLogicalBytes: number;
+    readonly rasterLogicalBytes: number;
+    readonly readbackCpuBytes: number;
+    readonly materializedCpuBytes: number;
+    readonly quarantinedJobs: number;
+    readonly unknownNativeObjects: number;
+}
+/** How many textures a manifest texture provider holds now and at most, and whether it was full. */
+export interface ManifestTextureProviderStatus {
+    readonly current: ManifestTextureProviderCounters;
+    readonly highWater: ManifestTextureProviderCounters;
+    readonly saturated: boolean;
+}
+/** A texture provider for a manifest's images, with its status. */
+export interface ManifestTextureProvider extends BrowserTextureProvider {
+    getStatus(): ManifestTextureProviderStatus;
+}
+/** Fixed private assembly options; no public lifecycle callbacks. */
+export interface ManifestPngProviderOptions {
+    readonly ports?: BrowserPngPorts;
+}
+/** Caller owns async close; managers own issued Textures and their final demand. */
+export function createBrowserTextureProvider(options: BrowserTextureProviderOptions): BrowserTextureProvider;
+/** Called only by the authenticated optional resource entry. */
+export function createManifestPngTextureProvider(owner: ManifestPngOwner, options: ManifestPngProviderOptions): ManifestTextureProvider;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts' {
+import type { AdmittedResourceManifest, ResourceManifestEntry } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { CancellationSignal } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import { CancellationController, EgretError } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { AssetLoadContext, AssetRef } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ManifestBinding } from '__egret_types_egret2d__/packages/engine/dist/assets/manifestResourceState.d.ts';
+const MANIFEST_BYTE_SOURCE: unique symbol;
+/** A manifest byte source to make: its profile, the URL it fetches from, its deadline and retries. */
+export interface ManifestByteSourceOptions {
+    /** Explicit SFNT-only admission; the original image/metadata limits stay unchanged. */
+    readonly profile?: 'font-sfnt/1';
+    readonly baseUrl: string;
+    readonly deadlineMs?: number;
+    readonly networkRetries?: 0 | 1;
+}
+interface ManifestByteSourceCounters {
+    readonly jobs: number;
+    readonly queuedNetwork: number;
+    readonly queuedDecode: number;
+    readonly retryWaiting: number;
+    readonly activeNetwork: number;
+    readonly activeDecode: number;
+    readonly encodedCreditBytes: number;
+    readonly ownedEncodedBytes: number;
+    readonly borrowedChunkBytes: number;
+    readonly quarantinedJobs: number;
+}
+/** How many reads a byte source has now and at most, and whether it was full. */
+export interface ManifestByteSourceStatus {
+    readonly current: ManifestByteSourceCounters;
+    readonly highWater: ManifestByteSourceCounters;
+    readonly saturated: boolean;
+}
+/** Reads a manifest's files over the network and checks their digests. */
+export interface ManifestByteSource {
+    readonly profile: 'manifest-sha256-browser-v1';
+    readonly isClosed: boolean;
+    readonly [MANIFEST_BYTE_SOURCE]: true;
+    readBytes<T>(ref: AssetRef<T>, context: AssetLoadContext): Promise<Uint8Array<ArrayBuffer>>;
+    getStatus(): ManifestByteSourceStatus;
+    close(): Promise<void>;
+}
+type Operation = (...args: never[]) => unknown;
+interface Deferred<T> {
+    readonly promise: Promise<T>;
+    readonly resolve: (value: T) => void;
+    readonly reject: (cause: unknown) => void;
+}
+interface Transport {
+    cancel: Operation | undefined;
+    receiver: object | undefined;
+    cancellation: Promise<unknown> | undefined;
+    release: Operation | undefined;
+    released: boolean;
+}
+/** Private concrete token. Only its owning source can create/admit it. */
+export class ManifestPngJob {
+    readonly owner: ManifestPngOwner;
+    readonly entry: ResourceManifestEntry;
+    readonly url: string;
+    readonly end: number;
+    readonly context: AssetLoadContext;
+    readonly publication: Deferred<unknown>;
+    readonly cleanup: unknown[];
+    readonly aborter: AbortController;
+    readonly nativeSignal: AbortSignal;
+    readonly combined: CancellationController;
+    readonly abortCombined: Operation;
+    terminal: EgretError | undefined;
+    actual: Promise<Uint8Array<ArrayBuffer>> | undefined;
+    timer: unknown;
+    signal: CancellationSignal;
+    remove: Operation;
+    listener: () => void;
+    installing: boolean;
+    listening: boolean;
+    finished: boolean;
+    reserved: number;
+    network: boolean;
+    networkUnsafe: boolean;
+    decode: boolean;
+    queuedNetwork: Deferred<void> | undefined;
+    queuedDecode: Deferred<void> | undefined;
+    waitingRetry: boolean;
+    transport: Transport | undefined;
+    bytes: Uint8Array<ArrayBuffer> | undefined;
+    borrowedChunkBytes: number;
+    delay: {
+        handle: unknown;
+        finish: () => void;
+    } | undefined;
+    constructor(owner: ManifestPngOwner, entry: ResourceManifestEntry, url: string, signal: CancellationSignal, remove: Operation, end: number, generation: number, taskId: number);
+}
+/** Concrete fixed owner; not exported from any public SDK entry. */
+export class ManifestPngOwner {
+    private readonly native;
+    private readonly base;
+    private readonly selected;
+    private readonly jobs;
+    private readonly networkQueue;
+    private readonly decodeQueue;
+    private networkCount;
+    private decodeCount;
+    private retryCount;
+    private byteCount;
+    private admissions;
+    private closed;
+    private pumping;
+    private closeResult;
+    private readonly inputLimit;
+    private readonly byteLimit;
+    private readonly deadlineMs;
+    private readonly retries;
+    private readonly highWater;
+    private saturated;
+    constructor(manifest: AdmittedResourceManifest, bindings: readonly ManifestBinding[], options: ManifestByteSourceOptions);
+    private contained;
+    private now;
+    controller(): {
+        controller: AbortController;
+        signal: AbortSignal;
+    };
+    get isClosed(): boolean;
+    private currentStatus;
+    private sampleStatus;
+    getStatus(): ManifestByteSourceStatus;
+    begin(ref: unknown, context: AssetLoadContext): ManifestPngJob;
+    private authentic;
+    private checkpoint;
+    private detach;
+    cancel(job: ManifestPngJob, error: EgretError): void;
+    private cancelBody;
+    private pump;
+    private waitingCount;
+    private networkPermit;
+    decode(job: ManifestPngJob): Promise<void>;
+    decoded(job: ManifestPngJob): void;
+    private transport;
+    private waitRetry;
+    readActual(job: ManifestPngJob): Promise<Uint8Array<ArrayBuffer>>;
+    publish(job: ManifestPngJob, value: unknown): boolean;
+    reject(job: ManifestPngJob, cause: unknown): void;
+    publication<T>(job: ManifestPngJob): Promise<T>;
+    finish(job: ManifestPngJob): void;
+    private settleClose;
+    close(): Promise<void>;
+}
+export function requireManifestByteSource(source: unknown): ManifestPngOwner;
+/** Reads a manifest's files from a base URL, checking each one's length and SHA-256. */
+export function createManifestByteSource(manifest: AdmittedResourceManifest, bindings: readonly ManifestBinding[], options: ManifestByteSourceOptions): ManifestByteSource;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/input.d.ts' {
+/** Optional browser mouse input; importing the entry performs no DOM acquisition. */
+export { createMouseInput } from '__egret_types_egret2d__/packages/engine/dist/web/input/MouseInput.d.ts';
+export type { MouseInputOptions, MouseInput, MouseInputState, MouseInputEvents, MouseInputPayload, MouseInputCancelReason } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts';
+export { createBitmapButton } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts';
+export type { BitmapButton, BitmapButtonOptions, BitmapButtonState } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/input/MouseInput.d.ts' {
+import type { MouseInput, MouseInputOptions } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts';
+/**
+ * Primary mouse activation for the admitted ordinary desktop Canvas layout profile.
+ * @deprecated Kept for games that use it. New code takes touch, pen and every mouse button from the browser pointer
+ * input (`createBrowserPointerInput` of `@egret/engine/web/pointer`, or the one `createBrowserGame` and `play` own) and
+ * makes buttons with `createActionControl` of `@egret/engine/ui`.
+ */
+export function createMouseInput(options: MouseInputOptions): MouseInput;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts' {
+import { EgretError, Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { DisplayInputOperations, DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { CancellationSignal, Diagnostic, ScopeValue } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { MouseInput, MouseInputEvents, MouseInputOptions, MouseInputState } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInputTypes.d.ts';
+import type { BitmapButtonAssociation } from '__egret_types_egret2d__/packages/engine/dist/internal/mouseInputFactoryState.d.ts';
+export type { MouseInputOptions, MouseInput, MouseInputState, MouseInputEvents, MouseInputPayload, MouseInputCancelReason } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInputTypes.d.ts';
+export { createBitmapButton } from '__egret_types_egret2d__/packages/engine/dist/input/bitmapButton.d.ts';
+export type { BitmapButton, BitmapButtonOptions, BitmapButtonState } from '__egret_types_egret2d__/packages/engine/dist/input/bitmapButtonTypes.d.ts';
+export type MouseInputNativeKind = 'down' | 'up' | 'cancel' | 'blur' | 'pagehide';
+export type MouseInputNativeListener = (event?: unknown) => void;
+export interface MouseInputPoint {
+    readonly x: number;
+    readonly y: number;
+}
+export interface MouseInputNativePair {
+    readonly kind: MouseInputNativeKind;
+    add(listener: MouseInputNativeListener): void;
+    remove(listener: MouseInputNativeListener): void;
+}
+/** DOM-free assembly port; the optional browser adapter supplies genuine native operations. */
+export interface MouseInputNativePorts {
+    readonly pairs: readonly MouseInputNativePair[];
+    pointer(event: unknown, kind: 'down' | 'up' | 'cancel', heldId: number | undefined): number | undefined;
+    windowEvent(event: unknown, kind: 'blur' | 'pagehide'): boolean;
+    point(event: unknown): MouseInputPoint;
+}
+export type MouseInputNativeFactory = (surface: object, width: number, height: number, assertLive: () => void) => MouseInputNativePorts;
+interface ScopePorts {
+    readonly scope: Scope;
+    readonly signal: CancellationSignal;
+    assertOpen(): void;
+    use(value: ScopeValue): void;
+    add(listener: MouseInputNativeListener): void;
+    remove(listener: MouseInputNativeListener): void;
+}
+export interface MouseInputEnginePort {
+    readonly surface: object;
+    readonly operations: DisplayInputOperations;
+    assertReady(): void;
+    assertOpen(): void;
+    markStarted(): void;
+    scope(value: unknown): ScopePorts;
+    report(diagnostic: Diagnostic): void;
+    captureCleanup(cause: unknown): void;
+    onClose(listener: () => void): () => void;
+    addRecord(record: InputRecord): void;
+    removeRecord(record: InputRecord): void;
+}
+export interface MouseInputOwner {
+    registerScope(scope: Scope): void;
+    close(): void;
+}
+export interface MouseInputAssembly {
+    readonly surface: object;
+    readonly operations: DisplayInputOperations;
+    assertOpen(): void;
+    report(diagnostic: Diagnostic): void;
+    captureCleanup(cause: unknown): void;
+}
+/** Signal methods are captured per assembly, permitting transparent pre-assembly observation. */
+export function createMouseInputOwner(engine: object, assembly: MouseInputAssembly): MouseInputOwner;
+interface HeldPress {
+    readonly target: DisplayObject;
+    readonly id: number;
+    readonly point: MouseInputPoint;
+    beginAllowed: boolean;
+    readonly token: object;
+    readonly button: BitmapButtonAssociation | undefined;
+}
+interface AttemptedPair {
+    readonly listener: MouseInputNativeListener;
+    readonly add: (listener: MouseInputNativeListener) => void;
+    readonly remove: (listener: MouseInputNativeListener) => void;
+    inFlight: boolean;
+    addSucceeded: boolean;
+    removeAttempted: boolean;
+    removeSucceeded: boolean;
+}
+interface InputRecord {
+    state: MouseInputState;
+    phase: 'acquiring' | 'ready' | 'retiring' | 'closed';
+    busy: boolean;
+    failureEpisode: boolean;
+    failureCause: unknown;
+    failureError: EgretError | undefined;
+    owner: MouseInputEnginePort | undefined;
+    scope: ScopePorts | undefined;
+    native: MouseInputNativePorts | undefined;
+    held: HeldPress | undefined;
+    readonly events: MouseInputEvents;
+    readonly buttons: Map<DisplayObject, BitmapButtonAssociation>;
+    readonly maximum: number;
+    readonly token: object;
+    surface: object | undefined;
+    pairs: AttemptedPair[];
+    readonly cleanupErrors: unknown[];
+    retirement: 'owner' | 'explicit' | 'native' | 'setup' | undefined;
+    wasAcquiring: boolean;
+}
+/** The browser entry admits options before reading any DOM capabilities or installing listeners. */
+export function createMouseInputWithNative(options: MouseInputOptions, nativeFactory: MouseInputNativeFactory): MouseInput;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/input/mouseInputTypes.d.ts' {
+import type { EventType, Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+const MOUSE_INPUT: unique symbol;
+/** Fixed logical dimensions; browser layout scaling does not change game coordinates. */
+export interface MouseInputOptions {
+    readonly engine: Engine;
+    readonly scope: Scope;
+    readonly width: number;
+    readonly height: number;
+    readonly maxNodes?: number;
+}
+/** Whether mouse input is idle, has a button pressed, or has closed. */
+export type MouseInputState = 'idle' | 'pressed' | 'closed';
+/** Why a press was cancelled. */
+export type MouseInputCancelReason = 'pointercancel' | 'blur' | 'pagehide';
+/** A mouse event: which pointer, where on the stage, what made it and which button. */
+export interface MouseInputPayload {
+    readonly pointerId: number;
+    readonly globalX: number;
+    readonly globalY: number;
+    readonly pointerType: 'mouse';
+    readonly button: 0;
+}
+/** The event types mouse input dispatches: begin, end, activate and cancel. */
+export interface MouseInputEvents {
+    readonly begin: EventType<MouseInputPayload>;
+    readonly end: EventType<MouseInputPayload>;
+    readonly activate: EventType<MouseInputPayload>;
+    readonly cancel: EventType<MouseInputPayload & {
+        readonly reason: MouseInputCancelReason;
+    }>;
+}
+/** Scope-owned synchronous input. Obtain it from the optional browser entry. */
+export interface MouseInput {
+    readonly [MOUSE_INPUT]: true;
+    readonly state: MouseInputState;
+    readonly events: MouseInputEvents;
+    dispose(): void;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/internal/mouseInputFactoryState.d.ts' {
+import { Bitmap, DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { AssetLease, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Rectangle2D, TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { MouseInputEnginePort } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInput.d.ts';
+import type { MouseInputPayload } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInputTypes.d.ts';
+/** Assembly installs authority before publishing the genuine Engine. */
+export function registerMouseInputEngine(engine: object, port: MouseInputEnginePort): void;
+export function requireMouseInputEngine(engine: unknown): MouseInputEnginePort;
+/** Successful Host startup is separate from ordinary open-state observation. */
+export function markMouseInputEngineStarted(engine: object): void;
+/** Eager Engine assembly records genuine Scope origin without retaining its Engine. */
+export function registerMouseInputScope(scope: object, engine: object): void;
+/** Button admission distinguishes foreign genuine Scope from an unregistered value. */
+export function assertBitmapButtonScopeOrigin(scope: unknown, engine: object): void;
+/** Native delivery alone owns these associations and their opaque gesture tokens. */
+export interface BitmapButtonAssociation {
+    readonly target: Bitmap;
+    syncTerminal(): void;
+    beforeBegin(token: object): void;
+    beforeEnd(token: object): void;
+    cancel(): void;
+    afterActivate(token: object, payload: MouseInputPayload, eligible: () => boolean): void;
+    finish(token: object): void;
+    retire(): readonly unknown[];
+}
+export interface BitmapButtonInputPort {
+    assertOpen(): void;
+    add(association: BitmapButtonAssociation): void;
+    remove(association: BitmapButtonAssociation): void;
+}
+/** Keep only an opaque origin token after input retirement, not its Engine. */
+export function registerMouseInputInstance(input: object, engine: object, port: BitmapButtonInputPort): void;
+export function requireBitmapButtonInput(input: unknown, engine: object): BitmapButtonInputPort;
+/** Public accessors read original private slots despite later instance/prototype shadows. */
+export const bitmapButtonOperations: Readonly<{
+    lease(bitmap: Bitmap): AssetLease<Texture> | undefined;
+    crop(bitmap: Bitmap): TextureRegion2D | undefined;
+    hit(bitmap: Bitmap): Rectangle2D | undefined;
+    touch(bitmap: Bitmap): boolean;
+    disposed(bitmap: Bitmap): boolean;
+    setLease(bitmap: Bitmap, lease: AssetLease<Texture> | undefined): void;
+    setCrop(bitmap: Bitmap, crop: TextureRegion2D): void;
+    setHit(bitmap: Bitmap, hit: Rectangle2D): void;
+    setTouch(bitmap: Bitmap, enabled: boolean): void;
+    dispose(bitmap: Bitmap): void;
+    disposeDisplay(bitmap: Bitmap): void;
+    invoke(callback: (payload: MouseInputPayload) => void, payload: MouseInputPayload): unknown;
+}>;
+const inputRuntimePrimitives: Readonly<{
+    parent(target: DisplayObject): DisplayObject | undefined;
+    visible(target: DisplayObject): boolean;
+    disposed(target: DisplayObject): boolean;
+}>;
+/** Optional keyboard admission reuses getters captured before Engine publication. */
+export function captureMouseInputRuntimePrimitives(): typeof inputRuntimePrimitives;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/input/bitmapButton.d.ts' {
+import type { BitmapButton, BitmapButtonOptions } from '__egret_types_egret2d__/packages/engine/dist/input/bitmapButtonTypes.d.ts';
+/**
+ * Share a genuine input; own only the new private sheet, Bitmap and facade.
+ * @deprecated Kept for games that use it. New code makes a button with `createActionControl` of `@egret/engine/ui` on
+ * any display object, and picks its up, pressed and disabled looks with `selectUiSkin`.
+ */
+export function createBitmapButton(options: BitmapButtonOptions): BitmapButton;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/input/bitmapButtonTypes.d.ts' {
+import type { TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { AssetLease, Bitmap, Scope, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
+import type { MouseInput, MouseInputPayload } from '__egret_types_egret2d__/packages/engine/dist/input/mouseInputTypes.d.ts';
+const BITMAP_BUTTON_BRAND: unique symbol;
+/** Whether a bitmap button is up, pressed, disabled or disposed. */
+export type BitmapButtonState = 'up' | 'pressed' | 'disabled' | 'disposed';
+/** A bitmap button to make: its engine, scope and input, its skins, and what it does when activated. */
+export interface BitmapButtonOptions {
+    readonly engine: Engine;
+    readonly scope: Scope;
+    readonly input: MouseInput;
+    readonly textureLease: AssetLease<Texture>;
+    readonly skins: {
+        readonly up: TextureRegion2D;
+        readonly pressed: TextureRegion2D;
+        readonly disabled: TextureRegion2D;
+    };
+    readonly enabled?: boolean;
+    readonly onActivate: (payload: MouseInputPayload) => void;
+}
+/** A frozen exact-receiver facade; its accessor setter remains usable. */
+export interface BitmapButton {
+    readonly [BITMAP_BUTTON_BRAND]: void;
+    readonly display: Bitmap;
+    readonly state: BitmapButtonState;
+    enabled: boolean;
+    dispose(): void;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph.d.ts' {
+/** Explicit host-injected CPU paragraph adapter; importing performs no I/O. */
+export { createCanvasKitParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';
+export type { CanvasKitParagraphModule, CanvasKitParagraphFont, CanvasKitParagraphProvider, CanvasKitParagraphProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';
+export { createCanvasKitFontSetProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts';
+export type { CanvasKitFontSetProvider, CanvasKitFontSetProviderOptions, ParagraphFontSet } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts';
+export { createCanvasParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts';
+export type { CanvasParagraphCanvas, CanvasParagraphContext, CanvasParagraphProvider, CanvasParagraphProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts';
+export { chooseParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/ParagraphProviderChoice.d.ts';
+export type { ParagraphBackend, ParagraphBackendReason, ParagraphDevice, ParagraphProviderChoice, ParagraphProviderChoiceOptions } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/ParagraphProviderChoice.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts' {
+import type { CanvasWorkSchedule } from '__egret_types_egret2d__/packages/engine/dist/web/text/browserTextWork.d.ts';
+import type { ParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
+/** What the provider draws with: a canvas whose 2D context measures and fills words. */
+export interface CanvasParagraphCanvas {
+    width: number;
+    height: number;
+    getContext(kind: '2d', options?: object): CanvasParagraphContext | null;
+}
+/** The part of a 2D context the provider uses. */
+export interface CanvasParagraphContext {
+    font: string;
+    fillStyle: unknown;
+    textBaseline: string;
+    textAlign: string;
+    measureText(text: string): {
+        readonly width: number;
+        readonly actualBoundingBoxLeft?: number;
+        readonly actualBoundingBoxRight?: number;
+        readonly actualBoundingBoxAscent?: number;
+        readonly actualBoundingBoxDescent?: number;
+        readonly fontBoundingBoxAscent?: number;
+        readonly fontBoundingBoxDescent?: number;
+    };
+    fillText(text: string, x: number, y: number): void;
+    setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+    clearRect(x: number, y: number, width: number, height: number): void;
+    getImageData(x: number, y: number, width: number, height: number): {
+        readonly data: ArrayLike<number>;
+    };
+}
+/** A canvas paragraph provider to make. */
+export interface CanvasParagraphProviderOptions {
+    /**
+     * The families a request may name, as the canvas knows them: fonts the page or the mini game has loaded
+     * (`FontFace`, `wx.loadFont`) or generic families such as `sans-serif`. Any family is admitted when not given.
+     */
+    readonly families?: readonly string[];
+    /** Host-declared identity of those fonts, so that caches keep results of other fonts apart. */
+    readonly buildIdentity?: string;
+    /** Makes the canvas it draws on; `document.createElement('canvas')` unless given. */
+    readonly createCanvas?: () => CanvasParagraphCanvas;
+    /** Optional shared browser budget for width measurement, layout and raster readback. */
+    readonly schedule?: CanvasWorkSchedule;
+}
+/** Lays out and draws paragraphs with a canvas's 2D context; dispose of it when done. */
+export interface CanvasParagraphProvider extends ParagraphProvider {
+    dispose(): void;
+}
+/** Lays out and draws paragraphs with a canvas's 2D context, with no WebAssembly. */
+export function createCanvasParagraphProvider(options?: CanvasParagraphProviderOptions): CanvasParagraphProvider;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph/ParagraphProviderChoice.d.ts' {
+import { type CanvasKitParagraphProvider, type CanvasKitParagraphProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';
+import { type CanvasParagraphProvider, type CanvasParagraphProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts';
+/** The two paragraph providers of `@egret/engine/web/paragraph`. */
+export type ParagraphBackend = 'canvaskit' | 'canvas';
+/**
+ * Why a provider was chosen. `asked`: the caller named it. `no-loader`: no way to load CanvasKit was given.
+ * `no-webassembly`, `mini-game`, `low-memory`: the device was judged unable to afford CanvasKit. `loaded`: CanvasKit
+ * loaded. `load-failed`: loading or starting CanvasKit failed, and the canvas provider took its place.
+ */
+export type ParagraphBackendReason = 'asked' | 'no-loader' | 'no-webassembly' | 'mini-game' | 'low-memory' | 'loaded' | 'load-failed';
+/** What the choice reads of the device. Each field left out is read from the global object. */
+export interface ParagraphDevice {
+    /** Whether a `WebAssembly` global with `instantiate` exists. */
+    readonly webAssembly?: boolean;
+    /** Whether the code runs in a WeChat mini game: a `wx` global with `getSystemInfoSync`. */
+    readonly miniGame?: boolean;
+    /** `navigator.deviceMemory`, in gigabytes, where the browser gives it. */
+    readonly deviceMemory?: number;
+}
+/** How to choose: which provider is wanted, how to load CanvasKit, and the canvas provider's options. */
+export interface ParagraphProviderChoiceOptions {
+    /** Which provider to use: CanvasKit, the canvas, or (the default) whichever the device can afford. */
+    readonly prefer?: 'auto' | ParagraphBackend;
+    /**
+     * Loads CanvasKit and the font bytes, and returns the options of `createCanvasKitParagraphProvider`. Called only
+     * when CanvasKit is chosen, so a device given the canvas provider downloads neither the module nor the fonts.
+     */
+    readonly loadCanvasKit?: () => Promise<CanvasKitParagraphProviderOptions>;
+    /** Options of `createCanvasParagraphProvider`, used when the canvas provider is chosen. */
+    readonly canvas?: CanvasParagraphProviderOptions;
+    /** At or below this many gigabytes of device memory the canvas provider is chosen. 2 when not given. */
+    readonly lowMemory?: number;
+    /** What is known of the device, in place of what the global object says. */
+    readonly device?: ParagraphDevice;
+}
+/** The provider chosen, which of the two it is, and why. */
+export interface ParagraphProviderChoice {
+    readonly backend: ParagraphBackend;
+    readonly reason: ParagraphBackendReason;
+    readonly provider: CanvasKitParagraphProvider | CanvasParagraphProvider;
+    /** For `load-failed`, what loading or starting CanvasKit threw. */
+    readonly cause?: unknown;
+}
+/**
+ * Creates the paragraph provider the device can afford. Both providers take the same requests and give the same
+ * metrics and geometry; the canvas provider needs no WebAssembly, refuses right-to-left text, and lays out with the
+ * fonts the page or the mini game has registered.
+ */
+export function chooseParagraphProvider(options?: ParagraphProviderChoiceOptions): Promise<ParagraphProviderChoice>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources.d.ts' {
+import type { ManifestByteSource } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+import type { BrowserPngPorts, ManifestTextureProvider } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { ContentLoader } from '__egret_types_egret2d__/packages/engine/dist/resources.d.ts';
+import type { AdmittedResourceManifest } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { ManifestByteSourceOptions, ManifestByteSourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+import type { ManifestTextureProviderStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+export { createManifestByteSource } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+export type { ManifestByteSource, ManifestByteSourceOptions, ManifestByteSourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+export type { ManifestTextureProvider, ManifestTextureProviderStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+/** A manifest texture provider to make: the ports it decodes with. */
+export interface ManifestTextureProviderOptions {
+    readonly ports?: BrowserPngPorts;
+}
+/** Source authentication precedes every caller-controlled options read. */
+export function createManifestTextureProvider(source: ManifestByteSource, options?: ManifestTextureProviderOptions): ManifestTextureProvider;
+/** A content loader for a manifest in the browser: its status, and a call that closes it. */
+export interface ManifestContentLoader extends ContentLoader {
+    close(): Promise<void>;
+    getStatus(): Readonly<{
+        source: ManifestByteSourceStatus;
+        provider: ManifestTextureProviderStatus;
+    }>;
+}
+/** Integrity-checked PNG/UTF-8 transport plus the DOM-free content assembly. */
+export function createManifestContentLoader(engine: Engine, manifest: AdmittedResourceManifest, options: ManifestByteSourceOptions): ManifestContentLoader;
+export { createManifestFontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts';
+export type { ManifestFontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts' {
+import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { FontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/resources.d.ts';
+import type { AdmittedResourceManifest } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
+import type { ManifestByteSource, ManifestByteSourceOptions } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
+/** A font content loader for a manifest, with the byte source it reads from. */
+export interface ManifestFontContentLoader {
+    readonly loader: FontContentLoader;
+    readonly source: ManifestByteSource;
+    close(): Promise<void>;
+}
+/** Fonts share the authenticated byte transport and the Engine's existing resource manager. */
+export function createManifestFontContentLoader(engine: Engine, manifest: AdmittedResourceManifest, options: Omit<ManifestByteSourceOptions, 'profile'>): ManifestFontContentLoader;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/semantics.d.ts' {
+export { createBrowserSemantics } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserSemantics.d.ts';
+export type { BrowserSemantics, BrowserSemanticsOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserSemantics.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserSemantics.d.ts' {
+import type { UiSemantics } from '__egret_types_egret2d__/packages/engine/dist/semantics.d.ts';
+/** Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. */
+export interface BrowserSemanticsOptions {
+    readonly semantics: UiSemantics;
+    /** The canvas the Engine draws on. Its CSS rectangle is mapped to the logical width and height. */
+    readonly canvas: HTMLCanvasElement;
+    /** The logical size the bounds of the nodes are given in. */
+    readonly width: number;
+    readonly height: number;
+    /** The accessible name of the canvas, set only when it has none. */
+    readonly label?: string;
+    /**
+     * Told when an action a node performed failed, and when the adapter has stopped because the
+     * page refused it. Without it the failure is reported to the page as an uncaught error.
+     */
+    readonly onError?: (cause: unknown) => void;
+}
+/** The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. */
+export interface BrowserSemantics {
+    readonly state: 'active' | 'closed';
+    /** The element that holds the projection. It is invisible and takes no pointer. */
+    readonly container: HTMLElement;
+    /** The element a published node is projected to. */
+    elementOf(id: string): HTMLElement | undefined;
+    /** Measures the canvas again. When the logical stage itself changes size, give its new width and height. */
+    sync(size?: {
+        readonly width: number;
+        readonly height: number;
+    }): void;
+    dispose(): void;
+}
+/**
+ * Projects a semantic tree to the page, for assistive technology. The canvas stays the one element
+ * with the keyboard: it owns an invisible container of elements laid over it, one for each
+ * published node, and names the focused one as its active descendant. Nothing here draws, and a
+ * pointer goes through to the canvas.
+ */
+export function createBrowserSemantics(options: BrowserSemanticsOptions): BrowserSemantics;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/text.d.ts' {
+/** Explicit browser text adapter; importing this entry performs no DOM work. */
+export { createCanvasTextRasterProvider } from '__egret_types_egret2d__/packages/engine/dist/web/text/CanvasTextRasterProvider.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/text/CanvasTextRasterProvider.d.ts' {
+import type { TextRasterProvider } from '__egret_types_egret2d__/packages/engine/dist/text.d.ts';
+import type { CanvasWorkSchedule } from '__egret_types_egret2d__/packages/engine/dist/web/text/browserTextWork.d.ts';
+export interface CanvasTextRasterProviderOptions {
+    /** Optional shared browser budget for actual Canvas measurements and readbacks. */
+    readonly schedule?: CanvasWorkSchedule;
+    /** Game labels may use native defaults omitted by older Canvas implementations; strict WC1 is the default. */
+    readonly compatibility?: 'game-labels';
+}
+/** Caller-owned fonts and explicit cache invalidation; no font loading. */
+export function createCanvasTextRasterProvider(options?: CanvasTextRasterProviderOptions): TextRasterProvider;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/textInput.d.ts' {
+export { createBrowserTextInput } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
+export type { BrowserTextInput, BrowserTextInputOptions, BrowserTextInputRequest, BrowserTextInputRectangle, BrowserTextInputChange, BrowserTextInputSnapshot, BrowserTextInputMode, BrowserTextInputEnterHint } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts' {
+/** Rectangle in logical stage units, the units of the display tree and of pointer input. */
+export interface BrowserTextInputRectangle {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+/** Which on-screen keyboard to ask for. */
+export type BrowserTextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'url' | 'search' | 'none';
+/** What the Enter key of an on-screen keyboard says. */
+export type BrowserTextInputEnterHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
+/** The value after a change, and whether a composition is under way. */
+export interface BrowserTextInputChange {
+    readonly value: string;
+    /** True while the input method still holds provisional text, such as pinyin before a candidate is chosen. */
+    readonly composing: boolean;
+}
+/** One editing session. Every length is in logical stage units and every colour is 0xRRGGBB. */
+export interface BrowserTextInputRequest extends BrowserTextInputRectangle {
+    readonly value?: string;
+    readonly multiline?: boolean;
+    readonly password?: boolean;
+    /** Counted in characters (code points), so one Chinese character or one emoji counts once. */
+    readonly maxLength?: number;
+    readonly placeholder?: string;
+    readonly placeholderColor?: number;
+    /** Accessible name of the field. */
+    readonly label?: string;
+    /** BCP 47 tag, for example 'zh-CN'. */
+    readonly locale?: string;
+    readonly inputMode?: BrowserTextInputMode;
+    readonly enterKeyHint?: BrowserTextInputEnterHint;
+    readonly fontFamily?: string;
+    readonly fontSize?: number;
+    readonly fontWeight?: number | 'normal' | 'bold';
+    readonly lineHeight?: number;
+    readonly color?: number;
+    /** Omitted: transparent, so that what the game drew under the field shows through. */
+    readonly backgroundColor?: number;
+    readonly textAlign?: 'left' | 'center' | 'right';
+    readonly padding?: number;
+    readonly select?: 'all' | 'end';
+    /** What ends the session when the field loses focus or the player presses elsewhere. Default 'commit'. */
+    readonly blur?: 'commit' | 'cancel';
+    readonly onChange?: (change: BrowserTextInputChange) => void;
+    readonly onCommit?: (value: string) => void;
+    readonly onCancel?: () => void;
+}
+/** Browser text input to make: its canvas and size, the element it goes into, and whether keys are kept from the game. */
+export interface BrowserTextInputOptions {
+    readonly canvas: HTMLCanvasElement;
+    readonly logicalWidth: number;
+    readonly logicalHeight: number;
+    /** Element that receives the field. Default: the parent of the canvas, so that a fullscreen container keeps it. */
+    readonly parent?: HTMLElement;
+    readonly zIndex?: number;
+    /** Keeps key events of the field from bubbling to game shortcuts on the document or the window. Default true. */
+    readonly isolateKeys?: boolean;
+    readonly onError?: (error: unknown) => void;
+}
+/** Browser text input as it is now: its state, value and composition. */
+export interface BrowserTextInputSnapshot {
+    readonly state: 'idle' | 'open' | 'disposed';
+    readonly value: string;
+    readonly composing: boolean;
+}
+/** A native text field over the canvas, for typing with the platform's keyboard and input methods. */
+export interface BrowserTextInput {
+    /** Opens a field and focuses it. A session that is still open is cancelled first. */
+    open(request: BrowserTextInputRequest): void;
+    commit(): void;
+    cancel(): void;
+    setValue(value: string): void;
+    /** Moves the open field, for example with a panel that slides. */
+    move(rectangle: BrowserTextInputRectangle): void;
+    /** New logical size of the stage. */
+    resize(logicalWidth: number, logicalHeight: number): void;
+    /** Places the open field again. Window, viewport and canvas size changes do this by themselves. */
+    sync(): void;
+    getSnapshot(): BrowserTextInputSnapshot;
+    dispose(): void;
+}
+/**
+ * Platform text entry over a canvas: a native field placed on a rectangle of the stage, so that input methods
+ * (Chinese, Japanese, Korean), on-screen keyboards, paste and accessibility work as the platform provides them.
+ * Importing performs no host work, and nothing is added to the page until a session opens.
+ */
+export function createBrowserTextInput(options: BrowserTextInputOptions): BrowserTextInput;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/video.d.ts' {
+export { createBrowserVideo } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserVideo.d.ts';
+export type { BrowserVideo, BrowserVideoOptions, BrowserVideoSource } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserVideo.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserVideo.d.ts' {
+import type { Video } from '__egret_types_egret2d__/packages/engine/dist/video.d.ts';
+import type { AssetManager } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+/** One file of a film offered in several: its address and, when known, its media type. */
+export interface BrowserVideoSource {
+    readonly src: string;
+    readonly type?: string;
+}
+/** A browser video to make: its assets, its source or stream or element, and whether it loops, is muted and how loud. */
+export interface BrowserVideoOptions {
+    /** The Engine's assets, which lease each picture as a texture. */
+    readonly assets: AssetManager;
+    /** A file to play, or a stream such as a canvas's or a camera's, or a video element of the page's own. One of the three. */
+    /**
+     * One address, or the same film in several files to choose from, as `<source>` elements give them: the first the
+     * browser can play is played, and one that fails to load gives way to the next. A file's `type` (`video/webm`, say)
+     * lets the browser pass over what it cannot play without loading it.
+     */
+    readonly src?: string | readonly (string | BrowserVideoSource)[];
+    readonly stream?: MediaStream;
+    readonly element?: HTMLVideoElement;
+    readonly loop?: boolean;
+    /** Defaults to true: a page plays a muted video without waiting for a press. */
+    readonly muted?: boolean;
+    readonly volume?: number;
+    /** Pictures wider than this are scaled down to it before they become textures, to keep each upload small. Defaults to 1280. */
+    readonly maxWidth?: number;
+    /** For a file from another origin that allows it. */
+    readonly crossOrigin?: 'anonymous' | 'use-credentials';
+}
+/** A video played by a video element, its pictures leased as textures. */
+export interface BrowserVideo extends Video {
+    /** The page's video element the pictures are read from. */
+    readonly element: HTMLVideoElement;
+}
+/**
+ * A video played by a page's video element and shown as a display object. Each picture the element presents is drawn
+ * into a canvas of the size it is shown at, read back, and leased as a texture; a picture not yet changed is not read.
+ */
+export function createBrowserVideo(options: BrowserVideoOptions): BrowserVideo;
 }

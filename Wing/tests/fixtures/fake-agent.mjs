@@ -150,6 +150,49 @@ if (studio) {
         ]
       })
     );
+    // The design the plan is run from, whole, so that Wing asks nothing more of it.
+    fs.writeFileSync(
+      'design.md',
+      [
+        '## 玩法',
+        '',
+        '退潮时玩家在沙滩上走动，靠近贝壳按空格拾起，每枚按稀有度得 1 到 5 分。每次涨潮前三十秒响起警告，海水从右往左',
+        '漫上沙滩，玩家要在潮水到达前回到岸上，被潮水追上就失去这一轮拾到的贝壳。三次涨潮后按总分结算，集齐八种贝壳获胜，',
+        '方向键或手指拖动移动，空格或轻点拾取。',
+        '',
+        '## 内容',
+        '',
+        '- 贝壳：八种，从常见的扇贝到稀有的鹦鹉螺，各有分值、出现的位置和被潮水带走的概率，图鉴里逐一记录。',
+        '- 潮汐：三次，一次比一次来得快，最后一次会漫过整个沙滩。',
+        '',
+        '## 画面',
+        '',
+        '- 标题：海湾的远景，开始和图鉴两个按钮。',
+        '- 海滩：玩家、贝壳、潮线和计时，右上角是分数。',
+        '- 结局：拾到的贝壳和图鉴里新记下的种类。',
+        '',
+        '## 美术',
+        '',
+        '水彩风格，暖色的沙滩和透亮的海水。',
+        '',
+        '- hero-art：拾贝的孩子',
+        '- hero-art-wet：被潮水打湿的孩子',
+        '- fish：海湾里的小鱼',
+        '- fish-gold：稀有的金鱼',
+        '',
+        '## 声音',
+        '',
+        '- 海浪：一直在背景里',
+        '- 拾起：清脆的一声',
+        '- 涨潮警告：低沉的海螺号',
+        '',
+        '## 验收',
+        '',
+        '- 拾贝：靠近贝壳按空格，贝壳消失，分数按它的分值增加。',
+        '- 潮汐：警告后海水漫上沙滩，没回到岸上的玩家失去这一轮的贝壳。',
+        ''
+      ].join('\n')
+    );
     reply = 'PLANNED';
   } else if (resumed && specification.includes('MILESTONE 2 of')) {
     fs.appendFileSync('src/main.ts', '// milestone 2: the tide\n');
@@ -197,6 +240,18 @@ if (studio) {
     fs.writeFileSync(
       'tables.json',
       JSON.stringify({ shells: { label: '贝壳', rows: [{ id: 'conch', name: '海螺' }] } })
+    );
+    // A rule test of the core, as the task asks of each milestone.
+    fs.mkdirSync('tests', { recursive: true });
+    fs.writeFileSync(
+      'tests/shells.test.ts',
+      [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import tables from '../tables.json' with { type: 'json' };",
+        "test('the bay holds its conch', () => assert.equal(tables.shells.rows[0].id, 'conch'));",
+        ''
+      ].join('\n')
     );
     if (asCodex && process.env.FAKE_AGENT_PICTURE_DIR) {
       const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');

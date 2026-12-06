@@ -10,8 +10,10 @@
  *   node scripts/studio-benchmark.mjs --briefs <briefs.json> --out <folder> [--agent codex] [--build core|whole]
  *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record]
  *
- * `briefs.json` is a list of `{ "id", "brief", "choices"? }`. Wing's home for the run is `<out>/home`, and the results
- * are `<out>/results.json` with each game's pictures under `<out>/<id>/`. The results name no path outside `<out>`.
+ * `briefs.json` is a list of `{ "id", "brief", "choices"?, "original"? }`. `original` is what the game measured against
+ * holds, as `{ "bytes", "modules", "tests", "assets", "entries" }`, each optional: the results then give each game's gap
+ * to it. Wing's home for the run is `<out>/home`, and the results are `<out>/results.json`, with a table of them in
+ * `<out>/report.md` and each game's pictures under `<out>/<id>/`. The results name no path outside `<out>`.
  * With `--record`, each turn of the agent is kept under `<out>/record/` for Wing's replay tests (`WING_STUDIO_RECORD`).
  */
 import fs from 'node:fs';
@@ -45,6 +47,10 @@ const wingDir = path.resolve(import.meta.dirname, '..');
 const { createWingServer } = await import(pathToFileURL(path.join(wingDir, 'server', 'index.mjs')).href);
 const { checkSystems, playtestGame } = await import(pathToFileURL(path.join(wingDir, 'server', 'playtest.mjs')).href);
 const { readStudioPlan } = await import(pathToFileURL(path.join(wingDir, 'server', 'game-studio.mjs')).href);
+const { designedArt, designSummary } = await import(
+  pathToFileURL(path.join(wingDir, 'server', 'game-design.mjs')).href
+);
+const { runGameTests } = await import(pathToFileURL(path.join(wingDir, 'server', 'game-tests.mjs')).href);
 const autoplaySeconds = Math.max(0, Number(option('autoplay', 20)) || 0);
 const gamesRoot = path.join(home, 'games');
 const app = await createWingServer({ gamesRoot, port: 0 });
@@ -108,14 +114,88 @@ function inventory(dir) {
   try {
     slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
   } catch {}
+  // The engine's entries the game imports beyond its kits, as `@egret/engine/ui`.
+  const entries = new Set();
+  for (const file of modules) {
+    for (const found of fs.readFileSync(file, 'utf8').matchAll(/from\s*['"](@egret\/engine(?:\/[\w./-]+)?)['"]/g)) {
+      entries.add(found[1]);
+    }
+  }
   return {
     modules: modules.length,
     lines: modules.reduce((sum, file) => sum + fs.readFileSync(file, 'utf8').split('\n').length, 0),
     bytes: modules.reduce((sum, file) => sum + fs.statSync(file).size, 0),
     assets: files('assets').length,
     slots: slots.length,
-    slotsWithArt: slots.filter(slot => slot.url).length
+    slotsWithArt: slots.filter(slot => slot.url).length,
+    tests: files('tests').filter(file => /\.test\.(?:ts|mts|js|mjs)$/.test(file)).length,
+    entries: [...entries].sort(),
+    design: designSummary(dir),
+    designedArt: designedArt(dir).length
   };
+}
+
+/** How a made game measures against its original, metric by metric: `{ made, original, ratio }`. */
+function gapOf(made, original) {
+  if (!original || typeof original !== 'object') return null;
+  const measured = {
+    bytes: made.bytes,
+    modules: made.modules,
+    tests: made.tests,
+    assets: made.assets,
+    entries: made.entries.length
+  };
+  const gap = {};
+  for (const [metric, value] of Object.entries(measured)) {
+    const theirs = Number(original[metric]);
+    if (Number.isFinite(theirs) && theirs > 0) {
+      gap[metric] = { made: value, original: theirs, ratio: Math.round((value / theirs) * 100) / 100 };
+    }
+  }
+  return gap;
+}
+
+/** What the reply says the agent worked with: its `模型与思考强度` line, without its label. */
+function workedOf(reply) {
+  return /^- \*\*模型与思考强度\*\*：(.*)$/m.exec(String(reply || ''))?.[1] || '';
+}
+
+/** The results as a table to read, one row a game. */
+function reportOf(results) {
+  const ratio = (gap, metric) => (gap?.[metric] ? ` (${Math.round(gap[metric].ratio * 100)}%)` : '');
+  const rows = results.map(record => {
+    const made = record.grown?.at(-1)?.made || record.made;
+    if (!record.ok || !made)
+      return `| ${record.id} | failed: ${String(record.error || '').slice(0, 60)} | | | | | | | |`;
+    const tests = record.ruleTests;
+    const art = `${made.designedArt}/${made.slots}/${made.slotsWithArt}`;
+    return [
+      record.id,
+      `${Math.round(made.bytes / 1024)}${ratio(record.gap, 'bytes')}`,
+      `${made.modules}${ratio(record.gap, 'modules')}`,
+      tests ? `${made.tests} files, ${tests.passed} passed, ${tests.failed} failed` : `${made.tests} files`,
+      art,
+      `${made.assets}${ratio(record.gap, 'assets')}`,
+      made.entries.join(', ') || '-',
+      `${Math.round(record.seconds / 60)} min`,
+      record.worked || '-'
+    ]
+      .join(' | ')
+      .replace(/^/, '| ')
+      .replace(/$/, ' |');
+  });
+  return [
+    '# Studio benchmark',
+    '',
+    `Agent ${agent}, build ${build}, ${rounds} playtest round(s), ${new Date().toISOString()}.`,
+    '',
+    '| Game | Code KB | Modules | Rule tests | Art designed/slots/drawn | Assets | Engine entries | Time | Worked with |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...rows,
+    '',
+    'A percentage is the made game against its original, where the brief gives it.',
+    ''
+  ].join('\n');
 }
 
 /** Plays the game and keeps its pictures under `<out>/<id>/<name>/`; what the playtest saw, without paths. */
@@ -142,6 +222,7 @@ async function play(projectId, meta, id, name) {
         buttons: seen.buttons || [],
         overlaps: seen.overlaps || [],
         promised: seen.promised || [],
+        art: seen.art || null,
         autoplay: played
           ? {
               seconds: played.seconds,
@@ -165,11 +246,13 @@ function recordedRuns() {
 }
 
 const results = [];
-const save = () =>
+const save = () => {
   fs.writeFileSync(
     path.join(out, 'results.json'),
     JSON.stringify({ agent, build, grow, rounds, at: new Date().toISOString(), results }, null, 2) + '\n'
   );
+  fs.writeFileSync(path.join(out, 'report.md'), reportOf(results));
+};
 
 try {
   for (const item of briefs) {
@@ -201,9 +284,18 @@ try {
         plan: project.plan || null,
         notice: project.notice || '',
         reply: bundle.chat?.at(-1)?.text || '',
+        worked: workedOf(bundle.chat?.at(-1)?.text),
         made: inventory(dir),
         playtest: await play(project.id, project, item.id, 'made')
       });
+      record.gap = gapOf(record.made, item.original);
+      const tests = await runGameTests(dir);
+      record.ruleTests = {
+        files: tests.files.length,
+        passed: tests.passed,
+        failed: tests.failed.length,
+        ...(tests.error ? { error: tests.error } : {})
+      };
       record.grown = [];
       for (let step = 0; step < grow; step++) {
         const before = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
@@ -226,6 +318,7 @@ try {
                 reply: grown.assistantMessage?.text || '',
                 files: (grown.patchedFiles || []).length,
                 made: inventory(dir),
+                gap: gapOf(inventory(dir), item.original),
                 playtest: await play(project.id, before, item.id, `grown-${next + 1}`)
               }
             : { error: grown.error }),

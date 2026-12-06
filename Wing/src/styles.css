@@ -1782,8 +1782,32 @@ input[type="range"] {
   flex-basis: 100%;
 }
 
+/* Unstyled, a select took the dialog's white text on the browser's white field, and read as an empty box. */
 .studio-settings select {
   font-size: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+}
+
+.studio-settings select option {
+  background: var(--bg-elevated);
+  color: var(--text-main);
+}
+
+/* An agent's model and effort, phase by phase, on a line of their own. */
+.studio-agent-models {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.studio-agent-models > span {
+  opacity: 0.8;
 }
 
 /* The pictures of Wing's latest playtest while the agent works, and the systems it saw at work. */

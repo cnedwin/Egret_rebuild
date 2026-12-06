@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { agentArgs, codexSessionModel } from './agent-models.mjs';
 
 /** The pictures an agent can be shown, by their extension, with their media types. */
 export const PICTURE_TYPES = {
@@ -305,7 +306,15 @@ export function tryRunLocalAgentCli(
   kind,
   promptText,
   cwd,
-  { timeoutMs = AGENT_CLI_TIMEOUT_MS, onActivity, images = [], write = false, resume = '' } = {}
+  {
+    timeoutMs = AGENT_CLI_TIMEOUT_MS,
+    onActivity,
+    images = [],
+    write = false,
+    resume = '',
+    model = '',
+    effort = ''
+  } = {}
 ) {
   return new Promise(resolve => {
     const stdinInstruction = write
@@ -330,6 +339,7 @@ export function tryRunLocalAgentCli(
         args.push('--allowedTools', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'LS');
       }
       if (resume) args.push('--resume', resume);
+      args.push(...agentArgs('claude', { model, effort }));
       const outside = references.filter(file => !path.resolve(file).startsWith(path.resolve(cwd) + path.sep));
       const folders = [...new Set(outside.map(file => path.dirname(file)))];
       if (folders.length) args.push('--add-dir', ...folders);
@@ -339,6 +349,8 @@ export function tryRunLocalAgentCli(
         ? ['exec', 'resume', '--skip-git-repo-check', '-c', 'sandbox_mode="workspace-write"']
         : ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write'];
       args.push('--json', '--output-last-message', lastMessageFile);
+      // The model and effort of this phase; without them Codex works with those of its own settings.
+      args.push(...agentArgs('codex', { model, effort }));
       for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
       if (resume) args.push(resume);
       args.push('-');
@@ -353,6 +365,7 @@ export function tryRunLocalAgentCli(
         '--json',
         '--output-last-message',
         lastMessageFile,
+        ...agentArgs('codex', { model, effort }),
         '-'
       ];
       // Codex looks at raster pictures only; an SVG reference is left out.
@@ -382,6 +395,7 @@ export function tryRunLocalAgentCli(
     // The session Codex or Claude Code starts, and the pictures Codex says it drew.
     let threadId = '';
     let sessionId = '';
+    let ranModel = '';
     const pictures = [];
     const report = ({ note, plan } = {}) => {
       if (!onActivity) return;
@@ -410,6 +424,7 @@ export function tryRunLocalAgentCli(
       }
       if (event.type === 'thread.started' && typeof event.thread_id === 'string') threadId = event.thread_id;
       if (kind === 'claude' && typeof event.session_id === 'string' && event.session_id) sessionId = event.session_id;
+      if (kind === 'claude' && event.type === 'system' && typeof event.model === 'string') ranModel = event.model;
       const read = readAgentEvent(kind, event);
       if (read.picture) {
         pictures.push(read.picture);
@@ -511,7 +526,17 @@ export function tryRunLocalAgentCli(
         if (pending) readLine(pending);
         const text = takeAnswer();
         if (code === 0 && text.trim()) {
-          resolve({ ok: true, text, pictures: takePictures(), session: threadId || sessionId || resume });
+          // What the agent worked with: Codex's log says; Claude Code names its model as it starts.
+          const ran =
+            (kind === 'codex' ? codexSessionModel(threadId || resume) : null) ||
+            (ranModel || model || effort ? { model: ranModel || model, effort } : null);
+          resolve({
+            ok: true,
+            text,
+            pictures: takePictures(),
+            session: threadId || sessionId || resume,
+            ...(ran ? { ran } : {})
+          });
         } else {
           const outputs = [failure, stderr, plain, stdout];
           resolve({

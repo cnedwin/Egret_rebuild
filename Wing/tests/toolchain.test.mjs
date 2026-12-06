@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   bundleModularTsProject,
+  ensureTsToolingFiles,
   transpileModuleForLiveStage,
   validateTypeScriptSyntax
 } from '../server/ts-modular.mjs';
@@ -95,6 +96,51 @@ test('the bundle holds every module however its imports are laid out', () => {
     assert.doesNotMatch(bundle, /\bexport\b/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the whole engine is a game's: any entry is served from the one engine of its mode, typed, and bound in exports", () => {
+  const files = mode => ({
+    'wing.project.json': JSON.stringify({ id: 'whole', mode }),
+    'src/main.ts': [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      "import { planLinearLayout } from '@egret/engine/layout';",
+      "import { createCamera2D as camera } from '@egret/2d';",
+      "import * as Engine from '@egret/engine';",
+      "import type { PlayGame } from '@egret/2d';",
+      "import { rows } from './rows.ts';",
+      'const plan = planLinearLayout({ axis: "vertical", items: rows });',
+      'await wingPlay({ setup(game: PlayGame) { camera; Engine; plan; } });',
+      ''
+    ].join('\n'),
+    'src/rows.ts':
+      "import { planLinearLayout } from '@egret/engine/layout';\nexport const rows = [{ width: 1, height: 2 }];\nplanLinearLayout;\n"
+  });
+  const flat = project(files('2d'));
+  const deep = project(files('3d'));
+  try {
+    // On the stage, an entry comes from the file the game's mode loads: one engine, whatever name a module uses.
+    const live2d = transpileModuleForLiveStage(path.join(flat, 'src', 'main.ts'), flat);
+    assert.match(live2d, /import \{ planLinearLayout \} from '\/vendor\/egret\/egret2d\.mjs';/);
+    assert.match(live2d, /import \* as Engine from '\/vendor\/egret\/egret2d\.mjs';/);
+    const live3d = transpileModuleForLiveStage(path.join(deep, 'src', 'main.ts'), deep);
+    assert.match(live3d, /import \{ planLinearLayout \} from '\/vendor\/egret\/egret3d\.mjs';/);
+    // In an export, the engine is loaded as `Egret`: each name is bound from it once.
+    const bundle = bundleModularTsProject(flat);
+    assert.match(bundle, /^const \{ planLinearLayout, createCamera2D: camera \} = globalThis\.Egret;$/m);
+    assert.match(bundle, /^const Engine = globalThis\.Egret;$/m);
+    assert.equal((bundle.match(/planLinearLayout } = globalThis/g) || []).length, 0);
+    assert.equal((bundle.match(/globalThis\.Egret/g) || []).length, 2);
+    // The types follow: `@egret/engine` and its entries read the declarations of the mode's file.
+    ensureTsToolingFiles(flat);
+    ensureTsToolingFiles(deep);
+    const paths = dir => JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8')).compilerOptions.paths;
+    assert.deepEqual(paths(flat)['@egret/engine/*'], ['./types/egret/egret2d.d.ts']);
+    assert.deepEqual(paths(deep)['@egret/engine/*'], ['./types/egret/egret3d.d.ts']);
+    assert.deepEqual(paths(deep)['@egret/engine'], ['./types/egret/egret3d.d.ts']);
+  } finally {
+    fs.rmSync(flat, { recursive: true, force: true });
+    fs.rmSync(deep, { recursive: true, force: true });
   }
 });
 

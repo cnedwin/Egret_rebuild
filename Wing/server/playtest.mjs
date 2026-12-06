@@ -212,11 +212,12 @@ export async function playtestGame({
     const shots = [];
     const overlaps = new Map();
     const promised = new Map();
+    const art = new Map();
     const shoot = async index => {
       const file = path.join(outDir, PLAYTEST_SHOTS[index].name);
       await page.screenshot({ path: file });
       shots.push({ ...PLAYTEST_SHOTS[index], file });
-      await readWords(page, { overlaps, promised }, PLAYTEST_SHOTS[index].name);
+      await readWords(page, { overlaps, promised, art }, PLAYTEST_SHOTS[index].name);
     };
     const hold = async (key, ms) => {
       await page.keyboard.down(key);
@@ -284,7 +285,7 @@ export async function playtestGame({
     await page.close();
     const autoplay =
       autoplaySeconds > 0
-        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs })
+        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs, art })
         : null;
     for (const pair of autoplay?.overlaps || [])
       if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
@@ -300,6 +301,7 @@ export async function playtestGame({
       buttons,
       overlaps: [...overlaps.values()].slice(0, 8),
       promised: [...promised.values()].slice(0, 8),
+      art: artOf(art),
       ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
@@ -396,17 +398,25 @@ export function promisesLater(words) {
   return PROMISED_LATER.test(String(words));
 }
 
+/** The slots a playtest saw, and those it saw only as their stand-ins. */
+function artOf(art) {
+  return { shown: art.size, standIns: [...art].filter(([, pictured]) => !pictured).map(([id]) => id) };
+}
+
 /**
  * Adds what the game shows now to `seen`, each once, with where it was seen: the words it draws over other words
  * (`getTextOverlaps` of the runtime) to `overlaps`, and its words that tell of work still to come to `promised`.
+ * `art` keeps each slot shown, and whether it was ever seen with its picture or model (`getSlotArt`).
  */
-async function readWords(page, { overlaps, promised }, where) {
+async function readWords(page, { overlaps, promised, art = new Map() }, where) {
   const shown = await page
     .evaluate(() => ({
       pairs: window.__wingController?.getTextOverlaps?.() || [],
-      words: window.__wingController?.getShownWords?.() || []
+      words: window.__wingController?.getShownWords?.() || [],
+      slots: window.__wingController?.getSlotArt?.() || { shown: [], standIns: [] }
     }))
-    .catch(() => ({ pairs: [], words: [] }));
+    .catch(() => ({ pairs: [], words: [], slots: { shown: [], standIns: [] } }));
+  for (const id of shown.slots.shown) art.set(id, art.get(id) === true || !shown.slots.standIns.includes(id));
   for (const pair of shown.pairs) {
     const key = pair.a + '|' + pair.b;
     if (!overlaps.has(key)) overlaps.set(key, { a: pair.a, b: pair.b, where });
@@ -436,7 +446,7 @@ async function settle(page, ms = 1500) {
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
-async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs }) {
+async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map() }) {
   const errors = [];
   const overlaps = new Map();
   const promised = new Map();
@@ -509,7 +519,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
           const name = `5-scene-${sceneShots.length + 1}.png`;
           const file = path.join(outDir, name);
           await page.screenshot({ path: file });
-          await readWords(page, { overlaps, promised }, name);
+          await readWords(page, { overlaps, promised, art }, name);
           settledAt = Date.now() + 1000;
           sceneShots.push({
             name,
@@ -545,7 +555,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     if (ended) await settle(page);
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
-    await readWords(page, { overlaps, promised }, '4-autoplay.png');
+    await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     return {
@@ -665,6 +675,16 @@ function seenLines(report, { width, height, names }) {
         `Words the game draws over other words, so that neither reads: ${report.overlaps
           .map(pair => `「${pair.a}」 over 「${pair.b}」 (${pictureOf(report, pair.where)})`)
           .join(', ')}. Move one of each pair, shorten it or give the screen more room.`
+      );
+    }
+    if (report.art?.standIns?.length) {
+      lines.push(
+        `Things the game showed only as plain stand-ins, with no picture of their own or of their kind: ${report.art.standIns
+          .slice(0, 24)
+          .map(id => '\`' + id + '\`')
+          .join(
+            ', '
+          )} (${report.art.standIns.length} of the ${report.art.shown} slots it showed). Every character, creature, item and place is a picture in the game's style (see Art in AGENTS.md): draw each, or the picture of its kind.`
       );
     }
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);

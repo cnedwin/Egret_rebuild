@@ -43,8 +43,10 @@ import {
   skeletonFor,
   runStudio
 } from './game-studio.mjs';
+import { runGameTests, testsLine } from './game-tests.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
+import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { playtestGame } from './playtest.mjs';
 import {
@@ -63,6 +65,8 @@ import {
   selfPlayLine,
   studioEditReply,
   studioProjectLine,
+  workedLine,
+  designLine,
   VOICE_LINES_AT_ONCE,
   voiceLinesLine,
   waitsForModel,
@@ -174,7 +178,7 @@ const LOOK_3D_RULE =
 
 const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine 7.0.6).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
-The modules import Wing's runtime from '@egret/wing/runtime' and the engine's types from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`). A colour is a number, 0xRRGGBB; a duration is in seconds.
+The modules import Wing's runtime from '@egret/wing/runtime' and the engine from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`) or from any entry the engine's documents name ('@egret/engine/ui', '@egret/engine/input', …): Wing serves them all from one engine. A colour is a number, 0xRRGGBB; a duration is in seconds.
 In 3D: ${LOOK_3D_RULE}
 Return ONLY a single \`\`\`json ... \`\`\` block with:
 {
@@ -783,17 +787,30 @@ export class AgentOrchestrator {
         : null;
     return {
       report: tell,
-      run: (prompt, { resume = '', images = [], label = '' } = {}) => {
-        tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
-        // A model reached by its API works through Wing's actions; a local agent with its own tools.
-        if (cli.kind === 'model') return model.run(prompt, { resume, images });
+      run: (prompt, { resume = '', images = [], label = '', phase = resume ? 'fix' : 'build' } = {}) => {
+        // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
+        // model and effort of the phase.
+        if (cli.kind === 'model') {
+          tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
+          return model.run(prompt, { resume, images });
+        }
+        const choice = agentChoice(raw, cli.id, phase);
+        const worksWith = choiceLabel(choice);
+        tell(
+          'cli',
+          (label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing)) +
+            (worksWith ? `（${worksWith}）` : '')
+        );
         return tryRunLocalAgentCli(cli.binaryPath, cli.id, `${prompt}\n\n${STUDIO_NARRATION_RULE}`, dir, {
           write: true,
           resume,
           images,
+          ...choice,
+          timeoutMs: turnTimeoutMs(phase, choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
+      runTests: folder => runGameTests(folder),
       checkEngine: async folder => {
         const checked = await checkProjectEngineUse(folder);
         const problems = checked.problems.filter(found => !known.has(engineProblemKey(found)));
@@ -893,6 +910,8 @@ export class AgentOrchestrator {
         width,
         height,
         edit: true,
+        // An edit that builds a milestone writes the tests of its rules; another keeps the tests there are passing.
+        writeTests: Boolean(building),
         // The systems of milestones still to come are not judged when the game plays itself.
         built: Array.isArray(project.plan?.milestones)
           ? [
@@ -1279,7 +1298,10 @@ export class AgentOrchestrator {
           '',
           ...[
             `- **驱动内核**：${engineUsed}`,
+            workedLine(studio?.worked),
             ...planned,
+            designLine(studio?.design),
+            testsLine(studio?.tests),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',

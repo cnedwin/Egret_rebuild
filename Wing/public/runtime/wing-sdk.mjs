@@ -697,6 +697,33 @@ function createWingController(mode, initialConfig) {
     return out;
   }
 
+  /**
+   * The slots the game shows now, and those of them still showing their stand-in: no picture, sheet, rig or model of
+   * their own or of their kind. A game of plain boxes passed every other check; a playtest tells the agent of them.
+   * Each id once, at most 200 of each.
+   */
+  function getSlotArt() {
+    const shown = new Set();
+    const pictured = new Set();
+    for (const [slotId, holder] of slotHolders) {
+      if (!holder.container || !shownOnStage(holder.container)) continue;
+      shown.add(slotId);
+      if (holder.imageSprite || holder.animSprites?.length || holder.spineRig) pictured.add(slotId);
+    }
+    for (const [slotId, holders] of modelHolders) {
+      for (const holder of holders) {
+        const ph = holder.placeholder;
+        if (!ph || ph.removed || ph.isDisposed || holder.shown === false) continue;
+        shown.add(slotId);
+        if (holder.model && !holder.model.removed) pictured.add(slotId);
+      }
+    }
+    return {
+      shown: [...shown].slice(0, 200),
+      standIns: [...shown].filter(id => !pictured.has(id)).slice(0, 200)
+    };
+  }
+
   function getEntityScreenBoxes() {
     const g = runtime.rawGame;
     if (!g || !g.canvas) return [];
@@ -3161,6 +3188,7 @@ function createWingController(mode, initialConfig) {
     getButtonTargets,
     getTextOverlaps,
     getShownWords,
+    getSlotArt,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

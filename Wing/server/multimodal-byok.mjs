@@ -24,6 +24,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
+import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 
 export const PROVIDER_CATALOG = [
   {
@@ -1077,7 +1078,21 @@ export class MultimodalByokHub {
       studio: {
         on: raw.studio !== false,
         reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
-        autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20
+        autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20,
+        // The model and effort Codex and Claude Code work with in each phase, and what each offers.
+        agents: Object.fromEntries(
+          ['codex', 'claude'].map(kind => {
+            const models = agentModels(kind);
+            return [
+              kind,
+              {
+                models,
+                efforts: AGENT_EFFORTS[kind],
+                choices: Object.fromEntries(AGENT_PHASES.map(phase => [phase, agentChoice(raw, kind, phase, models)]))
+              }
+            ];
+          })
+        )
       },
       gameWriters: this.listGameWriters(raw),
       mainModel,
@@ -1126,6 +1141,9 @@ export class MultimodalByokHub {
         ? {
             studioAutoplaySeconds: Math.max(0, Math.min(60, patch.studioAutoplaySeconds ?? cur.studioAutoplaySeconds))
           }
+        : {}),
+      ...(patch.studioAgents || cur.studioAgents
+        ? { studioAgents: savedAgentChoices(patch.studioAgents ?? cur.studioAgents) }
         : {})
     };
 

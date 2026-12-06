@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A game made in Egret Wing can use the whole engine, at any scale",
+    "body": "A game made in Egret Wing reached only the kits of `play` and four 2D entries, while the games it is measured against import the engine's UI controls, input, gamepads, bitmap fonts, video and more. Both engine files Wing serves now hold every entry a browser game may import, packed with `node tools/pack-single-file.mjs --with studio`. A game imports them from `'@egret/2d'` or `'@egret/3d'`, or as the engine's documents name them, such as `@egret/engine/ui`, and every such name is the one engine of the game's mode, on the stage, in an export and in its types. The agent reads the documents of these entries and a program of each, and Wing's check of the code now refuses a wrong option to any entry. A plan is no longer held to eight milestones, twenty-four systems or twelve tables: it may hold hundreds, and the roadmap grows with it."
+  },
+  "zh": {
+    "title": "Egret Wing 做的游戏可以使用完整引擎，规模不设上限",
+    "body": "此前在 Egret Wing 里做的游戏只能用到 `play` 的工具和四个 2D 入口，而用来对照的原作都会导入引擎的 UI 控件、输入、手柄、位图字体、视频等入口。现在 Wing 提供的两个引擎文件都带有浏览器游戏可以导入的全部入口，用 `node tools/pack-single-file.mjs --with studio` 打包。游戏可以从 `'@egret/2d'` 或 `'@egret/3d'` 导入，也可以按引擎文档的写法导入（例如 `@egret/engine/ui`）；无论在舞台上、导出时还是类型检查中，这些名字都指向游戏所属模式的同一个引擎。Agent 会读到这些入口的文档和各自的示例程序；Wing 对代码的检查也会拒绝传给任何入口的错误选项。计划不再限于 8 个里程碑、24 个系统或 12 张数据表，可以有数百个，路线图也随之增长。"
+  }
+}

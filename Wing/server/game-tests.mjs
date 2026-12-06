@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The tests of a game an agent writes, and what Wing makes of them. Wing's checks had only seen that a value of the
+ * game moved while it played itself, so a game whose every system was marked as working could still score, price or
+ * end wrongly; the games of the library each carry tests of their rules. An agent writes `tests/*.test.ts` against
+ * its pure rules, and Wing runs them with Node's own test runner on a JavaScript copy of the game's sources, allowed
+ * to read that copy and nothing else.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { transform } from 'sucrase';
+
+/** How long a game's tests may run. */
+export const GAME_TESTS_TIMEOUT_MS = 60 * 1000;
+
+/** The test files of a game, under `tests/`, as paths relative to its folder. */
+export function gameTestFiles(dir) {
+  return filesUnder(dir, 'tests')
+    .filter(file => /\.test\.(?:ts|mts|js|mjs)$/.test(file))
+    .sort();
+}
+
+/** The files under a folder of the game, as paths relative to the game, a few folders deep. */
+function filesUnder(dir, sub) {
+  const found = [];
+  const walk = (folder, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory() && depth < 6 && entry.name !== 'node_modules') walk(full, depth + 1);
+      else if (entry.isFile()) found.push(path.relative(dir, full).split(path.sep).join('/'));
+    }
+  };
+  walk(path.join(dir, sub), 0);
+  return found;
+}
+
+const TYPESCRIPT = /\.(?:ts|mts)$/;
+
+/** A module's name in the copy: TypeScript becomes `.mjs`, anything else keeps its name. */
+const copyName = file => file.replace(TYPESCRIPT, '.mjs');
+
+/**
+ * The relative imports of a module as they read in the copy: `./rules.ts` and `./rules` become `./rules.mjs`, a
+ * folder its `index.mjs`, as the stage resolves them.
+ */
+function rewriteImports(code, file, dir) {
+  const from = path.dirname(path.join(dir, file));
+  return code.replace(/((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}\/[^'"\n]*)\2/g, (whole, head, quote, specifier) => {
+    let target = specifier;
+    if (TYPESCRIPT.test(specifier)) target = copyName(specifier);
+    else if (!path.extname(specifier)) {
+      const base = path.join(from, specifier);
+      if (fs.existsSync(base + '.ts') || fs.existsSync(base + '.mts')) target = specifier + '.mjs';
+      else if (fs.existsSync(path.join(base, 'index.ts'))) target = specifier + '/index.mjs';
+      else if (fs.existsSync(base + '.js') || fs.existsSync(base + '.mjs')) {
+        target = specifier + (fs.existsSync(base + '.mjs') ? '.mjs' : '.js');
+      }
+    }
+    return `${head}${quote}${target}${quote}`;
+  });
+}
+
+/**
+ * A copy of what the tests read, in a folder of its own: the modules of `src/` and `tests/` as JavaScript, with
+ * enums and parameter properties made JavaScript as the stage makes them, and the game's other files beside them
+ * (its tables, its tuning, its data). A module that cannot be read stays a SyntaxError naming its line.
+ */
+function copyForTests(dir) {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-'));
+  const files = [
+    ...filesUnder(dir, 'src'),
+    ...filesUnder(dir, 'tests'),
+    ...fs.readdirSync(dir).filter(name => name.endsWith('.json') && fs.statSync(path.join(dir, name)).isFile())
+  ];
+  for (const file of files) {
+    const target = path.join(copy, copyName(file));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if (!/\.(?:ts|mts|js|mjs)$/.test(file)) {
+      fs.copyFileSync(path.join(dir, file), target);
+      continue;
+    }
+    const source = fs.readFileSync(path.join(dir, file), 'utf8');
+    let code = source;
+    if (TYPESCRIPT.test(file)) {
+      try {
+        code = transform(source, { transforms: ['typescript'], filePath: file, disableESTransforms: true }).code;
+      } catch (error) {
+        code = `throw new SyntaxError(${JSON.stringify(`${file}: ${String(error.message).replace(/^Error transforming [^:]*: /, '')}`)});\n`;
+      }
+    }
+    fs.writeFileSync(target, rewriteImports(code, file, dir));
+  }
+  return copy;
+}
+
+/** A value of the report's YAML as text: quotes taken off, a quoted path's backslashes made single. */
+function yamlText(value) {
+  const quoted = /^'(.*)'$/.exec(value);
+  return quoted ? quoted[1].replace(/''/g, "'").replace(/\\\\/g, '\\') : value;
+}
+
+/**
+ * Reads Node's TAP report: how many passed and failed, and each failed test with its message, what it expected and
+ * got, and where it is (`at`), in the game's own files when `root` is the copy that ran and `names` maps the copy's
+ * names back. A suite that failed only because a test inside it did is not reported again; a file that could not
+ * load is a failure of its own.
+ */
+export function readTap(text, { root = '', names = new Map() } = {}) {
+  const lines = String(text || '').split(/\r?\n/);
+  const failed = [];
+  let passed = 0;
+  let failures = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const summary = /^# (pass|fail) (\d+)$/.exec(lines[i]);
+    if (summary) {
+      if (summary[1] === 'pass') passed = Number(summary[2]);
+      else failures = Number(summary[2]);
+      continue;
+    }
+    const result = /^(\s*)not ok \d+ - (.+)$/.exec(lines[i]);
+    if (!result) continue;
+    const pad = result[1].length + 2;
+    const fields = {};
+    if (lines[i + 1]?.trim() === '---') {
+      for (let j = i + 2; j < lines.length && lines[j].trim() !== '...'; j++) {
+        const field = /^(\s*)(\w+):\s*(.*)$/.exec(lines[j]);
+        if (!field || field[1].length !== pad) continue;
+        const [, , key, value] = field;
+        if (value === '|-' || value === '') {
+          // A block: the lines below, indented further, up to the next field.
+          const block = [];
+          while (j + 1 < lines.length) {
+            const next = lines[j + 1];
+            if (next.trim() === '...' || (next.trim() && next.search(/\S/) <= pad)) break;
+            j++;
+            if (next.trim()) block.push(next.trim());
+          }
+          fields[key] = { block: block.join(' ') };
+        } else fields[key] = yamlText(value);
+      }
+    }
+    if (fields.failureType === 'subtestsFailed') continue;
+    const said = typeof fields.error === 'object' ? fields.error.block : fields.error || '';
+    const detail = [said.slice(0, 300)];
+    if (typeof fields.expected === 'string' && typeof fields.actual === 'string') {
+      detail.push(`expected ${fields.expected.slice(0, 80)}, got ${fields.actual.slice(0, 80)}`);
+    }
+    const place = typeof fields.location === 'string' ? /^(.*):(\d+):\d+$/.exec(fields.location) : null;
+    if (place) {
+      const relative = root ? path.relative(root, place[1]).split(path.sep).join('/') : place[1];
+      if (!relative.startsWith('..')) detail.push(`at ${names.get(relative) || relative}:${place[2]}`);
+    }
+    failed.push({ name: result[2].trim().replace(/\\\\/g, '/'), detail: detail.filter(Boolean).join('; ') });
+  }
+  return { passed, failed: failures || failed.length ? failed : [] };
+}
+
+/**
+ * Runs a game's tests with Node's test runner on a JavaScript copy of the game, allowed to read that copy and
+ * nothing else: no writing, no child processes, no workers, no network. Resolves with the test files, how many tests
+ * passed, the failures, and `error` when the tests could not run at all.
+ */
+export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = process.execPath } = {}) {
+  const files = gameTestFiles(dir);
+  if (!files.length) return Promise.resolve({ files: [], passed: 0, failed: [] });
+  let copy;
+  try {
+    copy = copyForTests(dir);
+  } catch (error) {
+    return Promise.resolve({ files, passed: 0, failed: [], error: '无法准备测试：' + error.message });
+  }
+  return new Promise(resolve => {
+    const args = [
+      '--permission',
+      `--allow-fs-read=${copy}`,
+      '--test',
+      '--test-isolation=none',
+      '--test-reporter=tap',
+      ...files.map(copyName)
+    ];
+    let out = '';
+    let done = false;
+    const child = spawn(node, args, {
+      cwd: copy,
+      windowsHide: true,
+      // Wing may run inside Electron, whose binary is Node only when asked to be. A runner started inside another
+      // test run reports to it in its own binary form: the game's tests report as a run of their own.
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('NODE_TEST'))),
+        NODE_OPTIONS: '',
+        ELECTRON_RUN_AS_NODE: '1'
+      }
+    });
+    const finish = result => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      fs.rm(copy, { recursive: true, force: true }, () => {});
+      resolve({ files, ...result });
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {}
+      finish({ passed: 0, failed: [], error: `测试没有在 ${Math.round(timeoutMs / 1000)} 秒内跑完` });
+    }, timeoutMs);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      out += chunk;
+    });
+    child.stderr.on('data', chunk => {
+      out += chunk;
+    });
+    child.on('error', error => finish({ passed: 0, failed: [], error: '无法运行测试：' + error.message }));
+    child.on('close', () => {
+      const names = new Map(
+        gameTestFiles(dir)
+          .concat(filesUnder(dir, 'src'))
+          .map(file => [copyName(file), file])
+      );
+      const read = readTap(out, { root: copy, names });
+      if (!read.passed && !read.failed.length) {
+        const said = out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
+        finish({ passed: 0, failed: [], error: '测试没有运行：' + (said || '没有输出') });
+      } else finish(read);
+    });
+  });
+}
+
+/** What the task says of a game's tests. */
+export const TESTS_SECTION = `## Tests
+
+The game's rules are tested as a studio tests them. Under \`tests/\`, write \`<system>.test.ts\` files with Node's test
+runner (\`import test from 'node:test'\`, \`import assert from 'node:assert/strict'\`). Each test states one rule of
+design.md with its numbers: a battle's outcome, a price, a score, a level's goal, a win and a loss, a save that loads
+back. They import the game's rules and state from \`src/\` by relative paths ending in \`.ts\`, and nothing of the engine,
+the view or Wing's hooks: keep the rules in modules that import no \`@egret/*\` value, as the recipes split them. Wing
+runs the tests after each milestone, with the game's files to read and nothing else, and sends you what failed.
+`;
+
+/** What the agent is told of a game's tests: none written, or the ones that failed with what they expected. */
+export function testsPrompt(result, { final = false } = {}) {
+  if (result.error) {
+    return [
+      `Wing could not run the game's tests: ${result.error}`,
+      "Make them run (see Tests in AGENTS.md): a test file that imports a module loading the engine or Wing's hooks cannot run outside the stage. Reply with one line in Chinese."
+    ].join('\n');
+  }
+  if (!result.files.length) {
+    return [
+      'The game has no tests yet (see Tests in AGENTS.md). Write `tests/<system>.test.ts` for each system built so far:',
+      'each test states one rule of design.md with its numbers, against the pure rules and state of `src/` (relative',
+      'imports ending in `.ts`; no engine, no `@egret/*`, no view). Wing runs them with `node --test`. Reply with one',
+      'line in Chinese.'
+    ].join('\n');
+  }
+  const failures = result.failed.map(failure => `- ${failure.name}${failure.detail ? ` (${failure.detail})` : ''}`);
+  return [
+    `Wing ran the game's tests with \`node --test\` (${result.files.join(', ')})${final ? ' once more' : ''}: ${result.passed} passed, ${result.failed.length} failed.`,
+    ...failures,
+    'Fix the rules where the game is wrong; change a test only where it asks for what design.md does not say. Reply with',
+    'one line in Chinese.'
+  ].join('\n');
+}
+
+/** Whether a test run asks anything of the agent: tests that failed, none written, or none that could run. */
+export function testsWanted(result) {
+  return Boolean(result && (result.error || !result.files.length || result.failed.length));
+}
+
+/** What a test run reads as to the creator: `12 个全部通过`, or what failed or why none ran. */
+export function testsLine(result) {
+  if (!result) return '';
+  if (result.error) return `- **规则测试**：${result.error}`;
+  if (!result.files.length) return '- **规则测试**：游戏还没有规则测试';
+  const total = result.passed + result.failed.length;
+  return result.failed.length
+    ? `- **规则测试**：${total} 个里有 ${result.failed.length} 个没有通过（${result.failed
+        .slice(0, 3)
+        .map(failure => failure.name)
+        .join('、')}）`
+    : `- **规则测试**：${total} 个全部通过（${result.files.length} 个文件）`;
+}

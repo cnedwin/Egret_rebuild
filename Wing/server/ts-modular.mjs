@@ -89,24 +89,78 @@ const SERVED_MODULES = {
   '@egret/3d': '/vendor/egret/egret3d.mjs'
 };
 
-export const DEFAULT_TSCONFIG = {
-  compilerOptions: {
-    target: 'ES2022',
-    module: 'ESNext',
-    moduleResolution: 'bundler',
-    allowImportingTsExtensions: true,
-    noEmit: true,
-    strict: false,
-    skipLibCheck: true,
-    types: [],
-    paths: {
-      '@egret/wing/runtime': ['./types/egret7-wing.d.ts'],
-      '@egret/2d': ['./types/egret/egret2d.d.ts'],
-      '@egret/3d': ['./types/egret/egret3d.d.ts']
-    }
-  },
-  include: ['src/**/*', 'types/**/*']
-};
+/**
+ * The tsconfig Wing writes for a project, 2D or 3D. The whole engine is the game's: `@egret/engine` and each of its
+ * entries (`@egret/engine/ui`, `@egret/engine/world3d`, …) read the declarations of the one file the game's mode is
+ * served, which holds every entry a browser game may import (`tools/pack-single-file.mjs --with studio`).
+ */
+export function tsconfigFor(is3d = false) {
+  const engine = is3d ? './types/egret/egret3d.d.ts' : './types/egret/egret2d.d.ts';
+  return {
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      strict: false,
+      skipLibCheck: true,
+      types: [],
+      paths: {
+        '@egret/wing/runtime': ['./types/egret7-wing.d.ts'],
+        '@egret/2d': ['./types/egret/egret2d.d.ts'],
+        '@egret/3d': ['./types/egret/egret3d.d.ts'],
+        '@egret/engine': [engine],
+        '@egret/engine/*': [engine]
+      }
+    },
+    include: ['src/**/*', 'types/**/*']
+  };
+}
+
+export const DEFAULT_TSCONFIG = tsconfigFor(false);
+
+// The tsconfig Wing wrote before the engine's entries were the game's, and those it writes now, are Wing's to replace.
+WRITTEN_TSCONFIGS.add(
+  JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      strict: false,
+      skipLibCheck: true,
+      types: [],
+      paths: {
+        '@egret/wing/runtime': ['./types/egret7-wing.d.ts'],
+        '@egret/2d': ['./types/egret/egret2d.d.ts'],
+        '@egret/3d': ['./types/egret/egret3d.d.ts']
+      }
+    },
+    include: ['src/**/*', 'types/**/*']
+  })
+);
+WRITTEN_TSCONFIGS.add(JSON.stringify(tsconfigFor(false)));
+WRITTEN_TSCONFIGS.add(JSON.stringify(tsconfigFor(true)));
+
+/** Whether a project is a 3D game: as its record says, or as its entry calls `wingPlay3d`. */
+export function projectIs3d(projectDir) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
+    if (meta?.mode === '3d' || meta?.mode === '2d') return meta.mode === '3d';
+  } catch {}
+  try {
+    return fs.readFileSync(path.join(projectDir, 'src', 'main.ts'), 'utf8').includes('wingPlay3d');
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a bare name is the engine's own: `@egret/2d`, `@egret/3d`, `@egret/engine` or one of its entries. */
+export function isEngineSpecifier(spec) {
+  return /^@egret\/(?:2d|3d|engine(?:\/[\w./-]+)?)$/.test(String(spec));
+}
 
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 /** Projects whose tooling files this process has already brought up to date. */
@@ -138,7 +192,9 @@ export function ensureTsToolingFiles(projectDir) {
       // A tsconfig.json that is not JSON is the developer's, and stays as it is.
     }
   }
-  if (writtenByWing) fs.writeFileSync(tsconfigPath, JSON.stringify(DEFAULT_TSCONFIG, null, 2) + '\n', 'utf8');
+  if (writtenByWing) {
+    fs.writeFileSync(tsconfigPath, JSON.stringify(tsconfigFor(projectIs3d(projectDir)), null, 2) + '\n', 'utf8');
+  }
   toolingChecked.add(path.resolve(projectDir));
 }
 
@@ -417,10 +473,15 @@ export function transpileModuleForLiveStage(filePath, projectRootDir) {
     return full;
   });
 
-  // A bare name a module still imports for a value is loaded from Wing's own copy.
+  // A bare name a module still imports for a value is loaded from Wing's own copy. `@egret/engine` and its entries are
+  // loaded from the one file of the game's mode, which holds them all: one engine, whichever name a module uses.
   jsCode = jsCode.replace(
-    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d))(['"])/g,
-    (full, pre, name, post) => pre + SERVED_MODULES[name] + post
+    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d|engine(?:\/[\w./-]+)?))(['"])/g,
+    (full, pre, name, post) =>
+      pre +
+      (SERVED_MODULES[name] ??
+        (projectIs3d(projectRootDir) ? SERVED_MODULES['@egret/3d'] : SERVED_MODULES['@egret/2d'])) +
+      post
   );
 
   return jsCode;
@@ -460,10 +521,20 @@ function moduleStatements(code) {
   }
   const imports = [];
   const cuts = [];
+  // The engine's names the module takes for values, as `{ imported, local }`, or `{ local }` for the whole engine.
+  const engine = [];
   for (const node of program.body) {
     if (node.type === 'ImportDeclaration') {
       imports.push({ clause: code.slice(node.start, node.source.start), spec: node.source.value });
       cuts.push([node.start, node.end]);
+      if (isEngineSpecifier(node.source.value)) {
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier') {
+            const imported = specifier.imported.name ?? specifier.imported.value;
+            engine.push({ imported, local: specifier.local.name });
+          } else engine.push({ local: specifier.local.name });
+        }
+      }
     } else if ((node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source) {
       imports.push({ clause: '', spec: node.source.value });
       cuts.push([node.start, node.end]);
@@ -473,7 +544,7 @@ function moduleStatements(code) {
       cuts.push([node.start, node.end]);
     }
   }
-  return { imports, cuts };
+  return { imports, cuts, engine };
 }
 
 /**
@@ -492,6 +563,8 @@ export function bundleModularTsProject(projectDir) {
   let needsWingPlay = false;
   let needsWingPlay3d = false;
   const sdkAliases = [];
+  // The engine's names the modules take, by the name each module gives them: an export loads the engine as `Egret`.
+  const engineNames = new Map();
 
   function visit(absFile) {
     const norm = path.resolve(absFile);
@@ -504,6 +577,7 @@ export function bundleModularTsProject(projectDir) {
     // Discover local relative imports first (depth-first topological order). They are read by the module's syntax;
     // a module that does not parse is read line by line, as before.
     const read = moduleStatements(transpiled);
+    for (const name of read?.engine ?? []) if (!engineNames.has(name.local)) engineNames.set(name.local, name);
     const imports = read
       ? read.imports
       : [...transpiled.matchAll(/^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm)].map(m => ({
@@ -552,10 +626,27 @@ export function bundleModularTsProject(projectDir) {
   if (needsWingPlay3d) sdkImports.push('wingPlay3d');
 
   const uniqueAliases = [...new Set(sdkAliases)];
+  // The engine's names, bound once from the engine an export loads: a game that imported `createCamera2D` from
+  // '@egret/2d', or any entry from '@egret/engine/…', had lost the import in the bundle and stopped where it used it.
+  const named = [...engineNames.values()].filter(name => name.imported);
+  const whole = [...engineNames.values()].filter(name => !name.imported);
+  const engineBinding = [
+    ...(named.length
+      ? [
+          `const { ${named
+            .map(name => (name.imported === name.local ? name.local : `${name.imported}: ${name.local}`))
+            .join(', ')} } = globalThis.Egret;`
+        ]
+      : []),
+    ...whole.map(name => `const ${name.local} = globalThis.Egret;`)
+  ];
   return (
-    [`import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`, ...uniqueAliases, ...orderedChunks].join(
-      '\n\n'
-    ) + '\n'
+    [
+      `import { ${sdkImports.join(', ')} } from '/runtime/wing-sdk.mjs';`,
+      ...uniqueAliases,
+      ...engineBinding,
+      ...orderedChunks
+    ].join('\n\n') + '\n'
   );
 }
 

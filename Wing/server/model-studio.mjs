@@ -19,15 +19,15 @@ const IDLE_ANSWERS = 3;
 /** How much of a file a read gives, in characters. */
 const READ_LIMIT = 60_000;
 
-/** What a model may write: the game's modules, SVG pictures, and the game's own JSON files. */
+/** What a model may write: the game's modules, its rule tests, SVG pictures, its design and its own JSON files. */
 const WRITABLE =
-  /^(?:src\/[\w./-]+\.(?:ts|mts|json)|assets\/[\w.-]+\.(?:svg|json)|tuning\.json|tables\.json|wing\.game\.json|plan\.json)$/;
+  /^(?:src\/[\w./-]+\.(?:ts|mts|json)|tests\/[\w./-]+\.(?:ts|mts)|assets\/[\w.-]+\.(?:svg|json)|tuning\.json|tables\.json|wing\.game\.json|plan\.json|design\.md)$/;
 
 const PROTOCOL = `You are a game developer working in a folder through Egret Wing, which does what you ask and tells you what came of it. Answer every time with exactly one \`\`\`json block holding a list of actions, and nothing else:
 - {"action": "list", "path": "src"}: the files under a folder ("" for the whole folder).
 - {"action": "read", "path": "src/main.ts"}: a file's text (its first 60000 characters).
 - {"action": "search", "text": "wingPlay", "path": "src"}: the lines that contain the text.
-- {"action": "write", "path": "src/main.ts", "content": "the whole file"}: writes a whole file. You may write TypeScript modules under src/, SVG pictures in assets/, tuning.json, tables.json, wing.game.json and plan.json.
+- {"action": "write", "path": "src/main.ts", "content": "the whole file"}: writes a whole file. You may write TypeScript modules under src/, the rule tests under tests/, SVG pictures in assets/, tuning.json, tables.json, wing.game.json, plan.json and design.md.
 - {"action": "done", "say": "一行中文"}: you have finished the request; say in one line what you did.
 One answer may hold several actions: Wing does them in order and answers with what each gave. Read what you need before you write, and do not stop before the request is done.`;
 

@@ -361,3 +361,36 @@ test('a draft card shows its name and text whichever fields hold them', { skip }
   assert.ok(shown.texts.every(text => !text.includes('undefined')));
   assert.equal(shown.picked, 'luck');
 });
+
+// The studio's selects took the dialog's white text on the browser's white field: each read as an empty box.
+test("AI Center's studio settings show each agent's model and effort, phase by phase, readably", { skip }, async t => {
+  // The studio's settings are in the view of the local agents.
+  const page = await openWing(t, { preferredBrain: 'local-cli', studio: true });
+  await page.getByTestId('open-more-menu').click();
+  await page.getByTestId('open-byok-modal').click();
+  const settings = page.getByTestId('studio-settings');
+  await settings.waitFor();
+  for (const kind of ['codex', 'claude']) {
+    for (const phase of ['plan', 'build', 'fix']) {
+      await settings.getByTestId(`studio-model-${kind}-${phase}`).waitFor();
+      await settings.getByTestId(`studio-effort-${kind}-${phase}`).waitFor();
+    }
+  }
+  // Planning thinks hardest, building hard, fixing less, unless AI Center sets otherwise.
+  assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'xhigh');
+  assert.equal(await settings.getByTestId('studio-effort-codex-build').inputValue(), 'high');
+  assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'medium');
+  const unreadable = await settings.evaluate(block =>
+    [...block.querySelectorAll('select')]
+      .map(select => {
+        const style = getComputedStyle(select);
+        return {
+          id: select.dataset.testid || select.name || '',
+          color: style.color,
+          background: style.backgroundColor
+        };
+      })
+      .filter(seen => seen.color === seen.background)
+  );
+  assert.deepEqual(unreadable, []);
+});

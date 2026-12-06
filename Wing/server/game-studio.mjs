@@ -17,6 +17,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { writeEngineKnowledge } from './engine-knowledge.mjs';
+import {
+  designProblems,
+  designPrompt,
+  designSummary,
+  designTaskSection,
+  undrawnArt,
+  undrawnArtPrompt
+} from './game-design.mjs';
+import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
@@ -356,14 +365,15 @@ that each milestone adds to the game instead of rewriting it:
 
 Wing runs the work in steps and continues your session for each:
 
-1. **Now: the plan, and nothing else.** Read the engine's README and the recipe of this kind of game (see The engine),
-   then write \`plan.json\` and reply PLANNED:
-   \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": { "text": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
+1. **Now: the design and the plan, and nothing else.** Read the engine's README and the recipe of this kind of game
+   (see The engine), then write \`design.md\` and \`plan.json\`, and reply PLANNED.
+${designTaskSection()}
+   \`plan.json\` is the design as Wing runs it: \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": { "text": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
    "counts": { "<the id of a table in tables.json>": <how many rows it holds when the game is done> } },
    "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
    "check": { "key": "<a value of the game's own state that only this system moves, such as gold, cities held or officers recruited: never a count of sounds, effects, scenes, steps or self-play decisions>", "expect": "increases" | "decreases" | "changes" } }],
    "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
-   Give 2 to ${STUDIO_MAX_MILESTONES} milestones, as many as the game's scale needs, each about twenty minutes of work
+   Give as many milestones as the game's scale needs, each about twenty minutes of work
    and each leaving a game that starts and runs. The first is the core, playable on its own, on the skeleton of the
    whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
    systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
@@ -395,7 +405,13 @@ player) applies; their commands, test runs and project layout do not.
 
 - \`src/main.ts\` is the entry. Split the game into modules under \`src/\`, as rules, data and view; import other
   modules with relative paths ending in \`.ts\`. Import \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` from
-  \`'@egret/wing/runtime'\`, and engine classes and types from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`.
+  \`'@egret/wing/runtime'\`.
+- **The whole engine is the game's.** Import from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`, or from any entry the engine's documents
+  name, as they name it (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\`${mode === '3d' ? ', \`@egret/engine/world3d\`' : ', \`@egret/engine/physics2d\`'}, …):
+  Wing serves every entry from the one engine of the game, and types them. \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` and its \`game\` are where a game
+  starts, not a limit: build its screens with the UI entries, its controls with the input and gamepad entries, its
+  world with the engine's own systems, as a commercial game of its kind would. Nothing caps the game's size: as many
+  modules, tables, screens, levels and pictures as it calls for.
 - \`assets/\`: the pictures the game shows.
 - \`tuning.json\`: the numbers of the game's feel, as sliders the creator can move:
   \`{ "schemaVersion": 1, "parameters": [{ "key", "label", "value", "min", "max", "step", "group" }], "presets": [] }\`,
@@ -405,11 +421,14 @@ player) applies; their commands, test runs and project layout do not.
 - \`wing.game.json\`, written with the first milestone and kept up to date:
   \`{ "title": "不超过 12 个字的中文名", "subtitle": "一句话", "controls": "操作说明", "summary": "一段话说明做了什么",
   "genre": "<a genre id from .wing/studio/genes.md>", "genes": [{ "id": "...", "why": "..." }], "slots": [...] }\`.
+- \`design.md\`: the game's design. It stays with the game: a milestone that takes the game another way changes it.
+- \`tests/\`: the game's rule tests (see Tests).
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
   Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 
 ${artSection(mode)}
 ${HOOKS_SECTION}
+${TESTS_SECTION}
 ## Genes
 
 \`.wing/studio/genes.md\` lists Wing's gameplay genes. Do not build them in unasked; pick the two to four that fit this
@@ -417,14 +436,19 @@ game best for \`wing.game.json\`.
 
 ## Checks
 
-After the milestones it builds now, Wing checks the code against the engine's declarations and plays the game in a
-browser. It may then send you what it found and pictures of the game: fix what is wrong in the files and reply with one
+After the milestones it builds now, Wing checks the code against the engine's declarations, runs the game's tests and
+plays the game in a browser. It may then send you what it found and pictures of the game: fix what is wrong in the files and reply with one
 line, or reply DONE if the milestones built so far work as your plan says.
 `;
 }
 
-/** The most milestones Wing runs for one game. */
-export const STUDIO_MAX_MILESTONES = 8;
+/**
+ * A guard against a broken plan, not a limit a game should feel: a commercial game may take hundreds of milestones,
+ * scores of systems and tables of many thousand rows, and Wing keeps them all.
+ */
+export const STUDIO_MAX_MILESTONES = 500;
+const STUDIO_MAX_SYSTEMS = 500;
+const STUDIO_MAX_TABLES = 500;
 
 /**
  * The agent's plan, read from `plan.json`: its kind of game, its scale, its systems and its milestones, each with a
@@ -453,7 +477,7 @@ export function readStudioPlan(dir) {
         : {})
     }))
     .filter(system => system.name)
-    .slice(0, 24);
+    .slice(0, STUDIO_MAX_SYSTEMS);
   let milestones = (Array.isArray(read.milestones) ? read.milestones : [])
     .map(milestone => ({
       title: text(milestone?.title, 40),
@@ -461,7 +485,7 @@ export function readStudioPlan(dir) {
       systems: (Array.isArray(milestone?.systems) ? milestone.systems : [])
         .map(name => text(name, 40))
         .filter(Boolean)
-        .slice(0, 12)
+        .slice(0, STUDIO_MAX_SYSTEMS)
     }))
     .filter(milestone => milestone.title || milestone.build)
     .map((milestone, index) => ({ ...milestone, title: milestone.title || `第 ${index + 1} 步` }));
@@ -487,8 +511,8 @@ export function readStudioPlan(dir) {
     Object.entries(scale.counts && typeof scale.counts === 'object' ? scale.counts : {})
       .map(([id, count]) => [text(id, 40), Math.floor(Number(count))])
       .filter(([id, count]) => id && Number.isFinite(count) && count > 0)
-      .map(([id, count]) => [id, Math.min(count, 10000)])
-      .slice(0, 12)
+      .map(([id, count]) => [id, Math.min(count, 1_000_000)])
+      .slice(0, STUDIO_MAX_TABLES)
   );
   return {
     kind: text(read.kind, 40),
@@ -641,7 +665,7 @@ function planCheckPrompt(problems) {
 
 /** What the last milestone is asked to finish, so that the game is complete. */
 const LAST_MILESTONE =
-  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now.';
+  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json and holds every picture, sound and screen of design.md. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now.';
 
 /** The scale the game grows to, as each milestone is reminded of it; empty when the plan gives none. */
 function scaleLine(plan) {
@@ -669,6 +693,8 @@ export function milestonePrompt(plan, index, { look = '', through = plan.milesto
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
     scaleLine(plan),
+    'Build to design.md: its rules and numbers, its screens, its content, the pictures of its 美术 and the sounds of its 声音 that this milestone brings, each meeting its 验收. Where the game takes another way, change design.md with it.',
+    'Write tests/<system>.test.ts for the rules this milestone brings (see Tests), and keep the earlier tests passing.',
     index === 0
       ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json, on the skeleton of the whole game (see "Built to grow" in AGENTS.md): the game must start and run when you are done.'
       : 'Plug it into the skeleton as plan.json says, and keep everything the earlier milestones built working.',
@@ -888,15 +914,21 @@ ${ENGINE_SECTION}
 - \`tables.json\`: the game's content in rows, read with \`wing.table('<id>', defaultRows)\`.
 - \`wing.game.json\`: the game's slots, the pictures, models and sounds the creator can replace. Keep the slots that are
   there, and add one for each new picture (see Art).
+- \`design.md\`, when there is one: the game's design, its rules, content, screens, pictures, sounds and checks. Build
+  the change to it, and change it where the change takes the game another way.
+- \`tests/\`, when there are tests: the game's rule tests (see Tests). Keep them passing: a changed rule changes its
+  test, and a new rule gets one.
 - \`plan.json\`, when there is one: the game's systems and the milestones it was built in. A change that adds a system
   adds it there too.
 - Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 
 ${artSection(mode)}
 ${HOOKS_SECTION}
+${TESTS_SECTION}
 ## Checks
 
-When you finish, Wing checks the code against the engine's declarations and plays the game in a browser. It may then
+When you finish, Wing checks the code against the engine's declarations, runs the game's tests and plays the game in a
+browser. It may then
 send you what it found and pictures of the game: fix what is wrong in the files and reply with one line, or reply DONE
 if the change works.
 
@@ -1025,8 +1057,9 @@ function lineDelta(before, after) {
 const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
 
 /**
- * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/` (added,
- * changed and removed), the files of `assets/` (added and changed), `tuning.json`, `tables.json` and `plan.json`. Returns each
+ * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/` and the rule
+ * tests under `tests/` (added, changed and removed), the files of `assets/` (added and changed), `tuning.json`,
+ * `tables.json`, `plan.json` and `design.md`. Returns each
  * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
  * `projectId`.
  */
@@ -1061,16 +1094,21 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
           : '新增'
     });
   };
-  const modules = filesUnder(dir, 'src');
-  for (const name of modules) take(name);
-  for (const name of filesUnder(target, 'src')) {
-    if (modules.includes(name)) continue;
-    const removedLines = TEXT_FILE.test(name) ? lines(path.join(target, name)).length : 0;
-    fs.rmSync(path.join(target, name), { force: true });
-    changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
+  // The modules and the rule tests come back as the copy holds them, a file removed there removed here.
+  for (const sub of ['src', 'tests']) {
+    const kept = filesUnder(dir, sub);
+    for (const name of kept) take(name);
+    for (const name of filesUnder(target, sub)) {
+      if (kept.includes(name)) continue;
+      const removedLines = TEXT_FILE.test(name) ? lines(path.join(target, name)).length : 0;
+      fs.rmSync(path.join(target, name), { force: true });
+      changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
+    }
   }
   for (const name of filesUnder(dir, 'assets')) take(name);
-  for (const name of ['tuning.json', 'tables.json', 'plan.json']) if (fs.existsSync(path.join(dir, name))) take(name);
+  for (const name of ['tuning.json', 'tables.json', 'plan.json', 'design.md']) {
+    if (fs.existsSync(path.join(dir, name))) take(name);
+  }
 
   let slots = [];
   try {
@@ -1434,7 +1472,8 @@ function workFingerprint(dir) {
   };
   visit('src');
   visit('assets');
-  for (const file of ['wing.game.json', 'tuning.json', 'tables.json']) {
+  visit('tests');
+  for (const file of ['wing.game.json', 'tuning.json', 'tables.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, file))) hash.update(file).update(fs.readFileSync(path.join(dir, file)));
   }
   return hash.digest('hex');
@@ -1519,12 +1558,18 @@ export async function runStudio({
   edit = false,
   through = Infinity,
   built = null,
-  completing = false
+  completing = false,
+  // Runs the game's rule tests (`runGameTests`); null runs none. A new game, or an edit that builds a milestone, is
+  // asked to write them when it has none (`writeTests`); another edit only keeps those it has passing.
+  runTests = null,
+  writeTests = !edit
 }) {
   const drawn = [];
   let session = '';
   const record = process.env.WING_STUDIO_RECORD ? path.join(process.env.WING_STUDIO_RECORD, previewId || 'studio') : '';
   let turns = 0;
+  // The model and effort of each turn, as the agent worked with them, by phase.
+  const worked = [];
   const turn = async (prompt, options = {}) => {
     // Codex and a model are shown the game's style picture with every request once it exists; Claude Code reads it
     // from assets/.
@@ -1532,8 +1577,10 @@ export async function runStudio({
     const given = options.images || [];
     const images = style && !given.includes(style) ? [...given, style] : given;
     const before = record ? textHashes(dir) : null;
-    const answer = await run(prompt, { ...options, images, resume: session });
+    const phase = options.phase || 'fix';
+    const answer = await run(prompt, { ...options, phase, images, resume: session });
     if (record) recordTurn(record, ++turns, dir, before, prompt, answer);
+    if (answer.ran) worked.push({ phase, ...answer.ran });
     if (answer.ok) {
       session = answer.session || session;
       drawn.push(...(answer.pictures || []));
@@ -1546,7 +1593,7 @@ export async function runStudio({
   const start = workFingerprint(dir);
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
-  const first = await turn(task, { images: references });
+  const first = await turn(task, { images: references, phase: edit ? 'build' : 'plan' });
   if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
   const answers = [answerLine(first.text)].filter(Boolean);
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
@@ -1576,6 +1623,32 @@ export async function runStudio({
     return checked;
   };
 
+  // The game's rule tests, and what the agent fixed of them, for a few rounds. The last run is the one the reply tells.
+  let tests = null;
+  // Asked once for tests and given none, an agent is not asked again in this run.
+  let askedForTests = false;
+  const repairTests = async (most, { final = false } = {}) => {
+    if (!runTests) return tests;
+    let result = await runTests(dir);
+    for (let round = 1; round <= most && testsWanted(result); round++) {
+      if (!result.files.length && (!writeTests || askedForTests)) break;
+      if (!result.files.length) askedForTests = true;
+      report(
+        'check',
+        result.error
+          ? '🧪 规则测试没能运行，正在请 AI 修正…'
+          : result.files.length
+            ? `🧪 规则测试有 ${result.failed.length} 个没有通过，正在请 AI 修正（第 ${round} 轮）…`
+            : '🧪 游戏还没有规则测试，正在请 AI 按设计文档补上…'
+      );
+      const fix = await turn(testsPrompt(result, { final }));
+      if (!fix.ok) break;
+      result = await runTests(dir);
+    }
+    tests = result;
+    return result;
+  };
+
   // A check that counts the game's feedback or the self-play's steps passes whether or not its system works: the
   // plan is asked once for checks on the game's own values.
   const counted = edit ? [] : planCheckProblems(readStudioPlan(dir));
@@ -1584,7 +1657,15 @@ export async function runStudio({
       'plan',
       `🧭 计划里有 ${counted.length} 个系统的检查只数了反馈或自动试玩的步数，正在请 AI 换成游戏自己的数值…`
     );
-    await turn(planCheckPrompt(counted));
+    await turn(planCheckPrompt(counted), { phase: 'plan' });
+  }
+  // The design the milestones build to, read against the plan once: a section left out, a list of three pictures for
+  // a game of forty people, a system no one can tell works.
+  const planned = edit ? null : readStudioPlan(dir);
+  const unwritten = planned ? designProblems(dir, planned) : [];
+  if (unwritten.length) {
+    report('plan', `📝 设计文档还缺 ${unwritten.length} 处，正在请 AI 补全…`);
+    await turn(designPrompt(unwritten), { phase: 'plan' });
   }
 
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
@@ -1615,7 +1696,8 @@ export async function runStudio({
       });
       const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
         images: lookImages,
-        label
+        label,
+        phase: 'build'
       });
       milestones.push({
         title: titles[index],
@@ -1628,6 +1710,7 @@ export async function runStudio({
       lookImages = [];
       if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
       await repairEngine(1);
+      await repairTests(1);
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
@@ -1666,6 +1749,12 @@ export async function runStudio({
       );
     }
   }
+  // A whole game holds every picture its design lists: one round to draw those the game has no slot for.
+  const undrawn = complete ? undrawnArt(dir) : [];
+  if (undrawn.length) {
+    report('check', `🎨 设计文档列出的 ${undrawn.length} 张图还没有做进游戏，正在请 AI 补上…`);
+    await turn(undrawnArtPrompt(undrawn));
+  }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
   const art = slotProblems(dir).filter(problem => !knownArt.has(problem));
   if (art.length) {
@@ -1674,6 +1763,8 @@ export async function runStudio({
   }
   report('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
   let engine = await repairEngine();
+  if (runTests) report('check', '🧪 正在运行游戏的规则测试…');
+  await repairTests(2, { final: true });
 
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
@@ -1715,6 +1806,8 @@ export async function runStudio({
       report('playtest', '✅ 改后的版本已再试玩一次', { shots: shownShots(seen) });
     }
   }
+  // What the playtest fixes left of the tests, told as it is.
+  if (runTests && playtests.some(round => round.fixed)) tests = await runTests(dir);
   result = readStudioResult(dir, { starter });
   if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   return {
@@ -1725,6 +1818,24 @@ export async function runStudio({
     rounds: playtests.filter(round => !round.checkOnly).length,
     playtests,
     answers,
+    worked: workedSummary(worked),
+    design: designSummary(dir),
+    tests,
     ...(plan ? { plan, milestones } : {})
   };
+}
+
+/**
+ * What the agent worked with, phase by phase: the model and the effort of its turns of the phase and how many there
+ * were, in the order the phases came; a phase whose turns changed model or effort is given each.
+ */
+export function workedSummary(worked) {
+  const seen = new Map();
+  for (const entry of worked) {
+    const key = `${entry.phase}|${entry.model || ''}|${entry.effort || ''}`;
+    const known = seen.get(key);
+    if (known) known.turns += 1;
+    else seen.set(key, { phase: entry.phase, model: entry.model || '', effort: entry.effort || '', turns: 1 });
+  }
+  return [...seen.values()];
 }
