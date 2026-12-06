@@ -122,7 +122,13 @@ test("a slot's model is made from the game's own front and back of it, and kept 
     'the newest views of a thing of the slot'
   );
   assert.deepEqual(viewsOfSlot(dir, 'castle'), []);
-  const made = await makeCliModel('tripo-cli', { projectDir: dir, slotId: 'city', label: '城池', prompt: 'a walled city', env });
+  const made = await makeCliModel('tripo-cli', {
+    projectDir: dir,
+    slotId: 'city',
+    label: '城池',
+    prompt: 'a walled city',
+    env
+  });
   assert.equal(made.from, 'views');
   assert.equal(made.credits, 30);
   assert.equal(made.provider, 'Tripo CLI');
@@ -135,9 +141,19 @@ test("a slot's model is made from the game's own front and back of it, and kept 
   assert.deepEqual(make.slice(3, 7), ['--json', '--no-open', '--yes', '-o']);
 
   // Without views, the slot's description.
-  const plain = await makeCliModel('tripo-cli', { projectDir: dir, slotId: 'castle', prompt: 'a castle on a crag', env });
+  const plain = await makeCliModel('tripo-cli', {
+    projectDir: dir,
+    slotId: 'castle',
+    prompt: 'a castle on a crag',
+    env
+  });
   assert.equal(plain.from, 'prompt');
-  assert.equal(calls().filter(args => args[0] === 'make').at(-1)[1], 'a castle on a crag');
+  assert.equal(
+    calls()
+      .filter(args => args[0] === 'make')
+      .at(-1)[1],
+    'a castle on a crag'
+  );
 });
 
 test("a tool's refusal is told by what its exit code means, and a dry run costs nothing and names no balance", async t => {
@@ -209,7 +225,13 @@ test("AI Center's choice of how models are made: the agent alone, a service, or 
   // The art panel's「生成 3D 模型」for a slot runs the tool.
   const project = path.join(home, 'games', 'probe');
   fs.mkdirSync(project, { recursive: true });
-  const made = await hub.generateSlotAsset({ slotId: 'tower', label: '箭塔', kind: 'model3d', prompt: 'an arrow tower', projectDir: project });
+  const made = await hub.generateSlotAsset({
+    slotId: 'tower',
+    label: '箭塔',
+    kind: 'model3d',
+    prompt: 'an arrow tower',
+    projectDir: project
+  });
   assert.equal(made.provider, 'Tripo CLI');
   assert.equal(made.from, 'prompt');
   assert.ok(fs.existsSync(path.join(project, 'assets', path.basename(made.glbUrl))));

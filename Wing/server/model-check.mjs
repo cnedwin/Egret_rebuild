@@ -397,9 +397,7 @@ export function settleParts(parts, { ground = true } = {}) {
   const main = bodies.shift();
   while (bodies.length) {
     // The body nearest the main one goes first; it may be what a farther one should touch.
-    const next = bodies
-      .map(body => ({ body, ...nearest(body, main) }))
-      .sort((a, b) => a.distance - b.distance)[0];
+    const next = bodies.map(body => ({ body, ...nearest(body, main) })).sort((a, b) => a.distance - b.distance)[0];
     bodies.splice(bodies.indexOf(next.body), 1);
     const from = middle(pieces[next.i].box);
     const to = middle(pieces[next.j].box);
@@ -408,13 +406,22 @@ export function settleParts(parts, { ground = true } = {}) {
     let [lo, hi] = [0, 1];
     for (let step = 0; step < 24; step++) {
       const t = (lo + hi) / 2;
-      move(next.body, line.map(v => v * t));
+      move(
+        next.body,
+        line.map(v => v * t)
+      );
       const apart = nearest(next.body, main).distance;
-      move(next.body, line.map(v => -v * t));
+      move(
+        next.body,
+        line.map(v => -v * t)
+      );
       if (apart <= touch * 0.5) hi = t;
       else lo = t;
     }
-    move(next.body, line.map(v => v * Math.min(1, hi + 0.04 * (1 - hi))));
+    move(
+      next.body,
+      line.map(v => v * Math.min(1, hi + 0.04 * (1 - hi)))
+    );
     main.push(...next.body);
   }
   if (ground) {
@@ -454,8 +461,7 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
   const multiply = (a, b) => {
     const out = new Array(16).fill(0);
     for (let c = 0; c < 4; c++)
-      for (let r = 0; r < 4; r++)
-        for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+      for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
     return out;
   };
   const invert = m => {
@@ -511,7 +517,8 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
   const standIns = typeof controller?.getStandIns === 'function' ? controller.getStandIns() : [];
   // What was read earlier in the run is kept: a stand-in of the first screen is gone once the game reaches its end.
   const models = window.__wingModelSheetData || [];
-  let budget = maxTriangles - models.reduce((sum, model) => sum + model.parts.reduce((s, p) => s + p.positions.length / 9, 0), 0);
+  let budget =
+    maxTriangles - models.reduce((sum, model) => sum + model.parts.reduce((s, p) => s + p.positions.length / 9, 0), 0);
   for (const { slotId, thing, count } of standIns) {
     const known = models.find(model => model.slotId === slotId);
     if (known) {
@@ -568,7 +575,9 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
               const own = material?.vertexColors && color ? color.data[corner * color.itemSize + k] : 1;
               colors.push(Math.round(base[k] * own * 1000) / 1000);
             }
-          const glows = Boolean(material && material.emissiveIntensity > 0 && Array.from(material.emissive || []).some(v => v > 0));
+          const glows = Boolean(
+            material && material.emissiveIntensity > 0 && Array.from(material.emissive || []).some(v => v > 0)
+          );
           model.parts.push({
             name: name || `mesh ${model.meshes}`,
             apart: false,
@@ -610,7 +619,12 @@ export async function drawModelSheet({
   const view = document.createElement('canvas');
   view.width = cell;
   view.height = cell;
-  const renderer = E.createWebGL2Renderer3D({ canvas: view, antialias: true, preserveDrawingBuffer: true, shadows: false });
+  const renderer = E.createWebGL2Renderer3D({
+    canvas: view,
+    antialias: true,
+    preserveDrawingBuffer: true,
+    shadows: false
+  });
   renderer.setSize(cell, cell);
   const label = 26;
   columns = Math.max(1, Math.min(columns, models.length));
@@ -740,7 +754,9 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS } = {})
     .slice(0, limit)
     .map(model => model.slotId);
   const problems = Object.fromEntries(models.map(model => [model.slotId, model.problems.length]));
-  const labels = Object.fromEntries(models.map(model => [model.slotId, nameOf(model) + (model.count > 1 ? ` ×${model.count}` : '')]));
+  const labels = Object.fromEntries(
+    models.map(model => [model.slotId, nameOf(model) + (model.count > 1 ? ` ×${model.count}` : '')])
+  );
   let shot;
   let sheetError;
   try {
@@ -795,7 +811,9 @@ export function modelLines(inspected) {
     lines.push(
       `Models drawn as many separate meshes, each a draw of its own for every thing of the model: ${heavy
         .map(model => `${quote(model.slotId)} (${model.meshes} meshes × ${model.count})`)
-        .join(', ')}. Build them with \`src/kit/model3d.ts\`, which makes each model one mesh that every thing of it shares.`
+        .join(
+          ', '
+        )}. Build them with \`src/kit/model3d.ts\`, which makes each model one mesh that every thing of it shares.`
     );
   return lines;
 }
@@ -804,7 +822,8 @@ export function modelLines(inspected) {
 export function modelMeasure(inspected) {
   const models = inspected?.models || [];
   const problems = {};
-  for (const model of models) for (const problem of model.problems) problems[problem.code] = (problems[problem.code] || 0) + 1;
+  for (const model of models)
+    for (const problem of model.problems) problems[problem.code] = (problems[problem.code] || 0) + 1;
   const mean = key => (models.length ? round(models.reduce((sum, model) => sum + model[key], 0) / models.length) : 0);
   return {
     models: models.length,

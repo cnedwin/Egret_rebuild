@@ -64,8 +64,28 @@ test('every part the kit makes is closed, faces out and has the size asked for',
     ramp: m.wedge(1, 0.5, 1, 0xffffff, { ridge: 'back' }),
     limb: m.limb([0, 0, 0], [0.3, 1, 0.2], 0.1, 0xffffff, { end: 0.05 }),
     down: m.limb([0, 1, 0], [0, 0, 0], 0.1, 0xffffff),
-    lathe: m.lathe([[0, 0], [0.4, 0], [0.3, 0.5], [0.45, 1], [0, 1]], 0xffffff),
-    extrude: m.extrude([[0, 0], [1, 0], [1, 0.2], [0.2, 0.2], [0.2, 1], [0, 1]], 0.1, 0xffffff)
+    lathe: m.lathe(
+      [
+        [0, 0],
+        [0.4, 0],
+        [0.3, 0.5],
+        [0.45, 1],
+        [0, 1]
+      ],
+      0xffffff
+    ),
+    extrude: m.extrude(
+      [
+        [0, 0],
+        [1, 0],
+        [1, 0.2],
+        [0.2, 0.2],
+        [0.2, 1],
+        [0, 1]
+      ],
+      0.1,
+      0xffffff
+    )
   };
   for (const [name, piece] of Object.entries(parts)) {
     const [part] = piece.partsOf();
@@ -73,7 +93,11 @@ test('every part the kit makes is closed, faces out and has the size asked for',
   }
   close(volume(parts.box.partsOf()[0].points), 6, 'box volume');
   // Twelve edges cut off as prisms, and at each corner all but a sixth of the little cube left there.
-  close(volume(parts.bevelled.partsOf()[0].points), 1 - 12 * ((0.1 * 0.1) / 2) * 0.8 - 8 * (5 / 6) * 0.1 ** 3, 'bevelled');
+  close(
+    volume(parts.bevelled.partsOf()[0].points),
+    1 - 12 * ((0.1 * 0.1) / 2) * 0.8 - 8 * (5 / 6) * 0.1 ** 3,
+    'bevelled'
+  );
   // A ball of 80 faces lies within the sphere of its radius, a little smaller.
   const share = volume(parts.ball.partsOf()[0].points) / ((4 / 3) * Math.PI * 0.125);
   assert.ok(share > 0.8 && share < 1, `the ball holds ${share} of its sphere`);
@@ -152,7 +176,10 @@ test('a kind is built once, as one mesh every thing of it shares, with its glowi
   assert.ok(a.children[0].material.vertexColors);
   assert.equal(a.children[1].material.shading, 'unlit');
   assert.ok(a.children[0].geometry.getAttribute('color'));
-  assert.equal(lantern.triangles, built(lantern).parts.reduce((sum, part) => sum + part.positions.length / 9, 0));
+  assert.equal(
+    lantern.triangles,
+    built(lantern).parts.reduce((sum, part) => sum + part.positions.length / 9, 0)
+  );
   close(lantern.size[1], 1.5, 'its height');
   assert.ok(E.Object3D && a instanceof E.Object3D, 'an object of the engine Wing serves');
   assert.deepEqual(
@@ -255,7 +282,9 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   assert.equal(new Set(made).size, made.length, 'each look is a kind of its own');
   // The car faces the way the road drives it, −z: its lamps are at the back of its box as built.
   const car = globalThis.__wingModelKit.kinds.get('car');
-  const lamps = car.parts.filter(part => part.name === 'lamp').flatMap(part => Array.from(part.positions).filter((_, i) => i % 3 === 2));
+  const lamps = car.parts
+    .filter(part => part.name === 'lamp')
+    .flatMap(part => Array.from(part.positions).filter((_, i) => i % 3 === 2));
   assert.ok(Math.max(...lamps) < 0, 'the lamps face −z');
 
   // A 2D game gets none; a game whose kit the agent changed keeps it; Wing writes it again when it is gone.
@@ -269,100 +298,101 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
 });
 
-test(
-  "a playtest checks the game's models as it plays and shows them in a sheet",
-  { skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium' },
-  async t => {
-    const fs = await import('node:fs');
-    const os = await import('node:os');
-    const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
-    const { createWingServer } = await import('../server/index.mjs');
-    const { describePlaytest, playtestGame } = await import('../server/playtest.mjs');
-    const { decodePngToRgba } = await import('../server/atlas-baker.mjs');
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-playtest-'));
-    const previousHome = process.env.EGRET_WING_HOME;
-    process.env.EGRET_WING_HOME = home;
-    const gamesRoot = path.join(home, 'games');
-    const id = 'lanterns';
-    const dir = path.join(gamesRoot, id);
-    prepareStudioWorkspace({ dir, mode: '3d', brief: id });
-    fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id, title: id, mode: '3d', width: 960, height: 540, revision: 1 }));
-    fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
-    fs.writeFileSync(
-      path.join(dir, 'src', 'main.ts'),
-      [
-        "import { wingPlay3d } from '@egret/wing/runtime';",
-        "import { defineModel } from './kit/model3d.ts';",
-        // A lantern whose light floats above its post, and a heap of stones that is ten meshes.
-        "const lantern = defineModel('lantern', m => {",
-        "  const post = m.prism(0.08, 1.2, 0x5b4a3a).ground().name('post');",
-        "  m.box(0.3, 0.3, 0.3, 0xffd27a).on(post, { y: 0.4 }).glow().name('light');",
-        '});',
-        'await wingPlay3d({',
-        '  width: 960,',
-        '  height: 540,',
-        '  setup(game, wing) {',
-        '    game.ground(20, 0x6b8f4e);',
-        "    wing.slot3d('lantern', { fallback: () => lantern.add(game, { x: -2 }) });",
-        "    wing.slot3d('stones', {",
-        '      fallback: () =>',
-        '        game.group(Array.from({ length: 10 }, (_, i) => game.box(0.3, 0.3, 0.3, 0x888888, { x: i * 0.3, y: 0.15 })))',
-        '    });',
-        '  },',
-        '  update(seconds, game, wing) {',
-        "    wing.state({ outcome: 'playing' });",
-        '  }',
-        '});',
-        ''
-      ].join('\n')
-    );
-    const app = await createWingServer({ gamesRoot, port: 0 });
-    t.after(async () => {
-      await app.close();
-      if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
-      else process.env.EGRET_WING_HOME = previousHome;
-      fs.rmSync(home, { recursive: true, force: true });
-    });
-    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
-    const seen = await playtestGame({
-      url: `${previewOrigin}/stage.html?project=${id}`,
-      outDir: path.join(home, 'playtest'),
-      autoplaySeconds: 3
-    });
-    assert.equal(seen.bootError, '');
-    assert.deepEqual(seen.errors, []);
-    const models = seen.autoplay.models.models;
-    const lanternReport = models.find(model => model.slotId === 'lantern');
-    assert.equal(lanternReport.kit, 'lantern');
-    assert.deepEqual(
-      lanternReport.problems.map(problem => [problem.code, problem.parts]),
-      [['FLOATING', ['light']]]
-    );
-    const stones = models.find(model => model.slotId === 'stones');
-    assert.equal(stones.meshes, 10);
-    assert.deepEqual(
-      stones.problems.map(problem => problem.code),
-      ['MANY_MESHES']
-    );
-    // The sheet is the last picture, drawn: more than a few colours.
-    const sheet = seen.shots.at(-1);
-    assert.equal(sheet.name, '6-models.png');
-    const picture = decodePngToRgba(fs.readFileSync(sheet.file));
-    const colours = new Set();
-    for (let at = 0; at < picture.rgba.length; at += 4 * 7)
-      colours.add((picture.rgba[at] >> 3) * 1024 + (picture.rgba[at + 1] >> 3) * 32 + (picture.rgba[at + 2] >> 3));
-    assert.ok(colours.size > 20, `the sheet draws the models (${colours.size} colours)`);
-    // The front and the back of each, which a 3D service's tool makes a finished model from.
-    for (const side of ['front', 'back']) {
-      const view = decodePngToRgba(fs.readFileSync(path.join(home, 'playtest', 'views', `lantern-${side}.png`)));
-      assert.equal(view.width, 512, side);
-    }
-    const told = describePlaytest(seen);
-    assert.match(told, /6-models\.png: the game's models as it builds them in code/);
-    assert.match(told, /`lantern`: `light` floats 0\.4 away from `post`/);
-    assert.match(told, /`stones` \(10 meshes × 1\)/);
+test("a playtest checks the game's models as it plays and shows them in a sheet", {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
+}, async t => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
+  const { createWingServer } = await import('../server/index.mjs');
+  const { describePlaytest, playtestGame } = await import('../server/playtest.mjs');
+  const { decodePngToRgba } = await import('../server/atlas-baker.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-playtest-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  const id = 'lanterns';
+  const dir = path.join(gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '3d', brief: id });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay3d } from '@egret/wing/runtime';",
+      "import { defineModel } from './kit/model3d.ts';",
+      // A lantern whose light floats above its post, and a heap of stones that is ten meshes.
+      "const lantern = defineModel('lantern', m => {",
+      "  const post = m.prism(0.08, 1.2, 0x5b4a3a).ground().name('post');",
+      "  m.box(0.3, 0.3, 0.3, 0xffd27a).on(post, { y: 0.4 }).glow().name('light');",
+      '});',
+      'await wingPlay3d({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      '    game.ground(20, 0x6b8f4e);',
+      "    wing.slot3d('lantern', { fallback: () => lantern.add(game, { x: -2 }) });",
+      "    wing.slot3d('stones', {",
+      '      fallback: () =>',
+      '        game.group(Array.from({ length: 10 }, (_, i) => game.box(0.3, 0.3, 0.3, 0x888888, { x: i * 0.3, y: 0.15 })))',
+      '    });',
+      '  },',
+      '  update(seconds, game, wing) {',
+      "    wing.state({ outcome: 'playing' });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  t.after(async () => {
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: path.join(home, 'playtest'),
+    autoplaySeconds: 3
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  const models = seen.autoplay.models.models;
+  const lanternReport = models.find(model => model.slotId === 'lantern');
+  assert.equal(lanternReport.kit, 'lantern');
+  assert.deepEqual(
+    lanternReport.problems.map(problem => [problem.code, problem.parts]),
+    [['FLOATING', ['light']]]
+  );
+  const stones = models.find(model => model.slotId === 'stones');
+  assert.equal(stones.meshes, 10);
+  assert.deepEqual(
+    stones.problems.map(problem => problem.code),
+    ['MANY_MESHES']
+  );
+  // The sheet is the last picture, drawn: more than a few colours.
+  const sheet = seen.shots.at(-1);
+  assert.equal(sheet.name, '6-models.png');
+  const picture = decodePngToRgba(fs.readFileSync(sheet.file));
+  const colours = new Set();
+  for (let at = 0; at < picture.rgba.length; at += 4 * 7)
+    colours.add((picture.rgba[at] >> 3) * 1024 + (picture.rgba[at + 1] >> 3) * 32 + (picture.rgba[at + 2] >> 3));
+  assert.ok(colours.size > 20, `the sheet draws the models (${colours.size} colours)`);
+  // The front and the back of each, which a 3D service's tool makes a finished model from.
+  for (const side of ['front', 'back']) {
+    const view = decodePngToRgba(fs.readFileSync(path.join(home, 'playtest', 'views', `lantern-${side}.png`)));
+    assert.equal(view.width, 512, side);
   }
-);
+  const told = describePlaytest(seen);
+  assert.match(told, /6-models\.png: the game's models as it builds them in code/);
+  assert.match(told, /`lantern`: `light` floats 0\.4 away from `post`/);
+  assert.match(told, /`stones` \(10 meshes × 1\)/);
+});
 
 test('a model asked of a language model in one go is joined where it floats and stood on the ground', async () => {
   const { settleParametricParts } = await import('../server/multimodal-byok.mjs');
@@ -388,7 +418,8 @@ test('a model asked of a language model in one go is joined where it floats and 
   // What Wing's check says of the model as it is compiled, each part as its box: nothing.
   const box = (p, [sx, sy, sz]) => {
     const out = [];
-    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) out.push(p[0] + x * sx, p[1] + y * sy, p[2] + z * sz);
+    for (const x of [-0.5, 0.5])
+      for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) out.push(p[0] + x * sx, p[1] + y * sy, p[2] + z * sz);
     return out;
   };
   const report = checkModel({
@@ -404,7 +435,8 @@ test('a model asked of a language model in one go is joined where it floats and 
 test('the distance between parts is that of their hulls, however they are turned', () => {
   const cube = (cx, cy, cz, s = 1) => {
     const out = [];
-    for (const x of [-s / 2, s / 2]) for (const y of [-s / 2, s / 2]) for (const z of [-s / 2, s / 2]) out.push([cx + x, cy + y, cz + z]);
+    for (const x of [-s / 2, s / 2])
+      for (const y of [-s / 2, s / 2]) for (const z of [-s / 2, s / 2]) out.push([cx + x, cy + y, cz + z]);
     return out;
   };
   close(hullDistance(cube(0, 0, 0), cube(1.5, 0, 0)), 0.5, 'apart along x');
@@ -412,7 +444,11 @@ test('the distance between parts is that of their hulls, however they are turned
   assert.equal(hullDistance(cube(0, 0, 0), cube(1, 0, 0)), 0);
   assert.equal(hullDistance(cube(0, 0, 0), cube(0.3, 0.2, 0.1)), 0);
   assert.equal(hullDistance([[0.1, 0.1, 0.1]], cube(0, 0, 0)), 0);
-  const turned = cube(0, 0, 0).map(([x, y, z]) => [x * Math.cos(0.5) - y * Math.sin(0.5) + 3, x * Math.sin(0.5) + y * Math.cos(0.5), z]);
+  const turned = cube(0, 0, 0).map(([x, y, z]) => [
+    x * Math.cos(0.5) - y * Math.sin(0.5) + 3,
+    x * Math.sin(0.5) + y * Math.cos(0.5),
+    z
+  ]);
   close(hullDistance(cube(0, 0, 0), turned), 3 - 0.5 - 0.5 * (Math.cos(0.5) + Math.sin(0.5)), 'a turned cube');
 });
 

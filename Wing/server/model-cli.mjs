@@ -140,7 +140,8 @@ function valuesOf(value, test, out = []) {
  * one is passed over. Null when it names none.
  */
 export function creditsOf(answer) {
-  const number = (pattern, key, value) => pattern.test(key) && !/balance|available|frozen/i.test(key) && Number.isFinite(value);
+  const number = (pattern, key, value) =>
+    pattern.test(key) && !/balance|available|frozen/i.test(key) && Number.isFinite(value);
   for (const pattern of [/estimat/i, /consum|charged|cost/i, /credit/i]) {
     const found = valuesOf(answer, (key, value) => number(pattern, key, value));
     if (found.length) return Number(found[0]);
@@ -155,7 +156,9 @@ export function isModelCli(choice) {
 
 /** Whether each tool is on this computer's PATH; it is not run. */
 export function modelCliPresence(options) {
-  return Object.fromEntries(Object.entries(MODEL_CLIS).map(([id, spec]) => [id, Boolean(findProgram(spec.command, options))]));
+  return Object.fromEntries(
+    Object.entries(MODEL_CLIS).map(([id, spec]) => [id, Boolean(findProgram(spec.command, options))])
+  );
 }
 
 /**
@@ -167,11 +170,24 @@ export async function modelCliStatus(id, { env } = {}) {
   if (!spec) throw new Error(`没有叫 ${id} 的三维建模命令行工具`);
   const program = findProgram(spec.command, { env });
   if (!program)
-    return { id, name: spec.name, installed: false, signedIn: false, problem: `这台电脑上没有 ${spec.command} 命令：先在终端运行 ${spec.install}，再运行 ${spec.signIn} 登录` };
+    return {
+      id,
+      name: spec.name,
+      installed: false,
+      signedIn: false,
+      problem: `这台电脑上没有 ${spec.command} 命令：先在终端运行 ${spec.install}，再运行 ${spec.signIn} 登录`
+    };
   const signed = await runProgram(program, spec.signedIn, { timeoutMs: 30_000, env });
   return signed.code === 0
     ? { id, name: spec.name, installed: true, signedIn: true, program }
-    : { id, name: spec.name, installed: true, signedIn: false, program, problem: `${spec.name} 还没有登录：在终端运行 ${spec.signIn}` };
+    : {
+        id,
+        name: spec.name,
+        installed: true,
+        signedIn: false,
+        program,
+        problem: `${spec.name} 还没有登录：在终端运行 ${spec.signIn}`
+      };
 }
 
 /**
@@ -249,7 +265,9 @@ export async function makeCliModel(id, { projectDir, slotId, label, prompt, env,
   if (run.timedOut) throw new Error(`${spec.name} 等了 ${Math.round(timeoutMs / 60000)} 分钟还没做完`);
   if (run.code !== 0) {
     const said = run.stderr.trim().split(/\r?\n/).at(-1) || run.stdout.trim().split(/\r?\n/).at(-1) || '';
-    throw new Error(`${spec.name} 没有做成「${label || slotId}」的模型：${spec.exits[run.code] || said || `退出码 ${run.code}`}`);
+    throw new Error(
+      `${spec.name} 没有做成「${label || slotId}」的模型：${spec.exits[run.code] || said || `退出码 ${run.code}`}`
+    );
   }
   const answer = lastJson(run.stdout);
   const named = valuesOf(answer, (_, value) => typeof value === 'string' && /\.glb$/i.test(value))

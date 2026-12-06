@@ -2866,8 +2866,7 @@ export function settleParametricParts(parts = []) {
     const geom = buildPrimitiveGeometry(['box', 'sphere', 'cylinder', 'cone'].includes(p.shape) ? p.shape : 'box');
     const [place, size] = [placeOf(p), sizeOf(p)];
     const points = [];
-    for (let i = 0; i < geom.pos.length; i += 3)
-      points.push([0, 1, 2].map(k => geom.pos[i + k] * size[k] + place[k]));
+    for (let i = 0; i < geom.pos.length; i += 3) points.push([0, 1, 2].map(k => geom.pos[i + k] * size[k] + place[k]));
     return { points };
   });
   if (shapes.some(shape => !shape.points.every(point => point.every(Number.isFinite)))) return list;

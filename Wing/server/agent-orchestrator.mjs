@@ -1765,7 +1765,9 @@ export class AgentOrchestrator {
       const projectDir = this.resolveDir(projectId);
       let waiting = [];
       try {
-        waiting = (JSON.parse(fs.readFileSync(path.join(projectDir, 'slots.json'), 'utf8')).slots || []).filter(waitsForModel);
+        waiting = (JSON.parse(fs.readFileSync(path.join(projectDir, 'slots.json'), 'utf8')).slots || []).filter(
+          waitsForModel
+        );
       } catch {}
       const note = await cliModelsNote(cli, { projectDir, waiting }).catch(error => error?.message || String(error));
       if (note) this.reportProgress(projectId, 'model', note);
