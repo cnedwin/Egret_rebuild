@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/kits/model3d.ts",
+      "originRole": "First-party Egret Wing modeling kit written into every 3D game as src/kit/model3d.ts: low-poly parts placed against each other, mirrored and repeated, built once per kind as one vertex-coloured mesh. Independently authored with AI assistance; the relational placement and part naming of wrong-nebula/forma (GPL-3.0-or-later, commit e2c79480be144bc85dcf2a8372af0578d59b7aad) were studied as a reference and none of its code is used; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/model-check.mjs",
+      "originRole": "First-party Egret Wing check of the 3D models a game builds in code: stand-ins read in the page, a contact graph of their parts by GJK distances, findings named by part, and a four-view sheet. Independently authored with AI assistance; the deterministic lint and assembly contact graph of wrong-nebula/forma (GPL-3.0-or-later, commit e2c79480be144bc85dcf2a8372af0578d59b7aad) were studied as a reference and none of its code is used; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/model-kit.mjs",
+      "originRole": "First-party Egret Wing writer of the modeling kit into 3D game workspaces; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-cli.mjs",
+      "originRole": "First-party Egret Wing runner of the Tripo and Meshy command-line tools a creator signs in to, without a shell; independently authored with AI assistance from the tools' public documents of 7 December 2026; no third-party code; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/skeletons/action3d/src/models.ts",
+      "originRole": "First-party Egret Wing action skeleton models built with the modeling kit; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/skeletons/strategy3d/src/models.ts",
+      "originRole": "First-party Egret Wing 3D strategy skeleton models built with the modeling kit; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/skeletons/driving3d/src/models.ts",
+      "originRole": "First-party Egret Wing driving skeleton car model built with the modeling kit; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/skeletons/shooter3d/src/models.ts",
+      "originRole": "First-party Egret Wing shooter skeleton foe models built with the modeling kit; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-kit.test.mjs",
+      "originRole": "First-party Egret Wing regression of the modeling kit, the model check, the model sheet and the skeletons' models; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-cli.test.mjs",
+      "originRole": "First-party Egret Wing regression of the 3D services' command-line tools with stand-in tools; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/wing-model-kit-baseline-20261207.json",
+      "originRole": "First-party measurement of the models of 3D games Codex built in Egret Wing before the modeling kit, by Wing's model check; prepared with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

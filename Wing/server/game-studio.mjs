@@ -40,6 +40,7 @@ import {
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
+import { writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
@@ -255,10 +256,14 @@ ${
     ? `- In 3D, the world is models. Give each kind of character, creature and building a \`model3d\` slot in
   \`wing.game.json\`, with a \`prompt\` that describes it fully (shape, materials, colours, the style of
   \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
-  \`fallback\` is your own model, built in a module from the engine's shapes with colours and materials, grouped and
-  named (see the cards on models in code and toon figures): it stands in until a 3D generation service the creator
-  set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`, but not
-  the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
+  \`fallback\` is your own model, built with Wing's modeling kit, \`src/kit/model3d.ts\` (read the top of the file
+  first): \`defineModel('<kind>', m => { ... })\` makes a low-poly model of named parts, each placed against another
+  (\`.on\`, \`.beside\`, \`.sink\`) and mirrored or repeated rather than put at guessed coordinates, and every thing of
+  the kind shares its one mesh; the fallback returns \`kind.add(game, { x, z })\`. After each playtest Wing checks every
+  model, names the part that floats loose, leaves a crack or hides inside another, and shows you a sheet of the models
+  from four sides: fix what it names, and what the sheet shows. The model stands in until a 3D generation service the
+  creator set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`,
+  but not the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
   \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
   move by itself. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the thing moves.
   Mark the slot of each figure that moves by itself, a person, an animal or a creature, \`"rig": true\`, and every
@@ -956,6 +961,7 @@ export function prepareStudioWorkspace({
   if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
   // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
   const example = started ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates) : null;
+  writeModelKit(dir, { mode });
   const task = studioTask({
     mode,
     width,
@@ -1166,6 +1172,7 @@ export async function prepareStudioEdit({
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
+  writeModelKit(dir, { mode });
   return { task, references: copied.map(file => path.join(dir, file)) };
 }
 
