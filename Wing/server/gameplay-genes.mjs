@@ -68,9 +68,12 @@ export const GENRES = [
     words: ['收集', '图鉴', '钓鱼', '捕鱼', '捞', '采集', '捕虫', 'collect', 'fishing', 'gather']
   },
   {
+    // A merge game of a night market, whose stalls 升级 and whose players had 每日任务, had been read as an RPG first
+    // and started from the world map of `adventure`: a description that says 经营 is of a game about running one.
     id: 'management',
     name: '经营模拟',
-    words: ['经营', '餐厅', '开店', '农场', '种田', '模拟', '大亨', 'management', 'tycoon', 'farm', 'shop']
+    words: ['餐厅', '开店', '农场', '种田', '模拟', 'management', 'farm', 'shop'],
+    names: ['经营', '大亨', 'tycoon']
   },
   {
     id: 'tower-defence',

@@ -589,6 +589,11 @@ test('a game is of the kind its description names, however often a passing word 
     '做一款卡牌对战加三消的游戏，竖屏。上半屏是回合制卡牌对战，下半屏是 8×8 的消除盘：消掉什么颜色就攒什么能量，每张卡按五行元素收费，消除还会掉新卡。';
   assert.equal(classifyGenres(elective)[0], 'romance');
   assert.equal(classifyGenres(phases)[0], 'cards');
+  // A merge game of a night market is run as a business, though its stalls 升级 and its players have 每日任务.
+  const market =
+    '做一款竖屏的合成放置经营游戏。玩家经营一条夜市小吃街：把两个相同的物品拖到一起合成更高一级的物品；顾客会来下订单，摊位升级后外观跟着变；还有每日任务和七天签到，任务和签到的奖励都放在数据表里。';
+  assert.equal(classifyGenres(market)[0], 'management');
+  assert.equal(skeletonFor({ genres: classifyGenres(market) }), 'management');
   // A word that recurs counts each time; one character, part of many words, once.
   assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
   assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
