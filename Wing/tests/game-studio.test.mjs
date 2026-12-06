@@ -396,6 +396,10 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   // A 3D caravan drive had started from an arena of waves; a 2D driving game still starts from levels.
   assert.equal(skeletonFor({ mode: '3d', genres: ['driving', 'exploration'] }), 'driving3d');
   assert.equal(skeletonFor({ genres: ['driving'] }), 'levels');
+  // The leading kind chooses: a survivors-like of 虾兵蟹将 and a first-person shooter of 步枪兵 had been given the
+  // strategy skeletons by their 兵.
+  assert.equal(skeletonFor({ genres: ['survivors', 'shooter', 'strategy'] }), 'levels');
+  assert.equal(skeletonFor({ mode: '3d', genres: ['shooter', 'tower-defence', 'strategy'] }), 'action3d');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({

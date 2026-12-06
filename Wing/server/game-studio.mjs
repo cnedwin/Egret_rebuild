@@ -66,11 +66,14 @@ const SKELETON_OF = {
  */
 const SKELETON_OF_3D = { strategy: 'strategy3d', driving: 'driving3d' };
 
-/** The skeleton a game starts from: that of the first of its kinds with one, else `action3d` or `levels`. */
+/**
+ * The skeleton a game starts from: that of its leading kind, else `action3d` or `levels`. A kind further down, read
+ * from a passing word, does not choose it: a survivors-like whose foes were 虾兵蟹将, and a first-person shooter of
+ * 步枪兵, had started from the turn-based map of `strategy` and the hex map of `strategy3d` by their 兵.
+ */
 export function skeletonFor({ mode = '2d', genres = [] } = {}) {
   const own = mode === '3d' ? SKELETON_OF_3D : SKELETON_OF;
-  for (const genre of genres) if (own[genre]) return own[genre];
-  return mode === '3d' ? 'action3d' : 'levels';
+  return own[genres[0]] ?? (mode === '3d' ? 'action3d' : 'levels');
 }
 
 /**
