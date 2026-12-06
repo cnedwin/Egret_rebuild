@@ -187,8 +187,10 @@ export function readiness(dir, known = {}) {
       'feel',
       !feelIsThin(feel),
       `${feel.perMinute.feedback} feedback effects and ${feel.perMinute.sounds} sounds a minute of self-play; ${
-        Math.round(feel.moved * 1000) / 10
-      }% of the stage moved in half a second; ${feel.counts.slotActors} slot actors, ${feel.counts.images} bare pictures`,
+        typeof feel.moved === 'number'
+          ? `${Math.round(feel.moved * 1000) / 10}% of the stage moved in half a second`
+          : 'what moves was not measured, as the self-play had ended'
+      }; ${feel.counts.slotActors} slot actors, ${feel.counts.images} bare pictures`,
       'Make every action, hit, gain and loss show and sound: `game.tween`, `game.burst`, `game.shake`, `game.flash`, `wing.juice`, `game.sfx.play`. Place characters and creatures as slot actors (`wing.slot2d`, `wing.act`) so that they breathe, turn, act and flinch.'
     );
   }

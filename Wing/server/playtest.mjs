@@ -682,6 +682,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
+    // Four moments of play, taken while the game plays rather than once it has ended: a card game's self-play reached
+    // its end screen, and four pictures of a still screen read as a game in which nothing moves.
+    let moments = null;
+    const motionAt = started + Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
     while (Date.now() - started < seconds * 1000) {
       await page.waitForTimeout(500);
       const now = await page.evaluate(() => {
@@ -722,6 +726,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
         ended = true;
         break;
       }
+      if (!moments && at >= motionAt) {
+        moments = await fourMoments(page);
+        settledAt = Date.now() + 1000;
+      }
     }
     // A self-play that ended, or ran out, before a reading away from its pictures has its frame rate read once more,
     // after the last picture settles: a run on a slow machine may show its screens and end within a few seconds.
@@ -741,15 +749,12 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     // all over, as the end is read the moment it is reported.
     if (ended) await settle(page);
     // Four moments of the self-play a sixth of a second apart, in one picture: stills hide what moves, and a game whose
-    // characters stand frozen looked as finished as one that lives. Then what the game did to answer its player.
-    const moments = [];
-    for (let at = 0; at < 4; at++) {
-      if (at) await page.waitForTimeout(160);
-      moments.push(await page.screenshot());
-    }
-    const motion = motionSheet(moments, path.join(outDir, '8-motion.png'));
+    // characters stand frozen looked as finished as one that lives. A self-play that ended before they were taken
+    // shows its end, whose movement is not judged. Then what the game did to answer its player.
+    const playing = Boolean(moments);
+    const motion = motionSheet(moments ?? (await fourMoments(page)), path.join(outDir, '8-motion.png'));
     const answered = await page.evaluate(() => window.__wingController?.getFeelReport?.() ?? null).catch(() => null);
-    const feel = answered ? feelOf(answered, motion.moved) : null;
+    const feel = answered ? feelOf(answered, playing ? motion.moved : null) : null;
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
@@ -784,7 +789,9 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
             motionShot: {
               name: '8-motion.png',
               label: '动态',
-              says: 'four moments of the self-play a sixth of a second apart, left to right then top to bottom: what moves between them',
+              says: playing
+                ? 'four moments of the self-play a sixth of a second apart, while it played, left to right then top to bottom: what moves between them'
+                : 'four moments a sixth of a second apart on the screen the self-play ended on, left to right then top to bottom',
               file: motion.file
             }
           }
@@ -799,6 +806,19 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
   } finally {
     await page.close().catch(() => {});
   }
+}
+
+/** How far into a self-play its four moments of play are taken, at most: before most self-plays reach an end. */
+const MOTION_AFTER_MS = 8000;
+
+/** Four pictures of the page a sixth of a second apart. */
+async function fourMoments(page) {
+  const moments = [];
+  for (let at = 0; at < 4; at++) {
+    if (at) await page.waitForTimeout(160);
+    moments.push(await page.screenshot());
+  }
+  return moments;
 }
 
 /**
@@ -1065,14 +1085,23 @@ export const LOW_END_FPS = 30;
 /** How little a game may answer its player before Wing says so: feedback and sounds a minute, and the stage moving. */
 export const FEEL_FLOOR = { feedback: 20, sounds: 15, moved: 0.005 };
 
-/** Whether what a game did to answer its player while it played itself is too little for a game a player feels. */
+/**
+ * Whether what a game did to answer its player while it played itself is too little for a game a player feels. How
+ * much moved counts only when it was measured during play (`moved` is null for moments of an end screen).
+ */
 export function feelIsThin(feel) {
   return Boolean(
     feel &&
       (feel.perMinute.feedback < FEEL_FLOOR.feedback ||
         feel.perMinute.sounds < FEEL_FLOOR.sounds ||
-        feel.moved < FEEL_FLOOR.moved)
+        (typeof feel.moved === 'number' && feel.moved < FEEL_FLOOR.moved))
   );
+}
+
+/** How much of the stage moved between the four moments, as the agent reads it. */
+function movedText(feel) {
+  if (typeof feel?.moved !== 'number') return 'nothing was measured, as the self-play had ended before them';
+  return `${Math.round(feel.moved * 1000) / 10}% of the stage changed`;
 }
 
 /** What a playtest says of a game's feel: what it did to answer its player, and what moved. */
@@ -1080,7 +1109,7 @@ function feelLines(feel) {
   if (!feel) return [];
   const c = feel.counts;
   return [
-    `To answer its player while it played itself (${feel.seconds} seconds of its time), the game made ${c.tweens} tweens, ${c.bursts} bursts, ${c.shakes} shakes, ${c.flashes} flashes, ${c.hitStops} hit stops, ${c.juice} of Wing's juice and ${c.acts} actions of its actors: ${feel.perMinute.feedback} a minute. It played ${c.sounds} sounds (${feel.perMinute.sounds} a minute). It placed ${c.slotActors} things as slot actors, which Wing brings to life, and drew ${c.images} pictures bare. Between the four moments of 8-motion.png, ${Math.round(feel.moved * 1000) / 10}% of the stage changed.`,
+    `To answer its player while it played itself (${feel.seconds} seconds of its time), the game made ${c.tweens} tweens, ${c.bursts} bursts, ${c.shakes} shakes, ${c.flashes} flashes, ${c.hitStops} hit stops, ${c.juice} of Wing's juice and ${c.acts} actions of its actors: ${feel.perMinute.feedback} a minute. It played ${c.sounds} sounds (${feel.perMinute.sounds} a minute). It placed ${c.slotActors} things as slot actors, which Wing brings to life, and drew ${c.images} pictures bare. Between the four moments of 8-motion.png, ${movedText(feel)}.`,
     ...(feelIsThin(feel)
       ? [
           'That is too little for a game a player feels: every action, hit, gain and loss shows and sounds (see Feel in AGENTS.md), what is alive moves, and a character is a slot actor (wing.slot2d, wing.act) rather than a picture that never moves.'

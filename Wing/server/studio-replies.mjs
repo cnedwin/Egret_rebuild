@@ -56,8 +56,11 @@ export function playtestLine(playtests = []) {
 export function feelLine(playtest) {
   const feel = playtest?.autoplay?.feel;
   if (!feel) return '';
-  const moved = Math.round(feel.moved * 1000) / 10;
-  return `- **手感**：自动试玩时每分钟 ${feel.perMinute.feedback} 次动效、${feel.perMinute.sounds} 个音效，半秒内画面有 ${moved}% 在动${
+  const moved =
+    typeof feel.moved === 'number'
+      ? `半秒内画面有 ${Math.round(feel.moved * 1000) / 10}% 在动`
+      : '画面变化未测（自动试玩已经结束）';
+  return `- **手感**：自动试玩时每分钟 ${feel.perMinute.feedback} 次动效、${feel.perMinute.sounds} 个音效，${moved}${
     feelIsThin(feel) ? '（偏少，已告诉 AI）' : ''
   }`;
 }

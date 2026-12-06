@@ -189,6 +189,11 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     readiness(dir, { tests, shell: { feel: feel(60, 40, 0.05) } }).items.find(entry => entry.id === 'feel').ok,
     true
   );
+  // A self-play that ended before its moments of play were taken leaves what moves unmeasured, and unjudged: a card
+  // game's end screen had read as a game in which nothing moves.
+  const ended = readiness(dir, { tests, shell: { feel: feel(60, 40, null) } }).items.find(entry => entry.id === 'feel');
+  assert.equal(ended.ok, true);
+  assert.match(ended.saw, /what moves was not measured, as the self-play had ended/);
   // Once a walk has measured it on a slow processor, a low-end phone counts: under 30 frames a second it stutters.
   const phone = fps => ({ held: 'landscape', on: 'beach', fps, slowdown: 4 });
   const slow = readiness(dir, { tests, shell: { phone: phone(18) } });
