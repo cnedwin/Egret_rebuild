@@ -2391,6 +2391,59 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
   ]);
 });
 
+test('the last picture of a self-play that ended waits for the end screen to settle', { skip }, async t => {
+  // A mahjong game's end screen flashed as it opened, and its last picture was taken under the flash, dim all over.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'flashing-end';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let ended = false;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  background: 0xffffff,',
+      '  setup(game) {',
+      '    game.rect(480, 270, 960, 540, 0xffffff);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    time += seconds;',
+      // It ends after its frame rate has been read, as the mahjong game did: Wing waits for no reading after it.
+      '    if (wing.autoplay && !ended && time > 3) {',
+      '      ended = true;',
+      '      game.flash(0x000000, 1);',
+      '    }',
+      "    wing.state({ outcome: ended ? 'won' : 'playing' });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'flashing-end'),
+    autoplaySeconds: 10
+  });
+  assert.equal(seen.bootError, '');
+  assert.equal(seen.autoplay.ended, true);
+  const picture = decodePngToRgba(fs.readFileSync(seen.autoplay.shot.file));
+  let sum = 0;
+  for (let at = 0; at < picture.rgba.length; at += 4)
+    sum += picture.rgba[at] + picture.rgba[at + 1] + picture.rgba[at + 2];
+  const brightness = sum / (picture.rgba.length / 4) / 3;
+  assert.ok(brightness > 230, `the end is pictured after its flash (brightness ${Math.round(brightness)})`);
+});
+
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {
   const wing = await startWing(t);
   const { previewOrigin } = await wing.call('/api/bootstrap');

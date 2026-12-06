@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "The last picture of a self-play waits for the end screen to settle",
+    "body": "Wing took the last picture of a game playing itself the moment the game reported its end, and a mahjong game's end screen flashed as it opened: the agent was shown its result dim all over. When the game has ended, that picture now waits, for up to a second and a half, until two pictures a fifth of a second apart are the same."
+  },
+  "zh": {
+    "title": "自动试玩的最后一张图等结束画面稳定后再截",
+    "body": "以前游戏一报告结束，Wing 就截下自动试玩的最后一张图；一个麻将游戏的结束画面打开时会闪一下，Agent 看到的结算画面整张都是暗的。现在游戏已经结束时，这张图最多等一秒半，直到相隔五分之一秒的两张图完全相同再截。"
+  }
+}

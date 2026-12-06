@@ -417,6 +417,21 @@ async function readWords(page, { overlaps, promised }, where) {
 }
 
 /**
+ * Waits until two pictures of the page a fifth of a second apart are the same, or `ms` have passed: a screen that just
+ * opened may still flash or fade in, and one that moves for ever is pictured as it is when the time is up.
+ */
+async function settle(page, ms = 1500) {
+  const until = Date.now() + ms;
+  let last = await page.screenshot();
+  while (Date.now() < until) {
+    await page.waitForTimeout(200);
+    const now = await page.screenshot();
+    if (now.equals(last)) return;
+    last = now;
+  }
+}
+
+/**
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
@@ -524,6 +539,9 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
     );
     for (const id of await page.evaluate(() => [...(window.__wingPlaytestScenes || [])])) reached.add(id);
+    // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash, dimmed
+    // all over, as the end is read the moment it is reported.
+    if (ended) await settle(page);
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised }, '4-autoplay.png');
