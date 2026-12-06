@@ -50,6 +50,7 @@ import { playtestGame } from './playtest.mjs';
 import {
   fallbackNotice,
   MODELS_MADE_AT_ONCE,
+  modelMadeLine,
   modelSlotsLine,
   nextMilestone,
   nextStepRequest,
@@ -63,6 +64,7 @@ import {
   studioEditReply,
   studioProjectLine,
   waitsForModel,
+  wantsRig,
   writerName
 } from './studio-replies.mjs';
 
@@ -1722,7 +1724,9 @@ export class AgentOrchestrator {
    * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
    * most eight, one after another, the slots of kinds first: a slot of a kind gives its model to every thing of the
    * kind, so eight cover the kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
-   * Resolves with each slot it tried, with its model or why it has none.
+   * The model of a figure (`wantsRig`) is rigged and given the moves of `wing.act` when the service can; the slot keeps
+   * the body it was rigged as and the names of its clips, or why it stays still. Resolves with each slot it tried, with
+   * its model or why it has none.
    */
   async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
     const provider = this.byok.modelFillingProvider?.();
@@ -1756,31 +1760,51 @@ export class AgentOrchestrator {
       .slice(0, MODELS_MADE_AT_ONCE);
     const tried = [];
     for (const slot of wanted) {
+      const label = slot.label || slot.id;
+      const rig = wantsRig(slot);
       try {
-        this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${slot.label || slot.id}」的模型…`);
+        this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${label}」的模型…`);
         const task = await this.byok.generateSlotAsset({
           slotId: slot.id,
           label: slot.label,
           kind: 'model3d',
           prompt: slot.prompt,
           projectDir: dir,
-          providerOverride: provider
+          providerOverride: provider,
+          rig
         });
+        const stages = {
+          check: `🦴 正在检查「${label}」的模型能不能绑骨骼…`,
+          rig: `🦴 正在给「${label}」的模型绑骨骼…`,
+          animate: `🦴 正在给「${label}」配上待机、行走、攻击、受击、倒下的动作…`
+        };
         const model = await this.byok.awaitModelTask({
           provider: task.providerId || provider,
           taskId: task.taskId,
           projectDir: dir,
           slotId: slot.id,
+          rig,
+          onStage: stage => this.reportProgress(projectId, 'model', stages[stage] || stage),
           ...(pollMs ? { pollMs } : {}),
           ...(timeoutMs ? { timeoutMs } : {})
         });
+        this.reportProgress(projectId, 'model', modelMadeLine(label, model));
         // The slots are read again: the creator may have changed them while the model was made.
         const now = read();
         const target = (now.slots || []).find(entry => entry.id === slot.id);
         if (!target) continue;
         Object.assign(target, { glbUrl: model.glbUrl, lastProvider: task.provider });
+        // What the model can do is kept with it, and what was said of an earlier one is dropped.
+        for (const key of ['rigBody', 'clips', 'rigProblem']) delete target[key];
+        if (model.rig) Object.assign(target, { rigBody: model.rig, clips: model.clips || [] });
+        if (model.rigProblem) target.rigProblem = model.rigProblem;
         fs.writeFileSync(slotsFile, JSON.stringify(now, null, 2) + '\n', 'utf8');
-        tried.push({ id: slot.id, glbUrl: model.glbUrl });
+        tried.push({
+          id: slot.id,
+          glbUrl: model.glbUrl,
+          ...(model.rig ? { rigBody: model.rig, clips: model.clips || [] } : {}),
+          ...(model.rigProblem ? { rigProblem: model.rigProblem } : {})
+        });
         onSlot(target);
       } catch (error) {
         tried.push({ id: slot.id, error: error?.message || String(error) });

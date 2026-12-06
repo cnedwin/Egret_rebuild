@@ -170,6 +170,9 @@ ${
   the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
   \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
   move by itself. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the thing moves.
+  Mark the slot of each figure that moves by itself, a person, an animal or a creature, \`"rig": true\`, and every
+  other model slot \`"rig": false\`: the service rigs a figure's model and gives it the clips idle, walk, attack, hit
+  and die, so describe a figure standing, its arms apart from its body, facing the viewer.
 - Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
   \`city-…\` takes the model of the slot \`city\` until its own slot holds one; declare \`city-capital\`, with a prompt
   of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of

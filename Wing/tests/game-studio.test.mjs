@@ -43,7 +43,9 @@ import {
   stateSeries,
   thumbnailOf
 } from '../server/playtest.mjs';
+import { glbClipNames, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
 import {
+  modelMadeLine,
   modelSlotsLine,
   nextStepRequest,
   planLines,
@@ -51,7 +53,8 @@ import {
   regenerateRequest,
   regenerationOf,
   selfPlayLine,
-  studioProjectLine
+  studioProjectLine,
+  wantsRig
 } from '../server/studio-replies.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
@@ -948,35 +951,66 @@ test('a main model that passes its test is kept at once, one that fails is not, 
   assert.deepEqual(offline.byokStatus.mainModel, { configured: false, offline: true });
 });
 
-test("a 3D game's empty model slots are made by the cloud 3D service and kept in its assets", async t => {
-  // A stand-in for Tripo's task interface: the task runs once, then succeeds with a model to download.
-  let polls = 0;
-  const service = http.createServer((req, res) => {
-    const base = `http://127.0.0.1:${service.address().port}`;
-    if (req.method === 'POST' && req.url === '/task') {
-      res.end(JSON.stringify({ code: 0, data: { task_id: 'task-1' } }));
-    } else if (req.url === '/task/task-1') {
-      polls++;
-      res.end(
-        JSON.stringify({
-          data: polls < 2 ? { status: 'running' } : { status: 'success', output: { model: `${base}/model.glb` } }
-        })
-      );
-    } else if (req.url === '/model.glb') {
-      res.end(Buffer.from('glTF model bytes'));
-    } else {
+/** A GLB file of no mesh whose animations have these names, as a service's animated model names its clips. */
+function glbWithClips(names) {
+  const json = Buffer.from(
+    JSON.stringify({ asset: { version: '2.0' }, animations: names.map(name => ({ name, channels: [], samplers: [] })) })
+  );
+  const chunk = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const header = Buffer.alloc(20);
+  header.write('glTF', 0, 'latin1');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20 + chunk.length, 8);
+  header.writeUInt32LE(chunk.length, 12);
+  header.write('JSON', 16, 'latin1');
+  return Buffer.concat([header, chunk]);
+}
+
+/**
+ * A stand-in for a cloud 3D service's task interface: `routes` answers each `METHOD path` with a body, or a function
+ * of the request's JSON body. Every task runs once before it ends, and every request is kept with its body.
+ */
+async function modelServiceStandIn(t, routes) {
+  const requests = [];
+  const seen = new Map();
+  const service = http.createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const body = text ? JSON.parse(text) : undefined;
+    requests.push({ method: req.method, url: req.url, body, auth: req.headers.authorization });
+    const route = routes[`${req.method} ${req.url}`];
+    if (route === undefined) {
       res.statusCode = 404;
-      res.end();
+      res.end('{"message":"no such route"}');
+      return;
     }
+    const answer =
+      typeof route === 'function' ? route(body, { base: `http://127.0.0.1:${service.address().port}` }) : route;
+    if (Buffer.isBuffer(answer)) {
+      res.end(answer);
+      return;
+    }
+    // A task is still running the first time it is asked after.
+    if (answer?.running) {
+      const times = (seen.get(req.url) || 0) + 1;
+      seen.set(req.url, times);
+      if (times === 1) {
+        res.end(JSON.stringify(answer.running));
+        return;
+      }
+      res.end(JSON.stringify(answer.done));
+      return;
+    }
+    if (answer?.status) res.statusCode = answer.status;
+    res.end(JSON.stringify(answer?.status ? answer.body : answer));
   });
   await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
   t.after(() => service.close());
-  const wing = await startWing(t, {
-    preferred3dProvider: 'tripo',
-    tripo: { apiKey: 'test-key', baseUrl: `http://127.0.0.1:${service.address().port}`, model3d: 'v2.5-20250123' }
-  });
-  // The new-game window hears which service will make a new 3D game's models; one Wing cannot follow is none.
-  assert.deepEqual((await wing.call('/api/byok')).byokStatus.modelService, { id: 'tripo', name: 'Tripo 3D' });
+  return { base: `http://127.0.0.1:${service.address().port}`, requests };
+}
+
+/** A 3D game of a banner, a knight and a city, in the games of a workbench, for its models to be made. */
+function knightGame(wing) {
   const dir = path.join(wing.gamesRoot, 'knight-3d');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
@@ -1003,22 +1037,197 @@ test("a 3D game's empty model slots are made by the cloud 3D service and kept in
       'wing.slot3d(pickFlag(), {});'
     ].join('\n')
   );
+  return dir;
+}
+
+test("a 3D game's empty model slots are made by the cloud 3D service, its figures rigged and given moves", async t => {
+  // Tripo's v3 interface: each model is a task; the knight's is checked, rigged and given five moves, each a task.
+  let made = 0;
+  const moves = ['Idle', 'Walk', 'Slash', 'Hurt', 'Fall'];
+  const tripo = await modelServiceStandIn(t, {
+    'POST /generation/text-to-model': () => ({ code: 0, data: { task_id: `model-${++made}` } }),
+    ...Object.fromEntries(
+      [1, 2, 3].map(n => [
+        `GET /tasks/model-${n}`,
+        (_, { base }) => ({
+          running: { code: 0, data: { status: 'running' } },
+          done: { code: 0, data: { status: 'success', output: { model_url: `${base}/model.glb` } } }
+        })
+      ])
+    ),
+    'POST /animations/rig-check': { code: 0, data: { task_id: 'check-1' } },
+    'GET /tasks/check-1': {
+      running: { code: 0, data: { status: 'queued' } },
+      done: { code: 0, data: { status: 'success', output: { riggable: true, rig_type: 'biped' } } }
+    },
+    'POST /animations/rig': { code: 0, data: { task_id: 'rig-1' } },
+    'GET /tasks/rig-1': {
+      running: { code: 0, data: { status: 'running' } },
+      done: { code: 0, data: { status: 'success', output: { model_url: 'unused' } } }
+    },
+    'POST /animations/retarget': { code: 0, data: { task_id: 'moves-1' } },
+    'GET /tasks/moves-1': (_, { base }) => ({
+      running: { code: 0, data: { status: 'running' } },
+      done: { code: 0, data: { status: 'success', output: { model_url: `${base}/animated.glb` } } }
+    }),
+    'GET /model.glb': Buffer.from('glTF model bytes'),
+    'GET /animated.glb': glbWithClips(moves)
+  });
+  // Settings an earlier Wing saved: the v2 address and a model Tripo retired.
+  const wing = await startWing(t, {
+    preferred3dProvider: 'tripo',
+    tripo: { apiKey: 'test-key', baseUrl: tripo.base, model3d: 'v2.5-20250123' }
+  });
+  // The new-game window hears which service will make a new 3D game's models; one Wing cannot follow is none.
+  assert.deepEqual((await wing.call('/api/byok')).byokStatus.modelService, { id: 'tripo', name: 'Tripo 3D' });
+  const dir = knightGame(wing);
   const arrived = [];
+  const progress = [];
+  wing.app.orchestrator.reportProgress = (_, stage, text) => progress.push(text);
   const tried = await wing.app.orchestrator.fillModelSlots('knight-3d', {
     onSlot: slot => arrived.push(slot.id),
     pollMs: 10
   });
   assert.equal(tried.length, 3, JSON.stringify(tried));
   assert.deepEqual(arrived, ['city', 'hero', 'banner']);
-  const made = tried.find(entry => entry.id === 'hero');
-  assert.match(made.glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
-  assert.equal(polls, 4);
-  const hero = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots.find(slot => slot.id === 'hero');
-  assert.equal(hero.glbUrl, made.glbUrl);
+  // Each is made with Tripo's current model, from its description; the retired model is not asked for.
+  const asked = tripo.requests.filter(request => request.url === '/generation/text-to-model');
+  assert.deepEqual(
+    asked.map(request => request.body),
+    [
+      { model: 'v3.1-20260211', prompt: 'a walled city of grey stone' },
+      { model: 'v3.1-20260211', prompt: 'an armored knight in ink-wash style' },
+      { model: 'v3.1-20260211', prompt: 'a silk war banner on a pole' }
+    ]
+  );
+  // The key goes to the interface, not to the addresses its files are downloaded from.
+  for (const request of tripo.requests)
+    assert.equal(request.auth, request.url.endsWith('.glb') ? undefined : 'Bearer test-key', request.url);
+  // Only the knight, a figure by its name, is checked, rigged as Tripo found it, and given five moves in place.
+  const body = url => tripo.requests.find(request => request.method === 'POST' && request.url === url)?.body;
+  assert.equal(tripo.requests.filter(request => request.url === '/animations/rig-check').length, 1);
+  assert.deepEqual(body('/animations/rig-check'), { input: 'model-2' });
+  assert.deepEqual(body('/animations/rig'), {
+    input: 'model-2',
+    model: 'v3.0-20260909',
+    rig_type: 'biped',
+    out_format: 'glb'
+  });
+  assert.deepEqual(body('/animations/retarget'), {
+    input: 'rig-1',
+    animations: ['preset:idle', 'preset:walk', 'preset:slash', 'preset:hurt', 'preset:fall'],
+    out_format: 'glb',
+    export_with_geometry: true,
+    animate_in_place: true
+  });
+  const knight = tried.find(entry => entry.id === 'hero');
+  assert.match(knight.glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
+  assert.deepEqual(knight.clips, moves);
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  const hero = slots.find(slot => slot.id === 'hero');
+  assert.equal(hero.glbUrl, knight.glbUrl);
   assert.match(hero.lastProvider, /^Tripo 3D/);
-  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(made.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.equal(hero.rigBody, 'biped');
+  assert.deepEqual(hero.clips, moves);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(knight.glbUrl))), glbWithClips(moves));
+  // The city and the banner keep the model as made.
+  const city = slots.find(slot => slot.id === 'city');
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(city.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.equal(city.clips, undefined);
+  // The creator hears each step of the knight and the moves it was given.
+  assert.ok(progress.includes('🦴 正在给「骑士」的模型绑骨骼…'), progress.join('\n'));
+  assert.ok(progress.includes('🦴「骑士」的模型绑好了骨骼，带 5 段动作：Idle、Walk、Slash、Hurt、Fall'));
   // A slot with its model is not made again.
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
+});
+
+test('Meshy rigs a figure as a biped with five moves of its library, and a model it cannot rig stays as made', async t => {
+  let made = 0;
+  const moves = ['Idle', 'Casual_Walk', 'Attack', 'Hit_Reaction', 'Dead'];
+  const task = (output, base) => ({
+    running: { status: 'IN_PROGRESS', output: null },
+    done: { status: 'SUCCEEDED', output: typeof output === 'function' ? output(base) : output }
+  });
+  const meshy = await modelServiceStandIn(t, {
+    'POST /text-to-3d': () => ({ id: `model-${++made}`, result: `model-${made}` }),
+    ...Object.fromEntries(
+      [1, 2, 3].map(n => [`GET /tasks/model-${n}`, (_, { base }) => task({ model_urls: { glb: `${base}/model.glb` } })])
+    ),
+    'POST /rigging/check': body =>
+      body.input_task_id === 'model-2' ? { id: 'check-knight' } : { id: `check-${body.input_task_id}` },
+    'GET /tasks/check-knight': task({ riggable: true, animation_type: 'biped', animatable: true, reasons: [] }),
+    'GET /tasks/check-model-3': task({
+      riggable: false,
+      animation_type: 'other',
+      animatable: false,
+      reasons: [{ code: 'not_a_character', message: 'The model is not a character.' }]
+    }),
+    'POST /rigging': { id: 'rig-1' },
+    'GET /tasks/rig-1': task({ rigged_character_glb_url: 'unused', basic_animations: {} }),
+    'POST /animations': { id: 'moves-1' },
+    'GET /tasks/moves-1': (_, { base }) => task({ animation_glb_url: `${base}/animated.glb` }),
+    'GET /model.glb': Buffer.from('glTF model bytes'),
+    'GET /animated.glb': glbWithClips(moves)
+  });
+  const wing = await startWing(t, {
+    preferred3dProvider: 'meshy',
+    meshy: { apiKey: 'test-key', baseUrl: meshy.base, model3d: 'meshy-5' }
+  });
+  const dir = knightGame(wing);
+  // The banner is declared a figure, as a game may declare a flag bearer; Meshy finds no character in it.
+  const declared = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  declared.slots[0].rig = true;
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify(declared));
+  const tried = await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 });
+  assert.equal(tried.length, 3, JSON.stringify(tried));
+  // A figure is made with its texture, as Meshy rigs a textured model; the city is the bare mesh.
+  const asked = meshy.requests.filter(request => request.url === '/text-to-3d').map(request => request.body);
+  assert.deepEqual(asked[0], {
+    ai_model: 'latest',
+    prompt: 'a walled city of grey stone',
+    should_texture: false,
+    should_remesh: true
+  });
+  assert.deepEqual(asked[1], {
+    ai_model: 'latest',
+    prompt: 'an armored knight in ink-wash style',
+    should_texture: true,
+    texture_model: 'meshy-7',
+    should_remesh: true
+  });
+  const body = url => meshy.requests.find(request => request.method === 'POST' && request.url === url)?.body;
+  assert.deepEqual(body('/rigging'), { input_task_id: 'model-2', animation_type: 'biped' });
+  assert.deepEqual(body('/animations'), { rig_task_id: 'rig-1', action_ids: [0, 30, 4, 178, 8] });
+  const knight = tried.find(entry => entry.id === 'hero');
+  assert.deepEqual(knight.clips, moves);
+  assert.equal(knight.rigBody, 'biped');
+  // The banner is checked, found no character, and kept as made, with why.
+  const banner = tried.find(entry => entry.id === 'banner');
+  assert.equal(banner.clips, undefined);
+  assert.match(banner.rigProblem, /Meshy 判断这个模型不能绑骨骼：The model is not a character\./);
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  const kept = slots.find(slot => slot.id === 'banner');
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(kept.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.match(kept.rigProblem, /not a character/);
+  // Rigging failed is a model kept still, not a model lost.
+  const failing = await modelServiceStandIn(t, {
+    'POST /text-to-3d': { id: 'model-1' },
+    'GET /tasks/model-1': (_, { base }) => task({ model_urls: { glb: `${base}/model.glb` } }),
+    'POST /rigging/check': { status: 402, body: { message: 'Payment required' } },
+    'GET /model.glb': Buffer.from('glTF model bytes')
+  });
+  await wing.call('/api/byok', { providers: { meshy: { baseUrl: failing.base } } });
+  const model = await wing.app.orchestrator.byok.awaitModelTask({
+    provider: 'meshy',
+    taskId: 'model-1',
+    projectDir: dir,
+    slotId: 'hero',
+    rig: true,
+    pollMs: 10
+  });
+  assert.match(model.rigProblem, /Meshy HTTP 402: .*Payment required/);
+  assert.equal(model.clips, undefined);
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(model.glbUrl)), 'utf8'), 'glTF model bytes');
 });
 
 test('a model reached by its API works in the studio through the actions Wing does for it', async t => {
@@ -1791,13 +2000,68 @@ test('the reply numbers every step, says which systems come later, and tells of 
   ];
   assert.equal(
     modelSlotsLine(models, 'tripo'),
-    '- **3D 模型**：2 个模型槽位，接下来用 Tripo 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
+    '- **3D 模型**：2 个模型槽位，接下来用 Tripo 按描述生成其中最多 8 个，先做同一类东西共用的槽位；其中 1 个是人物或动物，Tripo 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作'
   );
   assert.match(
     modelSlotsLine(models, null),
-    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy/
+    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy.*人物和动物还能绑上骨骼/
   );
   assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+  assert.equal(
+    modelSlotsLine([{ id: 'city', kind: 'model3d' }], 'meshy'),
+    '- **3D 模型**：1 个模型槽位，接下来用 Meshy 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
+  );
+});
+
+test('a figure is rigged as the game declares it or as its name says, and the creator hears what its model can do', () => {
+  const model = (id, more = {}) => ({ id, kind: 'model3d', ...more });
+  // Declared, or named as a person, an animal or a creature; a word inside another is no figure.
+  for (const slot of [
+    model('city', { rig: true }),
+    model('army-spear'),
+    model('hero_1'),
+    model('enemyArcher'),
+    model('unit', { label: '骑兵' }),
+    model('wolves'),
+    model('x', { label: '龙' })
+  ])
+    assert.ok(wantsRig(slot), JSON.stringify(slot));
+  for (const slot of [
+    model('hero', { rig: false }),
+    model('torch'),
+    model('shelf'),
+    model('city', { label: '城池' }),
+    { id: 'hero', kind: 'sprite2d' }
+  ])
+    assert.ok(!wantsRig(slot), JSON.stringify(slot));
+  assert.equal(
+    modelMadeLine('骑士', { clips: ['Idle', 'Walk'] }),
+    '🦴「骑士」的模型绑好了骨骼，带 2 段动作：Idle、Walk'
+  );
+  assert.equal(modelMadeLine('骑士', { rig: 'biped', clips: [] }), '🦴「骑士」的模型绑好了骨骼，但文件里没有动作');
+  assert.equal(
+    modelMadeLine('旗', { rigProblem: 'Tripo 判断这个模型不能绑骨骼' }),
+    '🧊「旗」的模型做好了，没有绑上骨骼（Tripo 判断这个模型不能绑骨骼），用的是静态模型'
+  );
+  assert.equal(modelMadeLine('城池', {}), '🧊「城池」的模型做好了');
+});
+
+test("a model's clips are read from its file, and settings an earlier Wing saved reach the services as they are now", () => {
+  const file = glbWithClips(['Idle', '']);
+  assert.deepEqual(glbClipNames(file), ['Idle', 'clip 2']);
+  assert.deepEqual(glbClipNames(Buffer.from('glTF model bytes')), []);
+  assert.deepEqual(glbClipNames(Buffer.from('not a model at all, longer than twenty bytes')), []);
+  assert.deepEqual(
+    withoutRetiredSettings('tripo', { baseUrl: 'https://api.tripo3d.ai/v2/openapi/', model3d: 'v2.5-20250123' }),
+    { baseUrl: 'https://openapi.tripo3d.ai/v3', model3d: 'v3.1-20260211' }
+  );
+  // A proxy of the creator's own and a current model are kept.
+  assert.deepEqual(
+    withoutRetiredSettings('tripo', { baseUrl: 'https://proxy.example/tripo', model3d: 'v3.0-20250812' }),
+    { baseUrl: 'https://proxy.example/tripo', model3d: 'v3.0-20250812' }
+  );
+  assert.equal(withoutRetiredSettings('meshy', { model3d: 'meshy-5' }).model3d, 'latest');
+  assert.deepEqual(withoutRetiredSettings('fal', { model3d: 'meshy-5' }), { model3d: 'meshy-5' });
 });
 
 test('a playtest passes over the buttons that change settings or leave the game', () => {

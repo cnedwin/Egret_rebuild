@@ -4899,6 +4899,17 @@ export default function App() {
                           </a>
                         )}
 
+                        {slot.glbUrl && (slot.clips?.length || slot.rigProblem) && (
+                          <div
+                            data-testid={`slot-moves-${slot.id}`}
+                            style={{ fontSize: 11, color: slot.clips?.length ? '#34d399' : 'var(--text-secondary)' }}
+                          >
+                            {slot.clips?.length
+                              ? `🦴 已绑骨骼，带动作：${slot.clips.join('、')}`
+                              : `静态模型：没有绑上骨骼（${slot.rigProblem}）`}
+                          </div>
+                        )}
+
                         {slot.lastProvider && (
                           <div style={{ fontSize: 10.5, color: 'var(--gold-text)' }}>
                             最近生成源：{slot.lastProvider}
