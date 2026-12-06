@@ -261,7 +261,10 @@ ${
   (\`.on\`, \`.beside\`, \`.sink\`) and mirrored or repeated rather than put at guessed coordinates, and every thing of
   the kind shares its one mesh; the fallback returns \`kind.add(game, { x, z })\`. After each playtest Wing checks every
   model, names the part that floats loose, leaves a crack or hides inside another, and shows you a sheet of the models
-  from four sides: fix what it names, and what the sheet shows. The model stands in until a 3D generation service the
+  from four sides: fix what it names, and what the sheet shows. Your model is the slot's model: never export it into a
+  \`.glb\` in \`assets/\` for its slot. A file in a \`model3d\` slot is for a model made elsewhere, and it freezes yours
+  and hides it from Wing's check: a tower defence had exported every model it built, and its changes and its check
+  then reached none of them. The model stands in until a 3D generation service the
   creator set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`,
   but not the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
   \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the

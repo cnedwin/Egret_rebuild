@@ -270,8 +270,10 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   for (const [name, kinds] of Object.entries(samples)) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-kit-${name}-`));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
+    const { task } = prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
     assert.equal(fs.readFileSync(path.join(dir, MODEL_KIT_FILE), 'utf8'), modelKitSource(), name);
+    // Its model is the slot's: exported into a .glb for the slot, it had been frozen and hidden from the check.
+    assert.match(task, /never export it into a\s+`\.glb` in `assets\/` for its slot/, name);
     const models = await import(pathToFileURL(path.join(dir, 'src', 'models.ts')).href);
     for (const kind of kinds(models)) {
       made.push(kind.kind);
