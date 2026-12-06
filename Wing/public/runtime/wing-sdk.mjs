@@ -724,6 +724,26 @@ function createWingController(mode, initialConfig) {
     };
   }
 
+  /**
+   * The stand-in of each 3D slot whose model the game still builds itself: the first of each slot id, and how many
+   * the slot has. Wing reads their shapes to check the models and to draw them in a sheet (`server/model-check.mjs`).
+   */
+  function getStandIns() {
+    const out = [];
+    for (const [slotId, holders] of modelHolders) {
+      let thing = null;
+      let count = 0;
+      for (const holder of holders) {
+        const ph = holder.placeholder;
+        if (!ph || ph.removed || ph.isDisposed || (holder.model && !holder.model.removed)) continue;
+        count++;
+        thing ??= ph;
+      }
+      if (thing) out.push({ slotId, thing, count });
+    }
+    return out;
+  }
+
   function getEntityScreenBoxes() {
     const g = runtime.rawGame;
     if (!g || !g.canvas) return [];
@@ -3189,6 +3209,7 @@ function createWingController(mode, initialConfig) {
     getTextOverlaps,
     getShownWords,
     getSlotArt,
+    getStandIns,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

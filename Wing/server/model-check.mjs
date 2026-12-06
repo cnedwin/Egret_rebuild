@@ -1,0 +1,819 @@
+// SPDX-License-Identifier: Apache-2.0
+// Checks the 3D models a game builds in code, and draws them in one sheet for the agent that built them.
+//
+// A 3D game made in Wing shows each thing of its world through `wing.slot3d`, with a stand-in the game builds itself
+// until a model service makes the slot's model. After a playtest, Wing reads the shape of the first stand-in of each
+// slot in the page (`readStandIns`), checks it here, in Node (`checkModel`), and draws every model from four sides in
+// one picture (`drawModelSheet`), which the agent sees with the playtest's other pictures. A model built with the
+// game's modeling kit, `src/kit/model3d.ts`, is read part by part, by the names the kit gave its parts; any other
+// stand-in, mesh by mesh.
+//
+// The checks follow a study of wrong-nebula/forma (GPL-3.0-or-later, commit e2c79480), a modeling engine for AI
+// agents: a geometric lint that says nothing of a clean model and names the part and the fix of one that is not, over
+// a graph of which parts touch. None of its code is used; the distances are found by the GJK method of Gilbert,
+// Johnson and Keerthi on the convex hull of each part.
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Parts nearer than this share of the model's size touch: a smaller gap does not show at a game's distance. */
+const TOUCH = 0.008;
+/** A gap up to this share of the model's size is a crack; a wider one leaves a part floating loose. */
+const CRACK = 0.03;
+/** How far a kit model's base may be from y = 0, as a share of its height. */
+const GROUND = 0.02;
+/** The triangles of a model that gives no budget of its own. */
+const BUDGET = 3000;
+/** Separate meshes of a stand-in: each is a draw of its own for every thing of the model. */
+const MESHES = 8;
+/** The models one sheet shows. */
+const SHEET_MODELS = 12;
+/** The side of a model's front and back views, in pixels, and the folder of a playtest's pictures that holds them. */
+const VIEW_SIZE = 512;
+export const MODEL_VIEWS = 'views';
+/** The file name a slot's views are kept under: its id, with what a file name cannot hold put as `_`. */
+export const viewName = slotId => String(slotId).replace(/[^\w.-]/g, '_');
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+/** The distinct corners of a part, from its triangles' corners as x, y, z in a row. */
+function pointsOf(positions) {
+  const seen = new Set();
+  const points = [];
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const point = [positions[i], positions[i + 1], positions[i + 2]];
+    if (!point.every(Number.isFinite)) continue;
+    const key = point.map(value => Math.round(value * 1e4)).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    points.push(point);
+  }
+  return points;
+}
+
+function boundsOf(points) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const point of points)
+    for (let k = 0; k < 3; k++) {
+      if (point[k] < min[k]) min[k] = point[k];
+      if (point[k] > max[k]) max[k] = point[k];
+    }
+  return { min, max };
+}
+
+/** How far apart two boxes are; 0 when they meet. A lower bound of the distance of what they hold. */
+function boxGap(a, b) {
+  let sum = 0;
+  for (let k = 0; k < 3; k++) {
+    const gap = Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k]);
+    sum += gap * gap;
+  }
+  return Math.sqrt(sum);
+}
+
+/** The room a box takes, never quite nothing, so that a flat part still counts. */
+function volumeOf(box) {
+  const size = [0, 1, 2].map(k => Math.max(1e-4, box.max[k] - box.min[k]));
+  return size[0] * size[1] * size[2];
+}
+
+function within(inner, outer, margin) {
+  for (let k = 0; k < 3; k++)
+    if (inner.min[k] < outer.min[k] - margin || inner.max[k] > outer.max[k] + margin) return false;
+  return true;
+}
+
+function support(points, direction) {
+  let best = points[0];
+  let value = -Infinity;
+  for (const point of points) {
+    const along = dot(point, direction);
+    if (along > value) {
+      value = along;
+      best = point;
+    }
+  }
+  return best;
+}
+
+/** Solves a system of up to three equations; null when it has no single answer. */
+function solve(matrix, values) {
+  const n = values.length;
+  const rows = matrix.map((row, i) => [...row, values[i]]);
+  const scale = Math.max(1e-30, ...matrix.flat().map(Math.abs));
+  for (let column = 0; column < n; column++) {
+    let pivot = column;
+    for (let row = column + 1; row < n; row++)
+      if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+    if (Math.abs(rows[pivot][column]) < 1e-12 * scale) return null;
+    [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
+    for (let row = 0; row < n; row++) {
+      if (row === column) continue;
+      const factor = rows[row][column] / rows[column][column];
+      for (let k = column; k <= n; k++) rows[row][k] -= factor * rows[column][k];
+    }
+  }
+  return rows.map((row, i) => row[n] / row[i]);
+}
+
+/** The point of the simplex spanned by `corners` nearest the origin, when it lies inside that simplex. */
+function nearestOnFlat(corners) {
+  const [first, ...rest] = corners;
+  if (!rest.length) return { point: first, squared: dot(first, first) };
+  const edges = rest.map(corner => sub(corner, first));
+  const weights = solve(
+    edges.map(a => edges.map(b => dot(a, b))),
+    edges.map(edge => -dot(edge, first))
+  );
+  if (!weights) return null;
+  if (weights.some(weight => weight < -1e-9) || 1 - weights.reduce((sum, weight) => sum + weight, 0) < -1e-9)
+    return null;
+  const point = [...first];
+  edges.forEach((edge, i) => {
+    for (let k = 0; k < 3; k++) point[k] += weights[i] * edge[k];
+  });
+  return { point, squared: dot(point, point) };
+}
+
+/** The point of the hull of up to four points nearest the origin, and the fewest of them that span it. */
+function nearestOnSimplex(simplex) {
+  let best = null;
+  for (let mask = 1; mask < 1 << simplex.length; mask++) {
+    const corners = simplex.filter((_, i) => mask & (1 << i));
+    const found = nearestOnFlat(corners);
+    if (!found) continue;
+    if (
+      !best ||
+      found.squared < best.squared * (1 - 1e-12) ||
+      (found.squared <= best.squared * (1 + 1e-12) && corners.length < best.corners.length)
+    )
+      best = { ...found, corners };
+  }
+  return best;
+}
+
+/**
+ * The distance between the convex hulls of two sets of points, 0 where they meet or overlap: the GJK method, walking a
+ * simplex of the Minkowski difference towards the origin.
+ */
+export function hullDistance(a, b, tolerance = 1e-9) {
+  let v = sub(a[0], b[0]);
+  let simplex = [];
+  for (let step = 0; step < 64; step++) {
+    const squared = dot(v, v);
+    if (squared <= tolerance * tolerance) return 0;
+    const w = sub(support(a, [-v[0], -v[1], -v[2]]), support(b, v));
+    // The new corner brings the difference no nearer the origin: v is as near as it comes.
+    if (squared - dot(v, w) <= 1e-10 * squared) break;
+    if (simplex.some(corner => corner[0] === w[0] && corner[1] === w[1] && corner[2] === w[2])) break;
+    const found = nearestOnSimplex([...simplex, w]);
+    if (!found) break;
+    v = found.point;
+    simplex = found.corners;
+    if (simplex.length === 4) return 0;
+  }
+  return Math.sqrt(dot(v, v));
+}
+
+const round = value => Math.round(value * 1000) / 1000;
+const quote = name => '`' + name + '`';
+/** A model's slot, and how many other slots show the same model. */
+const nameOf = model => model.slotId + (model.alike?.length ? ` (and ${model.alike.length} alike)` : '');
+
+function namesOf(parts) {
+  const names = [...new Set(parts.map(part => part.name))];
+  return names.length > 3
+    ? `${names.slice(0, 3).map(quote).join(', ')} and ${names.length - 3} more`
+    : names.map(quote).join(', ');
+}
+
+/**
+ * What is wrong with the shape of one model, read from its parts (`{ name, positions }`, positions being its
+ * triangles' corners in the model's own space): parts floating loose or leaving a crack (`FLOATING`, `CRACK`), a part
+ * wholly inside another (`HIDDEN`), a kit model that does not stand on y = 0 (`NOT_GROUNDED`), more triangles than its
+ * budget (`OVER_BUDGET`) and a stand-in of many separate meshes (`MANY_MESHES`). Nothing when it is sound.
+ */
+export function checkModel(model) {
+  const parts = (model.parts || [])
+    .map((part, index) => {
+      const points = pointsOf(part.positions || []);
+      return {
+        name: String(part.name || `mesh ${index + 1}`),
+        apart: Boolean(part.apart),
+        points,
+        box: boundsOf(points),
+        triangles: Math.floor((part.positions?.length || 0) / 9)
+      };
+    })
+    .filter(part => part.points.length > 0);
+  const triangles = parts.reduce((sum, part) => sum + part.triangles, 0);
+  const report = {
+    slotId: model.slotId,
+    kit: model.kit || null,
+    count: model.count || 1,
+    parts: parts.length,
+    meshes: model.meshes || 0,
+    triangles,
+    size: [0, 0, 0],
+    problems: []
+  };
+  if (!parts.length) return report;
+  const box = boundsOf(parts.flatMap(part => [part.box.min, part.box.max]));
+  report.size = [0, 1, 2].map(k => round(box.max[k] - box.min[k]));
+  const size = Math.max(1e-6, Math.hypot(...report.size));
+  const touch = TOUCH * size;
+  const crack = CRACK * size;
+
+  // Which parts touch: the parts joined into one body, the gaps between the bodies in order, nearest first, so that
+  // each gap named is the one that keeps a body loose.
+  const joined = parts.filter(part => !part.apart);
+  const pairs = [];
+  for (let i = 0; i < joined.length; i++)
+    for (let j = i + 1; j < joined.length; j++) {
+      const lower = boxGap(joined[i].box, joined[j].box);
+      pairs.push({ i, j, distance: lower > crack * 4 ? lower : hullDistance(joined[i].points, joined[j].points) });
+    }
+  pairs.sort((a, b) => a.distance - b.distance);
+  const up = joined.map((_, i) => i);
+  const members = joined.map((_, i) => [i]);
+  const find = i => (up[i] === i ? i : (up[i] = find(up[i])));
+  for (const pair of pairs) {
+    const a = find(pair.i);
+    const b = find(pair.j);
+    if (a === b) continue;
+    if (pair.distance > touch) {
+      // The body that stands lowest holds the model up; the other is the one loose, as a lamp above its post. Of two
+      // standing as low, the one of less room taken, as a stone beside its catapult.
+      const low = group => Math.min(...group.map(i => joined[i].box.min[1]));
+      const weight = group => group.reduce((sum, i) => sum + volumeOf(joined[i].box), 0);
+      const aLoose =
+        Math.abs(low(members[a]) - low(members[b])) > touch
+          ? low(members[a]) > low(members[b])
+          : weight(members[a]) <= weight(members[b]);
+      const [loose, other] = aLoose ? [members[a], pair.j] : [members[b], pair.i];
+      const looseParts = loose.map(i => joined[i]);
+      const gap = round(pair.distance);
+      const names = namesOf(looseParts);
+      const code = pair.distance <= crack ? 'CRACK' : 'FLOATING';
+      const key = `${code} ${names} ${joined[other].name}`;
+      const same = report.problems.find(problem => problem.key === key);
+      if (same) same.times++;
+      else
+        report.problems.push({
+          code,
+          key,
+          times: 1,
+          parts: looseParts.map(part => part.name),
+          names,
+          other: joined[other].name,
+          gap
+        });
+    }
+    up[b] = a;
+    members[a] = [...members[a], ...members[b]];
+  }
+  report.problems = report.problems.map(({ code, times, parts: names, names: said, other, gap }) => {
+    const subject = times > 1 ? `${said} (${times} of them)` : said;
+    return code === 'CRACK'
+      ? {
+          code,
+          parts: names,
+          message: `${subject} ${times > 1 ? 'leave' : 'leaves'} a gap of ${gap} to ${quote(other)}: sink ${
+            times > 1 ? 'them' : 'it'
+          } in a little (${model.kit ? '`.sink()`' : 'overlap the two'}) so that no crack shows`
+        }
+      : {
+          code,
+          parts: names,
+          message: `${subject} ${times > 1 ? 'float' : 'floats'} ${gap} away from ${quote(other)}, joined to nothing: ${
+            model.kit
+              ? 'place it against its part with `.on()`, `.beside()` or `.alignTo()`, or mark it `.apart()` if it is meant to float'
+              : 'move it against the part it belongs to'
+          }`
+        };
+  });
+
+  // A part wholly inside another cannot be seen; two in the same place are drawn twice.
+  const told = new Set();
+  for (let i = 0; i < parts.length; i++)
+    for (let j = 0; j < parts.length; j++) {
+      if (i === j || told.has(i)) continue;
+      const [inner, outer] = [parts[i], parts[j]];
+      if (!within(inner.box, outer.box, touch)) continue;
+      // Inside by less than a twentieth of its own thinnest side: a trim standing out of a wall by a little shows.
+      const thinnest = Math.min(...[0, 1, 2].map(k => inner.box.max[k] - inner.box.min[k]));
+      const margin = Math.max(1e-6, Math.min(touch * 0.25, thinnest * 0.05));
+      if (!inner.points.every(point => hullDistance([point], outer.points) <= margin)) continue;
+      const twice = within(outer.box, inner.box, touch) && outer.points.length === inner.points.length;
+      if (twice && told.has(j)) continue;
+      told.add(i);
+      report.problems.push({
+        code: 'HIDDEN',
+        parts: [inner.name],
+        message: twice
+          ? `${quote(inner.name)} is drawn twice, in the same place as ${quote(outer.name)}: remove one`
+          : `${quote(inner.name)} lies wholly inside ${quote(outer.name)}, where no one sees it: move it out or remove it`
+      });
+    }
+
+  if (model.kit && !model.floats) {
+    const height = Math.max(1e-6, box.max[1] - box.min[1]);
+    if (box.min[1] < -GROUND * height)
+      report.problems.push({
+        code: 'NOT_GROUNDED',
+        parts: [],
+        message: `it reaches ${round(-box.min[1])} below its base, y = 0, and sinks into the ground: stand its lowest part on y = 0 with \`.ground()\``
+      });
+    else if (box.min[1] > GROUND * height)
+      report.problems.push({
+        code: 'NOT_GROUNDED',
+        parts: [],
+        message: `its lowest point is ${round(box.min[1])} above its base, y = 0: stand it with \`.ground()\`, or give the model \`{ floats: true }\` if it flies`
+      });
+  }
+  const budget = model.budget || BUDGET;
+  if (triangles > budget)
+    report.problems.push({
+      code: 'OVER_BUDGET',
+      parts: [],
+      message: `${triangles} triangles, over its budget of ${budget}: fewer sides on round parts, or fewer parts`
+    });
+  if (!model.kit && report.meshes > MESHES)
+    report.problems.push({
+      code: 'MANY_MESHES',
+      parts: [],
+      message: `${report.meshes} separate meshes, each drawn on its own for every one of the ${report.count} on the stage`
+    });
+  return report;
+}
+
+/**
+ * How far to move each part of a model, given as corner points, so that no part floats loose and the model stands on
+ * y = 0: each body joined to nothing is moved, all of its parts together, along the line between the nearest of its
+ * parts and the nearest part of the body that stands lowest, until it touches it and sinks in a little. For a model
+ * whose parts were put at numbers rather than against each other, as a model asked of a language model in one go.
+ * Returns one `[dx, dy, dz]` for each part.
+ */
+export function settleParts(parts, { ground = true } = {}) {
+  const pieces = parts.map(part => {
+    const points = part.points.map(point => [...point]);
+    return { points, box: boundsOf(points) };
+  });
+  const shifts = pieces.map(() => [0, 0, 0]);
+  if (!pieces.length) return shifts;
+  const move = (indices, delta) => {
+    for (const i of indices) {
+      for (const point of pieces[i].points) for (let k = 0; k < 3; k++) point[k] += delta[k];
+      for (let k = 0; k < 3; k++) {
+        pieces[i].box.min[k] += delta[k];
+        pieces[i].box.max[k] += delta[k];
+        shifts[i][k] += delta[k];
+      }
+    }
+  };
+  const middle = box => [0, 1, 2].map(k => (box.min[k] + box.max[k]) / 2);
+  const whole = boundsOf(pieces.flatMap(piece => [piece.box.min, piece.box.max]));
+  const touch = TOUCH * Math.max(1e-6, Math.hypot(...[0, 1, 2].map(k => whole.max[k] - whole.min[k])));
+  const nearest = (from, to) => {
+    let best = { distance: Infinity };
+    for (const i of from)
+      for (const j of to) {
+        const distance = hullDistance(pieces[i].points, pieces[j].points);
+        if (distance < best.distance) best = { distance, i, j };
+      }
+    return best;
+  };
+  // The bodies of parts that touch, the one standing lowest first.
+  const bodies = [];
+  for (let i = 0; i < pieces.length; i++) {
+    const joined = bodies.filter(body => body.some(j => hullDistance(pieces[i].points, pieces[j].points) <= touch));
+    const merged = [i, ...joined.flat()];
+    for (const body of joined) bodies.splice(bodies.indexOf(body), 1);
+    bodies.push(merged);
+  }
+  const low = body => Math.min(...body.map(i => pieces[i].box.min[1]));
+  bodies.sort((a, b) => low(a) - low(b));
+  const main = bodies.shift();
+  while (bodies.length) {
+    // The body nearest the main one goes first; it may be what a farther one should touch.
+    const next = bodies
+      .map(body => ({ body, ...nearest(body, main) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    bodies.splice(bodies.indexOf(next.body), 1);
+    const from = middle(pieces[next.i].box);
+    const to = middle(pieces[next.j].box);
+    const line = [0, 1, 2].map(k => to[k] - from[k]);
+    // The least share of the line that brings it to touch, by halving.
+    let [lo, hi] = [0, 1];
+    for (let step = 0; step < 24; step++) {
+      const t = (lo + hi) / 2;
+      move(next.body, line.map(v => v * t));
+      const apart = nearest(next.body, main).distance;
+      move(next.body, line.map(v => -v * t));
+      if (apart <= touch * 0.5) hi = t;
+      else lo = t;
+    }
+    move(next.body, line.map(v => v * Math.min(1, hi + 0.04 * (1 - hi))));
+    main.push(...next.body);
+  }
+  if (ground) {
+    const base = Math.min(...pieces.map(piece => piece.box.min[1]));
+    move(
+      pieces.map((_, i) => i),
+      [0, -base, 0]
+    );
+  }
+  return shifts;
+}
+
+/**
+ * The reports of models, with those of one shape kept once: things given slots of their own names, as each turbine of
+ * a map, are often one model, which is checked and drawn once and names the slots alike (`alike`).
+ */
+export function mergeAlike(reports) {
+  const models = [];
+  for (const report of reports) {
+    const signature = `${report.kit} ${report.parts} ${report.triangles} ${report.size.join(',')}`;
+    const same = models.find(model => model.signature === signature);
+    if (same) {
+      same.alike.push(report.slotId);
+      same.count += report.count;
+    } else models.push({ ...report, signature, alike: [] });
+  }
+  return models.map(({ signature, ...model }) => model);
+}
+
+/**
+ * Runs in the page: the shape of the first stand-in of each 3D slot, in the stand-in's own space, read part by part
+ * (a kit model's parts by the names the kit kept, any other mesh as a part), and how many meshes it is drawn with. It
+ * keeps what it read in the page, with what earlier calls read, for `drawModelSheet`; a slot read once is not read
+ * again, so that the call is cheap enough to make as the game plays.
+ */
+export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false } = {}) {
+  const multiply = (a, b) => {
+    const out = new Array(16).fill(0);
+    for (let c = 0; c < 4; c++)
+      for (let r = 0; r < 4; r++)
+        for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+    return out;
+  };
+  const invert = m => {
+    const a = Array.from(m);
+    const out = new Array(16);
+    const b00 = a[0] * a[5] - a[1] * a[4];
+    const b01 = a[0] * a[6] - a[2] * a[4];
+    const b02 = a[0] * a[7] - a[3] * a[4];
+    const b03 = a[1] * a[6] - a[2] * a[5];
+    const b04 = a[1] * a[7] - a[3] * a[5];
+    const b05 = a[2] * a[7] - a[3] * a[6];
+    const b06 = a[8] * a[13] - a[9] * a[12];
+    const b07 = a[8] * a[14] - a[10] * a[12];
+    const b08 = a[8] * a[15] - a[11] * a[12];
+    const b09 = a[9] * a[14] - a[10] * a[13];
+    const b10 = a[9] * a[15] - a[11] * a[13];
+    const b11 = a[10] * a[15] - a[11] * a[14];
+    const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!det) return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const d = 1 / det;
+    out[0] = (a[5] * b11 - a[6] * b10 + a[7] * b09) * d;
+    out[1] = (a[2] * b10 - a[1] * b11 - a[3] * b09) * d;
+    out[2] = (a[13] * b05 - a[14] * b04 + a[15] * b03) * d;
+    out[3] = (a[10] * b04 - a[9] * b05 - a[11] * b03) * d;
+    out[4] = (a[6] * b08 - a[4] * b11 - a[7] * b07) * d;
+    out[5] = (a[0] * b11 - a[2] * b08 + a[3] * b07) * d;
+    out[6] = (a[14] * b02 - a[12] * b05 - a[15] * b01) * d;
+    out[7] = (a[8] * b05 - a[10] * b02 + a[11] * b01) * d;
+    out[8] = (a[4] * b10 - a[5] * b08 + a[7] * b06) * d;
+    out[9] = (a[1] * b08 - a[0] * b10 - a[3] * b06) * d;
+    out[10] = (a[12] * b04 - a[13] * b02 + a[15] * b00) * d;
+    out[11] = (a[9] * b02 - a[8] * b04 - a[11] * b00) * d;
+    out[12] = (a[5] * b07 - a[4] * b09 - a[6] * b06) * d;
+    out[13] = (a[0] * b09 - a[1] * b07 + a[2] * b06) * d;
+    out[14] = (a[13] * b01 - a[12] * b03 - a[14] * b00) * d;
+    out[15] = (a[8] * b03 - a[9] * b01 + a[10] * b00) * d;
+    return out;
+  };
+  const place = (positions, m) => {
+    const out = new Array(positions.length);
+    for (let i = 0; i + 2 < positions.length; i += 3) {
+      const x = positions[i];
+      const y = positions[i + 1];
+      const z = positions[i + 2];
+      out[i] = Math.round((m[0] * x + m[4] * y + m[8] * z + m[12]) * 1e4) / 1e4;
+      out[i + 1] = Math.round((m[1] * x + m[5] * y + m[9] * z + m[13]) * 1e4) / 1e4;
+      out[i + 2] = Math.round((m[2] * x + m[6] * y + m[10] * z + m[14]) * 1e4) / 1e4;
+    }
+    return out;
+  };
+  const controller = window.__wingController;
+  const kit = globalThis.__wingModelKit;
+  const standIns = typeof controller?.getStandIns === 'function' ? controller.getStandIns() : [];
+  // What was read earlier in the run is kept: a stand-in of the first screen is gone once the game reaches its end.
+  const models = window.__wingModelSheetData || [];
+  let budget = maxTriangles - models.reduce((sum, model) => sum + model.parts.reduce((s, p) => s + p.positions.length / 9, 0), 0);
+  for (const { slotId, thing, count } of standIns) {
+    const known = models.find(model => model.slotId === slotId);
+    if (known) {
+      known.count = Math.max(known.count, count);
+      continue;
+    }
+    if (models.length >= limit) break;
+    const root = thing?.node ?? thing;
+    if (!root || typeof root.traverse !== 'function' || !root.matrixWorld) continue;
+    root.updateWorldMatrices?.(true);
+    const inverse = invert(root.matrixWorld);
+    const model = { slotId, count, kit: null, floats: false, budget: 0, meshes: 0, parts: [] };
+    const visit = node => {
+      if (node !== root && node.visible === false) return;
+      const relative = multiply(inverse, Array.from(node.matrixWorld));
+      const name = typeof node.name === 'string' ? node.name : '';
+      const kitModel = name.startsWith('model3d:') ? kit?.kinds?.get?.(name.slice(8)) : undefined;
+      if (kitModel) {
+        model.kit = name.slice(8);
+        model.floats = model.floats || Boolean(kitModel.floats);
+        model.budget = Math.max(model.budget, kitModel.budget || 0);
+        model.meshes += kitModel.meshes || 1;
+        for (const part of kitModel.parts) {
+          if (budget <= 0) break;
+          budget -= part.positions.length / 9;
+          model.parts.push({
+            name: part.name,
+            apart: Boolean(part.apart),
+            glow: Boolean(part.glow),
+            positions: place(part.positions, relative),
+            colors: Array.from(part.colors, value => Math.round(value * 1000) / 1000)
+          });
+        }
+        return;
+      }
+      const geometry = node.geometry;
+      if (geometry && node.material && geometry.topology === 'triangles') {
+        model.meshes++;
+        const position = geometry.getAttribute?.('position');
+        if (position && position.itemSize === 3 && budget > 0) {
+          const source = position.data;
+          const index = geometry.index?.data;
+          const corners = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i);
+          budget -= corners.length / 3;
+          const positions = [];
+          for (const corner of corners)
+            positions.push(source[corner * 3], source[corner * 3 + 1], source[corner * 3 + 2]);
+          const material = Array.isArray(node.material) ? node.material[0] : node.material;
+          const base = material?.color ? Array.from(material.color).slice(0, 3) : [0.8, 0.8, 0.8];
+          const color = geometry.getAttribute?.('color');
+          const colors = [];
+          for (const corner of corners)
+            for (let k = 0; k < 3; k++) {
+              const own = material?.vertexColors && color ? color.data[corner * color.itemSize + k] : 1;
+              colors.push(Math.round(base[k] * own * 1000) / 1000);
+            }
+          const glows = Boolean(material && material.emissiveIntensity > 0 && Array.from(material.emissive || []).some(v => v > 0));
+          model.parts.push({
+            name: name || `mesh ${model.meshes}`,
+            apart: false,
+            glow: glows,
+            positions: place(positions, relative),
+            colors
+          });
+        }
+      }
+      for (const child of node.children || []) visit(child);
+    };
+    visit(root);
+    if (model.parts.length) models.push(model);
+  }
+  window.__wingModelSheetData = models;
+  return quiet ? models.length : models;
+}
+
+/**
+ * Runs in the page: draws the models `readStandIns` kept, those named in `order`, each from four sides on a ground at
+ * its y = 0 (the front, the front right from above, the right, the back left from above), with its name and how many
+ * problems it has. Returns the sheet as a PNG data URL, or an empty string when there is nothing to draw.
+ */
+export async function drawModelSheet({
+  order,
+  problems = {},
+  labels = {},
+  cell = 200,
+  columns = 3,
+  views = 0,
+  viewsOf = 8,
+  engine = '/vendor/egret/egret3d.mjs'
+}) {
+  const kept = window.__wingModelSheetData || [];
+  const models = order.map(id => kept.find(model => model.slotId === id)).filter(Boolean);
+  if (!models.length) return { sheet: '', views: {} };
+  const viewed = {};
+  const E = await import(engine);
+  const view = document.createElement('canvas');
+  view.width = cell;
+  view.height = cell;
+  const renderer = E.createWebGL2Renderer3D({ canvas: view, antialias: true, preserveDrawingBuffer: true, shadows: false });
+  renderer.setSize(cell, cell);
+  const label = 26;
+  columns = Math.max(1, Math.min(columns, models.length));
+  const rows = Math.ceil(models.length / columns);
+  const sheet = document.createElement('canvas');
+  sheet.width = columns * cell * 2;
+  sheet.height = rows * (cell * 2 + label);
+  const pen = sheet.getContext('2d');
+  pen.fillStyle = '#2b3138';
+  pen.fillRect(0, 0, sheet.width, sheet.height);
+  const angles = [
+    [0, 0.12],
+    [Math.PI / 4, 0.45],
+    [Math.PI / 2, 0.12],
+    [Math.PI * 1.25, 0.45]
+  ];
+  for (const [at, model] of models.entries()) {
+    const scene = new E.Scene3D();
+    scene.background = [0.55, 0.6, 0.66];
+    const made = [];
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const part of model.parts) {
+      for (let i = 0; i < part.positions.length; i += 3)
+        for (let k = 0; k < 3; k++) {
+          min[k] = Math.min(min[k], part.positions[i + k]);
+          max[k] = Math.max(max[k], part.positions[i + k]);
+        }
+      const geometry = E.createGeometry3D({ positions: part.positions, colors: part.colors });
+      const material = part.glow
+        ? E.createUnlitMaterial3D({ vertexColors: true })
+        : E.createStandardMaterial3D({ vertexColors: true, roughness: 0.8 });
+      made.push(geometry, material);
+      scene.addChild(new E.Mesh3D(geometry, material));
+    }
+    const centre = [0, 1, 2].map(k => (min[k] + max[k]) / 2);
+    const radius = Math.max(1e-3, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2);
+    const floorGeometry = E.createPlaneGeometry3D({ width: radius * 4, height: radius * 4 });
+    const floorMaterial = E.createStandardMaterial3D({ color: 0x6f7a72, roughness: 1 });
+    made.push(floorGeometry, floorMaterial);
+    const floor = new E.Mesh3D(floorGeometry, floorMaterial);
+    floor.setRotation(-Math.PI / 2, 0, 0);
+    floor.setPosition(centre[0], -radius * 0.001, centre[2]);
+    scene.addChild(floor);
+    scene.addChild(E.createHemisphereLight3D({ color: 0xdfe8ff, groundColor: 0x5a5244, intensity: 0.9 }));
+    const sun = E.createDirectionalLight3D({ color: 0xfff3e0, intensity: 2.2 });
+    sun.setPosition(centre[0] + radius * 3, centre[1] + radius * 5, centre[2] + radius * 4);
+    sun.lookAt(centre[0], centre[1], centre[2]);
+    scene.addChild(sun);
+    const fov = 35;
+    const camera = E.createPerspectiveCamera3D({ fov, aspect: 1, near: radius / 50, far: radius * 50 });
+    scene.addChild(camera);
+    const distance = (radius / Math.sin(((fov / 2) * Math.PI) / 180)) * 1.08;
+    const x0 = (at % columns) * cell * 2;
+    const y0 = Math.floor(at / columns) * (cell * 2 + label);
+    for (const [index, [turn, rise]] of angles.entries()) {
+      camera.setPosition(
+        centre[0] + Math.sin(turn) * Math.cos(rise) * distance,
+        centre[1] + Math.sin(rise) * distance,
+        centre[2] + Math.cos(turn) * Math.cos(rise) * distance
+      );
+      camera.lookAt(centre[0], centre[1], centre[2]);
+      renderer.render(scene, camera);
+      pen.drawImage(view, x0 + (index % 2) * cell, y0 + label + Math.floor(index / 2) * cell, cell, cell);
+    }
+    // Its front and its back alone, larger, on a plain ground: what a 3D service can make a finished model from.
+    if (views > 0 && at < viewsOf) {
+      renderer.setSize(views, views);
+      floor.visible = false;
+      scene.background = [0.94, 0.94, 0.94];
+      viewed[model.slotId] = [0, Math.PI].map(turn => {
+        camera.setPosition(
+          centre[0] + Math.sin(turn) * Math.cos(0.1) * distance,
+          centre[1] + Math.sin(0.1) * distance,
+          centre[2] + Math.cos(turn) * Math.cos(0.1) * distance
+        );
+        camera.lookAt(centre[0], centre[1], centre[2]);
+        renderer.render(scene, camera);
+        return view.toDataURL('image/png');
+      });
+      renderer.setSize(cell, cell);
+    }
+    for (const resource of made) resource.dispose?.();
+    const count = problems[model.slotId] || 0;
+    pen.fillStyle = count ? '#ff6b6b' : '#e8edf2';
+    pen.font = 'bold 15px sans-serif';
+    pen.textBaseline = 'middle';
+    pen.fillText(
+      `${labels[model.slotId] || model.slotId}${count ? ` · ${count} problem${count > 1 ? 's' : ''}` : ''}`,
+      x0 + 8,
+      y0 + label / 2
+    );
+  }
+  renderer.dispose?.();
+  return { sheet: sheet.toDataURL('image/png'), views: viewed };
+}
+
+/**
+ * Reads the stand-ins the game in `page` shows now into what the page keeps for `inspectModels`, while it plays.
+ * Resolves with how many models the page keeps; 0 when it cannot read them. Never throws.
+ */
+export async function collectModels(page) {
+  try {
+    return await page.evaluate(readStandIns, { quiet: true });
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Reads, checks and draws the models of the game open in `page`, after a playtest. Writes the sheet as
+ * `6-models.png` in `outDir`. Null when the game shows no 3D stand-in (a 2D game, or one whose every slot holds a
+ * model made elsewhere).
+ */
+export async function inspectModels(page, { outDir, limit = SHEET_MODELS } = {}) {
+  let read;
+  try {
+    read = await page.evaluate(readStandIns, {});
+  } catch (error) {
+    return { error: String(error?.message || error).split('\n')[0], models: [] };
+  }
+  if (!Array.isArray(read) || !read.length) return null;
+  const models = mergeAlike(read.map(checkModel));
+  // The sheet shows the models with problems first, then those of the most things.
+  const order = [...models]
+    .sort((a, b) => b.problems.length - a.problems.length || b.count - a.count)
+    .slice(0, limit)
+    .map(model => model.slotId);
+  const problems = Object.fromEntries(models.map(model => [model.slotId, model.problems.length]));
+  const labels = Object.fromEntries(models.map(model => [model.slotId, nameOf(model) + (model.count > 1 ? ` ×${model.count}` : '')]));
+  let shot;
+  let sheetError;
+  try {
+    const drawn = await page.evaluate(drawModelSheet, { order, problems, labels, views: VIEW_SIZE });
+    const bytes = url => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+    if (drawn.sheet && outDir) {
+      const file = path.join(outDir, '6-models.png');
+      fs.writeFileSync(file, bytes(drawn.sheet));
+      // The front and the back of each model, which a 3D service's command-line tool can make a model from.
+      fs.mkdirSync(path.join(outDir, MODEL_VIEWS), { recursive: true });
+      for (const [slotId, [front, back]] of Object.entries(drawn.views || {})) {
+        fs.writeFileSync(path.join(outDir, MODEL_VIEWS, `${viewName(slotId)}-front.png`), bytes(front));
+        fs.writeFileSync(path.join(outDir, MODEL_VIEWS, `${viewName(slotId)}-back.png`), bytes(back));
+      }
+      shot = {
+        name: '6-models.png',
+        label: '模型',
+        says: `the game's models as it builds them in code, ${order.length === models.length ? 'each' : `${order.length} of its ${models.length}`} from four sides on its own ground at y = 0 (the front, the front right from above, the right side, the back left from above)`,
+        file
+      };
+    }
+  } catch (error) {
+    sheetError = String(error?.message || error).split('\n')[0];
+  }
+  return { models, ...(shot ? { shot } : {}), ...(sheetError ? { sheetError } : {}) };
+}
+
+/** What an agent is told of the models after a playtest: their problems, each named with its part and its fix. */
+export function modelLines(inspected) {
+  if (!inspected?.models?.length) return [];
+  const shape = model => model.problems.filter(problem => problem.code !== 'MANY_MESHES');
+  const faulty = inspected.models.filter(model => shape(model).length);
+  const heavy = inspected.models.filter(model => model.problems.some(problem => problem.code === 'MANY_MESHES'));
+  const all = inspected.models.length === 1 ? "the game's model" : `the game's ${inspected.models.length} models`;
+  const lines = [
+    faulty.length
+      ? `Wing checked the shapes of ${all}. What is wrong with ${
+          inspected.models.length === 1 ? 'it' : `${faulty.length} of them`
+        }:\n${faulty
+          .map(
+            model =>
+              `- ${quote(model.slotId)}${model.alike?.length ? ` and ${model.alike.length} slots alike` : ''}${
+                model.count > 1 ? ` (${model.count} on the stage)` : ''
+              }: ${shape(model)
+                .map(problem => problem.message)
+                .join('; ')}.`
+          )
+          .join('\n')}`
+      : `Wing checked the shapes of ${all} and found nothing wrong.`
+  ];
+  if (heavy.length)
+    lines.push(
+      `Models drawn as many separate meshes, each a draw of its own for every thing of the model: ${heavy
+        .map(model => `${quote(model.slotId)} (${model.meshes} meshes × ${model.count})`)
+        .join(', ')}. Build them with \`src/kit/model3d.ts\`, which makes each model one mesh that every thing of it shares.`
+    );
+  return lines;
+}
+
+/** The numbers of the models after a playtest, for a benchmark: kinds, parts, meshes, triangles and problems. */
+export function modelMeasure(inspected) {
+  const models = inspected?.models || [];
+  const problems = {};
+  for (const model of models) for (const problem of model.problems) problems[problem.code] = (problems[problem.code] || 0) + 1;
+  const mean = key => (models.length ? round(models.reduce((sum, model) => sum + model[key], 0) / models.length) : 0);
+  return {
+    models: models.length,
+    kit: models.filter(model => model.kit).length,
+    meanParts: mean('parts'),
+    meanMeshes: mean('meshes'),
+    meanTriangles: mean('triangles'),
+    draws: models.reduce((sum, model) => sum + model.meshes * model.count, 0),
+    withProblems: models.filter(model => model.problems.length).length,
+    problems
+  };
+}

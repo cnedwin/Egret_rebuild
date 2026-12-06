@@ -4,6 +4,7 @@
 // `settleBattle(attackersLeft, defendersLeft)`.
 import type { Play3DGame, PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
+import { soldierModel } from '../models.ts';
 import { settleBattle } from '../rules.ts';
 import { faction, region, state } from '../state.ts';
 import { H, W } from '../stage.ts';
@@ -27,19 +28,23 @@ export function registerBattle(wing: WingContext<Play3DGame>): void {
       const field = game.ground(30, 0x7a8a4f);
       game.follow(field, { y: 9, z: 12, smooth: 0 });
       const army = (men: number, side: number, color: number) =>
-        Array.from({ length: shownOf(men) }, (_, index) =>
-          w.slot3d('soldier', {
+        Array.from({ length: shownOf(men) }, (_, index) => {
+          const soldier = w.slot3d('soldier', {
             label: '士兵',
-            // The attackers on the left, the defenders on the right, in ranks of four facing each other.
-            x: side * (2.2 + Math.floor(index / 4) * 1.1),
-            y: 0.6,
-            z: (index % 4) * 1.1 - 1.2,
             width: 0.6,
-            height: 1.2,
+            height: 1.3,
             depth: 0.6,
-            color
-          })
-        );
+            // A soldier in the colour of its side (src/models.ts), until the slot holds a model.
+            fallback: () =>
+              soldierModel(color).add(game, {
+                // The attackers on the left, the defenders on the right, in ranks of four facing each other.
+                x: side * (2.2 + Math.floor(index / 4) * 1.1),
+                z: (index % 4) * 1.1 - 1.2
+              })
+          });
+          soldier.rotationY = -side * 90;
+          return soldier;
+        });
       const left: PlayThing3D[] = army(attackers, -1, faction(battle.attacker)?.color || 0xd9534f);
       const right: PlayThing3D[] = army(defenders, 1, faction(battle.defender)?.color || 0x4a90d9);
       game.text(`${faction(battle.attacker)?.name} 进攻 ${region(battle.to)?.name}`, {
@@ -59,7 +64,7 @@ export function registerBattle(wing: WingContext<Play3DGame>): void {
         ] as const) {
           while (rank.length > shownOf(men)) {
             const fallen = rank.pop() as PlayThing3D;
-            game.burst(fallen.x, fallen.y, fallen.z, { color: 0x9b2226 });
+            game.burst(fallen.x, fallen.y + 0.6, fallen.z, { color: 0x9b2226 });
             game.remove(fallen);
           }
         }

@@ -4,6 +4,7 @@
 import type { Play3DGame, PlayText, PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { drive as autoDrive } from '../autoplay.ts';
+import { carModel } from '../models.ts';
 import { hitHazard, move, onRoad, passGate, step, tick } from '../rules.ts';
 import { state } from '../state.ts';
 import { W } from '../stage.ts';
@@ -47,7 +48,14 @@ export function registerRoad(wing: WingContext<Play3DGame>): void {
       const start = state.gates[state.gates.length - 1] ?? { x: 0, z: 0 };
       const first = state.gates[0] ?? { x: 0, z: -10 };
       heading = (Math.atan2(-(first.x - start.x), -(first.z - start.z)) * 180) / Math.PI;
-      car = w.slot3d('car', { label: '车', x: start.x, y: 0.6, z: start.z, width: 1.8, height: 1.1, depth: 3.2, color: 0xd62828 });
+      // The car's model (src/models.ts) stands in until the slot holds one.
+      car = w.slot3d('car', {
+        label: '车',
+        width: 1.8,
+        height: 1.1,
+        depth: 3.2,
+        fallback: () => carModel.add(game, { x: start.x, z: start.z })
+      });
       car.rotationY = heading;
       w.tag(car, { id: 'car', label: '车', role: 'player', tunableKeys: ['topSpeed', 'accel', 'turnRate'] });
       game.follow(car, { y: 4, z: 9, turn: true, lookY: 1 });

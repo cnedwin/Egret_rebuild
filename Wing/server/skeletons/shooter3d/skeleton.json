@@ -7,6 +7,7 @@
     "src/stage.ts": "The stage size of the interface.",
     "src/state.ts": "The whole game's state (the objectives, cover, kinds of foe and waves, the start and the exit, objectives done and the one held, health, the clip, kills, shots and hits, the time, the record) and what is reported to Wing.",
     "src/data.ts": "The objectives, the cover, the kinds of foe and the waves as tables the creator can edit; the seconds an objective is held, the player's health and the clip are tuning.",
+    "src/models.ts": "The foes' models, built with Wing's modeling kit (src/kit/model3d.ts), one for the colour of each kind of foe. Stand-ins for the game's own models.",
     "src/rules.ts": "Firing and reloading, a hit and a foe defeated, the player hurt, holding an objective until it is done, the exit and the record.",
     "src/scenes/screens.ts": "The title and the end with the mission's numbers, over a 3D ground.",
     "src/scenes/mission.ts": "The mission: the camera as the player's eyes (game.follow() with nothing, placed each frame), mouse look with pointer lock, movement round the crates, rounds that strike the nearest foe on the line of sight, foes in slot 'foe' that close in and fire back, the objectives and the exit.",

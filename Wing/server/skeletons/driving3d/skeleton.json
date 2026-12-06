@@ -7,6 +7,7 @@
     "src/stage.ts": "The stage size of the interface.",
     "src/state.ts": "The whole game's state (the gates and hazards of the course, the lap and the next gate, the time and its limit, speed, distance and hits, the record) and what is reported to Wing.",
     "src/data.ts": "The gates of the course and its hazards as tables the creator can edit; the laps and the time limit are tuning.",
+    "src/models.ts": "The car's model, built with Wing's modeling kit (src/kit/model3d.ts), facing the way the road drives it. A stand-in for the game's own car.",
     "src/rules.ts": "How the car speeds up, brakes and turns, the road and what being off it does, passing a gate, a hazard hit, the clock and the record.",
     "src/scenes/screens.ts": "The title and the end with the time and the best time, over a 3D ground.",
     "src/scenes/road.ts": "The road: the course drawn from its gates, the car in a replaceable model slot with the camera behind it, the hazards and the clock. A stand-in for the game's own land, road and car.",

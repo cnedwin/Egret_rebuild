@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+// Wing's modeling kit, the file a 3D game is given as src/kit/model3d.ts, and the check Wing makes of a game's models.
+// The kit is run here as a game runs it, against the engine Wing serves: '@egret/3d' is the vendored build.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const engineUrl = pathToFileURL(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs')).href;
+registerHooks({
+  resolve(specifier, context, next) {
+    return specifier === '@egret/3d' ? { url: engineUrl, shortCircuit: true } : next(specifier, context);
+  }
+});
+const kit = await import(pathToFileURL(path.join(wingDir, 'server', 'kits', 'model3d.ts')).href);
+const { checkModel, hullDistance, mergeAlike, modelLines, modelMeasure } = await import('../server/model-check.mjs');
+const E = await import(engineUrl);
+
+const close = (actual, expected, what, within = 1e-6) =>
+  assert.ok(Math.abs(actual - expected) <= within, `${what}: ${actual} is not ${expected}`);
+
+/** The volume a closed mesh holds: above 0 only when every face faces out. */
+function volume(points) {
+  let sum = 0;
+  for (let i = 0; i < points.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = points.slice(i, i + 9);
+    sum += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+  }
+  return sum / 6;
+}
+
+/** Every part a model was built of, as the kit keeps it for Wing's check. */
+function built(kind) {
+  kind.triangles;
+  return globalThis.__wingModelKit.kinds.get(kind.kind);
+}
+
+/** The report Wing makes of a kit model, as a playtest reads it in the page. */
+function checked(kind) {
+  const entry = built(kind);
+  return checkModel({
+    slotId: kind.kind,
+    kit: kind.kind,
+    floats: entry.floats,
+    budget: entry.budget,
+    meshes: entry.meshes,
+    parts: entry.parts.map(part => ({ ...part, positions: Array.from(part.positions) }))
+  });
+}
+
+test('every part the kit makes is closed, faces out and has the size asked for', () => {
+  const m = new kit.ModelBuilder();
+  const parts = {
+    box: m.box(1, 2, 3, 0xffffff),
+    bevelled: m.box(1, 1, 1, 0xffffff, { bevel: 0.1 }),
+    prism: m.prism(0.5, 1, 0xffffff, 8),
+    taper: m.taper(0.5, 0.25, 1, 0xffffff),
+    cone: m.cone(0.5, 1, 0xffffff, 4),
+    ball: m.ball(0.5, 0xffffff),
+    dome: m.dome(0.5, 0xffffff),
+    wedge: m.wedge(1, 0.5, 1, 0xffffff),
+    ramp: m.wedge(1, 0.5, 1, 0xffffff, { ridge: 'back' }),
+    limb: m.limb([0, 0, 0], [0.3, 1, 0.2], 0.1, 0xffffff, { end: 0.05 }),
+    down: m.limb([0, 1, 0], [0, 0, 0], 0.1, 0xffffff),
+    lathe: m.lathe([[0, 0], [0.4, 0], [0.3, 0.5], [0.45, 1], [0, 1]], 0xffffff),
+    extrude: m.extrude([[0, 0], [1, 0], [1, 0.2], [0.2, 0.2], [0.2, 1], [0, 1]], 0.1, 0xffffff)
+  };
+  for (const [name, piece] of Object.entries(parts)) {
+    const [part] = piece.partsOf();
+    assert.ok(volume(part.points) > 0, `${name} faces out`);
+  }
+  close(volume(parts.box.partsOf()[0].points), 6, 'box volume');
+  // Twelve edges cut off as prisms, and at each corner all but a sixth of the little cube left there.
+  close(volume(parts.bevelled.partsOf()[0].points), 1 - 12 * ((0.1 * 0.1) / 2) * 0.8 - 8 * (5 / 6) * 0.1 ** 3, 'bevelled');
+  // A ball of 80 faces lies within the sphere of its radius, a little smaller.
+  const share = volume(parts.ball.partsOf()[0].points) / ((4 / 3) * Math.PI * 0.125);
+  assert.ok(share > 0.8 && share < 1, `the ball holds ${share} of its sphere`);
+  // An L made of six corners keeps its notch: its area is that of the L, not of its hull.
+  close(volume(parts.extrude.partsOf()[0].points), (0.2 + 0.8 * 0.2) * 0.1, 'extruded L');
+  assert.deepEqual([parts.box.width, parts.box.height, parts.box.depth], [1, 2, 3]);
+  assert.deepEqual(parts.box.middle, [0, 0, 0]);
+  // Made where it is: a limb from one point to another.
+  const ends = parts.limb.box;
+  close(ends.min[1], 0, 'limb starts at its point', 0.11);
+  close(ends.max[1], 1, 'limb ends at its point', 0.11);
+  close(parts.down.bottom, 0, 'a limb pointing down', 1e-9);
+});
+
+test('a part is placed against another, not at a guess', () => {
+  const m = new kit.ModelBuilder();
+  const base = m.box(2, 0.5, 2, 0xffffff).ground();
+  assert.equal(base.bottom, 0);
+  const post = m.prism(0.2, 1, 0xffffff).on(base, { x: 0.5 });
+  close(post.bottom, 0.5, 'on the top');
+  close(post.middle[0], 0.5, 'moved by the offset');
+  close(post.middle[2], 0, 'in the middle otherwise');
+  const lamp = m.ball(0.2, 0xffffff).on(post).sink();
+  close(lamp.bottom, post.top - lamp.height * 0.2, 'pressed in by a fifth of itself');
+  const sign = m.box(0.5, 0.3, 0.05, 0xffffff).beside(base, 'front', { y: 0.1 });
+  close(sign.box.min[2], 1, 'against the front face');
+  close(sign.middle[1], base.middle[1] + 0.1, 'level with it, moved by the offset');
+  const shelf = m.box(0.4, 0.1, 0.4, 0xffffff).beside(post, 'left');
+  close(shelf.box.max[0], post.box.min[0], 'against the left side');
+  const roof = m.cone(1, 0.5, 0xffffff).under(m.box(1, 1, 1, 0xffffff).at(0, 3, 0));
+  close(roof.top, 2.5, 'under');
+  m.box(0.1, 0.1, 0.1, 0xffffff).alignTo(base, 'x', 'max');
+  const turned = m.box(1, 2, 3, 0xffffff).turn(0, 90, 0);
+  close(turned.width, 3, 'turned about y');
+  close(turned.depth, 1, 'turned about y');
+  const mirrored = m.box(1, 1, 1, 0xffffff).scale(-1, 1, 1);
+  assert.ok(volume(mirrored.partsOf()[0].points) > 0, 'a mirroring scale keeps its faces out');
+});
+
+test('mirrors, rings and rows repeat a part without copying numbers', () => {
+  const m = new kit.ModelBuilder();
+  const arm = m.limb([0.3, 1, 0], [0.6, 0.5, 0.1], 0.08, 0xffffff).name('arm');
+  const other = m.mirror('x', arm);
+  close(other.middle[0], -arm.middle[0], 'mirrored across x = 0');
+  assert.equal(other.partsOf()[0].name, 'arm');
+  assert.ok(volume(other.partsOf()[0].points) > 0, 'the mirror faces out');
+  const merlons = m.ring(8, 1, () => m.box(0.2, 0.2, 0.2, 0xffffff).at(0, 2, 0));
+  assert.equal(merlons.partsOf().length, 8);
+  // Each turned to face out: the two at the sides reach 1 + 0.1 out, as wide as they are deep.
+  close(merlons.width, 2.2, 'eight round a ring of 1');
+  close(merlons.middle[1], 2, 'at the height they were made');
+  const planks = m.row(5, [0.3, 0, 0], () => m.box(0.25, 0.05, 1, 0xffffff));
+  close(planks.middle[0], 0, 'a row about where it was made');
+  close(planks.width, 1.2 + 0.25, 'five 0.3 apart');
+  const arms = m.group(arm, other).move(0, 0.5, 0).name('arms');
+  assert.deepEqual(
+    arms.partsOf().map(part => part.name),
+    ['arms', 'arms']
+  );
+});
+
+test('a kind is built once, as one mesh every thing of it shares, with its glowing parts apart', () => {
+  let builds = 0;
+  const lantern = kit.defineModel('test-lantern', m => {
+    builds++;
+    const post = m.prism(0.08, 1.2, 0x5b4a3a).ground().name('post');
+    m.box(0.3, 0.3, 0.3, 0xffd27a).on(post).glow().name('light');
+  });
+  const a = lantern.object();
+  const b = lantern.object();
+  assert.equal(builds, 1);
+  assert.equal(a.name, 'model3d:test-lantern');
+  assert.equal(a.children.length, 2, 'one solid mesh and one that glows');
+  assert.equal(a.children[0].geometry, b.children[0].geometry);
+  assert.equal(a.children[0].material, b.children[0].material);
+  assert.ok(a.children[0].material.vertexColors);
+  assert.equal(a.children[1].material.shading, 'unlit');
+  assert.ok(a.children[0].geometry.getAttribute('color'));
+  assert.equal(lantern.triangles, built(lantern).parts.reduce((sum, part) => sum + part.positions.length / 9, 0));
+  close(lantern.size[1], 1.5, 'its height');
+  assert.ok(E.Object3D && a instanceof E.Object3D, 'an object of the engine Wing serves');
+  assert.deepEqual(
+    built(lantern).parts.map(part => [part.name, part.glow]),
+    [
+      ['post', false],
+      ['light', true]
+    ]
+  );
+});
+
+test('a sound kit model has nothing for Wing to say; a loose, sunk or hidden part is named with its fix', () => {
+  const sound = kit.defineModel('test-tower', m => {
+    const plinth = m.prism(0.55, 0.3, 0x8d9099, 8).ground().name('plinth');
+    const shaft = m.taper(0.38, 0.28, 1.3, 0x8d9099).on(plinth).name('shaft');
+    const deck = m.prism(0.5, 0.12, 0x7a5236).on(shaft).name('deck');
+    m.ring(6, 0.42, () => m.box(0.12, 0.16, 0.12, 0x8d9099).on(deck).name('merlon'));
+    m.ball(0.12, 0xffd27a).on(deck).sink().name('light').glow();
+  });
+  assert.deepEqual(checked(sound).problems, []);
+
+  const loose = kit.defineModel('test-loose', m => {
+    const body = m.box(1, 1, 1, 0xffffff).ground().name('body');
+    m.ball(0.3, 0xffffff).on(body, { y: 0.3 }).name('head');
+    m.box(0.2, 0.2, 0.2, 0xffffff).at(0, 0.5, 0).name('heart');
+  });
+  const report = checked(loose);
+  assert.deepEqual(
+    report.problems.map(problem => [problem.code, problem.parts]),
+    [
+      ['FLOATING', ['head']],
+      ['HIDDEN', ['heart']]
+    ]
+  );
+  assert.match(report.problems[0].message, /`head` floats 0\.3 away from `body`.*`\.on\(\)`/);
+
+  const sunk = kit.defineModel('test-sunk', m => {
+    m.box(1, 1, 1, 0xffffff).name('crate');
+  });
+  assert.match(checked(sunk).problems[0].message, /0\.5 below its base.*`\.ground\(\)`/);
+  const flying = kit.defineModel('test-flying', m => m.ball(0.5, 0xffffff).at(0, 3, 0).name('wisp'), { floats: true });
+  assert.deepEqual(checked(flying).problems, []);
+  const halo = kit.defineModel('test-halo', m => {
+    const head = m.ball(0.3, 0xffffff).ground().name('head');
+    m.prism(0.3, 0.02, 0xffd27a, 12).on(head, { y: 0.2 }).apart().name('halo');
+  });
+  assert.deepEqual(checked(halo).problems, [], 'a part meant to float is not called loose');
+  const heavy = kit.defineModel('test-heavy', m => m.ball(1, 0xffffff, 2).ground(), { budget: 100 });
+  assert.equal(checked(heavy).problems[0].code, 'OVER_BUDGET');
+});
+
+test('the two models the kit shows the agent at its top are sound, and a kind is defined once by its name', async () => {
+  const fs = await import('node:fs');
+  const source = fs.readFileSync(path.join(wingDir, 'server', 'kits', 'model3d.ts'), 'utf8');
+  // The examples as the file's comment gives them, run as they are written.
+  const example = source
+    .split('\n')
+    .filter(line => line.startsWith('//   '))
+    .map(line => line.slice(5))
+    .join('\n')
+    .replace(/: number/g, '');
+  const tower = /export const arrowTower = ([\s\S]*?\n\}\));/.exec(example)?.[1];
+  const soldier = /export const soldier = ([\s\S]*?\n\}\));/.exec(example)?.[1];
+  assert.ok(tower && soldier, 'the comment holds both examples');
+  const defineModel = kit.defineModel;
+  const arrowTower = new Function('defineModel', `return ${tower};`)(defineModel);
+  const makeSoldier = new Function('defineModel', `return ${soldier};`)(defineModel);
+  assert.deepEqual(checked(arrowTower).problems, []);
+  const blue = makeSoldier(0, 0x3a6ea5);
+  assert.deepEqual(checked(blue).problems, []);
+  close(blue.size[1], 1.4, 'a soldier about as tall as asked', 0.15);
+  assert.equal(makeSoldier(0, 0x3a6ea5), blue, 'the same kind, however often its definition runs');
+  assert.notEqual(makeSoldier(1, 0xa53a3a), blue);
+});
+
+test('a 3D game is given the kit, and every model of the 3D skeletons is sound', async t => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
+  const { MODEL_KIT_FILE, modelKitSource, writeModelKit } = await import('../server/model-kit.mjs');
+  const made = [];
+  const samples = {
+    action3d: models => [models.heroModel, models.foeModel(false), models.foeModel(true)],
+    strategy3d: models => [models.cityModel, models.soldierModel(0xd9534f), models.soldierModel(0x4a90d9)],
+    driving3d: models => [models.carModel],
+    shooter3d: models => [models.foeModel(0x8d6e63), models.foeModel(0x37474f)]
+  };
+  for (const [name, kinds] of Object.entries(samples)) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-kit-${name}-`));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
+    assert.equal(fs.readFileSync(path.join(dir, MODEL_KIT_FILE), 'utf8'), modelKitSource(), name);
+    const models = await import(pathToFileURL(path.join(dir, 'src', 'models.ts')).href);
+    for (const kind of kinds(models)) {
+      made.push(kind.kind);
+      assert.deepEqual(checked(kind).problems, [], `${name}: ${kind.kind}`);
+      assert.ok(kind.triangles < 3000, `${name}: ${kind.kind} keeps to its budget`);
+    }
+  }
+  assert.equal(new Set(made).size, made.length, 'each look is a kind of its own');
+  // The car faces the way the road drives it, −z: its lamps are at the back of its box as built.
+  const car = globalThis.__wingModelKit.kinds.get('car');
+  const lamps = car.parts.filter(part => part.name === 'lamp').flatMap(part => Array.from(part.positions).filter((_, i) => i % 3 === 2));
+  assert.ok(Math.max(...lamps) < 0, 'the lamps face −z');
+
+  // A 2D game gets none; a game whose kit the agent changed keeps it; Wing writes it again when it is gone.
+  const flat = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kit-2d-'));
+  t.after(() => fs.rmSync(flat, { recursive: true, force: true }));
+  assert.equal(writeModelKit(flat, { mode: '2d' }), false);
+  assert.equal(fs.existsSync(path.join(flat, MODEL_KIT_FILE)), false);
+  assert.equal(writeModelKit(flat, { mode: '3d' }), true);
+  fs.writeFileSync(path.join(flat, MODEL_KIT_FILE), "// the game's own\n");
+  assert.equal(writeModelKit(flat, { mode: '3d' }), false);
+  assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
+});
+
+test(
+  "a playtest checks the game's models as it plays and shows them in a sheet",
+  { skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium' },
+  async t => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
+    const { createWingServer } = await import('../server/index.mjs');
+    const { describePlaytest, playtestGame } = await import('../server/playtest.mjs');
+    const { decodePngToRgba } = await import('../server/atlas-baker.mjs');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-playtest-'));
+    const previousHome = process.env.EGRET_WING_HOME;
+    process.env.EGRET_WING_HOME = home;
+    const gamesRoot = path.join(home, 'games');
+    const id = 'lanterns';
+    const dir = path.join(gamesRoot, id);
+    prepareStudioWorkspace({ dir, mode: '3d', brief: id });
+    fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id, title: id, mode: '3d', width: 960, height: 540, revision: 1 }));
+    fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+    fs.writeFileSync(
+      path.join(dir, 'src', 'main.ts'),
+      [
+        "import { wingPlay3d } from '@egret/wing/runtime';",
+        "import { defineModel } from './kit/model3d.ts';",
+        // A lantern whose light floats above its post, and a heap of stones that is ten meshes.
+        "const lantern = defineModel('lantern', m => {",
+        "  const post = m.prism(0.08, 1.2, 0x5b4a3a).ground().name('post');",
+        "  m.box(0.3, 0.3, 0.3, 0xffd27a).on(post, { y: 0.4 }).glow().name('light');",
+        '});',
+        'await wingPlay3d({',
+        '  width: 960,',
+        '  height: 540,',
+        '  setup(game, wing) {',
+        '    game.ground(20, 0x6b8f4e);',
+        "    wing.slot3d('lantern', { fallback: () => lantern.add(game, { x: -2 }) });",
+        "    wing.slot3d('stones', {",
+        '      fallback: () =>',
+        '        game.group(Array.from({ length: 10 }, (_, i) => game.box(0.3, 0.3, 0.3, 0x888888, { x: i * 0.3, y: 0.15 })))',
+        '    });',
+        '  },',
+        '  update(seconds, game, wing) {',
+        "    wing.state({ outcome: 'playing' });",
+        '  }',
+        '});',
+        ''
+      ].join('\n')
+    );
+    const app = await createWingServer({ gamesRoot, port: 0 });
+    t.after(async () => {
+      await app.close();
+      if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+      else process.env.EGRET_WING_HOME = previousHome;
+      fs.rmSync(home, { recursive: true, force: true });
+    });
+    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+    const seen = await playtestGame({
+      url: `${previewOrigin}/stage.html?project=${id}`,
+      outDir: path.join(home, 'playtest'),
+      autoplaySeconds: 3
+    });
+    assert.equal(seen.bootError, '');
+    assert.deepEqual(seen.errors, []);
+    const models = seen.autoplay.models.models;
+    const lanternReport = models.find(model => model.slotId === 'lantern');
+    assert.equal(lanternReport.kit, 'lantern');
+    assert.deepEqual(
+      lanternReport.problems.map(problem => [problem.code, problem.parts]),
+      [['FLOATING', ['light']]]
+    );
+    const stones = models.find(model => model.slotId === 'stones');
+    assert.equal(stones.meshes, 10);
+    assert.deepEqual(
+      stones.problems.map(problem => problem.code),
+      ['MANY_MESHES']
+    );
+    // The sheet is the last picture, drawn: more than a few colours.
+    const sheet = seen.shots.at(-1);
+    assert.equal(sheet.name, '6-models.png');
+    const picture = decodePngToRgba(fs.readFileSync(sheet.file));
+    const colours = new Set();
+    for (let at = 0; at < picture.rgba.length; at += 4 * 7)
+      colours.add((picture.rgba[at] >> 3) * 1024 + (picture.rgba[at + 1] >> 3) * 32 + (picture.rgba[at + 2] >> 3));
+    assert.ok(colours.size > 20, `the sheet draws the models (${colours.size} colours)`);
+    // The front and the back of each, which a 3D service's tool makes a finished model from.
+    for (const side of ['front', 'back']) {
+      const view = decodePngToRgba(fs.readFileSync(path.join(home, 'playtest', 'views', `lantern-${side}.png`)));
+      assert.equal(view.width, 512, side);
+    }
+    const told = describePlaytest(seen);
+    assert.match(told, /6-models\.png: the game's models as it builds them in code/);
+    assert.match(told, /`lantern`: `light` floats 0\.4 away from `post`/);
+    assert.match(told, /`stones` \(10 meshes × 1\)/);
+  }
+);
+
+test('a model asked of a language model in one go is joined where it floats and stood on the ground', async () => {
+  const { settleParametricParts } = await import('../server/multimodal-byok.mjs');
+  const parts = [
+    { name: 'body', shape: 'box', pos: [0, -0.2, 0], scale: [1, 1, 1], color: '#cc8844' },
+    // A head 0.4 above the body, and a hat 0.3 above the head.
+    { name: 'head', shape: 'sphere', pos: [0, 1.0, 0], scale: [0.6, 0.6, 0.6], color: '#ffddbb' },
+    { name: 'hat', shape: 'cone', pos: [0, 1.8, 0], scale: [0.5, 0.4, 0.5], color: '#334455' },
+    // An arm that already touches the body is left where it is, against it.
+    { name: 'arm', shape: 'cylinder', pos: [0.6, -0.2, 0], scale: [0.2, 0.8, 0.2], color: '#cc8844' }
+  ];
+  const settled = settleParametricParts(parts);
+  assert.deepEqual(
+    settled.map(part => [part.name, part.shape, part.scale, part.color]),
+    parts.map(part => [part.name, part.shape, part.scale, part.color]),
+    'shapes, sizes and colours kept'
+  );
+  const pos = name => settled.find(part => part.name === name).pos;
+  close(pos('body')[1], 0.5, 'the body stands on y = 0', 1e-3);
+  close(pos('arm')[0] - pos('body')[0], 0.6, 'the arm stays against the body', 1e-3);
+  close(pos('head')[1] - 0.3, 1, 'the head sits on the body, a little sunk in', 0.03);
+  assert.ok(pos('hat')[1] - 0.2 <= pos('head')[1] + 0.3 + 1e-3, 'the hat sits on the head');
+  // What Wing's check says of the model as it is compiled, each part as its box: nothing.
+  const box = (p, [sx, sy, sz]) => {
+    const out = [];
+    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) out.push(p[0] + x * sx, p[1] + y * sy, p[2] + z * sz);
+    return out;
+  };
+  const report = checkModel({
+    slotId: 'figure',
+    parts: settled.map(part => ({ name: part.name, positions: box(part.pos, part.scale) }))
+  });
+  assert.deepEqual(
+    report.problems.map(problem => problem.code),
+    []
+  );
+});
+
+test('the distance between parts is that of their hulls, however they are turned', () => {
+  const cube = (cx, cy, cz, s = 1) => {
+    const out = [];
+    for (const x of [-s / 2, s / 2]) for (const y of [-s / 2, s / 2]) for (const z of [-s / 2, s / 2]) out.push([cx + x, cy + y, cz + z]);
+    return out;
+  };
+  close(hullDistance(cube(0, 0, 0), cube(1.5, 0, 0)), 0.5, 'apart along x');
+  close(hullDistance(cube(0, 0, 0), cube(2, 2, 0)), Math.SQRT2, 'apart across a corner');
+  assert.equal(hullDistance(cube(0, 0, 0), cube(1, 0, 0)), 0);
+  assert.equal(hullDistance(cube(0, 0, 0), cube(0.3, 0.2, 0.1)), 0);
+  assert.equal(hullDistance([[0.1, 0.1, 0.1]], cube(0, 0, 0)), 0);
+  const turned = cube(0, 0, 0).map(([x, y, z]) => [x * Math.cos(0.5) - y * Math.sin(0.5) + 3, x * Math.sin(0.5) + y * Math.cos(0.5), z]);
+  close(hullDistance(cube(0, 0, 0), turned), 3 - 0.5 - 0.5 * (Math.cos(0.5) + Math.sin(0.5)), 'a turned cube');
+});
+
+test('a stand-in of many meshes is told apart from its shape, and alike models are named once', () => {
+  const box = (name, x, y) => ({
+    name,
+    positions: new kit.ModelBuilder().box(0.2, 0.2, 0.2, 0).at(x, y, 0).partsOf()[0].points
+  });
+  const many = Array.from({ length: 10 }, (_, i) => box(`stone-${i}`, i * 0.2, 0.1));
+  const wall = checkModel({ slotId: 'wall', count: 4, meshes: 10, parts: many });
+  assert.deepEqual(
+    wall.problems.map(problem => problem.code),
+    ['MANY_MESHES']
+  );
+  const alike = mergeAlike([wall, { ...wall, slotId: 'wall-2', count: 2 }]);
+  assert.equal(alike.length, 1);
+  assert.deepEqual(alike[0].alike, ['wall-2']);
+  assert.equal(alike[0].count, 6);
+  const lines = modelLines({ models: alike });
+  assert.match(lines[0], /found nothing wrong/);
+  assert.match(lines[1], /`wall` \(10 meshes × 6\).*src\/kit\/model3d\.ts/);
+  const measure = modelMeasure({ models: alike });
+  assert.equal(measure.draws, 60);
+  assert.deepEqual(measure.problems, { MANY_MESHES: 1 });
+  assert.deepEqual(modelLines(null), []);
+});

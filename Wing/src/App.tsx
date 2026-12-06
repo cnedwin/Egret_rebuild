@@ -6468,11 +6468,33 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferred3dProvider: e.target.value })}
                         >
                           <option value="auto">⚡ 自动优选 (有3D Key用云端，否则主模型拓扑直出 .glb)</option>
+                          <option value="agent">🧩 只用 Agent 代码建模 (Wing 建模工具，低多边形，不花服务点数)</option>
                           <option value="tripo">🧊 Tripo 3D (v3.1，可绑骨骼配动作)</option>
                           <option value="hunyuan3d">🐉 腾讯混元生3D (极速版 / 专业版 3.1)</option>
                           <option value="meshy">🗿 Meshy AI (最新模型，可绑骨骼配动作)</option>
                           <option value="rodin">🏛️ Hyper3D Rodin (Gen-2.5)</option>
+                          <option value="tripo-cli">
+                            {`💻 Tripo CLI (本机登录的 tripo 命令，照游戏草模出精模${
+                              byokStatus?.modelClis?.['tripo-cli'] ? '' : '，未安装'
+                            })`}
+                          </option>
+                          <option value="meshy-cli">
+                            {`💻 Meshy CLI (本机登录的 meshy 命令，照游戏草模出精模${
+                              byokStatus?.modelClis?.['meshy-cli'] ? '' : '，未安装'
+                            })`}
+                          </option>
                         </select>
+                        {String(byokDraft.preferred3dProvider).endsWith('-cli') && (
+                          <span className="spark-choice-hint">
+                            用你在终端登录的账户点数：游戏做好后不自动扣点，在美术面板逐个点「生成 3D
+                            模型」才会去做。安装与登录：
+                            <code>
+                              {byokDraft.preferred3dProvider === 'tripo-cli'
+                                ? 'npm install -g tripo-cli 然后 tripo login --region cn'
+                                : 'npm install -g meshy-cli 然后 meshy auth login'}
+                            </code>
+                          </span>
+                        )}
                       </div>
 
                       <div className="routing-cell">

@@ -5,6 +5,7 @@
 import type { Play3DGame, PlayText, PlayThing3D, Sprite } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { aiTurn } from '../ai.ts';
+import { cityModel } from '../models.ts';
 import { endTurn, order } from '../rules.ts';
 import { faction, region, state, type Region } from '../state.ts';
 import { H, W } from '../stage.ts';
@@ -57,21 +58,13 @@ export function registerMap(wing: WingContext<Play3DGame>): void {
       }
       for (const entry of state.regions) {
         const { x, z } = place(entry);
-        // The city's own model stands in until the slot of its kind, `city`, or its own holds one.
+        // The city's own model (src/models.ts) stands in until the slot of its kind, `city`, or its own holds one.
         const body = w.slot3d('city-' + entry.id, {
           label: entry.name,
           width: 1.6,
           height: 1.8,
           depth: 1.6,
-          fallback: () =>
-            game.group(
-              [
-                game.box(1.6, 0.8, 1.6, 0xc8b89a, { y: 0.4 }),
-                game.box(0.7, 0.7, 0.7, 0xb29d7c, { y: 1.15 }),
-                game.cone(0.6, 0.5, 0x7a3b2e, { y: 1.75 })
-              ],
-              { x, z }
-            )
+          fallback: () => cityModel.add(game, { x, z })
         });
         w.tag(body, { id: `region-${entry.id}`, label: entry.name, role: 'region' });
         const flag = game.box(0.55, 0.32, 0.05, faction(entry.owner)?.color || 0x888888, { x: x + 0.95, y: 1.7, z });
