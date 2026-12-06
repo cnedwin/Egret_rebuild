@@ -1,0 +1,15 @@
+{
+  "name": "shooter3d",
+  "title": "A first-person shooter",
+  "flow": "title → mission (seen through the player's eyes: move, look with the mouse, fire where the sights are; foes come in waves near the objective ahead and fire back; each objective is held until it is done, then the exit) → end (the exit reached, or the player's health gone; the best time kept)",
+  "files": {
+    "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size of the interface.",
+    "src/state.ts": "The whole game's state (the objectives, cover, kinds of foe and waves, the start and the exit, objectives done and the one held, health, the clip, kills, shots and hits, the time, the record) and what is reported to Wing.",
+    "src/data.ts": "The objectives, the cover, the kinds of foe and the waves as tables the creator can edit; the seconds an objective is held, the player's health and the clip are tuning.",
+    "src/rules.ts": "Firing and reloading, a hit and a foe defeated, the player hurt, holding an objective until it is done, the exit and the record.",
+    "src/scenes/screens.ts": "The title and the end with the mission's numbers, over a 3D ground.",
+    "src/scenes/mission.ts": "The mission: the camera as the player's eyes (game.follow() with nothing, placed each frame), mouse look with pointer lock, movement round the crates, rounds that strike the nearest foe on the line of sight, foes in slot 'foe' that close in and fire back, the objectives and the exit.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): aim() turns to the nearest foe at a player's speed and fires once on target, reloads in a lull, and otherwise makes for the objective ahead."
+  }
+}

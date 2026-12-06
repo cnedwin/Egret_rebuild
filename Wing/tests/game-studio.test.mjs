@@ -369,6 +369,8 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'cardbattle',
     'romance',
     'driving3d',
+    'survivors',
+    'shooter3d',
     'deduction'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
@@ -396,6 +398,10 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   // A 3D caravan drive had started from an arena of waves; a 2D driving game still starts from levels.
   assert.equal(skeletonFor({ mode: '3d', genres: ['driving', 'exploration'] }), 'driving3d');
   assert.equal(skeletonFor({ genres: ['driving'] }), 'levels');
+  // The leading kind chooses: a survivors-like of 虾兵蟹将 and a first-person shooter of 步枪兵 had been given the
+  // strategy skeletons by their 兵.
+  assert.equal(skeletonFor({ genres: ['survivors', 'shooter', 'strategy'] }), 'survivors');
+  assert.equal(skeletonFor({ mode: '3d', genres: ['shooter', 'tower-defence', 'strategy'] }), 'shooter3d');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -2358,6 +2364,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     cardbattle: 'played',
     romance: 'talks',
     driving3d: 'gatesPassed',
+    survivors: 'kills',
+    shooter3d: 'shots',
     deduction: 'collected',
     action3d: 'defeated'
   };
@@ -2466,6 +2474,61 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
     { words: '车手选择将在后续开放。', where: '1-opening.png' },
     { words: '终卷判词 · 待展', where: '1-opening.png' }
   ]);
+});
+
+test('a picture slot of the screen before is not moved after a change of screen', { skip }, async t => {
+  // A survivors-like's hero, a picture slot, was moved by the runtime on the market screen, after the change of screen
+  // had ended its sprite: the game stopped with OBJECT_DISPOSED, as a mahjong game's portraits had.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'slot-left-behind';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let frames = 0;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  async setup(game, wing) {',
+      '    wing.scenes.register("field", {',
+      '      setup(g, w) { w.slot2d("hero", { x: 480, y: 270, width: 40, height: 40 }); },',
+      '      update(seconds, g, w) {',
+      '        time += seconds;',
+      '        if (time > 0.5) void w.scenes.goto("shop");',
+      '      }',
+      '    });',
+      '    wing.scenes.register("shop", {',
+      '      setup(g) { g.text("shop", { x: 100, y: 100 }); },',
+      '      update() { frames += 1; }',
+      '    });',
+      '    await wing.scenes.start("field", game);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    wing.scenes.step(seconds, game);',
+      '    wing.state({ scene: wing.scenes.current, frames });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'slot-left-behind'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.state.scene, 'shop');
+  assert.ok(seen.state.frames > 10, JSON.stringify(seen.state));
 });
 
 test('a screen changed twice in one frame is set up before it is updated', { skip }, async t => {

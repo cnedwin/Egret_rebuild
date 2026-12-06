@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Survivors-likes start from a skeleton of their own",
+    "body": "A survivors-like from the demo library had no skeleton of its kind, and started from the turn-based map of strategy. A game whose leading kind is survivors now starts from a field: weapons and waves in tables, a hero in a picture slot who survives each wave as the foes close in, weapons that fire by themselves as bolts, orbits and novas, pearls that defeated foes drop, and a market between waves where a weapon bought again rises a level. The foes on the field at once are capped by a tuning. Its self-play keeps away from the foes, takes pearls when none is near, and survives all four waves with no frame rate below 144."
+  },
+  "zh": {
+    "title": "割草类游戏有了自己的骨架",
+    "body": "演示库里的一款割草游戏以前没有对应的骨架，从策略游戏的回合制地图开始。现在主要类型是割草的游戏从一片战场开始：数据表里有兵器和波次；放在图片槽位里的主角要在敌人围上来时撑过每一波；兵器自动出手，有飞弹、环绕和冲击三种；击退的敌人掉下珍珠；波与波之间进集市，再买一件已有的兵器就升一级。同时在场的敌人数量由一个调参限制。自动试玩会避开敌人，身边没有敌人时去拾珍珠，能撑过全部四波，帧率不低于 144。"
+  }
+}

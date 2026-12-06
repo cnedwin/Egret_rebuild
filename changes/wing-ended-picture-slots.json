@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A change of screen no longer stops a game with a picture slot",
+    "body": "Wing turns a picture slot to face the way it moves, every frame. After wing.scenes.goto it went on doing so for the slots of the screen before, whose sprites the change had ended, and a game with a picture-slot hero stopped with OBJECT_DISPOSED on its next screen: a survivors-like at its market, and a mahjong game with portraits. A change of screen now forgets the entities and picture slots it ended, and the frame passes over an ended slot."
+  },
+  "zh": {
+    "title": "切换画面不再让带图片槽位的游戏停下",
+    "body": "Wing 每帧都会让图片槽位朝向它移动的方向。以前调用 wing.scenes.goto 之后，它还会继续调整上一个画面里的槽位，而这些槽位的精灵已经被切换结束，于是主角是图片槽位的游戏一到下一个画面就以 OBJECT_DISPOSED 停下：一款割草游戏停在集市，一款带人物肖像的麻将游戏也出过同样的错。现在切换画面会忘掉被它结束的实体和图片槽位，每帧也会跳过已经结束的槽位。"
+  }
+}
