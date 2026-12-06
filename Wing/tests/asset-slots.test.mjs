@@ -16,6 +16,7 @@ import {
   slotCalls,
   slotKinds
 } from '../server/play-preview.mjs';
+import { STARTER_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const games = path.join(wing, 'games');
@@ -62,8 +63,11 @@ function gameCode(dir) {
     .join('\n');
 }
 
-test('every slot of every template and every offline genre changes something in its game', () => {
-  for (const id of fs.readdirSync(games)) {
+test('every slot of every starter example and every offline genre changes something in its game', () => {
+  // The starter examples name their slots in `wing.slot2d` and their sounds in `game.sfx.play`. An official template
+  // built in the studio reaches its art through helpers of its own, and is read as Wing reads any game
+  // (templates.test.mjs).
+  for (const id of STARTER_TEMPLATE_IDS) {
     const { slots = [] } = JSON.parse(fs.readFileSync(path.join(games, id, 'slots.json'), 'utf8'));
     assert.ok(slots.length, id + ' declares slots');
     assert.deepEqual(idleSlots(slots, gameCode(path.join(games, id))), [], id);

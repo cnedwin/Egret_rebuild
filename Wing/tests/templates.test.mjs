@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Wing's official templates: whole games built in its studio and polished to its template standard, each the example
+// of one of its skeletons. The first templates Wing shipped were small single-scene examples, far from a game a
+// creator would start a commercial one from; they are kept as starter examples after the official templates.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { runGameTests } from '../server/game-tests.mjs';
+import { createWingServer } from '../server/index.mjs';
+import { reconcileSlots } from '../server/play-preview.mjs';
+import { gameIcon, readRelease } from '../server/release-kit.mjs';
+import {
+  FEATURED_TEMPLATE_IDS,
+  STARTER_TEMPLATE_IDS,
+  templateCover,
+  templateGuide
+} from '../server/workspace-manager.mjs';
+
+const games = fileURLToPath(new URL('../games/', import.meta.url));
+const skeletons = fs.readdirSync(fileURLToPath(new URL('../server/skeletons/', import.meta.url)));
+const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+/** The text files of a template, as paths from its folder. */
+function textFiles(dir) {
+  const found = [];
+  const walk = sub => {
+    for (const entry of fs.readdirSync(path.join(dir, sub), { withFileTypes: true })) {
+      const name = path.join(sub, entry.name);
+      if (entry.isDirectory()) walk(name);
+      else if (/\.(?:ts|mjs|json|md)$/.test(entry.name)) found.push(name);
+    }
+  };
+  walk('.');
+  return found;
+}
+
+for (const id of FEATURED_TEMPLATE_IDS) {
+  test(`${id} meets Wing's template standard`, async () => {
+    const dir = path.join(games, id);
+    const meta = readJson(path.join(dir, 'wing.project.json'));
+    assert.equal(meta.id, id);
+    // The example of one of Wing's skeletons, with its wow moment in both languages.
+    assert.ok(skeletons.includes(meta.exampleOf), `${id} is the example of no skeleton: ${meta.exampleOf}`);
+    assert.ok(meta.wow?.zh && meta.wow?.en, `${id} names no wow moment`);
+    // Its design, plan, tables and reading guide in both languages.
+    for (const file of ['design.md', 'plan.json', 'tables.json']) assert.ok(fs.existsSync(path.join(dir, file)), file);
+    const guide = templateGuide(dir);
+    assert.ok(guide.zh.length > 2000 && guide.en.length > 2000, `${id} lacks its guide in a language`);
+    // Its store page in both languages, its version and its drawn icon.
+    const release = readRelease(dir);
+    assert.deepEqual(release.given, { version: true, name: true, summary: true, description: true });
+    assert.equal(gameIcon(dir).drawn, true);
+    // A picture of its play for its card in the hub.
+    assert.ok(templateCover(dir), `${id} has no picture of its play`);
+    // Its words in two languages.
+    const strings = readJson(path.join(dir, 'tables.json')).strings;
+    const rows = Array.isArray(strings) ? strings : strings?.rows || [];
+    assert.ok(rows.length >= 20 && rows.every(row => row.zh && row.en), `${id} has words in one language`);
+    // Its art can be replaced: every slot is one Wing keeps against its code, and every picture it declares and drew
+    // has a slot. A card game had lost the slots of the cards, tiles and icons it drew through a helper.
+    const slots = readJson(path.join(dir, 'slots.json')).slots;
+    const code = textFiles(dir)
+      .filter(file => /^\.?[\\/]?src[\\/].*\.ts$/.test(file) || file.endsWith('game.mjs'))
+      .map(file => fs.readFileSync(path.join(dir, file), 'utf8'))
+      .join('\n');
+    const kept = new Set(reconcileSlots(slots, code, meta.mode).map(slot => slot.id));
+    assert.deepEqual(
+      slots.filter(slot => !kept.has(slot.id)).map(slot => slot.id),
+      [],
+      `${id} has slots its code does not use`
+    );
+    const declared = readJson(path.join(dir, 'wing.game.json')).slots ?? [];
+    const drawn = declared.filter(
+      slot => ['sprite2d', 'spine2d'].includes(slot.kind) && fs.existsSync(path.join(dir, 'assets', `${slot.id}.png`))
+    );
+    assert.deepEqual(
+      drawn.filter(slot => !slots.some(own => own.id === slot.id)).map(slot => slot.id),
+      [],
+      `${id} drew pictures without a slot`
+    );
+    // Nothing of the machine it was made on.
+    for (const file of textFiles(dir)) {
+      assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /[A-Z]:[\\/]Users[\\/]|\/home\/\w+\//, file);
+    }
+    // Its rule tests, a balance test among them, all passing.
+    const tests = await runGameTests(dir);
+    assert.ok(tests.files.length >= 3, `${id} has ${tests.files.length} test files`);
+    assert.deepEqual(tests.failed, [], `${id} fails its rule tests`);
+    assert.ok(tests.balance?.length, `${id} measures no balance`);
+  });
+}
+
+test('the hub lists the official templates first, with a guide and a cover, then the starter examples', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-templates-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const app = await createWingServer({ port: 0 });
+  t.after(async () => {
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
+  assert.deepEqual(
+    catalog.templates.map(template => template.id),
+    [...FEATURED_TEMPLATE_IDS, ...STARTER_TEMPLATE_IDS]
+  );
+  for (const template of catalog.templates) {
+    const featured = FEATURED_TEMPLATE_IDS.includes(template.id);
+    assert.equal(template.starter, !featured, template.id);
+    assert.equal(template.isTemplate, true, template.id);
+    if (!featured) continue;
+    assert.equal(template.hasGuide, true, template.id);
+    assert.equal(template.hasCover, true, template.id);
+    const cover = await fetch(`${app.url}/api/projects/${template.id}/cover`);
+    assert.equal(cover.headers.get('content-type'), 'image/png');
+    assert.ok((await cover.arrayBuffer()).byteLength > 10000);
+    const guide = await (await fetch(`${app.url}/api/projects/${template.id}/guide`)).json();
+    assert.match(guide.zh, /^# /);
+    assert.match(guide.en, /^# /);
+  }
+  assert.equal((await fetch(`${app.url}/api/projects/starforge-saga/cover`)).status, 404);
+});

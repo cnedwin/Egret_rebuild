@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "playerHp",
+      "label": "阿照生命",
+      "value": 48,
+      "min": 24,
+      "max": 72,
+      "step": 1,
+      "group": "战斗"
+    },
+    {
+      "key": "energyCap",
+      "label": "单色能量上限",
+      "value": 9,
+      "min": 5,
+      "max": 15,
+      "step": 1,
+      "group": "棋盘"
+    },
+    {
+      "key": "swapsPerTurn",
+      "label": "每回合换珠次数",
+      "value": 2,
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "group": "行动"
+    },
+    {
+      "key": "castsPerTurn",
+      "label": "每回合出牌张数",
+      "value": 2,
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "group": "行动"
+    }
+  ],
+  "presets": []
+}

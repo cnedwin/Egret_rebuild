@@ -30,7 +30,7 @@ import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
-import { WorkspaceManager } from './workspace-manager.mjs';
+import { templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
 import {
   refreshTsToolingFiles,
   upgradeProjectToModularTs,
@@ -1253,6 +1253,28 @@ export async function createWingServer(options = {}) {
 
       if (pathname === '/api/devtools/status' && req.method === 'GET') {
         sendJson(res, 200, detectMiniGameDevTools());
+        return;
+      }
+
+      // A template's reading guide in both languages, and the picture of its play shown on its card.
+      const templateMatch = /^\/api\/projects\/([^/]+)\/(guide|cover)$/.exec(pathname);
+      if (templateMatch && req.method === 'GET') {
+        const resolved = workspace.resolveProject(templateMatch[1]);
+        if (!resolved) {
+          sendJson(res, 404, { error: '没有这个游戏' });
+          return;
+        }
+        if (templateMatch[2] === 'guide') {
+          sendJson(res, 200, templateGuide(resolved.dir));
+          return;
+        }
+        const cover = templateCover(resolved.dir);
+        if (!cover) {
+          sendJson(res, 404, { error: '这个游戏还没有试玩截图' });
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=300' });
+        res.end(fs.readFileSync(cover));
         return;
       }
 

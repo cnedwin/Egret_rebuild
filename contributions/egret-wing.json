@@ -326,6 +326,422 @@
       "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
     },
     {
+      "path": "Wing/games/five-lanterns/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/GUIDE.md",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/GUIDE.zh-CN.md",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-boatman.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-joints.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-keeper.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-mason.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-smith.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/bg-arrival.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/bg-ferry.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/bg-furnace.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/bg-tilegate.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/board-tray.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-back.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-cleave.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-echo.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-edge.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-embers.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-flare.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-mountain.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-rampart.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-return.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-rings.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-shear.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-shoal.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-shoot.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-sluice.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-spark.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/card-spring.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-chain.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-chill.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-counter.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-drop.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-growth.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-intent.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-lamp.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-origin.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon-shield.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/icon.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-ash.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-choice.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-hearth.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-home.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-stone.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/theme-tide.wav",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/tile-earth.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/tile-fire.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/tile-metal.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/tile-water.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/tile-wood.png",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/design.md",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/game.mjs",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/layout.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/plan.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/release.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/slots.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/board.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/bundled-defaults.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/data.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/light-cue.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/main.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/policy.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/rules.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/actors.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/battle.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/board-view.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/bridge-light.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/card-readout.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/five-lights.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/gate-ink.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/interface.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/portrait-ink.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/sound.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/stage.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/state.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/techniques.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/tutorial.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tables.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/board.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/bonds.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/cards.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/content.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/drops.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/elements.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/five-lights.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/intent.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/journey-fixture.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/journey.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/legacy.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/project-data.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/record.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/techniques.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/tutorial.test.ts",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tsconfig.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tuning.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/wing.game.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/wing.project.json",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0."
+    },
+    {
       "path": "Wing/games/mist-ferry/game.mjs",
       "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
     },
@@ -1502,6 +1918,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/src/TemplateGallery.tsx",
+      "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/src/main.tsx",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -1716,6 +2136,10 @@
     {
       "path": "Wing/tests/reserved-workbench.test.mjs",
       "originRole": "First-party regression for preserving saved play addresses when starting another workbench."
+    },
+    {
+      "path": "Wing/tests/templates.test.mjs",
+      "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },
     {
       "path": "Wing/tests/toolchain.test.mjs",

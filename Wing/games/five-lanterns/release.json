@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "五行照夜",
+    "en": "Lanterns of the Five"
+  },
+  "summary": {
+    "zh": "消珠攒五行，接牌借相生，陪守灯人阿照把炉桥的火送到无月渡。",
+    "en": "Match beads, link elemental cards, and carry Azhao’s lantern from Furnace Bridge to Moonless Ferry."
+  },
+  "description": {
+    "zh": "炉桥的火还亮着，无月渡却看不见岸。提灯的阿照要过三关。每位守关人都会亮出接下来想打的牌，也会和你在同一方八乘八珠盘上取能。对手正缺的那一色珠，你要留给他吗？\n\n换动相邻两珠，让至少三颗同色珠连成一线。消掉的颜色决定你能打什么牌，每消六珠还会落下一张临时牌。用土盾接招，再借「剑盾同源」省下出剑的费用；顺着五行相生打出攻击牌，还能多打五成伤害。\n\n从炉桥到叠瓦关，再到无月渡，十五种牌各有用处。前两关获胜后，从三张传承牌里挑一张添进牌组。下一盏灯前，手里会多出哪一招，由你决定。",
+    "en": "The fires of Furnace Bridge still burn, but the far bank of Moonless Ferry is lost in the dark. Carry Azhao’s lantern past three gatekeepers. Each reveals the cards they intend to play, and each draws power from the same eight-by-eight board as you. Will you leave your rival the beads they need?\n\nSwap neighboring beads to line up three or more of one color. Their element powers cards of the same kind, and every sixth bead cleared drops a temporary card. Raise an earth shield, then spend less on your sword through the Blade and Ward bond. Follow one element with the attack it feeds to deal 50% more damage.\n\nFifteen cards shape the road from Furnace Bridge through Tile Gate to Moonless Ferry. After each of the first two victories, choose one of three legacy cards for your deck. What will you carry to the next gate?"
+  },
+  "keywords": {
+    "zh": [
+      "三消",
+      "卡牌对战",
+      "五行相生",
+      "回合制策略",
+      "国风木刻",
+      "竖屏"
+    ],
+    "en": [
+      "match-3",
+      "card battler",
+      "five elements",
+      "turn-based strategy",
+      "woodblock art",
+      "portrait"
+    ]
+  }
+}

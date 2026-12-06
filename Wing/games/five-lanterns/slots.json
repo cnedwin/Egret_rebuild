@@ -1,0 +1,651 @@
+{
+  "slots": [
+    {
+      "id": "bg-furnace",
+      "label": "炉桥夜景",
+      "prompt": "夜色中的砖拱炉桥与河心火光。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/bg-furnace.png",
+      "file": "assets/bg-furnace.png"
+    },
+    {
+      "id": "actor",
+      "label": "角色立绘",
+      "kind": "spine2d",
+      "prompt": "夜航木版套色风格的半身角色，脸、袖、手与持物分层，供呼吸和出招动作使用。",
+      "url": null
+    },
+    {
+      "id": "actor-keeper",
+      "label": "守灯人阿照",
+      "kind": "spine2d",
+      "prompt": "朱衣绾髻的守灯人，手挑铜灯，可替换骨骼槽。",
+      "url": "/games-live/five-lanterns/assets/actor-keeper.png",
+      "file": "assets/actor-keeper.png"
+    },
+    {
+      "id": "actor-smith",
+      "label": "退火匠",
+      "kind": "spine2d",
+      "prompt": "后束白发的老铁匠，灰眉黑围裙，手持铁钳。",
+      "url": "/games-live/five-lanterns/assets/actor-smith.png",
+      "file": "assets/actor-smith.png"
+    },
+    {
+      "id": "board-tray",
+      "label": "榆木棋匣",
+      "prompt": "铜钉黑木棋匣。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/board-tray.png",
+      "file": "assets/board-tray.png"
+    },
+    {
+      "id": "card-back",
+      "label": "灯纹牌背",
+      "prompt": "水纹铜灯深蓝牌背。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/card-back.png",
+      "file": "assets/card-back.png"
+    },
+    {
+      "id": "icon-lamp",
+      "label": "炉桥灯记",
+      "prompt": "灯火通明的小航灯。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/icon-lamp.png",
+      "file": "assets/icon-lamp.png"
+    },
+    {
+      "id": "sfx-select",
+      "label": "取牌与点珠",
+      "kind": "audio_sfx",
+      "sounds": [
+        "select"
+      ],
+      "url": null,
+      "prompt": "取牌与点珠"
+    },
+    {
+      "id": "sfx-return",
+      "label": "退回与缺能",
+      "kind": "audio_sfx",
+      "sounds": [
+        "return"
+      ],
+      "url": null,
+      "prompt": "退回与缺能"
+    },
+    {
+      "id": "sfx-swap",
+      "label": "漆珠换位",
+      "kind": "audio_sfx",
+      "sounds": [
+        "swap"
+      ],
+      "url": null,
+      "prompt": "漆珠换位"
+    },
+    {
+      "id": "sfx-match",
+      "label": "三珠合鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "match"
+      ],
+      "url": null,
+      "prompt": "三珠合鸣"
+    },
+    {
+      "id": "sfx-energy",
+      "label": "同色入印",
+      "kind": "audio_sfx",
+      "sounds": [
+        "energy"
+      ],
+      "url": null,
+      "prompt": "同色入印"
+    },
+    {
+      "id": "sfx-shuffle",
+      "label": "重排盘面",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shuffle"
+      ],
+      "url": null,
+      "prompt": "重排盘面"
+    },
+    {
+      "id": "sfx-card",
+      "label": "发牌翻纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "card"
+      ],
+      "url": null,
+      "prompt": "发牌翻纸"
+    },
+    {
+      "id": "sfx-cast",
+      "label": "挥牌",
+      "kind": "audio_sfx",
+      "sounds": [
+        "cast"
+      ],
+      "url": null,
+      "prompt": "挥牌"
+    },
+    {
+      "id": "sfx-guard",
+      "label": "叠盾",
+      "kind": "audio_sfx",
+      "sounds": [
+        "guard"
+      ],
+      "url": null,
+      "prompt": "叠盾"
+    },
+    {
+      "id": "sfx-hit",
+      "label": "击中",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit"
+      ],
+      "url": null,
+      "prompt": "击中"
+    },
+    {
+      "id": "sfx-turn",
+      "label": "交权",
+      "kind": "audio_sfx",
+      "sounds": [
+        "turn",
+        "turn-back"
+      ],
+      "url": null,
+      "prompt": "交权"
+    },
+    {
+      "id": "sfx-win",
+      "label": "灯亮",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ],
+      "url": null,
+      "prompt": "灯亮"
+    },
+    {
+      "id": "sfx-loss",
+      "label": "熄灯",
+      "kind": "audio_sfx",
+      "sounds": [
+        "loss"
+      ],
+      "url": null,
+      "prompt": "熄灯"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "全程配乐替换",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "全程配乐替换"
+    },
+    {
+      "id": "theme-hearth",
+      "label": "炉桥 · 灯下拨弦",
+      "kind": "audio_bgm",
+      "file": "assets/theme-hearth.wav",
+      "url": null,
+      "prompt": "炉桥 · 灯下拨弦"
+    },
+    {
+      "id": "theme-stone",
+      "label": "叠瓦关 · 瓦鼓",
+      "kind": "audio_bgm",
+      "file": "assets/theme-stone.wav",
+      "url": null,
+      "prompt": "叠瓦关 · 瓦鼓"
+    },
+    {
+      "id": "theme-tide",
+      "label": "无月渡 · 箫与水鼓",
+      "kind": "audio_bgm",
+      "file": "assets/theme-tide.wav",
+      "url": null,
+      "prompt": "无月渡 · 箫与水鼓"
+    },
+    {
+      "id": "theme-choice",
+      "label": "灯下择牌 · 三声泛音",
+      "kind": "audio_bgm",
+      "file": "assets/theme-choice.wav",
+      "url": null,
+      "prompt": "灯下择牌 · 三声泛音"
+    },
+    {
+      "id": "theme-home",
+      "label": "渡船靠岸 · 归航",
+      "kind": "audio_bgm",
+      "file": "assets/theme-home.wav",
+      "url": null,
+      "prompt": "渡船靠岸 · 归航"
+    },
+    {
+      "id": "theme-ash",
+      "label": "灯火熄灭 · 落水",
+      "kind": "audio_bgm",
+      "file": "assets/theme-ash.wav",
+      "url": null,
+      "prompt": "灯火熄灭 · 落水"
+    },
+    {
+      "id": "voice-keeper-start",
+      "label": "阿照 · 起行",
+      "kind": "audio_voice",
+      "line": "借一点火。",
+      "prompt": "年轻女声，沉稳而亲切。",
+      "url": null
+    },
+    {
+      "id": "voice-smith-start",
+      "label": "退火匠 · 迎战",
+      "kind": "audio_voice",
+      "line": "火色正好。",
+      "prompt": "年长男子，粗哑，带笑。",
+      "url": null
+    },
+    {
+      "id": "icon-drop",
+      "kind": "sprite2d",
+      "label": "六刻落印",
+      "prompt": "六刻铜环与纸角，标记临牌及掉牌进度。",
+      "url": "/games-live/five-lanterns/assets/icon-drop.png",
+      "file": "assets/icon-drop.png"
+    },
+    {
+      "id": "sfx-drop",
+      "label": "临牌落入",
+      "kind": "audio_sfx",
+      "sounds": [
+        "drop"
+      ],
+      "url": null,
+      "prompt": "临牌落入"
+    },
+    {
+      "id": "sfx-grow",
+      "label": "生长与回复",
+      "kind": "audio_sfx",
+      "sounds": [
+        "grow"
+      ],
+      "url": null,
+      "prompt": "生长与回复"
+    },
+    {
+      "id": "sfx-shift",
+      "label": "水珠改色",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shift"
+      ],
+      "url": null,
+      "prompt": "水珠改色"
+    },
+    {
+      "id": "sfx-break",
+      "label": "破盾暴击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "break"
+      ],
+      "url": null,
+      "prompt": "破盾暴击"
+    },
+    {
+      "id": "sfx-counter",
+      "label": "瓦盾回响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "counter"
+      ],
+      "url": null,
+      "prompt": "瓦盾回响"
+    },
+    {
+      "id": "actor-joints",
+      "label": "四人骨骼附件",
+      "kind": "sprite2d",
+      "prompt": "阿照、退火匠、砌关婆、听潮客分别装配的脸、袖、手、灯穗、铁钳、瓦盾和船桨。",
+      "url": "/games-live/five-lanterns/assets/actor-joints.png",
+      "file": "assets/actor-joints.png"
+    },
+    {
+      "id": "icon-origin",
+      "label": "剑盾同源",
+      "prompt": "铜盾与象牙色菱剑的双牌印记。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/icon-origin.png",
+      "file": "assets/icon-origin.png"
+    },
+    {
+      "id": "icon-chain",
+      "label": "潮焰连锁",
+      "prompt": "靛蓝水浪与朱砂火焰相扣的双牌印记。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/icon-chain.png",
+      "file": "assets/icon-chain.png"
+    },
+    {
+      "id": "icon-intent",
+      "label": "守关铜签",
+      "prompt": "半开的铜签夹夹着一枚已亮出的招式签。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/icon-intent.png",
+      "file": "assets/icon-intent.png"
+    },
+    {
+      "id": "icon-shield",
+      "label": "护盾图标",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色风格的护盾状态印记。",
+      "file": "assets/icon-shield.png",
+      "url": "/games-live/five-lanterns/assets/icon-shield.png"
+    },
+    {
+      "id": "icon-counter",
+      "label": "反击图标",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色风格的反击状态印记。",
+      "file": "assets/icon-counter.png",
+      "url": "/games-live/five-lanterns/assets/icon-counter.png"
+    },
+    {
+      "id": "icon-chill",
+      "label": "寒意图标",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色风格的寒意状态印记。",
+      "file": "assets/icon-chill.png",
+      "url": "/games-live/five-lanterns/assets/icon-chill.png"
+    },
+    {
+      "id": "icon-growth",
+      "label": "成长图标",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色风格的成长状态印记。",
+      "file": "assets/icon-growth.png",
+      "url": "/games-live/five-lanterns/assets/icon-growth.png"
+    },
+    {
+      "id": "sfx-generation",
+      "label": "五行相生铃",
+      "kind": "audio_sfx",
+      "sounds": [
+        "generation"
+      ],
+      "prompt": "五声依次拨响，末音如铜铃留韵。",
+      "url": null
+    },
+    {
+      "id": "sfx-link",
+      "label": "生克与羁绊",
+      "kind": "audio_sfx",
+      "sounds": [
+        "link"
+      ],
+      "url": null,
+      "prompt": "生克与羁绊"
+    },
+    {
+      "id": "bg-tilegate",
+      "label": "叠瓦关",
+      "prompt": "灰紫夜色间的弧形瓦墙与石闸。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/bg-tilegate.png",
+      "file": "assets/bg-tilegate.png"
+    },
+    {
+      "id": "bg-ferry",
+      "label": "无月渡",
+      "prompt": "墨蓝夜水、系缆木桩与候渡乌篷船。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/bg-ferry.png",
+      "file": "assets/bg-ferry.png"
+    },
+    {
+      "id": "bg-arrival",
+      "label": "三灯靠岸",
+      "prompt": "三盏引航灯沿岸排列，照亮回航的渡舟。",
+      "kind": "sprite2d",
+      "url": "/games-live/five-lanterns/assets/bg-arrival.png",
+      "file": "assets/bg-arrival.png"
+    },
+    {
+      "id": "actor-mason",
+      "label": "砌关婆",
+      "prompt": "灰髻赭衣，瓦盾随前臂抬起，可替换骨骼槽。",
+      "kind": "spine2d",
+      "url": "/games-live/five-lanterns/assets/actor-mason.png",
+      "file": "assets/actor-mason.png"
+    },
+    {
+      "id": "actor-boatman",
+      "label": "听潮客",
+      "prompt": "低笠蓑肩，持蓝绳船桨，可替换骨骼槽。",
+      "kind": "spine2d",
+      "url": "/games-live/five-lanterns/assets/actor-boatman.png",
+      "file": "assets/actor-boatman.png"
+    },
+    {
+      "id": "voice-keeper-win",
+      "kind": "audio_voice",
+      "label": "阿照 · 三灯靠岸",
+      "line": "看得见岸了。",
+      "prompt": "年轻女声，轻缓释然。",
+      "url": null
+    },
+    {
+      "id": "voice-smith-hit",
+      "kind": "audio_voice",
+      "label": "退火匠 · 首次被克制",
+      "line": "好一朵灯花！",
+      "prompt": "老铁匠沙哑含笑。",
+      "url": null
+    },
+    {
+      "id": "voice-mason-start",
+      "kind": "audio_voice",
+      "label": "砌关婆 · 入场",
+      "line": "看仔细这一层。",
+      "prompt": "沉稳厚实的老年女声。",
+      "url": null
+    },
+    {
+      "id": "voice-mason-shield",
+      "kind": "audio_voice",
+      "label": "砌关婆 · 首次架盾",
+      "line": "瓦要咬住瓦。",
+      "prompt": "老年女声短促有力。",
+      "url": null
+    },
+    {
+      "id": "voice-boat-start",
+      "kind": "audio_voice",
+      "label": "听潮客 · 入场",
+      "line": "听水走。",
+      "prompt": "渡船人低沉缓慢的声音。",
+      "url": null
+    },
+    {
+      "id": "voice-boat-shift",
+      "kind": "audio_voice",
+      "label": "听潮客 · 首次改盘",
+      "line": "水路换了。",
+      "prompt": "渡船人压低尾音。",
+      "url": null
+    },
+    {
+      "id": "tile-fire",
+      "label": "火珠 · 朱砂焰",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的朱砂焰阵珠。",
+      "url": "/games-live/five-lanterns/assets/tile-fire.png",
+      "file": "assets/tile-fire.png"
+    },
+    {
+      "id": "tile-earth",
+      "label": "土珠 · 方玺",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的方玺阵珠。",
+      "url": "/games-live/five-lanterns/assets/tile-earth.png",
+      "file": "assets/tile-earth.png"
+    },
+    {
+      "id": "tile-metal",
+      "label": "金珠 · 菱刃",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的菱刃阵珠。",
+      "url": "/games-live/five-lanterns/assets/tile-metal.png",
+      "file": "assets/tile-metal.png"
+    },
+    {
+      "id": "tile-water",
+      "label": "水珠 · 水滴",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的水滴阵珠。",
+      "url": "/games-live/five-lanterns/assets/tile-water.png",
+      "file": "assets/tile-water.png"
+    },
+    {
+      "id": "tile-wood",
+      "label": "木珠 · 双叶",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的双叶阵珠。",
+      "url": "/games-live/five-lanterns/assets/tile-wood.png",
+      "file": "assets/tile-wood.png"
+    },
+    {
+      "id": "card-spark",
+      "label": "灯花牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「灯花」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-spark.png",
+      "file": "assets/card-spark.png"
+    },
+    {
+      "id": "card-embers",
+      "label": "双烬牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「双烬」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-embers.png",
+      "file": "assets/card-embers.png"
+    },
+    {
+      "id": "card-flare",
+      "label": "烈照牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「烈照」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-flare.png",
+      "file": "assets/card-flare.png"
+    },
+    {
+      "id": "card-rampart",
+      "label": "垒石牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「垒石」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-rampart.png",
+      "file": "assets/card-rampart.png"
+    },
+    {
+      "id": "card-echo",
+      "label": "回山牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「回山」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-echo.png",
+      "file": "assets/card-echo.png"
+    },
+    {
+      "id": "card-mountain",
+      "label": "负岳牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「负岳」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-mountain.png",
+      "file": "assets/card-mountain.png"
+    },
+    {
+      "id": "card-shear",
+      "label": "剪铁牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「剪铁」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-shear.png",
+      "file": "assets/card-shear.png"
+    },
+    {
+      "id": "card-edge",
+      "label": "听锷牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「听锷」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-edge.png",
+      "file": "assets/card-edge.png"
+    },
+    {
+      "id": "card-cleave",
+      "label": "断铸牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「断铸」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-cleave.png",
+      "file": "assets/card-cleave.png"
+    },
+    {
+      "id": "card-spring",
+      "label": "引泉牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「引泉」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-spring.png",
+      "file": "assets/card-spring.png"
+    },
+    {
+      "id": "card-shoal",
+      "label": "寒汀牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「寒汀」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-shoal.png",
+      "file": "assets/card-shoal.png"
+    },
+    {
+      "id": "card-sluice",
+      "label": "封渡牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「封渡」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-sluice.png",
+      "file": "assets/card-sluice.png"
+    },
+    {
+      "id": "card-shoot",
+      "label": "新梢牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「新梢」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-shoot.png",
+      "file": "assets/card-shoot.png"
+    },
+    {
+      "id": "card-rings",
+      "label": "年轮牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「年轮」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-rings.png",
+      "file": "assets/card-rings.png"
+    },
+    {
+      "id": "card-return",
+      "label": "春还牌面",
+      "kind": "sprite2d",
+      "prompt": "夜航木版套色的「春还」牌面插画，不嵌文字。",
+      "url": "/games-live/five-lanterns/assets/card-return.png",
+      "file": "assets/card-return.png"
+    }
+  ]
+}

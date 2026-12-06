@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ReleasePanel } from './ReleasePanel';
+import { TemplateGallery } from './TemplateGallery';
 
 interface TuningParam {
   key: string;
@@ -38,6 +39,13 @@ interface ProjectMeta {
   diskPath?: string;
   isModularTs?: boolean;
   backupCount?: number;
+  /** Of an official template: one of the first, small examples; with a reading guide; with a picture of its play. */
+  starter?: boolean;
+  hasGuide?: boolean;
+  hasCover?: boolean;
+  /** Of an official template: its wow moment, and the skeleton it is the example of. */
+  wow?: { zh?: string; en?: string };
+  exampleOf?: string;
 }
 
 interface PinEntry {
@@ -978,7 +986,7 @@ function RoadmapEditor({
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
-  const [activeId, setActiveId] = useState<string>('starforge-saga');
+  const [activeId, setActiveId] = useState<string>('five-lanterns');
   const [bundle, setBundle] = useState<any>(null);
   const [tasteProfile, setTasteProfile] = useState<any>(null);
   const [byokStatus, setByokStatus] = useState<any>(null);
@@ -3101,9 +3109,7 @@ export default function App() {
                 >
                   {egretTheme === 'dark' ? '☀️ 切换浅色外观' : '🌙 切换深色外观'}
                 </button>
-                {!['starforge-saga', 'catch-the-moon', 'mist-ferry', 'snow-shrine-3d', 'astral-orbit'].includes(
-                  activeId
-                ) && (
+                {!workspaceCatalog.templates.some(tpl => tpl.id === activeId) && (
                   <button
                     type="button"
                     className="popover-item"
@@ -7409,49 +7415,15 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="hub-grid">
-                {workspaceCatalog.templates.map(tpl => (
-                  <div
-                    key={tpl.id}
-                    data-testid={`tpl-card-${tpl.id}`}
-                    className={`hub-card ${tpl.id === activeId ? 'active-proj' : ''}`}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: 13 }}>{tpl.title}</strong>
-                        <span className="cap-badge">
-                          {tpl.mode === '3d' ? '3D 舞台' : tpl.aspect === '9:16' ? '竖屏 9:16' : '横屏 16:9'}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                        {tpl.subtitle || tpl.brief}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        data-testid={`btn-fork-${tpl.id}`}
-                        className="btn-primary"
-                        style={{ flex: 1, justifyContent: 'center', padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => void handleForkProject(tpl.id)}
-                      >
-                        🚀 克隆为我的项目
-                      </button>
-                      <button
-                        type="button"
-                        style={{ padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => {
-                          setActiveId(tpl.id);
-                          setProjectHubOpen(false);
-                        }}
-                      >
-                        👀 试玩母版
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <TemplateGallery
+                templates={workspaceCatalog.templates}
+                activeId={activeId}
+                onFork={id => void handleForkProject(id)}
+                onPlay={id => {
+                  setActiveId(id);
+                  setProjectHubOpen(false);
+                }}
+              />
             </div>
           </div>
         </div>
