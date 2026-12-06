@@ -52,6 +52,7 @@ import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { createModelAgent } from './model-studio.mjs';
+import { cliModelsNote } from './model-cli.mjs';
 import { playtestGame } from './playtest.mjs';
 import {
   fallbackNotice,
@@ -1309,7 +1310,8 @@ export class AgentOrchestrator {
             .join('\n')
       : '';
     // A 3D game's model slots wait for a 3D service; without one, their stand-ins stay what the code built.
-    const modelsLine = mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.()) : '';
+    const modelsLine =
+      mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.() || this.byok.modelCliChoice?.()) : '';
     // A character's lines wait for a voice service; without one, the game shows them as text.
     const voicesLine = voiceLinesLine(slots, this.byok.voiceProvider?.());
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
@@ -1789,6 +1791,20 @@ export class AgentOrchestrator {
    * its model or why it has none.
    */
   async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
+    // A service's own command-line tool makes a model only when the creator asks for it: Wing says what waits and costs.
+    const cli = this.byok.modelCliChoice?.();
+    if (cli) {
+      const projectDir = this.resolveDir(projectId);
+      let waiting = [];
+      try {
+        waiting = (JSON.parse(fs.readFileSync(path.join(projectDir, 'slots.json'), 'utf8')).slots || []).filter(
+          waitsForModel
+        );
+      } catch {}
+      const note = await cliModelsNote(cli, { projectDir, waiting }).catch(error => error?.message || String(error));
+      if (note) this.reportProgress(projectId, 'model', note);
+      return [];
+    }
     const provider = this.byok.modelFillingProvider?.();
     if (!provider) return [];
     const dir = this.resolveDir(projectId);

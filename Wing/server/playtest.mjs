@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
+import { collectModels, inspectModels, modelLines } from './model-check.mjs';
 import { uiFindings, uiLines } from './ui-design.mjs';
 
 /**
@@ -333,6 +334,7 @@ export async function playtestGame({
         ...(autoplay?.sceneShots || []),
         ...(autoplay?.shot ? [autoplay.shot] : []),
         ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
+        ...(autoplay?.models?.shot ? [autoplay.models.shot] : []),
         ...walkShots
       ],
       ...(walked ? { journey: walked, shell: walked.shell } : {}),
@@ -683,6 +685,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     // shown.
     const reached = new Set();
     let lowestFps = 0;
+    let modelsKept = 0;
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
@@ -703,6 +706,12 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       });
       const { state } = now;
       samples.push(state);
+      // The models of the screens it goes through, read as they come: its end screen may show none of them.
+      if (samples.length % 4 === 1) {
+        const kept = await collectModels(page);
+        if (kept > modelsKept) settledAt = Date.now() + 1000;
+        modelsKept = kept;
+      }
       const at = Date.now();
       const fps = at > last.at ? Math.round(((now.frames - last.frames) * 1000) / (at - last.at)) : 0;
       last = { frames: now.frames, at };
@@ -715,6 +724,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
           const file = path.join(outDir, name);
           await page.screenshot({ path: file });
           await readWords(page, { overlaps, promised, art }, name);
+          modelsKept = await collectModels(page);
           settledAt = Date.now() + 1000;
           sceneShots.push({
             name,
@@ -762,6 +772,8 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
+    // The models the game builds in code, checked and drawn from four sides (`server/model-check.mjs`).
+    const models = await inspectModels(page, { outDir }).catch(() => null);
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
@@ -800,6 +812,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
             }
           }
         : {}),
+      ...(models ? { models } : {}),
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
@@ -1158,6 +1171,7 @@ function selfPlayLines(autoplay, systems = []) {
       ? [`Errors while playing itself:\n${autoplay.errors.map(error => '- ' + error).join('\n')}`]
       : []),
     ...feelLines(autoplay.feel),
+    ...modelLines(autoplay.models),
     ...(systems.some(system => !system.later)
       ? [
           `The systems of plan.json, by the values their checks name: ${systems

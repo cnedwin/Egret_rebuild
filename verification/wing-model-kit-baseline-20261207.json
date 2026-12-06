@@ -1,0 +1,847 @@
+{
+  "subject": "The models of four 3D games Codex built in Egret Wing before the modeling kit, as Wing's model check reads them",
+  "date": "2026-12-07",
+  "base": {
+    "branch": "wing/model-kit",
+    "commit": "01cb888e",
+    "check": "Wing/server/model-check.mjs"
+  },
+  "method": [
+    "Each game was copied into a Wing home of its own and opened in Wing's stage with autoplay=1 in Microsoft Edge, headless, for 8 seconds of self-play.",
+    "The first stand-in of each 3D slot on the stage was read through the runtime's getStandIns(), part by mesh, in the stand-in's own space, and checked by checkModel; slots showing one model under names of their own were counted once (mergeAlike).",
+    "Draws are each model's meshes times the things of it on the stage when it was read."
+  ],
+  "games": [
+    {
+      "id": "starbanner",
+      "title": "晨星战棋",
+      "kind": "3D tactics on a board seen from 45°",
+      "built": "2026-12-05",
+      "agent": "codex",
+      "measure": {
+        "models": 20,
+        "kit": 0,
+        "meanParts": 12.85,
+        "meanMeshes": 12.85,
+        "meanTriangles": 1067.4,
+        "draws": 1014,
+        "withProblems": 12,
+        "problems": {
+          "CRACK": 7,
+          "MANY_MESHES": 9,
+          "FLOATING": 3,
+          "HIDDEN": 3
+        }
+      },
+      "models": [
+        {
+          "slot": "sandtable",
+          "onStage": 1,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 300,
+          "size": [
+            16.5,
+            2.585,
+            12.1
+          ],
+          "problems": []
+        },
+        {
+          "slot": "terrain-tile",
+          "onStage": 165,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 24,
+          "size": [
+            1.08,
+            0.435,
+            1.08
+          ],
+          "problems": []
+        },
+        {
+          "slot": "cedar",
+          "onStage": 8,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 240,
+          "size": [
+            0.72,
+            1.34,
+            0.72
+          ],
+          "problems": []
+        },
+        {
+          "slot": "rock",
+          "onStage": 4,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 1536,
+          "size": [
+            0.81,
+            0.478,
+            0.72
+          ],
+          "problems": []
+        },
+        {
+          "slot": "floating-rock",
+          "onStage": 4,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 168,
+          "size": [
+            2.6,
+            2.71,
+            2.6
+          ],
+          "problems": []
+        },
+        {
+          "slot": "fortress",
+          "onStage": 2,
+          "parts": 12,
+          "meshes": 12,
+          "triangles": 804,
+          "size": [
+            1.34,
+            1.415,
+            1.28
+          ],
+          "problems": [
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "village",
+          "onStage": 4,
+          "parts": 6,
+          "meshes": 6,
+          "triangles": 72,
+          "size": [
+            0.723,
+            0.73,
+            0.72
+          ],
+          "problems": [
+            "FLOATING"
+          ]
+        },
+        {
+          "slot": "barracks",
+          "onStage": 2,
+          "parts": 8,
+          "meshes": 8,
+          "triangles": 96,
+          "size": [
+            0.88,
+            0.755,
+            0.738
+          ],
+          "problems": []
+        },
+        {
+          "slot": "feather-tower",
+          "onStage": 2,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 204,
+          "size": [
+            0.783,
+            0.96,
+            0.76
+          ],
+          "problems": []
+        },
+        {
+          "slot": "harbor",
+          "onStage": 2,
+          "parts": 8,
+          "meshes": 8,
+          "triangles": 96,
+          "size": [
+            0.9,
+            0.8,
+            0.8
+          ],
+          "problems": [
+            "CRACK"
+          ]
+        },
+        {
+          "slot": "swordsman",
+          "onStage": 6,
+          "parts": 19,
+          "meshes": 19,
+          "triangles": 1740,
+          "size": [
+            1.04,
+            1.308,
+            0.516
+          ],
+          "problems": [
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "spearman",
+          "onStage": 4,
+          "parts": 19,
+          "meshes": 19,
+          "triangles": 1800,
+          "size": [
+            1.005,
+            1.65,
+            0.536
+          ],
+          "problems": [
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "archer",
+          "onStage": 4,
+          "parts": 19,
+          "meshes": 19,
+          "triangles": 1800,
+          "size": [
+            0.92,
+            1.405,
+            0.63
+          ],
+          "problems": [
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "knight",
+          "onStage": 2,
+          "parts": 29,
+          "meshes": 29,
+          "triangles": 1980,
+          "size": [
+            0.49,
+            1.457,
+            1.13
+          ],
+          "problems": [
+            "HIDDEN",
+            "HIDDEN",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "catapult",
+          "onStage": 2,
+          "parts": 8,
+          "meshes": 8,
+          "triangles": 1188,
+          "size": [
+            0.89,
+            1.52,
+            1.06
+          ],
+          "problems": [
+            "CRACK",
+            "CRACK",
+            "FLOATING"
+          ]
+        },
+        {
+          "slot": "mage",
+          "onStage": 4,
+          "parts": 19,
+          "meshes": 19,
+          "triangles": 2700,
+          "size": [
+            0.79,
+            1.56,
+            0.75
+          ],
+          "problems": [
+            "FLOATING",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "transport",
+          "onStage": 2,
+          "parts": 8,
+          "meshes": 8,
+          "triangles": 324,
+          "size": [
+            0.68,
+            1.27,
+            1.225
+          ],
+          "problems": []
+        },
+        {
+          "slot": "griffin",
+          "onStage": 2,
+          "parts": 34,
+          "meshes": 34,
+          "triangles": 2340,
+          "size": [
+            1.73,
+            1.172,
+            1.152
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "commander-vespera",
+          "onStage": 1,
+          "parts": 24,
+          "meshes": 24,
+          "triangles": 1920,
+          "size": [
+            1.04,
+            1.55,
+            0.64
+          ],
+          "problems": [
+            "HIDDEN",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "commander-leon",
+          "onStage": 1,
+          "parts": 25,
+          "meshes": 25,
+          "triangles": 2016,
+          "size": [
+            1.05,
+            2.07,
+            0.518
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tea-horse-road",
+      "title": "茶马远行",
+      "kind": "3D off-road caravan drive",
+      "built": "2026-12-06",
+      "agent": "codex",
+      "measure": {
+        "models": 5,
+        "kit": 0,
+        "meanParts": 2.8,
+        "meanMeshes": 2.8,
+        "meanTriangles": 213.6,
+        "draws": 14,
+        "withProblems": 0,
+        "problems": {}
+      },
+      "models": [
+        {
+          "slot": "camp-ground",
+          "onStage": 1,
+          "parts": 1,
+          "meshes": 1,
+          "triangles": 12,
+          "size": [
+            12,
+            0.2,
+            8
+          ],
+          "problems": []
+        },
+        {
+          "slot": "waystation-keeper",
+          "onStage": 1,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 816,
+          "size": [
+            0.7,
+            1.89,
+            0.5
+          ],
+          "problems": []
+        },
+        {
+          "slot": "camp-tent",
+          "onStage": 1,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            1.777,
+            1.218,
+            1.6
+          ],
+          "problems": []
+        },
+        {
+          "slot": "camp-crate",
+          "onStage": 1,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            1.04,
+            0.84,
+            0.94
+          ],
+          "problems": []
+        },
+        {
+          "slot": "camp-hearth",
+          "onStage": 1,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 168,
+          "size": [
+            1.2,
+            0.725,
+            1.2
+          ],
+          "problems": []
+        }
+      ]
+    },
+    {
+      "id": "operation-cutoff",
+      "title": "黎明截流",
+      "kind": "first-person tactical shooter",
+      "built": "2026-12-06",
+      "agent": "codex",
+      "measure": {
+        "models": 21,
+        "kit": 0,
+        "meanParts": 7.571,
+        "meanMeshes": 7.571,
+        "meanTriangles": 146.857,
+        "draws": 245,
+        "withProblems": 7,
+        "problems": {
+          "MANY_MESHES": 5,
+          "CRACK": 2,
+          "FLOATING": 2
+        }
+      },
+      "models": [
+        {
+          "slot": "yard-ground",
+          "onStage": 1,
+          "parts": 1,
+          "meshes": 1,
+          "triangles": 12,
+          "size": [
+            44,
+            0.2,
+            128
+          ],
+          "problems": []
+        },
+        {
+          "slot": "container-left",
+          "onStage": 1,
+          "parts": 33,
+          "meshes": 33,
+          "triangles": 396,
+          "size": [
+            5.1,
+            3,
+            9.13
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "container-right",
+          "onStage": 1,
+          "parts": 31,
+          "meshes": 31,
+          "triangles": 372,
+          "size": [
+            5.1,
+            3,
+            8.135
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "container-rear",
+          "onStage": 1,
+          "parts": 19,
+          "meshes": 19,
+          "triangles": 228,
+          "size": [
+            5.1,
+            2.8,
+            4.235
+          ],
+          "problems": [
+            "CRACK",
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "container-low-cover",
+          "onStage": 1,
+          "parts": 7,
+          "meshes": 7,
+          "triangles": 84,
+          "size": [
+            4.1,
+            1.3,
+            0.78
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-plant-door--7.5--19",
+          "onStage": 4,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            9.04,
+            6,
+            0.49
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-plant-side--12--19",
+          "onStage": 2,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            0.49,
+            6,
+            11.04
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-plant-side--12--35",
+          "onStage": 2,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            0.49,
+            6,
+            14.04
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-office-door--7.5--51",
+          "onStage": 4,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            9.04,
+            3.6,
+            0.49
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-office-side--12--51",
+          "onStage": 2,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            0.49,
+            3.6,
+            12.04
+          ],
+          "problems": []
+        },
+        {
+          "slot": "station-wall-office-side--12--68",
+          "onStage": 2,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            0.49,
+            3.6,
+            9.04
+          ],
+          "problems": []
+        },
+        {
+          "slot": "turbine-turbine--6--28",
+          "onStage": 4,
+          "parts": 6,
+          "meshes": 6,
+          "triangles": 1080,
+          "size": [
+            4,
+            2.743,
+            5.8
+          ],
+          "problems": [
+            "FLOATING"
+          ]
+        },
+        {
+          "slot": "station-wall-office-partition--7.5",
+          "onStage": 2,
+          "parts": 3,
+          "meshes": 3,
+          "triangles": 36,
+          "size": [
+            9.04,
+            2.8,
+            0.39
+          ],
+          "problems": []
+        },
+        {
+          "slot": "office-desk-desk--7--56",
+          "onStage": 4,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 60,
+          "size": [
+            3,
+            1.66,
+            1.5
+          ],
+          "problems": [
+            "FLOATING"
+          ]
+        },
+        {
+          "slot": "plant-shell",
+          "onStage": 1,
+          "parts": 11,
+          "meshes": 11,
+          "triangles": 132,
+          "size": [
+            24.8,
+            0.645,
+            30.8
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "office-shell",
+          "onStage": 1,
+          "parts": 9,
+          "meshes": 9,
+          "triangles": 108,
+          "size": [
+            24.8,
+            0.645,
+            26.8
+          ],
+          "problems": [
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "perimeter-wall",
+          "onStage": 2,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 24,
+          "size": [
+            0.5,
+            2.275,
+            128
+          ],
+          "problems": []
+        },
+        {
+          "slot": "data-terminal-yard",
+          "onStage": 3,
+          "parts": 4,
+          "meshes": 4,
+          "triangles": 48,
+          "size": [
+            1.5,
+            1.8,
+            1.22
+          ],
+          "problems": []
+        },
+        {
+          "slot": "extraction-beacon",
+          "onStage": 1,
+          "parts": 4,
+          "meshes": 4,
+          "triangles": 132,
+          "size": [
+            3,
+            1.33,
+            3
+          ],
+          "problems": []
+        },
+        {
+          "slot": "landing-pad",
+          "onStage": 1,
+          "parts": 4,
+          "meshes": 4,
+          "triangles": 48,
+          "size": [
+            13,
+            0.12,
+            13
+          ],
+          "problems": []
+        },
+        {
+          "slot": "floodlight",
+          "onStage": 6,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 108,
+          "size": [
+            0.8,
+            6.15,
+            0.5
+          ],
+          "problems": []
+        }
+      ]
+    },
+    {
+      "id": "bench-gktq",
+      "title": "action3d brief of the studio benchmark",
+      "kind": "3D action arena",
+      "built": "2026-12-05",
+      "agent": "codex",
+      "measure": {
+        "models": 5,
+        "kit": 0,
+        "meanParts": 9.4,
+        "meanMeshes": 9.4,
+        "meanTriangles": 1735.2,
+        "draws": 73,
+        "withProblems": 3,
+        "problems": {
+          "CRACK": 1,
+          "MANY_MESHES": 2,
+          "HIDDEN": 1,
+          "OVER_BUDGET": 1
+        }
+      },
+      "models": [
+        {
+          "slot": "pillar",
+          "onStage": 4,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 144,
+          "size": [
+            1.35,
+            5.235,
+            1.35
+          ],
+          "problems": []
+        },
+        {
+          "slot": "gate",
+          "onStage": 1,
+          "parts": 9,
+          "meshes": 9,
+          "triangles": 864,
+          "size": [
+            6.2,
+            5.5,
+            1.45
+          ],
+          "problems": [
+            "CRACK",
+            "MANY_MESHES"
+          ]
+        },
+        {
+          "slot": "brazier",
+          "onStage": 2,
+          "parts": 5,
+          "meshes": 5,
+          "triangles": 1104,
+          "size": [
+            0.86,
+            1.9,
+            0.86
+          ],
+          "problems": [
+            "HIDDEN"
+          ]
+        },
+        {
+          "slot": "mountain",
+          "onStage": 4,
+          "parts": 2,
+          "meshes": 2,
+          "triangles": 144,
+          "size": [
+            16,
+            14.05,
+            9.6
+          ],
+          "problems": []
+        },
+        {
+          "slot": "hero",
+          "onStage": 1,
+          "parts": 26,
+          "meshes": 26,
+          "triangles": 6420,
+          "size": [
+            1.68,
+            2.383,
+            1.396
+          ],
+          "problems": [
+            "OVER_BUDGET",
+            "MANY_MESHES"
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "games": 4,
+    "models": 51,
+    "withShapeProblems": 16,
+    "withAnyProblem": 22,
+    "problems": {
+      "CRACK": 10,
+      "MANY_MESHES": 16,
+      "FLOATING": 5,
+      "HIDDEN": 4,
+      "OVER_BUDGET": 1
+    },
+    "meanMeshes": 9.4,
+    "draws": 1346
+  },
+  "notes": [
+    "Only what a game showed within 8 seconds of self-play was read: 茶马远行 showed 5 models, its road and caravan; models of later screens were not seen.",
+    "A part of a stand-in that is not built with the kit is one of its meshes, named by the mesh's own name or by its number.",
+    "The after measurement, the same briefs built with the kit and checked the same way, has not been run: it spends the agent's quota."
+  ]
+}

@@ -3,6 +3,7 @@
 import type { Play3DGame, PlayText, PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { steer } from '../autoplay.ts';
+import { foeModel, heroModel } from '../models.ts';
 import { clearWave, strike, wound } from '../rules.ts';
 import { state } from '../state.ts';
 import { W } from '../stage.ts';
@@ -30,17 +31,14 @@ export function registerArena(wing: WingContext<Play3DGame>): void {
       }
       game.look('dusk');
       game.ground(30, 0x5c6b73);
-      hero = w.slot3d('hero', { label: '主角', y: 0.6, width: 0.8, height: 1.2, depth: 0.8, color: 0xe9c46a });
+      // The hero's model stands in until the slot holds one; it stands on y = 0 and faces +z, as the turn below takes it.
+      hero = w.slot3d('hero', { label: '主角', width: 0.8, height: 1.4, depth: 0.8, fallback: () => heroModel.add(game) });
       w.tag(hero, { id: 'hero', label: '主角', role: 'player', tunableKeys: ['speed'] });
       game.follow(hero, { y: 9, z: 11 });
       foes = [];
       for (let index = 0; index < wave.count; index++) {
         const angle = (index / wave.count) * Math.PI * 2;
-        const body = game.sphere(wave.hp > 6 ? 1.2 : 0.6, 0x9d4edd, {
-          x: Math.cos(angle) * 10,
-          y: wave.hp > 6 ? 1.2 : 0.6,
-          z: Math.sin(angle) * 10
-        });
+        const body = foeModel(wave.hp > 6).add(game, { x: Math.cos(angle) * 10, z: Math.sin(angle) * 10 });
         foes.push({ body, hp: wave.hp });
       }
       hud = game.text('', { x: 16, y: 12, size: 20 });
@@ -66,7 +64,7 @@ export function registerArena(wing: WingContext<Play3DGame>): void {
         game.sfx.play('hit');
         for (const foe of [...foes]) {
           if (!game.near(hero, foe.body, 2.2)) continue;
-          game.burst(foe.body.x, foe.body.y, foe.body.z, { color: 0xc77dff });
+          game.burst(foe.body.x, foe.body.y + 0.5, foe.body.z, { color: 0xc77dff });
           if (strike(foe)) {
             game.remove(foe.body);
             foes = foes.filter(entry => entry !== foe);

@@ -2902,6 +2902,10 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "verification/wing-studio-ab-20261206.json",
+      "originRole": "First-party record of two Egret Wing studio benchmark runs with real OpenAI Codex CLI, before and after the studio-growth change, with their stated conditions and without personal paths; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "verification/wing-studio-benchmark-20261205.json",
       "originRole": "First-party record of two Egret Wing studio benchmark runs with real OpenAI Codex CLI, before and after the studio-growth change, with their stated conditions and without personal paths; AI-assisted; Apache-2.0."
     }

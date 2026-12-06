@@ -25,6 +25,8 @@ import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
+import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
+import { settleParts } from './model-check.mjs';
 
 export const PROVIDER_CATALOG = [
   {
@@ -407,7 +409,9 @@ function buildDefaultProvidersState() {
     preferredCli: 'auto', // 'auto' | 'claude' | 'codex' | 'gemini' | 'qwen' | 'opencode' | 'workbuddy' | 'custom'
     customCliPaths: {}, // { [cliId]: 'D:\\path\\to\\codex.cmd' }
     preferredImageProvider: 'auto', // 'auto' | 'openai' | 'gemini' | 'fal' | 'qwen' | 'doubao' | 'primary-brain' | 'procedural-hd'
-    preferred3dProvider: 'auto', // 'auto' | 'tripo' | 'hunyuan3d' | 'meshy' | 'rodin' | 'primary-brain'
+    // 'auto' | 'agent' (the agent's models in code only) | 'tripo' | 'hunyuan3d' | 'meshy' | 'rodin' | 'tripo-cli' |
+    // 'meshy-cli' (the service's own command-line tool, a slot at a time) | 'primary-brain'
+    preferred3dProvider: 'auto',
     preferredAudioProvider: 'auto' // 'auto' | 'elevenlabs' | 'minimax' | 'primary-brain' | 'procedural-wav'
   };
   for (const spec of PROVIDER_CATALOG) {
@@ -1100,6 +1104,9 @@ export class MultimodalByokHub {
       modelService: modelService
         ? { id: modelService, name: CATALOG_MAP.get(modelService)?.name || modelService }
         : null,
+      // Which 3D services' command-line tools are on this computer's PATH, for AI Center's choice of `tripo-cli` and
+      // `meshy-cli`.
+      modelClis: modelCliPresence(),
       omniPlan,
       catalog: PROVIDER_CATALOG,
       cliCatalog: cliCatalogStatus,
@@ -1733,6 +1740,8 @@ export class MultimodalByokHub {
   pick3dProvider() {
     const cfg = this.loadRawConfig();
     const order = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
+    // The agent's own models in code, or a tool the creator runs a slot at a time: no service makes them on its own.
+    if (cfg.preferred3dProvider === 'agent' || isModelCli(cfg.preferred3dProvider)) return null;
     if (cfg.preferred3dProvider && cfg.preferred3dProvider !== 'auto') {
       return order.includes(cfg.preferred3dProvider) && cfg[cfg.preferred3dProvider]?.apiKey
         ? cfg.preferred3dProvider
@@ -1747,6 +1756,15 @@ export class MultimodalByokHub {
    */
   modelFillingProvider() {
     return this.pick3dProvider();
+  }
+
+  /**
+   * The command-line tool of a 3D service the creator picked in AI Center (`tripo-cli` or `meshy-cli`), which makes a
+   * slot's model when the creator asks for it in the art panel; null when another way was picked.
+   */
+  modelCliChoice() {
+    const choice = this.loadRawConfig().preferred3dProvider;
+    return isModelCli(choice) ? choice : null;
   }
 
   /**
@@ -2217,6 +2235,8 @@ export class MultimodalByokHub {
             ? cfg.preferred3dProvider
             : order3d.find(id => cfg[id]?.apiKey);
 
+      // A service's own command-line tool the creator signed in to makes it, from the game's own model of the slot.
+      if (isModelCli(chosen3d)) return makeCliModel(chosen3d, { projectDir, slotId, label, prompt: effectivePrompt });
       // Each service makes the model as its interface does now (`modelService`), and Wing follows the task to its GLB.
       if (['tripo', 'meshy', 'hunyuan3d', 'rodin'].includes(chosen3d) && cfg[chosen3d]?.apiKey) {
         const spec = CATALOG_MAP.get(chosen3d);
@@ -2239,7 +2259,7 @@ export class MultimodalByokHub {
         try {
           const brain3dRes = await this.generateMultimodalText({
             systemPrompt:
-              'You are a stylized low-poly 3D game asset technical artist. Compose the target 3D object using 5 to 12 articulated 3D primitives. Return ONLY JSON in ```json ... ``` with schema: { "parts": [ { "name": string, "shape": "box"|"sphere"|"cylinder"|"cone", "pos": [x, y, z], "scale": [sx, sy, sz], "color": "#RRGGBB", "emissive": number (0..1) } ] }. Center around origin, y>=0.',
+              'You are a stylized low-poly 3D game asset technical artist. Compose the target 3D object using 5 to 12 articulated 3D primitives. Return ONLY JSON in ```json ... ``` with schema: { "parts": [ { "name": string, "shape": "box"|"sphere"|"cylinder"|"cone", "pos": [x, y, z], "scale": [sx, sy, sz], "color": "#RRGGBB", "emissive": number (0..1) } ] }. "pos" is the middle of a part and "scale" its full width, height and depth. Center around origin; the object stands on y = 0 and faces +z. Every part touches or slightly overlaps the part it belongs to: nothing floats, no gap shows at a joint, no part hides wholly inside another.',
             userPrompt: `Design a stylized game-ready 3D asset for "${label}": ${effectivePrompt}`
           });
           const parsed3d = extractJsonObjectFromText(brain3dRes?.text);
@@ -2254,6 +2274,8 @@ export class MultimodalByokHub {
       if (!parts3d) {
         parts3d = buildParametric3dParts(slotId, label, effectivePrompt);
       }
+      // A model put at numbers is joined where it floats loose, and stood on the ground.
+      parts3d = settleParametricParts(parts3d);
 
       const ts3d = Date.now();
       const glbBuffer = compilePartsToGlbBuffer(parts3d);
@@ -2828,6 +2850,31 @@ function compileAcousticRecipeToWav(recipe, kind = 'audio_sfx') {
   header.write('data', 36);
   header.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([header, pcm]);
+}
+
+/**
+ * The parts of a parametric model, each moved so that none floats loose and the model stands on y = 0, by Wing's
+ * check of models (`settleParts`): a language model asked for a model in one go puts its parts at numbers, and its
+ * heads and roofs floated above what they belong to. The parts keep their shapes, sizes and colours.
+ */
+export function settleParametricParts(parts = []) {
+  const list = (Array.isArray(parts) ? parts : []).slice(0, 16);
+  const placeOf = p => (Array.isArray(p.pos) && p.pos.length === 3 ? p.pos.map(Number) : [0, 0.5, 0]);
+  const sizeOf = p =>
+    Array.isArray(p.scale) && p.scale.length === 3 ? p.scale.map(v => Math.max(0.05, Number(v) || 1)) : [1, 1, 1];
+  const shapes = list.map(p => {
+    const geom = buildPrimitiveGeometry(['box', 'sphere', 'cylinder', 'cone'].includes(p.shape) ? p.shape : 'box');
+    const [place, size] = [placeOf(p), sizeOf(p)];
+    const points = [];
+    for (let i = 0; i < geom.pos.length; i += 3) points.push([0, 1, 2].map(k => geom.pos[i + k] * size[k] + place[k]));
+    return { points };
+  });
+  if (shapes.some(shape => !shape.points.every(point => point.every(Number.isFinite)))) return list;
+  const shifts = settleParts(shapes);
+  return list.map((p, i) => ({
+    ...p,
+    pos: placeOf(p).map((value, k) => Math.round((value + shifts[i][k]) * 1000) / 1000)
+  }));
 }
 
 function buildParametric3dParts(slotId, label, prompt = '') {
