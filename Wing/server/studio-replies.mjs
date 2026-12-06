@@ -6,6 +6,7 @@
 import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { reviewLine } from './game-review.mjs';
+import { feelIsThin } from './playtest.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -45,7 +46,20 @@ export function playtestLine(playtests = []) {
   const line = last.checkOnly
     ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
     : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
-  return [line, selfPlayLine(last), artLine(last), journeyLine(last)].filter(Boolean).join('\n');
+  return [line, selfPlayLine(last), feelLine(last), artLine(last), journeyLine(last)].filter(Boolean).join('\n');
+}
+
+/**
+ * How the game answered its player while it played itself, as the creator reads it: feedback effects and sounds a
+ * minute and how much of the screen moved, marked when that is little; empty without a self-play.
+ */
+export function feelLine(playtest) {
+  const feel = playtest?.autoplay?.feel;
+  if (!feel) return '';
+  const moved = Math.round(feel.moved * 1000) / 10;
+  return `- **手感**：自动试玩时每分钟 ${feel.perMinute.feedback} 次动效、${feel.perMinute.sounds} 个音效，半秒内画面有 ${moved}% 在动${
+    feelIsThin(feel) ? '（偏少，已告诉 AI）' : ''
+  }`;
 }
 
 /**

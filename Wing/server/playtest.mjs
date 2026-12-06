@@ -317,7 +317,13 @@ export async function playtestGame({
         ]
       : [];
     return {
-      shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : []), ...walkShots],
+      shots: [
+        ...shots,
+        ...(autoplay?.sceneShots || []),
+        ...(autoplay?.shot ? [autoplay.shot] : []),
+        ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
+        ...walkShots
+      ],
       ...(walked ? { journey: walked, shell: walked.shell } : {}),
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
@@ -670,6 +676,16 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash, dimmed
     // all over, as the end is read the moment it is reported.
     if (ended) await settle(page);
+    // Four moments of the self-play a sixth of a second apart, in one picture: stills hide what moves, and a game whose
+    // characters stand frozen looked as finished as one that lives. Then what the game did to answer its player.
+    const moments = [];
+    for (let at = 0; at < 4; at++) {
+      if (at) await page.waitForTimeout(160);
+      moments.push(await page.screenshot());
+    }
+    const motion = motionSheet(moments, path.join(outDir, '8-motion.png'));
+    const answered = await page.evaluate(() => window.__wingController?.getFeelReport?.() ?? null).catch(() => null);
+    const feel = answered ? feelOf(answered, motion.moved) : null;
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
@@ -698,6 +714,17 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       overlaps: [...overlaps.values()],
       promised: [...promised.values()],
       sceneShots,
+      ...(feel ? { feel } : {}),
+      ...(motion.file
+        ? {
+            motionShot: {
+              name: '8-motion.png',
+              label: '动态',
+              says: 'four moments of the self-play a sixth of a second apart, left to right then top to bottom: what moves between them',
+              file: motion.file
+            }
+          }
+        : {}),
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
@@ -708,6 +735,83 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
   } finally {
     await page.close().catch(() => {});
   }
+}
+
+/**
+ * Four pictures of a stage, side by side two by two at half their size, written to `file`; with how much of the
+ * stage changed from the first to the last, as the share of its pixels that moved. `file` is null when the pictures
+ * could not be read.
+ */
+export function motionSheet(buffers, file) {
+  try {
+    const frames = buffers.map(buffer => decodePngToRgba(buffer));
+    const { width, height } = frames[0];
+    const half = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
+    const out = Buffer.alloc(half.width * 2 * half.height * 2 * 4);
+    frames.forEach((frame, at) => {
+      const left = (at % 2) * half.width;
+      const top = Math.floor(at / 2) * half.height;
+      for (let y = 0; y < half.height; y++) {
+        for (let x = 0; x < half.width; x++) {
+          const from = (y * 2 * frame.width + x * 2) * 4;
+          const to = ((top + y) * half.width * 2 + left + x) * 4;
+          out.set(frame.rgba.subarray(from, from + 4), to);
+        }
+      }
+    });
+    fs.writeFileSync(file, encodeRgbaToPng(half.width * 2, half.height * 2, out));
+    // Every fourth pixel of each moment against the one before: the most that changed between two of them. A thing that
+    // swings back and forth may stand where it stood a half second earlier.
+    let moved = 0;
+    for (let at = 1; at < frames.length; at++) {
+      const [before, after] = [frames[at - 1], frames[at]];
+      let changed = 0;
+      let counted = 0;
+      for (let pixel = 0; pixel < before.rgba.length && pixel < after.rgba.length; pixel += 16) {
+        counted++;
+        const difference =
+          Math.abs(before.rgba[pixel] - after.rgba[pixel]) +
+          Math.abs(before.rgba[pixel + 1] - after.rgba[pixel + 1]) +
+          Math.abs(before.rgba[pixel + 2] - after.rgba[pixel + 2]);
+        if (difference > 48) changed++;
+      }
+      if (counted) moved = Math.max(moved, changed / counted);
+    }
+    return { file, moved: Math.round(moved * 1000) / 1000 };
+  } catch {
+    return { file: null, moved: 0 };
+  }
+}
+
+/**
+ * What a game did to answer its player while it played itself, per minute of its own time: its feedback (tweens,
+ * bursts, shakes, flashes, hit stops, Wing's juice and actors' actions) and its sounds, with the counts, the actors
+ * Wing animates against the pictures drawn bare, and the share of the stage that moved.
+ */
+export function feelOf(report, moved = 0) {
+  const minutes = Math.max(1 / 60, (Number(report.seconds) || 0) / 60);
+  const feedback =
+    report.tweens + report.bursts + report.shakes + report.flashes + report.hitStops + report.juice + report.acts;
+  return {
+    seconds: Math.round(Number(report.seconds) || 0),
+    counts: Object.fromEntries(
+      [
+        'tweens',
+        'bursts',
+        'shakes',
+        'flashes',
+        'hitStops',
+        'juice',
+        'acts',
+        'sounds',
+        'music',
+        'slotActors',
+        'images'
+      ].map(key => [key, Number(report[key]) || 0])
+    ),
+    perMinute: { feedback: Math.round(feedback / minutes), sounds: Math.round(report.sounds / minutes) },
+    moved
+  };
 }
 
 /**
@@ -868,6 +972,33 @@ export function journeyLines(journey) {
   return lines;
 }
 
+/** How little a game may answer its player before Wing says so: feedback and sounds a minute, and the stage moving. */
+export const FEEL_FLOOR = { feedback: 20, sounds: 15, moved: 0.005 };
+
+/** Whether what a game did to answer its player while it played itself is too little for a game a player feels. */
+export function feelIsThin(feel) {
+  return Boolean(
+    feel &&
+      (feel.perMinute.feedback < FEEL_FLOOR.feedback ||
+        feel.perMinute.sounds < FEEL_FLOOR.sounds ||
+        feel.moved < FEEL_FLOOR.moved)
+  );
+}
+
+/** What a playtest says of a game's feel: what it did to answer its player, and what moved. */
+function feelLines(feel) {
+  if (!feel) return [];
+  const c = feel.counts;
+  return [
+    `To answer its player while it played itself (${feel.seconds} seconds of its time), the game made ${c.tweens} tweens, ${c.bursts} bursts, ${c.shakes} shakes, ${c.flashes} flashes, ${c.hitStops} hit stops, ${c.juice} of Wing's juice and ${c.acts} actions of its actors: ${feel.perMinute.feedback} a minute. It played ${c.sounds} sounds (${feel.perMinute.sounds} a minute). It placed ${c.slotActors} things as slot actors, which Wing brings to life, and drew ${c.images} pictures bare. Between the four moments of 8-motion.png, ${Math.round(feel.moved * 1000) / 10}% of the stage changed.`,
+    ...(feelIsThin(feel)
+      ? [
+          'That is too little for a game a player feels: every action, hit, gain and loss shows and sounds (see Feel in AGENTS.md), what is alive moves, and a character is a slot actor (wing.slot2d, wing.act) rather than a picture that never moves.'
+        ]
+      : [])
+  ];
+}
+
 /** What a playtest saw while the game played itself, and which systems of the plan it saw at work. */
 function selfPlayLines(autoplay, systems = []) {
   if (!autoplay) return [];
@@ -902,6 +1033,7 @@ function selfPlayLines(autoplay, systems = []) {
     ...(autoplay.errors?.length
       ? [`Errors while playing itself:\n${autoplay.errors.map(error => '- ' + error).join('\n')}`]
       : []),
+    ...feelLines(autoplay.feel),
     ...(systems.some(system => !system.later)
       ? [
           `The systems of plan.json, by the values their checks name: ${systems

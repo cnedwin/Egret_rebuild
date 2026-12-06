@@ -922,6 +922,25 @@ function createWingController(mode, initialConfig, kit = null) {
     return source ? slots[source] : null;
   }
   let bgmAudioEl = null;
+  /**
+   * What the game does to answer its player, counted since the page opened: tweens, bursts, shakes, flashes and hit
+   * stops, sounds and music, Wing's juice, actions of its actors, and the pictures it drew as slot actors or as bare
+   * images. A playtest reads them per minute of self-play (`getFeelReport`).
+   */
+  const feel = {
+    tweens: 0,
+    bursts: 0,
+    shakes: 0,
+    flashes: 0,
+    hitStops: 0,
+    sounds: 0,
+    music: 0,
+    juice: 0,
+    acts: 0,
+    slotActors: 0,
+    images: 0
+  };
+  const FEEL_CALLS = { tween: 'tweens', burst: 'bursts', shake: 'shakes', flash: 'flashes', hitStop: 'hitStops' };
   /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
   const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
   /** The music slot whose file plays as `bgmAudioEl`. */
@@ -2349,6 +2368,7 @@ function createWingController(mode, initialConfig, kit = null) {
       return registerEntity(node, { ...meta, source: parseCallerLine() });
     },
     slot2d(slotId, opts = {}) {
+      feel.slotActors += 1;
       const g = runtime.rawGame;
       const x = opts.x ?? 0;
       const y = opts.y ?? 0;
@@ -2404,6 +2424,7 @@ function createWingController(mode, initialConfig, kit = null) {
      * (`city`) until their own slot holds one.
      */
     slot3d(slotId, opts = {}) {
+      feel.slotActors += 1;
       const g = runtime.rawGame;
       const x = opts.x ?? 0;
       const y = opts.y ?? 0;
@@ -2474,6 +2495,7 @@ function createWingController(mode, initialConfig, kit = null) {
      * standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
      */
     act(thing, action) {
+      feel.acts += 1;
       const name = String(action || '');
       const standIn = thing && typeof thing === 'object' ? standInHolders.get(thing) : null;
       if (standIn) {
@@ -2519,6 +2541,7 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     juice: {
       popup(x, y, text, opts = {}) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || runtime.replaying) return;
         try {
@@ -2551,6 +2574,7 @@ function createWingController(mode, initialConfig, kit = null) {
         } catch {}
       },
       squash(node, sx = 1.28, sy = 0.74, seconds = 0.16) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || !node) return;
         try {
@@ -2565,6 +2589,7 @@ function createWingController(mode, initialConfig, kit = null) {
         } catch {}
       },
       trail(x, y, opts = {}) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || runtime.mode !== '2d' || runtime.replaying) return;
         try {
@@ -2629,6 +2654,7 @@ function createWingController(mode, initialConfig, kit = null) {
         });
       },
       banner(title, subtitle = '', accentColor = 0xfde047, holdSeconds = 1.6) {
+        feel.juice += 1;
         // A colour is a number, 0xRRGGBB, as everywhere in the engine; a CSS colour string is still read.
         const accentCss = typeof accentColor === 'number' ? cssColor(accentColor) : String(accentColor);
         if (typeof document === 'undefined' || runtime.replaying) return;
@@ -3324,6 +3350,7 @@ function createWingController(mode, initialConfig, kit = null) {
       const origMusicStop = typeof music.stop === 'function' ? music.stop.bind(music) : () => {};
       let asked = null;
       music.play = mood => {
+        feel.music += 1;
         asked = { mood };
         return bgmAudioEl ? Promise.resolve() : origMusicPlay(mood);
       };
@@ -3344,24 +3371,36 @@ function createWingController(mode, initialConfig, kit = null) {
         if (initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) playBgm(initUrl, initSlotId);
       }
     }
-    rawGame.sfx.play = (name, opts) => {
-      try {
-        const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
-        if (replacement) {
-          // The slot's file plays in place of the game's own sound, at the volume the game asked for.
-          const clip = new Audio(replacement);
-          clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
-          clip.play().catch(() => {});
+    // The game's sounds are wrapped once, however often a scene sets the game up again: wrapped again, each sound went
+    // through every wrapper.
+    if (!rawGame.sfx.play.__wingSfx) {
+      rawGame.sfx.play = (name, opts) => {
+        feel.sounds += 1;
+        try {
+          const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
+          if (replacement) {
+            // The slot's file plays in place of the game's own sound, at the volume the game asked for.
+            const clip = new Audio(replacement);
+            clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
+            clip.play().catch(() => {});
+            return undefined;
+          }
+          return origSfxPlay(name, opts);
+        } catch {
           return undefined;
         }
-        return origSfxPlay(name, opts);
-      } catch {
-        return undefined;
-      }
-    };
+      };
+      rawGame.sfx.play.__wingSfx = true;
+    }
 
     const wrapped = new Proxy(rawGame, {
       get(target, prop) {
+        if (Object.hasOwn(FEEL_CALLS, prop) && typeof target[prop] === 'function') {
+          return (...args) => {
+            feel[FEEL_CALLS[prop]] += 1;
+            return target[prop](...args);
+          };
+        }
         if (prop === 'keys') return interceptor.keysProxy;
         if (prop === 'pointer') return interceptor.pointerProxy;
         if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
@@ -3371,6 +3410,7 @@ function createWingController(mode, initialConfig, kit = null) {
           // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
           // that cannot be read stands as a plain box and is reported, rather than stopping the whole game.
           return async (url, options = {}) => {
+            feel.images += 1;
             const address =
               typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
                 ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
@@ -3918,6 +3958,8 @@ function createWingController(mode, initialConfig, kit = null) {
   const api = {
     shell,
     getShellReport: () => shell.report(),
+    /** What the game did to answer its player since the page opened, and over how many seconds of its own time. */
+    getFeelReport: () => ({ seconds: Number(runtime.rawGame?.time) || 0, ...feel }),
     /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
     sceneMeta: () =>
       Array.from(sceneDefs.values()).map(scene => ({

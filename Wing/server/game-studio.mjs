@@ -349,6 +349,9 @@ to a result.
    \`game.tween(thing).to({ ... }, seconds, 'quadOut')\` rather than jump, a hit throws \`game.burst\` and shakes the
    view (\`game.shake\`, and \`game.hitStop\` for a hard one), a win or a loss flashes (\`game.flash\`), each plays a
    \`game.sfx\` sound, and the interface counts its numbers up${mode === '3d' ? '' : ' (`wing.juice.popup` shows a number where it was won)'}.
+   Characters and creatures are slot actors (\`${mode === '3d' ? 'wing.slot3d' : 'wing.slot2d'}\`, with \`wing.act(thing, 'attack')\` as
+   they act), which Wing brings to life. Wing counts what the game does to answer its player while it plays itself, and
+   looks at four moments of it a sixth of a second apart: a game of still pictures reads as unfinished.
 5. **Life.** The other side acts on its own, by the same rules as the player: rivals, enemies and the world have
    behaviours or an AI of their own.
 ${
@@ -1932,7 +1935,12 @@ export async function runStudio({
  */
 function stageReport(seen) {
   if (!seen?.shell) return undefined;
-  return { ...seen.shell, standIns: seen.art?.standIns ?? [], hanLeft: seen.journey?.language?.left ?? [] };
+  return {
+    ...seen.shell,
+    standIns: seen.art?.standIns ?? [],
+    hanLeft: seen.journey?.language?.left ?? [],
+    feel: seen.autoplay?.feel
+  };
 }
 
 /**

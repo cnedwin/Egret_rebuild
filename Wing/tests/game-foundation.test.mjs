@@ -8,12 +8,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
 import { describePlaytest, playtestGame } from '../server/playtest.mjs';
-import { journeyLine } from '../server/studio-replies.mjs';
+import { feelLine, journeyLine } from '../server/studio-replies.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
 
 const WALKED = `import { wingPlay } from '/runtime/wing-sdk.mjs';
 let shown = 0;
+let box = null;
 await wingPlay({
   width: 960,
   height: 540,
@@ -28,9 +29,17 @@ await wingPlay({
         g.text('海湾里的贝壳', { x: 480, y: 200 });
         g.text(w.text('score', { n: 3 }), { x: 480, y: 260 });
         w.text('ghost');
+        box = g.rect(100, 420, 40, 40, 0xffcc00);
+        w.slot2d('hero', { x: 480, y: 420, width: 48, height: 48 });
         if (w.autoplay) w.progress.save('auto', { at: 'beach' });
       },
-      update() { shown += 1; }
+      update(seconds, g) {
+        shown += 1;
+        if (shown % 12 === 0) {
+          g.tween(box).to({ x: box.x > 400 ? 100 : 800 }, 0.3, 'quadOut');
+          g.sfx.play('click');
+        }
+      }
     });
     wing.scenes.register('shop', { setup(g, w) { g.text(w.text('shop'), { x: 480, y: 200 }); } });
     await wing.scenes.start('title', game);
@@ -102,6 +111,17 @@ test('after its self-play, Wing walks through a game as a returning player would
   assert.match(told, /The self-play had saved \(auto\), and the front offered: 继续, 设置, 制作人员\./);
   assert.match(told, /these words on `beach` were still Chinese: 「海湾里的贝壳」/);
   assert.match(told, /keys the strings table lacks: ghost/);
+  // What it did to answer its player while it played itself, and four moments of it.
+  const { feel } = seen.autoplay;
+  assert.ok(feel.counts.tweens > 0 && feel.counts.sounds > 0, JSON.stringify(feel));
+  assert.equal(feel.counts.slotActors, 1);
+  assert.ok(feel.moved > 0, JSON.stringify(feel));
+  assert.ok(seen.shots.some(shot => shot.name === '8-motion.png'));
+  assert.match(
+    describePlaytest(seen),
+    /To answer its player while it played itself \(\d+ seconds of its time\), the game made \d+ tweens/
+  );
+  assert.match(feelLine(seen), /^- \*\*手感\*\*：自动试玩时每分钟 \d+ 次动效、\d+ 个音效，半秒内画面有 [\d.]+% 在动/);
   assert.equal(
     journeyLine(seen),
     '- **全流程**：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”'

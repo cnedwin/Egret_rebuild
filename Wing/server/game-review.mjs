@@ -16,7 +16,13 @@ const REVIEW_PICTURES = 8;
 export function reviewPictures(seen) {
   const shots = Array.isArray(seen?.shots) ? seen.shots : [];
   const rank = shot =>
-    /autoplay/.test(shot.name) ? 0 : /^5-scene/.test(shot.name) ? 1 : /^6-screen|^7-language/.test(shot.name) ? 2 : 3;
+    /autoplay|motion/.test(shot.name)
+      ? 0
+      : /^5-scene/.test(shot.name)
+        ? 1
+        : /^6-screen|^7-language/.test(shot.name)
+          ? 2
+          : 3;
   return [...shots].sort((a, b) => rank(a) - rank(b)).slice(0, REVIEW_PICTURES);
 }
 

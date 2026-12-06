@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
+import { feelIsThin } from './playtest.mjs';
 
 /** The source of a game's modules under `src/`, each with its path from the folder. */
 function sources(dir) {
@@ -82,6 +83,7 @@ export const READINESS_ITEMS = [
   { id: 'onboarding', label: '新手引导' },
   { id: 'music', label: '音乐' },
   { id: 'sounds', label: '音效' },
+  { id: 'feel', label: '手感（动效与音效）' },
   { id: 'tests', label: '规则测试' },
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
@@ -174,6 +176,18 @@ export function readiness(dir, known = {}) {
     `${sfxNames.size} distinct sounds played, ${kinds('audio_sfx')} sound slots`,
     'Give every action, hit, gain, loss and button its sound with `game.sfx.play(name)`, defining new ones with `game.sfx.define` where the built-in names do not fit.'
   );
+  // How the game answered its player while it played itself, judged once a playtest has seen it.
+  const feel = shown?.feel;
+  if (feel) {
+    add(
+      'feel',
+      !feelIsThin(feel),
+      `${feel.perMinute.feedback} feedback effects and ${feel.perMinute.sounds} sounds a minute of self-play; ${
+        Math.round(feel.moved * 1000) / 10
+      }% of the stage moved in half a second; ${feel.counts.slotActors} slot actors, ${feel.counts.images} bare pictures`,
+      'Make every action, hit, gain and loss show and sound: `game.tween`, `game.burst`, `game.shake`, `game.flash`, `wing.juice`, `game.sfx.play`. Place characters and creatures as slot actors (`wing.slot2d`, `wing.act`) so that they breathe, turn, act and flinch.'
+    );
+  }
   const tests = known.tests;
   add(
     'tests',

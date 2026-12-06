@@ -104,7 +104,8 @@ const state = { score: 0 };
 test('a bare game misses what players expect, and a game built in part is asked for its foundation alone', t => {
   const dir = game(t, { 'src/main.ts': "game.text('开始', { x: 1 });\n" });
   const result = readiness(dir, {});
-  assert.equal(result.total, READINESS_ITEMS.length);
+  // Feel is judged only once a playtest has seen the game play itself.
+  assert.equal(result.total, READINESS_ITEMS.length - 1);
   const missing = result.items.filter(item => !item.ok).map(item => item.id);
   for (const id of ['languages', 'front', 'phone', 'saves', 'credits', 'onboarding', 'music', 'tests', 'design']) {
     assert.ok(missing.includes(id), id);
@@ -152,6 +153,22 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     ['languages', 'art']
   );
   assert.match(seen.items[0].saw, /in English the screen still showed 3 words of Chinese/);
+  // Once a playtest has seen the game play itself, its feel counts: a game of still pictures and few sounds is not ready.
+  const feel = (feedback, sounds, moved) => ({
+    seconds: 20,
+    counts: { slotActors: 0, images: 6 },
+    perMinute: { feedback, sounds },
+    moved
+  });
+  const still = readiness(dir, { tests, shell: { feel: feel(6, 3, 0.001) } });
+  assert.equal(still.total, 13);
+  const item = still.items.find(entry => entry.id === 'feel');
+  assert.equal(item.ok, false);
+  assert.match(item.saw, /^6 feedback effects and 3 sounds a minute of self-play; 0\.1% of the stage moved/);
+  assert.equal(
+    readiness(dir, { tests, shell: { feel: feel(60, 40, 0.05) } }).items.find(entry => entry.id === 'feel').ok,
+    true
+  );
 });
 
 test('a whole game is asked once for what it lacks, and the reply counts what it has', async t => {
