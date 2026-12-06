@@ -3037,7 +3037,7 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   // walk after the self-play.
   assert.deepEqual(
     second.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '7-language.png']
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png']
   );
   for (const picture of second.pictures) assert.ok(picture.bytes > 5000, picture.file);
   const reviews = agent.calls().filter(call => call.specification.includes('PLAYTEST'));
@@ -3047,7 +3047,7 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     assert.match(review.specification, new RegExp(`PLAYTEST, round ${index + 1}`));
     assert.match(review.specification, /Frames per second/);
     assert.ok(review.args.includes('resume') && review.args.includes('thread-studio-1'));
-    assert.equal(review.pictures.length, 5);
+    assert.equal(review.pictures.length, 6);
     assert.equal(path.basename(review.pictures.at(-1).file), '7-language.png');
   });
   // Then a session that did not build the game reviews it: it only reads, keeps no session, and gets its pictures
@@ -3090,7 +3090,7 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   assert.match(review.specification, /compare it with what the creator asked in AGENTS\.md/);
   assert.deepEqual(
     review.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '7-language.png']
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png']
   );
   for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);

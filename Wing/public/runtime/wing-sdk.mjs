@@ -283,7 +283,13 @@ function createWingShell(deps) {
   const problems = [];
   // The language the game is written in first: the one it starts in, and the one a word without a translation shows.
   const primary = SHELL_LANGUAGES.includes(boot.language) ? boot.language : 'zh';
-  const asked = typeof window !== 'undefined' ? new URLSearchParams(window.location?.search || '').get('lang') : null;
+  // A page may ask for a language (`?lang=en`), as a playtest does. A mini-game has a window but no URLSearchParams.
+  let asked = null;
+  try {
+    if (typeof window !== 'undefined' && typeof URLSearchParams !== 'undefined') {
+      asked = new URLSearchParams(window.location?.search || '').get('lang');
+    }
+  } catch {}
   const defaults = () => ({ music: 0.8, sfx: 0.9, voice: 1, language: primary, calm: false });
   const settingsStore = openShellStore(
     kit,
