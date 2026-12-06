@@ -298,6 +298,11 @@ function createWingController(mode, initialConfig) {
   let heroShieldTimer = 0;
   const sceneDefs = new Map();
   let activeSceneId = null;
+  // The screen whose setup ran last (`wing.scenes.start`), how many setups have run, and whether a change of screen
+  // is being set up a second time.
+  let readySceneId = null;
+  let sceneSetups = 0;
+  let sceneRetried = false;
   const funnelEvents = [];
   const activeTelegraphs = [];
   let activeDraftOverlay = null;
@@ -2012,9 +2017,12 @@ function createWingController(mode, initialConfig) {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
           currentScene: activeSceneId
         });
+        const id = activeSceneId;
         if (cur?.setup) {
           await cur.setup(wrappedGame || runtime.wrappedGame, wing);
         }
+        sceneSetups += 1;
+        readySceneId = id;
       },
       async goto(nextSceneId) {
         if (!sceneDefs.has(nextSceneId)) return;
@@ -2025,12 +2033,32 @@ function createWingController(mode, initialConfig) {
           currentScene: activeSceneId
         });
         if (runtime.rawGame && !runtime.replaying) {
+          const setups = sceneSetups;
           await runtime.rawGame.restart();
+          if (activeSceneId !== nextSceneId) return;
+          // A game that sets its screens up without `start` shows this one now.
+          if (sceneSetups === setups) readySceneId = nextSceneId;
+          // A second change in the frame of the first joins its restart, which set up the first screen: a table's
+          // update went to the result and its self-play on to the next hand, and the table's update then ran on
+          // texts its setup had not made. This screen is set up by a restart of its own.
+          else if (readySceneId !== nextSceneId && !sceneRetried) {
+            sceneRetried = true;
+            try {
+              await runtime.rawGame.restart();
+            } finally {
+              sceneRetried = false;
+            }
+          }
+        } else {
+          // A replay changes the screen without a restart, as before.
+          readySceneId = nextSceneId;
         }
       },
       step(dt, wrappedGame) {
         const cur = activeSceneId ? sceneDefs.get(activeSceneId) : null;
-        if (cur?.update) {
+        // A screen is updated once its setup has run: not on what the screen before it left, nor before it is made.
+        // A game that never calls `start` is updated as before.
+        if (cur?.update && (sceneSetups === 0 || activeSceneId === readySceneId)) {
           cur.update(dt, wrappedGame || runtime.wrappedGame, wing);
         }
       },

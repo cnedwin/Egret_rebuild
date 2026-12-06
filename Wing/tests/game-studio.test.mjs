@@ -2360,13 +2360,14 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
       '  width: 960,',
       '  height: 540,',
       '  setup(game) {',
-      "    game.text('台湾十六张麻将', { x: 480, y: 40, size: 40, align: 'center', bold: true });",
-      "    game.text('台湾十六张麻将', { x: 482, y: 42, size: 40, align: 'center', bold: true, color: 0x000000 });",
-      "    game.text('小美', { x: 470, y: 48, size: 32 });",
-      "    game.text('藏起来的字', { x: 470, y: 48, size: 32 }).visible = false;",
-      "    const gone = game.text('拿走的字', { x: 470, y: 48, size: 32 });",
+      // Words measured for crossing are Latin: the Ubuntu runner, without Chinese fonts, made no box for Chinese ones.
+      "    game.text('MAHJONG NIGHT', { x: 480, y: 40, size: 40, align: 'center', bold: true });",
+      "    game.text('MAHJONG NIGHT', { x: 482, y: 42, size: 40, align: 'center', bold: true, color: 0x000000 });",
+      "    game.text('Mei', { x: 470, y: 48, size: 32 });",
+      "    game.text('Hidden words', { x: 470, y: 48, size: 32 }).visible = false;",
+      "    const gone = game.text('Words taken away', { x: 470, y: 48, size: 32 });",
       '    gone.parent?.removeChild(gone);',
-      "    game.text('分数 0', { x: 40, y: 480, size: 24 });",
+      "    game.text('Score 0', { x: 40, y: 480, size: 24 });",
       "    game.text('车手选择将在后续开放。', { x: 40, y: 400, size: 20 });",
       "    game.button('终卷判词 · 待展', { x: 760, y: 480, width: 200, height: 44 }, () => {});",
       "    game.text('首领将在第二阶段展开', { x: 40, y: 300, size: 20 }).visible = false;",
@@ -2382,13 +2383,75 @@ test('a playtest finds words drawn over other words, but not a shadow, a hidden 
   });
   assert.equal(seen.bootError, '');
   assert.deepEqual(seen.errors, []);
-  assert.deepEqual(seen.overlaps, [{ a: '台湾十六张麻将', b: '小美', where: '1-opening.png' }]);
-  assert.match(describePlaytest(seen), /「台湾十六张麻将」 over 「小美」 \(picture 1\)/);
+  assert.deepEqual(seen.overlaps, [{ a: 'MAHJONG NIGHT', b: 'Mei', where: '1-opening.png' }]);
+  assert.match(describePlaytest(seen), /「MAHJONG NIGHT」 over 「Mei」 \(picture 1\)/);
   // A text and a button's label that promise work to come; a hidden text is not read.
   assert.deepEqual(seen.promised, [
     { words: '车手选择将在后续开放。', where: '1-opening.png' },
     { words: '终卷判词 · 待展', where: '1-opening.png' }
   ]);
+});
+
+test('a screen changed twice in one frame is set up before it is updated', { skip }, async t => {
+  // The tabletop skeleton's table went to its result and its self-play on to the next hand in one frame: the second
+  // change joined the first's restart, and on a slower runner the table's update ran on texts it had not made yet.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'two-changes';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let switched = false;',
+      'let setups = 0;',
+      'let label: { text: string } | null = null;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  async setup(game, wing) {',
+      '    wing.scenes.register("first", {',
+      '      setup(g) { g.text("first", { x: 100, y: 100 }); },',
+      '      update(seconds, g, w) {',
+      '        time += seconds;',
+      '        if (!switched && time > 0.5) {',
+      '          switched = true;',
+      '          void w.scenes.goto("between");',
+      '          void w.scenes.goto("last");',
+      '        }',
+      '      }',
+      '    });',
+      '    wing.scenes.register("between", { setup(g) { g.text("between", { x: 100, y: 100 }); } });',
+      '    wing.scenes.register("last", {',
+      '      setup(g) { setups += 1; label = g.text("last", { x: 100, y: 100 }); },',
+      '      update() { label!.text = "last " + setups; }',
+      '    });',
+      '    await wing.scenes.start("first", game);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    wing.scenes.step(seconds, game);',
+      '    wing.state({ scene: wing.scenes.current, setups });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'two-changes'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.state.scene, 'last');
+  assert.ok(seen.state.setups >= 1, JSON.stringify(seen.state));
 });
 
 test('the last picture of a self-play that ended waits for the end screen to settle', { skip }, async t => {

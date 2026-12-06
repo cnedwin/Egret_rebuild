@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A game's screen is updated only once it is set up",
+    "body": "Two changes of screen in one frame shared one restart, which set up only the first screen, and the second was then updated on texts it had not made. The tabletop skeleton did this when its table went to the result while its self-play went on to the next hand, and a mahjong game an agent made reported objects used after they were disposed. A screen is now updated only after its setup has run, and a screen changed to in the frame of another change is set up by a restart of its own. A game that never calls wing.scenes.start is updated as before."
+  },
+  "zh": {
+    "title": "游戏的场景布置好之后才更新",
+    "body": "同一帧里的两次场景切换会共用一次重启，这次重启只布置了第一个场景，第二个场景随后在它还没做出的文字上被更新。桌游骨架的牌桌转到结算画面时，自动试玩在同一帧里又去了下一局，就会出现这种情况；一个 Agent 做的麻将游戏也报过对象释放后还在使用的错误。现在场景要等它的 setup 运行过才会更新，在另一次切换的同一帧里切换到的场景会单独再重启一次来布置。从不调用 wing.scenes.start 的游戏照旧更新。"
+  }
+}
