@@ -119,7 +119,7 @@ test('a bare game misses what players expect, and a game built in part is asked 
   assert.match(prompt, /^Wing checked the game against what a game ready for players has/);
   assert.match(prompt, /- 中英双语: strings has 0 rows/);
   assert.match(prompt, /`pauseButton: true`/);
-  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/11 项（还差：中英双语、标题页的设置与制作人员、/);
+  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/12 项（还差：中英双语、标题页的设置与制作人员、/);
 });
 
 test('a game with the foundation, its saves, credits, hints, music, sounds, tests, design and art is ready', t => {
@@ -128,21 +128,30 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     'design.md': DESIGN,
     'tables.json': { strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } }
   });
-  const result = readiness(dir, { tests: { files: ['tests/a.test.ts'], passed: 3, failed: [] }, undrawn: [] });
+  const tests = { files: ['tests/a.test.ts'], passed: 3, failed: [], balance: [{ runs: 12, wins: 0.5 }] };
+  const result = readiness(dir, { tests, undrawn: [] });
   assert.deepEqual(
     result.items.filter(item => !item.ok).map(item => `${item.id}: ${item.saw}`),
     []
   );
-  assert.equal(readinessLine(result), '- **上线准备**：11/11 项，全部具备');
-  // What the stage saw counts: a key the strings table lacks, or a stand-in on the screen.
+  assert.equal(readinessLine(result), '- **上线准备**：12/12 项，全部具备');
+  // A game whose tests measure no balance lacks that item alone.
+  assert.deepEqual(
+    readiness(dir, { tests: { ...tests, balance: undefined } })
+      .items.filter(item => !item.ok)
+      .map(item => item.id),
+    ['balance']
+  );
+  // What the stage saw counts: a key the strings table lacks, words still Chinese in English, a stand-in shown.
   const seen = readiness(dir, {
-    tests: { files: ['tests/a.test.ts'], passed: 3, failed: [] },
-    shell: { missingText: ['wave'], standIns: ['hero'] }
+    tests,
+    shell: { missingText: ['wave'], standIns: ['hero'], hanLeft: ['海湾', '贝壳', '潮水'] }
   });
   assert.deepEqual(
     seen.items.filter(item => !item.ok).map(item => item.id),
     ['languages', 'art']
   );
+  assert.match(seen.items[0].saw, /in English the screen still showed 3 words of Chinese/);
 });
 
 test('a whole game is asked once for what it lacks, and the reply counts what it has', async t => {
@@ -163,7 +172,8 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
       fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
       fs.writeFileSync(
         path.join(dir, 'tests', 'shell.test.ts'),
-        "import test from 'node:test';\ntest('a shell', () => {});\n"
+        "import test from 'node:test';\ntest('a shell', () => {});\n" +
+          "test('twelve runs', t => t.diagnostic('balance ' + JSON.stringify({ runs: 12, wins: 0.5 })));\n"
       );
       fs.writeFileSync(
         path.join(dir, 'wing.game.json'),
@@ -205,5 +215,5 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
   ]) {
     assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
   }
-  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：11/11 项，全部具备');
+  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：12/12 项，全部具备');
 });

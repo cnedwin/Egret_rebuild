@@ -36,7 +36,7 @@ export const DESIGN_SECTIONS = [
   },
   {
     heading: '验收',
-    what: 'for each system of plan.json, by its name: what the player does and sees when it works, and the value of the state that shows it'
+    what: "for each system of plan.json, by its name: what the player does and sees when it works, and the value of the state that shows it; then the balance targets a balance test holds the game to: how long a run lasts, how often each side wins, how the game's resources grow"
   }
 ];
 

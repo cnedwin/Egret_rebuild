@@ -305,7 +305,8 @@ function createWingShell(deps) {
     missingText: new Set(),
     untranslated: new Set(),
     saves: 0,
-    loads: 0
+    loads: 0,
+    frontItems: []
   };
   let theme = { panel: 0x172033, accent: 0x2f7dd1 };
   let systemCalm = null;
@@ -735,6 +736,7 @@ function createWingShell(deps) {
       { text: words('settings'), tap: () => openSettings() },
       { text: words('credits'), tap: () => openCredits() }
     ];
+    report.frontItems = items.map(item => item.text);
     const width = runtime.designWidth || 960;
     const height = runtime.designHeight || 540;
     const y = typeof declared === 'object' && Number.isFinite(declared.y) ? declared.y : height - 40;
@@ -831,6 +833,8 @@ function createWingShell(deps) {
         saves: report.saves,
         loads: report.loads,
         slots: progress.list().map(entry => entry.slot),
+        frontItems: [...report.frontItems],
+        language: values.language,
         problems: [...problems]
       };
     }
@@ -3914,6 +3918,13 @@ function createWingController(mode, initialConfig, kit = null) {
   const api = {
     shell,
     getShellReport: () => shell.report(),
+    /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
+    sceneMeta: () =>
+      Array.from(sceneDefs.values()).map(scene => ({
+        id: scene.id,
+        pause: scene.pause !== false,
+        front: Boolean(scene.front)
+      })),
     runtime,
     wing,
     cleanupJuiceOverlays,

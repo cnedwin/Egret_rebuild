@@ -83,6 +83,7 @@ export const READINESS_ITEMS = [
   { id: 'music', label: '音乐' },
   { id: 'sounds', label: '音效' },
   { id: 'tests', label: '规则测试' },
+  { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
   { id: 'art', label: '美术画齐' }
 ];
@@ -113,12 +114,17 @@ export function readiness(dir, known = {}) {
 
   const shown = known.shell;
   const missing = shown?.missingText?.length ?? 0;
+  const left = shown?.hanLeft?.length ?? 0;
   add(
     'languages',
-    strings.length >= 10 && both.length >= strings.length * 0.9 && words.count <= 10 && !missing,
+    strings.length >= 10 && both.length >= strings.length * 0.9 && words.count <= 10 && !missing && left <= 2,
     `strings has ${strings.length} rows, ${both.length} in both languages; ${words.count} Chinese words written in the view's code${
       words.seen.length ? ` (${words.seen.join('; ')})` : ''
-    }${missing ? `; the stage asked for ${missing} keys strings lacks (${shown.missingText.slice(0, 5).join(', ')})` : ''}`,
+    }${missing ? `; the stage asked for ${missing} keys strings lacks (${shown.missingText.slice(0, 5).join(', ')})` : ''}${
+      left
+        ? `; in English the screen still showed ${left} words of Chinese (${shown.hanLeft.slice(0, 3).join(' / ')})`
+        : ''
+    }`,
     "Put every word the player reads in tables.json's `strings` table, rows `{ id, zh, en }`, and show it with `wing.text('id', { n })`; keep words out of the view's code. Names and lines of content may stay in data tables, with a column per language."
   );
   add(
@@ -174,6 +180,12 @@ export function readiness(dir, known = {}) {
     Boolean(tests && tests.files?.length && !tests.failed?.length && !tests.error),
     tests ? `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing` : 'not run',
     'Write `tests/<system>.test.ts` for the rules of each system and keep them passing (see Tests).'
+  );
+  add(
+    'balance',
+    Boolean(tests?.balance?.length),
+    tests?.balance?.length ? `${tests.balance.length} balance measurements` : 'no test prints a balance measurement',
+    "Write a balance test that plays whole runs with the game's own AI over a dozen seeds and asserts design.md's targets, printing what it measured with `t.diagnostic('balance ' + JSON.stringify({ ... }))` (see Tests)."
   );
   const unwritten = Array.isArray(known.designProblems)
     ? known.designProblems

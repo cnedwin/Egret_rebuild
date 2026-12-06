@@ -3,7 +3,7 @@
  * What the creator is told of what the AI did: which AI wrote the game and why an earlier one did not, what Wing saw
  * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
  */
-import { testsLine } from './game-tests.mjs';
+import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
@@ -44,7 +44,39 @@ export function playtestLine(playtests = []) {
   const line = last.checkOnly
     ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
     : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
-  return [line, selfPlayLine(last), artLine(last)].filter(Boolean).join('\n');
+  return [line, selfPlayLine(last), artLine(last), journeyLine(last)].filter(Boolean).join('\n');
+}
+
+/**
+ * What a player's walk through the game found, as the creator reads it: the screens and those with errors, whether
+ * Escape pauses, words left in Chinese once the game is in English, and Continue after a save. Empty without a walk.
+ */
+export function journeyLine(playtest) {
+  const journey = playtest?.journey;
+  if (!journey || journey.skipped) return '';
+  const screens = journey.screens || [];
+  const failing = screens.filter(screen => screen.errors?.length).length;
+  const parts = [
+    screens.length ? `走过 ${screens.length} 个画面${failing ? `（${failing} 个打开时报错）` : ''}` : '',
+    journey.pause?.tried
+      ? journey.pause.opened
+        ? journey.pause.held
+          ? 'Esc 能暂停'
+          : '暂停时游戏没有停下'
+        : 'Esc 不能暂停'
+      : '',
+    journey.language?.to === 'en'
+      ? journey.language.left?.length
+        ? `切到英文后还有 ${journey.language.left.length} 处中文`
+        : '切到英文后没有残留中文'
+      : '',
+    journey.front?.slots?.length
+      ? journey.front.items?.includes('继续') || journey.front.items?.includes('Continue')
+        ? '有存档时标题页能“继续”'
+        : '有存档但标题页没有“继续”'
+      : '自动试玩没有存档'
+  ].filter(Boolean);
+  return parts.length ? `- **全流程**：${parts.join('，')}` : '';
 }
 
 /**
@@ -305,6 +337,7 @@ export function studioEditReply(edit) {
     `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
     engine,
     testsLine(edit.tests),
+    balanceLine(edit.tests),
     readinessLine(edit.readiness),
     playtestLine(edit.playtests)
   ]

@@ -7,8 +7,106 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
+import { describePlaytest, playtestGame } from '../server/playtest.mjs';
+import { journeyLine } from '../server/studio-replies.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
+
+const WALKED = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+let shown = 0;
+await wingPlay({
+  width: 960,
+  height: 540,
+  async setup(game, wing) {
+    wing.scenes.register('title', {
+      pause: false,
+      front: { resume: (g, w) => void w.scenes.goto('beach') },
+      setup(g, w) { g.text(w.text('start'), { x: 480, y: 200 }); }
+    });
+    wing.scenes.register('beach', {
+      setup(g, w) {
+        g.text('海湾里的贝壳', { x: 480, y: 200 });
+        g.text(w.text('score', { n: 3 }), { x: 480, y: 260 });
+        w.text('ghost');
+        if (w.autoplay) w.progress.save('auto', { at: 'beach' });
+      },
+      update() { shown += 1; }
+    });
+    wing.scenes.register('shop', { setup(g, w) { g.text(w.text('shop'), { x: 480, y: 200 }); } });
+    await wing.scenes.start('title', game);
+  },
+  update(seconds, game, wing) {
+    wing.scenes.step(seconds, game);
+    if (wing.autoplay && wing.scenes.current === 'title') void wing.scenes.goto('beach');
+    wing.state({ shown, scene: wing.scenes.current });
+  }
+});
+`;
+
+test('after its self-play, Wing walks through a game as a returning player would', { skip }, async t => {
+  const home = tempDir(t, 'walk-home');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  const dir = path.join(gamesRoot, 'walked');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'walked', title: '海湾', mode: '2d' }));
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'tables.json'),
+    JSON.stringify({
+      strings: {
+        rows: [
+          { id: 'start', zh: '开始', en: 'Start' },
+          { id: 'score', zh: '{n} 分', en: 'Score {n}' },
+          { id: 'shop', zh: '集市', en: 'Market' }
+        ]
+      }
+    })
+  );
+  fs.writeFileSync(path.join(dir, 'game.mjs'), WALKED);
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  t.after(async () => {
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
+  const { previewOrigin } = await (await fetch(`${app.url}/api/bootstrap`)).json();
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=walked`,
+    outDir: tempDir(t, 'walk-shots'),
+    autoplaySeconds: 3
+  });
+  assert.equal(seen.bootError, '');
+  const { journey } = seen;
+  // A returning player finds the self-play's save, and the front offers to continue it.
+  assert.deepEqual(journey.front.slots, ['auto']);
+  assert.deepEqual(journey.front.items, ['继续', '设置', '制作人员']);
+  // Every screen is opened and pictured; Escape on the first screen of play pauses it.
+  assert.deepEqual(
+    journey.screens.map(screen => [screen.id, screen.errors.length]),
+    [
+      ['title', 0],
+      ['beach', 0],
+      ['shop', 0]
+    ]
+  );
+  assert.deepEqual(journey.pause, { tried: true, opened: true, held: true, on: 'beach' });
+  // In English, the words written into the view stay Chinese; a key the strings table lacks is reported.
+  assert.deepEqual(journey.language.left, ['海湾里的贝壳']);
+  assert.deepEqual(seen.shell.missingText, ['ghost']);
+  // The agent sees the screen its self-play never reached and the game in English.
+  assert.ok(seen.shots.some(shot => shot.label === 'shop'));
+  assert.ok(seen.shots.some(shot => shot.name === '7-language.png'));
+  const told = describePlaytest(seen);
+  assert.match(told, /The self-play had saved \(auto\), and the front offered: 继续, 设置, 制作人员\./);
+  assert.match(told, /these words on `beach` were still Chinese: 「海湾里的贝壳」/);
+  assert.match(told, /keys the strings table lacks: ghost/);
+  assert.equal(
+    journeyLine(seen),
+    '- **全流程**：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”'
+  );
+});
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));

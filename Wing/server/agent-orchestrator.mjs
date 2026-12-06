@@ -43,7 +43,7 @@ import {
   skeletonFor,
   runStudio
 } from './game-studio.mjs';
-import { runGameTests, testsLine } from './game-tests.mjs';
+import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
@@ -1303,6 +1303,7 @@ export class AgentOrchestrator {
             ...planned,
             designLine(studio?.design),
             testsLine(studio?.tests),
+            balanceLine(studio?.tests),
             readinessLine(studio?.readiness),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)

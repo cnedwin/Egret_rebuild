@@ -290,8 +290,35 @@ export async function playtestGame({
     for (const pair of autoplay?.overlaps || [])
       if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
     for (const seen of autoplay?.promised || []) if (!promised.has(seen.words)) promised.set(seen.words, seen);
+    // The walk's pictures the agent has not seen: screens the self-play never reached, and the game in its other language.
+    const walked = autoplay?.journey && !autoplay.journey.skipped ? autoplay.journey : null;
+    const reached = new Set(autoplay?.scenes || []);
+    const walkShots = walked
+      ? [
+          ...walked.screens
+            .filter(screen => !reached.has(screen.id))
+            .slice(0, 4)
+            .map(screen => ({
+              name: screen.name,
+              label: screen.id,
+              says: `the screen \`${screen.id}\`, which the self-play never reached, opened with wing.scenes.goto`,
+              file: screen.file
+            })),
+          ...(walked.language?.file
+            ? [
+                {
+                  name: walked.language.name,
+                  label: walked.language.to,
+                  says: `the screen \`${walked.language.on}\` with the game's language set to ${walked.language.to === 'en' ? 'English' : 'Chinese'}`,
+                  file: walked.language.file
+                }
+              ]
+            : [])
+        ]
+      : [];
     return {
-      shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : [])],
+      shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : []), ...walkShots],
+      ...(walked ? { journey: walked, shell: walked.shell } : {}),
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
       fps: seen.fps,
@@ -446,7 +473,97 @@ async function settle(page, ms = 1500) {
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
-async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map() }) {
+/** Words of Chinese, as a screen shown in English should not hold. */
+const HAN = /\p{Script=Han}/u;
+
+/**
+ * A player's walk through the game after its self-play, on the same page, so that what the self-play saved is there:
+ * the front as a returning player finds it, then every screen the game registers with a picture of each, Escape on a
+ * screen of play, and the game shown in its other language. Returns what was seen, with Wing's report of the
+ * foundation (`getShellReport`). A game whose foundation is missing walks the same, and the gaps are what it shows.
+ */
+async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, art }) {
+  const controller = fn => page.evaluate(fn).catch(() => null);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const booted = await page
+    .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
+      timeout: timeoutMs
+    })
+    .then(
+      () => true,
+      () => false
+    );
+  if (!booted) return { skipped: 'the game did not start again after its self-play' };
+  await page.waitForTimeout(900);
+  const back = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || {};
+  const front = { items: back.frontItems ?? [], slots: back.slots ?? [] };
+  const scenes = (await controller(() => window.__wingController?.sceneMeta?.() ?? [])) || [];
+  const goto = id => page.evaluate(id => window.__wingController.wing.scenes.goto(id), id).catch(() => null);
+  const screens = [];
+  for (const scene of scenes.slice(0, 12)) {
+    const before = (await controller(() => window.__wingController.runtime.errors.length)) ?? 0;
+    await goto(scene.id);
+    await page.waitForTimeout(700);
+    const name = `6-screen-${screens.length + 1}.png`;
+    const file = path.join(outDir, name);
+    await page.screenshot({ path: file });
+    await readWords(page, { overlaps, promised, art }, name);
+    const errors =
+      (await page
+        .evaluate(from => window.__wingController.runtime.errors.slice(from).map(String), before)
+        .catch(() => [])) || [];
+    screens.push({ id: scene.id, name, file, errors: errors.slice(0, 3) });
+  }
+  // Escape on the first screen that may be paused, or on the game itself when it registers none.
+  const pause = { tried: false, opened: false, held: false };
+  const candidates = scenes.length ? scenes.filter(scene => scene.pause && !scene.front) : [{ id: null }];
+  for (const scene of candidates.slice(0, 3)) {
+    if (scene.id) await goto(scene.id);
+    await page.waitForTimeout(400);
+    pause.tried = true;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const state = await controller(() => ({
+      opened: window.__wingController.wing.pause?.paused === true,
+      held: window.__wingController.runtime.rawGame?.paused === true
+    }));
+    if (state?.opened) {
+      Object.assign(pause, state, { on: scene.id });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
+      break;
+    }
+  }
+  // The other language: words a screen still shows in Chinese once the game is set to English.
+  const language = await page
+    .evaluate(async () => {
+      const w = window.__wingController.wing;
+      const from = w.language;
+      if (!w.settings?.set) return { from: null };
+      const to = from === 'zh' ? 'en' : 'zh';
+      w.settings.set({ language: to });
+      if (w.scenes.current) await w.scenes.goto(w.scenes.current);
+      return { from, to, on: w.scenes.current };
+    })
+    .catch(() => ({ from: null }));
+  if (language.to) {
+    await page.waitForTimeout(700);
+    const name = '7-language.png';
+    const file = path.join(outDir, name);
+    await page.screenshot({ path: file });
+    language.name = name;
+    language.file = file;
+    const words = (await controller(() => window.__wingController.getShownWords?.() ?? [])) || [];
+    language.left = language.to === 'en' ? words.filter(words => HAN.test(words)).slice(0, 8) : [];
+    await page
+      .evaluate(from => window.__wingController.wing.settings.set({ language: from }), language.from)
+      .catch(() => {});
+  }
+  const shell = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || null;
+  return { front, scenes: scenes.map(scene => scene.id), screens, pause, language, shell };
+}
+
+async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true }) {
   const errors = [];
   const overlaps = new Map();
   const promised = new Map();
@@ -558,13 +675,23 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
+    // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
+    // what it met by screen.
+    const ownErrors = [...new Set([...errors, ...runtimeErrors])].slice(0, 12);
+    // Then a player's walk through it, on the same page and its saves.
+    const journey = walk
+      ? await walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, art }).catch(error => ({
+          skipped: String(error?.message || error).split('\n')[0]
+        }))
+      : null;
     return {
+      ...(journey ? { journey } : {}),
       seconds: elapsed,
       samples: samples.length,
       series: stateSeries(samples),
       ended,
       final: samples.at(-1) || {},
-      errors: [...new Set([...errors, ...runtimeErrors])].slice(0, 12),
+      errors: ownErrors,
       scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
       unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
       lowestFps,
@@ -691,6 +818,53 @@ function seenLines(report, { width, height, names }) {
     if (report.events?.length) lines.push(`Its latest events: ${report.events.join('; ')}`);
   }
   lines.push(...selfPlayLines(report.autoplay, report.systems));
+  lines.push(...journeyLines(report.journey));
+  return lines;
+}
+
+/**
+ * What a player's walk through the game found, as the agent is told it: the front a returning player sees, the screens
+ * and their errors, Escape, the other language, and the words the strings table lacks. Empty without a walk.
+ */
+export function journeyLines(journey) {
+  if (!journey || journey.skipped)
+    return journey?.skipped ? [`Wing could not walk through the game: ${journey.skipped}.`] : [];
+  const lines = [];
+  const { front, screens = [], pause = {}, language = {}, shell } = journey;
+  lines.push(
+    `Then Wing walked through the game as a returning player on the same page. ${
+      front?.slots?.length
+        ? `The self-play had saved (${front.slots.join(', ')}), and the front offered: ${front.items?.length ? front.items.join(', ') : "none of Wing's buttons"}.`
+        : 'The self-play saved nothing with wing.progress.'
+    }`
+  );
+  if (screens.length) {
+    const failing = screens.filter(screen => screen.errors?.length);
+    lines.push(
+      `It opened each screen the game registers: ${screens.map(screen => screen.id).join(', ')}.${
+        failing.length
+          ? ` Errors on ${failing.map(screen => `\`${screen.id}\` (${screen.errors[0].slice(0, 120)})`).join('; ')}: a screen must open from any other.`
+          : ''
+      }`
+    );
+  }
+  if (pause.tried && !pause.opened) lines.push('Escape on a screen of play did not open the pause menu.');
+  else if (pause.opened && !pause.held) lines.push('The pause menu opened, but the game went on underneath it.');
+  if (language.left?.length) {
+    lines.push(
+      `With the game set to English, these words on \`${language.on}\` were still Chinese: ${language.left
+        .map(words => `「${String(words).slice(0, 30)}」`)
+        .join(', ')}. Every word a player reads comes from the strings table (see The foundation).`
+    );
+  }
+  if (shell?.missingText?.length) {
+    lines.push(
+      `The game asked wing.text for keys the strings table lacks: ${shell.missingText.slice(0, 12).join(', ')}.`
+    );
+  }
+  if (shell?.untranslated?.length) {
+    lines.push(`Rows of strings without the other language: ${shell.untranslated.slice(0, 12).join(', ')}.`);
+  }
   return lines;
 }
 

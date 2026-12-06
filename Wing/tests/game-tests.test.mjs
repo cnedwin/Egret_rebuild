@@ -7,7 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { applyStudioEdit, runStudio } from '../server/game-studio.mjs';
-import { gameTestFiles, runGameTests, testsLine, testsPrompt, testsWanted } from '../server/game-tests.mjs';
+import {
+  balanceLine,
+  gameTestFiles,
+  runGameTests,
+  testsLine,
+  testsPrompt,
+  testsWanted
+} from '../server/game-tests.mjs';
 
 function game(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-case-'));
@@ -99,6 +106,31 @@ test('the tests read the copy of the game and nothing else, and start no process
   for (const failure of result.failed)
     assert.match(failure.detail, /ERR_ACCESS_DENIED|Access to this API has been restricted/);
   assert.equal(fs.existsSync(outside), false);
+});
+
+test('a balance test plays whole runs and what it measured reaches the creator', async t => {
+  const dir = game(t, {
+    'src/rules.ts': RULES,
+    'tests/balance.test.ts': [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { Army, Side, clash } from '../src/rules.ts';",
+      "test('the larger army wins about half the time over twelve seeds', t => {",
+      '  let wins = 0;',
+      '  for (let seed = 1; seed <= 12; seed++) if (clash(new Army(Side.Red, seed), new Army(Side.Blue, 6)) === Side.Red) wins++;',
+      "  t.diagnostic('balance ' + JSON.stringify({ runs: 12, redWins: wins / 12, note: 'red attacks' }));",
+      '  assert.ok(wins / 12 > 0.4 && wins / 12 < 0.7);',
+      '});',
+      "test('a second table', t => t.diagnostic('balance ' + JSON.stringify({ minutes: 4.25 })));",
+      "test('a word that is not a measurement', t => t.diagnostic('balance is good'));",
+      ''
+    ].join('\n')
+  });
+  const result = await runGameTests(dir);
+  assert.equal(result.passed, 3);
+  assert.deepEqual(result.balance, [{ runs: 12, redWins: 7 / 12, note: 'red attacks' }, { minutes: 4.25 }]);
+  assert.equal(balanceLine(result), '- **数值平衡**：runs 12 · redWins 0.58 · note red attacks；minutes 4.25');
+  assert.equal(balanceLine({ files: ['x'], passed: 1, failed: [] }), '');
 });
 
 test('a game without tests is asked for them, and one whose tests cannot load says why', async t => {
@@ -210,10 +242,22 @@ test('a studio game is asked to test its rules after a milestone, and to fix the
         ? 'no tests'
         : /^Wing ran the game's tests/.test(prompt)
           ? 'tests failed'
-          : 'plan');
-  // The core is asked for its tests, which then find its tie rule wrong; the last milestone's checks send that back.
-  assert.deepEqual(asked.map(kind), ['plan', 'design', 'MILESTONE 1', 'no tests', 'MILESTONE 2', 'tests failed']);
-  assert.match(asked.at(-1), /once more: 2 passed, 1 failed\.\n- a tie goes to the defender/);
+          : /^Wing checked the game against what a game ready for players has/.test(prompt)
+            ? 'ready'
+            : 'plan');
+  // The core is asked for its tests, which then find its tie rule wrong; the last milestone's checks send that back,
+  // and the whole game is then asked for what a game ready for players has.
+  assert.deepEqual(asked.map(kind), [
+    'plan',
+    'design',
+    'MILESTONE 1',
+    'no tests',
+    'MILESTONE 2',
+    'tests failed',
+    'ready'
+  ]);
+  assert.match(asked.at(-2), /once more: 2 passed, 1 failed\.\n- a tie goes to the defender/);
+  assert.match(asked.at(-1), /- 数值平衡测试: no test prints a balance measurement/);
   assert.equal(outcome.tests.passed, 3);
   assert.deepEqual(outcome.tests.failed, []);
   assert.equal(testsLine(outcome.tests), '- **规则测试**：3 个全部通过（1 个文件）');

@@ -1875,13 +1875,22 @@ export async function runStudio({
             tests,
             plan: readStudioPlan(dir),
             undrawn: complete ? undrawnArt(dir) : [],
-            shell: playtests.filter(round => !round.skipped).at(-1)?.shell
+            shell: stageReport(playtests.filter(round => !round.skipped).at(-1))
           })
         }
       : {}),
     tests,
     ...(plan ? { plan, milestones } : {})
   };
+}
+
+/**
+ * What the last playtest's stage reported of the foundation, with the stand-ins it showed and the words it still showed
+ * in Chinese once the game was in English, as readiness reads them; undefined without a walk.
+ */
+function stageReport(seen) {
+  if (!seen?.shell) return undefined;
+  return { ...seen.shell, standIns: seen.art?.standIns ?? [], hanLeft: seen.journey?.language?.left ?? [] };
 }
 
 /**

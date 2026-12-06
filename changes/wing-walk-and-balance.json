@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing walks through every game as a returning player, and reads its balance",
+    "body": "A playtest in Egret Wing saw three pictures and a short self-play, so a screen that failed to open, an Escape that did not pause or words left untranslated went unseen. After its self-play, a playtest now walks through the game on the same page. It finds the front as a returning player does, with the self-play's saves. It opens and pictures every screen the game registers, and presses Escape on the first screen of play. It shows the game in its other language and reads the words still in Chinese. The agent is shown what failed with the pictures, and the reply reports it as the walk. A game's balance test can print what it measured over whole runs. Wing shows those numbers, and a whole game without them is asked for one."
+  },
+  "zh": {
+    "title": "Egret Wing 会像回头的玩家那样走一遍每个游戏，并读出它的数值平衡",
+    "body": "此前 Egret Wing 的试玩只看三张截图和一段自动试玩，打不开的画面、按 Esc 不暂停、漏翻译的文字都发现不了。现在自动试玩之后，试玩会在同一个页面上把游戏走一遍：像回头的玩家那样看带着存档的首页，打开并截下游戏注册的每个画面，在第一个可玩的画面上按 Esc，再把游戏切到另一种语言，读出仍是中文的文字。发现的问题会连同截图交给 Agent，回复里以“全流程”说明。游戏的平衡测试可以打印完整对局测得的数值，Wing 会展示这些数值；做完整的游戏没有平衡测试时，会请 AI 补上。"
+  }
+}
