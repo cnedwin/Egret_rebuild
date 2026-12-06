@@ -128,7 +128,7 @@ try {
 
   await page.getByTestId('mode-specialist-matrix').click();
   await page.getByTestId('provider-card-deepseek').waitFor({ state: 'visible', timeout: 5000 });
-  await page.getByTestId('model-select-deepseek-textModel').selectOption('deepseek-reasoner');
+  await page.getByTestId('model-select-deepseek-textModel').selectOption('deepseek-v4-pro');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, 'wing-05-byok-13-providers.png') });
 

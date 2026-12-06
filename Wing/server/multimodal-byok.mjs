@@ -6,18 +6,23 @@
  *  - Code & Multimodal Vision Brains (6):
  *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
  *  - 2D Game Sprites & Concept Art (5):
- *      Google Gemini (Nano Banana / Imagen) · OpenAI (gpt-image-1 / DALL·E 3) · FAL.ai (Flux / Recraft V3)
- *      · Alibaba Tongyi Wanxiang (Wanx 2.1) · ByteDance Jimeng (Seedream 3.0)
+ *      Google Gemini (Nano Banana) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
+ *      · Alibaba Tongyi Wanxiang (Wan 2.7) · ByteDance Jimeng (Seedream 5.5)
  *  - 3D Mesh / GLB Modeling (4):
  *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
  *  - Game SFX, Voice & BGM Music (2 + Studio WAV Synth):
- *      ElevenLabs (Sound Effects v2 / Multilingual TTS) · MiniMax (Speech-02 / Music-01)
+ *      ElevenLabs (Sound Effects v3 / Eleven v3 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
+ *
+ * The interfaces and models are those each service's documentation gave on 6 December 2026; settings an earlier Wing
+ * saved that name what a service retired are read as their successors (`withoutRetiredSettings`).
  *
  * Keys are stored strictly locally in ~/.egret-wing/providers.local.json and masked in UI responses.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
 
 export const PROVIDER_CATALOG = [
@@ -25,21 +30,20 @@ export const PROVIDER_CATALOG = [
     id: 'gemini',
     name: 'Google Gemini',
     icon: '✨',
-    subtitle: '文本架构 · 多模态视觉/短视频理解 · Nano Banana / Imagen 生图',
+    subtitle: '文本架构 · 多模态视觉理解 · Nano Banana 生图',
     categories: ['brain', 'image'],
     envVar: 'GEMINI_API_KEY',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     textModels: [
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro（旗舰代码架构与长上下文）' },
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（极速多模态 + 视频节拍理解）' },
-      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview（新一代前沿推理旗舰）' },
-      { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview（新一代高吞吐多模态）' },
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite（高频轻量微调）' }
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen（推荐：日常编码与智能体）' },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon（最强推理）' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash（快速多模态）' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite（大批量、低成本）' }
     ],
     imageModels: [
-      { id: 'gemini-2.5-flash-image', label: 'Gemini 2.5 Flash Image（Nano Banana 极速角色生图）' },
-      { id: 'gemini-3-pro-image-preview', label: 'Gemini 3 Pro Image（高精度原画与UI贴图）' },
-      { id: 'imagen-3.0-generate-002', label: 'Imagen 3（商业级高清插画设定）' }
+      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（推荐：角色与道具生图）' },
+      { id: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image（高精度原画与界面贴图）' },
+      { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image（快速、低成本）' }
     ]
   },
   {
@@ -51,102 +55,94 @@ export const PROVIDER_CATALOG = [
     envVar: 'ANTHROPIC_API_KEY',
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     textModels: [
-      { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4（主力高速精良代码）' },
-      { id: 'claude-opus-4-20250514', label: 'Claude Opus 4（深度游戏系统架构）' },
-      { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5（进阶多文件协同编码）' },
-      { id: 'claude-opus-4-6', label: 'Claude Opus 4.6（旗舰大师级创意实现）' },
-      { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5（秒级实时手感微调）' }
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5（推荐：长时间编码与智能体）' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5（高效编码）' },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2（最强）' },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5（快速、低成本）' }
     ]
   },
   {
     id: 'openai',
     name: 'OpenAI',
     icon: '🎨',
-    subtitle: 'GPT-5 / GPT-4.1 / o3 推理大脑 · gpt-image-1 原生透明通道精灵',
+    subtitle: 'GPT-6 推理大脑 · gpt-image 原生透明通道精灵',
     categories: ['brain', 'image'],
     envVar: 'OPENAI_API_KEY',
     defaultBaseUrl: 'https://api.openai.com/v1',
     textModels: [
-      { id: 'gpt-4.1', label: 'GPT-4.1（长窗口高指令遵从代码主力）' },
-      { id: 'gpt-5', label: 'GPT-5（新一代全能多模态旗舰）' },
-      { id: 'gpt-5-mini', label: 'GPT-5 mini（高性价比快速迭代）' },
-      { id: 'o3', label: 'o3（深度物理碰撞与算法逻辑推理）' },
-      { id: 'o4-mini', label: 'o4-mini（极速数学与数值平衡推演）' },
-      { id: 'gpt-4o', label: 'GPT-4o（经典多模态视觉理解）' }
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（推荐：编码与智能体）' },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（深度推理）' },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra（均衡）' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna（快速、低成本）' }
     ],
     imageModels: [
-      { id: 'gpt-image-1', label: 'gpt-image-1（原生透明背景 PNG 游戏精灵首选）' },
-      { id: 'dall-e-3', label: 'DALL·E 3（高细节概念氛围原画）' }
+      { id: 'gpt-image-2.5-flare', label: 'gpt-image-2.5 Flare（推荐：透明背景游戏精灵）' },
+      { id: 'gpt-image-2.5-sunburst', label: 'gpt-image-2.5 Sunburst（透明背景，更精细）' },
+      { id: 'gpt-image-2.6-flare', label: 'gpt-image-2.6 Flare（最新，快速）' },
+      { id: 'gpt-image-2.6-sunburst', label: 'gpt-image-2.6 Sunburst（最新，精细）' }
     ]
   },
   {
     id: 'deepseek',
     name: 'DeepSeek 深度求索',
     icon: '🐋',
-    subtitle: '国产高性价比代码生成与 R1 深度推理引擎',
+    subtitle: '国产高性价比代码生成与深度推理',
     categories: ['brain'],
     envVar: 'DEEPSEEK_API_KEY',
-    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    defaultBaseUrl: 'https://api.deepseek.com',
     textModels: [
-      { id: 'deepseek-chat', label: 'DeepSeek-V3 (deepseek-chat · 极速代码生成主力)' },
-      { id: 'deepseek-reasoner', label: 'DeepSeek-R1 (deepseek-reasoner · 深度思维链架构)' }
+      { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro（推荐：代码生成）' },
+      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash（快速，默认带思考）' }
     ]
   },
   {
     id: 'qwen',
     name: '阿里百炼 · 通义千问 & 万相',
     icon: '☁️',
-    subtitle: '单 Key 贯通 Qwen3-Coder 代码大脑、Qwen-VL 视觉与通义万相 2D 原画',
+    subtitle: '单 Key 贯通通义千问代码与视觉、通义万相 2D 原画',
     categories: ['brain', 'image'],
     envVar: 'DASHSCOPE_API_KEY',
     defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     defaultImageBaseUrl: 'https://dashscope.aliyuncs.com/api/v1',
     textModels: [
-      { id: 'qwen3-coder-plus', label: 'Qwen3-Coder-Plus（通义千问 3 代码旗舰专精）' },
-      { id: 'qwen-max-latest', label: 'Qwen-Max（综合逻辑旗舰）' },
-      { id: 'qwen-plus-latest', label: 'Qwen-Plus（均衡低延迟主力）' },
-      { id: 'qwen-vl-max-latest', label: 'Qwen-VL-Max（多模态参考图视觉理解）' },
-      { id: 'qwq-plus', label: 'QwQ-Plus（强化思维链推理）' }
+      { id: 'qwen4-max', label: 'Qwen4-Max（推荐：代码与复杂推理，可看图）' },
+      { id: 'qwen3.7-plus', label: 'Qwen3.7-Plus（均衡，可看图）' },
+      { id: 'qwen3.8-flash', label: 'Qwen3.8-Flash（快速、低成本，可看图）' }
     ],
     imageModels: [
-      { id: 'wanx2.1-t2i-turbo', label: '通义万相 2.1 Turbo（极速国风/卡通游戏原画）' },
-      { id: 'wanx2.1-t2i-plus', label: '通义万相 2.1 Plus（高精细角色与场景设定）' },
-      { id: 'flux-merged', label: '百炼 Flux-Merged（高审美光影造型）' }
+      { id: 'wan2.7-image-pro', label: '通义万相 2.7 Pro（推荐：高精细角色与场景）' },
+      { id: 'wan2.7-image', label: '通义万相 2.7（游戏原画）' }
     ]
   },
   {
     id: 'doubao',
     name: '字节火山方舟 · 豆包 & 即梦',
     icon: '🌋',
-    subtitle: '单 Key 贯通豆包 Seed 1.6 多模态大脑与即梦同源 Seedream 3.0 生图（支持 ep- 接入点）',
+    subtitle: '单 Key 贯通豆包 Seed 2.1 多模态大脑与即梦同源 Seedream 5.5 生图（支持 ep- 接入点）',
     categories: ['brain', 'image'],
     envVar: 'ARK_API_KEY',
     defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     textModels: [
-      { id: 'doubao-seed-1-6-250615', label: '豆包 Seed 1.6（原生多模态全能主力）' },
-      { id: 'doubao-seed-1-6-thinking-250615', label: '豆包 Seed 1.6 Thinking（复杂玩法深度思考）' },
-      { id: 'doubao-seed-1-6-flash-250615', label: '豆包 Seed 1.6 Flash（毫秒级极速响应）' },
-      { id: 'doubao-1-5-pro-32k-250115', label: '豆包 1.5 Pro 32k（稳定代码迭代）' },
-      { id: 'doubao-1-5-vision-pro-32k-250115', label: '豆包 1.5 Vision Pro（视觉草图解析）' }
+      { id: 'doubao-seed-2-1-pro-260915', label: '豆包 Seed 2.1 Pro（推荐：多模态全能）' },
+      { id: 'doubao-seed-2-1-turbo-260628', label: '豆包 Seed 2.1 Turbo（快速）' },
+      { id: 'doubao-seed-2-1-lite-260915', label: '豆包 Seed 2.1 Lite（低成本）' }
     ],
-    imageModels: [
-      { id: 'doubao-seedream-3-0-t2i-250415', label: '即梦 Seedream 3.0 文生图（中英双语海报级角色原画）' },
-      { id: 'doubao-seededit-3-0-i2i-250628', label: '即梦 SeedEdit 3.0（角色换装与风格变体）' }
-    ]
+    imageModels: [{ id: 'doubao-seedream-5-5-261028', label: '即梦 Seedream 5.5 文生图（中英双语角色原画）' }]
   },
   {
     id: 'fal',
     name: 'FAL.ai · Flux & Recraft 精灵工坊',
     icon: '🖌️',
-    subtitle: '全球热门独立游戏美术源：Recraft V3 矢量图标贴图 & Flux 1.1 Pro',
+    subtitle: '全球热门独立游戏美术源：Recraft 图标贴图 & FLUX 原画',
     categories: ['image'],
     envVar: 'FAL_KEY',
     defaultBaseUrl: 'https://fal.run',
     imageModels: [
-      { id: 'fal-ai/recraft-v3', label: 'Recraft V3（游戏 UI 徽章、矢量道具与干净轮廓首选）' },
-      { id: 'fal-ai/flux-pro/v1.1', label: 'Flux 1.1 Pro（次世代商业概念原画）' },
-      { id: 'fal-ai/flux/dev', label: 'Flux.1 Dev（高细节风格化角色立绘）' },
-      { id: 'fal-ai/flux/schnell', label: 'Flux.1 Schnell（1 秒极速草图预览）' }
+      { id: 'fal-ai/recraft/v4.1/text-to-image', label: 'Recraft V4.1（推荐：游戏 UI 徽章与道具）' },
+      { id: 'fal-ai/recraft/v3/text-to-image', label: 'Recraft V3（数字插画风格）' },
+      { id: 'fal-ai/flux-2-flex', label: 'FLUX.2 Flex（新一代原画）' },
+      { id: 'fal-ai/flux-pro/v1.1', label: 'FLUX 1.1 Pro（商业概念原画）' },
+      { id: 'fal-ai/flux/schnell', label: 'FLUX.1 Schnell（极速草图）' }
     ]
   },
   {
@@ -168,12 +164,13 @@ export const PROVIDER_CATALOG = [
     icon: '🐉',
     subtitle: '国产旗舰 3D 生成：国风建筑、Q 版角色与 PBR 道具 GLB',
     categories: ['model3d'],
-    envVar: 'HUNYUAN_API_KEY',
-    defaultBaseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+    envVar: 'TENCENTCLOUD_SECRET_ID',
+    keyHint: '腾讯云 API 密钥 SecretId:SecretKey（中间用英文冒号）',
+    defaultBaseUrl: 'https://ai3d.tencentcloudapi.com',
     model3dList: [
-      { id: 'hunyuan-3d-2.5', label: '混元 3D 2.5（高精法线与 PBR 贴图旗舰）' },
-      { id: 'hunyuan-3d-2.0-turbo', label: '混元 3D 2.0 Turbo（极速三维资产成型）' },
-      { id: 'hunyuan-3d-2.0-mini', label: '混元 3D 2.0 Mini（H5/小游戏轻量低面数专享）' }
+      { id: 'rapid', label: '混元生3D 极速版（直接出 GLB）' },
+      { id: '3.1', label: '混元生3D 专业版 3.1（高精度）' },
+      { id: '3.0', label: '混元生3D 专业版 3.0' }
     ]
   },
   {
@@ -197,43 +194,127 @@ export const PROVIDER_CATALOG = [
     subtitle: 'Deemos 出品高精几何 3D 生成器：干净布线与次世代主角模型',
     categories: ['model3d'],
     envVar: 'RODIN_API_KEY',
-    defaultBaseUrl: 'https://hyperhuman.deemos.com/api/v2',
+    defaultBaseUrl: 'https://api.hyper3d.com/api/v2',
     model3dList: [
-      { id: 'Gen-2', label: 'Rodin Gen-2（高精几何结构与次世代 PBR）' },
-      { id: 'Gen-1.5-Sketch', label: 'Rodin Sketch（极速三维体块原型）' }
+      { id: 'Gen-2.5-Low', label: 'Rodin Gen-2.5 Low（基础权限可用）' },
+      { id: 'Gen-2.5-Medium', label: 'Rodin Gen-2.5 Medium（需完整权限）' },
+      { id: 'Gen-2.5-High', label: 'Rodin Gen-2.5 High（需完整权限）' },
+      { id: 'Gen-2.5-Extreme-Low', label: 'Rodin Gen-2.5 Extreme Low（最快）' }
     ]
   },
   {
     id: 'elevenlabs',
     name: 'ElevenLabs 音效与配音',
     icon: '🔊',
-    subtitle: '一句话直接生成游戏打击/魔法/机关 SFX 音效与多语种 NPC 配音',
+    subtitle: '一句话直接生成游戏 SFX 音效、多语种 NPC 配音与背景音乐',
     categories: ['audio'],
     envVar: 'ELEVENLABS_API_KEY',
     defaultBaseUrl: 'https://api.elevenlabs.io/v1',
     audioModels: [
-      { id: 'eleven_text_to_sound_v2', label: 'Sound Effects v2（游戏打击/技能/环境 SFX 音效生成）' },
-      { id: 'eleven_multilingual_v2', label: 'Multilingual v2（高情感张力中文/多语种角色配音）' },
-      { id: 'eleven_flash_v2_5', label: 'Flash v2.5（超低延迟实时语音旁白）' }
+      { id: 'eleven_v3', label: 'Eleven v3（推荐：中文与多语种角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）' },
+      { id: 'eleven_v4', label: 'Eleven v4（最新配音模型）' },
+      { id: 'eleven_flash_v2_5', label: 'Flash v2.5（超低延迟旁白）' }
     ]
   },
   {
     id: 'minimax',
     name: 'MiniMax 海螺语音与配乐',
     icon: '🎵',
-    subtitle: '国产超拟真角色语音合成 Speech-02 与游戏关卡 BGM 配乐生成 Music-01',
+    subtitle: '国产超拟真角色语音合成 Speech 2.8（音乐生成仅对老付费用户开放）',
     categories: ['audio'],
     envVar: 'MINIMAX_API_KEY',
-    defaultBaseUrl: 'https://api.minimax.chat/v1',
+    defaultBaseUrl: 'https://api.minimax.cn/v1',
     audioModels: [
-      { id: 'speech-02-hd', label: 'Speech-02 HD（高表现力国语角色台词配音）' },
-      { id: 'speech-02-turbo', label: 'Speech-02 Turbo（极速剧情语音）' },
-      { id: 'music-01', label: 'Music-01（纯音乐/氛围关卡 BGM 配乐生成）' }
+      { id: 'speech-2.8-hd', label: 'Speech 2.8 HD（推荐：高表现力国语配音）' },
+      { id: 'speech-2.8-turbo', label: 'Speech 2.8 Turbo（快速剧情语音）' }
     ]
   }
 ];
 
 const CATALOG_MAP = new Map(PROVIDER_CATALOG.map(item => [item.id, item]));
+
+/** The version of Anthropic's API Wing speaks: the latest its documentation listed on 6 December 2026. */
+const ANTHROPIC_VERSION = '2026-10-21';
+
+/** The version of Tencent Cloud's ai3d API, and the region it is offered in. */
+const TENCENT_AI3D = { service: 'ai3d', version: '2025-05-13', region: 'ap-guangzhou' };
+
+/**
+ * The headers of a Tencent Cloud API 3.0 call, signed by TC3-HMAC-SHA256 as its documentation gives it: the canonical
+ * request of the method, path `/`, the content type, host and action, and the hash of the body; the string to sign of
+ * the time, the date's credential scope and the canonical request's hash; and a key derived from the secret through
+ * the date, the service and `tc3_request`.
+ */
+export function tencentSignedHeaders({ secretId, secretKey, host, action, body, timestamp, service, version, region }) {
+  const sha256 = text => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+  const hmac = (key, text) => crypto.createHmac('sha256', key).update(text, 'utf8').digest();
+  const contentType = 'application/json; charset=utf-8';
+  const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
+  const signedHeaders = 'content-type;host;x-tc-action';
+  const canonical = [
+    'POST',
+    '/',
+    '',
+    `content-type:${contentType}\nhost:${host}\nx-tc-action:${action.toLowerCase()}\n`,
+    signedHeaders,
+    sha256(body)
+  ].join('\n');
+  const scope = `${date}/${service}/tc3_request`;
+  const toSign = ['TC3-HMAC-SHA256', String(timestamp), scope, sha256(canonical)].join('\n');
+  const signing = hmac(hmac(hmac(`TC3${secretKey}`, date), service), 'tc3_request');
+  const signature = crypto.createHmac('sha256', signing).update(toSign, 'utf8').digest('hex');
+  return {
+    Authorization: `TC3-HMAC-SHA256 Credential=${secretId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    'Content-Type': contentType,
+    Host: host,
+    'X-TC-Action': action,
+    'X-TC-Timestamp': String(timestamp),
+    'X-TC-Version': version,
+    'X-TC-Region': region
+  };
+}
+
+/**
+ * Calls an action of Tencent's ai3d API with secrets kept as one key, `SecretId:SecretKey`, and resolves with its
+ * reply, `{ Response: { …, Error? } }`. Throws for a key that is not two secrets, or a reply that is not JSON.
+ */
+async function tencentAi3d({ baseUrl, apiKey, action, body }) {
+  const [secretId, ...rest] = String(apiKey || '').split(':');
+  const secretKey = rest.join(':');
+  if (!secretId || !secretKey) throw new Error('腾讯云的密钥要写成 SecretId:SecretKey');
+  const url = new URL(baseUrl);
+  const payload = JSON.stringify(body);
+  const headers = tencentSignedHeaders({
+    secretId: secretId.trim(),
+    secretKey: secretKey.trim(),
+    host: url.host,
+    action,
+    body: payload,
+    timestamp: Math.floor(Date.now() / 1000),
+    ...TENCENT_AI3D
+  });
+  // `fetch` sets the host itself from the address it is given.
+  delete headers.Host;
+  const res = await fetch(url.origin + '/', { method: 'POST', headers, body: payload });
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`腾讯云的回复不是 JSON（HTTP ${res.status}）：${text.slice(0, 120)}`);
+  }
+}
+
+/** The GLB a downloaded model is: itself, or the first `.glb` of a zip a service packs its files in. */
+export function glbOf(bytes) {
+  if (bytes.length >= 4 && bytes.toString('latin1', 0, 4) === 'glTF') return bytes;
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const files = unzipSync(new Uint8Array(bytes));
+    const name = Object.keys(files).find(file => /\.glb$/i.test(file));
+    if (name) return Buffer.from(files[name]);
+    throw new Error('模型压缩包里没有 GLB 文件');
+  }
+  return bytes;
+}
 
 export const LOCAL_CLI_CATALOG = [
   {
@@ -328,11 +409,133 @@ function buildDefaultProvidersState() {
 const DEFAULT_PROVIDERS = buildDefaultProvidersState();
 
 /**
- * Addresses and models a service no longer takes, by provider, and what Wing uses in their place, so that settings
- * saved by an earlier Wing keep working. Tripo moved to its v3 API at another address, where `v2.5-20250123` was
- * retired on 1 December 2026 and only v3 tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
+ * Addresses and models a service retired, deprecated or set a shutdown date for, by provider, and what Wing uses in
+ * their place, so that settings saved by an earlier Wing keep working: each model goes to the current one of its kind
+ * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 6 December 2026:
+ * - Gemini shut its 2.5 Pro and Flash on 1 December 2026, its Imagen models in 2025 and August 2026, and its 3 Pro
+ *   Image preview in June 2026; 2.5 Flash Image shuts by March 2027.
+ * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026; Haiku 4.5's date has passed.
+ * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shuts GPT-5, GPT-5 mini and o3 on 11 December 2026, and GPT-4.1
+ *   and GPT-4o in January 2027.
+ * - DeepSeek retired `deepseek-chat` and `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
+ * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, and retires Qwen-Plus
+ *   and Wanx 2.1 in March 2027.
+ * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0.
+ * - fal names Recraft V3 `fal-ai/recraft/v3/text-to-image`.
+ * - Tencent's 3D generation is its ai3d API, signed with a SecretId and SecretKey, of models 3.0 and 3.1 and a rapid
+ *   job; the address Wing used is documented nowhere.
+ * - Hyper3D moved Rodin to api.hyper3d.com, and its current tiers are Gen-2.5.
+ * - ElevenLabs deprecated Sound Effects v2 and Turbo v2 and v2.5.
+ * - MiniMax documents its Chinese platform at api.minimax.cn, and its speech models up to 2.8.
+ * - Tripo moved to its v3 API at another address, where `v2.5-20250123` was retired on 1 December 2026 and only v3
+ *   tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
  */
 const RETIRED_SETTINGS = {
+  gemini: {
+    textModel: {
+      'gemini-2.5-pro': 'gemini-4-hydrogen',
+      'gemini-2.5-flash': 'gemini-3.8-flash',
+      'gemini-3-flash-preview': 'gemini-3.8-flash'
+    },
+    imageModel: {
+      'gemini-2.5-flash-image': 'gemini-nano-banana-2.1',
+      'gemini-3-pro-image-preview': 'gemini-3-pro-image',
+      'gemini-3.1-flash-image': 'gemini-nano-banana-2.1',
+      'imagen-3.0-generate-002': 'gemini-nano-banana-2.1',
+      'imagen-4.0-generate-001': 'gemini-nano-banana-2.1',
+      'imagen-4.0-ultra-generate-001': 'gemini-3-pro-image',
+      'imagen-4.0-fast-generate-001': 'gemini-3.1-flash-lite-image'
+    }
+  },
+  claude: {
+    textModel: {
+      'claude-sonnet-4-20250514': 'claude-sonnet-5-5',
+      'claude-opus-4-20250514': 'claude-opus-5-5',
+      'claude-sonnet-4-5': 'claude-sonnet-5-5',
+      'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
+      'claude-opus-4-5-20251101': 'claude-opus-5-5',
+      'claude-haiku-4-5': 'claude-haiku-5-5',
+      'claude-haiku-4-5-20251001': 'claude-haiku-5-5'
+    }
+  },
+  openai: {
+    textModel: {
+      'gpt-5': 'gpt-6.2-sol',
+      'gpt-5-2025-08-07': 'gpt-6.2-sol',
+      'gpt-5-mini': 'gpt-6.1-terra',
+      o3: 'gpt-6.2-sol',
+      'o4-mini': 'gpt-6.1-terra',
+      'gpt-4.1': 'gpt-6-luna',
+      'gpt-4o': 'gpt-6-luna'
+    },
+    imageModel: {
+      'gpt-image-1': 'gpt-image-2.5-flare',
+      'gpt-image-1-mini': 'gpt-image-2.5-flare',
+      'gpt-image-1.5': 'gpt-image-2.5-flare',
+      'gpt-image-2': 'gpt-image-2.6-flare',
+      'dall-e-3': 'gpt-image-2.5-sunburst',
+      'dall-e-2': 'gpt-image-2.5-flare'
+    }
+  },
+  deepseek: {
+    baseUrl: { 'https://api.deepseek.com/v1': 'https://api.deepseek.com' },
+    textModel: {
+      'deepseek-chat': 'deepseek-flash',
+      'deepseek-reasoner': 'deepseek-v4-pro',
+      'deepseek-v4-flash': 'deepseek-flash'
+    }
+  },
+  qwen: {
+    textModel: {
+      'qwen3-coder-plus': 'qwen4-max',
+      'qwq-plus': 'qwen4-max',
+      'qwen-max-latest': 'qwen4-max',
+      'qwen-max': 'qwen4-max',
+      'qwen-plus-latest': 'qwen3.7-plus',
+      'qwen-vl-max-latest': 'qwen3.7-plus',
+      'qwen-vl-max': 'qwen3.7-plus',
+      'qwen3-vl-plus': 'qwen3.7-plus',
+      'qwen3-coder-flash': 'qwen3.8-flash'
+    },
+    imageModel: {
+      'wanx2.1-t2i-turbo': 'wan2.7-image',
+      'wanx2.1-t2i-plus': 'wan2.7-image-pro',
+      'flux-merged': 'wan2.7-image'
+    }
+  },
+  doubao: {
+    textModel: {
+      'doubao-seed-1-6-250615': 'doubao-seed-2-1-pro-260915',
+      'doubao-seed-1-6-thinking-250615': 'doubao-seed-2-1-pro-260915',
+      'doubao-seed-1-6-flash-250615': 'doubao-seed-2-1-turbo-260628',
+      'doubao-1-5-pro-32k-250115': 'doubao-seed-2-1-pro-260915',
+      'doubao-1-5-vision-pro-32k-250115': 'doubao-seed-2-1-pro-260915'
+    },
+    imageModel: {
+      'doubao-seedream-3-0-t2i-250415': 'doubao-seedream-5-5-261028',
+      'doubao-seededit-3-0-i2i-250628': 'doubao-seedream-5-5-261028'
+    }
+  },
+  fal: { imageModel: { 'fal-ai/recraft-v3': 'fal-ai/recraft/v3/text-to-image' } },
+  hunyuan3d: {
+    baseUrl: { 'https://api.hunyuan.cloud.tencent.com/v1': 'https://ai3d.tencentcloudapi.com' },
+    model3d: { 'hunyuan-3d-2.5': '3.1', 'hunyuan-3d-2.0-turbo': 'rapid', 'hunyuan-3d-2.0-mini': 'rapid' }
+  },
+  rodin: {
+    baseUrl: { 'https://hyperhuman.deemos.com/api/v2': 'https://api.hyper3d.com/api/v2' },
+    model3d: { 'Gen-2': 'Gen-2.5-Low', 'Gen-1.5-Sketch': 'Gen-2.5-Extreme-Low' }
+  },
+  elevenlabs: {
+    audioModel: {
+      eleven_text_to_sound_v2: 'eleven_v3',
+      eleven_turbo_v2_5: 'eleven_flash_v2_5',
+      eleven_turbo_v2: 'eleven_flash_v2'
+    }
+  },
+  minimax: {
+    baseUrl: { 'https://api.minimax.chat/v1': 'https://api.minimax.cn/v1' },
+    audioModel: { 'speech-02-hd': 'speech-2.8-hd', 'speech-02-turbo': 'speech-2.8-turbo', 'music-01': 'speech-2.8-hd' }
+  },
   tripo: {
     baseUrl: { 'https://api.tripo3d.ai/v2/openapi': 'https://openapi.tripo3d.ai/v3' },
     model3d: {
@@ -473,11 +676,20 @@ function getEnvApiKey(spec) {
   if (spec.id === 'doubao') {
     return process.env.ARK_API_KEY || process.env.VOLCENGINE_API_KEY || '';
   }
+  // Tencent Cloud signs with two secrets; Wing keeps them as one key, `SecretId:SecretKey`.
+  if (spec.id === 'hunyuan3d') {
+    const { TENCENTCLOUD_SECRET_ID: id, TENCENTCLOUD_SECRET_KEY: key } = process.env;
+    return id && key ? `${id}:${key}` : '';
+  }
   return process.env[spec.envVar] || '';
 }
 
+/**
+ * Whether a model takes no sampling temperature: OpenAI's reasoning models and GPT-5 and GPT-6, which reject or are
+ * told to omit it, and the thinking models of earlier names.
+ */
 function isReasoningNoTempModel(modelId = '') {
-  return /^(o1|o3|o4|gpt-5|deepseek-reasoner|qwq)/i.test(String(modelId).trim());
+  return /^(o1|o3|o4|gpt-5|gpt-6|deepseek-reasoner|qwq)/i.test(String(modelId).trim());
 }
 
 export class MultimodalByokHub {
@@ -982,13 +1194,16 @@ export class MultimodalByokHub {
     // A draft from an earlier Wing may still name what the service retired.
     const asked = withoutRetiredSettings(providerId, {
       baseUrl: String(draft.baseUrl || cur.baseUrl || spec.defaultBaseUrl),
-      model3d: String(draft.model3d || cur.model3d || spec.model3dList?.[0]?.id || '')
+      textModel: String(draft.textModel || cur.textModel || spec.textModels?.[0]?.id || ''),
+      imageModel: String(draft.imageModel || cur.imageModel || spec.imageModels?.[0]?.id || ''),
+      model3d: String(draft.model3d || cur.model3d || spec.model3dList?.[0]?.id || ''),
+      audioModel: String(draft.audioModel || cur.audioModel || spec.audioModels?.[0]?.id || '')
     });
     const baseUrl = asked.baseUrl.trim().replace(/\/$/, '');
-    const textModel = String(draft.textModel || cur.textModel || spec.textModels?.[0]?.id || '').trim();
-    const imageModel = String(draft.imageModel || cur.imageModel || spec.imageModels?.[0]?.id || '').trim();
+    const textModel = asked.textModel.trim();
+    const imageModel = asked.imageModel.trim();
     const model3d = asked.model3d.trim();
-    const audioModel = String(draft.audioModel || cur.audioModel || spec.audioModels?.[0]?.id || '').trim();
+    const audioModel = asked.audioModel.trim();
 
     if (!apiKey) {
       if (providerId === 'tripo') {
@@ -1025,8 +1240,8 @@ export class MultimodalByokHub {
 
     try {
       if (providerId === 'gemini') {
-        const url = `${baseUrl}/models/${encodeURIComponent(textModel)}?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, { method: 'GET', signal });
+        const url = `${baseUrl}/models/${encodeURIComponent(textModel)}`;
+        const res = await fetch(url, { method: 'GET', signal, headers: { 'x-goog-api-key': apiKey } });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
           const errTxt = (await res.text()).slice(0, 160);
@@ -1048,7 +1263,7 @@ export class MultimodalByokHub {
           headers: {
             'Content-Type': 'application/json',
             'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01'
+            'anthropic-version': ANTHROPIC_VERSION
           },
           body: JSON.stringify({
             model: textModel,
@@ -1076,10 +1291,13 @@ export class MultimodalByokHub {
       }
 
       if (['openai', 'deepseek', 'qwen', 'doubao'].includes(providerId)) {
+        // OpenAI deprecated `max_tokens` for `max_completion_tokens`; the services that copy its interface keep the first.
         const payload = {
           model: textModel,
           messages: [{ role: 'user', content: 'ping' }],
-          ...(isReasoningNoTempModel(textModel) ? { max_completion_tokens: 16 } : { max_tokens: 4, temperature: 0 })
+          ...(providerId === 'openai' || isReasoningNoTempModel(textModel)
+            ? { max_completion_tokens: 16 }
+            : { max_tokens: 4, temperature: 0 })
         };
         const res = await fetch(`${baseUrl}/chat/completions`, {
           method: 'POST',
@@ -1110,7 +1328,11 @@ export class MultimodalByokHub {
       }
 
       if (providerId === 'fal') {
-        const queueCheckUrl = `https://queue.fal.run/${imageModel.replace(/^\/+/, '')}/requests/00000000-0000-0000-0000-000000000000/status`;
+        // A queue address names the owner and the app alone (`fal-ai/flux`); one with the endpoint's path is refused
+        // with 405. A request no one made is not found to a good key, and refused to a bad one.
+        const app = imageModel.replace(/^\/+/, '').split('/').slice(0, 2).join('/');
+        const queue = baseUrl.replace('://fal.run', '://queue.fal.run');
+        const queueCheckUrl = `${queue}/${app}/requests/00000000-0000-0000-0000-000000000000/status`;
         const res = await fetch(queueCheckUrl, {
           method: 'GET',
           signal,
@@ -1187,23 +1409,53 @@ export class MultimodalByokHub {
         };
       }
 
-      if (providerId === 'hunyuan3d' || providerId === 'rodin') {
-        const probePath = providerId === 'hunyuan3d' ? `${baseUrl}/models` : `${baseUrl}/download`;
-        const res = await fetch(probePath, {
-          method: 'GET',
-          signal,
-          headers: { Authorization: `Bearer ${apiKey}` }
-        });
+      if (providerId === 'hunyuan3d') {
+        // A job no one made is not found to good secrets; Tencent answers bad ones with an AuthFailure code.
+        const reply = await tencentAi3d({ baseUrl, apiKey, action: 'QueryHunyuanTo3DRapidJob', body: { JobId: '0' } });
         const latencyMs = Date.now() - t0;
-        if (res.status === 401 || res.status === 403) {
-          return { ok: false, providerId, latencyMs, modelTested: model3d, message: `鉴权失败 (HTTP ${res.status})` };
+        const code = reply?.Response?.Error?.Code || '';
+        if (/^AuthFailure|SecretId|Signature/i.test(code)) {
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: model3d,
+            message: `鉴权失败：${code} ${reply.Response.Error.Message || ''}`.trim()
+          };
         }
         return {
           ok: true,
           providerId,
           latencyMs,
           modelTested: model3d,
-          message: `网关可达且密钥已载入 (${latencyMs}ms · ${model3d})`
+          message: `连通成功 (${latencyMs}ms · ${model3d})`
+        };
+      }
+
+      if (providerId === 'rodin') {
+        const res = await fetch(`${baseUrl}/check_balance`, {
+          method: 'GET',
+          signal,
+          headers: { Authorization: `Bearer ${apiKey}` }
+        });
+        const latencyMs = Date.now() - t0;
+        if (!res.ok) {
+          return {
+            ok: false,
+            providerId,
+            latencyMs,
+            modelTested: model3d,
+            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+          };
+        }
+        const data = await res.json().catch(() => ({}));
+        const balance = data?.balance !== undefined ? ` · 余额 ${data.balance}` : '';
+        return {
+          ok: true,
+          providerId,
+          latencyMs,
+          modelTested: model3d,
+          message: `连通成功 (${latencyMs}ms · ${model3d}${balance})`
         };
       }
 
@@ -1233,18 +1485,11 @@ export class MultimodalByokHub {
       }
 
       if (providerId === 'minimax') {
-        const res = await fetch(`${baseUrl}/text/chatcompletion_v2`, {
-          method: 'POST',
+        // The list of models answers a key and costs nothing; MiniMax-Text-01 is no longer among its models.
+        const res = await fetch(`${baseUrl}/models`, {
+          method: 'GET',
           signal,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model: 'MiniMax-Text-01',
-            max_tokens: 4,
-            messages: [{ role: 'user', content: 'hi' }]
-          })
+          headers: { Authorization: `Bearer ${apiKey}` }
         });
         const latencyMs = Date.now() - t0;
         if (res.status === 401 || res.status === 403) {
@@ -1305,10 +1550,15 @@ export class MultimodalByokHub {
     return ['openai', 'gemini', 'fal', 'doubao', 'qwen'].some(id => cfg[id]?.apiKey);
   }
 
-  /** Whether a music model is configured: MiniMax composes music; the other sound providers make effects and voices. */
+  /**
+   * Whether a music model is configured: ElevenLabs composes music with Eleven Music, and MiniMax for the accounts
+   * it still offers music to; it stopped offering it to new users on 20 August 2026.
+   */
   musicProviderAvailable() {
     const cfg = this.loadRawConfig();
-    return Boolean(cfg.minimax?.apiKey) && ['auto', 'minimax', undefined].includes(cfg.preferredAudioProvider);
+    const chosen = cfg.preferredAudioProvider;
+    if (cfg.elevenlabs?.apiKey && ['auto', 'elevenlabs', undefined].includes(chosen)) return true;
+    return Boolean(cfg.minimax?.apiKey) && ['auto', 'minimax', undefined].includes(chosen);
   }
 
   /**
@@ -1328,14 +1578,15 @@ export class MultimodalByokHub {
           parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
         }
       }
-      const url = `${cfg.gemini.baseUrl.replace(/\/$/, '')}/models/${encodeURIComponent(cfg.gemini.textModel)}:generateContent?key=${encodeURIComponent(cfg.gemini.apiKey)}`;
+      // The key goes in its header, out of the address. Gemini 3.6 and later ignore a temperature, and Google says
+      // later generations refuse one.
+      const url = `${cfg.gemini.baseUrl.replace(/\/$/, '')}/models/${encodeURIComponent(cfg.gemini.textModel)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.35 }
+          contents: [{ role: 'user', parts }]
         })
       });
       if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
@@ -1358,21 +1609,26 @@ export class MultimodalByokHub {
       content.push({ type: 'text', text: userPrompt });
       const res = await fetch(`${cfg.claude.baseUrl.replace(/\/$/, '')}/messages`, {
         method: 'POST',
+        // Current models think before they answer, and the thinking counts toward `max_tokens`: 8192 could end a
+        // game before its code. The API version of October 2026 takes no sampling parameters, and none are sent.
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': cfg.claude.apiKey,
-          'anthropic-version': '2023-06-01'
+          'anthropic-version': ANTHROPIC_VERSION
         },
         body: JSON.stringify({
           model: cfg.claude.textModel,
-          max_tokens: 8192,
+          max_tokens: 32000,
           system: systemPrompt,
           messages: [{ role: 'user', content }]
         })
       });
       if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
       const data = await res.json();
-      const text = (data?.content || []).map(c => c.text || '').join('\n');
+      const text = (data?.content || [])
+        .filter(block => block?.type === 'text')
+        .map(block => block.text || '')
+        .join('\n');
       return { provider: `Claude (${cfg.claude.textModel})`, text };
     }
 
@@ -1381,10 +1637,11 @@ export class MultimodalByokHub {
       const pCfg = cfg[provider];
       const spec = CATALOG_MAP.get(provider);
       const modelId = pCfg.textModel;
+      // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
       const supportsVision =
         provider === 'openai' ||
-        (provider === 'qwen' && /vl|omni|vision/i.test(modelId)) ||
-        (provider === 'doubao' && /seed-1-6|vision/i.test(modelId));
+        (provider === 'qwen' && !/coder|qwq|math/i.test(modelId)) ||
+        (provider === 'doubao' && /seed|vision/i.test(modelId));
 
       let userContent = userPrompt;
       if (supportsVision && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
@@ -1442,31 +1699,26 @@ export class MultimodalByokHub {
 
   /**
    * The cloud 3D service that makes a new 3D game's models on its own once the game is built: the one `pick3dProvider`
-   * picks, when Wing can follow its tasks to the end (Tripo or Meshy). Null otherwise; a model can still be made for
-   * one slot at a time on the art panel.
+   * picks. Wing follows the tasks of all four to the end. Null when none is set up.
    */
   modelFillingProvider() {
-    const provider = this.pick3dProvider();
-    return ['tripo', 'meshy'].includes(provider) ? provider : null;
+    return this.pick3dProvider();
   }
 
   /**
-   * A cloud 3D service whose tasks Wing follows, Tripo (v3) or Meshy (v2): how a task is started at a path of its
-   * interface, and how one stands, ended with its output or failed with why. Throws for a service with no key or one
-   * Wing cannot ask.
+   * A cloud 3D service whose tasks Wing follows: Tripo (v3), Meshy (v2), Tencent's ai3d or Hyper3D's Rodin. It makes
+   * a model from a description (`make`), starts a task at a path of its interface (`start`, for Tripo's and Meshy's
+   * rigging), and says how a task stands (`ask`), ended with its output, `{ model_url }` among it, or failed with why.
+   * Throws for a service with no key or one Wing cannot ask.
    */
   modelService(provider) {
     const entry = this.loadRawConfig()[provider];
     if (!entry?.apiKey) throw new Error('没有可以查询的三维建模任务');
     const base = entry.baseUrl.replace(/\/$/, '');
     const headers = { Authorization: `Bearer ${entry.apiKey}`, 'Content-Type': 'application/json' };
-    const name = { tripo: 'Tripo', meshy: 'Meshy' }[provider];
+    const name = { tripo: 'Tripo', meshy: 'Meshy', hunyuan3d: '腾讯混元 3D', rodin: 'Rodin' }[provider];
     if (!name) throw new Error(`Wing 还不能查询 ${provider} 的建模任务`);
-    const call = async (pathname, body) => {
-      const res = await fetch(
-        base + pathname,
-        body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }
-      );
+    const read = async res => {
       const text = await res.text();
       if (!res.ok) throw new Error(`${name} HTTP ${res.status}: ${text.slice(0, 180)}`);
       try {
@@ -1475,15 +1727,22 @@ export class MultimodalByokHub {
         throw new Error(`${name} 的回复不是 JSON：${text.slice(0, 120)}`);
       }
     };
+    const call = async (pathname, body) =>
+      read(await fetch(base + pathname, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }));
     const id = encodeURIComponent;
     if (provider === 'tripo') {
-      return {
+      const service = {
         async start(pathname, body) {
           const reply = await call(pathname, body);
           const task = reply?.data?.task_id;
           if (!task) throw new Error(`Tripo 没有开始任务：${reply?.message || JSON.stringify(reply).slice(0, 120)}`);
           return task;
         },
+        make: prompt =>
+          service.start('/generation/text-to-model', {
+            model: entry.model3d || 'v3.1-20260211',
+            prompt: prompt.slice(0, 1024)
+          }),
         async ask(task) {
           const data = (await call(`/tasks/${id(task)}`))?.data || {};
           if (data.status === 'success') return { output: data.output || {} };
@@ -1494,23 +1753,110 @@ export class MultimodalByokHub {
           return {};
         }
       };
+      return service;
     }
+    if (provider === 'meshy') {
+      const service = {
+        async start(pathname, body) {
+          const reply = await call(pathname, body);
+          const task = reply?.id || reply?.result;
+          if (!task) throw new Error(`Meshy 没有开始任务：${JSON.stringify(reply).slice(0, 120)}`);
+          return task;
+        },
+        // One call makes the model; a figure to be rigged is textured, as Meshy rigs a textured model, and anything
+        // else is the bare mesh the earlier preview mode gave.
+        make: (prompt, { rig = false } = {}) =>
+          service.start('/text-to-3d', {
+            ai_model: entry.model3d || 'latest',
+            prompt: prompt.slice(0, 800),
+            should_texture: Boolean(rig),
+            ...(rig ? { texture_model: 'meshy-7' } : {}),
+            should_remesh: true
+          }),
+        async ask(task) {
+          const data = (await call(`/tasks/${id(task)}`)) || {};
+          if (data.status === 'SUCCEEDED') return { output: data.output || data };
+          if (['FAILED', 'CANCELED', 'EXPIRED'].includes(data.status)) {
+            return {
+              failed: `Meshy 任务结束于 ${data.status}${data.task_error?.message ? '：' + data.task_error.message : ''}`
+            };
+          }
+          return {};
+        }
+      };
+      return service;
+    }
+    if (provider === 'hunyuan3d') {
+      // Tencent's ai3d: a rapid job gives one GLB from a description of 200 characters; a professional job of
+      // model 3.0 or 3.1 gives its default files, OBJ and GLB, in a zip. A task is `rapid:<JobId>` or `pro:<JobId>`.
+      const tencent = async (action, body) => {
+        const reply = await tencentAi3d({ baseUrl: base, apiKey: entry.apiKey, action, body });
+        const error = reply?.Response?.Error;
+        if (error) throw new Error(`${name} ${error.Code}：${error.Message || ''}`.trim());
+        return reply?.Response || {};
+      };
+      return {
+        async make(prompt) {
+          const rapid = !['3.0', '3.1'].includes(entry.model3d);
+          const reply = rapid
+            ? await tencent('SubmitHunyuanTo3DRapidJob', { Prompt: prompt.slice(0, 200), ResultFormat: 'GLB' })
+            : await tencent('SubmitHunyuanTo3DProJob', { Model: entry.model3d, Prompt: prompt.slice(0, 1024) });
+          if (!reply.JobId) throw new Error(`${name} 没有开始任务`);
+          return `${rapid ? 'rapid' : 'pro'}:${reply.JobId}`;
+        },
+        async ask(task) {
+          const [kind, job] = String(task).split(/:(.*)/s);
+          const reply = await tencent(kind === 'pro' ? 'QueryHunyuanTo3DProJob' : 'QueryHunyuanTo3DRapidJob', {
+            JobId: job
+          });
+          if (reply.Status === 'DONE') {
+            const files = Array.isArray(reply.ResultFile3Ds) ? reply.ResultFile3Ds : [];
+            const file = files.find(each => /glb/i.test(each?.Type || '')) || files[0];
+            return { output: { model_url: file?.Url || null } };
+          }
+          if (reply.Status === 'FAIL') {
+            return { failed: `${name} 任务失败${reply.ErrorMessage ? '：' + reply.ErrorMessage : ''}` };
+          }
+          return {};
+        }
+      };
+    }
+    // Hyper3D Rodin: a task is submitted as a form, followed by the key of its jobs, and its files are listed by its
+    // id once every job is done. A refusal can come with HTTP 201, as `{ error, message }`. A task is `<uuid>|<key>`.
+    const refused = reply =>
+      reply?.error ? new Error(`${name} ${reply.error}${reply.message ? '：' + reply.message : ''}`) : null;
     return {
-      async start(pathname, body) {
-        const reply = await call(pathname, body);
-        const task = reply?.id || reply?.result;
-        if (!task) throw new Error(`Meshy 没有开始任务：${JSON.stringify(reply).slice(0, 120)}`);
-        return task;
+      async make(prompt) {
+        const form = new FormData();
+        form.append('prompt', prompt);
+        form.append('tier', entry.model3d || 'Gen-2.5-Low');
+        form.append('geometry_file_format', 'glb');
+        form.append('mesh_mode', 'Raw');
+        form.append('quality', 'medium');
+        const reply = await read(
+          await fetch(`${base}/rodin`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${entry.apiKey}` },
+            body: form
+          })
+        );
+        const error = refused(reply);
+        if (error) throw error;
+        if (!reply.uuid || !reply.jobs?.subscription_key) throw new Error(`${name} 没有开始任务`);
+        return `${reply.uuid}|${reply.jobs.subscription_key}`;
       },
       async ask(task) {
-        const data = (await call(`/tasks/${id(task)}`)) || {};
-        if (data.status === 'SUCCEEDED') return { output: data.output || data };
-        if (['FAILED', 'CANCELED', 'EXPIRED'].includes(data.status)) {
-          return {
-            failed: `Meshy 任务结束于 ${data.status}${data.task_error?.message ? '：' + data.task_error.message : ''}`
-          };
-        }
-        return {};
+        const [uuid, key] = String(task).split('|');
+        const status = await call('/status', { subscription_key: key });
+        const error = refused(status);
+        if (error) return { failed: error.message };
+        const jobs = Array.isArray(status.jobs) ? status.jobs : [];
+        if (jobs.some(job => job?.status === 'Failed')) return { failed: `${name} 任务失败` };
+        if (!jobs.length || jobs.some(job => job?.status !== 'Done')) return {};
+        const files = await call('/download', { task_uuid: uuid });
+        const listed = Array.isArray(files.list) ? files.list : [];
+        const file = listed.find(each => /\.glb$/i.test(each?.name || '')) || listed[0];
+        return { output: { model_url: file?.url || null } };
       }
     };
   }
@@ -1534,6 +1880,9 @@ export class MultimodalByokHub {
    * building, or a body the service has no moves for.
    */
   async rigModel({ provider, taskId, pollMs, timeoutMs, onStage = () => {} }) {
+    if (!['tripo', 'meshy'].includes(provider)) {
+      return { why: `${provider === 'rodin' ? 'Rodin' : '腾讯混元 3D'} 的模型还不能在 Wing 里绑骨骼` };
+    }
     const service = this.modelService(provider);
     const follow = task => this.followTask(service, task, { pollMs, timeoutMs, late: '绑好骨骼、配好动作' });
     onStage('check');
@@ -1603,7 +1952,7 @@ export class MultimodalByokHub {
     if (!taskId) throw new Error('没有可以查询的三维建模任务');
     const service = this.modelService(provider);
     const made = await this.followTask(service, taskId, { pollMs, timeoutMs, late: '建好模型' });
-    const plain = provider === 'tripo' ? made.model_url || made.pbr_model || made.model : made.model_urls?.glb;
+    const plain = made.model_url || made.pbr_model || made.model || made.model_urls?.glb;
     if (!plain) throw new Error('建模任务完成了，但没有给出模型文件');
     let rigged = null;
     let rigProblem = '';
@@ -1621,7 +1970,8 @@ export class MultimodalByokHub {
       if (!res.ok) throw new Error(`模型下载失败：HTTP ${res.status}`);
       const bytes = Buffer.from(await res.arrayBuffer());
       if (bytes.length > 64 * 1024 * 1024) throw new Error('模型文件超过 64 MB');
-      return bytes;
+      // Tencent packs the files of a job in a zip.
+      return glbOf(bytes);
     };
     let bytes = null;
     if (rigged) {
@@ -1676,13 +2026,35 @@ export class MultimodalByokHub {
             : audioOrder.find(id => cfg[id]?.apiKey) || 'primary-brain';
 
       if (chosenAudio === 'elevenlabs' && cfg.elevenlabs?.apiKey) {
+        // A sound effect is made by Sound Effects v3, music by Eleven Music v2.5, and a voice by the speech model
+        // AI Center picks; Sound Effects v2 and Music v1 are deprecated.
         const base = cfg.elevenlabs.baseUrl.replace(/\/$/, '');
-        const model = cfg.elevenlabs.audioModel || 'eleven_text_to_sound_v2';
-        const isSfx = kind === 'audio_sfx' || model === 'eleven_text_to_sound_v2';
-        const endpoint = isSfx ? `${base}/sound-generation` : `${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`;
-        const body = isSfx
-          ? { text: effectivePrompt, duration_seconds: 2.2, prompt_influence: 0.5 }
-          : { text: effectivePrompt, model_id: model };
+        const chosen = cfg.elevenlabs.audioModel || 'eleven_v3';
+        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v3' : chosen;
+        const [endpoint, body, model] =
+          kind === 'audio_bgm'
+            ? [
+                `${base}/music`,
+                {
+                  prompt: effectivePrompt,
+                  music_length_ms: 30000,
+                  model_id: 'music_v2_5',
+                  force_instrumental: true
+                },
+                'music_v2_5'
+              ]
+            : kind === 'audio_voice'
+              ? [`${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`, { text: effectivePrompt, model_id: speech }, speech]
+              : [
+                  `${base}/sound-generation`,
+                  {
+                    text: effectivePrompt,
+                    model_id: 'eleven_text_to_sound_v3',
+                    duration_seconds: 2.2,
+                    prompt_influence: 0.5
+                  },
+                  'eleven_text_to_sound_v3'
+                ];
 
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -1707,16 +2079,19 @@ export class MultimodalByokHub {
 
       if (chosenAudio === 'minimax' && cfg.minimax?.apiKey) {
         const base = cfg.minimax.baseUrl.replace(/\/$/, '');
-        const model = cfg.minimax.audioModel || 'speech-02-hd';
-        const isMusic = kind === 'audio_bgm' || model === 'music-01';
+        const model = cfg.minimax.audioModel || 'speech-2.8-hd';
+        const isMusic = kind === 'audio_bgm';
         const endpoint = isMusic ? `${base}/music_generation` : `${base}/t2a_v2`;
+        // The Chinese platform's examples speak with `male-qn-qingse`; the international list has no such voice.
+        const voice = /minimax\.io/.test(base) ? 'Chinese (Mandarin)_Gentle_Youth' : 'male-qn-qingse';
+        // MiniMax stopped offering music to new users on 20 August 2026; its earlier paying users keep it.
         const payload = isMusic
-          ? { model: 'music-01', prompt: effectivePrompt, lyrics: '[Instrumental]\n', output_format: 'hex' }
+          ? { model: 'music-3.0', prompt: effectivePrompt.slice(0, 2000), is_instrumental: true, output_format: 'hex' }
           : {
               model,
               text: effectivePrompt,
               stream: false,
-              voice_setting: { voice_id: 'male-qn-qingse', speed: 1.0, vol: 1.0, pitch: 0 },
+              voice_setting: { voice_id: voice, speed: 1.0, vol: 1.0, pitch: 0 },
               audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 }
             };
 
@@ -1728,20 +2103,21 @@ export class MultimodalByokHub {
           },
           body: JSON.stringify(payload)
         });
-        if (!res.ok) {
+        if (!res.ok && !isMusic) {
           throw new Error(`MiniMax Audio HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
         }
-        const data = await res.json();
+        const data = res.ok ? await res.json().catch(() => ({})) : {};
         const hexAudio = data?.data?.audio;
         if (hexAudio && typeof hexAudio === 'string') {
           const filename = `${slotId}-${Date.now()}.mp3`;
           fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(hexAudio, 'hex'));
           return {
-            provider: `MiniMax (${isMusic ? 'music-01' : model})`,
+            provider: `MiniMax (${isMusic ? 'music-3.0' : model})`,
             kind,
             url: `/games-live/${projectId}/assets/${filename}`
           };
         }
+        // Music refused, as to an account opened since August 2026, is composed by Wing below.
       }
 
       // Primary Brain Cross-Modal Acoustic Compensation! (1 Primary Model composes multi-oscillator WAV!)
@@ -1792,107 +2168,17 @@ export class MultimodalByokHub {
             ? cfg.preferred3dProvider
             : order3d.find(id => cfg[id]?.apiKey);
 
-      if (chosen3d === 'tripo' && cfg.tripo?.apiKey) {
-        // Tripo's v3 interface: only a model it made there can be rigged and animated afterwards.
-        const createRes = await fetch(`${cfg.tripo.baseUrl.replace(/\/$/, '')}/generation/text-to-model`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.tripo.apiKey}`
-          },
-          body: JSON.stringify({ model: cfg.tripo.model3d || 'v3.1-20260211', prompt: effectivePrompt.slice(0, 1024) })
-        });
-        if (!createRes.ok) {
-          throw new Error(`Tripo 3D API HTTP ${createRes.status}: ${(await createRes.text()).slice(0, 180)}`);
-        }
-        const created = await createRes.json();
+      // Each service makes the model as its interface does now (`modelService`), and Wing follows the task to its GLB.
+      if (['tripo', 'meshy', 'hunyuan3d', 'rodin'].includes(chosen3d) && cfg[chosen3d]?.apiKey) {
+        const spec = CATALOG_MAP.get(chosen3d);
+        const model = cfg[chosen3d].model3d || spec.model3dList[0].id;
+        const taskId = await this.modelService(chosen3d).make(effectivePrompt, { rig });
         return {
-          provider: `Tripo 3D (${cfg.tripo.model3d})`,
-          providerId: 'tripo',
-          taskId: created?.data?.task_id || null,
+          provider: `${spec.name} (${model})`,
+          providerId: chosen3d,
+          taskId,
           status: 'submitted',
-          message: `已提交 Tripo 3D (${cfg.tripo.model3d}) 云端建模任务`
-        };
-      }
-
-      if (chosen3d === 'hunyuan3d' && cfg.hunyuan3d?.apiKey) {
-        const res = await fetch(`${cfg.hunyuan3d.baseUrl.replace(/\/$/, '')}/3d/generations`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.hunyuan3d.apiKey}`
-          },
-          body: JSON.stringify({
-            model: cfg.hunyuan3d.model3d || 'hunyuan-3d-2.5',
-            prompt: effectivePrompt,
-            output_format: 'glb'
-          })
-        });
-        if (!res.ok) {
-          throw new Error(`腾讯混元 3D API HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-        }
-        const data = await res.json();
-        return {
-          provider: `腾讯混元 3D (${cfg.hunyuan3d.model3d})`,
-          taskId: data?.job_id || data?.id || data?.data?.task_id || null,
-          status: 'submitted',
-          url: data?.data?.glb_url || null,
-          message: `已提交腾讯混元 3D (${cfg.hunyuan3d.model3d}) 建模任务`
-        };
-      }
-
-      if (chosen3d === 'meshy' && cfg.meshy?.apiKey) {
-        // One call makes the model; a figure to be rigged is textured, as Meshy rigs a textured model, and anything
-        // else is the bare mesh the earlier preview mode gave.
-        const res = await fetch(`${cfg.meshy.baseUrl.replace(/\/$/, '')}/text-to-3d`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.meshy.apiKey}`
-          },
-          body: JSON.stringify({
-            ai_model: cfg.meshy.model3d || 'latest',
-            prompt: effectivePrompt.slice(0, 800),
-            should_texture: Boolean(rig),
-            ...(rig ? { texture_model: 'meshy-7' } : {}),
-            should_remesh: true
-          })
-        });
-        if (!res.ok) {
-          throw new Error(`Meshy AI HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-        }
-        const data = await res.json();
-        return {
-          provider: `Meshy AI (${cfg.meshy.model3d})`,
-          providerId: 'meshy',
-          taskId: data?.id || data?.result || null,
-          status: 'submitted',
-          message: `已提交 Meshy AI (${cfg.meshy.model3d}) 三维网格生成任务`
-        };
-      }
-
-      if (chosen3d === 'rodin' && cfg.rodin?.apiKey) {
-        const res = await fetch(`${cfg.rodin.baseUrl.replace(/\/$/, '')}/rodin`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.rodin.apiKey}`
-          },
-          body: JSON.stringify({
-            prompt: effectivePrompt,
-            tier: cfg.rodin.model3d || 'Gen-2',
-            geometry_file_format: 'glb'
-          })
-        });
-        if (!res.ok) {
-          throw new Error(`Hyper3D Rodin HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-        }
-        const data = await res.json();
-        return {
-          provider: `Hyper3D Rodin (${cfg.rodin.model3d})`,
-          taskId: data?.uuid || data?.jobs?.subscription_key || null,
-          status: 'submitted',
-          message: `已提交 Hyper3D Rodin (${cfg.rodin.model3d}) 高精建模任务`
+          message: `已提交 ${spec.name} (${model}) 建模任务`
         };
       }
 
@@ -1952,22 +2238,24 @@ export class MultimodalByokHub {
           : imageOrder.filter(id => cfg[id]?.apiKey);
 
     for (const imgProvider of candidateImgProviders) {
-      // 1. OpenAI (`gpt-image-1` / `dall-e-3`)
+      // 1. OpenAI's GPT image models, which answer in base64 by themselves; `response_format` was for the retired
+      // DALL·E models. OpenAI documents a transparent background for gpt-image 2.5; with another model the sprite is
+      // drawn on a clean dark background.
       if (imgProvider === 'openai') {
-        const model = cfg.openai.imageModel || 'gpt-image-1';
-        const isGptImage = /^gpt-image/i.test(model);
-        const body = isGptImage
+        const model = cfg.openai.imageModel || 'gpt-image-2.5-flare';
+        const transparent = /^gpt-image-2\.5/i.test(model);
+        const body = transparent
           ? {
               model,
               prompt: `${effectivePrompt}. Clean 2D game sprite asset, crisp silhouette, high contrast, centered.`,
               size: '1024x1024',
-              background: 'transparent'
+              background: 'transparent',
+              output_format: 'png'
             }
           : {
               model,
               prompt: `${effectivePrompt}. Clean 2D game sprite asset on clean dark background, centered.`,
-              size: '1024x1024',
-              response_format: 'b64_json'
+              size: '1024x1024'
             };
         const res = await fetch(`${cfg.openai.baseUrl.replace(/\/$/, '')}/images/generations`, {
           method: 'POST',
@@ -1991,71 +2279,46 @@ export class MultimodalByokHub {
         }
       }
 
-      // 2. Google Gemini (`gemini-2.5-flash-image` / `gemini-3-pro-image-preview` / `imagen-3.0-generate-002`)
+      // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
       if (imgProvider === 'gemini') {
-        const model = cfg.gemini.imageModel || 'gemini-2.5-flash-image';
+        const model = cfg.gemini.imageModel || 'gemini-nano-banana-2.1';
         const base = cfg.gemini.baseUrl.replace(/\/$/, '');
-        if (/^imagen-/i.test(model)) {
-          const res = await fetch(
-            `${base}/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(cfg.gemini.apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                instances: [{ prompt: `High-craft 2D game sprite art: ${effectivePrompt}` }],
-                parameters: { sampleCount: 1, aspectRatio: '1:1' }
-              })
-            }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
-            if (b64) {
-              const filename = `${slotId}-${Date.now()}.png`;
-              fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(b64, 'base64'));
-              return {
-                provider: `Google Imagen (${model})`,
-                url: `/games-live/${projectId}/assets/${filename}`
-              };
-            }
-          }
-        } else {
-          const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.gemini.apiKey)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
-                    }
-                  ]
-                }
-              ],
-              generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
-            })
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
-            const inline = imgPart?.inlineData || imgPart?.inline_data;
-            if (inline?.data) {
-              const filename = `${slotId}-${Date.now()}.png`;
-              fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
-              return {
-                provider: `Gemini (${model})`,
-                url: `/games-live/${projectId}/assets/${filename}`
-              };
-            }
+        const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
+                  }
+                ]
+              }
+            ],
+            generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } }
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
+          const inline = imgPart?.inlineData || imgPart?.inline_data;
+          if (inline?.data) {
+            const filename = `${slotId}-${Date.now()}.png`;
+            fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
+            return {
+              provider: `Gemini (${model})`,
+              url: `/games-live/${projectId}/assets/${filename}`
+            };
           }
         }
       }
 
-      // 3. FAL.ai (`fal-ai/recraft-v3` / `fal-ai/flux-pro/v1.1` / `fal-ai/flux/dev`)
+      // 3. FAL.ai: Recraft and FLUX all take `image_size` and answer `images[0].url`. Recraft V3 draws a realistic
+      // image unless told otherwise; a game's sprite is a digital illustration.
       if (imgProvider === 'fal') {
-        const model = (cfg.fal.imageModel || 'fal-ai/recraft-v3').replace(/^\/+/, '');
+        const model = (cfg.fal.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
+        const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
         const res = await fetch(`${cfg.fal.baseUrl.replace(/\/$/, '')}/${model}`, {
           method: 'POST',
           headers: {
@@ -2064,7 +2327,8 @@ export class MultimodalByokHub {
           },
           body: JSON.stringify({
             prompt: `${effectivePrompt}, game asset icon sprite, centered, clean silhouette`,
-            image_size: 'square_hd'
+            image_size: 'square_hd',
+            ...(recraftV3 ? { style: 'digital_illustration' } : {})
           })
         });
         if (res.ok) {
@@ -2086,9 +2350,9 @@ export class MultimodalByokHub {
         }
       }
 
-      // 4. ByteDance Jimeng / Volcano Ark Seedream (`doubao-seedream-3-0-t2i-250415`)
+      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to.
       if (imgProvider === 'doubao') {
-        const model = cfg.doubao.imageModel || 'doubao-seedream-3-0-t2i-250415';
+        const model = cfg.doubao.imageModel || 'doubao-seedream-5-5-261028';
         const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
           method: 'POST',
           headers: {
@@ -2099,7 +2363,8 @@ export class MultimodalByokHub {
             model,
             prompt: `${effectivePrompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`,
             size: '1024x1024',
-            response_format: 'b64_json'
+            response_format: 'b64_json',
+            watermark: false
           })
         });
         if (res.ok) {
@@ -2127,28 +2392,38 @@ export class MultimodalByokHub {
         }
       }
 
-      // 5. Alibaba Tongyi Wanxiang (`wanx2.1-t2i-turbo` / `wanx2.1-t2i-plus` / `flux-merged`)
+      // 5. Alibaba Tongyi Wanxiang 2.7: an asynchronous image generation, asked in messages, whose picture comes back
+      // in the task's choices. Wanx 2.1, asked by prompt at text2image, retires in March 2027.
       if (imgProvider === 'qwen') {
-        const model = cfg.qwen.imageModel || 'wanx2.1-t2i-turbo';
+        const model = cfg.qwen.imageModel || 'wan2.7-image-pro';
         const dashApiRoot = (cfg.qwen.imageBaseUrl || 'https://dashscope.aliyuncs.com/api/v1').replace(/\/$/, '');
-        const submitRes = await fetch(`${dashApiRoot}/services/aigc/text2image/image-synthesis`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.qwen.apiKey}`,
-            'X-DashScope-Async': 'enable'
-          },
-          body: JSON.stringify({
-            model,
-            input: { prompt: `${effectivePrompt}，精美游戏精灵资产设定，干净深色背景，主体居中` },
-            parameters: { size: '1024*1024', n: 1 }
-          })
-        });
+        const prompt = `${effectivePrompt}，精美游戏精灵资产设定，干净深色背景，主体居中`;
+        const wanx = /^wanx/i.test(model);
+        const submitRes = await fetch(
+          `${dashApiRoot}/services/aigc/${wanx ? 'text2image/image-synthesis' : 'image-generation/generation'}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${cfg.qwen.apiKey}`,
+              'X-DashScope-Async': 'enable'
+            },
+            body: JSON.stringify(
+              wanx
+                ? { model, input: { prompt }, parameters: { size: '1024*1024', n: 1 } }
+                : {
+                    model,
+                    input: { messages: [{ role: 'user', content: [{ text: prompt }] }] },
+                    parameters: { size: '1024*1024', n: 1, watermark: false }
+                  }
+            )
+          }
+        );
         if (submitRes.ok) {
           const submitted = await submitRes.json();
           const taskId = submitted?.output?.task_id;
           if (taskId) {
-            for (let attempt = 0; attempt < 12; attempt++) {
+            for (let attempt = 0; attempt < 50; attempt++) {
               await new Promise(r => setTimeout(r, 1200));
               const pollRes = await fetch(`${dashApiRoot}/tasks/${encodeURIComponent(taskId)}`, {
                 headers: { Authorization: `Bearer ${cfg.qwen.apiKey}` }
@@ -2157,7 +2432,10 @@ export class MultimodalByokHub {
               const pollData = await pollRes.json();
               const status = pollData?.output?.task_status;
               if (status === 'SUCCEEDED') {
-                const imgUrl = pollData?.output?.results?.[0]?.url;
+                const content = pollData?.output?.choices?.[0]?.message?.content;
+                const imgUrl =
+                  (Array.isArray(content) ? content.find(part => part?.image)?.image : null) ||
+                  pollData?.output?.results?.[0]?.url;
                 if (imgUrl) {
                   const dl = await fetch(imgUrl);
                   if (dl.ok) {

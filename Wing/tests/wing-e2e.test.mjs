@@ -614,14 +614,14 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
             deepseek: {
               apiKey: 'sk-deepseek-demo-key-9988',
               baseUrl: `http://127.0.0.1:${mockPort}/v1`,
-              textModel: 'deepseek-reasoner'
+              textModel: 'deepseek-v4-pro'
             },
             doubao: {
               textModel: 'ep-20261203-custom-ark'
             },
             gemini: {
               textModel: 'gemini-3.1-pro-preview',
-              imageModel: 'imagen-3.0-generate-002'
+              imageModel: 'gemini-3-pro-image'
             }
           }
         })
@@ -632,7 +632,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       assert.equal(savedByok.preferredBrain, 'deepseek');
       assert.equal(savedByok.providers.deepseek.configured, true);
       assert.ok(savedByok.providers.deepseek.maskedKey.includes('••••'));
-      assert.equal(savedByok.providers.deepseek.textModel, 'deepseek-reasoner');
+      assert.equal(savedByok.providers.deepseek.textModel, 'deepseek-v4-pro');
       assert.equal(savedByok.providers.doubao.textModel, 'ep-20261203-custom-ark');
       assert.equal(savedByok.providers.gemini.textModel, 'gemini-3.1-pro-preview');
       assert.equal(savedByok.omniPlan.activeBrainId, 'deepseek');
@@ -645,7 +645,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
         })
       ).json();
       assert.equal(pingRes.ok, true);
-      assert.equal(pingRes.modelTested, 'deepseek-reasoner');
+      assert.equal(pingRes.modelTested, 'deepseek-v4-pro');
 
       // Prove 1 Single Primary Model (`deepseek` ONLY!) handles 2D SVG + 3D GLB + Audio WAV!
       const omni2d = await (

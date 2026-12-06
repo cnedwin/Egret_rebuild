@@ -911,7 +911,7 @@ test('a main model that passes its test is kept at once, one that fails is not, 
   // A key that fails is not saved.
   const failed = await wing.call('/api/byok/ping', {
     providerId: 'deepseek',
-    draft: { apiKey: 'typo-key', baseUrl, textModel: 'deepseek-chat' }
+    draft: { apiKey: 'typo-key', baseUrl, textModel: 'deepseek-flash' }
   });
   assert.equal(failed.ok, false);
   assert.equal(failed.saved, false);
@@ -920,7 +920,7 @@ test('a main model that passes its test is kept at once, one that fails is not, 
   // A key that works is saved with its test, and holds for the next start of Wing.
   const passed = await wing.call('/api/byok/ping', {
     providerId: 'deepseek',
-    draft: { apiKey: 'good-key', baseUrl, textModel: 'deepseek-chat' }
+    draft: { apiKey: 'good-key', baseUrl, textModel: 'deepseek-flash' }
   });
   assert.equal(passed.ok, true);
   assert.equal(passed.saved, true);
@@ -931,11 +931,11 @@ test('a main model that passes its test is kept at once, one that fails is not, 
   const restarted = new MultimodalByokHub().getPublicStatus().mainModel;
   assert.equal(restarted.configured, true);
   assert.equal(restarted.id, 'deepseek');
-  assert.equal(restarted.textModel, 'deepseek-chat');
+  assert.equal(restarted.textModel, 'deepseek-flash');
   assert.equal(restarted.checked.ok, true);
 
   // Another model is a setting not yet tested.
-  const changed = await wing.call('/api/byok', { providers: { deepseek: { textModel: 'deepseek-reasoner' } } });
+  const changed = await wing.call('/api/byok', { providers: { deepseek: { textModel: 'deepseek-v4-pro' } } });
   assert.equal(changed.byokStatus.mainModel.checked, null);
 
   // A failed test of the saved key is recorded, and the key is kept.
@@ -1311,7 +1311,7 @@ test('a model reached by its API works in the studio through the actions Wing do
     deepseek: {
       apiKey: 'test-key',
       baseUrl: `http://127.0.0.1:${gateway.address().port}/v1`,
-      textModel: 'deepseek-chat'
+      textModel: 'deepseek-flash'
     },
     studioReviewRounds: 0
   });
@@ -2004,7 +2004,12 @@ test('the reply numbers every step, says which systems come later, and tells of 
   );
   assert.match(
     modelSlotsLine(models, null),
-    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo 或 Meshy.*人物和动物还能绑上骨骼/
+    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin.*用 Tripo 或 Meshy 时人物和动物还能绑上骨骼/
+  );
+  // Tencent's and Hyper3D's models are made, not rigged.
+  assert.equal(
+    modelSlotsLine(models, 'rodin'),
+    '- **3D 模型**：2 个模型槽位，接下来用 Rodin 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
   );
   assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
   assert.equal(
