@@ -370,6 +370,7 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'romance',
     'driving3d',
     'survivors',
+    'shooter3d',
     'deduction'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
@@ -400,7 +401,7 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   // The leading kind chooses: a survivors-like of 虾兵蟹将 and a first-person shooter of 步枪兵 had been given the
   // strategy skeletons by their 兵.
   assert.equal(skeletonFor({ genres: ['survivors', 'shooter', 'strategy'] }), 'survivors');
-  assert.equal(skeletonFor({ mode: '3d', genres: ['shooter', 'tower-defence', 'strategy'] }), 'action3d');
+  assert.equal(skeletonFor({ mode: '3d', genres: ['shooter', 'tower-defence', 'strategy'] }), 'shooter3d');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -2364,6 +2365,7 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     romance: 'talks',
     driving3d: 'gatesPassed',
     survivors: 'kills',
+    shooter3d: 'shots',
     deduction: 'collected',
     action3d: 'defeated'
   };

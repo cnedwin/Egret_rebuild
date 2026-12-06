@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "First-person shooters start from a skeleton of their own",
+    "body": "A first-person shooter from the demo library had no skeleton of its kind: it was given the hex map of 3D strategy, and without that it would have started from the third-person action arena. A 3D game whose leading kind is shooter now starts from a mission seen through the player's eyes: objectives, cover, kinds of foe and waves in tables; mouse look with pointer lock or a drag; movement round crates; a clip and reloading; rounds that strike the nearest foe on the line of sight; foes in a model slot that close in and fire back; objectives held until done, then the exit. Its self-play turns at a player's speed and fires once on target, and wins the mission in the browser test. A 2D shooter still starts from levels."
+  },
+  "zh": {
+    "title": "第一人称射击游戏有了自己的骨架",
+    "body": "演示库里的一款第一人称射击游戏以前没有对应的骨架：它拿到的是 3D 策略的六角地图，否则也只会从第三人称的动作竞技场开始。现在主要类型是射击的 3D 游戏从第一人称视角的任务开始：数据表里有目标点、掩体、敌人种类和波次；鼠标锁定或拖动来看；在箱子之间移动；弹匣和换弹；子弹打中视线上最近的敌人；敌人放在模型槽位里，会围上来还击；每个目标守到完成，然后撤离。自动试玩以玩家的转身速度转向，瞄准后才开火，在浏览器测试里能完成任务。2D 射击游戏仍从关卡骨架开始。"
+  }
+}
