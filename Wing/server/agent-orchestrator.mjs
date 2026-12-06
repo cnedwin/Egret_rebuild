@@ -46,6 +46,7 @@ import {
 import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { releaseLine } from './release-kit.mjs';
+import { insightPrompt, liveInsights } from './live-insights.mjs';
 import { reviewLine } from './game-review.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
@@ -906,7 +907,10 @@ export class AgentOrchestrator {
         width,
         height,
         brief: project.brief,
-        request,
+        // A change asked of the players' data carries the data itself.
+        request: /玩家数据|players' data/i.test(request)
+          ? [request, insightPrompt(liveInsights(dir))].filter(Boolean).join('\n\n')
+          : request,
         memoryBrief,
         references: images,
         pinned

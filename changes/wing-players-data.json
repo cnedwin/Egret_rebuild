@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing reads what players did back into the studio",
+    "body": "The reports of an exported game are now read by Egret Wing: collected by Wing itself when a game is tried on this machine, or imported from the creator's own server. Wing finds where most players stop, the share that reached each screen, the level they lose most and the errors that stopped the game. The publish panel lists them, the co-director shows them as a card after the game's next step, and its button asks the AI to fix the errors and bring those places to the targets of the design, with the whole of the data."
+  },
+  "zh": {
+    "title": "Egret Wing 把玩家的游玩数据读回工作室",
+    "body": "现在 Egret Wing 会读取导出游戏的上报：在本机试玩时由 Wing 自己收集，也可以从创作者自己的服务器导入。Wing 会找出最多人停在哪里、到达各个画面的玩家比例、输得最多的关卡，以及让游戏停下的错误。发布面板会列出这些发现，副导演把它们作为一张卡片放在游戏的下一步之后；点击卡片的按钮，AI 会拿到完整的数据，先修好报错，再让这些地方符合设计文档的目标。"
+  }
+}

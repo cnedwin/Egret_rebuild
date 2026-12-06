@@ -47,6 +47,7 @@ Wing/
 │   ├── commercial-readiness.mjs  # What a game ready for players has: languages, front, saves, credits, hints
 │   ├── game-review.mjs           # An independent review of a build, and the polish of what is serious
 │   ├── release-kit.mjs           # What stores show of a game: release.json, its icon, privacy note and store kit
+│   ├── live-insights.mjs         # Players' reports read back: where they stop, levels they lose, errors
 │   ├── agent-models.mjs          # The model and effort an agent works with, phase by phase
 │   ├── skeletons/                # The skeleton a new game starts from, one for each kind of game
 │   ├── engine-knowledge.mjs      # The engine's documents, guide cards and example games an AI reads
@@ -336,6 +337,14 @@ A game Wing exported had carried the engine's icon and the engine's name in its 
 - **After release.** An exported game had frozen on its last picture when an error stopped it, and its maker never learned where players stopped. When `release.json` gives an address (`analyticsUrl`: https, or http on this machine to try it), an exported game reports to it (`createLiveReport` in the runtime): the start of a session, each screen a player reaches (once, however often a restart sets it up again), the moments the game notes with `wing.commercial.track`, and the error that stops the game, with the screen it stopped on. Each batch carries the game's id and version and a random id of the session, and goes as text by `sendBeacon` in a page and by `request` in a mini-game, every 15 seconds, every 20 moments, when the page is hidden and at once on an error. Wing's own stage has no address and sends nothing. When an error stops an exported game, the player sees that their saves and settings are safe and a button to start again, which reloads the page; a mini-game shows its host's dialog and asks it to restart. The privacy note says what is sent and to which host, the mini-game's README asks for the host to be added to its allowed request domains, and readiness asks a whole game to note at least three moments (`上线数据（记下关键时刻）`): a level begun, won and lost, a tutorial step, a purchase.
 
 The publish panel lists what still keeps the game from each store, and readiness counts `上架信息（商店介绍与图标）` for a whole game.
+
+### Players' data
+
+An exported game reported to its maker, and nothing read the reports. Wing now reads them back into the studio (`server/live-insights.mjs`).
+
+- **Collected or imported.** A game whose report address is Wing's own (`/api/projects/:id/live`, which the publish panel fills with one button, to try the game on this machine) sends its batches to Wing, which keeps them in `.wing/live/batches.jsonl`, the latest 8 MB. A creator whose players report to their own server imports what it saved: a JSON list of batches, `{ batches }`, or a batch to a line. A batch that is not one is refused; a template keeps none.
+- **Read.** Wing counts the sessions and their versions, the screens players reached and the share of sessions that reached each, in the order they are reached, the screens sessions ended on, each level's begins, wins, losses, win rate and seconds (`level_start`, `run_win`, `stage_fail` and their like, by the level's number or name), the errors that stopped the game by message and screen, and every other moment noted.
+- **Acted on.** The publish panel shows what it found, a line to a finding: where most players stop, the share that reached each screen, the level players lose most, the errors. The co-director shows it as a card right after the game's next step, the errors first, and its button asks for the change: fix the errors, then bring the places players stop and lose most to design.md's targets. An edit asked of the players' data gives the agent the whole of it, screen by screen and level by level.
 
 ### A model in the studio
 

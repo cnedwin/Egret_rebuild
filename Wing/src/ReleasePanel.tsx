@@ -67,10 +67,13 @@ export function ReleasePanel({
   const [state, setState] = useState<ReleaseState | null>(null);
   const [draft, setDraft] = useState<ReleaseInfo | null>(null);
   const [saving, setSaving] = useState(false);
+  // What players did with the game once it was out, as Wing reads their reports (`server/live-insights.mjs`).
+  const [played, setPlayed] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
     setState(null);
+    setPlayed([]);
     fetch(`/api/projects/${encodeURIComponent(projectId)}/release`)
       .then(response => response.json())
       .then((data: ReleaseState) => {
@@ -79,10 +82,32 @@ export function ReleasePanel({
         setDraft(data.release);
       })
       .catch(() => {});
+    fetch(`/api/projects/${encodeURIComponent(projectId)}/live`)
+      .then(response => (response.ok ? response.json() : null))
+      .then(data => {
+        if (live && Array.isArray(data?.lines)) setPlayed(data.lines);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
   }, [projectId]);
+
+  async function importPlayers(file: File) {
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/live/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: await file.text() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '导入失败');
+      setPlayed(data.lines || []);
+      notify(`✅ 导入了 ${data.kept} 批玩家数据${data.refused ? `，${data.refused} 条不是上报的格式` : ''}`);
+    } catch (error: any) {
+      notify(`⚠️ ${error?.message || '导入失败'}`);
+    }
+  }
 
   if (!state || !draft) {
     return <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>正在读取上架信息…</div>;
@@ -252,6 +277,56 @@ export function ReleasePanel({
             data-testid="release-analytics-url"
           />
         </Field>
+      </div>
+
+      <div
+        data-testid="release-players"
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}
+      >
+        <strong style={{ fontSize: 13, color: 'var(--text-primary, #f8fafc)' }}>📈 玩家数据</strong>
+        {played.length ? (
+          <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+            {played.map(line => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : (
+          <span>
+            还没有玩家数据。导出的游戏会把匿名的游玩记录发到上面的上报地址；也可以先让 Wing
+            收集本机的试玩记录，或导入自己服务器上存下的记录。副导演会据此建议怎么改。
+          </span>
+        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            data-testid="btn-collect-here"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                analyticsUrl: `${window.location.origin}/api/projects/${encodeURIComponent(projectId)}/live`
+              })
+            }
+            style={{ padding: '6px 10px' }}
+          >
+            用 Wing 收集本机试玩数据
+          </button>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+            <span style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(148,163,184,0.3)' }}>
+              导入玩家数据（JSON / JSONL）
+            </span>
+            <input
+              type="file"
+              accept=".json,.jsonl,.txt,application/json"
+              style={{ display: 'none' }}
+              data-testid="input-import-players"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                if (file) void importPlayers(file);
+                event.target.value = '';
+              }}
+            />
+          </label>
+        </div>
       </div>
 
       {state.problems.length > 0 && (
