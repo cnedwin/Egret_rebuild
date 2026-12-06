@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
+import { ICON_SLOT, readRelease } from './release-kit.mjs';
 
 /** The source of a game's modules under `src/`, each with its path from the folder. */
 function sources(dir) {
@@ -88,7 +89,8 @@ export const READINESS_ITEMS = [
   { id: 'tests', label: '规则测试' },
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
-  { id: 'art', label: '美术画齐' }
+  { id: 'art', label: '美术画齐' },
+  { id: 'release', label: '上架信息（商店介绍与图标）' }
 ];
 
 /**
@@ -228,6 +230,19 @@ export function readiness(dir, known = {}) {
     !undrawn.length && !standIns.length,
     `${undrawn.length} designed pictures without a slot; ${standIns.length} stand-ins on the stage`,
     'Draw every picture design.md lists and every thing the game shows as a stand-in, in the style of assets/style.png.'
+  );
+  // What a store shows of the game: its page in both languages, its version and its icon. The ids a platform gives
+  // the creator are the creator's to fill, in the publish panel.
+  const release = readRelease(dir);
+  const icon = slots.some(slot => ICON_SLOT.test(String(slot?.id ?? '')));
+  const listed = ['name', 'summary', 'description'].filter(field => release.given[field]);
+  add(
+    'release',
+    listed.length === 3 && release.given.version && icon,
+    `release.json has ${listed.length ? listed.join(', ') : 'nothing'} in both languages${
+      release.given.version ? `, version ${release.version}` : ', no version'
+    }; ${icon ? 'an `icon` slot' : 'no `icon` slot'}`,
+    'Write release.json for the stores, true to the game as built: `{ "version": "1.0.0", "name": { "zh", "en" }, "summary": { "zh", "en" }, "description": { "zh", "en" }, "keywords": { "zh": [], "en": [] } }`. A summary is one line under 80 characters; a description is a store page of a few short paragraphs: what the player does, what makes the game its own, how much there is to play. Declare an image slot `icon`: the emblem of the game, square, without words, readable at the size of a thumb. Leave the ids of WeChat and Douyin and the link of the store to the creator.'
   );
   return { items, passed: items.filter(item => item.ok).length, total: items.length };
 }

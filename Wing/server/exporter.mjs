@@ -14,6 +14,25 @@ import { bootMeta, gameSlotKinds, normalizeSlots, slotSoundMap, slotStageUrl } f
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
+import { codeFacts, gameIcon, readRelease, releaseProblems, storeKit, webManifest } from './release-kit.mjs';
+
+/** Text set into a page's HTML, where it reads as text whatever it holds. */
+function escapeHtml(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]
+  );
+}
+
+/** The game's name, summary and page language as its first language gives them, for the head of an exported page. */
+function pageMeta(release, language, fallbackTitle) {
+  const en = language === 'en';
+  return {
+    lang: en ? 'en' : 'zh-CN',
+    title: (en ? release.name.en : release.name.zh) || release.name.zh || release.name.en || fallbackTitle,
+    summary: (en ? release.summary.en : release.summary.zh) || release.summary.zh || ''
+  };
+}
 
 function readJsonIfExists(filePath, fallback) {
   try {
@@ -94,19 +113,20 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     ...bootMeta(projectDir, slotsDoc.slots)
   };
 
-  const brandSvgDir = path.resolve(path.dirname(sdkPath), '..', 'brand', 'svg');
-  const faviconSvgPath = path.join(brandSvgDir, 'egret7-favicon.svg');
-  const faviconDataUri = fs.existsSync(faviconSvgPath)
-    ? `data:image/svg+xml;base64,${fs.readFileSync(faviconSvgPath).toString('base64')}`
-    : '';
+  // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
+  const release = readRelease(projectDir);
+  const icon = gameIcon(projectDir, release);
+  const meta = pageMeta(release, inlineBoot.language, project.title);
 
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="${meta.lang}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  ${faviconDataUri ? `<link rel="icon" type="image/svg+xml" href="${faviconDataUri}" />` : ''}
-  <title>${project.title} · 基于白鹭引擎 7 制作 (Built with Egret 7)</title>
+  <link rel="icon" type="${icon.mime}" href="data:${icon.mime};base64,${icon.bytes.toString('base64')}" />
+  <title>${escapeHtml(meta.title)}</title>
+  ${meta.summary ? `<meta name="description" content="${escapeHtml(meta.summary)}" />` : ''}
+  <meta name="generator" content="Egret Engine 7, Egret Wing" />
   <style>
     html { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B141B; }
     body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
@@ -120,12 +140,12 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   <script type="module">
     window.__WING_STANDALONE_EGRET__ = true;
     window.__WING_INLINE_BOOT__ = ${JSON.stringify(inlineBoot).replace(/<\/script>/gi, '<\\/script>')};
-    window.triggerPlayableCta = function(url = 'https://github.com/cnedwin/Egret_rebuild') {
-      if (window.mraid?.open) window.mraid.open(url);
+    window.triggerPlayableCta = function(url = ${JSON.stringify(release.storeUrl).replaceAll('<', '\\u003c')}) {
+      if (window.mraid?.open && url) window.mraid.open(url);
       else if (window.FbPlayableAd?.onCTAClick) window.FbPlayableAd.onCTAClick();
       else if (window.ExitApi?.exit) window.ExitApi.exit();
       else if (window.playableSDK?.openAppStore) window.playableSDK.openAppStore();
-      else window.open(url, '_blank');
+      else if (url) window.open(url, '_blank');
     };
     ${rawSdk}
     ${standaloneGameCode}
@@ -134,8 +154,14 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
 </html>`;
 }
 
-export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
+/**
+ * The game as a WeChat or Douyin mini-game (`platform`), with the app id and rewarded-video unit the creator gave
+ * for that platform in `release.json`; without an app id, the tourist id that only the platform's tools preview.
+ */
+export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platform = 'wechat' }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
+  const release = readRelease(projectDir);
+  const ids = release[platform === 'douyin' ? 'douyin' : 'wechat'];
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
@@ -145,7 +171,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
   files['project.config.json'] = strToU8(
     JSON.stringify(
       {
-        description: `${project.title} · Egret Engine 7.0.6 微信小游戏工程`,
+        description: release.summary.zh || release.name.zh || project.title,
         packOptions: { ignore: [] },
         setting: {
           urlCheck: false,
@@ -155,7 +181,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
         },
         compileType: 'game',
         libVersion: '3.5.0',
-        appid: 'touristappid',
+        appid: ids.appId || 'touristappid',
         projectname: project.id
       },
       null,
@@ -191,10 +217,10 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath }) {
     };
   }
 
-  // 2. 激励视频广告自动桥接 (填入真实 adUnitId 即可上线变现)
-  const AD_UNIT_ID = 'adunit-replace-with-your-wechat-slot-id';
+  // 2. 激励视频广告：广告单元 ID 来自 Wing 发布面板（release.json）；没有填写时不放广告，奖励直接发放
+  const AD_UNIT_ID = ${JSON.stringify(ids.rewardedAdUnit)};
   g.__WING_WEAPP_REWARDED_AD__ = function({ placement, onReward, onSkip }) {
-    if (!hostApi.createRewardedVideoAd) { if (onReward) onReward(); return; }
+    if (!AD_UNIT_ID || !hostApi.createRewardedVideoAd) { if (onReward) onReward(); return; }
     const videoAd = hostApi.createRewardedVideoAd({ adUnitId: AD_UNIT_ID });
     const handleClose = (res) => {
       videoAd.offClose(handleClose);
@@ -323,33 +349,87 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
     }
   }
 
+  // What the creator still has to give before the package can be uploaded, for this platform and for every one.
+  const label = platform === 'douyin' ? '抖音' : '微信';
+  const missing = releaseProblems(release, gameIcon(projectDir, release), codeFacts(bundledGameCode)).filter(
+    problem => problem.target === 'all' || problem.target === (platform === 'douyin' ? 'douyin' : 'wechat')
+  );
   files['README-WECHAT.md'] = strToU8(
-    `# 《${project.title}》微信 / 抖音小游戏商业发布包\n\n` +
-      `1. 打开 **微信开发者工具** 或 **抖音开发者工具**，点击「导入项目」并选择本解压目录；\n` +
-      `2. 首包已自动剥离重型美术音视频至 \`subpackages/assets/\`（严守首包 \`<4MB\` 规范）；\n` +
-      `3. 打开 \`weapp-commercial-bridge.js\` 将 \`AD_UNIT_ID\` 替换为你的真实流量主激励视频单元 ID 即可正式商业变现！\n`
+    [
+      `# 《${release.name.zh || project.title}》${label}小游戏发布包 ${release.version}`,
+      '',
+      `1. 打开${label}开发者工具，点击「导入项目」，选择本目录。`,
+      '2. 美术与音效在分包 `subpackages/assets/`，首包保持在 4MB 以内。',
+      `3. AppID：${ids.appId || 'touristappid（只能在开发者工具里预览；上传前请在 Wing 的发布面板填写）'}。`,
+      `4. 激励视频广告单元：${ids.rewardedAdUnit || '未填写（不放广告，奖励直接发放）'}。`,
+      '5. 商店介绍、隐私说明和截图在源码包的 `store/` 目录。',
+      ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])
+    ].join('\n') + '\n'
   );
 
   return Buffer.from(zipSync(files, { level: 6 }));
 }
 
+/** Every file under `dir/sub`, as paths from `dir` with forward slashes; links are not followed. */
+function filesBelow(dir, sub) {
+  const found = [];
+  const walk = (rel, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const name = rel + '/' + entry.name;
+      if (entry.isDirectory() && depth < 8) walk(name, depth + 1);
+      else if (entry.isFile()) found.push(name);
+    }
+  };
+  walk(sub, 0);
+  return found.sort();
+}
+
+/**
+ * The game as a project of its own: its source, tests, tables, design and release, its art and sound under
+ * `assets/` with each slot pointing at its file, the engine and Wing's runtime, a page that installs on a phone's
+ * home screen with the game's own name and icon, and the store kit under `store/`. Served from the root of a site,
+ * `index.html` plays the game as Wing's stage does.
+ */
 export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
+  const slotsDoc = readSlots(projectDir, project.mode);
   const is3D = project.mode === '3d';
+  const landscape = project.aspect !== '9:16';
   const files = engineNotices();
+  const gameCode = bundleModularTsProject(projectDir);
 
   files['wing.project.json'] = fs.readFileSync(path.join(projectDir, 'wing.project.json'));
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));
   files['tables.json'] = strToU8(JSON.stringify(tablesDoc, null, 2));
   files['layout.json'] = strToU8(JSON.stringify(layoutDoc, null, 2));
-  files['game.mjs'] = strToU8(bundleModularTsProject(projectDir));
+  files['game.mjs'] = strToU8(gameCode);
   for (const sf of listProjectSourceFiles(projectDir)) {
     if (sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
       files[sf.path] = strToU8(sf.content);
     }
+  }
+  // The game's rule tests, its design, its plan, its slots and its release travel with its source.
+  for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
+  for (const name of ['design.md', 'plan.json', 'wing.game.json', 'slots.json', 'release.json']) {
+    const file = path.join(projectDir, name);
+    if (fs.existsSync(file)) files[name] = fs.readFileSync(file);
+  }
+  // Its art and sound: a sprite sheet names its frames by the stage's addresses, which here are the page's own.
+  const stageAssets = /\/games-live\/[^/"]+\/assets\//g;
+  for (const name of filesBelow(projectDir, 'assets')) {
+    const bytes = fs.readFileSync(path.join(projectDir, name));
+    files[name] = name.endsWith('.sheet.json')
+      ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
+      : bytes;
   }
   // A modular project's types read the engine's declarations, so they travel with its source.
   if (fs.existsSync(path.join(projectDir, 'src', 'main.ts'))) {
@@ -367,18 +447,19 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   if (fs.existsSync(biblePath)) files['DESIGN.md'] = fs.readFileSync(biblePath);
 
   files['AGENTS.md'] = strToU8(
-    `# ${project.title} (Egret Engine 7.0.6 Commercial Project)\n\n` +
-      `- Entry & Scene Router: \`game.mjs\`\n` +
-      `- Data Tables (Monsters/Upgrades/Waves): \`tables.json\`\n` +
-      `- Visual Level Layout & Placed Props: \`layout.json\`\n` +
-      `- Live Feel Parameters: \`tuning.json\`\n` +
-      `- Engine API Reference: \`vendor/egret/llms.txt\`\n`
+    `# ${project.title} (Egret Engine 7)\n\n` +
+      `- Entry: \`game.mjs\`, built from the modules of \`src/\`; rule tests in \`tests/\`\n` +
+      `- Design: \`design.md\`; plan: \`plan.json\`\n` +
+      `- Data tables: \`tables.json\`; feel parameters: \`tuning.json\`; level layout: \`layout.json\`\n` +
+      `- Art and sound: \`assets/\`, each named by a slot of \`slots.json\`\n` +
+      `- Store page, privacy note, icon and screenshots: \`store/\`; their source: \`release.json\`\n` +
+      `- Engine API reference: \`vendor/egret/llms.txt\`\n`
   );
 
   files['wechat-minigame/game.json'] = strToU8(
     JSON.stringify(
       {
-        deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
+        deviceOrientation: landscape ? 'landscape' : 'portrait',
         showStatusBar: false
       },
       null,
@@ -386,41 +467,53 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
     )
   );
 
-  const brandDir = path.resolve(path.dirname(sdkPath), '..', 'brand');
-  const favPath = path.join(brandDir, 'svg', 'egret7-favicon.svg');
-  const compactRevPath = path.join(brandDir, 'svg', 'egret7-compact-mark-reverse.svg');
-  const horizZhRevPath = path.join(brandDir, 'svg', 'egret7-horizontal-zh-reverse.svg');
-  const horizEnRevPath = path.join(brandDir, 'svg', 'egret7-horizontal-en-reverse.svg');
-  if (fs.existsSync(favPath)) files['brand/egret7-favicon.svg'] = fs.readFileSync(favPath);
-  if (fs.existsSync(compactRevPath)) files['brand/egret7-compact-mark-reverse.svg'] = fs.readFileSync(compactRevPath);
-  if (fs.existsSync(horizZhRevPath)) files['brand/egret7-horizontal-zh-reverse.svg'] = fs.readFileSync(horizZhRevPath);
-  if (fs.existsSync(horizEnRevPath)) files['brand/egret7-horizontal-en-reverse.svg'] = fs.readFileSync(horizEnRevPath);
+  // The page is the game's own: its name and icon, installable on a phone's home screen. The engine is credited in
+  // the game's credits and in its notices, not over its picture.
+  const release = readRelease(projectDir);
+  const icon = gameIcon(projectDir, release);
+  const boot = bootMeta(projectDir, slotsDoc.slots);
+  const meta = pageMeta(release, boot.language, project.title);
+  files[icon.name] = icon.bytes;
+  files['manifest.webmanifest'] = strToU8(
+    JSON.stringify(webManifest(release, icon, { landscape, lang: boot.language }), null, 2) + '\n'
+  );
+  Object.assign(files, storeKit(projectDir, { release, icon, facts: codeFacts(gameCode), landscape }));
 
+  const pageSlots = {};
+  for (const slot of slotsDoc.slots || []) {
+    const url = slotStageUrl(slot);
+    const rel = typeof url === 'string' && url.includes('/assets/') ? url.split('/assets/')[1] : '';
+    if (rel && files['assets/' + rel]) pageSlots[slot.id] = './assets/' + rel;
+  }
   const tuningMap = Object.fromEntries((tuningDoc.parameters || []).map(p => [p.key, p.value]));
+  const pageBoot = {
+    projectId: project.id,
+    seed: `wing-${project.id}`,
+    tuning: tuningMap,
+    slots: pageSlots,
+    kinds: gameSlotKinds(projectDir),
+    sounds: slotSoundMap(slotsDoc.slots),
+    tables: tablesDoc,
+    layout: layoutDoc,
+    ...boot
+  };
   files['index.html'] = strToU8(`<!doctype html>
-<html lang="zh-CN">
+<html lang="${meta.lang}">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<link rel="icon" type="image/svg+xml" href="./brand/egret7-favicon.svg" />
-<title>${project.title} · 基于白鹭引擎 7 制作</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>${escapeHtml(meta.title)}</title>
+${meta.summary ? `<meta name="description" content="${escapeHtml(meta.summary)}" />\n` : ''}<meta name="generator" content="Egret Engine 7, Egret Wing" />
+<meta name="theme-color" content="#0B141B" />
+<link rel="icon" type="${icon.mime}" href="./${icon.name}" />
+${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${icon.name}" />\n`}<link rel="manifest" href="./manifest.webmanifest" />
 </head>
 <body style="margin:0;background:#0B141B;overflow:hidden;font-family:Inter,'Noto Sans SC','Microsoft YaHei UI',sans-serif">
 <script>
-  window.__WING_INLINE_BOOT__ = ${JSON.stringify({
-    projectId: project.id,
-    tuning: tuningMap,
-    slots: {},
-    tables: tablesDoc,
-    layout: layoutDoc,
-    ...bootMeta(projectDir)
-  })};
+  window.__WING_STANDALONE_EGRET__ = true;
+  window.__WING_INLINE_BOOT__ = ${JSON.stringify(pageBoot).replace(/<\/script>/gi, '<\\/script>')};
 </script>
 <script type="module" src="./game.mjs"></script>
-<footer style="position:fixed;left:0;right:0;bottom:0;z-index:20;padding:4px 12px;background:rgba(11,20,27,0.88);border-top:1px solid rgba(242,247,247,0.14);display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:none">
-  <img src="./brand/egret7-compact-mark-reverse.svg" alt="白鹭引擎 7" style="width:24px;height:24px;object-fit:contain" />
-  <span style="font-size:11px;color:#F2F7F7;letter-spacing:0.04em">基于白鹭引擎 7 制作 · Built with Egret 7</span>
-</footer>
 </body>
 </html>\n`);
 

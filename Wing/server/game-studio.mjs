@@ -28,6 +28,7 @@ import {
 import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
 import { readiness, readinessPrompt, readinessWanted } from './commercial-readiness.mjs';
 import { polishPrompt, readReview, reviewPictures, reviewPrompt, seriousIssues } from './game-review.mjs';
+import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
@@ -244,6 +245,9 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
 - **Every player.** Wing gives every game the engine's semantic tree, which a screen reader reads: each \`game.button\` and
   each part of a \`game.show\` view is reached by its words. Give a sprite the player taps a name,
   \`game.onTap(sprite, tap, { name: wing.text('…') })\`, so that it is reached too.
+- **The stores.** A whole game has an image slot \`icon\` (its emblem, square, without words) and \`release.json\`: its
+  name, a one-line summary and a store page in both languages, and its version. Wing exports the game with that name
+  and icon, and writes the store kit from them; a rewarded ad is \`wing.commercial.rewardedAd({ placement, onReward })\`.
 `;
 
 const HOOKS_SECTION = `## Wing's hooks
@@ -459,6 +463,8 @@ player) applies; their commands, test runs and project layout do not.
 - \`design.md\`: the game's design. It stays with the game: a milestone that takes the game another way changes it.
 - \`tests/\`: the game's rule tests (see Tests).
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
+- \`release.json\`, written as the game is finished: its page for the stores in both languages and its version (see
+  The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 
 ${FOUNDATION_SECTION}
@@ -956,6 +962,8 @@ ${ENGINE_SECTION}
   test, and a new rule gets one.
 - \`plan.json\`, when there is one: the game's systems and the milestones it was built in. A change that adds a system
   adds it there too.
+- \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
+  too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 
 ${FOUNDATION_SECTION}
@@ -1146,6 +1154,18 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
   for (const name of ['tuning.json', 'tables.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
   }
+  // The store page comes back as the agent wrote it; the ids and the link only the creator gives stay as they were.
+  if (fs.existsSync(path.join(dir, RELEASE_FILE))) {
+    const kept = path.join(target, RELEASE_FILE);
+    const merged = mergeAgentRelease(
+      fs.readFileSync(path.join(dir, RELEASE_FILE), 'utf8'),
+      fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : null
+    );
+    fs.writeFileSync(path.join(dir, RELEASE_FILE), merged);
+    take(RELEASE_FILE);
+  }
+  // The pictures of the copy's last playtest become the game's screenshots for a store.
+  keepShots(dir, target);
 
   let slots = [];
   try {
@@ -1510,14 +1530,18 @@ function workFingerprint(dir) {
   visit('src');
   visit('assets');
   visit('tests');
-  for (const file of ['wing.game.json', 'tuning.json', 'tables.json', 'design.md']) {
+  for (const file of ['wing.game.json', 'tuning.json', 'tables.json', 'design.md', RELEASE_FILE]) {
     if (fs.existsSync(path.join(dir, file))) hash.update(file).update(fs.readFileSync(path.join(dir, file)));
   }
   return hash.digest('hex');
 }
 
-/** Removes what only the agent needed: the task files and the studio folder. */
+/**
+ * Removes what only the agent needed: the task files and the studio folder, whose last playtest's pictures the game
+ * keeps as its screenshots for a store.
+ */
 export function finishStudioWorkspace(dir) {
+  keepShots(dir, dir);
   for (const file of ['AGENTS.md', 'CLAUDE.md']) fs.rmSync(path.join(dir, file), { force: true });
   fs.rmSync(path.join(dir, STUDIO_DIR), { recursive: true, force: true });
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ReleasePanel } from './ReleasePanel';
 
 interface TuningParam {
   key: string;
@@ -6678,6 +6679,8 @@ export default function App() {
               当前舞台上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（
               <code>tables.json</code>）及锁定手感均会自动编译进发布包：
             </div>
+
+            <ReleasePanel projectId={activeId} notify={notify} onSaved={syncAutoFork} />
 
             <div className="publish-cards">
               <div

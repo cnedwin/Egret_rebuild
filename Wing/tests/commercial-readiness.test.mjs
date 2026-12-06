@@ -26,6 +26,15 @@ function game(t, files) {
   return dir;
 }
 
+/** The store page of the bay: its name, summary and description in both languages, and its version. */
+const RELEASE = {
+  version: '1.0.0',
+  name: { zh: '海湾拾贝', en: 'Shell Bay' },
+  summary: { zh: '退潮时拾贝，涨潮前回岸。', en: 'Gather shells at low tide, and be ashore before it turns.' },
+  description: { zh: '三次涨潮，八种贝壳。', en: 'Three tides, eight shells.' }
+};
+const ICON = { slots: [{ id: 'icon', kind: 'sprite2d' }] };
+
 const DESIGN = [
   '## 玩法',
   '',
@@ -120,14 +129,16 @@ test('a bare game misses what players expect, and a game built in part is asked 
   assert.match(prompt, /^Wing checked the game against what a game ready for players has/);
   assert.match(prompt, /- 中英双语: strings has 0 rows/);
   assert.match(prompt, /`pauseButton: true`/);
-  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/12 项（还差：中英双语、标题页的设置与制作人员、/);
+  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/13 项（还差：中英双语、标题页的设置与制作人员、/);
 });
 
 test('a game with the foundation, its saves, credits, hints, music, sounds, tests, design and art is ready', t => {
   const dir = game(t, {
     'src/main.ts': READY_MAIN,
     'design.md': DESIGN,
-    'tables.json': { strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } }
+    'tables.json': { strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } },
+    'release.json': RELEASE,
+    'wing.game.json': ICON
   });
   const tests = { files: ['tests/a.test.ts'], passed: 3, failed: [], balance: [{ runs: 12, wins: 0.5 }] };
   const result = readiness(dir, { tests, undrawn: [] });
@@ -135,7 +146,13 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     result.items.filter(item => !item.ok).map(item => `${item.id}: ${item.saw}`),
     []
   );
-  assert.equal(readinessLine(result), '- **上线准备**：12/12 项，全部具备');
+  assert.equal(readinessLine(result), '- **上线准备**：13/13 项，全部具备');
+  // A store page in one language, or a game without an icon slot, is not ready for a store.
+  fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify({ ...RELEASE, description: { zh: '三次涨潮。' } }));
+  const half = readiness(dir, { tests, undrawn: [] }).items.find(item => item.id === 'release');
+  assert.equal(half.ok, false);
+  assert.equal(half.saw, 'release.json has name, summary in both languages, version 1.0.0; an `icon` slot');
+  fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify(RELEASE));
   // A game whose tests measure no balance lacks that item alone.
   assert.deepEqual(
     readiness(dir, { tests: { ...tests, balance: undefined } })
@@ -161,7 +178,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     moved
   });
   const still = readiness(dir, { tests, shell: { feel: feel(6, 3, 0.001) } });
-  assert.equal(still.total, 13);
+  assert.equal(still.total, 14);
   const item = still.items.find(entry => entry.id === 'feel');
   assert.equal(item.ok, false);
   assert.match(item.saw, /^6 feedback effects and 3 sounds a minute of self-play; 0\.1% of the stage moved/);
@@ -172,7 +189,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
   // Once a walk has measured it on a slow processor, a low-end phone counts: under 30 frames a second it stutters.
   const phone = fps => ({ held: 'landscape', on: 'beach', fps, slowdown: 4 });
   const slow = readiness(dir, { tests, shell: { phone: phone(18) } });
-  assert.equal(slow.total, 13);
+  assert.equal(slow.total, 14);
   const lowEnd = slow.items.find(entry => entry.id === 'lowEnd');
   assert.equal(lowEnd.ok, false);
   assert.equal(lowEnd.saw, '18 frames a second on beach with the processor 4 times slower');
@@ -216,6 +233,10 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
         path.join(dir, 'tables.json'),
         JSON.stringify({ strings: { rows: WORDS }, credits: { rows: [{ role: '策划', name: '阿岚' }] } })
       );
+      fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify(RELEASE));
+      const described = JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8'));
+      described.slots.push(...ICON.slots);
+      fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify(described));
       return { ok: true, text: '补上了设置、存档和双语', session: 's' };
     }
     return { ok: true, text: 'DONE', session: 's' };
@@ -240,9 +261,10 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
     '手机上能玩能暂停',
     '存档与继续',
     '制作人员表',
-    '新手引导'
+    '新手引导',
+    '上架信息（商店介绍与图标）'
   ]) {
     assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
   }
-  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：12/12 项，全部具备');
+  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：13/13 项，全部具备');
 });

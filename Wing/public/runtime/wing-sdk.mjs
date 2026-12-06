@@ -3019,6 +3019,17 @@ function createWingController(mode, initialConfig, kit = null) {
           window.__WING_WEAPP_REWARDED_AD__({ placement, onReward, onSkip });
           return;
         }
+        // An exported page never shows the stage's sandbox: a page that defines `__WING_REWARDED_AD__` plays its
+        // own network's ad by it, with the same arguments; a page without an ad network gives the reward.
+        if (typeof window !== 'undefined' && window.__WING_INLINE_BOOT__) {
+          if (typeof window.__WING_REWARDED_AD__ === 'function') {
+            window.__WING_REWARDED_AD__({ placement, onReward, onSkip });
+            return;
+          }
+          wing.commercial.track('ad_unavailable', { placement });
+          if (onReward) onReward();
+          return;
+        }
         cleanupJuiceOverlays();
         runtime.modalPaused = true;
         wing.commercial.track('ad_impression', { placement });

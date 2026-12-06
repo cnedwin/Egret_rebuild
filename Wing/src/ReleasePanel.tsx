@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useEffect, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
+
+type Pair = { zh: string; en: string };
+type PlatformIds = { appId: string; rewardedAdUnit: string };
+
+/** A game's release as Wing reads it from its `release.json` (see `server/release-kit.mjs`). */
+export type ReleaseInfo = {
+  version: string;
+  name: Pair;
+  summary: Pair;
+  description: Pair;
+  keywords: { zh: string[]; en: string[] };
+  storeUrl: string;
+  privacyContact: string;
+  wechat: PlatformIds;
+  douyin: PlatformIds;
+  given: { version: boolean; name: boolean; summary: boolean; description: boolean };
+};
+
+type ReleaseState = {
+  release: ReleaseInfo;
+  icon: { name: string; drawn: boolean; src: string };
+  shots: string[];
+  problems: { target: string; text: string }[];
+};
+
+const TARGETS: Record<string, string> = { all: '所有平台', wechat: '微信', douyin: '抖音', playable: '试玩广告' };
+
+const inputStyle = {
+  width: '100%',
+  boxSizing: 'border-box' as const,
+  padding: '6px 8px',
+  borderRadius: 8,
+  border: '1px solid rgba(148,163,184,0.3)',
+  background: 'rgba(15,23,42,0.6)',
+  color: 'var(--text-primary, #f8fafc)',
+  fontSize: 12.5,
+  fontFamily: 'inherit'
+};
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/**
+ * The game's release in the publish panel: the name, summary and store page a store shows of it, its version and
+ * icon, the ids its platforms gave the creator, and what still keeps it from a store. The agent writes the store page
+ * as it finishes the game; the creator fills the ids, which every export then uses.
+ */
+export function ReleasePanel({
+  projectId,
+  notify,
+  onSaved
+}: {
+  projectId: string;
+  notify: (text: string) => void;
+  onSaved?: (data: unknown) => void;
+}) {
+  const [state, setState] = useState<ReleaseState | null>(null);
+  const [draft, setDraft] = useState<ReleaseInfo | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setState(null);
+    fetch(`/api/projects/${encodeURIComponent(projectId)}/release`)
+      .then(response => response.json())
+      .then((data: ReleaseState) => {
+        if (!live || !data?.release) return;
+        setState(data);
+        setDraft(data.release);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [projectId]);
+
+  if (!state || !draft) {
+    return <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>正在读取上架信息…</div>;
+  }
+
+  const text = (read: (value: string) => ReleaseInfo) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setDraft(read(event.target.value));
+  const pair = (key: 'name' | 'summary' | 'description', lang: 'zh' | 'en') =>
+    text(value => ({ ...draft, [key]: { ...draft[key], [lang]: value } }));
+  const ids = (host: 'wechat' | 'douyin', field: keyof PlatformIds) =>
+    text(value => ({ ...draft, [host]: { ...draft[host], [field]: value } }));
+
+  async function save() {
+    if (!draft || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/release`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          release: {
+            version: draft.version,
+            name: draft.name,
+            summary: draft.summary,
+            description: draft.description,
+            storeUrl: draft.storeUrl,
+            privacyContact: draft.privacyContact,
+            wechat: draft.wechat,
+            douyin: draft.douyin
+          }
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '保存失败');
+      setState(data);
+      setDraft(data.release);
+      onSaved?.(data);
+      notify('✅ 上架信息已保存，导出时会用上');
+    } catch (error: any) {
+      notify(`⚠️ ${error?.message || '保存失败'}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 };
+  return (
+    <div
+      data-testid="release-panel"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        padding: 14,
+        borderRadius: 12,
+        border: '1px solid rgba(148,163,184,0.22)',
+        background: 'rgba(15,23,42,0.35)'
+      }}
+    >
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <img
+          src={state.icon.src}
+          alt="游戏图标"
+          width={56}
+          height={56}
+          style={{ borderRadius: 12, flexShrink: 0, objectFit: 'cover' }}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <strong style={{ fontSize: 14 }}>🏷️ 上架信息</strong>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+            {state.icon.drawn ? '图标来自 icon 槽位的画。' : '还没有画好的图标，暂用游戏名的第一个字。'}
+            导出的网页、试玩广告和小游戏都用这里的名字、图标和编号；源码包的 <code>store/</code>{' '}
+            里有商店介绍、隐私说明和 {state.shots.length} 张截图。
+          </span>
+        </div>
+      </div>
+
+      <div style={grid}>
+        <Field label="中文名">
+          <input style={inputStyle} value={draft.name.zh} onChange={pair('name', 'zh')} />
+        </Field>
+        <Field label="英文名">
+          <input style={inputStyle} value={draft.name.en} onChange={pair('name', 'en')} data-testid="release-name-en" />
+        </Field>
+        <Field label="版本号">
+          <input
+            style={inputStyle}
+            value={draft.version}
+            onChange={text(value => ({ ...draft, version: value }))}
+            placeholder="1.0.0"
+          />
+        </Field>
+      </div>
+      <div style={grid}>
+        <Field label="一句话简介（中文）">
+          <input style={inputStyle} value={draft.summary.zh} onChange={pair('summary', 'zh')} />
+        </Field>
+        <Field label="一句话简介（英文）">
+          <input style={inputStyle} value={draft.summary.en} onChange={pair('summary', 'en')} />
+        </Field>
+      </div>
+      <div style={grid}>
+        <Field label="商店详细介绍（中文）">
+          <textarea
+            style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }}
+            value={draft.description.zh}
+            onChange={pair('description', 'zh')}
+          />
+        </Field>
+        <Field label="商店详细介绍（英文）">
+          <textarea
+            style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }}
+            value={draft.description.en}
+            onChange={pair('description', 'en')}
+          />
+        </Field>
+      </div>
+      <div style={grid}>
+        <Field label="微信 AppID">
+          <input
+            style={inputStyle}
+            value={draft.wechat.appId}
+            onChange={ids('wechat', 'appId')}
+            placeholder="wx 开头的 18 位"
+            data-testid="release-wechat-appid"
+          />
+        </Field>
+        <Field label="微信激励视频广告单元 ID">
+          <input
+            style={inputStyle}
+            value={draft.wechat.rewardedAdUnit}
+            onChange={ids('wechat', 'rewardedAdUnit')}
+            placeholder="adunit-…"
+          />
+        </Field>
+        <Field label="抖音 AppID">
+          <input style={inputStyle} value={draft.douyin.appId} onChange={ids('douyin', 'appId')} placeholder="tt…" />
+        </Field>
+        <Field label="抖音激励视频广告单元 ID">
+          <input style={inputStyle} value={draft.douyin.rewardedAdUnit} onChange={ids('douyin', 'rewardedAdUnit')} />
+        </Field>
+      </div>
+      <div style={grid}>
+        <Field label="商店链接（试玩广告的下载按钮去这里）">
+          <input
+            style={inputStyle}
+            value={draft.storeUrl}
+            onChange={text(value => ({ ...draft, storeUrl: value }))}
+            placeholder="https://"
+          />
+        </Field>
+        <Field label="隐私说明里的联系方式">
+          <input
+            style={inputStyle}
+            value={draft.privacyContact}
+            onChange={text(value => ({ ...draft, privacyContact: value }))}
+            placeholder="邮箱或网址"
+          />
+        </Field>
+      </div>
+
+      {state.problems.length > 0 && (
+        <ul
+          data-testid="release-problems"
+          style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#fcd34d', lineHeight: 1.6 }}
+        >
+          {state.problems.map(problem => (
+            <li key={`${problem.target}-${problem.text}`}>
+              {TARGETS[problem.target] ?? problem.target}：{problem.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          data-testid="btn-save-release"
+          disabled={saving}
+          onClick={() => void save()}
+          style={{ padding: '8px 14px' }}
+        >
+          {saving ? '⏳ 正在保存…' : '💾 保存上架信息'}
+        </button>
+      </div>
+    </div>
+  );
+}

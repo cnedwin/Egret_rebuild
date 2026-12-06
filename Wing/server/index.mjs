@@ -26,6 +26,7 @@ import { geneById } from './gameplay-genes.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
+import { releaseState, writeRelease } from './release-kit.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
 import { WorkspaceManager } from './workspace-manager.mjs';
@@ -1253,6 +1254,32 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      // The game's release: its store page, version and icon, the ids its platforms gave the creator, and what still
+      // keeps it from a store.
+      const releaseMatch = /^\/api\/projects\/([^/]+)\/release$/.exec(pathname);
+      if (releaseMatch && req.method === 'GET') {
+        sendJson(res, 200, releaseState(resolveProjectDir(releaseMatch[1])));
+        return;
+      }
+      if (releaseMatch && req.method === 'PUT') {
+        const target = ensureWritableTarget(releaseMatch[1]);
+        const body = await readBodyJson(req);
+        let release;
+        try {
+          release = writeRelease(target.dir, body.release && typeof body.release === 'object' ? body.release : {});
+        } catch (error) {
+          sendJson(res, 400, { error: error.message });
+          return;
+        }
+        sendJson(res, 200, {
+          projectId: target.id,
+          autoForked: target.autoForked,
+          projects: target.autoForked ? listAllProjects() : undefined,
+          ...releaseState(target.dir, release)
+        });
+        return;
+      }
+
       const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
       if (verifyWeappMatch && req.method === 'POST') {
         const projectId = verifyWeappMatch[1];
@@ -1279,7 +1306,8 @@ export async function createWingServer(options = {}) {
         const zipBuf = exportWechatMiniGameZip({
           projectDir: resolveProjectDir(projectId),
           vendorDir,
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
+          platform
         });
         const launchRes = await buildAndLaunchMiniGameDevTools({
           projectId,
