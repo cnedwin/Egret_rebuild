@@ -53,7 +53,10 @@ const SKELETON_OF = {
   idle: 'management',
   rpg: 'adventure',
   story: 'adventure',
-  exploration: 'adventure'
+  exploration: 'adventure',
+  tabletop: 'tabletop',
+  cards: 'tabletop',
+  deduction: 'deduction'
 };
 
 /**

@@ -336,7 +336,16 @@ test('an edit is asked to fix only the art problems it brings', async t => {
 
 test("every skeleton keeps to the engine's declarations", async t => {
   const { checkProjectEngineUse } = await import('../server/engine-check.mjs');
-  for (const name of ['strategy', 'strategy3d', 'management', 'adventure', 'levels', 'action3d']) {
+  for (const name of [
+    'strategy',
+    'strategy3d',
+    'management',
+    'adventure',
+    'levels',
+    'action3d',
+    'tabletop',
+    'deduction'
+  ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
     prepareStudioWorkspace({ dir, mode: name.endsWith('3d') ? '3d' : '2d', brief: name, skeleton: name });
     const checked = await checkProjectEngineUse(dir);
@@ -352,6 +361,10 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   assert.equal(skeletonFor({ genres: ['shooter'] }), 'levels');
   assert.equal(skeletonFor({ mode: '3d', genres: ['strategy'] }), 'strategy3d');
   assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
+  // A game at a table starts from the table, not from levels of walls and pickups.
+  assert.equal(skeletonFor({ genres: ['tabletop', 'timing'] }), 'tabletop');
+  assert.equal(skeletonFor({ genres: ['cards'] }), 'tabletop');
+  assert.equal(skeletonFor({ genres: ['deduction'] }), 'deduction');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -2211,6 +2224,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     management: 'money',
     adventure: 'xp',
     levels: 'picked',
+    tabletop: 'played',
+    deduction: 'collected',
     action3d: 'defeated'
   };
   for (const [name, key] of Object.entries(moves)) {
