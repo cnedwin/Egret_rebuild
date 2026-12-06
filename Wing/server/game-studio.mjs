@@ -64,7 +64,7 @@ const SKELETON_OF = {
  * The skeleton of each kind of 3D game that has one of its own; any other 3D game starts from `action3d`. A 3D
  * strategy game started from the arena of the action skeleton, and every one rebuilt its map, turns and AI.
  */
-const SKELETON_OF_3D = { strategy: 'strategy3d' };
+const SKELETON_OF_3D = { strategy: 'strategy3d', driving: 'driving3d' };
 
 /** The skeleton a game starts from: that of the first of its kinds with one, else `action3d` or `levels`. */
 export function skeletonFor({ mode = '2d', genres = [] } = {}) {
