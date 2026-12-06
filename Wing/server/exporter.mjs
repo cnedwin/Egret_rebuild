@@ -14,7 +14,15 @@ import { bootMeta, gameSlotKinds, normalizeSlots, slotSoundMap, slotStageUrl } f
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
-import { codeFacts, gameIcon, readRelease, releaseProblems, storeKit, webManifest } from './release-kit.mjs';
+import {
+  codeFacts,
+  gameIcon,
+  readRelease,
+  releaseBoot,
+  releaseProblems,
+  storeKit,
+  webManifest
+} from './release-kit.mjs';
 
 /** Text set into a page's HTML, where it reads as text whatever it holds. */
 function escapeHtml(value) {
@@ -101,6 +109,8 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     .replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '')
     .replace(/<\/script>/gi, '<\\/script>');
 
+  // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
+  const release = readRelease(projectDir);
   const inlineBoot = {
     projectId: project.id,
     seed: `wing-${project.id}`,
@@ -110,11 +120,10 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc,
-    ...bootMeta(projectDir, slotsDoc.slots)
+    ...bootMeta(projectDir, slotsDoc.slots),
+    ...releaseBoot(release)
   };
 
-  // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
-  const release = readRelease(projectDir);
   const icon = gameIcon(projectDir, release);
   const meta = pageMeta(release, inlineBoot.language, project.title);
 
@@ -299,7 +308,8 @@ g.__WING_INLINE_BOOT__ = ${JSON.stringify(
       sounds: slotSoundMap(slotsDoc.slots),
       tables: tablesDoc,
       layout: layoutDoc,
-      ...bootMeta(projectDir, slotsDoc.slots)
+      ...bootMeta(projectDir, slotsDoc.slots),
+      ...releaseBoot(release)
     },
     null,
     2
@@ -363,6 +373,11 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
       `3. AppID：${ids.appId || 'touristappid（只能在开发者工具里预览；上传前请在 Wing 的发布面板填写）'}。`,
       `4. 激励视频广告单元：${ids.rewardedAdUnit || '未填写（不放广告，奖励直接发放）'}。`,
       '5. 商店介绍、隐私说明和截图在源码包的 `store/` 目录。',
+      ...(release.analyticsUrl
+        ? [
+            `6. 游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`
+          ]
+        : []),
       ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])
     ].join('\n') + '\n'
   );
@@ -495,7 +510,8 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc,
-    ...boot
+    ...boot,
+    ...releaseBoot(release)
   };
   files['index.html'] = strToU8(`<!doctype html>
 <html lang="${meta.lang}">

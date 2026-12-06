@@ -90,7 +90,8 @@ export const READINESS_ITEMS = [
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
   { id: 'art', label: '美术画齐' },
-  { id: 'release', label: '上架信息（商店介绍与图标）' }
+  { id: 'release', label: '上架信息（商店介绍与图标）' },
+  { id: 'data', label: '上线数据（记下关键时刻）' }
 ];
 
 /**
@@ -243,6 +244,14 @@ export function readiness(dir, known = {}) {
       release.given.version ? `, version ${release.version}` : ', no version'
     }; ${icon ? 'an `icon` slot' : 'no `icon` slot'}`,
     'Write release.json for the stores, true to the game as built: `{ "version": "1.0.0", "name": { "zh", "en" }, "summary": { "zh", "en" }, "description": { "zh", "en" }, "keywords": { "zh": [], "en": [] } }`. A summary is one line under 80 characters; a description is a store page of a few short paragraphs: what the player does, what makes the game its own, how much there is to play. Declare an image slot `icon`: the emblem of the game, square, without words, readable at the size of a thumb. Leave the ids of WeChat and Douyin and the link of the store to the creator.'
+  );
+  // What the game notes for its maker once players play it: where they begin, win, lose and stop.
+  const noted = new Set([...code.matchAll(/commercial\.track\(\s*['"`]([\w.:-]+)['"`]/g)].map(match => match[1]));
+  add(
+    'data',
+    noted.size >= 3,
+    `${noted.size} moments noted with wing.commercial.track${noted.size ? ` (${[...noted].slice(0, 6).join(', ')})` : ''}`,
+    'Note the moments a publisher reads with `wing.commercial.track(name, { ... })`: a level, run or battle begun, won and lost (`level_start`, `level_win`, `level_lose` with its number, seconds and score), a tutorial step finished, an upgrade or a purchase.'
   );
   return { items, passed: items.filter(item => item.ok).length, total: items.length };
 }

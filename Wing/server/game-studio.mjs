@@ -248,6 +248,10 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
 - **The stores.** A whole game has an image slot \`icon\` (its emblem, square, without words) and \`release.json\`: its
   name, a one-line summary and a store page in both languages, and its version. Wing exports the game with that name
   and icon, and writes the store kit from them; a rewarded ad is \`wing.commercial.rewardedAd({ placement, onReward })\`.
+- **After release.** Note the moments a publisher reads with \`wing.commercial.track(name, { … })\`: a level, run or
+  battle begun, won and lost (\`level_start\`, \`level_win\`, \`level_lose\` with its number, seconds and score), a
+  tutorial step finished, an upgrade or purchase. Wing adds the screens reached and the errors that stop the game, and
+  an exported game sends them to the address its creator gives; an error shows the player a screen to start again.
 `;
 
 const HOOKS_SECTION = `## Wing's hooks

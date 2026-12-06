@@ -72,6 +72,15 @@ const webUrl = value => {
     return '';
   }
 };
+/**
+ * An address a game may send its players' data to: https, as a mini-game's host takes no other, or http on this
+ * machine, to try the reports before release.
+ */
+const secureUrl = value => {
+  const url = webUrl(value);
+  if (url.startsWith('https:')) return url;
+  return url && /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname) ? url : '';
+};
 const platformId = value => {
   const text = line(value, LIMITS.id);
   return SAFE_ID.test(text) ? text : '';
@@ -104,6 +113,7 @@ export function readRelease(dir) {
     keywords: { zh: keywords(doc.keywords?.zh), en: keywords(doc.keywords?.en) },
     storeUrl: webUrl(doc.storeUrl),
     privacyContact: line(doc.privacyContact, LIMITS.contact),
+    analyticsUrl: secureUrl(doc.analyticsUrl),
     wechat: platform(doc.wechat),
     douyin: platform(doc.douyin),
     given: {
@@ -116,7 +126,7 @@ export function readRelease(dir) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['storeUrl', 'privacyContact', 'wechat', 'douyin'];
+const CREATOR_FIELDS = ['storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin'];
 
 /**
  * Writes what the creator gave in the publish panel into `release.json`, keeping what it does not name. Refuses what
@@ -139,6 +149,12 @@ export function writeRelease(dir, patch = {}) {
     next.storeUrl = url || undefined;
   }
   if ('privacyContact' in patch) next.privacyContact = line(patch.privacyContact, LIMITS.contact) || undefined;
+  if ('analyticsUrl' in patch) {
+    const raw = line(patch.analyticsUrl, 400);
+    const url = secureUrl(raw);
+    if (raw && !url) throw new Error('数据上报地址要以 https:// 开头');
+    next.analyticsUrl = url || undefined;
+  }
   for (const [key, read, max] of [
     ['name', line, LIMITS.name],
     ['summary', line, LIMITS.summary],
@@ -253,10 +269,16 @@ export function codeFacts(code) {
   };
 }
 
+/** What an exported game's boot carries of its release: its version, and the address of its reports when it has one. */
+export function releaseBoot(release) {
+  return { version: release.version, ...(release.analyticsUrl ? { analytics: { url: release.analyticsUrl } } : {}) };
+}
+
 /** The game's privacy note in `lang`, saying only what its code does. */
 export function privacyNote(release, facts = {}, lang = 'zh') {
   const zh = lang !== 'en';
   const name = (zh ? release.name.zh : release.name.en) || release.name.zh || release.name.en;
+  const reports = release.analyticsUrl ? new URL(release.analyticsUrl).host : '';
   const lines = zh
     ? [
         `# 《${name}》隐私说明`,
@@ -264,9 +286,14 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
         `适用版本：${release.version}`,
         '',
         '- 游戏的设置和存档只保存在你的设备上（浏览器的本地存储，或小游戏平台为本游戏提供的本地缓存），不会发送给任何人。',
+        reports
+          ? `- 游戏会把匿名的游玩记录发送到 ${reports}，用来改进游戏：到达的画面、游戏记下的时刻（如一关的开始和结束）、让游戏停下的错误，以及一个随机的会话编号和游戏的版本号。其中不含你的姓名、联系方式、位置或设备标识。`
+          : null,
         facts.network
           ? '- 游戏会连接网络。发布前请在这里写明它发送什么、发给谁、为什么。'
-          : '- 游戏不连接网络，不收集你的姓名、联系方式、位置或设备标识。',
+          : reports
+            ? null
+            : '- 游戏不连接网络，不收集你的姓名、联系方式、位置或设备标识。',
         facts.ads
           ? '- 你选择观看时，游戏会播放平台的激励视频广告。广告由微信或抖音的广告平台提供，按平台自己的隐私政策处理数据。'
           : null,
@@ -278,9 +305,14 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
         `Version ${release.version}`,
         '',
         "- The game keeps its settings and saves on your device alone (the browser's local storage, or the local storage a mini-game platform gives it) and sends them to no one.",
+        reports
+          ? `- The game sends an anonymous record of play to ${reports} to improve the game: the screens reached, the moments the game notes (such as a level begun and ended), the errors that stop it, a random id of the session and the game's version. It holds no name, contact, location or device identifier.`
+          : null,
         facts.network
           ? '- The game connects to the network. Before release, say here what it sends, to whom and why.'
-          : '- The game does not connect to the network and collects no name, contact, location or device identifier.',
+          : reports
+            ? null
+            : '- The game does not connect to the network and collects no name, contact, location or device identifier.',
         facts.ads
           ? "- When you choose to watch one, the game plays a rewarded video ad of its platform. The ads come from WeChat's or Douyin's ad platform, which handles data under its own privacy policy."
           : null,

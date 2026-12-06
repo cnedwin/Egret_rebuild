@@ -890,6 +890,186 @@ function projectSemantics(kit, game, semantics, label, runtime) {
   }
 }
 
+/** The host of a mini-game, WeChat's or Douyin's, or null in a page. */
+function miniGameHost() {
+  if (typeof wx !== 'undefined' && wx) return wx;
+  if (typeof tt !== 'undefined' && tt) return tt;
+  return null;
+}
+
+/** Whether the game runs as exported, with its boot in its page or package, rather than on Wing's stage. */
+function exportedGame() {
+  return typeof globalThis !== 'undefined' && Boolean(globalThis.__WING_INLINE_BOOT__);
+}
+
+/** A tracked moment's details as a report carries them: a few plain values, strings cut short. */
+function plainProps(props) {
+  const out = {};
+  if (!props || typeof props !== 'object') return out;
+  for (const [key, value] of Object.entries(props).slice(0, 20)) {
+    if (typeof value === 'number' && Number.isFinite(value)) out[key.slice(0, 40)] = value;
+    else if (typeof value === 'boolean') out[key.slice(0, 40)] = value;
+    else if (typeof value === 'string') out[key.slice(0, 40)] = value.slice(0, 200);
+  }
+  return out;
+}
+
+const LIVE_BATCH = 20;
+const LIVE_EVERY_MS = 15000;
+const LIVE_KEPT = 200;
+
+/**
+ * What an exported game tells its maker once players play it, when its release gives an address (`boot.analytics`):
+ * the moments the game tracks with `wing.commercial.track`, the screens players reach and the errors that stop the
+ * game, each with an anonymous id of the session and the game's version. Sent in batches as text, by `sendBeacon` in a
+ * page and by `request` in a mini-game. Wing's own stage has no address and sends nothing.
+ */
+function createLiveReport(boot) {
+  const url =
+    typeof boot?.analytics?.url === 'string' && /^https?:\/\//.test(boot.analytics.url) ? boot.analytics.url : '';
+  const sent = [];
+  if (!url) return { on: false, url: '', track() {}, flush() {}, sent };
+  const host = miniGameHost();
+  const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const queue = [];
+  let timer = null;
+  const flush = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!queue.length) return;
+    const body = JSON.stringify({
+      game: String(boot.projectId || ''),
+      version: String(boot.version || ''),
+      session,
+      events: queue.splice(0, queue.length)
+    });
+    sent.push(body.length);
+    try {
+      if (host && typeof host.request === 'function') {
+        host.request({ url, method: 'POST', data: body, header: { 'content-type': 'text/plain' } });
+      } else if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        navigator.sendBeacon(url, body);
+      } else if (typeof fetch === 'function') {
+        fetch(url, { method: 'POST', body, keepalive: true, mode: 'no-cors' }).catch(() => {});
+      }
+    } catch {}
+  };
+  const track = (event, props) => {
+    queue.push({ event: String(event || '').slice(0, 64), props: plainProps(props), at: Date.now() });
+    if (queue.length > LIVE_KEPT) queue.splice(0, queue.length - LIVE_KEPT);
+    if (queue.length >= LIVE_BATCH) flush();
+    else if (!timer) timer = setTimeout(flush, LIVE_EVERY_MS);
+  };
+  const leave = () => {
+    track('session_end', {});
+    flush();
+  };
+  try {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', leave);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flush();
+        });
+      }
+    }
+    if (host && typeof host.onHide === 'function') host.onHide(leave);
+  } catch {}
+  return { on: true, url, track, flush, sent };
+}
+
+const CRASH_WORDS = {
+  zh: { title: '游戏出了点问题', body: '你的存档和设置都还在。重新开始就能接着玩。', retry: '重新开始' },
+  en: {
+    title: 'Something went wrong',
+    body: 'Your saves and settings are safe. Start again to play on.',
+    retry: 'Start again'
+  }
+};
+
+/**
+ * What a player of an exported game sees when an error stops it, instead of a picture that no longer moves: that
+ * their saves are safe, and a way to start again. A page reloads; a mini-game asks its host to restart it. Shown once.
+ */
+function showCrashScreen(language) {
+  const words = CRASH_WORDS[language === 'en' ? 'en' : 'zh'];
+  const host = miniGameHost();
+  if (host && typeof host.showModal === 'function') {
+    try {
+      host.showModal({
+        title: words.title,
+        content: words.body,
+        showCancel: false,
+        confirmText: words.retry,
+        success() {
+          try {
+            if (typeof host.restartMiniProgram === 'function') host.restartMiniProgram({});
+          } catch {}
+        }
+      });
+    } catch {}
+    return 'modal';
+  }
+  if (typeof document === 'undefined' || !document.body) return null;
+  if (document.getElementById('wing-crash-screen')) return 'page';
+  const veil = document.createElement('div');
+  veil.id = 'wing-crash-screen';
+  veil.setAttribute('role', 'alertdialog');
+  veil.setAttribute('aria-labelledby', 'wing-crash-title');
+  veil.style.cssText = [
+    'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px',
+    'background:rgba(5,8,15,0.86);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
+  ].join(';');
+  const card = document.createElement('div');
+  card.style.cssText = [
+    'max-width:420px;width:100%;padding:22px 24px;border-radius:16px;text-align:center;color:#f8fafc',
+    'background:#111827;border:1px solid rgba(148,163,184,0.35);display:flex;flex-direction:column;gap:12px'
+  ].join(';');
+  const title = document.createElement('div');
+  title.id = 'wing-crash-title';
+  title.textContent = words.title;
+  title.style.cssText = 'font-size:18px;font-weight:700';
+  const body = document.createElement('div');
+  body.textContent = words.body;
+  body.style.cssText = 'font-size:14px;line-height:1.5;color:#cbd5e1';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = words.retry;
+  retry.style.cssText =
+    'margin-top:4px;padding:12px 16px;border-radius:12px;border:0;background:#f59e0b;color:#111827;font-size:16px;font-weight:700;cursor:pointer';
+  retry.onclick = () => {
+    try {
+      window.location.reload();
+    } catch {}
+  };
+  card.append(title, body, retry);
+  veil.appendChild(card);
+  document.body.appendChild(veil);
+  try {
+    retry.focus();
+  } catch {}
+  return 'page';
+}
+
+/**
+ * What an exported game does when an error stops it: the report is told and sent at once, and the player sees the
+ * crash screen. On Wing's stage the error goes to the workbench alone.
+ */
+function gameStopped(ctrl, error) {
+  if (!exportedGame()) return;
+  const message = String(error?.message || error).slice(0, 300);
+  const stack = String(error?.stack || '')
+    .split('\n')
+    .slice(0, 6)
+    .join('\n')
+    .slice(0, 800);
+  ctrl.live.track('error', { message, stack, screen: ctrl.wing.scenes?.current || '' });
+  ctrl.live.flush();
+  ctrl.runtime.crashShown = showCrashScreen(ctrl.wing.language);
+}
+
 function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
@@ -1070,6 +1250,16 @@ function createWingController(mode, initialConfig, kit = null) {
   let sceneSetups = 0;
   let sceneRetried = false;
   const funnelEvents = [];
+  // What an exported game reports to its maker, when its release gives an address; nothing on Wing's stage.
+  const live = createLiveReport(initialConfig);
+  live.track('session_start', { mode, language: initialConfig.language || 'zh' });
+  // A screen is reported when the player reaches it, once, however often a restart sets it up again.
+  let reportedScreen = null;
+  const noteScreen = id => {
+    if (id === reportedScreen) return;
+    reportedScreen = id;
+    live.track('screen', { id });
+  };
   const activeTelegraphs = [];
   let activeDraftOverlay = null;
   let activeDraftKeyHandler = null;
@@ -2919,6 +3109,7 @@ function createWingController(mode, initialConfig, kit = null) {
           currentScene: activeSceneId
         });
         const id = activeSceneId;
+        noteScreen(id);
         if (cur?.setup) {
           await cur.setup(wrappedGame || runtime.wrappedGame, wing);
         }
@@ -2928,6 +3119,7 @@ function createWingController(mode, initialConfig, kit = null) {
       async goto(nextSceneId) {
         if (!sceneDefs.has(nextSceneId)) return;
         activeSceneId = nextSceneId;
+        noteScreen(nextSceneId);
         cleanupJuiceOverlays();
         postToWorkbench('scenes-updated', {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
@@ -3007,6 +3199,7 @@ function createWingController(mode, initialConfig, kit = null) {
       track(eventName, props = {}) {
         const item = { event: eventName, props, at: Number((runtime.rawGame?.time || 0).toFixed(2)) };
         funnelEvents.push(item);
+        live.track(eventName, props);
         if (funnelEvents.length > 60) funnelEvents.shift();
         postToWorkbench('funnel-event', item);
       },
@@ -4060,6 +4253,9 @@ function createWingController(mode, initialConfig, kit = null) {
   const api = {
     shell,
     kit,
+    live,
+    /** Whether the game reports to its maker, where, and how many batches it has sent. */
+    getLiveReport: () => ({ on: live.on, url: live.url, batches: live.sent.length }),
     getShellReport: () => shell.report(),
     /**
      * What assistive technology reaches of the screen now: the nodes of its semantic tree, by role, and the controls
@@ -4534,6 +4730,7 @@ export async function wingPlay(options) {
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);
+      gameStopped(ctrl, err);
       if (typeof window !== 'undefined' && window.parent !== window) {
         window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
       }
@@ -4639,6 +4836,7 @@ export async function wingPlay3d(options) {
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);
+      gameStopped(ctrl, err);
       if (typeof window !== 'undefined' && window.parent !== window) {
         window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
       }

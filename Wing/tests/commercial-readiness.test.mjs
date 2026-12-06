@@ -101,6 +101,9 @@ await wingPlay({
         g.sfx.play('hurt');
         g.sfx.play('win');
         g.sfx.play('lose');
+        w.commercial.track('level_start', { level: 1 });
+        w.commercial.track('level_win', { level: 1, seconds: 40 });
+        w.commercial.track('level_lose', { level: 1, seconds: 12 });
         w.progress.save('auto', state);
       }
     });
@@ -129,7 +132,7 @@ test('a bare game misses what players expect, and a game built in part is asked 
   assert.match(prompt, /^Wing checked the game against what a game ready for players has/);
   assert.match(prompt, /- 中英双语: strings has 0 rows/);
   assert.match(prompt, /`pauseButton: true`/);
-  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/13 项（还差：中英双语、标题页的设置与制作人员、/);
+  assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/14 项（还差：中英双语、标题页的设置与制作人员、/);
 });
 
 test('a game with the foundation, its saves, credits, hints, music, sounds, tests, design and art is ready', t => {
@@ -146,7 +149,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     result.items.filter(item => !item.ok).map(item => `${item.id}: ${item.saw}`),
     []
   );
-  assert.equal(readinessLine(result), '- **上线准备**：13/13 项，全部具备');
+  assert.equal(readinessLine(result), '- **上线准备**：14/14 项，全部具备');
   // A store page in one language, or a game without an icon slot, is not ready for a store.
   fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify({ ...RELEASE, description: { zh: '三次涨潮。' } }));
   const half = readiness(dir, { tests, undrawn: [] }).items.find(item => item.id === 'release');
@@ -178,7 +181,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
     moved
   });
   const still = readiness(dir, { tests, shell: { feel: feel(6, 3, 0.001) } });
-  assert.equal(still.total, 14);
+  assert.equal(still.total, 15);
   const item = still.items.find(entry => entry.id === 'feel');
   assert.equal(item.ok, false);
   assert.match(item.saw, /^6 feedback effects and 3 sounds a minute of self-play; 0\.1% of the stage moved/);
@@ -189,7 +192,7 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
   // Once a walk has measured it on a slow processor, a low-end phone counts: under 30 frames a second it stutters.
   const phone = fps => ({ held: 'landscape', on: 'beach', fps, slowdown: 4 });
   const slow = readiness(dir, { tests, shell: { phone: phone(18) } });
-  assert.equal(slow.total, 14);
+  assert.equal(slow.total, 15);
   const lowEnd = slow.items.find(entry => entry.id === 'lowEnd');
   assert.equal(lowEnd.ok, false);
   assert.equal(lowEnd.saw, '18 frames a second on beach with the processor 4 times slower');
@@ -262,9 +265,10 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
     '存档与继续',
     '制作人员表',
     '新手引导',
-    '上架信息（商店介绍与图标）'
+    '上架信息（商店介绍与图标）',
+    '上线数据（记下关键时刻）'
   ]) {
     assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
   }
-  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：13/13 项，全部具备');
+  assert.equal(readinessLine(outcome.readiness), '- **上线准备**：14/14 项，全部具备');
 });

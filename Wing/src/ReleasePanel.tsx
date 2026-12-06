@@ -14,6 +14,7 @@ export type ReleaseInfo = {
   keywords: { zh: string[]; en: string[] };
   storeUrl: string;
   privacyContact: string;
+  analyticsUrl: string;
   wechat: PlatformIds;
   douyin: PlatformIds;
   given: { version: boolean; name: boolean; summary: boolean; description: boolean };
@@ -109,6 +110,7 @@ export function ReleasePanel({
             description: draft.description,
             storeUrl: draft.storeUrl,
             privacyContact: draft.privacyContact,
+            analyticsUrl: draft.analyticsUrl,
             wechat: draft.wechat,
             douyin: draft.douyin
           }
@@ -239,6 +241,15 @@ export function ReleasePanel({
             value={draft.privacyContact}
             onChange={text(value => ({ ...draft, privacyContact: value }))}
             placeholder="邮箱或网址"
+          />
+        </Field>
+        <Field label="数据上报地址（可选：玩家到达的画面、记下的时刻和出错，匿名发送）">
+          <input
+            style={inputStyle}
+            value={draft.analyticsUrl}
+            onChange={text(value => ({ ...draft, analyticsUrl: value }))}
+            placeholder="https://"
+            data-testid="release-analytics-url"
           />
         </Field>
       </div>
