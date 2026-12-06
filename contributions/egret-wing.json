@@ -2278,6 +2278,706 @@
       "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
     },
     {
+      "path": "Wing/games/tidelight/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template Tidelight, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template Tidelight, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/album-frame.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/beam-ribbon.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/beam-tip.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/crystal.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/filter.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/floor-tile.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/glass-blank.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/glass-desk.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/glint.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/harbor-night.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/icon.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/kit-tray.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/light-source.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/mark-blue.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/mark-green.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/mark-red.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/mirror.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-01.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-02.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-03.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-04.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-05.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-06.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-07.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-08.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-09.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-10.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-11.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-12.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-13.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-14.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-15.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-16.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-17.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-18.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-19.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-20.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-21.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-22.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-23.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-24.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-25.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-26.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-27.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-28.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-29.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-30.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-31.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-32.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-33.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-34.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-35.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-36.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-37.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-38.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-39.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-40.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-41.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-42.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-43.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-44.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-45.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-46.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-47.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-48.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-49.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-50.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-51.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-52.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-53.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-54.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-55.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-56.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-57.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-58.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-59.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-60.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-bloom.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-moon.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-return.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/plate-sail.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/portal.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/prism.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/reef.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/rivet.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/sail-dock.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/salt-garden.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/shell-double.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/shell-single.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/socket-mirror.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/socket-prism.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/stone-rail.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/stone.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/tide-station.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-hint.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-lock.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-map.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-move.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-pause.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-reset.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-star.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-turn.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/assets/ui-undo.png",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Tidelight, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/game.mjs",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/layout.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/plan.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/release.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/scripts/check-release-art.mjs",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/slots.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/assembly.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/audio.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/chapter-score.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/content.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/credits.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/data.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/demo-timing.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/main.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/morning-score.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/reveal.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/rules.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/art-slots.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/beam.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/chrome.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/desk.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/filter.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/folio.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/hint.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/level.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/pause-inlay.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/portal.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/presentation.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/spectrum-badge.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/score-player.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/spectrum-reading.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/stage.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/src/state.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tables.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/assembly.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/campaign.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/content.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/demonstration.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/dock-design.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/filter.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/foundation.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/gallery-extension.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/harbor-design.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/hints.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/morning-score.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/optics.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/portal.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/prism.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/progress.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/release.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/reveal.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/salt-garden-design.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/salt-stone.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/spectrum-reading.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/station-finale.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/studio-data.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/tide-station-design.test.ts",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tsconfig.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/tuning.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/wing.game.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
+      "path": "Wing/games/tidelight/wing.project.json",
+      "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
+    },
+    {
       "path": "Wing/index.html",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
@@ -3766,6 +4466,14 @@
     {
       "en": "Wing/games/fogharbor-lamplighter/design.md",
       "zh": "Wing/games/fogharbor-lamplighter/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/tidelight/GUIDE.md",
+      "zh": "Wing/games/tidelight/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/tidelight/design.md",
+      "zh": "Wing/games/tidelight/design.zh-CN.md"
     }
   ]
 }

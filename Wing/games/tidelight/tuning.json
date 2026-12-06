@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "glowWidth",
+      "label": "光束基准宽度",
+      "value": 14,
+      "min": 8,
+      "max": 24,
+      "step": 1,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "pulsePeriod",
+      "label": "光脉间隔（秒）",
+      "value": 0.65,
+      "min": 0.35,
+      "max": 1.2,
+      "step": 0.05,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "returnDuration",
+      "label": "回流时长（秒）",
+      "value": 0.9,
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.05,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "sfxGain",
+      "label": "器件音效强度",
+      "value": 0.82,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "group": "音响"
+    },
+    {
+      "key": "returnLead",
+      "label": "晶芯收光（秒）",
+      "value": 0.16,
+      "min": 0.05,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "developDuration",
+      "label": "玻璃显影（秒）",
+      "value": 0.55,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "plateHold",
+      "label": "画片停留（秒）",
+      "value": 1.08,
+      "min": 0.55,
+      "max": 2,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "mixLead",
+      "label": "并线展示（秒）",
+      "value": 1.85,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.05,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "mixRest",
+      "label": "金光抵达后停留（秒）",
+      "value": 0.18,
+      "min": 0.05,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "twoStarSlack",
+      "label": "二星额外步数",
+      "value": 2,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "group": "谜题规则"
+    },
+    {
+      "key": "searchLimit",
+      "label": "求解状态上限",
+      "value": 32768,
+      "min": 32768,
+      "max": 131072,
+      "step": 1024,
+      "group": "谜题规则"
+    },
+    {
+      "key": "turnDuration",
+      "label": "转镜时长（秒）",
+      "value": 0.14,
+      "min": 0.05,
+      "max": 0.4,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "moveDuration",
+      "label": "移镜时长（秒）",
+      "value": 0.16,
+      "min": 0.05,
+      "max": 0.5,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "pushDuration",
+      "label": "推石时长（秒）",
+      "value": 0.22,
+      "min": 0.08,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "seatDuration",
+      "label": "入座时长（秒）",
+      "value": 0.18,
+      "min": 0.05,
+      "max": 0.5,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "mixDuration",
+      "label": "光束合色时长（秒）",
+      "value": 0.2,
+      "min": 0.06,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "crystalStop",
+      "label": "全亮顿帧（秒）",
+      "value": 0.035,
+      "min": 0,
+      "max": 0.12,
+      "step": 0.005,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "crystalShake",
+      "label": "全亮震幅",
+      "value": 0.75,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "group": "灯桌与光"
+    },
+    {
+      "key": "shakeDuration",
+      "label": "全亮震动时长（秒）",
+      "value": 0.12,
+      "min": 0.04,
+      "max": 0.4,
+      "step": 0.01,
+      "group": "灯桌与光"
+    }
+  ],
+  "presets": []
+}
