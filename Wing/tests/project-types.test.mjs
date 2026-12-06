@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { unzipSync } from 'fflate';
 import { exportProjectSourceZip } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
@@ -88,6 +89,44 @@ test("the engine's types refuse what the hand-written ones let through", t => {
     errors.map(line => line.slice(0, line.indexOf(':', line.indexOf('error')))),
     ['probe.ts(4,62): error TS2322', 'probe.ts(5,10): error TS2339', 'probe.ts(6,54): error TS2345']
   );
+});
+
+test("a 2D game takes the engine's camera, tile maps, emitters and bodies from '@egret/2d'", async t => {
+  const dir = scaffold(tempDir(t, 'project-types-entries'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n", {
+    id: 'probe',
+    title: 'Probe'
+  });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'probe.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      "import { createCamera2D, createParticleEmitter, createPhysicsWorld, createTileMap, importTiledMap } from '@egret/2d';",
+      'let step = (seconds: number) => void seconds;',
+      'await wingPlay({',
+      '  setup(game) {',
+      '    const level = game.sprite();',
+      '    const camera = game.scope.use(createCamera2D({ world: level, width: game.width, height: game.height }));',
+      '    const bodies = game.scope.use(createPhysicsWorld({ gravity: { x: 0, y: 600 } }));',
+      "    const ball = bodies.addBody({ shape: { kind: 'circle', radius: 8 }, x: 40, y: 0 });",
+      '    camera.follow(() => ({ x: ball.x, y: ball.y }));',
+      '    step = seconds => { bodies.step(seconds); camera.update(seconds); };',
+      '    void [createParticleEmitter, createTileMap, importTiledMap];',
+      '  },',
+      '  update(seconds) { step(seconds); }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  assert.deepEqual(typeCheck(dir), []);
+  // The file Wing serves gives them, and a body falls in it.
+  const engine = await import(pathToFileURL(path.join(wingDir, 'vendor', 'egret2d', 'egret2d.mjs')).href);
+  const made = ['createCamera2D', 'createTileMap', 'importTiledMap', 'createParticleEmitter', 'createPhysicsWorld'];
+  for (const name of made) assert.equal(typeof engine[name], 'function', name);
+  const bodies = engine.createPhysicsWorld({ gravity: { x: 0, y: 600 } });
+  const ball = bodies.addBody({ shape: { kind: 'circle', radius: 8 }, x: 0, y: 0 });
+  for (let frame = 0; frame < 30; frame++) bodies.step(1 / 60);
+  assert.ok(ball.y > 50, String(ball.y));
+  bodies.dispose();
 });
 
 test("an earlier Wing's type file and tsconfig are replaced, a developer's are kept", t => {

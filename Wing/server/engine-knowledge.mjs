@@ -26,6 +26,10 @@ const ENGINE_DOCS = {
     'game-kit.md',
     'gestures.md',
     'screen-fit.md',
+    'camera-2d.md',
+    'tilemap.md',
+    'particles.md',
+    'physics-2d.md',
     'error-codes.md'
   ],
   '3d': [
@@ -188,7 +192,8 @@ ${
   mode === '3d'
     ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` comes from \`'@egret/3d'\`. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
 `
-    : `- The 2D engine Wing serves has no \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` entry. Where a card or a recipe names one, use \`game.view\` to move the view, \`game.tiles\` for a grid of tiles, \`game.burst\` for pieces thrown out, and motion of your own.
+    : `- What a card, a recipe or a document imports from \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` comes from \`'@egret/2d'\`: \`createCamera2D\`, \`createTileMap\` and \`importTiledMap\`, \`createParticleEmitter\`, \`createPhysicsWorld\`. \`game.view\`, \`game.tiles\` and \`game.burst\` are the short way to scroll, lay tiles and throw pieces; the entries are for a camera that follows, zooms and shakes, maps made in Tiled, emitters that keep running, and bodies that fall, bounce and collide. Their engine is \`game.engine\` and their scope \`game.scope\`; add what they make to \`game.world\`, and call their \`update(seconds)\` or \`step(seconds)\` in \`update\`.
+- \`play\` places \`game.world\` itself every frame, from \`game.view\`. Give a camera an empty \`game.sprite()\` as its \`world\`, with \`width: game.width, height: game.height\`, make the level inside that sprite, and leave \`game.view\` at 0.
 `
 }`;
 }

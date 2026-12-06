@@ -34,7 +34,8 @@ export interface WingSlotOptions extends WingEntityMeta {
 
 /**
  * A replaceable 3D model. The game moves and tests the stand-in; a .glb or .gltf model put in the slot is fitted into
- * the stand-in's box, stands on its ground and follows it.
+ * the stand-in's box, stands on its ground and follows its place, turn, size and `visible`. It plays the clips it
+ * carries: its idle and its walk as the stand-in stands or goes, and the moves `act` asks of it.
  */
 export interface WingSlot3dOptions extends WingEntityMeta {
   readonly x?: number;
@@ -184,6 +185,13 @@ export interface WingContext<Game = PlayGame> {
    * share one load of it, and a stand-in removed with `game.remove` takes its model with it.
    */
   slot3d(slotId: string, options?: WingSlot3dOptions): PlayThing3D;
+  /**
+   * What a thing does now: `'attack'`, `'hit'`, `'die'`, `'jump'`, `'cheer'`, or a move of the game's own. The game
+   * still animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise
+   * makes the move by itself: a lunge, a flinch, a fall, a hop. `'die'` leaves a model fallen until `'idle'`. Walking
+   * and standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
+   */
+  act(thing: PlayThing3D | Sprite, action: string): void;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

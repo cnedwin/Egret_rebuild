@@ -166,7 +166,10 @@ ${
   \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
   \`fallback\` is your own model, built in a module from the engine's shapes with colours and materials, grouped and
   named (see the cards on models in code and toon figures): it stands in until a 3D generation service the creator
-  set up makes the slot's model, which then takes its box and follows it.
+  set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`, but not
+  the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
+  \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
+  move by itself. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the thing moves.
 - Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
   \`city-…\` takes the model of the slot \`city\` until its own slot holds one; declare \`city-capital\`, with a prompt
   of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of
@@ -189,8 +192,9 @@ ${
 /** The calls through which the game speaks to Wing. */
 const HOOKS_SECTION = `## Wing's hooks
 
-\`wing.tune\`, \`wing.table\`, \`wing.asset\`, \`wing.slot2d\` / \`wing.slot3d\`, \`wing.tag(node, { id, label, role,
-tunableKeys })\` for what the creator may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
+\`wing.tune\`, \`wing.table\`, \`wing.asset\`, \`wing.slot2d\` / \`wing.slot3d\`, \`wing.act(thing, move)\` when a slot's
+thing attacks, is hit, dies, jumps or cheers, \`wing.tag(node, { id, label, role, tunableKeys })\` for what the creator
+may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
 \`wing.emitEvent('hit' | 'miss' | 'win' | 'fail' | 'milestone', label)\` at its moments.
 
 ## Playing itself

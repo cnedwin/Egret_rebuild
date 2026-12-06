@@ -172,8 +172,9 @@ function createWingController(mode, initialConfig) {
   /** The slot id and holder of each stand-in, to let its model go when the game removes it. */
   const standInHolders = new WeakMap();
   /**
-   * What the game asked to happen when each thing is tapped (`game.onTap`). A stand-in hides once its model is placed,
-   * and the engine passes over a hidden thing: its model answers the taps in its place.
+   * What the game asked to happen when each thing is tapped (`game.onTap`). A stand-in that is not a thing of the
+   * engine hides once its model is placed, and the engine passes over a hidden thing: its model answers the taps in its
+   * place.
    */
   const tapCallbacks = new WeakMap();
   /** What the workbench was last told of each 3D slot on the stage, so that a kind's many things tell it once. */
@@ -366,7 +367,10 @@ function createWingController(mode, initialConfig) {
     warnings: [],
     inputInterceptor: null,
     project3D: null,
-    loadGltf: null
+    loadGltf: null,
+    /** The engine's mixer and skeleton, to play the clips a slot's model carries on each copy of it. */
+    AnimationMixer3D: null,
+    Skeleton3D: null
   };
 
   let thumbCanvas = null;
@@ -1007,6 +1011,52 @@ function createWingController(mode, initialConfig) {
     return kept;
   }
 
+  /**
+   * Whether a stand-in is a thing of the engine, drawn by its `node`. Wing then hides only its drawing while its model
+   * shows, and the game's hit tests, taps and `visible` keep working on it.
+   */
+  function isEngineThing(thing) {
+    return Boolean(
+      thing && typeof thing === 'object' && thing.node && typeof thing.node === 'object' && 'visible' in thing.node
+    );
+  }
+
+  /**
+   * Makes a stand-in's `visible` the game's own: what the game sets is kept, and shows or hides the model in its place,
+   * while Wing hides the stand-in's drawing alone whenever a model shows. The engine's `near`, `overlaps`, `hits` and
+   * `pushOut` pass over a hidden thing, so hiding the stand-in itself would stop the game's rules where a model stands.
+   */
+  function keepVisibility(holder) {
+    const ph = holder.placeholder;
+    holder.shown = ph?.visible !== false;
+    if (!isEngineThing(ph) || Object.prototype.hasOwnProperty.call(ph, 'visible')) return;
+    try {
+      Object.defineProperty(ph, 'visible', {
+        configurable: true,
+        enumerable: false,
+        get: () => holder.shown,
+        set: value => {
+          holder.shown = value === true;
+          drawStandIn(holder);
+        }
+      });
+      holder.ownsVisibility = true;
+    } catch {}
+  }
+
+  /** Draws a stand-in, or the model in its place, as the game shows the stand-in. */
+  function drawStandIn(holder) {
+    const ph = holder.placeholder;
+    if (!ph || ph.removed) return;
+    const model = holder.model && !holder.model.removed ? holder.model : null;
+    if (!holder.ownsVisibility) {
+      ph.visible = !model;
+      return;
+    }
+    ph.node.visible = holder.shown && !model;
+    if (model) model.visible = holder.shown;
+  }
+
   /** Takes a slot's model out of the world and releases what it loaded; the stand-in shows again. */
   function clearSlotModel(holder) {
     const g = runtime.rawGame;
@@ -1016,11 +1066,220 @@ function createWingController(mode, initialConfig) {
       } catch {}
       holder.model = null;
     }
+    holder.motion = null;
     if (holder.asset) {
       releaseModel(holder.asset);
       holder.asset = null;
     }
-    if (holder.placeholder && !holder.placeholder.removed) holder.placeholder.visible = true;
+    drawStandIn(holder);
+  }
+
+  /** A model at rest: raised by nothing, not rolled, at its own height. */
+  const RESTING = Object.freeze({ lift: 0, roll: 0, stretch: 1 });
+
+  /**
+   * The moves `wing.act` knows, by the words in an action's or a clip's name. A model plays its clip of a move, or moves
+   * by itself as the move goes.
+   */
+  const MOVES = {
+    idle: /idle|stand|rest|revive|待机|站立|复活/i,
+    walk: /walk|run|move|locomot|走|跑/i,
+    attack: /attack|slash|strike|punch|shoot|fire|cast|swing|stab|bite|攻击|出击/i,
+    hit: /hit|hurt|damage|impact|flinch|受击|受伤/i,
+    die: /die|death|dead|defeat|阵亡|死/i,
+    jump: /jump|leap|hop|跳/i,
+    cheer: /cheer|victory|win|celebrat|dance|wave|欢呼|胜利/i
+  };
+  /** How long a model with no clip of a move takes to make it, in seconds. */
+  const MOVE_SECONDS = { attack: 0.35, hit: 0.3, die: 0.6, jump: 0.45, cheer: 0.8, other: 0.35 };
+
+  /** The move an action or a clip's name is: one of `MOVES`, or 'other'. */
+  function moveKind(name) {
+    const text = String(name || '');
+    if (Object.prototype.hasOwnProperty.call(MOVES, text)) return text;
+    for (const [kind, words] of Object.entries(MOVES)) if (words.test(text)) return kind;
+    return 'other';
+  }
+
+  /** The clip of a model's for an action: the one of its name, else the first of its move. */
+  function clipFor(clips, action, kind = moveKind(action)) {
+    const wanted = String(action || '').toLowerCase();
+    const named = clip => String(clip?.name || '').toLowerCase();
+    // A clip of a rig is named after its armature too, as `Armature|Walk`.
+    const own = clip => /[^|:/.]*$/.exec(named(clip))[0];
+    return (
+      clips.find(clip => named(clip) === wanted || own(clip) === wanted) ||
+      (MOVES[kind] ? clips.find(clip => MOVES[kind].test(String(clip?.name || ''))) : undefined) ||
+      null
+    );
+  }
+
+  /**
+   * A copy of a model shares the original's geometries and materials, and its skinned meshes still name the
+   * original's bones. Each is bound again to the bones of its own copy, so that each copy's clips move its own body.
+   */
+  function rebindSkins(source, copy) {
+    const pairs = new Map();
+    const walk = (from, to) => {
+      if (!from || !to || typeof from !== 'object' || typeof to !== 'object') return;
+      pairs.set(from, to);
+      const children = Array.isArray(from.children) ? from.children : [];
+      const copies = Array.isArray(to.children) ? to.children : [];
+      for (let index = 0; index < children.length; index++) walk(children[index], copies[index]);
+    };
+    walk(source, copy);
+    for (const [original, copied] of pairs) {
+      const skeleton = original.skeleton;
+      if (!skeleton || copied === original || typeof copied.bind !== 'function') continue;
+      const bones = skeleton.bones.map(bone => pairs.get(bone) || bone);
+      copied.bind(new runtime.Skeleton3D(bones, skeleton.inverseBindMatrices), original.bindMatrix);
+    }
+  }
+
+  /**
+   * How a model placed in a stand-in's box moves beyond following it: the clips it carries, idle and walking as the
+   * stand-in stands or goes, and the move `wing.act` last asked of it.
+   */
+  function startMotion(holder, root, asset) {
+    const ph = holder.placeholder;
+    const motion = {
+      x: Number(ph.x) || 0,
+      z: Number(ph.z) || 0,
+      walk: 0,
+      phase: 0,
+      move: holder.fallen ? { kind: 'die', t: MOVE_SECONDS.die, seconds: MOVE_SECONDS.die } : null,
+      fallen: holder.fallen,
+      pose: RESTING,
+      mixer: null,
+      clips: [],
+      idle: null,
+      walking: null,
+      base: null,
+      acting: null
+    };
+    const clips = Array.isArray(asset?.animations) ? asset.animations.filter(Boolean) : [];
+    if (!clips.length || !runtime.AnimationMixer3D || !root || typeof root !== 'object') return motion;
+    try {
+      if (root !== asset.scene && runtime.Skeleton3D) rebindSkins(asset.scene, root);
+      motion.mixer = new runtime.AnimationMixer3D(root);
+      motion.clips = clips;
+      // A clip of no move it names, such as `Take 001`, is how the model stands.
+      const idle = clipFor(clips, 'idle') || clips.find(clip => moveKind(clip.name) === 'other') || null;
+      const walking = clipFor(clips, 'walk');
+      motion.idle = idle && motion.mixer.clipAction(idle);
+      motion.walking = walking && motion.mixer.clipAction(walking);
+    } catch (err) {
+      motion.mixer = null;
+      warnOnce(`模型的动画没有播放: ${err?.message || err}`);
+    }
+    return motion;
+  }
+
+  /** The pose of a move a model has no clip of, a fraction `u` of the way through it. */
+  function movePose(kind, u, height) {
+    const arc = Math.sin(Math.PI * u);
+    if (kind === 'hit') return { lift: 0, roll: 12 * Math.sin(4 * Math.PI * u) * (1 - u), stretch: 1 - 0.1 * arc };
+    if (kind === 'die') return { lift: 0, roll: 85 * (1 - (1 - u) ** 3), stretch: 1 };
+    if (kind === 'jump') return { lift: 0.6 * height * arc, roll: 0, stretch: 1 + 0.06 * arc };
+    if (kind === 'cheer') return { lift: 0.25 * height * Math.abs(Math.sin(2 * Math.PI * u)), roll: 0, stretch: 1 };
+    return { lift: 0.08 * height * arc, roll: 0, stretch: 1 + 0.18 * arc };
+  }
+
+  /**
+   * Moves a model on by a frame: its idle or its walk as the stand-in stands or goes, its clips, and the move it is
+   * making. A model with no walk of its own bobs and sways as it goes.
+   */
+  function stepMotion(holder, dt) {
+    const ph = holder.placeholder;
+    const m = holder.motion;
+    if (!m) return;
+    const step = dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+    const size = Math.max(
+      1e-3,
+      2 * Math.max(Number(ph.halfX) || 0, Number(ph.halfZ) || 0) * Math.abs(scaleAlong(ph, 'X'))
+    );
+    const height = 2 * (Number(ph.halfY) || 0) * Math.abs(scaleAlong(ph, 'Y'));
+    const x = Number(ph.x) || 0;
+    const z = Number(ph.z) || 0;
+    const moving = Math.hypot(x - m.x, z - m.z) / step > 0.25 * size;
+    m.x = x;
+    m.z = z;
+    m.walk += ((moving && !m.fallen ? 1 : 0) - m.walk) * Math.min(1, step * 8);
+    m.phase += step * 10;
+    if (m.mixer) {
+      const base = moving && m.walking ? m.walking : m.idle;
+      if (!m.acting && !m.fallen && base && base !== m.base) {
+        base.reset().play();
+        if (m.base) m.base.crossFadeTo(base, 0.2);
+        m.base = base;
+      }
+      try {
+        m.mixer.update(step);
+      } catch {}
+    }
+    let pose = RESTING;
+    if (m.move) {
+      m.move.t += step;
+      const u = Math.min(1, m.move.t / m.move.seconds);
+      pose = movePose(m.move.kind, u, height);
+      if (u >= 1 && m.move.kind !== 'die') m.move = null;
+    }
+    if (!m.walking && !m.fallen && m.walk > 0.01) {
+      pose = {
+        lift: pose.lift + Math.abs(Math.sin(m.phase)) * 0.06 * height * m.walk,
+        roll: pose.roll + Math.sin(m.phase) * 3 * m.walk,
+        stretch: pose.stretch
+      };
+    }
+    m.pose = pose;
+  }
+
+  /**
+   * What `wing.act` asks of a stand-in: its model plays its clip of the action, or makes the move by itself. 'die'
+   * leaves it fallen, and 'idle' stands it up again; a stand-in whose model has not come yet keeps whether it fell.
+   */
+  function actOn(holder, action) {
+    const kind = moveKind(action);
+    if (kind === 'die') holder.fallen = true;
+    else if (kind === 'idle') holder.fallen = false;
+    const m = holder.motion;
+    if (!m || kind === 'walk') return;
+    if (kind === 'idle') {
+      m.move = null;
+      m.fallen = false;
+      m.acting = null;
+      m.base = null;
+      try {
+        m.mixer?.stopAll();
+      } catch {}
+      return;
+    }
+    m.fallen = kind === 'die';
+    const clip = m.mixer ? clipFor(m.clips, action, kind) : null;
+    if (!clip) {
+      m.move = { kind: kind in MOVE_SECONDS ? kind : 'other', t: 0, seconds: MOVE_SECONDS[kind] ?? MOVE_SECONDS.other };
+      return;
+    }
+    try {
+      const one = m.mixer.clipAction(clip);
+      one.loop = 'once';
+      one.clampWhenFinished = kind === 'die';
+      one.reset().play();
+      if (m.base && m.base !== one) m.base.crossFadeTo(one, 0.12);
+      m.acting = one;
+      m.move = null;
+      one.onFinished = () => {
+        if (m.acting !== one || one.clampWhenFinished) return;
+        m.acting = null;
+        const back = m.base;
+        if (back && back !== one) {
+          back.reset().play();
+          one.crossFadeTo(back, 0.2);
+        }
+      };
+    } catch (err) {
+      warnOnce(`模型的动作 ${action} 没有播放: ${err?.message || err}`);
+    }
   }
 
   /**
@@ -1055,19 +1314,38 @@ function createWingController(mode, initialConfig) {
     );
   }
 
-  /** Places a slot's model where its stand-in is: the same middle, standing on the same ground, turned the same way. */
+  /** A thing's scale along one axis: its own, or the one it has along all three. */
+  function scaleAlong(thing, axis) {
+    const own = Number(thing['scale' + axis]);
+    if (Number.isFinite(own)) return own;
+    const whole = Number(thing.scale);
+    return Number.isFinite(whole) && whole !== 0 ? whole : 1;
+  }
+
+  /**
+   * Places a slot's model where its stand-in is: the same middle, standing on the same ground, turned and stretched
+   * the same way, and raised, rolled or stretched further by the move it is making.
+   */
   function followStandIn(holder) {
     const ph = holder.placeholder;
     const model = holder.model;
     if (!ph || !model || ph.removed || model.removed) return;
-    const phScale = Number(ph.scale) || 1;
-    const k = holder.fit * phScale;
+    const pose = holder.motion?.pose || RESTING;
+    const [sx, sy, sz] = ['X', 'Y', 'Z'].map(axis => scaleAlong(ph, axis));
+    const [kx, ky, kz] = [holder.fit * sx, holder.fit * sy * pose.stretch, holder.fit * sz];
     const mid = (thing, axis) => Number(thing['middle' + axis]) || 0;
-    model.scale = k;
-    model.x = ph.x + mid(ph, 'X') * phScale - mid(model, 'X') * k;
-    model.z = ph.z + mid(ph, 'Z') * phScale - mid(model, 'Z') * k;
-    model.y = ph.y + (mid(ph, 'Y') - ph.halfY) * phScale - (mid(model, 'Y') - model.halfY) * k;
+    if (kx === ky && ky === kz) model.scale = kx;
+    else {
+      model.scaleX = kx;
+      model.scaleY = ky;
+      model.scaleZ = kz;
+    }
+    model.x = ph.x + mid(ph, 'X') * sx - mid(model, 'X') * kx;
+    model.z = ph.z + mid(ph, 'Z') * sz - mid(model, 'Z') * kz;
+    model.y = ph.y + (mid(ph, 'Y') - ph.halfY) * sy - (mid(model, 'Y') - model.halfY) * ky + pose.lift;
     model.rotationY = ph.rotationY;
+    if (Number.isFinite(Number(ph.rotationX))) model.rotationX = Number(ph.rotationX);
+    if (Number.isFinite(Number(ph.rotationZ)) || pose.roll) model.rotationZ = (Number(ph.rotationZ) || 0) + pose.roll;
   }
 
   /** Keeps a warning once, however many stand-ins showing the slot `source` give it. */
@@ -1111,9 +1389,11 @@ function createWingController(mode, initialConfig) {
       );
       holder.fit = ratios.length ? Math.min(...ratios) : 1;
       holder.model = model;
+      holder.motion = startMotion(holder, scene, asset);
       followStandIn(holder);
-      ph.visible = false;
-      // The hidden stand-in is tapped no more: its model answers what the game asked of its taps.
+      drawStandIn(holder);
+      // A stand-in whose drawing is hidden may be passed over by a tap: its model answers what the game asked of its
+      // taps.
       for (const callback of tapCallbacks.get(ph) || []) {
         try {
           g.onTap(model, callback);
@@ -1276,7 +1556,18 @@ function createWingController(mode, initialConfig) {
         tunableKeys: opts.tunableKeys || [],
         source: parseCallerLine()
       });
-      const holder = { placeholder, model: null, asset: null, fit: 1, ticket: 0 };
+      const holder = {
+        placeholder,
+        model: null,
+        asset: null,
+        fit: 1,
+        ticket: 0,
+        shown: true,
+        ownsVisibility: false,
+        motion: null,
+        fallen: false
+      };
+      keepVisibility(holder);
       if (!modelHolders.has(slotId)) modelHolders.set(slotId, new Set());
       modelHolders.get(slotId).add(holder);
       if (placeholder && typeof placeholder === 'object') standInHolders.set(placeholder, [slotId, holder]);
@@ -1292,6 +1583,26 @@ function createWingController(mode, initialConfig) {
         });
       }
       return placeholder;
+    },
+    /**
+     * What a thing does now: 'attack', 'hit', 'die', 'jump', 'cheer', or a move of the game's own. The game still
+     * animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise makes
+     * the move by itself: a lunge, a flinch, a fall, a hop. 'die' leaves a model fallen until 'idle'. Walking and
+     * standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
+     */
+    act(thing, action) {
+      const name = String(action || '');
+      const standIn = thing && typeof thing === 'object' ? standInHolders.get(thing) : null;
+      if (standIn) {
+        actOn(standIn[1], name);
+        return;
+      }
+      for (const h of slotHolders.values()) {
+        if (h.container !== thing) continue;
+        if (moveKind(name) === 'hit') h.hurtTimer = 0.3;
+        else h.actionTimer = 0.28;
+        return;
+      }
     },
     emitEvent(kind, label, extra = {}) {
       if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
@@ -2376,7 +2687,9 @@ function createWingController(mode, initialConfig) {
     }
 
     for (const [, holder] of standIns()) {
-      if (holder.model) followStandIn(holder);
+      if (!holder.model) continue;
+      stepMotion(holder, dt);
+      followStandIn(holder);
     }
 
     // Step Organic Multi-State Character Rig & 4-State Sprite Sheet Animator (Zero Stiff Cardboard Cutouts!)
@@ -3182,7 +3495,9 @@ export async function wingPlay3d(options) {
       ? {
           play3d: window.Egret.play3d,
           projectToViewport3D: window.Egret.projectToViewport3D,
-          loadGltfFromUrl3D: window.Egret.loadGltfFromUrl3D
+          loadGltfFromUrl3D: window.Egret.loadGltfFromUrl3D,
+          AnimationMixer3D: window.Egret.AnimationMixer3D,
+          Skeleton3D: window.Egret.Skeleton3D
         }
       : await import('/vendor/egret/egret3d.mjs');
   const ctrl = createWingController('3d', boot);
@@ -3190,6 +3505,8 @@ export async function wingPlay3d(options) {
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;
   ctrl.runtime.loadGltf = egret3d.loadGltfFromUrl3D || null;
+  ctrl.runtime.AnimationMixer3D = egret3d.AnimationMixer3D || null;
+  ctrl.runtime.Skeleton3D = egret3d.Skeleton3D || null;
 
   let wrappedGame = null;
   const userSetup = options.setup;

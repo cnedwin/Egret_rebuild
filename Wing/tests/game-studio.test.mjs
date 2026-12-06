@@ -181,10 +181,13 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   // The recipe of a tower defence is named first.
   const readme = fs.readFileSync(path.join(engine, 'README.md'), 'utf8');
   assert.match(readme, /guide\/cards\/genre\/genre-tower-defence\.txt/);
-  // Screens as data, and the entries a card may name that the 2D engine Wing serves does not have.
-  assert.ok(fs.existsSync(path.join(engine, 'docs', 'ui-views.md')));
+  // Screens as data, and the camera, tile maps, emitters and bodies of the 2D engine: where a card's imports of them
+  // come from, and how a camera lives beside `game.view`.
+  for (const name of ['ui-views.md', 'camera-2d.md', 'tilemap.md', 'particles.md', 'physics-2d.md'])
+    assert.ok(fs.existsSync(path.join(engine, 'docs', name)), name);
   assert.match(readme, /`ui-views\.md` describes screens as data with `game\.show`/);
-  assert.match(readme, /no `@egret\/engine\/camera`, `@egret\/engine\/tilemap`, `@egret\/engine\/particles`/);
+  assert.match(readme, /`@egret\/engine\/physics2d` comes from `'@egret\/2d'`: `createCamera2D`/);
+  assert.match(readme, /Give a camera an empty `game\.sprite\(\)` as its `world`/);
   // Effects that answer the player belong to every game; self-play speeds a long game up instead of shortening it,
   // and a system's check watches the game's own values.
   assert.match(task, /things move with\s+`game\.tween\(thing\)\.to/);
@@ -216,7 +219,7 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   const readme = fs.readFileSync(path.join(engine, 'README.md'), 'utf8');
   assert.match(readme, /add what you build to `game\.scene`, reach the renderer as `game\.app\.renderer`/);
   assert.match(readme, /`findGridPath3D` finds a way across a grid/);
-  assert.doesNotMatch(readme, /no `@egret\/engine\/camera`/);
+  assert.doesNotMatch(readme, /Give a camera an empty `game\.sprite\(\)`/);
   assert.doesNotMatch(task, /wing\.juice\.popup/);
   assert.match(task, /6\. \*\*Art\.\*\* Every kind of character, creature and building in the world is a model/);
   assert.match(task, /a portrait for each person the player chooses,\s+reads about or talks to/);
