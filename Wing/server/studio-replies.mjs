@@ -89,7 +89,14 @@ export function journeyLine(playtest) {
       ? journey.front.items?.includes('继续') || journey.front.items?.includes('Continue')
         ? '有存档时标题页能“继续”'
         : '有存档但标题页没有“继续”'
-      : '自动试玩没有存档'
+      : '自动试玩没有存档',
+    screens.some(screen => screen.reach)
+      ? (() => {
+          const silent = screens.filter(screen => screen.reach && !screen.reach.controls).length;
+          const reached = screens.reduce((sum, screen) => sum + (screen.reach?.controls ?? 0), 0);
+          return `读屏软件能按到 ${reached} 个控件${silent ? `（${silent} 个画面一个也按不到）` : ''}`;
+        })()
+      : ''
   ].filter(Boolean);
   return parts.length ? `- **全流程**：${parts.join('，')}` : '';
 }

@@ -749,16 +749,18 @@ function createWingShell(deps) {
     const each = Math.min(150, (width - 40) / items.length - 12);
     items.forEach((item, at) => {
       const x = width / 2 + (at - (items.length - 1) / 2) * (each + 12);
-      g.button(
+      const tap = () => {
+        try {
+          g.sfx?.play?.('click');
+        } catch {}
+        item.tap();
+      };
+      const button = g.button(
         item.text,
         { x, y, width: each, height: 44, color: at === 0 && resume ? theme.accent : theme.panel },
-        () => {
-          try {
-            g.sfx?.play?.('click');
-          } catch {}
-          item.tap();
-        }
+        tap
       );
+      deps.describeButton?.(button, item.text, tap);
     });
   }
 
@@ -810,9 +812,13 @@ function createWingShell(deps) {
       if (options.pauseButton && typeof g?.button === 'function' && !deps.autoplay && pausable()) {
         const at = typeof options.pauseButton === 'object' ? options.pauseButton : {};
         const width = runtime.designWidth || 960;
-        g.button('II', { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel }, () =>
-          pause.open()
+        const paused = () => pause.open();
+        const button = g.button(
+          'II',
+          { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel },
+          paused
         );
+        deps.describeButton?.(button, words('paused'), paused);
       }
       front(g);
     },
@@ -845,6 +851,43 @@ function createWingShell(deps) {
       };
     }
   };
+}
+
+/** A semantic tree from the engine, or null where the bundle has none. */
+function wingSemanticsTree(kit) {
+  try {
+    return typeof kit?.createUiSemantics === 'function' ? kit.createUiSemantics({ maxNodes: 1024 }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lays the tree over the canvas as elements assistive technology reads, in a browser page; null in a mini-game, which
+ * has no page, or where the canvas cannot be projected. It follows the stage as the screen changes.
+ */
+function projectSemantics(kit, game, semantics, label, runtime) {
+  if (!semantics || typeof kit?.createBrowserSemantics !== 'function' || typeof document === 'undefined') return null;
+  try {
+    const frame = game.browser?.frame;
+    const projection = kit.createBrowserSemantics({
+      semantics,
+      canvas: game.canvas,
+      width: frame?.width || runtime.designWidth || 960,
+      height: frame?.height || runtime.designHeight || 540,
+      ...(label ? { label: String(label) } : {}),
+      onError: error => runtime.warnings?.push(`semantics: ${error?.message || error}`)
+    });
+    game.browser?.onScreenChange?.(() => {
+      try {
+        projection.sync(game.browser.frame);
+      } catch {}
+    });
+    return projection;
+  } catch (error) {
+    runtime.warnings?.push(`semantics: ${error?.message || error}`);
+    return null;
+  }
 }
 
 function createWingController(mode, initialConfig, kit = null) {
@@ -2306,7 +2349,48 @@ function createWingController(mode, initialConfig, kit = null) {
     return standIns().some(([id]) => id === slotId || belongsTo(id, slotId));
   }
 
+  let readerSeq = 0;
+  /**
+   * A button the game drew with `game.button`, made a button of the semantic tree: named by its words, where it is
+   * drawn, left out while it is not shown, activated as a tap, and taken out once the button is gone. `play` names only
+   * the parts of its views and the taps given a name, so a game's own buttons had been silent to a screen reader.
+   */
+  function describeForReaders(button, words, onTap) {
+    const tree = runtime.semantics;
+    if (!tree || typeof tree.add !== 'function' || !button) return;
+    let node = null;
+    try {
+      node = tree.add({
+        id: `wing-button-${++readerSeq}`,
+        role: 'button',
+        describe: () => {
+          if (button.isDisposed || button.removed) {
+            queueMicrotask(() => {
+              if (node?.attached) node.remove();
+            });
+            return { bounds: { x: 0, y: 0, width: 1, height: 1 }, hidden: true };
+          }
+          let bounds = { x: 0, y: 0, width: 1, height: 1 };
+          try {
+            const own = button.getBounds();
+            const from = button.localToGlobal(own.x, own.y);
+            const to = button.localToGlobal(own.x + own.width, own.y + own.height);
+            bounds = {
+              x: Math.min(from.x, to.x),
+              y: Math.min(from.y, to.y),
+              width: Math.max(1, Math.abs(to.x - from.x)),
+              height: Math.max(1, Math.abs(to.y - from.y))
+            };
+          } catch {}
+          return { bounds, name: String(button.label?.text ?? words ?? '').trim(), hidden: !shownOnStage(button) };
+        },
+        ...(typeof onTap === 'function' ? { onActivate: () => onTap() } : {})
+      });
+    } catch {}
+  }
+
   const shell = createWingShell({
+    describeButton: describeForReaders,
     kit,
     projectId,
     runtime,
@@ -3509,6 +3593,7 @@ function createWingController(mode, initialConfig, kit = null) {
         if (prop === 'button') {
           return (words, opts, onTap) => {
             const b = target.button(words, opts, onTap);
+            describeForReaders(b, words, onTap);
             registerEntity(b, {
               kind: 'button',
               label: `按钮: ${words}`,
@@ -3963,7 +4048,26 @@ function createWingController(mode, initialConfig, kit = null) {
   // Expose live controller API to stage.html & Playwright/Headless harness
   const api = {
     shell,
+    kit,
     getShellReport: () => shell.report(),
+    /**
+     * What assistive technology reaches of the screen now: the nodes of its semantic tree, by role, and the controls
+     * without a name. Null without a tree.
+     */
+    getSemanticsReport() {
+      const nodes = runtime.semantics?.snapshot?.nodes;
+      if (!Array.isArray(nodes)) return null;
+      const roles = {};
+      for (const node of nodes) roles[node.role] = (roles[node.role] || 0) + 1;
+      const controls = nodes.filter(node => node.actions?.includes('activate'));
+      return {
+        nodes: nodes.length,
+        roles,
+        controls: controls.length,
+        unnamed: controls.filter(node => !String(node.name || '').trim()).length,
+        projected: Boolean(runtime.semanticsProjection)
+      };
+    },
     /** What the game did to answer its player since the page opened, and over how many seconds of its own time. */
     getFeelReport: () => ({ seconds: Number(runtime.rawGame?.time) || 0, ...feel }),
     /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
@@ -4390,6 +4494,11 @@ export async function wingPlay(options) {
   );
   // Wing's own options, which the engine does not take.
   const { pauseButton, ...playOptions } = options;
+  // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
+  if (playOptions.semantics === undefined) {
+    const tree = wingSemanticsTree(ctrl.kit);
+    if (tree) playOptions.semantics = tree;
+  }
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
 
@@ -4448,6 +4557,14 @@ export async function wingPlay(options) {
   });
 
   ctrl.runtime.stepOne = stepOne;
+  ctrl.runtime.semantics = playOptions.semantics ?? null;
+  ctrl.runtime.semanticsProjection = projectSemantics(
+    ctrl.kit,
+    rawGame,
+    playOptions.semantics,
+    boot.title,
+    ctrl.runtime
+  );
   if (typeof window !== 'undefined' && window.parent !== window) {
     window.parent.postMessage(
       {
@@ -4483,6 +4600,11 @@ export async function wingPlay3d(options) {
     typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
   );
   const { pauseButton, ...playOptions } = options;
+  // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
+  if (playOptions.semantics === undefined) {
+    const tree = wingSemanticsTree(ctrl.kit);
+    if (tree) playOptions.semantics = tree;
+  }
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;
@@ -4529,6 +4651,14 @@ export async function wingPlay3d(options) {
   });
 
   ctrl.runtime.stepOne = stepOne;
+  ctrl.runtime.semantics = playOptions.semantics ?? null;
+  ctrl.runtime.semanticsProjection = projectSemantics(
+    ctrl.kit,
+    rawGame,
+    playOptions.semantics,
+    boot.title,
+    ctrl.runtime
+  );
   if (typeof window !== 'undefined' && window.parent !== window) {
     window.parent.postMessage(
       {

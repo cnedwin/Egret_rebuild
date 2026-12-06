@@ -241,6 +241,9 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
 - **A new player.** The first screens of play teach the controls and the goal while the player plays:
   \`game.hints([{ action, key, pad, touch }])\`, and a first level or turn that asks one thing at a time.
 - **Music and sound.** Music for each mood (\`game.music.play\`), and a sound for every action, hit, gain, loss and button.
+- **Every player.** Wing gives every game the engine's semantic tree, which a screen reader reads: each \`game.button\` and
+  each part of a \`game.show\` view is reached by its words. Give a sprite the player taps a name,
+  \`game.onTap(sprite, tap, { name: wing.text('…') })\`, so that it is reached too.
 `;
 
 const HOOKS_SECTION = `## Wing's hooks

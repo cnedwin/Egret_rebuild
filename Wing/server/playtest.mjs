@@ -518,7 +518,15 @@ async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, a
       (await page
         .evaluate(from => window.__wingController.runtime.errors.slice(from).map(String), before)
         .catch(() => [])) || [];
-    screens.push({ id: scene.id, name, file, errors: errors.slice(0, 3) });
+    // What a screen reader reaches of it: the controls of its semantic tree, and those without a name.
+    const reach = await controller(() => window.__wingController.getSemanticsReport?.() ?? null);
+    screens.push({
+      id: scene.id,
+      name,
+      file,
+      errors: errors.slice(0, 3),
+      ...(reach ? { reach: { controls: reach.controls, unnamed: reach.unnamed } } : {})
+    });
   }
   // Escape on the first screen that may be paused, or on the game itself when it registers none.
   const pause = { tried: false, opened: false, held: false };
@@ -950,6 +958,15 @@ export function journeyLines(journey) {
           ? ` Errors on ${failing.map(screen => `\`${screen.id}\` (${screen.errors[0].slice(0, 120)})`).join('; ')}: a screen must open from any other.`
           : ''
       }`
+    );
+  }
+  const silent = screens.filter(screen => screen.reach && !screen.reach.controls).map(screen => screen.id);
+  const unnamed = screens.reduce((sum, screen) => sum + (screen.reach?.unnamed ?? 0), 0);
+  if (silent.length || unnamed) {
+    lines.push(
+      `${silent.length ? `A screen reader finds nothing to press on ${silent.map(id => `\`${id}\``).join(', ')}.` : ''}${
+        unnamed ? ` ${unnamed} controls have no name it can read.` : ''
+      } Every button of game.button and every part of a game.show view reaches it; give a tapped sprite a name, game.onTap(sprite, tap, { name: wing.text('…') }).`.trim()
     );
   }
   if (pause.tried && !pause.opened) lines.push('Escape on a screen of play did not open the pause menu.');

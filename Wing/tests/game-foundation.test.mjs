@@ -124,8 +124,18 @@ test('after its self-play, Wing walks through a game as a returning player would
   assert.match(feelLine(seen), /^- \*\*手感\*\*：自动试玩时每分钟 \d+ 次动效、\d+ 个音效，半秒内画面有 [\d.]+% 在动/);
   assert.equal(
     journeyLine(seen),
-    '- **全流程**：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”'
+    '- **全流程**：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”，读屏软件能按到 3 个控件（2 个画面一个也按不到）'
   );
+  // A screen reader reaches the front's buttons, which Wing names, and nothing on the screens of play.
+  assert.deepEqual(
+    journey.screens.map(screen => [screen.id, screen.reach.controls]),
+    [
+      ['title', 3],
+      ['beach', 0],
+      ['shop', 0]
+    ]
+  );
+  assert.match(describePlaytest(seen), /A screen reader finds nothing to press on `beach`, `shop`\./);
 });
 
 function tempDir(t, name) {
@@ -260,6 +270,11 @@ test('a game has its words in two languages, settings, versioned saves, a pause 
   // The settings and the credits open over the game, and hold it while they are open.
   assert.equal(await run(() => window.__wingController.wing.settings.open()), true);
   assert.equal(await run(() => window.__wingController.runtime.rawGame.paused), true);
+  // Every game has a semantic tree: the settings reach assistive technology as named controls in a dialog.
+  await page.waitForFunction(() => (window.__wingController.getSemanticsReport()?.controls ?? 0) > 0);
+  const reached = await run(() => window.__wingController.getSemanticsReport());
+  assert.ok(reached.roles.dialog >= 1 && reached.roles.switch >= 3, JSON.stringify(reached));
+  assert.equal(reached.unnamed, 0, JSON.stringify(reached));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__wingController.runtime.rawGame.paused);
   assert.equal(await run(() => window.__wingController.wing.credits()), true);
