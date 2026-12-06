@@ -264,8 +264,9 @@ function joinedFromKinds(argument) {
 export function slotCalls(code) {
   const text = withoutComments(String(code ?? ''));
   const calls = [];
-  // A line a character says, `wing.say('voice-…')`, is a call of its slot as a picture or a model is.
-  for (const match of text.matchAll(/\.(slot2d|slot3d|asset)\(\s*|\b(?:wing|w)(\.say)\(\s*/g)) {
+  // A line a character says, `wing.say('voice-…')`, is a call of its slot as a picture or a model is. A call may be
+  // optional, as `w.asset?.('old-qin')`: a detective game read its pictures so, and Wing kept 1 of its 23 picture slots.
+  for (const match of text.matchAll(/\.(slot2d|slot3d|asset)(?:\?\.)?\(\s*|\b(?:wing|w)(\.say)(?:\?\.)?\(\s*/g)) {
     const start = match.index + match[0].length;
     const quote = text[start];
     const call = match[2]
@@ -369,7 +370,7 @@ export function reconcileSlots(slots, code, mode) {
     if (unread('slot2d') && kind !== 'model3d' && named(id)) return kind === 'spine2d' ? 'spine2d' : 'sprite2d';
     // Code that reaches its pictures through a helper, as `picture('city', …)` calling `wing.asset(id)`, names the
     // slot as a word of its own.
-    return /\.asset\(/.test(text) && quoted(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
+    return /\.asset(?:\?\.)?\(/.test(text) && quoted(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
   };
   const kept = [];
   for (const slot of normalizeSlots(slots, mode)) {

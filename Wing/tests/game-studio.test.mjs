@@ -33,7 +33,7 @@ import {
 } from '../server/game-studio.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { reconcileSlots } from '../server/play-preview.mjs';
+import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
   checkSystems,
   describePlaytest,
@@ -1632,6 +1632,28 @@ test('what an agent wrote is read with or without a byte order mark, and picture
   assert.deepEqual(
     slots.map(slot => slot.id),
     ['city']
+  );
+  // A detective game called `w.asset?.(…)`, by name or with a name its tables hold, and Wing kept 1 of its 23 picture slots.
+  const optional = reconcileSlots(
+    [
+      { id: 'old-qin', kind: 'sprite2d' },
+      { id: 'relay-scroll', kind: 'sprite2d' },
+      { id: 'style', kind: 'sprite2d' }
+    ],
+    [
+      "const cases = { c5: { scrollSlot: 'relay-scroll' } };",
+      "await g.image(w.asset?.('old-qin') || 'assets/old-qin.png');",
+      'await g.image(w.asset?.(cases.c5.scrollSlot));'
+    ].join('\n'),
+    '2d'
+  );
+  assert.deepEqual(
+    optional.map(slot => slot.id),
+    ['old-qin', 'relay-scroll']
+  );
+  assert.deepEqual(
+    slotCalls("w.asset?.('old-qin'); wing.say?.('voice-qin-greet')").map(call => `${call.call}:${call.id}`),
+    ['asset:old-qin', 'say:voice-qin-greet']
   );
 });
 
