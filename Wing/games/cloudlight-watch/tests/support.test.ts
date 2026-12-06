@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { c, fresh } from './fixture.ts';
+import { refreshFields } from '../src/fields.ts';
+import { build, upgrade } from '../src/rules.ts';
+import { report } from '../src/state.ts';
+import { fireTowers, visible } from '../src/weapons.ts';
+
+test('两灯仅取最强射速，0.65/1.12 秒装填，离开光圈 1 秒后恢复隐身', () => {
+    const run = fresh();
+    run.sand = 500;
+    build(run, c, 'cape-6', 'arrow');
+    build(run, c, 'cape-7', 'support');
+    build(run, c, 'cape-4', 'support');
+    assert.equal(report(run).boostedTowerCount, 1);
+    assert.equal(run.towers[0].boost, .12);
+    const plot = c.plots.find(p => p.id === 'cape-6');
+    run.foes = [{ id: 88, type: 'runner', route: 'B', hidden: true, x: plot.x, z: plot.z, yaw: 0, travel: 10, hp: 50, maxHp: 50 }];
+    const foe = run.foes[0];
+    refreshFields(run, c);
+    assert.ok(visible(foe));
+    fireTowers(run, c, 0, []);
+    assert.equal(run.towers[0].cooldown, .65 / 1.12);
+    assert.equal(run.arrows.length, 1);
+    upgrade(run, c, 'cape-4');
+    assert.equal(run.towers[0].boost, .18);
+    assert.ok(Math.abs(run.towers[0].cooldown - .65 / 1.18) < 1e-8);
+    foe.x += 20;
+    refreshFields(run, c, .99);
+    assert.ok(visible(foe));
+    refreshFields(run, c, .01);
+    assert.equal(visible(foe), false);
+});

@@ -1,0 +1,3972 @@
+{
+  "levels": {
+    "label": "守岛航线",
+    "rows": [
+      {
+        "id": "cape",
+        "zh": "折帆岬",
+        "en": "Cape of Sails",
+        "sand": 135,
+        "yaw": 32,
+        "pitch": 46,
+        "distance": 32,
+        "hp": 20,
+        "strength": 1,
+        "lamps": [
+          [
+            -9,
+            4.5
+          ],
+          [
+            -9,
+            1.4
+          ],
+          [
+            1.7,
+            -8.8
+          ],
+          [
+            4.6,
+            -8.7
+          ],
+          [
+            4,
+            2.5
+          ],
+          [
+            -2.6,
+            5.4
+          ]
+        ],
+        "openings": [
+          [
+            "cape-6",
+            "cape-1",
+            "cape-5",
+            "cape-3",
+            "cape-2",
+            "cape-4",
+            "cape-7"
+          ],
+          [
+            "cape-2",
+            "cape-5",
+            "cape-6",
+            "cape-3",
+            "cape-4",
+            "cape-1",
+            "cape-7"
+          ]
+        ],
+        "battery": [
+          {
+            "plot": "cape-3",
+            "type": "cannon",
+            "at": 0.2
+          },
+          {
+            "plot": "cape-7",
+            "type": "tesla",
+            "at": 0.65
+          }
+        ],
+        "defence": [
+          {
+            "plot": "cape-4",
+            "type": "ice",
+            "level": 1
+          },
+          {
+            "plot": "cape-6",
+            "type": "support",
+            "level": 1
+          },
+          {
+            "plot": "cape-1",
+            "type": "arrow",
+            "level": 1,
+            "alternatives": [
+              "cape-2",
+              "cape-5"
+            ]
+          },
+          {
+            "plot": "cape-4",
+            "type": "ice",
+            "level": 2
+          },
+          {
+            "plot": "cape-4",
+            "type": "ice",
+            "level": 3
+          },
+          {
+            "plot": "cape-7",
+            "type": "tesla",
+            "level": 2
+          }
+        ],
+        "mixedDefence": [
+          {
+            "plot": "cape-6",
+            "type": "ice",
+            "level": 1
+          },
+          {
+            "plot": "cape-7",
+            "type": "tesla",
+            "level": 2
+          },
+          {
+            "plot": "cape-4",
+            "type": "support",
+            "level": 1
+          },
+          {
+            "plot": "cape-7",
+            "type": "tesla",
+            "level": 3
+          },
+          {
+            "plot": "cape-7",
+            "type": "tesla",
+            "level": 3,
+            "branch": "prism"
+          },
+          {
+            "plot": "cape-1",
+            "type": "arrow",
+            "level": 1,
+            "alternatives": [
+              "cape-2",
+              "cape-5"
+            ]
+          },
+          {
+            "plot": "cape-3",
+            "type": "cannon",
+            "level": 2
+          },
+          {
+            "plot": "cape-6",
+            "type": "ice",
+            "level": 2
+          },
+          {
+            "plot": "cape-6",
+            "type": "ice",
+            "level": 3
+          },
+          {
+            "plot": "cape-6",
+            "type": "ice",
+            "level": 3,
+            "branch": "mist"
+          },
+          {
+            "plot": "cape-3",
+            "type": "cannon",
+            "level": 3
+          },
+          {
+            "plot": "cape-3",
+            "type": "cannon",
+            "level": 3,
+            "branch": "bloom"
+          }
+        ],
+        "bossHp": 820,
+        "finalDefence": [
+          {
+            "plot": "cape-1",
+            "type": "arrow",
+            "level": 1
+          }
+        ],
+        "landscape": "cape",
+        "lens": {
+          "cx": -2.4,
+          "cz": -1.55,
+          "fov": 34,
+          "frontShift": -5.3,
+          "frontDistance": 0,
+          "finalDistance": 36
+        },
+        "light": {
+          "background": 1518915,
+          "sky": 11459812,
+          "ground": 6848907,
+          "light": 0.77,
+          "sun": 16767646,
+          "sunFrom": [
+            -9,
+            14,
+            5
+          ],
+          "sunIntensity": 1.32,
+          "fog": 0.01
+        },
+        "ruleset": "standard"
+      },
+      {
+        "id": "ring",
+        "zh": "断潮环",
+        "en": "Broken Tide",
+        "sand": 145,
+        "yaw": -26,
+        "pitch": 46,
+        "distance": 32,
+        "hp": 20,
+        "strength": 1.15,
+        "lamps": [
+          [
+            -10,
+            1.6
+          ],
+          [
+            -10,
+            -1.5
+          ],
+          [
+            9,
+            2.6
+          ],
+          [
+            9,
+            -0.7
+          ],
+          [
+            -3.6,
+            -9
+          ],
+          [
+            -0.4,
+            -9
+          ],
+          [
+            -5,
+            6
+          ],
+          [
+            4.8,
+            -5.7
+          ]
+        ],
+        "openings": [
+          [
+            "ring-1",
+            "ring-2",
+            "ring-3",
+            "ring-4",
+            "ring-5",
+            "ring-6",
+            "ring-7",
+            "ring-8",
+            "ring-9"
+          ]
+        ],
+        "bossHp": 1150,
+        "battery": [
+          {
+            "plot": "ring-8",
+            "type": "tesla",
+            "at": 0.2
+          },
+          {
+            "plot": "ring-9",
+            "type": "cannon",
+            "at": 0.65
+          }
+        ],
+        "mixedDefence": [
+          {
+            "plot": "ring-8",
+            "type": "tesla",
+            "level": 2
+          },
+          {
+            "plot": "ring-5",
+            "type": "ice",
+            "level": 1
+          },
+          {
+            "plot": "ring-8",
+            "type": "tesla",
+            "level": 3
+          },
+          {
+            "plot": "ring-8",
+            "type": "tesla",
+            "level": 3,
+            "branch": "prism"
+          },
+          {
+            "plot": "ring-2",
+            "type": "arrow",
+            "level": 1
+          },
+          {
+            "plot": "ring-2",
+            "type": "arrow",
+            "level": 2
+          },
+          {
+            "plot": "ring-2",
+            "type": "arrow",
+            "level": 3
+          },
+          {
+            "plot": "ring-6",
+            "type": "support",
+            "level": 1
+          },
+          {
+            "plot": "ring-2",
+            "type": "arrow",
+            "level": 3,
+            "branch": "twin"
+          },
+          {
+            "plot": "ring-9",
+            "type": "cannon",
+            "level": 2
+          },
+          {
+            "plot": "ring-9",
+            "type": "cannon",
+            "level": 3
+          },
+          {
+            "plot": "ring-5",
+            "type": "ice",
+            "level": 2
+          },
+          {
+            "plot": "ring-5",
+            "type": "ice",
+            "level": 3
+          },
+          {
+            "plot": "ring-5",
+            "type": "ice",
+            "level": 3,
+            "branch": "mist"
+          },
+          {
+            "plot": "ring-4",
+            "type": "arrow",
+            "level": 1
+          },
+          {
+            "plot": "ring-4",
+            "type": "arrow",
+            "level": 2
+          },
+          {
+            "plot": "ring-4",
+            "type": "arrow",
+            "level": 3
+          },
+          {
+            "plot": "ring-9",
+            "type": "cannon",
+            "level": 3,
+            "branch": "meteor"
+          },
+          {
+            "plot": "ring-7",
+            "type": "arrow",
+            "level": 1
+          },
+          {
+            "plot": "ring-7",
+            "type": "arrow",
+            "level": 2
+          },
+          {
+            "plot": "ring-7",
+            "type": "arrow",
+            "level": 3
+          }
+        ],
+        "formations": [
+          {},
+          {
+            "ring-9": "ring-4",
+            "ring-4": "ring-9"
+          },
+          {
+            "ring-9": "ring-3",
+            "ring-3": "ring-9"
+          }
+        ],
+        "landscape": "ring",
+        "lens": {
+          "cx": -0.55,
+          "cz": -1.8,
+          "fov": 39,
+          "frontShift": -7.75,
+          "frontDistance": 3,
+          "finalDistance": 35
+        },
+        "light": {
+          "background": 1322557,
+          "sky": 10740192,
+          "ground": 6588812,
+          "light": 0.77,
+          "sun": 16770236,
+          "sunFrom": [
+            -10,
+            14,
+            -4
+          ],
+          "sunIntensity": 1.2,
+          "fog": 0.012
+        },
+        "terrain": {
+          "coast": [
+            [
+              -12.1,
+              0.85
+            ],
+            [
+              -12,
+              -1.5
+            ],
+            [
+              -10.1,
+              -3.1
+            ],
+            [
+              -7.8,
+              -4.8
+            ],
+            [
+              -5.3,
+              -5.3
+            ],
+            [
+              -5.5,
+              -7.8
+            ],
+            [
+              -4.2,
+              -10.3
+            ],
+            [
+              -2.6,
+              -11.3
+            ],
+            [
+              -0.1,
+              -11.1
+            ],
+            [
+              1.2,
+              -8.6
+            ],
+            [
+              1.75,
+              -6.55
+            ],
+            [
+              4.5,
+              -6.95
+            ],
+            [
+              6.6,
+              -6.05
+            ],
+            [
+              7.9,
+              -3.7
+            ],
+            [
+              9,
+              -2.3
+            ],
+            [
+              11.05,
+              -1.2
+            ],
+            [
+              11.5,
+              1.3
+            ],
+            [
+              10.45,
+              3.35
+            ],
+            [
+              7.55,
+              4.55
+            ],
+            [
+              4.75,
+              5.9
+            ],
+            [
+              2.25,
+              5.65
+            ],
+            [
+              0.35,
+              4.2
+            ],
+            [
+              -0.95,
+              5.8
+            ],
+            [
+              -3.65,
+              7.1
+            ],
+            [
+              -6.05,
+              7.05
+            ],
+            [
+              -7.85,
+              5.25
+            ],
+            [
+              -8.85,
+              3.7
+            ],
+            [
+              -10.95,
+              2.8
+            ]
+          ],
+          "windows": [
+            [
+              [
+                -9.2,
+                -1.35
+              ],
+              [
+                -8.6,
+                -2.8
+              ],
+              [
+                -6.8,
+                -3.65
+              ],
+              [
+                -4.5,
+                -3.9
+              ],
+              [
+                -4.2,
+                -3.1
+              ],
+              [
+                -5.3,
+                -1.8
+              ],
+              [
+                -7.15,
+                -1.2
+              ]
+            ],
+            [
+              [
+                2.65,
+                2.3
+              ],
+              [
+                4.1,
+                1.95
+              ],
+              [
+                5.75,
+                2.05
+              ],
+              [
+                7.15,
+                2.65
+              ],
+              [
+                6.65,
+                3.5
+              ],
+              [
+                4.9,
+                4.25
+              ],
+              [
+                3.45,
+                4.05
+              ]
+            ]
+          ],
+          "center": [
+            -0.35,
+            -1.7
+          ],
+          "depth": 3.75,
+          "turf": [
+            4810590,
+            5796711,
+            5336419,
+            4679523
+          ],
+          "rim": [
+            9016714,
+            6585721
+          ],
+          "rock": [
+            3230037,
+            3691364,
+            5664119,
+            4546922
+          ]
+        },
+        "ruleset": "standard"
+      },
+      {
+        "id": "crown",
+        "zh": "长夜灯冠",
+        "en": "Night Crown",
+        "sand": 155,
+        "yaw": 42,
+        "pitch": 46,
+        "distance": 32,
+        "hp": 20,
+        "strength": 1.3,
+        "lamps": [
+          [
+            -10,
+            2.5
+          ],
+          [
+            -10,
+            -0.5
+          ],
+          [
+            -1.2,
+            -9
+          ],
+          [
+            2,
+            -9.7
+          ],
+          [
+            10,
+            0.5
+          ],
+          [
+            10,
+            -2.5
+          ],
+          [
+            -2,
+            9.7
+          ],
+          [
+            1.2,
+            9
+          ],
+          [
+            -4.8,
+            5.5
+          ],
+          [
+            4.8,
+            -5.5
+          ]
+        ],
+        "openings": [
+          [
+            "crown-1",
+            "crown-2",
+            "crown-3",
+            "crown-4",
+            "crown-5",
+            "crown-6",
+            "crown-7",
+            "crown-8",
+            "crown-9",
+            "crown-10",
+            "crown-11"
+          ]
+        ],
+        "bossHp": 1520,
+        "battery": [
+          {
+            "plot": "crown-5",
+            "type": "tesla",
+            "at": 0.2
+          },
+          {
+            "plot": "crown-10",
+            "type": "tesla",
+            "at": 0.65
+          }
+        ],
+        "mixedDefence": [
+          {
+            "plot": "crown-11",
+            "type": "arrow",
+            "level": 1
+          },
+          {
+            "plot": "crown-5",
+            "type": "tesla",
+            "level": 2
+          },
+          {
+            "plot": "crown-10",
+            "type": "tesla",
+            "level": 2
+          },
+          {
+            "plot": "crown-5",
+            "type": "tesla",
+            "level": 3
+          },
+          {
+            "plot": "crown-10",
+            "type": "tesla",
+            "level": 3
+          },
+          {
+            "plot": "crown-11",
+            "type": "arrow",
+            "level": 2
+          },
+          {
+            "plot": "crown-11",
+            "type": "arrow",
+            "level": 3
+          },
+          {
+            "plot": "crown-7",
+            "type": "support",
+            "level": 1
+          },
+          {
+            "plot": "crown-5",
+            "type": "tesla",
+            "level": 3,
+            "branch": "prism"
+          },
+          {
+            "plot": "crown-10",
+            "type": "tesla",
+            "level": 3,
+            "branch": "prism"
+          },
+          {
+            "plot": "crown-3",
+            "type": "ice",
+            "level": 1
+          },
+          {
+            "plot": "crown-8",
+            "type": "ice",
+            "level": 1
+          },
+          {
+            "plot": "crown-11",
+            "type": "arrow",
+            "level": 3,
+            "branch": "twin"
+          },
+          {
+            "plot": "crown-3",
+            "type": "ice",
+            "level": 2
+          },
+          {
+            "plot": "crown-3",
+            "type": "ice",
+            "level": 3
+          },
+          {
+            "plot": "crown-3",
+            "type": "ice",
+            "level": 3,
+            "branch": "mist"
+          },
+          {
+            "plot": "crown-8",
+            "type": "ice",
+            "level": 2
+          },
+          {
+            "plot": "crown-8",
+            "type": "ice",
+            "level": 3
+          },
+          {
+            "plot": "crown-8",
+            "type": "ice",
+            "level": 3,
+            "branch": "mist"
+          },
+          {
+            "plot": "crown-6",
+            "type": "cannon",
+            "level": 1
+          },
+          {
+            "plot": "crown-6",
+            "type": "cannon",
+            "level": 2
+          },
+          {
+            "plot": "crown-6",
+            "type": "cannon",
+            "level": 3
+          },
+          {
+            "plot": "crown-6",
+            "type": "cannon",
+            "level": 3,
+            "branch": "meteor"
+          },
+          {
+            "plot": "crown-9",
+            "type": "arrow",
+            "level": 1
+          },
+          {
+            "plot": "crown-9",
+            "type": "arrow",
+            "level": 2
+          },
+          {
+            "plot": "crown-9",
+            "type": "arrow",
+            "level": 3
+          }
+        ],
+        "formations": [
+          {},
+          {
+            "crown-6": "crown-7",
+            "crown-7": "crown-6"
+          },
+          {
+            "crown-6": "crown-4",
+            "crown-4": "crown-6"
+          }
+        ],
+        "landscape": "crown",
+        "lens": {
+          "cx": 0,
+          "cz": 0,
+          "fov": 42,
+          "frontShift": -8.25,
+          "frontDistance": 3,
+          "finalDistance": 35
+        },
+        "light": {
+          "background": 2368829,
+          "sky": 12175077,
+          "ground": 7892613,
+          "light": 0.71,
+          "sun": 16764561,
+          "sunFrom": [
+            7,
+            12,
+            -7
+          ],
+          "sunIntensity": 1.27,
+          "fog": 0.011
+        },
+        "terrain": {
+          "coast": [
+            [
+              -12.3,
+              0.6
+            ],
+            [
+              -11.9,
+              -1.7
+            ],
+            [
+              -9.7,
+              -2.8
+            ],
+            [
+              -7.25,
+              -3.1
+            ],
+            [
+              -5.65,
+              -5.1
+            ],
+            [
+              -5.6,
+              -6.6
+            ],
+            [
+              -3.45,
+              -6.3
+            ],
+            [
+              -2.8,
+              -8.9
+            ],
+            [
+              -2,
+              -10.7
+            ],
+            [
+              0.6,
+              -11.6
+            ],
+            [
+              2.8,
+              -10.8
+            ],
+            [
+              3.9,
+              -8.75
+            ],
+            [
+              3.75,
+              -7.1
+            ],
+            [
+              5.65,
+              -6.8
+            ],
+            [
+              6.55,
+              -4.45
+            ],
+            [
+              8.8,
+              -3.65
+            ],
+            [
+              11.05,
+              -3.85
+            ],
+            [
+              12.3,
+              -2.1
+            ],
+            [
+              12.15,
+              0.25
+            ],
+            [
+              10.55,
+              2
+            ],
+            [
+              8.2,
+              2.35
+            ],
+            [
+              6.4,
+              3.6
+            ],
+            [
+              5.1,
+              5.6
+            ],
+            [
+              3.3,
+              5.9
+            ],
+            [
+              2.95,
+              8.35
+            ],
+            [
+              2.05,
+              10.25
+            ],
+            [
+              0.15,
+              11.6
+            ],
+            [
+              -2.25,
+              11.4
+            ],
+            [
+              -3.85,
+              9.35
+            ],
+            [
+              -4,
+              7.6
+            ],
+            [
+              -5.7,
+              6.7
+            ],
+            [
+              -6.5,
+              4.85
+            ],
+            [
+              -8.45,
+              4.35
+            ],
+            [
+              -10.75,
+              4.25
+            ],
+            [
+              -12.1,
+              2.6
+            ]
+          ],
+          "windows": [],
+          "center": [
+            0,
+            0
+          ],
+          "depth": 6.05,
+          "turf": [
+            4609121,
+            5332582,
+            5136478,
+            5793624
+          ],
+          "rim": [
+            8879731,
+            6646895
+          ],
+          "rock": [
+            3620955,
+            4739177,
+            3161683,
+            5857396
+          ]
+        },
+        "ruleset": "standard"
+      }
+    ]
+  },
+  "routes": {
+    "label": "入口与石路",
+    "rows": [
+      {
+        "id": "A",
+        "level": "cape",
+        "zh": "西栈桥",
+        "en": "West Pier",
+        "points": [
+          [
+            -10,
+            3
+          ],
+          [
+            -6,
+            3
+          ],
+          [
+            -4,
+            0
+          ],
+          [
+            -2,
+            -2
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "B",
+        "level": "cape",
+        "zh": "北坡",
+        "en": "North Ridge",
+        "points": [
+          [
+            3,
+            -9
+          ],
+          [
+            3,
+            -6
+          ],
+          [
+            -1,
+            -4
+          ],
+          [
+            -2,
+            -2
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ring-A",
+        "level": "ring",
+        "zh": "西环",
+        "en": "Western Ring",
+        "points": [
+          [
+            -11,
+            0
+          ],
+          [
+            -7,
+            0
+          ],
+          [
+            -6,
+            4
+          ],
+          [
+            -2,
+            4
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "A"
+      },
+      {
+        "id": "ring-B",
+        "level": "ring",
+        "zh": "东环",
+        "en": "Eastern Ring",
+        "points": [
+          [
+            10,
+            1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            5,
+            -4
+          ],
+          [
+            1,
+            -3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "B"
+      },
+      {
+        "id": "ring-C",
+        "level": "ring",
+        "zh": "北拱",
+        "en": "Northern Arch",
+        "points": [
+          [
+            -2,
+            -10
+          ],
+          [
+            -2,
+            -6
+          ],
+          [
+            1,
+            -3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "C"
+      },
+      {
+        "id": "crown-A",
+        "level": "crown",
+        "zh": "西冠",
+        "en": "West Crown",
+        "points": [
+          [
+            -11,
+            1
+          ],
+          [
+            -7,
+            1
+          ],
+          [
+            -5,
+            -3
+          ],
+          [
+            -2,
+            -3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "A"
+      },
+      {
+        "id": "crown-B",
+        "level": "crown",
+        "zh": "北冠",
+        "en": "North Crown",
+        "points": [
+          [
+            0,
+            -10
+          ],
+          [
+            2,
+            -7
+          ],
+          [
+            -2,
+            -3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "B"
+      },
+      {
+        "id": "crown-C",
+        "level": "crown",
+        "zh": "东冠",
+        "en": "East Crown",
+        "points": [
+          [
+            11,
+            -1
+          ],
+          [
+            7,
+            -1
+          ],
+          [
+            5,
+            3
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "C"
+      },
+      {
+        "id": "crown-D",
+        "level": "crown",
+        "zh": "南冠",
+        "en": "South Crown",
+        "points": [
+          [
+            0,
+            10
+          ],
+          [
+            -2,
+            7
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "gate": "D"
+      }
+    ]
+  },
+  "plots": {
+    "label": "路肩塔基",
+    "rows": [
+      {
+        "id": "cape-1",
+        "level": "cape",
+        "x": -7,
+        "z": 1.5
+      },
+      {
+        "id": "cape-2",
+        "level": "cape",
+        "x": -5,
+        "z": 4.5
+      },
+      {
+        "id": "cape-3",
+        "level": "cape",
+        "x": -4,
+        "z": -2
+      },
+      {
+        "id": "cape-4",
+        "level": "cape",
+        "x": -1,
+        "z": -5.6
+      },
+      {
+        "id": "cape-5",
+        "level": "cape",
+        "x": 1.2,
+        "z": -6.7
+      },
+      {
+        "id": "cape-6",
+        "level": "cape",
+        "x": -0.2,
+        "z": -2.3
+      },
+      {
+        "id": "cape-7",
+        "level": "cape",
+        "x": 1.7,
+        "z": 0.9
+      },
+      {
+        "id": "ring-1",
+        "level": "ring",
+        "x": -8,
+        "z": 1.8
+      },
+      {
+        "id": "ring-2",
+        "level": "ring",
+        "x": -4.6,
+        "z": 2
+      },
+      {
+        "id": "ring-3",
+        "level": "ring",
+        "x": -3,
+        "z": 5.4
+      },
+      {
+        "id": "ring-4",
+        "level": "ring",
+        "x": 6.8,
+        "z": -1.2
+      },
+      {
+        "id": "ring-5",
+        "level": "ring",
+        "x": 3.5,
+        "z": -2
+      },
+      {
+        "id": "ring-6",
+        "level": "ring",
+        "x": 2.2,
+        "z": -5
+      },
+      {
+        "id": "ring-7",
+        "level": "ring",
+        "x": -3.5,
+        "z": -6.5
+      },
+      {
+        "id": "ring-8",
+        "level": "ring",
+        "x": -0.9,
+        "z": -1.7
+      },
+      {
+        "id": "ring-9",
+        "level": "ring",
+        "x": 1.1,
+        "z": 1.5
+      },
+      {
+        "id": "crown-1",
+        "level": "crown",
+        "x": -8,
+        "z": 2.6
+      },
+      {
+        "id": "crown-2",
+        "level": "crown",
+        "x": -7.7,
+        "z": -1.8
+      },
+      {
+        "id": "crown-3",
+        "level": "crown",
+        "x": -3.5,
+        "z": -4.5
+      },
+      {
+        "id": "crown-4",
+        "level": "crown",
+        "x": -0.3,
+        "z": -7.1
+      },
+      {
+        "id": "crown-5",
+        "level": "crown",
+        "x": -0.1,
+        "z": -2.8
+      },
+      {
+        "id": "crown-6",
+        "level": "crown",
+        "x": 8,
+        "z": 0.9
+      },
+      {
+        "id": "crown-7",
+        "level": "crown",
+        "x": 4,
+        "z": 0.25
+      },
+      {
+        "id": "crown-8",
+        "level": "crown",
+        "x": 3.7,
+        "z": 4.6
+      },
+      {
+        "id": "crown-9",
+        "level": "crown",
+        "x": -0.4,
+        "z": 7.2
+      },
+      {
+        "id": "crown-10",
+        "level": "crown",
+        "x": 0.3,
+        "z": 2.8
+      },
+      {
+        "id": "crown-11",
+        "level": "crown",
+        "x": -1.7,
+        "z": 0.5
+      }
+    ]
+  },
+  "waves": {
+    "label": "来敌波次",
+    "rows": [
+      {
+        "id": "cape-1",
+        "level": "cape",
+        "number": 1,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-2",
+        "level": "cape",
+        "number": 2,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-3",
+        "level": "cape",
+        "number": 3,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 2,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-4",
+        "level": "cape",
+        "number": 4,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 7,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 3,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-5",
+        "level": "cape",
+        "number": 5,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-6",
+        "level": "cape",
+        "number": 6,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "B",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-7",
+        "level": "cape",
+        "number": 7,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-8",
+        "level": "cape",
+        "number": 8,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-9",
+        "level": "cape",
+        "number": 9,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-10",
+        "level": "cape",
+        "number": 10,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "B",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 3,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-11",
+        "level": "cape",
+        "number": 11,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-12",
+        "level": "cape",
+        "number": 12,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "B",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "A",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 7,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-13",
+        "level": "cape",
+        "number": 13,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 3,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-14",
+        "level": "cape",
+        "number": 14,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 9,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "cape-15",
+        "level": "cape",
+        "number": 15,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "A",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 3,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "boss",
+            "route": "A",
+            "count": 1,
+            "at": 3.6,
+            "interval": 0.72,
+            "afterEscorts": true
+          }
+        ]
+      },
+      {
+        "id": "ring-1",
+        "level": "ring",
+        "number": 1,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-2",
+        "level": "ring",
+        "number": 2,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-3",
+        "level": "ring",
+        "number": 3,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "C",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-4",
+        "level": "ring",
+        "number": 4,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 3,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-5",
+        "level": "ring",
+        "number": 5,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 8,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "C",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-6",
+        "level": "ring",
+        "number": 6,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "C",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-7",
+        "level": "ring",
+        "number": 7,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-8",
+        "level": "ring",
+        "number": 8,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "C",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-9",
+        "level": "ring",
+        "number": 9,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "C",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 3,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-10",
+        "level": "ring",
+        "number": 10,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.6
+          },
+          {
+            "enemy": "cloak",
+            "route": "B",
+            "count": 4,
+            "at": 0,
+            "interval": 0.6
+          },
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 4,
+            "at": 4.2,
+            "interval": 0.32
+          }
+        ]
+      },
+      {
+        "id": "ring-11",
+        "level": "ring",
+        "number": 11,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "B",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "C",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-12",
+        "level": "ring",
+        "number": 12,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "C",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-13",
+        "level": "ring",
+        "number": 13,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "shield",
+            "route": "B",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-14",
+        "level": "ring",
+        "number": 14,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 9,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "C",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-15",
+        "level": "ring",
+        "number": 15,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "C",
+            "count": 7,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-16",
+        "level": "ring",
+        "number": 16,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 1.4
+          },
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 5,
+            "at": 0.6,
+            "interval": 1.5
+          },
+          {
+            "enemy": "healer",
+            "route": "A",
+            "count": 2,
+            "at": 1,
+            "interval": 4.2
+          }
+        ]
+      },
+      {
+        "id": "ring-17",
+        "level": "ring",
+        "number": 17,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "B",
+            "count": 10,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "C",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 5,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "ring-18",
+        "level": "ring",
+        "number": 18,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "C",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          },
+          {
+            "enemy": "boss",
+            "route": "C",
+            "count": 1,
+            "at": 5.4,
+            "interval": 0.72,
+            "afterEscorts": true
+          }
+        ]
+      },
+      {
+        "id": "crown-1",
+        "level": "crown",
+        "number": 1,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "shield",
+            "route": "B",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-2",
+        "level": "crown",
+        "number": 2,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-3",
+        "level": "crown",
+        "number": 3,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "C",
+            "count": 3,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "D",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-4",
+        "level": "crown",
+        "number": 4,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "D",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-5",
+        "level": "crown",
+        "number": 5,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "B",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-6",
+        "level": "crown",
+        "number": 6,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "B",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "C",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "D",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-7",
+        "level": "crown",
+        "number": 7,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 7,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "D",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "A",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-8",
+        "level": "crown",
+        "number": 8,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "D",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-9",
+        "level": "crown",
+        "number": 9,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "A",
+            "count": 7,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 2,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-10",
+        "level": "crown",
+        "number": 10,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "B",
+            "count": 5,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "shield",
+            "route": "C",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-11",
+        "level": "crown",
+        "number": 11,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "C",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "D",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "A",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-12",
+        "level": "crown",
+        "number": 12,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "D",
+            "count": 5,
+            "at": 0,
+            "interval": 1.4
+          },
+          {
+            "enemy": "runner",
+            "route": "A",
+            "count": 8,
+            "at": 2.4,
+            "interval": 0.3
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 5,
+            "at": 2.4,
+            "interval": 0.56
+          }
+        ]
+      },
+      {
+        "id": "crown-13",
+        "level": "crown",
+        "number": 13,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "B",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-14",
+        "level": "crown",
+        "number": 14,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 8,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "C",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "D",
+            "count": 2,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-15",
+        "level": "crown",
+        "number": 15,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 10,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "shield",
+            "route": "D",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "splitter",
+            "route": "A",
+            "count": 3,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-16",
+        "level": "crown",
+        "number": 16,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "cloak",
+            "route": "D",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-17",
+        "level": "crown",
+        "number": 17,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "armor",
+            "route": "A",
+            "count": 6,
+            "at": 0,
+            "interval": 1.8
+          },
+          {
+            "enemy": "shield",
+            "route": "B",
+            "count": 5,
+            "at": 1,
+            "interval": 1.9
+          },
+          {
+            "enemy": "healer",
+            "route": "A",
+            "count": 3,
+            "at": 1.5,
+            "interval": 3.6
+          }
+        ]
+      },
+      {
+        "id": "crown-18",
+        "level": "crown",
+        "number": 18,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "splitter",
+            "route": "B",
+            "count": 6,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "C",
+            "count": 6,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "D",
+            "count": 5,
+            "at": 3.6,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-19",
+        "level": "crown",
+        "number": 19,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "runner",
+            "route": "C",
+            "count": 8,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "armor",
+            "route": "D",
+            "count": 5,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "shield",
+            "route": "A",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          },
+          {
+            "enemy": "healer",
+            "route": "B",
+            "count": 3,
+            "at": 5.4,
+            "interval": 0.72
+          }
+        ]
+      },
+      {
+        "id": "crown-20",
+        "level": "crown",
+        "number": 20,
+        "reward": 10,
+        "groups": [
+          {
+            "enemy": "shield",
+            "route": "D",
+            "count": 4,
+            "at": 0,
+            "interval": 0.72
+          },
+          {
+            "enemy": "cloak",
+            "route": "A",
+            "count": 4,
+            "at": 1.8,
+            "interval": 0.72
+          },
+          {
+            "enemy": "flier",
+            "route": "B",
+            "count": 4,
+            "at": 3.6,
+            "interval": 0.72
+          },
+          {
+            "enemy": "boss",
+            "route": "C",
+            "count": 1,
+            "at": 5.4,
+            "interval": 0.72,
+            "afterEscorts": true
+          }
+        ]
+      }
+    ]
+  },
+  "enemies": {
+    "label": "敌群",
+    "rows": [
+      {
+        "id": "runner",
+        "zh": "掠风兽",
+        "en": "Gale fox",
+        "hp": 18,
+        "speed": 2.1,
+        "armor": 0,
+        "bounty": 3,
+        "leak": 1,
+        "skin": "runner"
+      },
+      {
+        "id": "armor",
+        "zh": "铁背犀",
+        "en": "Ironback",
+        "hp": 65,
+        "speed": 0.95,
+        "armor": 0.5,
+        "bounty": 6,
+        "leak": 2,
+        "skin": "armor"
+      },
+      {
+        "id": "flier",
+        "zh": "剪翼鳐",
+        "en": "Shearwing ray",
+        "hp": 28,
+        "speed": 1.65,
+        "armor": 0,
+        "bounty": 4,
+        "leak": 1,
+        "airborne": true,
+        "height": 1.5,
+        "skin": "flier"
+      },
+      {
+        "id": "splitter",
+        "zh": "裂壳蛛",
+        "en": "Rift spider",
+        "hp": 40,
+        "speed": 1.25,
+        "armor": 0.1,
+        "bounty": 5,
+        "leak": 1,
+        "split": {
+          "count": 2,
+          "type": "runner",
+          "hp": 10,
+          "scale": 0.65,
+          "bounty": 1,
+          "leak": 1
+        },
+        "skin": "splitter"
+      },
+      {
+        "id": "healer",
+        "zh": "缝灯蛾",
+        "en": "Stitchmoth",
+        "hp": 42,
+        "speed": 1.1,
+        "armor": 0,
+        "bounty": 5,
+        "leak": 1,
+        "healInterval": 2.5,
+        "healAmount": 12,
+        "healRange": 2.4,
+        "healWindup": 0.4,
+        "skin": "healer"
+      },
+      {
+        "id": "shield",
+        "zh": "镜盾龟",
+        "en": "Mirrorback",
+        "hp": 48,
+        "speed": 1.05,
+        "armor": 0.15,
+        "bounty": 6,
+        "leak": 2,
+        "shield": 32,
+        "skin": "shield"
+      },
+      {
+        "id": "cloak",
+        "zh": "折影狐",
+        "en": "Veil fox",
+        "hp": 34,
+        "speed": 1.65,
+        "armor": 0,
+        "bounty": 5,
+        "leak": 1,
+        "visibleTime": 2,
+        "hiddenTime": 2,
+        "skin": "cloak"
+      },
+      {
+        "id": "boss",
+        "zh": "负山鲸",
+        "en": "Mountainback whale",
+        "boss": true,
+        "speed": 0.68,
+        "armor": 0.25,
+        "openedArmor": 0.05,
+        "openedSpeed": 0.95,
+        "openFraction": 0.5,
+        "slowResistance": 0.5,
+        "bounty": 30,
+        "skin": "boss"
+      }
+    ]
+  },
+  "towers": {
+    "label": "防御塔",
+    "rows": [
+      {
+        "id": "arrow",
+        "zh": "箭塔",
+        "en": "Ballista",
+        "attack": "arrow",
+        "traitZh": "对空对地",
+        "traitEn": "Air & ground",
+        "kit": "arrow",
+        "accent": 14923372
+      },
+      {
+        "id": "cannon",
+        "zh": "炮塔",
+        "en": "Mortar",
+        "attack": "shell",
+        "traitZh": "地面溅射",
+        "traitEn": "Ground splash",
+        "kit": "cannon",
+        "accent": 16159572
+      },
+      {
+        "id": "tesla",
+        "zh": "雷塔",
+        "en": "Arc coil",
+        "attack": "chain",
+        "traitZh": "连锁放电",
+        "traitEn": "Chain lightning",
+        "kit": "tesla",
+        "accent": 11966703
+      },
+      {
+        "id": "ice",
+        "zh": "冰塔",
+        "en": "Frost spire",
+        "attack": "frost",
+        "traitZh": "霜冻减速",
+        "traitEn": "Frost slow",
+        "kit": "ice",
+        "accent": 8904171
+      },
+      {
+        "id": "support",
+        "zh": "支援塔",
+        "en": "Signal tower",
+        "attack": "aura",
+        "traitZh": "邻塔加速",
+        "traitEn": "Allied fire rate",
+        "kit": "support",
+        "accent": 12573828
+      }
+    ]
+  },
+  "towerLevels": {
+    "label": "塔等级",
+    "rows": [
+      {
+        "id": "arrow-1",
+        "tower": "arrow",
+        "level": 1,
+        "price": 40,
+        "damage": 12,
+        "range": 4,
+        "reload": 0.65,
+        "shotSpeed": 18
+      },
+      {
+        "id": "arrow-2",
+        "tower": "arrow",
+        "level": 2,
+        "price": 32,
+        "damage": 18,
+        "range": 4.4,
+        "reload": 0.6,
+        "shotSpeed": 18
+      },
+      {
+        "id": "arrow-3",
+        "tower": "arrow",
+        "level": 3,
+        "price": 48,
+        "damage": 27,
+        "range": 4.8,
+        "reload": 0.55,
+        "shotSpeed": 18
+      },
+      {
+        "id": "cannon-1",
+        "tower": "cannon",
+        "level": 1,
+        "price": 65,
+        "damage": 30,
+        "range": 4.2,
+        "reload": 1.85,
+        "flight": 0.72,
+        "splash": 1.35
+      },
+      {
+        "id": "cannon-2",
+        "tower": "cannon",
+        "level": 2,
+        "price": 42,
+        "damage": 46,
+        "range": 4.5,
+        "reload": 1.75,
+        "flight": 0.72,
+        "splash": 1.55
+      },
+      {
+        "id": "cannon-3",
+        "tower": "cannon",
+        "level": 3,
+        "price": 65,
+        "damage": 68,
+        "range": 4.9,
+        "reload": 1.65,
+        "flight": 0.72,
+        "splash": 1.75
+      },
+      {
+        "id": "tesla-1",
+        "tower": "tesla",
+        "level": 1,
+        "price": 70,
+        "damage": 22,
+        "range": 3.8,
+        "reload": 1.35,
+        "links": 3,
+        "jumpRange": 2.6,
+        "retention": 0.75,
+        "hopDelay": 0.07
+      },
+      {
+        "id": "tesla-2",
+        "tower": "tesla",
+        "level": 2,
+        "price": 45,
+        "damage": 33,
+        "range": 4.1,
+        "reload": 1.26,
+        "links": 4,
+        "jumpRange": 2.6,
+        "retention": 0.75,
+        "hopDelay": 0.07
+      },
+      {
+        "id": "tesla-3",
+        "tower": "tesla",
+        "level": 3,
+        "price": 66,
+        "damage": 48,
+        "range": 4.4,
+        "reload": 1.18,
+        "links": 5,
+        "jumpRange": 2.6,
+        "retention": 0.75,
+        "hopDelay": 0.07
+      },
+      {
+        "id": "ice-1",
+        "tower": "ice",
+        "level": 1,
+        "price": 50,
+        "damage": 6,
+        "range": 3.6,
+        "reload": 0.95,
+        "slow": 0.25,
+        "duration": 1.6
+      },
+      {
+        "id": "ice-2",
+        "tower": "ice",
+        "level": 2,
+        "price": 36,
+        "damage": 9,
+        "range": 4,
+        "reload": 0.85,
+        "slow": 0.32,
+        "duration": 1.6
+      },
+      {
+        "id": "ice-3",
+        "tower": "ice",
+        "level": 3,
+        "price": 54,
+        "damage": 13,
+        "range": 4.3,
+        "reload": 0.75,
+        "slow": 0.38,
+        "duration": 1.6
+      },
+      {
+        "id": "support-1",
+        "tower": "support",
+        "level": 1,
+        "price": 55,
+        "damage": 0,
+        "range": 3.8,
+        "reload": 0,
+        "boost": 0.12,
+        "reveal": 1
+      },
+      {
+        "id": "support-2",
+        "tower": "support",
+        "level": 2,
+        "price": 35,
+        "damage": 0,
+        "range": 4.2,
+        "reload": 0,
+        "boost": 0.18,
+        "reveal": 1
+      },
+      {
+        "id": "support-3",
+        "tower": "support",
+        "level": 3,
+        "price": 52,
+        "damage": 0,
+        "range": 4.6,
+        "reload": 0,
+        "boost": 0.24,
+        "reveal": 1
+      }
+    ]
+  },
+  "branches": {
+    "label": "改装塔冠",
+    "rows": [
+      {
+        "id": "piercer",
+        "tower": "arrow",
+        "zh": "穿甲弩",
+        "en": "Piercing rail",
+        "price": 60,
+        "modifiers": {
+          "armorPierce": 1
+        },
+        "descriptionZh": "单箭忽略 {armor}% 护甲",
+        "descriptionEn": "Bolts bypass {armor}% of armor"
+      },
+      {
+        "id": "twin",
+        "tower": "arrow",
+        "zh": "双弦弓",
+        "en": "Twin bow",
+        "price": 60,
+        "modifiers": {
+          "targets": 2,
+          "damageMultiplier": 0.85
+        },
+        "descriptionZh": "齐射 {targets} 个目标，每箭 {percent}% 伤害",
+        "descriptionEn": "{targets} targets, {percent}% damage per bolt"
+      },
+      {
+        "id": "meteor",
+        "tower": "cannon",
+        "zh": "陨星炮",
+        "en": "Meteor gun",
+        "price": 80,
+        "modifiers": {
+          "damageMultiplier": 1.65,
+          "splash": 1.45
+        },
+        "descriptionZh": "伤害 ×{multiplier}，爆炸半径 {splash}",
+        "descriptionEn": "{multiplier}× damage, blast radius {splash}"
+      },
+      {
+        "id": "bloom",
+        "tower": "cannon",
+        "zh": "花火炮",
+        "en": "Bloom mortar",
+        "price": 80,
+        "modifiers": {
+          "splash": 2.45,
+          "reload": 1.45
+        },
+        "descriptionZh": "爆炸半径 {splash}，装填 {reload} 秒",
+        "descriptionEn": "Blast radius {splash}, reload {reload} s"
+      },
+      {
+        "id": "deep",
+        "tower": "ice",
+        "zh": "深霜针",
+        "en": "Deep frost",
+        "price": 65,
+        "modifiers": {
+          "slow": 0.55,
+          "duration": 2.1
+        },
+        "descriptionZh": "减速 {slow}%，持续 {duration} 秒",
+        "descriptionEn": "{slow}% slow for {duration} s"
+      },
+      {
+        "id": "mist",
+        "tower": "ice",
+        "zh": "雾环灯",
+        "en": "Mist ring",
+        "price": 65,
+        "modifiers": {
+          "area": 1.65
+        },
+        "descriptionZh": "半径 {area} 内的空地目标同时受冻",
+        "descriptionEn": "Frost hits air and ground in radius {area}"
+      },
+      {
+        "id": "prism",
+        "tower": "tesla",
+        "zh": "折光链",
+        "en": "Prism coil",
+        "price": 80,
+        "modifiers": {
+          "links": 7,
+          "jumpRange": 3.1
+        },
+        "descriptionZh": "最多 {links} 个目标，每跳跨越 {jump}",
+        "descriptionEn": "Up to {links} targets, jump range {jump}"
+      },
+      {
+        "id": "short",
+        "tower": "tesla",
+        "zh": "短路针",
+        "en": "Short circuit",
+        "price": 80,
+        "modifiers": {
+          "links": 3,
+          "shieldMultiplier": 2
+        },
+        "descriptionZh": "最多 {links} 个目标，对护盾造成 {shield} 倍伤害",
+        "descriptionEn": "{links} targets, {shield}× shield damage"
+      },
+      {
+        "id": "scope",
+        "tower": "support",
+        "zh": "望远镜",
+        "en": "Far lens",
+        "price": 70,
+        "modifiers": {
+          "range": 6,
+          "reveal": 2
+        },
+        "descriptionZh": "灯域半径 {range}，离开后显形 {reveal} 秒",
+        "descriptionEn": "Radius {range}, reveals linger {reveal} s"
+      },
+      {
+        "id": "bell",
+        "tower": "support",
+        "zh": "疾鸣钟",
+        "en": "Quickbell",
+        "price": 70,
+        "modifiers": {
+          "boost": 0.38
+        },
+        "descriptionZh": "灯域内攻击塔射速提高 {boost}%",
+        "descriptionEn": "Allied fire rate +{boost}%"
+      }
+    ]
+  },
+  "research": {
+    "label": "灯芯研究",
+    "rows": [
+      {
+        "id": "stockpile",
+        "descriptionZh": "出征时多携一箱晶砂。\n所选岛屿 · 起始晶砂",
+        "descriptionEn": "Carry more sand into each battle.\nIsland starting sand",
+        "zh": "备料",
+        "en": "Stockpile",
+        "line": "forge",
+        "lineZh": "铸造",
+        "lineEn": "Foundry",
+        "rank": 1,
+        "cost": 1,
+        "requires": null,
+        "effect": "startSand",
+        "value": 15
+      },
+      {
+        "id": "reclaim",
+        "descriptionZh": "每波结束后收回更多晶砂。\n首波清算 · 晶砂",
+        "descriptionEn": "Recover extra sand after every wave.\nFirst wave payout",
+        "zh": "回收",
+        "en": "Reclaim",
+        "line": "forge",
+        "lineZh": "铸造",
+        "lineEn": "Foundry",
+        "rank": 2,
+        "cost": 1,
+        "requires": "stockpile",
+        "effect": "waveReward",
+        "value": 3
+      },
+      {
+        "id": "jig",
+        "descriptionZh": "降低所有塔的升阶费用。\n箭塔Ⅰ → Ⅱ · 晶砂",
+        "descriptionEn": "Spend less sand on tower ranks.\nBallista I → II cost",
+        "zh": "夹具",
+        "en": "Jigs",
+        "line": "forge",
+        "lineZh": "铸造",
+        "lineEn": "Foundry",
+        "rank": 3,
+        "cost": 1,
+        "requires": "reclaim",
+        "effect": "rankDiscount",
+        "value": 5
+      },
+      {
+        "id": "mould",
+        "descriptionZh": "降低所有塔冠的锻造费用。\n穿甲弩 · 塔冠费用",
+        "descriptionEn": "Forge any tower crown for less.\nPiercing rail crown cost",
+        "zh": "模具",
+        "en": "Moulds",
+        "line": "forge",
+        "lineZh": "铸造",
+        "lineEn": "Foundry",
+        "rank": 4,
+        "cost": 2,
+        "requires": "jig",
+        "effect": "crownDiscount",
+        "value": 10
+      },
+      {
+        "id": "bowstring",
+        "descriptionZh": "增加箭塔的有效射程。\n箭塔Ⅰ · 射程",
+        "descriptionEn": "Extend ballista range.\nBallista I range",
+        "zh": "校弦",
+        "en": "Bowstring",
+        "line": "watch",
+        "lineZh": "哨所",
+        "lineEn": "Watchpost",
+        "rank": 1,
+        "cost": 1,
+        "requires": null,
+        "effect": "arrowRange",
+        "value": 0.35
+      },
+      {
+        "id": "heavy-shot",
+        "descriptionZh": "提高炮塔的炮击伤害。\n炮塔Ⅰ · 无甲命中",
+        "descriptionEn": "Increase mortar shell damage.\nMortar I unarmoured hit",
+        "zh": "厚弹",
+        "en": "Heavy shot",
+        "line": "watch",
+        "lineZh": "哨所",
+        "lineEn": "Watchpost",
+        "rank": 2,
+        "cost": 1,
+        "requires": "bowstring",
+        "effect": "cannonDamage",
+        "value": 1.1
+      },
+      {
+        "id": "conductor",
+        "descriptionZh": "雷链跳跃时保留更多伤害。\n雷塔Ⅰ · 每跳伤害保留",
+        "descriptionEn": "Retain more damage at each jump.\nArc coil I damage retained",
+        "zh": "导体",
+        "en": "Conductor",
+        "line": "watch",
+        "lineZh": "哨所",
+        "lineEn": "Watchpost",
+        "rank": 3,
+        "cost": 1,
+        "requires": "heavy-shot",
+        "effect": "chainRetention",
+        "value": 0.8
+      },
+      {
+        "id": "winch",
+        "descriptionZh": "缩短所有攻击塔的装填时间。\n箭塔Ⅰ · 装填时间",
+        "descriptionEn": "Reload all attack towers faster.\nBallista I reload time",
+        "zh": "绞盘",
+        "en": "Winch",
+        "line": "watch",
+        "lineZh": "哨所",
+        "lineEn": "Watchpost",
+        "rank": 4,
+        "cost": 2,
+        "requires": "conductor",
+        "effect": "reloadFactor",
+        "value": 0.94
+      },
+      {
+        "id": "resonance",
+        "descriptionZh": "扩大支援光环和显形范围。\n支援塔Ⅰ · 光环半径",
+        "descriptionEn": "Widen haste and detection auras.\nSignal tower I aura radius",
+        "zh": "扩音",
+        "en": "Resonance",
+        "line": "light",
+        "lineZh": "灯塔",
+        "lineEn": "Lighthouse",
+        "rank": 1,
+        "cost": 1,
+        "requires": null,
+        "effect": "auraRange",
+        "value": 0.4
+      },
+      {
+        "id": "coolant",
+        "descriptionZh": "延长冰塔施加的减速效果。\n冰塔Ⅰ · 减速时长",
+        "descriptionEn": "Make frost slows last longer.\nFrost spire I slow duration",
+        "zh": "冷媒",
+        "en": "Coolant",
+        "line": "light",
+        "lineZh": "灯塔",
+        "lineEn": "Lighthouse",
+        "rank": 2,
+        "cost": 1,
+        "requires": "resonance",
+        "effect": "slowDuration",
+        "value": 0.3
+      },
+      {
+        "id": "afterglow",
+        "descriptionZh": "延长敌人离开光环后的显形时间。\n支援塔Ⅰ · 离圈显形",
+        "descriptionEn": "Reveal enemies longer after they leave the aura.\nSignal tower I reveal duration",
+        "zh": "余辉",
+        "en": "Afterglow",
+        "line": "light",
+        "lineZh": "灯塔",
+        "lineEn": "Lighthouse",
+        "rank": 3,
+        "cost": 1,
+        "requires": "coolant",
+        "effect": "revealDuration",
+        "value": 0.5
+      },
+      {
+        "id": "lens",
+        "descriptionZh": "增加所有攻击塔的有效射程。\n箭塔Ⅰ · 射程",
+        "descriptionEn": "Extend the reach of all attack towers.\nBallista I range",
+        "zh": "透镜",
+        "en": "Lens",
+        "line": "light",
+        "lineZh": "灯塔",
+        "lineEn": "Lighthouse",
+        "rank": 4,
+        "cost": 2,
+        "requires": "afterglow",
+        "effect": "towerRange",
+        "value": 0.35
+      }
+    ]
+  },
+  "rulesets": {
+    "label": "战役规则",
+    "rows": [
+      {
+        "id": "standard",
+        "step": 0.03333333333333333,
+        "prepare": 4,
+        "warning": 2,
+        "waveGrowth": 0.07,
+        "tapSlop": 8,
+        "minPitch": 30,
+        "maxPitch": 65,
+        "minDistance": 22,
+        "maxDistance": 42,
+        "scoutDelays": [
+          0.45,
+          12,
+          13.5,
+          18,
+          23,
+          29,
+          35
+        ],
+        "starHp": [
+          1,
+          8,
+          15
+        ],
+        "firstWinWicks": 2,
+        "wicksPerNewStar": 1,
+        "fallSeconds": 1.1,
+        "coastHold": 0.8,
+        "lightDelay": 1.46
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语词条",
+    "rows": [
+      {
+        "id": "title",
+        "zh": "云灯守望",
+        "en": "Cloudlight Watch"
+      },
+      {
+        "id": "subtitle",
+        "zh": "守住三座浮空岛，点亮云海航路",
+        "en": "Defend three sky isles.\nLight the cloud-sea routes."
+      },
+      {
+        "id": "defend",
+        "zh": "守住{name}",
+        "en": "Defend {name}"
+      },
+      {
+        "id": "continueRun",
+        "zh": "继续守岛",
+        "en": "Continue"
+      },
+      {
+        "id": "chart",
+        "zh": "战役航图",
+        "en": "Island chart"
+      },
+      {
+        "id": "workshop",
+        "zh": "灯芯工坊",
+        "en": "Wick workshop"
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Back"
+      },
+      {
+        "id": "close",
+        "zh": "收起",
+        "en": "Close"
+      },
+      {
+        "id": "nextIsland",
+        "zh": "下一座岛",
+        "en": "Next island"
+      },
+      {
+        "id": "retry",
+        "zh": "再守一次",
+        "en": "Defend again"
+      },
+      {
+        "id": "ending",
+        "zh": "三岛同辉",
+        "en": "Lights across the sea"
+      },
+      {
+        "id": "home",
+        "zh": "返回港口",
+        "en": "Return to port"
+      },
+      {
+        "id": "coreHp",
+        "zh": "晶核生命",
+        "en": "Crystal"
+      },
+      {
+        "id": "sand",
+        "zh": "晶砂",
+        "en": "Sand"
+      },
+      {
+        "id": "waveOf",
+        "zh": "第 {n} / {max} 波",
+        "en": "Wave {n} / {max}"
+      },
+      {
+        "id": "firstDeployment",
+        "zh": "首波待命 · 建一座塔，或点「迎敌」开始",
+        "en": "Wave on hold · Build a tower or tap Call wave"
+      },
+      {
+        "id": "abandonTitle",
+        "zh": "放弃当前守岛？",
+        "en": "Abandon this sortie?"
+      },
+      {
+        "id": "abandonCheckpoint",
+        "zh": "{name} · 第 {n} 波",
+        "en": "{name} · Wave {n}"
+      },
+      {
+        "id": "abandonDestination",
+        "zh": "出征{name}将替换这份战局存档。",
+        "en": "Sailing to {name} will replace this checkpoint."
+      },
+      {
+        "id": "abandonSail",
+        "zh": "放弃并出征",
+        "en": "Abandon and sail"
+      },
+      {
+        "id": "incoming",
+        "zh": "来敌预告",
+        "en": "Incoming"
+      },
+      {
+        "id": "entryName",
+        "zh": "{id} · {name}",
+        "en": "{id} · {name}"
+      },
+      {
+        "id": "groupCount",
+        "zh": "{name} ×{n}",
+        "en": "{name} ×{n}"
+      },
+      {
+        "id": "startWave",
+        "zh": "迎敌",
+        "en": "Call wave"
+      },
+      {
+        "id": "speedRate",
+        "zh": "{n} 倍速",
+        "en": "Speed ×{n}"
+      },
+      {
+        "id": "saveRun",
+        "zh": "保存并回港",
+        "en": "Save and leave"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "保存失败，可重试",
+        "en": "Save failed. Try again."
+      },
+      {
+        "id": "resetView",
+        "zh": "镜头回正",
+        "en": "Reset view"
+      },
+      {
+        "id": "plotName",
+        "zh": "塔基 {n}",
+        "en": "Site {n}"
+      },
+      {
+        "id": "emptyPlot",
+        "zh": "空塔基",
+        "en": "Open site"
+      },
+      {
+        "id": "build",
+        "zh": "建造{name}",
+        "en": "Build {name}"
+      },
+      {
+        "id": "upgrade",
+        "zh": "升至 {n} 级",
+        "en": "Upgrade to {n}"
+      },
+      {
+        "id": "chooseCrown",
+        "zh": "选择塔冠",
+        "en": "Choose crown"
+      },
+      {
+        "id": "levelOf",
+        "zh": "{n} 级",
+        "en": "Rank {n}"
+      },
+      {
+        "id": "cost",
+        "zh": "{n} 晶砂",
+        "en": "{n} sand"
+      },
+      {
+        "id": "missingSand",
+        "zh": "还差 {n} 晶砂",
+        "en": "Need {n} more sand"
+      },
+      {
+        "id": "range",
+        "zh": "射程 {n}",
+        "en": "Range {n}"
+      },
+      {
+        "id": "damage",
+        "zh": "伤害 {n}",
+        "en": "Power {n}"
+      },
+      {
+        "id": "reload",
+        "zh": "装填 {n} 秒",
+        "en": "Reload {n}s"
+      },
+      {
+        "id": "targetAir",
+        "zh": "对空",
+        "en": "Air"
+      },
+      {
+        "id": "targetGround",
+        "zh": "对地",
+        "en": "Ground"
+      },
+      {
+        "id": "supportAura",
+        "zh": "加速光环",
+        "en": "Haste aura"
+      },
+      {
+        "id": "maxed",
+        "zh": "已满阶",
+        "en": "Max rank"
+      },
+      {
+        "id": "lockedCrown",
+        "zh": "塔冠已锁定",
+        "en": "Crown locked"
+      },
+      {
+        "id": "cancel",
+        "zh": "取消",
+        "en": "Cancel"
+      },
+      {
+        "id": "lockedIsland",
+        "zh": "航路未通",
+        "en": "Route locked"
+      },
+      {
+        "id": "unlockHint",
+        "zh": "先守住{name}",
+        "en": "Clear {name} first"
+      },
+      {
+        "id": "bestStars",
+        "zh": "最佳 {n} 星",
+        "en": "Best {n} stars"
+      },
+      {
+        "id": "waveTotal",
+        "zh": "守住 {n} 波",
+        "en": "Hold {n} waves"
+      },
+      {
+        "id": "wickBalance",
+        "zh": "灯芯 {n}",
+        "en": "Wicks {n}"
+      },
+      {
+        "id": "researchBuy",
+        "zh": "点亮研究",
+        "en": "Learn"
+      },
+      {
+        "id": "researchOwned",
+        "zh": "已研究",
+        "en": "Learned"
+      },
+      {
+        "id": "requiresNode",
+        "zh": "需要前置研究",
+        "en": "Prerequisite needed"
+      },
+      {
+        "id": "missingWicks",
+        "zh": "灯芯不足",
+        "en": "More wicks needed"
+      },
+      {
+        "id": "nextRunEffect",
+        "zh": "通关群岛赚取灯芯，改造下一次出征。",
+        "en": "Earn wicks on full island victories to improve your next run."
+      },
+      {
+        "id": "won",
+        "zh": "{name}守住了",
+        "en": "{name} holds"
+      },
+      {
+        "id": "lost",
+        "zh": "晶核熄灭",
+        "en": "Crystal extinguished"
+      },
+      {
+        "id": "remainingHp",
+        "zh": "剩余生命 {n} / {max}",
+        "en": "Crystal {n} / {max}"
+      },
+      {
+        "id": "starsAward",
+        "zh": "本次 {n} 星",
+        "en": "{n} stars"
+      },
+      {
+        "id": "wicksAward",
+        "zh": "新增 {n} 灯芯",
+        "en": "Gained {n} wicks"
+      },
+      {
+        "id": "islandLit",
+        "zh": "群岛航线",
+        "en": "Sky-isle passage"
+      },
+      {
+        "id": "allIslandsLit",
+        "zh": "灯火照亮全部航路",
+        "en": "The sea lanes shine"
+      },
+      {
+        "id": "runTime",
+        "zh": "守岛用时 {n} 秒",
+        "en": "Time defended {n}s"
+      },
+      {
+        "id": "hintPlot",
+        "zh": "点路边铜环，选一块塔基",
+        "en": "Select a brass site beside the road"
+      },
+      {
+        "id": "hintTower",
+        "zh": "点卡面看射程，点「建造」花费晶砂",
+        "en": "Tap a card for range. Tap Build to spend sand."
+      },
+      {
+        "id": "hintSelectTower",
+        "zh": "点已建塔可升阶",
+        "en": "Tap a tower to upgrade"
+      },
+      {
+        "id": "hintOrbit",
+        "zh": "拖动环岛",
+        "en": "Drag to orbit"
+      },
+      {
+        "id": "hintPinch",
+        "zh": "双指或滚轮缩放",
+        "en": "Pinch or scroll to zoom"
+      },
+      {
+        "id": "hintUpgrade",
+        "zh": "点升阶查看下一档火力",
+        "en": "Tap the upgrade to refit this tower"
+      },
+      {
+        "id": "hintSupport",
+        "zh": "邻塔射速 +{n}%",
+        "en": "Allied fire rate +{n}%"
+      },
+      {
+        "id": "skipFlyover",
+        "zh": "回战场",
+        "en": "Return to battle"
+      },
+      {
+        "id": "bossArrives",
+        "zh": "负山鲸入岛",
+        "en": "Mountainback whale arrives"
+      },
+      {
+        "id": "bossOpens",
+        "zh": "岩甲翻开",
+        "en": "Armour breaks open"
+      },
+      {
+        "id": "bossFalls",
+        "zh": "鲸落",
+        "en": "Whalefall"
+      },
+      {
+        "id": "coreBreach",
+        "zh": "防线被突破",
+        "en": "Breach"
+      },
+      {
+        "id": "focusPlot",
+        "zh": "切换塔基",
+        "en": "Cycle site"
+      },
+      {
+        "id": "confirmAction",
+        "zh": "确认",
+        "en": "Confirm"
+      },
+      {
+        "id": "restartRun",
+        "zh": "重新守岛",
+        "en": "Restart"
+      },
+      {
+        "id": "restartWarning",
+        "zh": "将清除本次守岛进度",
+        "en": "This will erase this island run"
+      },
+      {
+        "id": "previewTower",
+        "zh": "预览{name}",
+        "en": "Preview {name}"
+      },
+      {
+        "id": "voyageLog",
+        "zh": "查看守岛战报",
+        "en": "Defence report"
+      },
+      {
+        "id": "nextTowerPage",
+        "zh": "下一组塔卡",
+        "en": "More towers"
+      },
+      {
+        "id": "nextChartPage",
+        "zh": "翻页",
+        "en": "Turn page"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作人员（创作者可将署名改为自己的名字）",
+    "rows": [
+      {
+        "id": "creators",
+        "role": "策划、编写、绘制与作曲 / Design, code, art & music",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "engine",
+        "role": "引擎 / Engine",
+        "name": "Egret Engine 7"
+      },
+      {
+        "id": "studio",
+        "role": "制作环境 / Studio",
+        "name": "Egret Wing"
+      }
+    ]
+  }
+}

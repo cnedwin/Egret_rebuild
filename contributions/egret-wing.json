@@ -326,6 +326,558 @@
       "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
     },
     {
+      "path": "Wing/games/cloudlight-watch/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template Cloudlight Watch, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template Cloudlight Watch, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-bell.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-bloom.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-deep.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-meteor.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-mist.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-piercer.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-prism.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-scope.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-short.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/badge-twin.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-arrow.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-back.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-cannon.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-ice.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-support.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/card-tesla.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/chart-back.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/cloud-sea.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/front-plate.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/hud-life.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/hud-sand.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/hud-star.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/hud-wick.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/icon.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/map-cape.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/map-crown.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/map-ring.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-armor.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-boss.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-cloak.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-flier.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-healer.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-runner.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-shield.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/portrait-splitter.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/research-forge.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/research-light.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/research-watch.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/result-dark.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/result-dawn.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/voyage-dawn.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/assets/workshop-back.png",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Cloudlight Watch, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/game.mjs",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/layout.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/plan.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/release.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/slots.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/audio.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/boss.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/bossHud.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/buildPalette.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/camera.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/campaign.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/carving.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/combatFrames.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/content.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/crownModels.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/crownPalette.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/data.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/departure.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/fields.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/gateLabels.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/gateSignals.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/healing.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/interface.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/islandTerrain.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/kit/model3d.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/main.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/modelEffects.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/models.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/motion.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/research.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/rules.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/scenes/arena.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/scenes/chart.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/scenes/ending.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/scenes/workshop.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/settings.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/settleWave.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/sky.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/specialistView.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/specialists.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/stage.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/state.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/uiTheme.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/weaponView.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/weapons.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/whaleModels.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/whaleView.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/workshopTour.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/world.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tables.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/archipelago-waves.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/artillery.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/battery.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/boss.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/campaign-voyage.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/campaign.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/cape-balance.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/combat-camera.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/construction.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/crowns.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/crystal.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/fixture.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/fourteen-waves.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/frost.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/income.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/islands.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/lightning.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/march.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/mixed-enemies.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/orbit.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/project.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/reduced-motion.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/research-effects.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/research-profile.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/save.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/seven-waves.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/species.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/support.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/template.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/upgrade.test.ts",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tsconfig.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tuning.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/wing.game.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/wing.project.json",
+      "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
+    },
+    {
       "path": "Wing/games/five-lanterns/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
     },
@@ -4474,6 +5026,14 @@
     {
       "en": "Wing/games/tidelight/design.md",
       "zh": "Wing/games/tidelight/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/cloudlight-watch/GUIDE.md",
+      "zh": "Wing/games/cloudlight-watch/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/cloudlight-watch/design.md",
+      "zh": "Wing/games/cloudlight-watch/design.zh-CN.md"
     }
   ]
 }
