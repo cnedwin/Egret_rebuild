@@ -738,7 +738,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 model-best · medium/
   );
   // The design the game is built to, and its rule tests as Wing ran them.
-  assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 6 节，美术 4 项、声音 3 项、验收 2 条/);
+  assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 7 节，美术 4 项、声音 3 项、验收 2 条/);
   assert.match(told, /- \*\*规则测试\*\*：1 个全部通过（1 个文件）/);
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'tests', 'shells.test.ts')), 'the tests stay with the game');
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'design.md')), 'the design stays with the game');
@@ -1830,6 +1830,26 @@ test('what an agent wrote is read with or without a byte order mark, and picture
     optional.map(slot => slot.id),
     ['old-qin', 'relay-scroll']
   );
+  // A card game drew through its own helper with names it built, and lost the slots of its cards, tiles and icons.
+  const built = reconcileSlots(
+    [
+      { id: 'card-flare', kind: 'sprite2d' },
+      { id: 'tile-fire', kind: 'sprite2d' },
+      { id: 'icon-shield', kind: 'sprite2d' },
+      { id: 'banner-old', kind: 'sprite2d' }
+    ],
+    [
+      'const art = { picture: (parent, id) => wing.asset(id) };',
+      "art.picture(ui, 'card-' + card.id);",
+      "art.picture(ui, 'tile-' + elementIds[i]);",
+      'art.picture(badge, `icon-${key}`);'
+    ].join('\n'),
+    '2d'
+  );
+  assert.deepEqual(
+    built.map(slot => slot.id),
+    ['card-flare', 'tile-fire', 'icon-shield']
+  );
   assert.deepEqual(
     slotCalls("w.asset?.('old-qin'); wing.say?.('voice-qin-greet')").map(call => `${call.call}:${call.id}`),
     ['asset:old-qin', 'say:voice-qin-greet']
@@ -2203,6 +2223,15 @@ function writeDesign(dir, { systems = [], tables = [] } = {}) {
     '- 战斗：两军对阵、指令和战果，结束后回到地图。',
     '- 结局：胜利或失败的总结。',
     '',
+    '## 界面',
+    '',
+    '令牌：主色朱红 0xc0392b，主色上的字 0xfff4e0；次要色墨青 0x23404a；底色宣纸 0xf1e6cf；标题 30，正文 22，注释 16；圆角 8。',
+    '',
+    '- 标题：主操作 开始；次要 读档、设置；先看 游戏名和水墨山河。',
+    '- 地图：主操作 结束回合；次要 内政、外交；先看 本势力的城池和金钱。',
+    '- 战斗：主操作 下达指令；次要 撤退；先看 两军兵力，再看士气。',
+    '- 结局：主操作 再来一局；次要 回到标题；先看 胜负，再看统一的年份。',
+    '',
     '## 美术',
     '',
     '水墨淡彩的风格，线条克制，人物写实。',
@@ -2285,10 +2314,10 @@ test('a design document is read against the plan once, and the reply says what i
   assert.match(asked[2], /holds every picture, sound and screen of design\.md/);
   // A whole design is not asked again, and the reply says what it holds.
   assert.deepEqual(designProblems(dir, readStudioPlan(dir)), []);
-  assert.deepEqual(outcome.design, { sections: 6, art: 5, sounds: 3, checks: 3 });
+  assert.deepEqual(outcome.design, { sections: 7, art: 5, sounds: 3, checks: 3 });
   assert.equal(
     designLine(outcome.design),
-    '- **设计文档**：`design.md` 写了 6 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
+    '- **设计文档**：`design.md` 写了 7 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
   );
   // A design that leaves a system of the plan without its check, or a counted table out of its content, is not whole.
   writeDesign(dir, { systems: ['外交'], tables: [] });

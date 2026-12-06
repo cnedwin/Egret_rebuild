@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
+import { uiFindings, uiLines } from './ui-design.mjs';
 
 /**
  * A playtest picture made small for the creator to see while the agent works: a PNG data address `width` wide, each
@@ -530,12 +531,15 @@ async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, a
         .catch(() => [])) || [];
     // What a screen reader reaches of it: the controls of its semantic tree, and those without a name.
     const reach = await controller(() => window.__wingController.getSemanticsReport?.() ?? null);
+    // How the screen leads the player: one action to take, read, reached and pressed on a phone (`ui-design.mjs`).
+    const layout = await controller(() => window.__wingController.getUiReport?.() ?? null);
     screens.push({
       id: scene.id,
       name,
       file,
       errors: errors.slice(0, 3),
-      ...(reach ? { reach: { controls: reach.controls, unnamed: reach.unnamed } } : {})
+      ...(reach ? { reach: { controls: reach.controls, unnamed: reach.unnamed } } : {}),
+      ...(layout ? { ui: uiFindings(layout) } : {})
     });
   }
   // Escape on the first screen that may be paused, or on the game itself when it registers none.
@@ -1045,6 +1049,7 @@ export function journeyLines(journey) {
       } Every button of game.button and every part of a game.show view reaches it; give a tapped sprite a name, game.onTap(sprite, tap, { name: wing.text('…') }).`.trim()
     );
   }
+  lines.push(...uiLines(screens.map(screen => ({ scene: screen.id, findings: screen.ui ?? [] }))));
   if (pause.tried && !pause.opened) lines.push('Escape on a screen of play did not open the pause menu.');
   else if (pause.opened && !pause.held) lines.push('The pause menu opened, but the game went on underneath it.');
   if (language.left?.length) {

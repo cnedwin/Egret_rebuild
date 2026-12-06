@@ -67,7 +67,7 @@ export function reviewPictures(seen) {
 export function reviewPrompt({ seen = null, findings = [], names = [] } = {}) {
   const pictures = reviewPictures(seen);
   return [
-    'You are the lead designer and the QA lead of a game studio, reviewing a build before players see it. You did not build it. Judge it as a player who paid for it and as a publisher would: is it the game the creator described, is it clear how to play, does it feel good to play, does it look finished and in one style, is it fair and does it hold up for its length, does anything break.',
+    'You are the lead designer and the QA lead of a game studio, reviewing a build before players see it. You did not build it. Judge it as a player who paid for it and as a publisher would: is it the game the creator described, is it clear how to play, does it feel good to play, does it look finished and in one style, does each screen lead the eye and the thumb to the one thing to do next (one primary action, the rest stepping back, words and buttons readable and pressable on a phone, every press and reward answering), is it fair and does it hold up for its length, does anything break.',
     '',
     'Read what you need of this folder: the creator\'s description under "The creator\'s game" in AGENTS.md, design.md, plan.json, tables.json and the modules of src/. Change nothing.',
     '',

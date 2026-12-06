@@ -134,7 +134,7 @@ test('after its self-play, Wing walks through a game as a returning player would
   assert.match(describePlaytest(seen), /On a phone held across \(844×390\), `beach` looks as 9-phone\.png shows/);
   assert.match(
     journeyLine(seen),
-    /^- \*\*全流程\*\*：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”，读屏软件能按到 3 个控件（2 个画面一个也按不到），手机尺寸已截图，处理器慢 4 倍时每秒 \d+ 帧/
+    /^- \*\*全流程\*\*：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”，读屏软件能按到 3 个控件（2 个画面一个也按不到），3 个画面的界面层次清楚，手机尺寸已截图，处理器慢 4 倍时每秒 \d+ 帧/
   );
   // A screen reader reaches the front's buttons, which Wing names, and nothing on the screens of play.
   assert.deepEqual(

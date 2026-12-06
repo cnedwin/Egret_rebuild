@@ -314,7 +314,8 @@ function createWingShell(deps) {
     loads: 0,
     frontItems: []
   };
-  let theme = { panel: 0x172033, accent: 0x2f7dd1 };
+  // The colours of Wing's own screens, and of the words on them, which `wing.ui.theme` sets from the game's tokens.
+  let theme = { panel: 0x172033, accent: 0x2f7dd1, onAccent: 0xffffff, onPanel: 0xffffff };
   let systemCalm = null;
   let pauseView = null;
   let settingsView = null;
@@ -545,7 +546,14 @@ function createWingShell(deps) {
       const current = deps.scenes?.()?.current;
       const showLeave = Boolean(leave && current && current !== leave);
       const buttons = [
-        { type: 'button', name: 'resume', text: words('resume'), color: theme.accent, height: 48 },
+        {
+          type: 'button',
+          name: 'resume',
+          text: words('resume'),
+          color: theme.accent,
+          textColor: theme.onAccent,
+          height: 48
+        },
         { type: 'button', name: 'settings', text: words('settings'), height: 44 },
         ...pauseItems.map(item => ({ type: 'button', name: item.id, text: item.text, height: 44 })),
         ...(showLeave ? [{ type: 'button', name: 'title', text: words('title'), height: 44 }] : [])
@@ -670,7 +678,14 @@ function createWingShell(deps) {
           },
           { type: 'toggle', name: 'calm', text: words('calm'), height: 40 },
           { type: 'space', height: 'fill' },
-          { type: 'button', name: 'close', text: words('close'), color: theme.accent, height: 46 }
+          {
+            type: 'button',
+            name: 'close',
+            text: words('close'),
+            color: theme.accent,
+            textColor: theme.onAccent,
+            height: 46
+          }
         ])
       },
       { state: view, initialFocus: 'close', dismiss: finish, bind }
@@ -720,7 +735,14 @@ function createWingShell(deps) {
             height: 28
           })),
           { type: 'space', height: 'fill' },
-          { type: 'button', name: 'close', text: words('close'), color: theme.accent, height: 44 }
+          {
+            type: 'button',
+            name: 'close',
+            text: words('close'),
+            color: theme.accent,
+            textColor: theme.onAccent,
+            height: 44
+          }
         ])
       },
       { initialFocus: 'close', dismiss: finish, bind: { close: { tap: finish } } }
@@ -757,7 +779,14 @@ function createWingShell(deps) {
       };
       const button = g.button(
         item.text,
-        { x, y, width: each, height: 44, color: at === 0 && resume ? theme.accent : theme.panel },
+        {
+          x,
+          y,
+          width: each,
+          height: 44,
+          color: at === 0 && resume ? theme.accent : theme.panel,
+          textColor: at === 0 && resume ? theme.onAccent : theme.onPanel
+        },
         tap
       );
       deps.describeButton?.(button, item.text, tap);
@@ -803,7 +832,8 @@ function createWingShell(deps) {
     pause,
     credits: openCredits,
     theme(next = {}) {
-      for (const key of ['panel', 'accent']) if (Number.isFinite(next[key])) theme[key] = next[key];
+      for (const key of ['panel', 'accent', 'onAccent', 'onPanel'])
+        if (Number.isFinite(next[key])) theme[key] = next[key];
       return { ...theme };
     },
     /** After each setup of the game: the settings on it again, and the pause button where the game asked for one. */
@@ -815,7 +845,7 @@ function createWingShell(deps) {
         const paused = () => pause.open();
         const button = g.button(
           'II',
-          { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel },
+          { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel, textColor: theme.onPanel },
           paused
         );
         deps.describeButton?.(button, words('paused'), paused);
@@ -2575,11 +2605,12 @@ function createWingController(mode, initialConfig, kit = null) {
    */
   function describeForReaders(button, words, onTap) {
     const tree = runtime.semantics;
-    if (!tree || typeof tree.add !== 'function' || !button) return;
+    if (!tree || typeof tree.add !== 'function' || !button) return null;
     let node = null;
+    const id = `wing-button-${++readerSeq}`;
     try {
       node = tree.add({
-        id: `wing-button-${++readerSeq}`,
+        id,
         role: 'button',
         describe: () => {
           if (button.isDisposed || button.removed) {
@@ -2605,10 +2636,305 @@ function createWingController(mode, initialConfig, kit = null) {
         ...(typeof onTap === 'function' ? { onActivate: () => onTap() } : {})
       });
     } catch {}
+    return node ? id : null;
+  }
+
+  /**
+   * The interface kit, `wing.ui`: the game's design tokens, and controls that carry their place in a screen's
+   * hierarchy. A screen of a game Wing made looked finished and still left the player to guess: the button to press
+   * next no brighter than the one that goes back, words a phone showed at nine pixels. A `primary` button is the one
+   * action to take next, the largest and brightest, its glow breathing; a `secondary` one is outlined; a `text` one is
+   * words alone; a `danger` one warns. Each is a button of the semantic tree, presses with a squash and a click, and a
+   * disabled one says why when pressed. The roles and the words shown are what a playtest measures (`getUiReport`).
+   */
+  const uiTokens = {
+    palette: {
+      primary: 0xf2a93b,
+      onPrimary: 0x2a1600,
+      secondary: 0x2a3550,
+      onSecondary: 0xeef2f8,
+      danger: 0xd8443c,
+      onDanger: 0xffffff,
+      surface: 0x172033,
+      onSurface: 0xeef2f8,
+      muted: 0x8a94a6
+    },
+    font: { display: 44, title: 30, body: 22, caption: 16 },
+    radius: 14,
+    height: { primary: 64, secondary: 52, text: 44 }
+  };
+  const UI_ROLES = ['primary', 'secondary', 'text', 'danger'];
+  /** The role of each control the kit made, by the id of its node in the semantic tree; and Wing's own controls. */
+  const uiRoleOf = new Map();
+  const uiOwnIds = new Set();
+  /** The words the game shows, with their size, for a playtest to read on a phone's screen. */
+  const uiTexts = new Set();
+  const UI_TEXTS_KEPT = 600;
+  const noteText = (sprite, words, size) => {
+    if (!sprite) return;
+    if (uiTexts.size >= UI_TEXTS_KEPT) {
+      for (const entry of uiTexts) {
+        if (entry.sprite.isDisposed || entry.sprite.removed || !entry.sprite.stage) uiTexts.delete(entry);
+      }
+      if (uiTexts.size >= UI_TEXTS_KEPT) uiTexts.delete(uiTexts.values().next().value);
+    }
+    uiTexts.add({ sprite, words: String(words ?? ''), size: Number(size) || 24 });
+  };
+  /**
+   * The least a control and a word of the kit measure in the stage's units, to be 44 and 13 CSS pixels on a phone
+   * (390 by 844) held the way the stage is: a stage 450 wide shows a unit at 0.87 pixels, one 960 wide held across at
+   * 0.72, and a text button 44 units high had come out at 38 pixels.
+   */
+  const uiFloor = () => {
+    const width = runtime.designWidth || 960;
+    const height = runtime.designHeight || 540;
+    const scale = height > width ? Math.min(390 / width, 844 / height) : Math.min(844 / width, 390 / height);
+    return { touch: Math.ceil(44 / scale), text: Math.ceil(13 / scale) };
+  };
+  /** A colour made lighter (`by` > 0) or darker (`by` < 0) by that share. */
+  const shade = (color, by) => {
+    const part = shift => {
+      const value = (color >> shift) & 0xff;
+      return Math.round(by >= 0 ? value + (255 - value) * by : value * (1 + by)) & 0xff;
+    };
+    return (part(16) << 16) | (part(8) << 8) | part(0);
+  };
+
+  function uiToast(words, { seconds = 1.8 } = {}) {
+    const g = runtime.rawGame;
+    if (!g || typeof g.sprite !== 'function') return null;
+    const size = uiTokens.font.body;
+    const width = Math.min(runtime.designWidth - 40, String(words).length * size * 0.9 + 48);
+    const height = size + 26;
+    const pill = g.sprite(gr => {
+      gr.beginFill(uiTokens.palette.surface, 0.94)
+        .lineStyle(2, uiTokens.palette.primary, 0.6)
+        .drawRoundRect(-width / 2, -height / 2, width, height, height)
+        .endFill();
+    });
+    pill.x = runtime.designWidth / 2;
+    pill.y = runtime.designHeight * 0.72;
+    g.ui.addChild(pill);
+    const label = g.text(String(words), {
+      x: 0,
+      y: 0,
+      size,
+      color: uiTokens.palette.onSurface,
+      align: 'center',
+      baseline: 'middle',
+      layer: pill
+    });
+    noteText(label, words, size);
+    pill.alpha = 0;
+    g.tween(pill)
+      .to({ alpha: 1 }, 0.14)
+      .wait(seconds)
+      .to({ alpha: 0 }, 0.24)
+      .call(() => g.remove?.(pill));
+    return pill;
+  }
+
+  function uiButton(words, opts = {}, onTap) {
+    const g = runtime.rawGame;
+    if (!g) throw new Error('wing.ui.button is called once the game is set up: in setup, a scene or later');
+    const role = UI_ROLES.includes(opts.role) ? opts.role : 'secondary';
+    const p = uiTokens.palette;
+    const floor = uiFloor();
+    const size =
+      Number(opts.size) ||
+      Math.max(floor.text, role === 'primary' ? Math.round(uiTokens.font.title * 0.9) : uiTokens.font.body);
+    const height =
+      Number(opts.height) ||
+      Math.max(
+        role === 'primary' ? Math.ceil(floor.touch * 1.2) : floor.touch,
+        uiTokens.height[role === 'danger' ? 'secondary' : role] || 52
+      );
+    const chars = [...String(words)].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.58), 0);
+    const width = Number(opts.width) || Math.max(height * 2.4, chars * size + height);
+    const [face, ink] =
+      role === 'primary'
+        ? [p.primary, p.onPrimary]
+        : role === 'danger'
+          ? [p.danger, p.onDanger]
+          : role === 'secondary'
+            ? [p.secondary, p.onSecondary]
+            : [null, p.onSurface];
+    const corner = Math.min(uiTokens.radius, height / 2) * 2;
+    const layer = opts.layer ?? g.ui;
+    let holder;
+    let glow = null;
+    if (typeof g.sprite !== 'function') {
+      // A stage without drawn sprites gets the engine's own button, in the colours of its role.
+      holder = g.button(
+        String(words),
+        { x: opts.x, y: opts.y, width, height, color: face ?? p.surface, textColor: ink, size, layer },
+        () => press()
+      );
+    } else {
+      holder = g.sprite(gr => {
+        if (!face) {
+          gr.beginFill(p.surface, 0.001)
+            .drawRect(-width / 2, -height / 2, width, height)
+            .endFill();
+          gr.lineStyle(2, ink, 0.55)
+            .moveTo(-width / 2 + 16, height / 2 - 8)
+            .lineTo(width / 2 - 16, height / 2 - 8);
+          return;
+        }
+        gr.beginFill(shade(face, -0.42))
+          .drawRoundRect(-width / 2, -height / 2 + 4, width, height, corner)
+          .endFill();
+        gr.beginLinearGradientFill(0, -height / 2, 0, height / 2, [
+          { offset: 0, color: shade(face, 0.22) },
+          { offset: 1, color: face }
+        ])
+          .drawRoundRect(-width / 2, -height / 2, width, height - 2, corner)
+          .endFill();
+        if (role === 'secondary') {
+          gr.lineStyle(2, p.primary, 0.85).drawRoundRect(
+            -width / 2 + 1,
+            -height / 2 + 1,
+            width - 2,
+            height - 4,
+            corner
+          );
+        }
+        gr.lineStyle(2, 0xffffff, 0.28)
+          .moveTo(-width / 2 + corner / 2, -height / 2 + 3)
+          .lineTo(width / 2 - corner / 2, -height / 2 + 3);
+      });
+      holder.x = opts.x;
+      holder.y = opts.y;
+      if (role === 'primary') {
+        glow = g.sprite(gr => {
+          gr.beginFill(face, 0.35)
+            .drawRoundRect(-width / 2 - 8, -height / 2 - 8, width + 16, height + 20, corner + 16)
+            .endFill();
+        });
+        holder.addChildAt?.(glow, 0);
+        glow.alpha = 0.35;
+        if (!g.reducedMotion) {
+          g.tween(glow).to({ alpha: 0.85 }, 0.9, 'quadInOut').to({ alpha: 0.3 }, 0.9, 'quadInOut').loop(100000);
+        }
+      }
+      layer.addChild(holder);
+      holder.label = g.text(String(words), {
+        x: 0,
+        y: face ? -1 : -4,
+        size,
+        color: ink,
+        align: 'center',
+        baseline: 'middle',
+        bold: role !== 'text',
+        layer: holder
+      });
+      g.onTap(holder, () => press());
+    }
+    noteText(holder.label ?? holder, words, size);
+    const control = {
+      role,
+      sprite: holder,
+      disabled: Boolean(opts.disabled),
+      why: String(opts.why || ''),
+      get text() {
+        return String(holder.label?.text ?? words);
+      },
+      set text(next) {
+        if (holder.label) holder.label.text = String(next);
+      },
+      disable(why = '') {
+        control.disabled = true;
+        control.why = String(why);
+        holder.alpha = 0.5;
+      },
+      enable() {
+        control.disabled = false;
+        holder.alpha = 1;
+      },
+      remove() {
+        g.remove?.(holder);
+      }
+    };
+    if (control.disabled) control.disable(control.why);
+    function press() {
+      if (control.disabled) {
+        try {
+          g.sfx.play('click', { pitch: 0.7, volume: 0.6 });
+        } catch {}
+        if (control.why) uiToast(control.why);
+        return;
+      }
+      if (!g.reducedMotion && typeof g.sprite === 'function') {
+        g.tween(holder).to({ scaleX: 0.93, scaleY: 0.93 }, 0.06).to({ scaleX: 1, scaleY: 1 }, 0.16, 'backOut');
+      }
+      try {
+        g.sfx.play('click', role === 'primary' ? { pitch: 1.15 } : {});
+      } catch {}
+      if (typeof onTap === 'function') onTap();
+    }
+    const nodeId = typeof g.sprite === 'function' ? describeForReaders(holder, words, () => press()) : null;
+    if (nodeId) uiRoleOf.set(nodeId, role);
+    return control;
+  }
+
+  function uiPanel({ x, y, width = 320, height = 200, tone = 'surface', layer } = {}) {
+    const g = runtime.rawGame;
+    if (!g || typeof g.sprite !== 'function') return null;
+    const p = uiTokens.palette;
+    const face = tone === 'raised' ? shade(p.surface, 0.12) : p.surface;
+    const corner = uiTokens.radius * 2;
+    const panel = g.sprite(gr => {
+      gr.beginFill(0x000000, 0.28)
+        .drawRoundRect(-width / 2 + 4, -height / 2 + 8, width, height, corner)
+        .endFill();
+      gr.beginFill(face, 0.96)
+        .lineStyle(2, shade(face, 0.25), 0.9)
+        .drawRoundRect(-width / 2, -height / 2, width, height, corner)
+        .endFill();
+    });
+    panel.x = x ?? runtime.designWidth / 2;
+    panel.y = y ?? runtime.designHeight / 2;
+    (layer ?? g.ui).addChild(panel);
+    return panel;
+  }
+
+  /** What the screen offers now, as a playtest measures it: its controls with their roles, and its words. */
+  function uiReport() {
+    const nodes = runtime.semantics?.snapshot?.nodes;
+    const controls = Array.isArray(nodes)
+      ? nodes
+          .filter(node => node?.actions?.includes?.('activate') && !node.inert && node.bounds)
+          .map(node => ({
+            name: String(node.name ?? ''),
+            role: uiRoleOf.get(node.id) ?? null,
+            own: uiOwnIds.has(node.id),
+            x: node.bounds.x,
+            y: node.bounds.y,
+            width: node.bounds.width,
+            height: node.bounds.height
+          }))
+      : [];
+    const texts = [];
+    for (const entry of uiTexts) {
+      const sprite = entry.sprite;
+      if (sprite.isDisposed || sprite.removed) {
+        uiTexts.delete(entry);
+        continue;
+      }
+      if (!shownOnStage(sprite)) continue;
+      const words = String(sprite.text ?? entry.words).trim();
+      if (words) texts.push({ text: words.slice(0, 40), size: entry.size });
+      if (texts.length >= 200) break;
+    }
+    return { stage: { width: runtime.designWidth, height: runtime.designHeight }, controls, texts };
   }
 
   const shell = createWingShell({
-    describeButton: describeForReaders,
+    describeButton: (button, words, onTap) => {
+      const id = describeForReaders(button, words, onTap);
+      if (id) uiOwnIds.add(id);
+      return id;
+    },
     kit,
     projectId,
     runtime,
@@ -2649,6 +2975,35 @@ function createWingController(mode, initialConfig, kit = null) {
     credits: shell.credits,
     /** The colours of Wing's own screens: `{ panel, accent }`. */
     theme: shell.theme,
+    /**
+     * The interface kit: the game's design tokens (`theme`), and controls that carry their place in a screen's
+     * hierarchy: `button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, onTap)`,
+     * `panel({ x, y, width, height, tone })` and `toast(words)`. Wing's own screens take the palette.
+     */
+    ui: {
+      theme(next = {}) {
+        for (const group of ['palette', 'font', 'height']) {
+          if (!next[group] || typeof next[group] !== 'object') continue;
+          for (const [key, value] of Object.entries(next[group])) {
+            if (Number.isFinite(value)) uiTokens[group][key] = value;
+          }
+        }
+        if (Number.isFinite(next.radius)) uiTokens.radius = next.radius;
+        shell.theme({
+          panel: uiTokens.palette.surface,
+          accent: uiTokens.palette.primary,
+          onAccent: uiTokens.palette.onPrimary,
+          onPanel: uiTokens.palette.onSurface
+        });
+        return JSON.parse(JSON.stringify(uiTokens));
+      },
+      get tokens() {
+        return JSON.parse(JSON.stringify(uiTokens));
+      },
+      button: uiButton,
+      panel: uiPanel,
+      toast: uiToast
+    },
     /** Whether Wing is playing the game by itself to check it: the stage was opened with `autoplay=1`. */
     get autoplay() {
       return AUTOPLAY;
@@ -3810,6 +4165,7 @@ function createWingController(mode, initialConfig, kit = null) {
         if (prop === 'text') {
           return (words, opts) => {
             const t = target.text(words, opts);
+            noteText(t, words, opts?.size ?? 24);
             registerEntity(t, {
               kind: 'text',
               label: String(words).slice(0, 18) || '文本',
@@ -4286,6 +4642,8 @@ function createWingController(mode, initialConfig, kit = null) {
     /** Whether the game reports to its maker, where, and how many batches it has sent. */
     getLiveReport: () => ({ on: live.on, url: live.url, batches: live.sent.length }),
     getShellReport: () => shell.report(),
+    /** What the screen offers now: its controls with the roles `wing.ui` gave them, and the words it shows. */
+    getUiReport: () => uiReport(),
     /**
      * What assistive technology reaches of the screen now: the nodes of its semantic tree, by role, and the controls
      * without a name. Null without a tree.

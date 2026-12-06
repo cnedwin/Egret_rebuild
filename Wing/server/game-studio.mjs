@@ -38,6 +38,7 @@ import {
   seriousIssues
 } from './game-review.mjs';
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
+import { UI_PATTERNS } from './ui-design.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
@@ -292,7 +293,13 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   tables, with a column per language, chosen by \`wing.language\`.
 - **The front.** Register the title with \`{ pause: false, front: { resume } }\`. Wing adds Settings (volumes, language,
   less shaking), Credits and, when a save exists, Continue, which calls \`resume(game, wing)\`. Fill tables.json's
-  \`credits\` table, rows \`{ role, name }\`. \`wing.theme({ panel, accent })\` gives Wing's screens the game's colours.
+  \`credits\` table, rows \`{ role, name }\`. \`wing.ui.theme\` (see Interface) gives Wing's screens the game's look.
+- **Interface.** Every screen leads its player: one primary action, the largest and brightest, within a thumb's reach;
+  the others secondary; words and controls large enough for a phone. Read \`.wing/studio/engine/ui-patterns.md\` before
+  you build a screen. Give \`wing.ui.theme\` the game's tokens in setup, drawn from its art, and use
+  \`wing.ui.button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, tap)\`,
+  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. design.md's
+  \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
 - **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
   a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`
   \`pauseButton: true\` so a phone can pause.
@@ -934,6 +941,7 @@ export function prepareStudioWorkspace({
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief });
+  fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
   const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
@@ -1086,6 +1094,7 @@ export async function prepareStudioEdit({
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   const studio = path.join(dir, STUDIO_DIR);
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief: [brief, request].join('\n') });
+  fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
 
@@ -2061,7 +2070,8 @@ function stageReport(seen) {
     standIns: seen.art?.standIns ?? [],
     hanLeft: seen.journey?.language?.left ?? [],
     feel: seen.autoplay?.feel,
-    phone: seen.journey?.phone
+    phone: seen.journey?.phone,
+    ui: seen.journey?.screens?.filter(screen => screen.ui).map(screen => ({ scene: screen.id, findings: screen.ui }))
   };
 }
 

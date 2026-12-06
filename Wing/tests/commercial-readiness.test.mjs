@@ -53,6 +53,14 @@ const DESIGN = [
   '- 海滩：玩家、贝壳、潮线和计时，右上角是分数，左上角是暂停。',
   '- 结算：这一局拾到的贝壳、新记入图鉴的种类和最高分，可以再来一局或回到标题。',
   '',
+  '## 界面',
+  '',
+  '令牌：主色琥珀 0xf2a93b，主色上的字 0x2a1600；次要色深蓝 0x2a3550；底色 0x172033；标题 30，正文 22，注释 16；圆角 14；主按钮高 64，次按钮高 52。',
+  '',
+  '- 标题：主操作 继续（没有存档时为开始）；次要 设置、制作人员；先看 游戏名和海湾的远景。',
+  '- 海滩：主操作 拾起；次要 暂停；先看 潮线和计时，再看分数。',
+  '- 结局：主操作 再来一局；次要 回到标题；先看 拾到的贝壳，再看新记入图鉴的种类。',
+  '',
   '## 美术',
   '',
   '水彩风格，暖色的沙滩和透亮的海水，人物圆润可爱。',
@@ -116,8 +124,8 @@ const state = { score: 0 };
 test('a bare game misses what players expect, and a game built in part is asked for its foundation alone', t => {
   const dir = game(t, { 'src/main.ts': "game.text('开始', { x: 1 });\n" });
   const result = readiness(dir, {});
-  // Feel and a low-end phone are judged only once a playtest has seen the game play itself.
-  assert.equal(result.total, READINESS_ITEMS.length - 2);
+  // Feel, a low-end phone and the screens' hierarchy are judged only once a playtest has seen the game.
+  assert.equal(result.total, READINESS_ITEMS.length - 3);
   const missing = result.items.filter(item => !item.ok).map(item => item.id);
   for (const id of ['languages', 'front', 'phone', 'saves', 'credits', 'onboarding', 'music', 'tests', 'design']) {
     assert.ok(missing.includes(id), id);
@@ -278,10 +286,10 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
   assert.equal(readinessLine(outcome.readiness), '- **上线准备**：14/14 项，全部具备');
 });
 
-test('a front given its resume in shorthand continues a save, and a drawn icon counts without its slot', t => {
+test('a front given its resume in shorthand and a load naming its type continue a save, and a drawn icon counts', t => {
   const dir = game(t, {
     'src/main.ts': [
-      'const resume = (g, w) => Object.assign(state, w.progress.load("auto"));',
+      'const resume = (g, w) => Object.assign(state, w.progress.load<State>("auto"));',
       "wing.scenes.register('title', { pause: false, front: { y: 776, resume } });",
       "w.progress.save('auto', state);"
     ].join('\n'),

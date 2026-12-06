@@ -27,6 +27,10 @@ export const DESIGN_SECTIONS = [
     what: 'every screen and the way between them, from the title to the end: what each shows, what the player does there'
   },
   {
+    heading: '界面',
+    what: "the interface: first the tokens of the game's look, drawn from the style of its art (the palette by role, primary, secondary, danger and surface with the colour of the words on each; the sizes of display, title, body and caption words; the corner radius; the heights of primary and secondary buttons), which the game gives `wing.ui.theme`; then for every screen of `## 画面` a line `- <screen>：主操作 <the one action to take next>；次要 <the other actions>；先看 <what the eye meets first, then second>`, as `.wing/studio/engine/ui-patterns.md` shows"
+  },
+  {
     heading: '美术',
     what: 'the style in a sentence, then every picture or model the game shows as a line `- <slot id>：<what it shows>`: each person, creature, item, place, icon and backdrop of the content, not a sample of them'
   },
@@ -106,7 +110,7 @@ function substance(body = '') {
 }
 
 /** The least a section says before Wing calls it thin. */
-const LEAST = { 玩法: 120, 内容: 60, 画面: 60, 美术: 40, 声音: 20, 验收: 40 };
+const LEAST = { 玩法: 120, 内容: 60, 画面: 60, 界面: 60, 美术: 40, 声音: 20, 验收: 40 };
 
 /** The least pictures and sounds a design lists before Wing asks for the rest. */
 const LEAST_ART = 4;

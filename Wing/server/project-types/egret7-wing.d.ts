@@ -215,6 +215,82 @@ export interface WingCommercial {
   rewardedAd(options?: WingRewardedAdOptions): void;
 }
 
+/** A control's place in its screen's hierarchy: the one action to take next, the others, words alone, a warning. */
+export type WingUiRole = 'primary' | 'secondary' | 'text' | 'danger';
+
+/** The tokens of a game's look: colours by role (0xRRGGBB), sizes of words and buttons in stage units, the radius. */
+export interface WingUiTokens {
+  readonly palette: {
+    readonly primary: number;
+    readonly onPrimary: number;
+    readonly secondary: number;
+    readonly onSecondary: number;
+    readonly danger: number;
+    readonly onDanger: number;
+    readonly surface: number;
+    readonly onSurface: number;
+    readonly muted: number;
+  };
+  readonly font: { readonly display: number; readonly title: number; readonly body: number; readonly caption: number };
+  readonly radius: number;
+  readonly height: { readonly primary: number; readonly secondary: number; readonly text: number };
+}
+
+/** Some of a game's tokens, each part optional. */
+export interface WingUiTheme {
+  readonly palette?: Partial<WingUiTokens['palette']>;
+  readonly font?: Partial<WingUiTokens['font']>;
+  readonly radius?: number;
+  readonly height?: Partial<WingUiTokens['height']>;
+}
+
+export interface WingUiButtonOptions {
+  readonly x: number;
+  readonly y: number;
+  /** `secondary` unless given. */
+  readonly role?: WingUiRole;
+  readonly width?: number;
+  readonly height?: number;
+  /** The size of its words. */
+  readonly size?: number;
+  /** Where it is drawn: `game.ui` unless given. */
+  readonly layer?: unknown;
+  readonly disabled?: boolean;
+  /** What a press says while it is disabled. */
+  readonly why?: string;
+}
+
+/** A button of `wing.ui`: its words can change, and it can be disabled with a reason. */
+export interface WingUiButton {
+  readonly role: WingUiRole;
+  readonly sprite: unknown;
+  readonly disabled: boolean;
+  readonly why: string;
+  text: string;
+  disable(why?: string): void;
+  enable(): void;
+  remove(): void;
+}
+
+/** The interface kit: the game's tokens, and controls that carry their place in a screen's hierarchy. */
+export interface WingUi {
+  /** Sets some of the tokens, which Wing's own screens take too, and returns them all. */
+  theme(next?: WingUiTheme): WingUiTokens;
+  readonly tokens: WingUiTokens;
+  button(words: string, options: WingUiButtonOptions, onTap?: () => void): WingUiButton;
+  /** A surface that groups what belongs together, its middle at (x, y). */
+  panel(options?: {
+    readonly x?: number;
+    readonly y?: number;
+    readonly width?: number;
+    readonly height?: number;
+    readonly tone?: 'surface' | 'raised';
+    readonly layer?: unknown;
+  }): unknown;
+  /** A short message near the bottom of the screen, gone after a moment. */
+  toast(words: string, options?: { readonly seconds?: number }): unknown;
+}
+
 /** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */
 export interface WingContext<Game = PlayGame> {
   readonly mode: '2d' | '3d';
@@ -285,7 +361,14 @@ export interface WingContext<Game = PlayGame> {
   /** Shows the credits: the `credits` table's rows `{ role, name }`, the art's makers and the engine. */
   credits(): boolean;
   /** The colours of Wing's own screens (pause, settings, credits), to match the game's. */
-  theme(theme: { readonly panel?: number; readonly accent?: number }): { readonly panel: number; readonly accent: number };
+  theme(theme: {
+    readonly panel?: number;
+    readonly accent?: number;
+    readonly onAccent?: number;
+    readonly onPanel?: number;
+  }): { readonly panel: number; readonly accent: number; readonly onAccent: number; readonly onPanel: number };
+  /** The interface kit: the game's design tokens and controls that carry their place in a screen's hierarchy. */
+  readonly ui: WingUi;
 }
 
 export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 'setup' | 'update'> {

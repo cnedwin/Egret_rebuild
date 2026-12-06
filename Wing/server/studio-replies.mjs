@@ -7,6 +7,7 @@ import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { reviewLine } from './game-review.mjs';
 import { feelIsThin } from './playtest.mjs';
+import { uiPart } from './ui-design.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -99,6 +100,9 @@ export function journeyLine(playtest) {
           const reached = screens.reduce((sum, screen) => sum + (screen.reach?.controls ?? 0), 0);
           return `读屏软件能按到 ${reached} 个控件${silent ? `（${silent} 个画面一个也按不到）` : ''}`;
         })()
+      : '',
+    screens.some(screen => screen.ui)
+      ? uiPart(screens.map(screen => ({ scene: screen.id, findings: screen.ui ?? [] })))
       : '',
     journey.phone?.fps !== null && journey.phone?.fps !== undefined
       ? `手机尺寸已截图，处理器慢 ${journey.phone.slowdown} 倍时每秒 ${journey.phone.fps} 帧${journey.phone.fps < 30 ? '（会卡顿）' : ''}`

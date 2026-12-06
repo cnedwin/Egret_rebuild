@@ -86,6 +86,7 @@ export const READINESS_ITEMS = [
   { id: 'sounds', label: '音效' },
   { id: 'feel', label: '手感（动效与音效）' },
   { id: 'lowEnd', label: '低端手机流畅' },
+  { id: 'ui', label: '界面层次清楚' },
   { id: 'tests', label: '规则测试' },
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
@@ -148,8 +149,9 @@ export function readiness(dir, known = {}) {
     `${touch ? 'answers taps' : 'answers no tap'}; ${/pauseButton\s*:/.test(code) ? 'has' : 'no'} pause button`,
     'Make every action reachable by a finger (`game.button`, `onTap`, `game.touchStick`, `game.touchButton`), and give `wingPlay` `pauseButton: true` so a phone can pause.'
   );
-  const saving = /\.progress\.save\(/.test(code);
-  const resuming = /\.progress\.(?:load|latest)\(/.test(code) && /\bresume\s*[:(,}]/.test(code);
+  // A call may name its type, as `wing.progress.load<GameState>('auto')`: a card game's resume had read as none.
+  const saving = /\.progress\.save\s*(?:<[^<>()]*>)?\s*\(/.test(code);
+  const resuming = /\.progress\.(?:load|latest)\s*(?:<[^<>()]*>)?\s*\(/.test(code) && /\bresume\s*[:(,}]/.test(code);
   add(
     'saves',
     saving && resuming,
@@ -202,6 +204,22 @@ export function readiness(dir, known = {}) {
       phone.fps >= LOW_END_FPS,
       `${phone.fps} frames a second on ${phone.on ?? 'the game'} with the processor ${phone.slowdown} times slower`,
       'Keep a low-end phone at 30 frames a second or more: draw less of what is far or hidden, reuse pictures and nodes rather than making new ones each frame, and keep work out of update that need not run every frame.'
+    );
+  }
+  // How each screen leads its player, judged once a walk has measured them on a phone.
+  const screens = Array.isArray(shown?.ui) ? shown.ui : null;
+  if (screens?.length) {
+    const told = screens.filter(screen => screen.findings?.length);
+    add(
+      'ui',
+      !told.length,
+      told.length
+        ? `${told.length} of ${screens.length} screens leave the player to guess: ${told
+            .slice(0, 3)
+            .map(screen => `'${screen.scene}' (${screen.findings.map(finding => finding.kind).join(', ')})`)
+            .join('; ')}`
+        : `${screens.length} screens each lead with one action, readable and pressable on a phone`,
+      "Lead each screen with one action to take next, a `wing.ui.button` of role 'primary' (the largest and brightest), and make the others 'secondary' or 'text'; on a phone keep words at 12 CSS pixels or more and controls at 44 or more, and, for a phone held upright, the primary action in the lower half. See Interface in AGENTS.md and `.wing/studio/engine/ui-patterns.md`."
     );
   }
   const tests = known.tests;
