@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "3D driving games start from a road of their own",
+    "body": "A 3D caravan drive from the demo library started from the action skeleton, an arena of waves around a hero. A 3D game of the driving kind now starts from a road: the gates of a course and its hazards in tables, a car in a model slot with throttle, brake and steering that is slowed off the road and by hazards, laps against a time limit with the best time kept, and a camera that follows behind the car as it turns. Its self-play drives through every gate, steering round hazards and braking into sharp turns."
+  },
+  "zh": {
+    "title": "3D 驾驶游戏从自己的赛道开始",
+    "body": "用演示库里的一款 3D 车队越野游戏做测试时，它从动作骨架开始：主角在竞技场里一波波打敌人。现在驾驶类的 3D 游戏从一条赛道开始：数据表里有赛道关口和障碍；放在模型槽位里的车有油门、刹车和转向，离开路面或撞上障碍会减速；一圈圈跑完全程，有时间限制，记下最好成绩；相机跟在车后，随车转向。自动试玩能穿过每一道关口，绕开障碍，急转弯前刹车。"
+  }
+}

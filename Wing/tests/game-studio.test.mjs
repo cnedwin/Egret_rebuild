@@ -33,7 +33,7 @@ import {
 } from '../server/game-studio.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { reconcileSlots } from '../server/play-preview.mjs';
+import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
   checkSystems,
   describePlaytest,
@@ -289,6 +289,27 @@ test("a game's art slots are checked against its code, and what does not match i
   assert.equal(named.length, 2, named.join('\n'));
   assert.match(named[0], /shows the slot `player-bullet`, which wing\.game\.json does not declare/);
   assert.match(named[1], /joins a name straight to `tree`, with no `-` between.*wing\.slot3d\('tree-' \+ …\)/);
+
+  // A caravan game showed its style picture as the backdrop of its menus: by its slot, or by its file.
+  fs.writeFileSync(
+    path.join(dir, 'src', 'scenes', 'map.ts'),
+    [
+      "wing.slot3d('player', { label: '主角' });",
+      "const image = w.asset('style');",
+      '// The menus once showed assets/style.png.'
+    ].join('\n')
+  );
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'menu.ts'), "await g.image('assets/style.png', { x: 480 });\n");
+  const styled = slotProblems(dir);
+  assert.equal(styled.length, 2, styled.join('\n'));
+  assert.match(
+    styled[0],
+    /^`src\/scenes\/map\.ts` shows the style picture, assets\/style\.png, which is a sheet for drawing/
+  );
+  assert.match(styled[1], /^`src\/scenes\/menu\.ts` shows the style picture/);
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'menu.ts'), '// assets/style.png is only drawn from.\n');
+  fs.writeFileSync(path.join(dir, 'src', 'scenes', 'map.ts'), "wing.slot3d('player', { label: '主角' });\n");
+  assert.deepEqual(slotProblems(dir), []);
 });
 
 test('an edit is asked to fix only the art problems it brings', async t => {
@@ -345,6 +366,9 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'levels',
     'action3d',
     'tabletop',
+    'cardbattle',
+    'romance',
+    'driving3d',
     'deduction'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
@@ -364,8 +388,14 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
   // A game at a table starts from the table, not from levels of walls and pickups.
   assert.equal(skeletonFor({ genres: ['tabletop', 'timing'] }), 'tabletop');
-  assert.equal(skeletonFor({ genres: ['cards'] }), 'tabletop');
+  // A card battler draws a hand and spends energy against a foe: it is no game at a table.
+  assert.equal(skeletonFor({ genres: ['cards', 'puzzle', 'tabletop'] }), 'cardbattle');
   assert.equal(skeletonFor({ genres: ['deduction'] }), 'deduction');
+  // A campus romance had started from a world map with battles.
+  assert.equal(skeletonFor({ genres: ['romance', 'story', 'rpg'] }), 'romance');
+  // A 3D caravan drive had started from an arena of waves; a 2D driving game still starts from levels.
+  assert.equal(skeletonFor({ mode: '3d', genres: ['driving', 'exploration'] }), 'driving3d');
+  assert.equal(skeletonFor({ genres: ['driving'] }), 'levels');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -472,6 +502,13 @@ test('a game is of the kind its description names, however often a passing word 
   assert.equal(classifyGenres(mahjong)[0], 'tabletop');
   assert.equal(classifyGenres(rally)[0], 'driving');
   assert.equal(classifyGenres(inquest)[0], 'deduction');
+  // A campus romance from the demo library is a romance first, and a card battler over a match-three board is cards.
+  const elective =
+    '做一款校园恋爱养成游戏。大一新生选了一门只有一份作业的选修课：三十天后的星空祭之前，真正认识一个人，并把心意告诉她。七位学姐各有四章带分支的故事和两种结局；每天分四段时间去上课、训练、打工、买礼物。对话有立绘和表情。';
+  const phases =
+    '做一款卡牌对战加三消的游戏，竖屏。上半屏是回合制卡牌对战，下半屏是 8×8 的消除盘：消掉什么颜色就攒什么能量，每张卡按五行元素收费，消除还会掉新卡。';
+  assert.equal(classifyGenres(elective)[0], 'romance');
+  assert.equal(classifyGenres(phases)[0], 'cards');
   // A word that recurs counts each time; one character, part of many words, once.
   assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
   assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
@@ -1633,6 +1670,28 @@ test('what an agent wrote is read with or without a byte order mark, and picture
     slots.map(slot => slot.id),
     ['city']
   );
+  // A detective game called `w.asset?.(…)`, by name or with a name its tables hold, and Wing kept 1 of its 23 picture slots.
+  const optional = reconcileSlots(
+    [
+      { id: 'old-qin', kind: 'sprite2d' },
+      { id: 'relay-scroll', kind: 'sprite2d' },
+      { id: 'style', kind: 'sprite2d' }
+    ],
+    [
+      "const cases = { c5: { scrollSlot: 'relay-scroll' } };",
+      "await g.image(w.asset?.('old-qin') || 'assets/old-qin.png');",
+      'await g.image(w.asset?.(cases.c5.scrollSlot));'
+    ].join('\n'),
+    '2d'
+  );
+  assert.deepEqual(
+    optional.map(slot => slot.id),
+    ['old-qin', 'relay-scroll']
+  );
+  assert.deepEqual(
+    slotCalls("w.asset?.('old-qin'); wing.say?.('voice-qin-greet')").map(call => `${call.call}:${call.id}`),
+    ['asset:old-qin', 'say:voice-qin-greet']
+  );
 });
 
 test('each system of a plan is judged by the value its check names while the game plays itself', () => {
@@ -2192,7 +2251,21 @@ test('a playtest passes over the buttons that change settings or leave the game'
   // A playtest pressed a language button, and the agent saw its Chinese game in English from then on.
   for (const words of ['English', '中文', 'EN', '音效：开', 'Mute', '保存进度', '退出游戏', '全屏'])
     assert.equal(settingButton(words), true, words);
-  for (const words of ['开始游戏', '下一波', 'Start', '建造', 'OPEN', '继续', '出征'])
+  // A Traditional-Chinese mahjong game had its sound, save and settings buttons pressed instead of being played.
+  for (const words of ['聲音：開 M', '儲存 S', '設定', '繁中 L', '音樂', '全螢幕', '设置', 'Settings', '選項'])
+    assert.equal(settingButton(words), true, words);
+  for (const words of [
+    '开始游戏',
+    '下一波',
+    'Start',
+    '建造',
+    'OPEN',
+    '继续',
+    '出征',
+    '開桌 · Enter',
+    '開始遊戲',
+    '下一局'
+  ])
     assert.equal(settingButton(words), false, words);
 });
 
@@ -2282,6 +2355,9 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     adventure: 'xp',
     levels: 'picked',
     tabletop: 'played',
+    cardbattle: 'played',
+    romance: 'talks',
+    driving3d: 'gatesPassed',
     deduction: 'collected',
     action3d: 'defeated'
   };

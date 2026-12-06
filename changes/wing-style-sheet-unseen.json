@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "A game no longer shows its style sheet to its players",
+    "body": "Every picture of a game follows its style picture, a sheet with the world, the characters and the palette. A caravan game made from the demo library showed that sheet as the backdrop of its menus, swatches and all. The agent is now told that the style picture is only drawn from, and code that shows it is named among the art problems the agent fixes, with the screen that shows it."
+  },
+  "zh": {
+    "title": "游戏不再把风格图展示给玩家",
+    "body": "游戏的每张图都照着风格图来画，风格图上有游戏世界、角色和色板。用演示库做的一款车队游戏把这张图当成了菜单背景，连色板一起给玩家看到。现在会告诉 Agent 风格图只用来照着画；代码里显示风格图的地方，会作为美术问题连同所在的画面一起告诉 Agent 去改。"
+  }
+}

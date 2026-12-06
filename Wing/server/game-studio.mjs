@@ -55,15 +55,16 @@ const SKELETON_OF = {
   story: 'adventure',
   exploration: 'adventure',
   tabletop: 'tabletop',
-  cards: 'tabletop',
-  deduction: 'deduction'
+  cards: 'cardbattle',
+  deduction: 'deduction',
+  romance: 'romance'
 };
 
 /**
  * The skeleton of each kind of 3D game that has one of its own; any other 3D game starts from `action3d`. A 3D
  * strategy game started from the arena of the action skeleton, and every one rebuilt its map, turns and AI.
  */
-const SKELETON_OF_3D = { strategy: 'strategy3d' };
+const SKELETON_OF_3D = { strategy: 'strategy3d', driving: 'driving3d' };
 
 /** The skeleton a game starts from: that of the first of its kinds with one, else `action3d` or `levels`. */
 export function skeletonFor({ mode = '2d', genres = [] } = {}) {
@@ -147,7 +148,8 @@ function artSection(mode) {
   characters and its interface together, in the style the whole game will have. Every other picture follows it: its
   palette, its line, its light and its proportions. Wing gives it back to you with each later request, in this turn and
   the edits to come, so that a picture drawn months later still belongs. Without an image tool, write
-  \`assets/style.svg\` instead: the palette as swatches and a figure in the style.
+  \`assets/style.svg\` instead: the palette as swatches and a figure in the style. It is a sheet to draw from, and no
+  screen of the game shows it: a backdrop or a title picture is a picture of its own.
 - If you have an image generation tool, draw each picture with it, in one consistent style, and save it in
   \`assets/\` as \`<name>.png\`: copy it from where the tool kept it. Characters, creatures and items need a
   transparent background: if your tool cannot give one, draw them on a flat pure magenta (#FF00FF) background and mark
@@ -1325,7 +1327,24 @@ export function slotProblems(dir) {
   const named = new Set();
   for (const file of filesUnder(dir, 'src').filter(name => /\.(?:ts|mts|js|mjs)$/.test(name))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    // The style picture is a sheet to draw from, with its palette and figures: a caravan game showed it as the backdrop
+    // of its menus, and its players saw the swatches.
+    const showsStyle =
+      slotCalls(text).some(call => !call.unread && call.id === 'style') ||
+      text
+        .split('\n')
+        .some(
+          line => !/^\s*(?:\/\/|\*)/.test(line) && /['"`](?:\.\/)?assets\/style\.(?:png|jpe?g|webp|svg)['"`]/.test(line)
+        );
+    if (showsStyle) {
+      problems.push(
+        `\`${file}\` shows the style picture, assets/style.png, which is a sheet for drawing the other pictures and no ` +
+          'picture of the game: its players see its swatches and figures. Draw the picture that screen needs, as a ' +
+          'slot of its own in that style.'
+      );
+    }
     for (const call of slotCalls(text)) {
+      if (call.id === 'style') continue;
       const where = '`' + text.slice(call.at + 1, call.at + 41).split('\n')[0] + '…` in `' + file + '`';
       if (call.unread) {
         if (call.joined) {

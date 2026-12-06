@@ -446,6 +446,37 @@ export function validateTypeScriptSyntax(fileName, sourceText) {
 }
 
 /**
+ * The imports of one module, each with the words before its source, and the spans the bundle cuts out of it: its
+ * import statements, the `export` before a declaration, a list of exports, and a re-export, whose module is imported.
+ * Read by the module's syntax: an agent wrote several imports to a line, and a reading line by line had left most of
+ * a 21-module game out of its bundle. Null when the module does not parse.
+ */
+function moduleStatements(code) {
+  let program;
+  try {
+    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+  } catch {
+    return null;
+  }
+  const imports = [];
+  const cuts = [];
+  for (const node of program.body) {
+    if (node.type === 'ImportDeclaration') {
+      imports.push({ clause: code.slice(node.start, node.source.start), spec: node.source.value });
+      cuts.push([node.start, node.end]);
+    } else if ((node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source) {
+      imports.push({ clause: '', spec: node.source.value });
+      cuts.push([node.start, node.end]);
+    } else if (node.type === 'ExportNamedDeclaration' && node.declaration) {
+      cuts.push([node.start, node.declaration.start]);
+    } else if (node.type === 'ExportNamedDeclaration') {
+      cuts.push([node.start, node.end]);
+    }
+  }
+  return { imports, cuts };
+}
+
+/**
  * Bundles a modular `src/main.ts` project into a single self-contained ES module JS string
  * for standalone Playable HTML, WeChat Mini-Game `game.js`, and revision snapshots.
  */
@@ -470,12 +501,16 @@ export function bundleModularTsProject(projectDir) {
     const raw = fs.readFileSync(norm, 'utf8');
     const transpiled = norm.endsWith('.ts') ? transpileOrReport(raw, norm, projectDir) : raw;
 
-    // Discover local relative imports first (depth-first topological order)
-    const importRegex = /^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm;
-    let m;
-    while ((m = importRegex.exec(transpiled)) !== null) {
-      const clause = (m[1] || '').trim();
-      const spec = m[2];
+    // Discover local relative imports first (depth-first topological order). They are read by the module's syntax;
+    // a module that does not parse is read line by line, as before.
+    const read = moduleStatements(transpiled);
+    const imports = read
+      ? read.imports
+      : [...transpiled.matchAll(/^\s*import\s+(?:([^'"]+from\s+))?['"]([^'"]+)['"];?\s*$/gm)].map(m => ({
+          clause: (m[1] || '').trim(),
+          spec: m[2]
+        }));
+    for (const { clause, spec } of imports) {
       if (spec === '/runtime/wing-sdk.mjs' || spec === '@egret/wing/runtime') {
         if (clause.includes('wingPlay3d')) needsWingPlay3d = true;
         if (/\bwingPlay\b/.test(clause)) needsWingPlay = true;
@@ -493,11 +528,16 @@ export function bundleModularTsProject(projectDir) {
     }
 
     // Strip import statements & strip `export ` prefix on declarations
-    const cleaned = transpiled
-      .replace(/^\s*import\s+(?:[^'"]+from\s+)?['"][^'"]+['"];?\s*$/gm, '')
-      .replace(/^\s*export\s+(async\s+function|function|const|let|var|class)\b/gm, '$1')
-      .replace(/^\s*export\s*\{[^}]*\};?\s*$/gm, '')
-      .trim();
+    const cleaned = read
+      ? read.cuts
+          .sort((a, b) => b[0] - a[0])
+          .reduce((code, [from, to]) => code.slice(0, from) + code.slice(to), transpiled)
+          .trim()
+      : transpiled
+          .replace(/^\s*import\s+(?:[^'"]+from\s+)?['"][^'"]+['"];?\s*$/gm, '')
+          .replace(/^\s*export\s+(async\s+function|function|const|let|var|class)\b/gm, '$1')
+          .replace(/^\s*export\s*\{[^}]*\};?\s*$/gm, '')
+          .trim();
 
     const relLabel = path.relative(projectDir, norm).replace(/\\/g, '/');
     if (cleaned) {

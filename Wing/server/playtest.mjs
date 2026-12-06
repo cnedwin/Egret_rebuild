@@ -90,12 +90,13 @@ export const PLAYTEST_SHOTS = [
 const PRESSED_BUTTONS = 4;
 
 /**
- * The words of a button that changes a setting or leaves the game rather than plays it: its language, its sound, a
- * save, quitting, resetting, the full screen. A playtest passes over them: one pressed a game's language button, and
- * the agent saw its Chinese game in English from then on.
+ * The words of a button that changes a setting or leaves the game rather than plays it: its settings, its language,
+ * its sound, a save, quitting, resetting, the full screen, in Simplified or Traditional Chinese or in English. A
+ * playtest passes over them: one pressed a game's language button, and the agent saw its Chinese game in English from
+ * then on; another pressed a Traditional-Chinese mahjong game's 聲音, 儲存 and 設定 instead of playing it.
  */
 const SETTING_BUTTON =
-  /中文|英文|English|\bEN\b|\bZH\b|语言|Language|音效|音乐|声音|静音|Sound|Music|Mute|Audio|保存|存档|读档|删除|Save|Load|Delete|退出|Quit|Exit|重置|清空|Reset|全屏|Fullscreen/i;
+  /中文|英文|English|\bEN\b|\bZH\b|语言|語言|繁中|简中|簡中|繁体|繁體|简体|簡體|Language|音效|音乐|音樂|声音|聲音|静音|靜音|Sound|Music|Mute|Audio|保存|儲存|存档|存檔|读档|讀檔|删除|刪除|Save|Load|Delete|退出|Quit|Exit|重置|重設|清空|Reset|全屏|全螢幕|Fullscreen|设置|設置|设定|設定|选项|選項|Settings|Options/i;
 
 /** Whether a button's words name a setting or a way out of the game (`SETTING_BUTTON`), which a playtest passes over. */
 export function settingButton(words) {
