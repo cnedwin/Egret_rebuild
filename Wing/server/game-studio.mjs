@@ -363,7 +363,7 @@ Wing runs the work in steps and continues your session for each:
    "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
    "check": { "key": "<a value of the game's own state that only this system moves, such as gold, cities held or officers recruited: never a count of sounds, effects, scenes, steps or self-play decisions>", "expect": "increases" | "decreases" | "changes" } }],
    "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
-   Give 2 to ${STUDIO_MAX_MILESTONES} milestones, as many as the game's scale needs, each about twenty minutes of work
+   Give as many milestones as the game's scale needs, each about twenty minutes of work
    and each leaving a game that starts and runs. The first is the core, playable on its own, on the skeleton of the
    whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
    systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
@@ -395,7 +395,13 @@ player) applies; their commands, test runs and project layout do not.
 
 - \`src/main.ts\` is the entry. Split the game into modules under \`src/\`, as rules, data and view; import other
   modules with relative paths ending in \`.ts\`. Import \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` from
-  \`'@egret/wing/runtime'\`, and engine classes and types from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`.
+  \`'@egret/wing/runtime'\`.
+- **The whole engine is the game's.** Import from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`, or from any entry the engine's documents
+  name, as they name it (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\`${mode === '3d' ? ', \`@egret/engine/world3d\`' : ', \`@egret/engine/physics2d\`'}, …):
+  Wing serves every entry from the one engine of the game, and types them. \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` and its \`game\` are where a game
+  starts, not a limit: build its screens with the UI entries, its controls with the input and gamepad entries, its
+  world with the engine's own systems, as a commercial game of its kind would. Nothing caps the game's size: as many
+  modules, tables, screens, levels and pictures as it calls for.
 - \`assets/\`: the pictures the game shows.
 - \`tuning.json\`: the numbers of the game's feel, as sliders the creator can move:
   \`{ "schemaVersion": 1, "parameters": [{ "key", "label", "value", "min", "max", "step", "group" }], "presets": [] }\`,
@@ -423,8 +429,13 @@ line, or reply DONE if the milestones built so far work as your plan says.
 `;
 }
 
-/** The most milestones Wing runs for one game. */
-export const STUDIO_MAX_MILESTONES = 8;
+/**
+ * A guard against a broken plan, not a limit a game should feel: a commercial game may take hundreds of milestones,
+ * scores of systems and tables of many thousand rows, and Wing keeps them all.
+ */
+export const STUDIO_MAX_MILESTONES = 500;
+const STUDIO_MAX_SYSTEMS = 500;
+const STUDIO_MAX_TABLES = 500;
 
 /**
  * The agent's plan, read from `plan.json`: its kind of game, its scale, its systems and its milestones, each with a
@@ -453,7 +464,7 @@ export function readStudioPlan(dir) {
         : {})
     }))
     .filter(system => system.name)
-    .slice(0, 24);
+    .slice(0, STUDIO_MAX_SYSTEMS);
   let milestones = (Array.isArray(read.milestones) ? read.milestones : [])
     .map(milestone => ({
       title: text(milestone?.title, 40),
@@ -461,7 +472,7 @@ export function readStudioPlan(dir) {
       systems: (Array.isArray(milestone?.systems) ? milestone.systems : [])
         .map(name => text(name, 40))
         .filter(Boolean)
-        .slice(0, 12)
+        .slice(0, STUDIO_MAX_SYSTEMS)
     }))
     .filter(milestone => milestone.title || milestone.build)
     .map((milestone, index) => ({ ...milestone, title: milestone.title || `第 ${index + 1} 步` }));
@@ -487,8 +498,8 @@ export function readStudioPlan(dir) {
     Object.entries(scale.counts && typeof scale.counts === 'object' ? scale.counts : {})
       .map(([id, count]) => [text(id, 40), Math.floor(Number(count))])
       .filter(([id, count]) => id && Number.isFinite(count) && count > 0)
-      .map(([id, count]) => [id, Math.min(count, 10000)])
-      .slice(0, 12)
+      .map(([id, count]) => [id, Math.min(count, 1_000_000)])
+      .slice(0, STUDIO_MAX_TABLES)
   );
   return {
     kind: text(read.kind, 40),

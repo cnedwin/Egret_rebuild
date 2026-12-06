@@ -37,7 +37,8 @@ export function engineCheckAvailable() {
 function runTsc(dir) {
   return new Promise(resolve => {
     let output = '';
-    const child = spawn(process.execPath, [TSC, '-p', dir, '--noEmit', '--pretty', 'false'], {
+    // The pretty report is read for what the plain one leaves out: where an expected type was declared.
+    const child = spawn(process.execPath, [TSC, '-p', dir, '--noEmit', '--pretty', 'true'], {
       cwd: dir,
       windowsHide: true
     });
@@ -104,6 +105,27 @@ function namesEngine(message, names) {
 }
 
 /**
+ * The errors of a pretty report, each with the files its related notes point into: "The expected type comes from
+ * property 'axis' which is declared here" names the declaration that refused the value.
+ */
+export function readReport(output) {
+  const errors = [];
+  for (const line of String(output)
+    .replace(/\x1b\[[0-9;]*m/g, '')
+    .split(/\r?\n/)) {
+    const head = /^(\S.*?):(\d+):(\d+) - error TS(\d+): (.*)$/.exec(line);
+    if (head) {
+      const [, file, row, column, code, message] = head;
+      errors.push({ file, row: Number(row), column: Number(column), code: Number(code), message, declaredIn: [] });
+      continue;
+    }
+    const note = /^\s+(\S.*?):(\d+):(\d+) - /.exec(line);
+    if (note && errors.length) errors.at(-1).declaredIn.push(note[1].split('\\').join('/'));
+  }
+  return errors;
+}
+
+/**
  * The problems TypeScript finds in a modular project that concern the engine or Wing, each with its file, line,
  * column, code, message and the source line. `checked` is false when the compiler is missing or did not answer.
  */
@@ -125,16 +147,16 @@ export async function checkProjectEngineUse(dir) {
     return (lines.get(file)[row - 1] || '').trim();
   };
   const problems = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = /^(.+?)\((\d+),(\d+)\): error TS(\d+): (.*)$/.exec(line);
-    if (!match) continue;
-    const [, file, row, column, code, message] = match;
+  for (const { file, row, column, code, message, declaredIn } of readReport(output)) {
     const relative = path.relative(dir, path.resolve(dir, file)).split(path.sep).join('/');
     if (relative.startsWith('types/')) continue;
-    const source = sourceLine(file, Number(row));
-    const callsEngine = CALL_CODES.has(Number(code)) && /\b(?:game|wing|g|w)\.\w+/.test(source);
-    if (!namesEngine(message, names) && !callsEngine) continue;
-    problems.push({ file: relative, line: Number(row), column: Number(column), code: Number(code), message, source });
+    const source = sourceLine(file, row);
+    const callsEngine = CALL_CODES.has(code) && /\b(?:game|wing|g|w)\.\w+/.test(source);
+    // A value the engine's own declarations expect, as an option of any entry a game imports, is the engine's to
+    // refuse even when the message names only the values: `axis: 'diagonal'` where a layout reads two axes.
+    const engineExpects = declaredIn.some(place => DECLARATION_FILES.includes(place));
+    if (!namesEngine(message, names) && !callsEngine && !engineExpects) continue;
+    problems.push({ file: relative, line: row, column, code, message, source });
   }
   problems.push(...valueProblems(dir));
   return { checked: true, problems };

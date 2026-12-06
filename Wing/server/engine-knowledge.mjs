@@ -47,6 +47,73 @@ const ENGINE_DOCS = {
   ]
 };
 
+/**
+ * The documents of the engine's entries beyond `play`, which a game in Wing may import as a commercial game would:
+ * the map of entries first, then screens and controls, input, text and fonts, video, resources and sequences.
+ */
+const ENTRY_DOCS = [
+  'entry-points.md',
+  'ui-controls.md',
+  'ui-screen-stack.md',
+  'ui-layers.md',
+  'ui-data-panel.md',
+  'ui-examples.md',
+  'ui-semantics.md',
+  'shared-ui-effects.md',
+  'multi-pointer-input.md',
+  'pointer-hover.md',
+  'keyboard-focus-input.md',
+  'gamepad.md',
+  'bitmap-font.md',
+  'text-input.md',
+  'native-text-editing.md',
+  'readonly-paragraph-sdk.md',
+  'video.md',
+  'resource-acquisition-groups.md',
+  'sequence-controls.md',
+  'local-linear-layout-spec.md'
+];
+
+/**
+ * Programs of the engine's entries, each a folder of `examples/` with its README: the UI controls and screens of a
+ * commercial game, input, fonts, video and sound for every game, and the world of each dimension.
+ */
+const ENTRY_EXAMPLES = {
+  both: [
+    'ui-controls',
+    'ui-inventory',
+    'ui-roster-table',
+    'ui-settings',
+    'ui-tabs',
+    'ui-dropdown',
+    'ui-tree',
+    'ui-text-field',
+    'ui-key-navigation',
+    'ui-context-menu',
+    'bitmap-font',
+    'text-input',
+    'pointer-hover',
+    'multi-pointer',
+    'linear-layout',
+    'video',
+    'sequence-player',
+    'audio-mixer'
+  ],
+  '2d': ['camera-2d', 'tilemap', 'particles', 'physics-2d', 'isometric-map'],
+  '3d': ['world3d']
+};
+
+/** The files of an entry example worth reading: its modules and its English README, not its checks. */
+function entryExampleFiles(root, folder) {
+  const dir = path.join(root, 'examples', folder);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter(name => name === 'README.md' || (/\.(?:mjs|ts|tmj)$/.test(name) && !/^verify|check/.test(name)))
+    .sort()
+    .map(name => path.join('examples', folder, name));
+}
+
 /** Complete games written with `play` and `play3d`. */
 const ENGINE_EXAMPLES = {
   '2d': ['platformer.mjs', 'breakout.mjs', 'memory.mjs', 'story.mjs'],
@@ -57,6 +124,7 @@ const ENGINE_EXAMPLES = {
 const CARD_AREAS = [
   'game',
   'genre',
+  'entries',
   'structure',
   'input',
   'perf',
@@ -98,6 +166,10 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   };
   for (const name of new Set(Object.values(ENGINE_DOCS).flat())) copy(path.join('knowledge-base', 'en', 'docs', name));
   for (const name of new Set(Object.values(ENGINE_EXAMPLES).flat())) copy(path.join('examples', 'play', name));
+  for (const name of ENTRY_DOCS) copy(path.join('knowledge-base', 'en', 'docs', name));
+  for (const folder of new Set(Object.values(ENTRY_EXAMPLES).flat())) {
+    for (const file of entryExampleFiles(root, folder)) copy(file);
+  }
   copy(path.join('guide', 'index.txt'));
   for (const area of CARD_AREAS) copy(path.join('guide', 'cards', area));
 }
@@ -172,7 +244,7 @@ export function genreRecipesFor(text, cards = readEngineCards()) {
 }
 
 /** What a workspace's `engine/README.md` says: what lies where, and how a game in Wing differs from the guide's. */
-function knowledgeIndex({ mode, docs, examples, cards, recipes }) {
+function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes }) {
   const areas = [...new Set(cards.map(card => card.area))];
   return `# Egret Engine 7, for a game in Egret Wing
 
@@ -180,19 +252,26 @@ Read \`llms.txt\` first: it is the engine's own short guide. Then read what the 
 
 - \`docs/\`: ${docs.map(name => `\`${name}\``).join(', ')}. ${mode === '3d' ? '`play3d.md` and `world3d-app.md` cover the 3D world, models, materials, lights and shadows; `world3d.md` what the world can hold beyond them: particles, animation clips, physics, paths, trails, water, terrain and the effects of the renderer.' : '`play.md` is every option and call of `play` in full.'} \`ui-views.md\` describes screens as data with \`game.show\`: panels, pictures, scrolling lists and rows for rosters, shops and inventories, kept bound to the game's state.
 - \`guide/cards/<area>/\`: small cards, each learnt from games built on the engine. Areas: ${areas.join(', ')}. Search them with your tools for a word or an API name. \`guide/cards/genre/\` holds a recipe for each kind of game: its loop, how its files are split, the cards to read first and what done means.
-- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.
+${
+  entryDocs.length
+    ? `- The whole engine, beyond \`play\`: \`docs/entry-points.md\` names every entry and what it holds; ${entryDocs
+        .filter(name => name !== 'entry-points.md')
+        .map(name => `\`${name}\``)
+        .join(', ')} describe its screens and controls, input, gamepads, fonts, text, video, resources and sequences.\n`
+    : ''
+}- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.${entryExamples.length ? ` Programs of the engine's entries, each a folder with its README: ${entryExamples.map(name => `\`${name}/\``).join(', ')}.` : ''}
 - The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes.
 ${recipes.length ? `\nThe recipes closest to this game: ${recipes.map(({ card }) => `\`guide/cards/genre/${card.name}\``).join(', ')}.\n` : ''}
 ## How a game in Wing differs from the guide
 
-- Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`.
-- The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
-- Where a card names \`@egret/engine/...\` entries or \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
+- Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`, or from the engine's own entries (below). \`play\` is where a game starts, not a limit: a game of commercial scale builds its screens, controls and world with the whole engine.
+- The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here, nor the examples' \`index.html\` pages and their own canvas: a game in Wing has its stage from \`wingPlay\`. Where an entry's example makes an engine, a scope, a host or a canvas for itself, use \`game.engine\`, \`game.scope\` and \`game.canvas\`, and add what it builds to \`game.world\` or, for screens over the world, \`game.ui\`. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
+- Import what a card, a recipe or a document imports from \`@egret/engine/...\` as it names it: Wing serves every entry a browser game may import from the one engine of the game's mode (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/web/gamepad\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\` and the others), typed, and the game may use all of it. Where a card names \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
 ${
   mode === '3d'
-    ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` comes from \`'@egret/3d'\`. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
+    ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` may be imported so, or from \`'@egret/3d'\`: one engine. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
 `
-    : `- What a card, a recipe or a document imports from \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` comes from \`'@egret/2d'\`: \`createCamera2D\`, \`createTileMap\` and \`importTiledMap\`, \`createParticleEmitter\`, \`createPhysicsWorld\`. \`game.view\`, \`game.tiles\` and \`game.burst\` are the short way to scroll, lay tiles and throw pieces; the entries are for a camera that follows, zooms and shakes, maps made in Tiled, emitters that keep running, and bodies that fall, bounce and collide. Their engine is \`game.engine\` and their scope \`game.scope\`; add what they make to \`game.world\`, and call their \`update(seconds)\` or \`step(seconds)\` in \`update\`.
+    : `- What a card, a recipe or a document imports from \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` may be imported so, or from \`'@egret/2d'\`, one engine: \`createCamera2D\`, \`createTileMap\` and \`importTiledMap\`, \`createParticleEmitter\`, \`createPhysicsWorld\`. \`game.view\`, \`game.tiles\` and \`game.burst\` are the short way to scroll, lay tiles and throw pieces; the entries are for a camera that follows, zooms and shakes, maps made in Tiled, emitters that keep running, and bodies that fall, bounce and collide. Their engine is \`game.engine\` and their scope \`game.scope\`; add what they make to \`game.world\`, and call their \`update(seconds)\` or \`step(seconds)\` in \`update\`.
 - \`play\` places \`game.world\` itself every frame, from \`game.view\`. Give a camera an empty \`game.sprite()\` as its \`world\`, with \`width: game.width, height: game.height\`, make the level inside that sprite, and leave \`game.view\` at 0.
 `
 }`;
@@ -224,12 +303,33 @@ export function writeEngineKnowledge(dir, { mode = '2d', brief = '', root = engi
         copy(path.join(root, 'examples', 'play', name), path.join(dir, 'examples', name))
       )
     : [];
+  const entryDocs = root
+    ? ENTRY_DOCS.filter(name =>
+        copy(path.join(root, 'knowledge-base', 'en', 'docs', name), path.join(dir, 'docs', name))
+      )
+    : [];
+  const entryExamples = root
+    ? [...ENTRY_EXAMPLES.both, ...ENTRY_EXAMPLES[mode === '3d' ? '3d' : '2d']].filter(
+        folder =>
+          entryExampleFiles(root, folder).filter(file => copy(path.join(root, file), path.join(dir, file))).length > 0
+      )
+    : [];
   const cards = readEngineCards(root);
   for (const card of cards) copy(card.file, path.join(dir, 'guide', 'cards', card.area, card.name));
   const recipes = genreRecipesFor(brief, cards).slice(0, 2);
-  fs.writeFileSync(path.join(dir, 'README.md'), knowledgeIndex({ mode, docs, examples, cards, recipes }));
+  fs.writeFileSync(
+    path.join(dir, 'README.md'),
+    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes })
+  );
   written.push('README.md');
-  return { written, docs, examples, cards: cards.length, recipes: recipes.map(({ card }) => card.id) };
+  return {
+    written,
+    docs: [...docs, ...entryDocs],
+    examples,
+    entryExamples,
+    cards: cards.length,
+    recipes: recipes.map(({ card }) => card.id)
+  };
 }
 
 /**

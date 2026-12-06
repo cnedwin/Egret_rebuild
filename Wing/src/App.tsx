@@ -845,7 +845,8 @@ interface RoadmapMilestone {
 }
 
 /** How many steps a game's roadmap holds; Wing joins any more into the last. */
-const ROADMAP_MAX_STEPS = 8;
+/** The server's guard against a broken plan, not a size a game should feel. */
+const ROADMAP_MAX_STEPS = 500;
 
 /**
  * What the creator is told of the main model, the model with an API key that writes when no local agent does: that

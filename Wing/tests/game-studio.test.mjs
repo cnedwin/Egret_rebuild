@@ -29,7 +29,8 @@ import {
   slotProblems,
   stripByteOrderMarks,
   studioTask,
-  STUDIO_DIR
+  STUDIO_DIR,
+  STUDIO_MAX_MILESTONES
 } from '../server/game-studio.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
@@ -162,7 +163,8 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.match(task, /A whole game, at the scale it calls for/);
   assert.match(task, /a grand strategy game has a\s+map of many places, many people each with a portrait/);
   assert.match(task, /do not shrink the game to fit the first/);
-  assert.match(task, /Give 2 to 8 milestones, as many as the game's scale needs/);
+  assert.match(task, /Give as many milestones as the game's scale needs, each about twenty minutes/);
+  assert.doesNotMatch(task, /Give 2 to d+ milestones/);
   assert.doesNotMatch(task, /例如 6 座城|small enough/);
   assert.match(task, /a strategy game needs its map, its turns, its economy, its people and its battles/);
   assert.match(task, /The main character, which the creator may replace, is `wing\.slot2d/);
@@ -190,7 +192,19 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   for (const name of ['ui-views.md', 'camera-2d.md', 'tilemap.md', 'particles.md', 'physics-2d.md'])
     assert.ok(fs.existsSync(path.join(engine, 'docs', name)), name);
   assert.match(readme, /`ui-views\.md` describes screens as data with `game\.show`/);
-  assert.match(readme, /`@egret\/engine\/physics2d` comes from `'@egret\/2d'`: `createCamera2D`/);
+  assert.match(
+    readme,
+    /`@egret\/engine\/physics2d` may be imported so, or from `'@egret\/2d'`, one engine: `createCamera2D`/
+  );
+  // The whole engine beyond `play`: the map of its entries, the documents of its screens, input, fonts and video, and
+  // a program of each entry.
+  for (const name of ['entry-points.md', 'ui-controls.md', 'gamepad.md', 'bitmap-font.md', 'video.md'])
+    assert.ok(fs.existsSync(path.join(engine, 'docs', name)), name);
+  for (const file of ['ui-inventory/main.mjs', 'ui-inventory/README.md', 'camera-2d/main.mjs', 'tilemap/courtyard.tmj'])
+    assert.ok(fs.existsSync(path.join(engine, 'examples', file)), file);
+  assert.ok(!fs.existsSync(path.join(engine, 'examples', 'ui-inventory', 'index.html')));
+  assert.match(readme, /`docs\/entry-points\.md` names every entry and what it holds/);
+  assert.match(readme, /use `game\.engine`, `game\.scope` and `game\.canvas`/);
   assert.match(readme, /Give a camera an empty `game\.sprite\(\)` as its `world`/);
   // Effects that answer the player belong to every game; self-play speeds a long game up instead of shortening it,
   // and a system's check watches the game's own values.
@@ -379,6 +393,58 @@ test("every skeleton keeps to the engine's declarations", async t => {
     assert.equal(checked.checked, true, name);
     assert.deepEqual(checked.problems, [], name);
   }
+});
+
+test('a game may import any entry of the engine, which Wing checks against its declarations and plays', async t => {
+  // The library's originals import the engine's entries (@egret/engine/world3d, /ui, /bitmapfont, /web/gamepad);
+  // Wing's games could reach only the kits of '@egret/2d' and '@egret/3d'.
+  const { checkProjectEngineUse } = await import('../server/engine-check.mjs');
+  const wing = await startWing(t);
+  const id = 'whole-engine';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  const main = axis =>
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      "import { planLinearLayout } from '@egret/engine/layout';",
+      "import { parseBitmapFont } from '@egret/engine/bitmapfont';",
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      `    const plan = planLinearLayout({ axis: '${axis}', items: [{ width: 40, height: 20 }, { width: 30, height: 10 }], gap: 5 });`,
+      '    wing.state({ planned: plan.height, font: typeof parseBitmapFont });',
+      "    game.text('engine', { x: 20, y: 20 });",
+      '  }',
+      '});',
+      ''
+    ].join('\n');
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), main('diagonal'));
+  const wrong = await checkProjectEngineUse(dir);
+  assert.equal(wrong.checked, true);
+  assert.ok(
+    wrong.problems.some(problem => /diagonal/.test(JSON.stringify(problem))),
+    JSON.stringify(wrong.problems)
+  );
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), main('vertical'));
+  const right = await checkProjectEngineUse(dir);
+  assert.deepEqual(right.problems, []);
+  if (skip) return;
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'whole-engine'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.state.planned, 35);
+  assert.equal(seen.state.font, 'function');
 });
 
 test('a new game starts from the skeleton of its kind, sized to its stage', t => {
@@ -1511,8 +1577,23 @@ test('a model reached by its API works in the studio through the actions Wing do
   assert.ok(!fs.readdirSync(path.dirname(dir)).some(name => name.startsWith('studio-')), 'no working folder is left');
 });
 
-test('a full roadmap takes no new step, and a step is moved only past one not yet built', t => {
+test('a long roadmap grows, and a step is moved only past one not yet built', t => {
   const dir = tempDir(t, 'roadmap');
+  // A commercial game takes scores of milestones: the roadmap grows past them, and only a broken plan's size is refused.
+  const steps = count => ({
+    milestones: Array.from({ length: count }, (_, index) => ({
+      title: `第${index + 1}步`,
+      build: '',
+      systems: [],
+      done: false
+    }))
+  });
+  assert.equal(editRoadmap(dir, steps(60), { action: 'add', title: '第61步' }).milestones.length, 61);
+  assert.ok(STUDIO_MAX_MILESTONES >= 500);
+  assert.throws(
+    () => editRoadmap(dir, steps(STUDIO_MAX_MILESTONES), { action: 'add', title: '再一步' }),
+    error => error.code === 'ROADMAP_INVALID'
+  );
   const record = {
     milestones: [1, 2, 3, 4, 5, 6, 7, 8].map(step => ({
       title: `第${step}步`,
@@ -1521,10 +1602,6 @@ test('a full roadmap takes no new step, and a step is moved only past one not ye
       done: step === 1
     }))
   };
-  assert.throws(
-    () => editRoadmap(dir, record, { action: 'add', title: '第9步' }),
-    error => error.code === 'ROADMAP_INVALID' && /最多 8 步/.test(error.message)
-  );
   assert.throws(() => editRoadmap(dir, record, { action: 'up', index: 1 }), /不能再往这个方向挪/);
   const moved = editRoadmap(dir, record, { action: 'down', index: 1 });
   const titles = ['第1步', '第3步', '第2步', '第4步', '第5步', '第6步', '第7步', '第8步'];

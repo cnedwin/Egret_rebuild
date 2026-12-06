@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...]
+// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...|studio]
 // Writes the engine as one file, and report.json saying what is in each file and how large it is, with llms.txt and the
 // licences beside them:
 //   egret2d.js    for <script src>; everything is on the global `Egret`, so a game is `Egret.play({ ... })`
@@ -30,6 +30,51 @@ export const SINGLE_FILE_ENTRIES_3D = Object.freeze([
   ...SINGLE_FILE_ENTRIES,
   '@egret/engine/webgl2/world3d',
   '@egret/engine/world3d'
+]);
+/**
+ * The entries `--with studio` adds: every entry of the engine a browser game may import, beyond those of the file.
+ * The WebGPU entries, the WeChat text field and the UI testing kit stay out.
+ */
+export const STUDIO_ENTRIES = Object.freeze([
+  '@egret/engine/animation',
+  '@egret/engine/audio',
+  '@egret/engine/bitmapfont',
+  '@egret/engine/camera',
+  '@egret/engine/input',
+  '@egret/engine/input/gamepad',
+  '@egret/engine/input/hover',
+  '@egret/engine/layout',
+  '@egret/engine/paragraph',
+  '@egret/engine/particles',
+  '@egret/engine/physics2d',
+  '@egret/engine/resources',
+  '@egret/engine/text',
+  '@egret/engine/tilemap',
+  '@egret/engine/ui',
+  '@egret/engine/ui/editing',
+  '@egret/engine/ui/semantics',
+  '@egret/engine/ui/view',
+  '@egret/engine/ui/view-session',
+  '@egret/engine/video',
+  '@egret/engine/web/audio',
+  '@egret/engine/web/editing',
+  '@egret/engine/web/gamepad',
+  '@egret/engine/web/gestures',
+  '@egret/engine/web/hover',
+  '@egret/engine/web/image',
+  '@egret/engine/web/input',
+  '@egret/engine/web/keyboard',
+  '@egret/engine/web/loop',
+  '@egret/engine/web/paragraph',
+  '@egret/engine/web/pointer',
+  '@egret/engine/web/resources',
+  '@egret/engine/web/screen',
+  '@egret/engine/web/semantics',
+  '@egret/engine/web/text',
+  '@egret/engine/web/text-input',
+  '@egret/engine/web/video',
+  '@egret/engine/web/view',
+  '@egret/engine/webgl2'
 ]);
 /** The packages whose entries and private imports the files are made from. */
 const PACKAGES = Object.freeze(['contracts', 'runtime', 'engine']);
@@ -240,12 +285,15 @@ async function main(args) {
         '@egret/engine/ui/semantics',
         '@egret/engine/web/semantics'
       ]
-    ]
+    ],
+    // Every entry a browser game may import, for a game that uses the whole engine through one file, as Egret Wing's
+    // studio games do: the backend-specific hosts, the WeChat text field and the UI testing kit stay out.
+    ['studio', STUDIO_ENTRIES]
   ]);
   const selected = options.with === undefined ? [] : options.with.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
     throw new TypeError(
-      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, or migrate-full.'
+      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, migrate-full, or studio.'
     );
   const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
   const out = path.resolve(options.out);
