@@ -1338,6 +1338,42 @@
       "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
     },
     {
+      "path": "Wing/server/skeletons/survivors/skeleton.json",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/autoplay.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/data.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/main.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/rules.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/scenes/field.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/scenes/screens.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/stage.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/state.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
       "path": "Wing/server/skeletons/tabletop/skeleton.json",
       "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
     },
