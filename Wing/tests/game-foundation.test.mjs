@@ -122,9 +122,17 @@ test('after its self-play, Wing walks through a game as a returning player would
     /To answer its player while it played itself \(\d+ seconds of its time\), the game made \d+ tweens/
   );
   assert.match(feelLine(seen), /^- \*\*手感\*\*：自动试玩时每分钟 \d+ 次动效、\d+ 个音效，半秒内画面有 [\d.]+% 在动/);
-  assert.equal(
+  // On a phone held across, as the game is held, with its pace on a processor four times slower.
+  assert.equal(journey.phone.held, 'landscape');
+  assert.deepEqual(journey.phone.size, { width: 844, height: 390 });
+  assert.equal(journey.phone.on, 'beach');
+  assert.ok(Number.isInteger(journey.phone.fps) && journey.phone.fps > 0, JSON.stringify(journey.phone));
+  assert.ok(fs.statSync(journey.phone.file).size > 2000);
+  assert.ok(seen.shots.some(shot => shot.name === '9-phone.png'));
+  assert.match(describePlaytest(seen), /On a phone held across \(844×390\), `beach` looks as 9-phone\.png shows/);
+  assert.match(
     journeyLine(seen),
-    '- **全流程**：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”，读屏软件能按到 3 个控件（2 个画面一个也按不到）'
+    /^- \*\*全流程\*\*：走过 3 个画面，Esc 能暂停，切到英文后还有 1 处中文，有存档时标题页能“继续”，读屏软件能按到 3 个控件（2 个画面一个也按不到），手机尺寸已截图，处理器慢 4 倍时每秒 \d+ 帧/
   );
   // A screen reader reaches the front's buttons, which Wing names, and nothing on the screens of play.
   assert.deepEqual(

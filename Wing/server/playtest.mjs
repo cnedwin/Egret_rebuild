@@ -313,6 +313,16 @@ export async function playtestGame({
                   file: walked.language.file
                 }
               ]
+            : []),
+          ...(walked.phone?.file
+            ? [
+                {
+                  name: walked.phone.name,
+                  label: '手机',
+                  says: `the screen \`${walked.phone.on}\` on a phone held ${walked.phone.held === 'landscape' ? 'across' : 'upright'}, ${walked.phone.size.width}×${walked.phone.size.height} CSS pixels`,
+                  file: walked.phone.file
+                }
+              ]
             : [])
         ]
       : [];
@@ -574,7 +584,53 @@ async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, a
       .catch(() => {});
   }
   const shell = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || null;
-  return { front, scenes: scenes.map(scene => scene.id), screens, pause, language, shell };
+  const phone = await onAPhone(page, { outDir, scenes, goto }).catch(error => ({
+    skipped: String(error?.message || error).split('\n')[0]
+  }));
+  return { front, scenes: scenes.map(scene => scene.id), screens, pause, language, shell, phone };
+}
+
+/** A phone's screen, held across or upright, in CSS pixels. */
+const PHONE = { landscape: { width: 844, height: 390 }, portrait: { width: 390, height: 844 } };
+
+/** How much slower a low-end phone's processor is taken to be than the machine the playtest runs on. */
+const LOW_END_SLOWDOWN = 4;
+
+/**
+ * The game on a phone: its first screen of play at a phone's size, held as the game is held, pictured; then its frames
+ * a second with the processor slowed as a low-end phone's is. The page goes back to its own size and speed after.
+ */
+async function onAPhone(page, { outDir, scenes, goto }) {
+  const own = page.viewportSize();
+  const design = await page.evaluate(() => ({
+    width: window.__wingController?.runtime?.designWidth || 960,
+    height: window.__wingController?.runtime?.designHeight || 540
+  }));
+  const held = design.width >= design.height ? 'landscape' : 'portrait';
+  const play = scenes.find(scene => scene.pause && !scene.front) ?? scenes.find(scene => !scene.front);
+  if (play) await goto(play.id);
+  await page.setViewportSize(PHONE[held]);
+  await page.waitForTimeout(900);
+  const name = '9-phone.png';
+  const file = path.join(outDir, name);
+  await page.screenshot({ path: file });
+  let fps = null;
+  let session = null;
+  try {
+    session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate: LOW_END_SLOWDOWN });
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+    const started = Date.now();
+    await page.waitForTimeout(2000);
+    const after = await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+    // A headless page draws as fast as it can; a phone shows at most 60 frames a second.
+    fps = Math.min(60, Math.round(((after - before) * 1000) / Math.max(1, Date.now() - started)));
+  } finally {
+    await session?.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+    if (own) await page.setViewportSize(own).catch(() => {});
+  }
+  return { held, size: PHONE[held], on: play?.id ?? null, name, file, fps, slowdown: LOW_END_SLOWDOWN };
 }
 
 async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true }) {
@@ -986,8 +1042,25 @@ export function journeyLines(journey) {
   if (shell?.untranslated?.length) {
     lines.push(`Rows of strings without the other language: ${shell.untranslated.slice(0, 12).join(', ')}.`);
   }
+  const phone = journey.phone;
+  if (phone?.file) {
+    lines.push(
+      `On a phone held ${phone.held === 'landscape' ? 'across' : 'upright'} (${phone.size.width}×${phone.size.height}), \`${phone.on}\` looks as ${phone.name} shows: words must stay readable and buttons large enough for a thumb.${
+        phone.fps !== null
+          ? ` With the processor ${phone.slowdown} times slower, as a low-end phone's, it drew ${phone.fps} frames a second${
+              phone.fps < LOW_END_FPS
+                ? ': it would stutter there. Draw less of what is far or hidden, reuse pictures and nodes, and keep work out of update that need not run every frame'
+                : ''
+            }.`
+          : ''
+      }`
+    );
+  }
   return lines;
 }
+
+/** The frames a second a game should keep on a low-end phone. */
+export const LOW_END_FPS = 30;
 
 /** How little a game may answer its player before Wing says so: feedback and sounds a minute, and the stage moving. */
 export const FEEL_FLOOR = { feedback: 20, sounds: 15, moved: 0.005 };

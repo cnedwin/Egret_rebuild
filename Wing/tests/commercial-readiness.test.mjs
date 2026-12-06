@@ -104,8 +104,8 @@ const state = { score: 0 };
 test('a bare game misses what players expect, and a game built in part is asked for its foundation alone', t => {
   const dir = game(t, { 'src/main.ts': "game.text('开始', { x: 1 });\n" });
   const result = readiness(dir, {});
-  // Feel is judged only once a playtest has seen the game play itself.
-  assert.equal(result.total, READINESS_ITEMS.length - 1);
+  // Feel and a low-end phone are judged only once a playtest has seen the game play itself.
+  assert.equal(result.total, READINESS_ITEMS.length - 2);
   const missing = result.items.filter(item => !item.ok).map(item => item.id);
   for (const id of ['languages', 'front', 'phone', 'saves', 'credits', 'onboarding', 'music', 'tests', 'design']) {
     assert.ok(missing.includes(id), id);
@@ -167,6 +167,18 @@ test('a game with the foundation, its saves, credits, hints, music, sounds, test
   assert.match(item.saw, /^6 feedback effects and 3 sounds a minute of self-play; 0\.1% of the stage moved/);
   assert.equal(
     readiness(dir, { tests, shell: { feel: feel(60, 40, 0.05) } }).items.find(entry => entry.id === 'feel').ok,
+    true
+  );
+  // Once a walk has measured it on a slow processor, a low-end phone counts: under 30 frames a second it stutters.
+  const phone = fps => ({ held: 'landscape', on: 'beach', fps, slowdown: 4 });
+  const slow = readiness(dir, { tests, shell: { phone: phone(18) } });
+  assert.equal(slow.total, 13);
+  const lowEnd = slow.items.find(entry => entry.id === 'lowEnd');
+  assert.equal(lowEnd.ok, false);
+  assert.equal(lowEnd.saw, '18 frames a second on beach with the processor 4 times slower');
+  assert.match(readinessPrompt([lowEnd]), /30 frames a second or more/);
+  assert.equal(
+    readiness(dir, { tests, shell: { phone: phone(60) } }).items.find(entry => entry.id === 'lowEnd').ok,
     true
   );
 });

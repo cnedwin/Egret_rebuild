@@ -20,7 +20,7 @@ export function reviewPictures(seen) {
       ? 0
       : /^5-scene/.test(shot.name)
         ? 1
-        : /^6-screen|^7-language/.test(shot.name)
+        : /^6-screen|^7-language|^9-phone/.test(shot.name)
           ? 2
           : 3;
   return [...shots].sort((a, b) => rank(a) - rank(b)).slice(0, REVIEW_PICTURES);

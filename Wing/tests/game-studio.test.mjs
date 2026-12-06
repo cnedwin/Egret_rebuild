@@ -3033,11 +3033,11 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   // Between the two milestones Wing looked at the game, and the second milestone came with the pictures.
   const second = agent.calls().find(call => call.specification.startsWith('MILESTONE 2 of 2'));
   assert.match(second.specification, /HOW THE GAME LOOKS NOW\. Wing ran your game in a browser/);
-  // Three pictures of it played as a new player would, one of it playing itself, and one of it in English from the
-  // walk after the self-play.
+  // Three pictures of it played as a new player would, one of it playing itself, and from the walk after the
+  // self-play one of it in English and one on a phone.
   assert.deepEqual(
     second.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png']
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
   );
   for (const picture of second.pictures) assert.ok(picture.bytes > 5000, picture.file);
   const reviews = agent.calls().filter(call => call.specification.includes('PLAYTEST'));
@@ -3047,8 +3047,8 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     assert.match(review.specification, new RegExp(`PLAYTEST, round ${index + 1}`));
     assert.match(review.specification, /Frames per second/);
     assert.ok(review.args.includes('resume') && review.args.includes('thread-studio-1'));
-    assert.equal(review.pictures.length, 6);
-    assert.equal(path.basename(review.pictures.at(-1).file), '7-language.png');
+    assert.equal(review.pictures.length, 7);
+    assert.equal(path.basename(review.pictures.at(-1).file), '9-phone.png');
   });
   // Then a session that did not build the game reviews it: it only reads, keeps no session, and gets its pictures
   // before the `-` that gives it the prompt. Its one minor issue asks for no polish.
@@ -3090,7 +3090,7 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   assert.match(review.specification, /compare it with what the creator asked in AGENTS\.md/);
   assert.deepEqual(
     review.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png']
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
   );
   for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);

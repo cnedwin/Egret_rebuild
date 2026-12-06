@@ -96,6 +96,9 @@ export function journeyLine(playtest) {
           const reached = screens.reduce((sum, screen) => sum + (screen.reach?.controls ?? 0), 0);
           return `读屏软件能按到 ${reached} 个控件${silent ? `（${silent} 个画面一个也按不到）` : ''}`;
         })()
+      : '',
+    journey.phone?.fps !== null && journey.phone?.fps !== undefined
+      ? `手机尺寸已截图，处理器慢 ${journey.phone.slowdown} 倍时每秒 ${journey.phone.fps} 帧${journey.phone.fps < 30 ? '（会卡顿）' : ''}`
       : ''
   ].filter(Boolean);
   return parts.length ? `- **全流程**：${parts.join('，')}` : '';

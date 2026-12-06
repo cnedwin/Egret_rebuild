@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
-import { feelIsThin } from './playtest.mjs';
+import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
 
 /** The source of a game's modules under `src/`, each with its path from the folder. */
 function sources(dir) {
@@ -84,6 +84,7 @@ export const READINESS_ITEMS = [
   { id: 'music', label: '音乐' },
   { id: 'sounds', label: '音效' },
   { id: 'feel', label: '手感（动效与音效）' },
+  { id: 'lowEnd', label: '低端手机流畅' },
   { id: 'tests', label: '规则测试' },
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
@@ -186,6 +187,16 @@ export function readiness(dir, known = {}) {
         Math.round(feel.moved * 1000) / 10
       }% of the stage moved in half a second; ${feel.counts.slotActors} slot actors, ${feel.counts.images} bare pictures`,
       'Make every action, hit, gain and loss show and sound: `game.tween`, `game.burst`, `game.shake`, `game.flash`, `wing.juice`, `game.sfx.play`. Place characters and creatures as slot actors (`wing.slot2d`, `wing.act`) so that they breathe, turn, act and flinch.'
+    );
+  }
+  // How it runs on a low-end phone, judged once a walk has measured it.
+  const phone = shown?.phone;
+  if (Number.isFinite(phone?.fps)) {
+    add(
+      'lowEnd',
+      phone.fps >= LOW_END_FPS,
+      `${phone.fps} frames a second on ${phone.on ?? 'the game'} with the processor ${phone.slowdown} times slower`,
+      'Keep a low-end phone at 30 frames a second or more: draw less of what is far or hidden, reuse pictures and nodes rather than making new ones each frame, and keep work out of update that need not run every frame.'
     );
   }
   const tests = known.tests;

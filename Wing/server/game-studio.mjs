@@ -1942,7 +1942,8 @@ function stageReport(seen) {
     ...seen.shell,
     standIns: seen.art?.standIns ?? [],
     hanLeft: seen.journey?.language?.left ?? [],
-    feel: seen.autoplay?.feel
+    feel: seen.autoplay?.feel,
+    phone: seen.journey?.phone
   };
 }
 
