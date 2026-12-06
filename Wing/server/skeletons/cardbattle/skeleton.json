@@ -1,0 +1,15 @@
+{
+  "name": "cardbattle",
+  "title": "A card battler",
+  "flow": "title → battle (each turn the player draws a hand and spends energy on cards: attacks, blocks, draws; the foe shows what it will do next and does it when the turn ends) → reward (one of three cards into the deck) → battle … → end (every battle won, or the player's health gone; the record kept)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the cards and foes, the deck, draw pile, hand and discard, energy, health and block, the foe and its next move, the battle of the run, the record) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (the cards, the foes and their moves, the starting deck), loaded into the state; the hand size, energy, health and battles of a run are tuning.",
+    "src/rules.ts": "Drawing and shuffling, the energy a card costs and what it does, the foe's moves in turn, winning and losing a battle, the cards a win offers, and how a fair player chooses by the foe's intent.",
+    "src/scenes/screens.ts": "The title, the reward after a won battle and the end of the run with the record.",
+    "src/scenes/battle.ts": "The battle: the foe with its health and intent, the player's health, block and energy, the hand to tap and the end of the turn.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): it blocks a coming blow, else attacks, ends its turn, and takes the first reward."
+  }
+}

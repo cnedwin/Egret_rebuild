@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Card battlers start from a skeleton of their own",
+    "body": "A card battler over a match-three board, made from a game of the demo library, started from the table skeleton: four seats taking turns to shed a matching card. Its agent had to tear that out before writing its battles. A game whose kind is cards now starts from a card battler: cards, foes and a starting deck in tables, a hand drawn each turn and energy to spend on attacks, blocks and draws, a foe that shows its next move, one of three cards for the deck after a won battle, and a self-play that blocks a coming blow and otherwise attacks. Mahjong, poker and other table games still start from the table."
+  },
+  "zh": {
+    "title": "卡牌对战游戏有了自己的骨架",
+    "body": "用演示库里的一款卡牌对战加三消游戏做测试时，它从牌桌骨架开始：四个座位轮流打出同色或同点的牌，Agent 写战斗之前得先把这些拆掉。现在卡牌类游戏从卡牌对战骨架开始：数据表里有卡牌、敌人和起手牌组；每回合摸一手牌，用能量打出攻击、格挡和摸牌；敌人会亮出下一步行动；赢下一场战斗后从三张牌里选一张加入牌组；自动试玩在敌人要攻击时先格挡，否则就进攻。麻将、扑克等桌游仍从牌桌骨架开始。"
+  }
+}

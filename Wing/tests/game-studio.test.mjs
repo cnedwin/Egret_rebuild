@@ -345,6 +345,7 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'levels',
     'action3d',
     'tabletop',
+    'cardbattle',
     'deduction'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
@@ -364,7 +365,8 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
   // A game at a table starts from the table, not from levels of walls and pickups.
   assert.equal(skeletonFor({ genres: ['tabletop', 'timing'] }), 'tabletop');
-  assert.equal(skeletonFor({ genres: ['cards'] }), 'tabletop');
+  // A card battler draws a hand and spends energy against a foe: it is no game at a table.
+  assert.equal(skeletonFor({ genres: ['cards', 'puzzle', 'tabletop'] }), 'cardbattle');
   assert.equal(skeletonFor({ genres: ['deduction'] }), 'deduction');
 
   const dir = tempDir(t, 'studio-skeleton');
@@ -2318,6 +2320,7 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     adventure: 'xp',
     levels: 'picked',
     tabletop: 'played',
+    cardbattle: 'played',
     deduction: 'collected',
     action3d: 'defeated'
   };
