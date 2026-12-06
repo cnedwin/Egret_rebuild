@@ -209,10 +209,13 @@ export async function playtestGame({
       };
     }
     const shots = [];
+    const overlaps = new Map();
+    const promised = new Map();
     const shoot = async index => {
       const file = path.join(outDir, PLAYTEST_SHOTS[index].name);
       await page.screenshot({ path: file });
       shots.push({ ...PLAYTEST_SHOTS[index], file });
+      await readWords(page, { overlaps, promised }, PLAYTEST_SHOTS[index].name);
     };
     const hold = async (key, ms) => {
       await page.keyboard.down(key);
@@ -282,6 +285,9 @@ export async function playtestGame({
       autoplaySeconds > 0
         ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs })
         : null;
+    for (const pair of autoplay?.overlaps || [])
+      if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
+    for (const seen of autoplay?.promised || []) if (!promised.has(seen.words)) promised.set(seen.words, seen);
     return {
       shots: [...shots, ...(autoplay?.sceneShots || []), ...(autoplay?.shot ? [autoplay.shot] : [])],
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
@@ -291,6 +297,8 @@ export async function playtestGame({
       events: seen.events,
       changed: Math.round(changed * 100) / 100,
       buttons,
+      overlaps: [...overlaps.values()].slice(0, 8),
+      promised: [...promised.values()].slice(0, 8),
       ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
@@ -367,11 +375,70 @@ export function stateSeries(samples) {
 }
 
 /**
+ * Words that tell the player of work still to come: a stand-in screen's "this opens in a later stage". All three games
+ * a benchmark made showed such words while they were built (将於第五階段加入, 将在后续开放, 后续卷 · 待展), as the
+ * stand-ins of later milestones are asked to say what will come there.
+ */
+const PROMISED_LATER = new RegExp(
+  [
+    '(?:将|將|会|會)(?:在|于|於)?[^。，,.!！]{0,8}(?:后续|後續|阶段|階段|版本|里程碑|之后|之後|以后|以後)[^。，,.!！]{0,4}(?:加入|开放|開放|展开|展開|推出|上线|上線|实装|實裝|实现|實現|提供|解锁|解鎖)',
+    '敬请期待|敬請期待|即将(?:开放|推出|上线)|即將(?:開放|推出|上線)|(?:尚未|暂未|暫未)(?:开放|開放|实现|實現)',
+    '(?:^|[·・|\\s])待(?:展|开放|開放|实现|實現)(?:$|[·・|\\s])',
+    'coming soon|(?:will be|to be) (?:added|built|unlocked|available) (?:in|with) (?:a |the )?(?:later|next|future)',
+    'in a (?:later|future) (?:milestone|stage|phase|version|update)'
+  ].join('|'),
+  'i'
+);
+
+/** Whether words on a game's screen tell the player of work still to come. */
+export function promisesLater(words) {
+  return PROMISED_LATER.test(String(words));
+}
+
+/**
+ * Adds what the game shows now to `seen`, each once, with where it was seen: the words it draws over other words
+ * (`getTextOverlaps` of the runtime) to `overlaps`, and its words that tell of work still to come to `promised`.
+ */
+async function readWords(page, { overlaps, promised }, where) {
+  const shown = await page
+    .evaluate(() => ({
+      pairs: window.__wingController?.getTextOverlaps?.() || [],
+      words: window.__wingController?.getShownWords?.() || []
+    }))
+    .catch(() => ({ pairs: [], words: [] }));
+  for (const pair of shown.pairs) {
+    const key = pair.a + '|' + pair.b;
+    if (!overlaps.has(key)) overlaps.set(key, { a: pair.a, b: pair.b, where });
+  }
+  for (const words of shown.words) {
+    const said = String(words).slice(0, 40);
+    if (!promised.has(said) && promisesLater(words)) promised.set(said, { words: said, where });
+  }
+}
+
+/**
+ * Waits until two pictures of the page a fifth of a second apart are the same, or `ms` have passed: a screen that just
+ * opened may still flash or fade in, and one that moves for ever is pictured as it is when the time is up.
+ */
+async function settle(page, ms = 1500) {
+  const until = Date.now() + ms;
+  let last = await page.screenshot();
+  while (Date.now() < until) {
+    await page.waitForTimeout(200);
+    const now = await page.screenshot();
+    if (now.equals(last)) return;
+    last = now;
+  }
+}
+
+/**
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
 async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs }) {
   const errors = [];
+  const overlaps = new Map();
+  const promised = new Map();
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(timeoutMs);
   page.on('pageerror', error => errors.push(String(error?.message || error)));
@@ -441,6 +508,7 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
           const name = `5-scene-${sceneShots.length + 1}.png`;
           const file = path.join(outDir, name);
           await page.screenshot({ path: file });
+          await readWords(page, { overlaps, promised }, name);
           settledAt = Date.now() + 1000;
           sceneShots.push({
             name,
@@ -471,8 +539,12 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
     );
     for (const id of await page.evaluate(() => [...(window.__wingPlaytestScenes || [])])) reached.add(id);
+    // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash, dimmed
+    // all over, as the end is read the moment it is reported.
+    if (ended) await settle(page);
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
+    await readWords(page, { overlaps, promised }, '4-autoplay.png');
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     return {
@@ -485,6 +557,8 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
       scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
       unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
       lowestFps,
+      overlaps: [...overlaps.values()],
+      promised: [...promised.values()],
       sceneShots,
       shot: {
         name: '4-autoplay.png',
@@ -515,8 +589,19 @@ export function describePlaytest(
     of = 0
   } = {}
 ) {
+  // The stand-ins of later milestones say what will come there: their words are wrong only once the game is whole.
+  const promised = built && built < of ? [] : report.promised || [];
   return [
     `PLAYTEST, round ${round}. ${seenLines(report, { width, height, names }).join('\n')}`,
+    ...(promised.length
+      ? [
+          `Words on the screen that still tell the player of work to come: ${promised
+            .map(seen => `「${seen.words}」 (${pictureOf(report, seen.where)})`)
+            .join(
+              ', '
+            )}. The game is to be whole now: build what they promise, or take them out with what leads to them. Words of the game's own story are not meant.`
+        ]
+      : []),
     edit
       ? 'Look at each picture as the creator would, and compare it with what the creator asked in AGENTS.md. Does the change show, and does it work? Does the player character still answer the input? Is anything that worked before now broken, unreadable, overlapping, off-screen, too small or too dark?'
       : built && built < of
@@ -539,6 +624,12 @@ export function describeLook(
     `HOW THE GAME LOOKS NOW. ${seenLines(report, { width, height, names }).join('\n')}`,
     'Fix what these show to be broken while you build this milestone.'
   ].join('\n');
+}
+
+/** The picture of a playtest named `where`, as the agent is told of it: by its number. */
+function pictureOf(report, where) {
+  const at = (report.shots || []).findIndex(shot => shot.name === where);
+  return at >= 0 ? `picture ${at + 1}` : where;
 }
 
 /** What a playtest saw, line by line: the pictures, the errors, the frame rate, the change and the game's reports. */
@@ -566,6 +657,13 @@ function seenLines(report, { width, height, names }) {
             ? `Nothing Wing could see changed after ${dead.join(', ')}: neither what the game reported nor what it shows.`
             : 'The game answered each.'
         }`
+      );
+    }
+    if (report.overlaps?.length) {
+      lines.push(
+        `Words the game draws over other words, so that neither reads: ${report.overlaps
+          .map(pair => `「${pair.a}」 over 「${pair.b}」 (${pictureOf(report, pair.where)})`)
+          .join(', ')}. Move one of each pair, shorten it or give the screen more room.`
       );
     }
     lines.push(`What the game last reported with wing.state: ${JSON.stringify(report.state || {}).slice(0, 600)}`);

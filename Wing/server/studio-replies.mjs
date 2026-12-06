@@ -82,6 +82,28 @@ export function studioProjectLine(modules, slots = []) {
 /** At most how many model slots of a new 3D game the cloud 3D service makes at once (`fillModelSlots`). */
 export const MODELS_MADE_AT_ONCE = 8;
 
+/** At most how many lines of a game's characters the voice service says at once (`fillVoiceSlots`). */
+export const VOICE_LINES_AT_ONCE = 40;
+
+/** Whether a slot is a character's line with words to say and no voice yet. */
+export function waitsForVoice(slot) {
+  return slot?.kind === 'audio_voice' && Boolean(String(slot.line ?? '').trim()) && !slot.url;
+}
+
+/**
+ * What the reply says of a game's lines that have no voice yet: that `service` (`elevenlabs` or `minimax`) speaks
+ * them next, or that they are shown as text until the creator sets one up. Empty when there are none.
+ */
+export function voiceLinesLine(slots = [], service = null) {
+  const waiting = slots.filter(waitsForVoice).length;
+  if (!waiting) return '';
+  return service
+    ? `- **配音**：${waiting} 句台词，接下来用 ${service === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax'} 配音${
+        waiting > VOICE_LINES_AT_ONCE ? `（先配前 ${VOICE_LINES_AT_ONCE} 句）` : ''
+      }`
+    : `- **配音**：${waiting} 句台词还没有声音，游戏里以文字显示；在「AI 模型中心」配置 ElevenLabs 或 MiniMax 后，可以为它们配音`;
+}
+
 /** Whether a slot is a 3D model slot that has no model yet: neither one made for it nor one given by its address. */
 export function waitsForModel(slot) {
   return slot?.kind === 'model3d' && !slot.glbUrl && !/\.(?:glb|gltf)(?:$|\?)/i.test(String(slot.url || ''));

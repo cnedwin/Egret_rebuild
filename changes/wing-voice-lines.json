@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing lets a game's characters speak their lines",
+    "body": "A game made in Egret Wing could hold pictures, models, sound effects and music, but its characters could not speak: the mahjong game of the demo library has its three players greet, call their tiles and win aloud. A game now declares each line a character says as a voice slot, with its words and how the voice sounds, and says it with wing.say where it happens; a line not yet voiced is silent and shown as text. After a game is made, the voice service set up in AI Center, ElevenLabs or MiniMax, speaks its lines, and MiniMax's international voices are picked by the description. The reply says how many lines wait for a voice, the art panel shows each line's words, and the agent is told of a line the code says without declaring it or without its words."
+  },
+  "zh": {
+    "title": "Egret Wing 让游戏里的角色说出台词",
+    "body": "在 Egret Wing 里做的游戏可以有图片、模型、音效和音乐，角色却不能开口：演示库里的麻将游戏，三位牌友会打招呼、喊吃碰、喊胡。现在游戏把角色说的每句台词声明为一个配音槽位，写明台词内容和声音的样子，在对应的时刻用 wing.say 说出；还没配音的台词不出声，并以文字显示。游戏做好后，「AI 模型中心」里配置的配音服务（ElevenLabs 或 MiniMax）为这些台词配音，MiniMax 国际版的音色会按描述挑选。回复会说明还有几句台词在等配音，美术面板会显示每句台词的内容；代码说了却没声明、或没写台词内容的台词，都会告诉 Agent。"
+  }
+}

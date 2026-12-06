@@ -1,0 +1,15 @@
+{
+  "name": "tabletop",
+  "title": "A game at a table",
+  "flow": "title → table (four seats take turns; the player plays from their hand, three computer players by their styles) → result of the hand → table … → end (the hands of a game are played; the seats are ranked, and the record kept)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the deck, each seat's hand, the pile, whose turn, the scores, the hand of the game, the record) and what is reported to Wing.",
+    "src/data.ts": "The content as tables the creator can edit (the seats and their styles, the suits and ranks of the pieces), loaded into the state; the hands of a game and the hand size are tuning.",
+    "src/rules.ts": "Dealing, what may be played on the pile, playing and drawing, how each computer player chooses by its style, how a hand ends and is scored, and when the game does. A stand-in game: match the colour or the number.",
+    "src/scenes/screens.ts": "The title, the result of a hand and the end with the standings and the record.",
+    "src/scenes/table.ts": "The table: the seats around it, the player's hand to tap, the pile and the deck; the computer players take their turns in time.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): the player's seat plays as a fair player would, the first piece it may play, drawing when it has none."
+  }
+}

@@ -146,7 +146,7 @@ export function projectSlots(dir, projectId) {
 }
 
 /** The kinds of slot Wing knows: a picture, a Spine skeleton, a 3D model, a sound and a piece of music. */
-export const SLOT_KINDS = ['sprite2d', 'spine2d', 'model3d', 'audio_sfx', 'audio_bgm'];
+export const SLOT_KINDS = ['sprite2d', 'spine2d', 'model3d', 'audio_sfx', 'audio_bgm', 'audio_voice'];
 
 const literal = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -163,11 +163,13 @@ export function normalizeSlot(slot, mode = '2d') {
     [slot.kind, type].find(value => SLOT_KINDS.includes(value)) ??
     (/-bgm$/.test(id)
       ? 'audio_bgm'
-      : Array.isArray(slot.sounds) || /^sfx-|-sfx$/.test(id)
-        ? 'audio_sfx'
-        : mode === '3d'
-          ? 'model3d'
-          : 'sprite2d');
+      : /^voice-/.test(id)
+        ? 'audio_voice'
+        : Array.isArray(slot.sounds) || /^sfx-|-sfx$/.test(id)
+          ? 'audio_sfx'
+          : mode === '3d'
+            ? 'model3d'
+            : 'sprite2d');
   return {
     ...rest,
     ...(type !== undefined && !SLOT_KINDS.includes(type) ? { type } : {}),
@@ -262,10 +264,13 @@ function joinedFromKinds(argument) {
 export function slotCalls(code) {
   const text = withoutComments(String(code ?? ''));
   const calls = [];
-  for (const match of text.matchAll(/\.(slot2d|slot3d|asset)\(\s*/g)) {
+  // A line a character says, `wing.say('voice-…')`, is a call of its slot as a picture or a model is.
+  for (const match of text.matchAll(/\.(slot2d|slot3d|asset)\(\s*|\b(?:wing|w)(\.say)\(\s*/g)) {
     const start = match.index + match[0].length;
     const quote = text[start];
-    const call = { call: match[1], at: match.index };
+    const call = match[2]
+      ? { call: 'say', at: match.index + match[0].indexOf('.say') }
+      : { call: match[1], at: match.index };
     const end = quote && `'"\``.includes(quote) ? text.indexOf(quote, start + 1) : -1;
     if (end < 0) {
       const kinds = joinedFromKinds(firstArgument(text, start));
@@ -348,7 +353,9 @@ export function reconcileSlots(slots, code, mode) {
   const text = withoutComments(String(code ?? ''));
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
   const read = slotCalls(text);
-  const calls = read.filter(call => !call.unread);
+  // A line said is no picture or model: it does not make a slot one.
+  const calls = read.filter(call => !call.unread && call.call !== 'say');
+  const said = read.filter(call => !call.unread && call.call === 'say');
   // A slot call given its name in a variable shows a slot of a kind whose names the code builds, or one it quotes.
   const kinds = joinedKinds(text);
   const unread = name => read.some(call => call.unread && call.call === name);
@@ -368,7 +375,9 @@ export function reconcileSlots(slots, code, mode) {
   for (const slot of normalizeSlots(slots, mode)) {
     if (!slot || typeof slot !== 'object' || !slot.id) continue;
     if (slot.kind === 'audio_bgm') kept.push(slot);
-    else if (slot.kind === 'audio_sfx') {
+    else if (slot.kind === 'audio_voice') {
+      if (quoted(slot.id) || said.some(call => slotReached(slot.id, call))) kept.push(slot);
+    } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
       if (sounds.some(quoted)) kept.push(slot);
     } else {

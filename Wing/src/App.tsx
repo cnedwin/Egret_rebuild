@@ -4778,7 +4778,9 @@ export default function App() {
                     const kindLabel = isAudio
                       ? kind === 'audio_bgm'
                         ? '🎵 关卡配乐'
-                        : '🔊 游戏音效'
+                        : kind === 'audio_voice'
+                          ? `🗣️ 台词配音${slot.line ? `：「${slot.line}」` : ''}`
+                          : '🔊 游戏音效'
                       : is3d
                         ? '🧊 3D 网格'
                         : projectIs3d

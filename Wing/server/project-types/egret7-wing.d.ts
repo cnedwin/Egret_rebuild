@@ -186,6 +186,12 @@ export interface WingContext<Game = PlayGame> {
    */
   slot3d(slotId: string, options?: WingSlot3dOptions): PlayThing3D;
   /**
+   * Says a character's line: plays the file of the voice slot (`audio_voice`, its words in `line`), cutting off the
+   * line said before it. Returns whether a file played; a slot not voiced yet is silent, so show the line as text too.
+   * Write the slot's name in the call, as `wing.say('voice-mei-pong')`.
+   */
+  say(slotId: string, options?: { readonly volume?: number }): boolean;
+  /**
    * What a thing does now: `'attack'`, `'hit'`, `'die'`, `'jump'`, `'cheer'`, or a move of the game's own. The game
    * still animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise
    * makes the move by itself: a lunge, a flinch, a fall, a hop. `'die'` leaves a model fallen until `'idle'`. Walking

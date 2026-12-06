@@ -162,6 +162,8 @@ function createWingController(mode, initialConfig) {
   const tableListeners = new Map();
   const slotHolders = new Map();
   const audioSlotUrls = new Map();
+  /** The line a character is saying (`wing.say`): one at a time, the next cuts it off. */
+  let voiceLine = null;
   /** The sounds an audio slot replaces, when its definition names them; `sfx-<name>` replaces `<name>` otherwise. */
   const slotSounds = { ...(initialConfig.sounds || {}) };
   /**
@@ -296,6 +298,11 @@ function createWingController(mode, initialConfig) {
   let heroShieldTimer = 0;
   const sceneDefs = new Map();
   let activeSceneId = null;
+  // The screen whose setup ran last (`wing.scenes.start`), how many setups have run, and whether a change of screen
+  // is being set up a second time.
+  let readySceneId = null;
+  let sceneSetups = 0;
+  let sceneRetried = false;
   const funnelEvents = [];
   const activeTelegraphs = [];
   let activeDraftOverlay = null;
@@ -611,6 +618,81 @@ function createWingController(mode, initialConfig) {
       const y = rect.top + middle.y * scaleY;
       if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) continue;
       out.push({ words: String(rec.label || '').replace(/^按钮: /, ''), x, y });
+    }
+    return out;
+  }
+
+  /** The outermost container a display object sits in. */
+  function rootOf(node) {
+    let at = node;
+    while (at?.parent) at = at.parent;
+    return at;
+  }
+
+  /** Whether a display object and every container it sits in are shown, on the stage the game's interface is on. */
+  function shownOnStage(node) {
+    for (let at = node; at; at = at.parent) {
+      if (at.isDisposed || at.removed || at.visible === false || (typeof at.alpha === 'number' && at.alpha <= 0.05)) {
+        return false;
+      }
+    }
+    const ui = runtime.rawGame?.ui;
+    return !ui || rootOf(node) === rootOf(ui);
+  }
+
+  /** The words the game shows on the stage now, its texts and its buttons' labels, each once, for a playtest to read. */
+  function getShownWords() {
+    const out = [];
+    for (const rec of entities.values()) {
+      const n = rec.kind === 'text' ? rec.node : rec.kind === 'button' ? rec.node?.label : null;
+      if (!n || !shownOnStage(n)) continue;
+      const words = String(n.text ?? '').trim();
+      if (words && !out.includes(words)) out.push(words);
+      if (out.length === 120) break;
+    }
+    return out;
+  }
+
+  /**
+   * The words the game shows over other words now, for a playtest to tell: each pair of shown texts whose boxes on the
+   * stage cross by at least a third of the smaller box. The same words twice, as a shadow or an outline is drawn, are
+   * no pair. At most eight.
+   */
+  function getTextOverlaps() {
+    const boxes = [];
+    for (const rec of entities.values()) {
+      const n = rec.node;
+      if (rec.kind !== 'text' || !n || !shownOnStage(n)) continue;
+      const words = String(n.text ?? '').trim();
+      if (!words) continue;
+      try {
+        const bounds = n.getBounds();
+        if (!(bounds?.width > 0) || !(bounds?.height > 0)) continue;
+        const from = n.localToGlobal(bounds.x, bounds.y);
+        const to = n.localToGlobal(bounds.x + bounds.width, bounds.y + bounds.height);
+        boxes.push({
+          words,
+          left: Math.min(from.x, to.x),
+          top: Math.min(from.y, to.y),
+          right: Math.max(from.x, to.x),
+          bottom: Math.max(from.y, to.y)
+        });
+      } catch {
+        // A text not drawn yet has no box.
+      }
+    }
+    const area = box => (box.right - box.left) * (box.bottom - box.top);
+    const out = [];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (a.words === b.words) continue;
+        const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (width <= 0 || height <= 0 || width * height < Math.min(area(a), area(b)) / 3) continue;
+        out.push({ a: a.words.slice(0, 24), b: b.words.slice(0, 24) });
+        if (out.length === 8) return out;
+      }
     }
     return out;
   }
@@ -1585,6 +1667,25 @@ function createWingController(mode, initialConfig) {
       return placeholder;
     },
     /**
+     * Says a character's line: plays the file of the voice slot `slotId`, cutting off the line said before it, at the
+     * volume asked (1 unless given; 0 says nothing). Returns whether a file played: a slot not voiced yet is silent,
+     * so the game shows the line as text too.
+     */
+    say(slotId, options = {}) {
+      const url = audioSlotUrls.get(String(slotId));
+      const volume = Math.max(0, Math.min(1, Number(options?.volume ?? 1)));
+      if (!url || !volume || typeof Audio === 'undefined') return false;
+      try {
+        if (voiceLine) voiceLine.pause();
+        voiceLine = new Audio(url);
+        voiceLine.volume = 0.9 * volume;
+        voiceLine.play().catch(() => {});
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    /**
      * What a thing does now: 'attack', 'hit', 'die', 'jump', 'cheer', or a move of the game's own. The game still
      * animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise makes
      * the move by itself: a lunge, a flinch, a fall, a hop. 'die' leaves a model fallen until 'idle'. Walking and
@@ -1916,9 +2017,12 @@ function createWingController(mode, initialConfig) {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
           currentScene: activeSceneId
         });
+        const id = activeSceneId;
         if (cur?.setup) {
           await cur.setup(wrappedGame || runtime.wrappedGame, wing);
         }
+        sceneSetups += 1;
+        readySceneId = id;
       },
       async goto(nextSceneId) {
         if (!sceneDefs.has(nextSceneId)) return;
@@ -1929,12 +2033,32 @@ function createWingController(mode, initialConfig) {
           currentScene: activeSceneId
         });
         if (runtime.rawGame && !runtime.replaying) {
+          const setups = sceneSetups;
           await runtime.rawGame.restart();
+          if (activeSceneId !== nextSceneId) return;
+          // A game that sets its screens up without `start` shows this one now.
+          if (sceneSetups === setups) readySceneId = nextSceneId;
+          // A second change in the frame of the first joins its restart, which set up the first screen: a table's
+          // update went to the result and its self-play on to the next hand, and the table's update then ran on
+          // texts its setup had not made. This screen is set up by a restart of its own.
+          else if (readySceneId !== nextSceneId && !sceneRetried) {
+            sceneRetried = true;
+            try {
+              await runtime.rawGame.restart();
+            } finally {
+              sceneRetried = false;
+            }
+          }
+        } else {
+          // A replay changes the screen without a restart, as before.
+          readySceneId = nextSceneId;
         }
       },
       step(dt, wrappedGame) {
         const cur = activeSceneId ? sceneDefs.get(activeSceneId) : null;
-        if (cur?.update) {
+        // A screen is updated once its setup has run: not on what the screen before it left, nor before it is made.
+        // A game that never calls `start` is updated as before.
+        if (cur?.update && (sceneSetups === 0 || activeSceneId === readySceneId)) {
           cur.update(dt, wrappedGame || runtime.wrappedGame, wing);
         }
       },
@@ -3018,6 +3142,8 @@ function createWingController(mode, initialConfig) {
     stepInstrumentation,
     getEntityScreenBoxes,
     getButtonTargets,
+    getTextOverlaps,
+    getShownWords,
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

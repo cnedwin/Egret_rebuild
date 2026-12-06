@@ -39,6 +39,7 @@ import {
   describePlaytest,
   endedState,
   playtestGame,
+  promisesLater,
   settingButton,
   stateSeries,
   thumbnailOf
@@ -336,7 +337,16 @@ test('an edit is asked to fix only the art problems it brings', async t => {
 
 test("every skeleton keeps to the engine's declarations", async t => {
   const { checkProjectEngineUse } = await import('../server/engine-check.mjs');
-  for (const name of ['strategy', 'strategy3d', 'management', 'adventure', 'levels', 'action3d']) {
+  for (const name of [
+    'strategy',
+    'strategy3d',
+    'management',
+    'adventure',
+    'levels',
+    'action3d',
+    'tabletop',
+    'deduction'
+  ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
     prepareStudioWorkspace({ dir, mode: name.endsWith('3d') ? '3d' : '2d', brief: name, skeleton: name });
     const checked = await checkProjectEngineUse(dir);
@@ -352,6 +362,10 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   assert.equal(skeletonFor({ genres: ['shooter'] }), 'levels');
   assert.equal(skeletonFor({ mode: '3d', genres: ['strategy'] }), 'strategy3d');
   assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
+  // A game at a table starts from the table, not from levels of walls and pickups.
+  assert.equal(skeletonFor({ genres: ['tabletop', 'timing'] }), 'tabletop');
+  assert.equal(skeletonFor({ genres: ['cards'] }), 'tabletop');
+  assert.equal(skeletonFor({ genres: ['deduction'] }), 'deduction');
 
   const dir = tempDir(t, 'studio-skeleton');
   const prepared = prepareStudioWorkspace({
@@ -445,6 +459,25 @@ test('what an agent made is read from its folder, and its art settled once', asy
   assert.deepEqual(spec.tables, { shells: { label: '贝壳', rows: [] } });
   assert.match(spec.code, /place\(game, wing\.asset\('fish'\)\)/);
   assert.equal(spec.slots.find(slot => slot.id === 'escape').file, undefined);
+});
+
+test('a game is of the kind its description names, however often a passing word of another kind comes', () => {
+  // Descriptions of three games of the demo library, cut short.
+  const mahjong =
+    '做一款台湾十六张麻将游戏。雨夜的牌室里，你和三位电脑牌友打牌：每人十六张，庄家十七张先打；能吃、碰、槓或胡。阿德看牌河、重防守，小美看准时机就吃碰。牌面用代码画成象牙白釉面、深青牌底。';
+  const rally =
+    '做一款 3D 卡丁车赛车游戏。八位车手在山水环道上同场竞速：转向时按住漂移，冲过加速带、从木坡道起跳都能加速；撞开红灯笼拿道具。';
+  const inquest =
+    '做一款宋代刑侦推理游戏。每一案是一幅长卷：点人、点物，翻文书和账簿，把关键的人名、器物、痕迹收进词囊；卷宗逐页填空，提示分三级，永远不给答案。';
+  assert.equal(classifyGenres(mahjong)[0], 'tabletop');
+  assert.equal(classifyGenres(rally)[0], 'driving');
+  assert.equal(classifyGenres(inquest)[0], 'deduction');
+  // A word that recurs counts each time; one character, part of many words, once.
+  assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
+  assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
+  // The genes of the new kinds.
+  const offered = rankGenes({ genres: ['deduction'] }).map(entry => entry.gene.id);
+  for (const id of ['hints-undo', 'branching-choices', 'collection-book']) assert.ok(offered.includes(id), id);
 });
 
 test('genes are offered by how they fit the game and by what the creator adopted and dismissed', () => {
@@ -1141,6 +1174,62 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
 });
 
+test("a game's lines are voiced after it is made, and a line the code says without its words is told", async t => {
+  const voiced = [];
+  const elevenlabs = await modelServiceStandIn(t, {
+    'POST /text-to-speech/JBFqnCBsd6RMkjVDRZzb': body => {
+      voiced.push(body.text);
+      return Buffer.from(`ID3 ${body.text}`);
+    }
+  });
+  const wing = await startWing(t, { elevenlabs: { apiKey: 'e', baseUrl: elevenlabs.base } });
+  const dir = path.join(wing.gamesRoot, 'mahjong');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'mahjong', title: '雀室', mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'voice-mei-pong', kind: 'audio_voice', label: '小美·碰', line: '碰！', prompt: '活泼的年轻女孩' },
+        { id: 'voice-chen-win', kind: 'audio_voice', label: '老陈·胡', line: '胡了，清一色！', prompt: '老先生' },
+        { id: 'voice-ade-hello', kind: 'audio_voice', label: '阿德·招呼', line: '', prompt: '沉稳的中年人' },
+        { id: 'sfx-tile', kind: 'audio_sfx', sounds: ['tile'] }
+      ]
+    })
+  );
+  const tried = await wing.app.orchestrator.fillVoiceSlots('mahjong');
+  assert.deepEqual(voiced, ['碰！', '胡了，清一色！']);
+  assert.deepEqual(
+    tried.map(entry => entry.id),
+    ['voice-mei-pong', 'voice-chen-win']
+  );
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  const pong = slots.find(slot => slot.id === 'voice-mei-pong');
+  assert.match(pong.url, /^\/games-live\/mahjong\/assets\/voice-mei-pong-\d+\.mp3$/);
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(pong.url)), 'utf8'), 'ID3 碰！');
+  // A voiced line is not said again.
+  assert.deepEqual(await wing.app.orchestrator.fillVoiceSlots('mahjong'), []);
+
+  // The agent hears of a line the code says that is not declared, of one with no words, and of a name in a variable.
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'table.ts'),
+    "wing.say('voice-mei-pong');\nwing.say('voice-mei-chow');\nwing.say(line.id);\n"
+  );
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({ title: '雀室', slots: JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots })
+  );
+  const problems = slotProblems(dir).join('\n');
+  assert.match(problems, /says the line `voice-mei-chow`, which wing\.game\.json does not declare/);
+  assert.match(problems, /says a line whose slot's name is in a variable/);
+  assert.match(problems, /The voice slot `voice-ade-hello` has no `line`/);
+  assert.doesNotMatch(problems, /says the line `voice-mei-pong`/);
+});
+
 test('Meshy rigs a figure as a biped with five moves of its library, and a model it cannot rig stays as made', async t => {
   let made = 0;
   const moves = ['Idle', 'Casual_Walk', 'Attack', 'Hit_Reaction', 'Dead'];
@@ -1642,6 +1731,36 @@ test('each system of a plan is judged by the value its check names while the gam
   assert.match(looked, /never showed while playing itself: officers, diplomacy/);
   assert.match(looked, /the frames per second fell to 18: as the world fills up the game stutters/);
 
+  // Words drawn over other words are named, with the picture they were seen in.
+  const crossed = describePlaytest({
+    shots: [{ name: '1-opening.png', says: 'after about 1 second' }],
+    fps: 60,
+    changed: 0.2,
+    overlaps: [{ a: '小美', b: '台湾十六张麻将', where: '1-opening.png' }]
+  });
+  assert.match(
+    crossed,
+    /Words the game draws over other words, so that neither reads: 「小美」 over 「台湾十六张麻将」 \(picture 1\)\./
+  );
+  assert.doesNotMatch(looked, /Words the game draws over other words/);
+
+  // Words that promise work to come are named once the game is whole, and not while later milestones are stand-ins.
+  const promising = {
+    shots: [
+      { name: '1-opening.png', says: 'after about 1 second' },
+      { name: '5-scene-2.png', says: 'while the game played itself' }
+    ],
+    fps: 60,
+    changed: 0.2,
+    promised: [{ words: '车手选择将在后续开放。', where: '5-scene-2.png' }]
+  };
+  assert.match(
+    describePlaytest(promising),
+    /Words on the screen that still tell the player of work to come: 「车手选择将在后续开放。」 \(picture 2\)\. The game is to be whole now/
+  );
+  assert.match(describePlaytest(promising, { built: 6, of: 6 }), /still tell the player of work to come/);
+  assert.doesNotMatch(describePlaytest(promising, { built: 2, of: 6 }), /still tell the player of work to come/);
+
   // A check that counts feedback or self-play steps, or one two systems share, is sent back to the plan.
   const counted = planCheckProblems({
     systems: [
@@ -2077,6 +2196,32 @@ test('a playtest passes over the buttons that change settings or leave the game'
     assert.equal(settingButton(words), false, words);
 });
 
+test('a playtest knows the words a stand-in uses to tell the player of work to come', () => {
+  // Words three games a benchmark made showed their players while they were built.
+  for (const words of [
+    '跨賽程戰績與存檔將於第五階段加入。',
+    '当前驾驶：赤燕。车手选择将在后续开放。',
+    '本卷将在后续阶段展开。',
+    '「染缸余墨」将在下一阶段展开。',
+    '后续卷 · 待展',
+    '终卷判词 · 待展',
+    '敬请期待',
+    'Online play: coming soon',
+    'Trading will be added in a later milestone.'
+  ])
+    assert.equal(promisesLater(words), true, words);
+  // Words of a game's own story, its stages and its waiting are not such words.
+  for (const words of [
+    '首领进入第二阶段',
+    '第三阶段：决赛圈',
+    '等待展示',
+    '首案进度自动保存 · 后续案件与终判随卷展开',
+    '下一波将在 10 秒后到来',
+    'Next stage: the canyon'
+  ])
+    assert.equal(promisesLater(words), false, words);
+});
+
 test('the creator is told how long the steps still to build may take', () => {
   assert.equal(remainingTime(10 * 60000, 0, 5), '');
   assert.equal(remainingTime(20 * 60000, 2, 5), '（按前 2 步的速度，剩下的 3 步约需 30 分钟）');
@@ -2136,6 +2281,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     management: 'money',
     adventure: 'xp',
     levels: 'picked',
+    tabletop: 'played',
+    deduction: 'collected',
     action3d: 'defeated'
   };
   for (const [name, key] of Object.entries(moves)) {
@@ -2164,6 +2311,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
     // before such a moment, as the 3D strategy skeleton's did on the slower Windows runner.
     assert.ok(seen.autoplay.lowestFps > 0, `${name} reports its frame rate`);
     for (const shot of seen.autoplay.sceneShots) assert.ok(fs.statSync(shot.file).size > 2000, shot.name);
+    // A skeleton shows no words over other words, on any screen it was seen on.
+    assert.deepEqual(seen.overlaps, [], name);
     // A game played through menus has its buttons pressed.
     // A strategy game's self-play fights its battles on the battle screen, so that the screen is seen.
     if (name.startsWith('strategy')) {
@@ -2188,6 +2337,174 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
           .join(', ')}`
     );
   }
+});
+
+test('a playtest finds words drawn over other words, but not a shadow, a hidden text or one taken off the stage, and words that promise work to come', {
+  skip
+}, async t => {
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'crossed-words';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game) {',
+      // Words measured for crossing are Latin: the Ubuntu runner, without Chinese fonts, made no box for Chinese ones.
+      "    game.text('MAHJONG NIGHT', { x: 480, y: 40, size: 40, align: 'center', bold: true });",
+      "    game.text('MAHJONG NIGHT', { x: 482, y: 42, size: 40, align: 'center', bold: true, color: 0x000000 });",
+      "    game.text('Mei', { x: 470, y: 48, size: 32 });",
+      "    game.text('Hidden words', { x: 470, y: 48, size: 32 }).visible = false;",
+      "    const gone = game.text('Words taken away', { x: 470, y: 48, size: 32 });",
+      '    gone.parent?.removeChild(gone);',
+      "    game.text('Score 0', { x: 40, y: 480, size: 24 });",
+      "    game.text('车手选择将在后续开放。', { x: 40, y: 400, size: 20 });",
+      "    game.button('终卷判词 · 待展', { x: 760, y: 480, width: 200, height: 44 }, () => {});",
+      "    game.text('首领将在第二阶段展开', { x: 40, y: 300, size: 20 }).visible = false;",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'crossed-words'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.deepEqual(seen.overlaps, [{ a: 'MAHJONG NIGHT', b: 'Mei', where: '1-opening.png' }]);
+  assert.match(describePlaytest(seen), /「MAHJONG NIGHT」 over 「Mei」 \(picture 1\)/);
+  // A text and a button's label that promise work to come; a hidden text is not read.
+  assert.deepEqual(seen.promised, [
+    { words: '车手选择将在后续开放。', where: '1-opening.png' },
+    { words: '终卷判词 · 待展', where: '1-opening.png' }
+  ]);
+});
+
+test('a screen changed twice in one frame is set up before it is updated', { skip }, async t => {
+  // The tabletop skeleton's table went to its result and its self-play on to the next hand in one frame: the second
+  // change joined the first's restart, and on a slower runner the table's update ran on texts it had not made yet.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'two-changes';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let switched = false;',
+      'let setups = 0;',
+      'let label: { text: string } | null = null;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  async setup(game, wing) {',
+      '    wing.scenes.register("first", {',
+      '      setup(g) { g.text("first", { x: 100, y: 100 }); },',
+      '      update(seconds, g, w) {',
+      '        time += seconds;',
+      '        if (!switched && time > 0.5) {',
+      '          switched = true;',
+      '          void w.scenes.goto("between");',
+      '          void w.scenes.goto("last");',
+      '        }',
+      '      }',
+      '    });',
+      '    wing.scenes.register("between", { setup(g) { g.text("between", { x: 100, y: 100 }); } });',
+      '    wing.scenes.register("last", {',
+      '      setup(g) { setups += 1; label = g.text("last", { x: 100, y: 100 }); },',
+      '      update() { label!.text = "last " + setups; }',
+      '    });',
+      '    await wing.scenes.start("first", game);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    wing.scenes.step(seconds, game);',
+      '    wing.state({ scene: wing.scenes.current, setups });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'two-changes'),
+    autoplaySeconds: 0
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.state.scene, 'last');
+  assert.ok(seen.state.setups >= 1, JSON.stringify(seen.state));
+});
+
+test('the last picture of a self-play that ended waits for the end screen to settle', { skip }, async t => {
+  // A mahjong game's end screen flashed as it opened, and its last picture was taken under the flash, dim all over.
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const id = 'flashing-end';
+  const dir = path.join(wing.gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '2d', brief: id, skeleton: 'tabletop' });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay } from '@egret/wing/runtime';",
+      'let time = 0;',
+      'let ended = false;',
+      'await wingPlay({',
+      '  width: 960,',
+      '  height: 540,',
+      '  background: 0xffffff,',
+      '  setup(game) {',
+      '    game.rect(480, 270, 960, 540, 0xffffff);',
+      '  },',
+      '  update(seconds, game, wing) {',
+      '    time += seconds;',
+      // It ends after its frame rate has been read, as the mahjong game did: Wing waits for no reading after it.
+      '    if (wing.autoplay && !ended && time > 3) {',
+      '      ended = true;',
+      '      game.flash(0x000000, 1);',
+      '    }',
+      "    wing.state({ outcome: ended ? 'won' : 'playing' });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: tempDir(t, 'flashing-end'),
+    autoplaySeconds: 10
+  });
+  assert.equal(seen.bootError, '');
+  assert.equal(seen.autoplay.ended, true);
+  const picture = decodePngToRgba(fs.readFileSync(seen.autoplay.shot.file));
+  let sum = 0;
+  for (let at = 0; at < picture.rgba.length; at += 4)
+    sum += picture.rgba[at] + picture.rgba[at + 1] + picture.rgba[at + 2];
+  const brightness = sum / (picture.rgba.length / 4) / 3;
+  assert.ok(brightness > 230, `the end is pictured after its flash (brightness ${Math.round(brightness)})`);
 });
 
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {

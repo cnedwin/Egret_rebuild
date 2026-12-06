@@ -262,6 +262,101 @@ test('a name in quotes is a slot of its own, and only names joined with a dash a
   );
 });
 
+// The mahjong game of the demo library speaks: its three players greet, call 碰 and 槓, and win in Taiwan Mandarin.
+test('a line a character says is a voice slot the code calls by name, kept with its words and played by wing.say', async t => {
+  const code = [
+    "wing.say('voice-mei-pong');",
+    "w.say('voice-' + who + '-win');",
+    'wing.say(line.id);',
+    "npc.say('hello');",
+    "wing.slot2d('mei', {});"
+  ].join('\n');
+  assert.deepEqual(
+    slotCalls(code).map(call => (call.unread ? `${call.call} ?` : `${call.call} ${call.id}${call.shared ? ' *' : ''}`)),
+    ['say voice-mei-pong', 'say voice *', 'say ?', 'slot2d mei']
+  );
+  const declared = [
+    { id: 'voice-mei-pong', kind: 'audio_voice', label: '小美·碰', line: '碰！', prompt: '活泼的年轻女孩' },
+    { id: 'voice-chen-win', label: '老陈·胡', line: '胡了，清一色！', prompt: '沙哑的老先生' },
+    { id: 'voice-never', kind: 'audio_voice', label: '没人说的话', line: '……' },
+    { id: 'mei', kind: 'sprite2d', label: '小美', prompt: '头像' }
+  ];
+  const kept = code => reconcileSlots(declared, code, '2d').map(slot => `${slot.id}:${slot.kind}`);
+  // A line the code says by its name, or names in a table, stays a voice; one it never says goes, and saying a line
+  // makes no picture slot of it.
+  assert.deepEqual(
+    kept("wing.say('voice-mei-pong'); const lines = { win: 'voice-chen-win' }; wing.slot2d('mei', {});"),
+    ['voice-mei-pong:audio_voice', 'voice-chen-win:audio_voice', 'mei:sprite2d']
+  );
+  // Code that builds the names of its lines may say any line of the kind.
+  assert.deepEqual(kept(code), [
+    'voice-mei-pong:audio_voice',
+    'voice-chen-win:audio_voice',
+    'voice-never:audio_voice',
+    'mei:sprite2d'
+  ]);
+
+  // On the stage, a voiced line plays its file, cutting off the line said before it; one not voiced is silent.
+  const previous = { window: globalThis.window, Audio: globalThis.Audio };
+  t.after(() => Object.assign(globalThis, previous));
+  const played = [];
+  globalThis.Audio = class {
+    constructor(url) {
+      Object.assign(this, { url, paused: false });
+      played.push(this);
+    }
+    play() {
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  };
+  let wing;
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: () => {} },
+    __WING_STANDALONE_EGRET__: true,
+    __WING_INLINE_BOOT__: {
+      tuning: {},
+      slots: { 'voice-mei-pong': '/a/pong.mp3', 'voice-chen-win': '/a/win.mp3' },
+      tables: {},
+      layout: {}
+    },
+    Egret: {
+      async play3d(options) {
+        const game = {
+          keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+          pointer: { x: 0, y: 0, down: false },
+          sfx: { play: () => {} },
+          time: 0
+        };
+        await options.setup(game);
+        return game;
+      },
+      projectToViewport3D: () => null
+    }
+  };
+  const { wingPlay3d } = await import('../public/runtime/wing-sdk.mjs');
+  await wingPlay3d({
+    setup(_, context) {
+      wing = context;
+    }
+  });
+  assert.equal(wing.say('voice-mei-pong'), true);
+  assert.equal(wing.say('voice-chen-win', { volume: 0.5 }), true);
+  assert.deepEqual(
+    played.map(clip => [clip.url, clip.paused, clip.volume]),
+    [
+      ['/a/pong.mp3', true, 0.9],
+      ['/a/win.mp3', false, 0.45]
+    ]
+  );
+  assert.equal(wing.say('voice-nobody'), false);
+  assert.equal(wing.say('voice-mei-pong', { volume: 0 }), false);
+});
+
 test("things of a kind the code builds take the model of their kind's slot, and share one load of it", async t => {
   const previous = { window: globalThis.window };
   t.after(() => {

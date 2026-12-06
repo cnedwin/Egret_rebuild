@@ -1,0 +1,16 @@
+{
+  "name": "deduction",
+  "title": "A detective game of cases",
+  "flow": "title → scene (examine people and things; each clue gives a word to the pouch) → dossier (fill each blank with a word of its colour; check a full page: all right seals the case, two or fewer wrong says only that, more says only that it is not true) → next case … → end (every case closed)",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (the cases, which one is open, the clues examined, the words in the pouch, the blanks filled, the checks, hints and cases closed) and what is reported to Wing.",
+    "src/data.ts": "The cases as a table the creator can edit: each with its story, its clues placed in the scene with the word each gives and its colour, and its blanks with the colour and the answer.",
+    "src/rules.ts": "Examining a clue, filling and clearing a blank, checking a page without saying which blank is wrong, the three levels of hint that never give the answer, and closing a case.",
+    "src/scenes/screens.ts": "The title, a case closed and the end.",
+    "src/scenes/scene.ts": "The scene of a case: the clues to tap, each giving its word, and the way to the dossier. A stand-in for the game's own drawn scene.",
+    "src/scenes/dossier.ts": "The dossier: each blank shows the word in it; tapping it puts the next word of its colour from the pouch; check, hint and back to the scene.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): it examines every clue, then fills the blanks as a player would, trying the words of each colour in turn after each check, and asks for a hint when it is stuck."
+  }
+}
