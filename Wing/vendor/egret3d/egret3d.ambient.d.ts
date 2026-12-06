@@ -16250,3 +16250,720 @@ export interface RetargetOptions3D {
 /** A clip for the target rig that moves it as `clip` moves the source rig. */
 export function retargetAnimationClip3D(clip: AnimationClip3D, options: RetargetOptions3D): AnimationClip3D;
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/camera.d.ts' {
+/** Optional 2D camera: a view of a world container that follows, zooms, shakes and moves layers at their own speed. */
+export { createCamera2D } from '__egret_types_egret3d__/packages/engine/dist/camera/camera2d.d.ts';
+export type { Camera2D, Camera2DOptions, CameraFollowOptions, CameraLayerOptions, CameraPoint, CameraRect, CameraShakeOptions, CameraSnapshot, CameraTarget } from '__egret_types_egret3d__/packages/engine/dist/camera/cameraTypes.d.ts';
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/camera/camera2d.d.ts' {
+import type { Camera2D, Camera2DOptions } from '__egret_types_egret3d__/packages/engine/dist/camera/cameraTypes.d.ts';
+/**
+ * A camera over a container that holds the world. It places that container, and the layers given it,
+ * so that the world is seen from where the camera looks. It keeps no clock: `update` moves it.
+ */
+export function createCamera2D(options: Camera2DOptions): Camera2D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/camera/cameraTypes.d.ts' {
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+/** A point in world coordinates. */
+export interface CameraPoint {
+    readonly x: number;
+    readonly y: number;
+}
+/** A rectangle in world coordinates. */
+export interface CameraRect {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+/** What the camera follows: a display object inside the world, or a function that says where to look. */
+export type CameraTarget = DisplayObject | (() => CameraPoint);
+/** How the camera follows a target: how smoothly, the box it may move in unfollowed, and the offset. */
+export interface CameraFollowOptions {
+    /** Seconds for the camera to close most of the distance (about 63 %). 0 follows at once. Defaults to 0.15. */
+    readonly smoothing?: number;
+    /** A rectangle around the middle of the view, in world units, inside which the target moves without the camera. */
+    readonly deadZone?: {
+        readonly width: number;
+        readonly height: number;
+    };
+    /** Added to the target's place, in world units. */
+    readonly offset?: CameraPoint;
+}
+/** How a layer moves and zooms with the camera, for parallax. */
+export interface CameraLayerOptions {
+    /**
+     * How far the layer moves with the camera: 0 stands still, 1 moves with the world, 0.5 at half the speed. When the
+     * camera looks at the middle of the view the layer is where it was put. Defaults to 0.5.
+     */
+    readonly factor?: number | CameraPoint;
+    /** How much of the zoom the layer takes: 0 none, 1 all of it. Defaults to 1. */
+    readonly zoomFactor?: number;
+}
+/** How much a shake adds to the camera's trauma. */
+export interface CameraShakeOptions {
+    /** Added trauma, 0 to 1. The shake is as strong as the square of the trauma. Defaults to 0.5. */
+    readonly trauma?: number;
+}
+/** A 2D camera to make: the world it moves, the view's size, where it looks and how far it zooms, its bounds and its shake. */
+export interface Camera2DOptions {
+    /** The container that holds the world. The camera owns its place, scale, rotation and anchor. */
+    readonly world: DisplayObject;
+    /** The size of what is shown, in stage units. */
+    readonly width: number;
+    readonly height: number;
+    /** Where the camera looks first, in world units. Defaults to the middle of the view. */
+    readonly center?: CameraPoint;
+    /** Defaults to 1. */
+    readonly zoom?: number;
+    /** Defaults to 0.25 and 4. */
+    readonly minZoom?: number;
+    readonly maxZoom?: number;
+    /** Degrees. Defaults to 0. */
+    readonly rotation?: number;
+    /** The camera never shows outside this rectangle of the world. Rotation is not taken into account. */
+    readonly bounds?: CameraRect;
+    /** The farthest a shake moves the view, in stage units. Defaults to 16. */
+    readonly shakeOffset?: number;
+    /** The farthest a shake turns the view, in degrees. Defaults to 0. */
+    readonly shakeRotation?: number;
+    /** Trauma lost each second. Defaults to 1. */
+    readonly shakeDecay?: number;
+    /** Shakes per second. Defaults to 15. */
+    readonly shakeFrequency?: number;
+    /** The same seed shakes the same way. Defaults to 1. */
+    readonly seed?: number;
+    /** Whole stage units for the place of the world, so that pixel art does not shimmer. Defaults to false. */
+    readonly roundToPixel?: boolean;
+}
+/** The camera as it is now: where it looks, its zoom and rotation, its trauma and its view. */
+export interface CameraSnapshot {
+    readonly center: CameraPoint;
+    readonly zoom: number;
+    readonly rotation: number;
+    readonly trauma: number;
+    /** The rectangle of the world that is shown, before any shake and rotation. */
+    readonly view: CameraRect;
+    readonly following: boolean;
+    /** Seconds the camera has been updated for. */
+    readonly time: number;
+}
+/** A view of a 2D world: where it looks, how close, what it follows, and how it shakes. It is moved by `update`. */
+export interface Camera2D {
+    readonly state: 'active' | 'closed';
+    readonly center: CameraPoint;
+    readonly zoom: number;
+    readonly rotation: number;
+    readonly width: number;
+    readonly height: number;
+    /** Looks at a place at once. A follow still pulls the camera back at the next update. */
+    lookAt(x: number, y: number): void;
+    /** Moves to a place over the seconds given. A follow is stopped. */
+    panTo(x: number, y: number, seconds: number): void;
+    setZoom(zoom: number): void;
+    /** Zooms over the seconds given, keeping the middle of the view where it is. */
+    zoomTo(zoom: number, seconds: number): void;
+    setRotation(degrees: number): void;
+    follow(target: CameraTarget, options?: CameraFollowOptions): void;
+    stopFollowing(): void;
+    setBounds(bounds: CameraRect | undefined): void;
+    /** Changes what is shown, as when the canvas is resized. */
+    resize(width: number, height: number): void;
+    shake(options?: CameraShakeOptions): void;
+    /**
+     * How strongly shakes move the view, from 0 (still) to 1 (as asked, the default). Set it to 0 for a player who asks
+     * for less motion, as the browser kit's `prefersReducedMotion()` reports.
+     */
+    shakeScale: number;
+    /** A layer drawn behind or in front of the world that moves at its own speed. The camera owns its place, scale and anchor. */
+    addLayer(layer: DisplayObject, options?: CameraLayerOptions): () => void;
+    /** Advances the follow, the pan, the zoom and the shake by the seconds given, and places the world and the layers. */
+    update(seconds: number): void;
+    /** Where a point of the world is on the stage, and back, as the camera places them now. */
+    worldToScreen(x: number, y: number): CameraPoint;
+    screenToWorld(x: number, y: number): CameraPoint;
+    /** Whether a rectangle of the world can be seen, before any shake and rotation. */
+    isVisible(rect: CameraRect): boolean;
+    snapshot(): CameraSnapshot;
+    /** Gives the world and the layers back their place, scale, rotation and anchor. A scope can own a camera through this. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/tilemap.d.ts' {
+/** Optional tile maps: Tiled maps read into plain data, and drawn in chunks of meshes. */
+export { importTiledMap, TILE_FLIP_MASK } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tiledImport.d.ts';
+export { createTileMap } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tileMapDraw.d.ts';
+export type { ObjectLayerData, TileAnimationFrame, TiledImportOptions, TileInfo, TileLayerData, TileMap, TileMapChunk, TileMapData, TileMapLayer, TileMapLayerData, TileMapObject, TileMapOptions, TileMapProperties, TileMapPropertyValue, TileSetData } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/tilemap/tiledImport.d.ts' {
+import type { TiledImportOptions, TileMapData } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+/** The top three bits of a global id say how the tile is turned; the rest is the id. */
+export const TILE_FLIP_MASK = 3758096384;
+/**
+ * Reads a map saved by Tiled as JSON (`.tmj`, or `.json`), orthogonal, with tile layers as arrays or as
+ * base64 without compression, finite or infinite, object layers and groups. What it cannot read it refuses.
+ */
+export function importTiledMap(json: unknown, options?: TiledImportOptions): TileMapData;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/tilemap/tilemapTypes.d.ts' {
+import type { AssetLease, DisplayObjectContainer, Mesh2D, Texture } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import type { TexturedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+/** The value of a tile map property. */
+export type TileMapPropertyValue = string | number | boolean;
+/** The properties of a map, layer, tile or object, by name. */
+export type TileMapProperties = Readonly<Record<string, TileMapPropertyValue>>;
+/** One frame of an animated tile: the tile it shows and for how long. */
+export interface TileAnimationFrame {
+    readonly tileId: number;
+    readonly duration: number;
+}
+/** A tileset: its tiles' size and count, its image, and the properties and animations of its tiles. */
+export interface TileSetData {
+    readonly name: string;
+    /** The global id of the first tile of the set. */
+    readonly firstGid: number;
+    readonly tileWidth: number;
+    readonly tileHeight: number;
+    readonly columns: number;
+    readonly tileCount: number;
+    readonly spacing: number;
+    readonly margin: number;
+    /** Where the image is, as the map says it; the game loads it. */
+    readonly image: string;
+    readonly imageWidth: number;
+    readonly imageHeight: number;
+    readonly properties: TileMapProperties;
+    /** What a tile of the set says of itself, by its id in the set. */
+    readonly tiles: ReadonlyMap<number, {
+        readonly properties: TileMapProperties;
+        readonly animation?: readonly TileAnimationFrame[];
+        readonly type?: string;
+    }>;
+}
+/** A layer of tiles: its name, size, offset, opacity and parallax, and its tiles' global ids. */
+export interface TileLayerData {
+    readonly type: 'tile';
+    readonly name: string;
+    /** Cells across and down. An infinite map is cut to the cells it has, starting at `startX`, `startY`. */
+    readonly width: number;
+    readonly height: number;
+    readonly startX: number;
+    readonly startY: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly opacity: number;
+    readonly visible: boolean;
+    readonly parallaxX: number;
+    readonly parallaxY: number;
+    readonly properties: TileMapProperties;
+    /** A global id with its flip flags in the top three bits, row by row. 0 is no tile. */
+    readonly data: Uint32Array;
+}
+/** An object of an object layer: its place and size, its shape or tile, its text and properties. */
+export interface TileMapObject {
+    readonly id: number;
+    readonly name: string;
+    readonly type: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly rotation: number;
+    readonly visible: boolean;
+    /** A tile drawn as the object, with its flip flags. */
+    readonly gid?: number;
+    readonly shape: 'rectangle' | 'ellipse' | 'point' | 'polygon' | 'polyline' | 'text';
+    readonly points?: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[];
+    readonly text?: string;
+    readonly properties: TileMapProperties;
+}
+/** A layer of objects: its name, offset, opacity and objects. */
+export interface ObjectLayerData {
+    readonly type: 'object';
+    readonly name: string;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly opacity: number;
+    readonly visible: boolean;
+    readonly properties: TileMapProperties;
+    readonly objects: readonly TileMapObject[];
+}
+/** A layer of a map: tiles or objects. */
+export type TileMapLayerData = TileLayerData | ObjectLayerData;
+/** A map as plain, frozen data: what a tile map is made from. */
+export interface TileMapData {
+    readonly orientation: 'orthogonal';
+    /** Cells across and down, and the size of one. */
+    readonly width: number;
+    readonly height: number;
+    readonly tileWidth: number;
+    readonly tileHeight: number;
+    readonly infinite: boolean;
+    readonly backgroundColor: number | undefined;
+    readonly properties: TileMapProperties;
+    readonly tilesets: readonly TileSetData[];
+    /** Back to front. Layers inside groups are given with the names of their groups before theirs, `group/layer`. */
+    readonly layers: readonly TileMapLayerData[];
+}
+/** Tilesets kept in files of their own, for importing a map from Tiled. */
+export interface TiledImportOptions {
+    /** Tilesets kept in files of their own, by the `source` the map names, as the JSON Tiled writes for them. */
+    readonly tilesets?: Readonly<Record<string, unknown>>;
+}
+/** What a cell holds: its tile, tileset and flips, and the tile's properties. */
+export interface TileInfo {
+    /** The global id, without flip flags. */
+    readonly gid: number;
+    readonly tileset: TileSetData;
+    /** The id inside its set. */
+    readonly id: number;
+    readonly flippedHorizontally: boolean;
+    readonly flippedVertically: boolean;
+    readonly flippedDiagonally: boolean;
+    readonly properties: TileMapProperties;
+}
+/** A chunk of a layer drawn as one: its first cell, whether it shows, and its meshes. */
+export interface TileMapChunk {
+    /** The first cell of the chunk. */
+    readonly column: number;
+    readonly row: number;
+    readonly visible: boolean;
+    /** One mesh for each tileset the chunk draws from. */
+    readonly meshes: readonly {
+        readonly tileset: string;
+        readonly mesh: Mesh2D;
+        readonly geometry: TexturedGeometry2D;
+        readonly tiles: number;
+    }[];
+}
+/** A layer as drawn: its name and data, its display object and its chunks. */
+export interface TileMapLayer {
+    readonly name: string;
+    readonly data: TileLayerData;
+    readonly display: DisplayObjectContainer;
+    readonly chunks: readonly TileMapChunk[];
+}
+/** A tile map to make: its map, its tileset textures and the size of its chunks. */
+export interface TileMapOptions {
+    readonly map: TileMapData;
+    /** The image of each tileset that is drawn, by its name. A set without one cannot be drawn. */
+    readonly textures: Readonly<Record<string, AssetLease<Texture>>>;
+    /** Cells across and down in one chunk, 4 to 128. Defaults to 32. */
+    readonly chunkSize?: number;
+}
+/** A map drawn: one container for each tile layer, cut into chunks of meshes that can be left out when they cannot be seen. */
+export interface TileMap {
+    readonly state: 'active' | 'closed';
+    readonly data: TileMapData;
+    /** Holds the layers back to front. Put it in the world. */
+    readonly display: DisplayObjectContainer;
+    readonly layers: readonly TileMapLayer[];
+    layer(name: string): TileMapLayer;
+    /** The tile at a cell of a layer, or undefined for none or a cell outside it. */
+    tileAt(layer: string, column: number, row: number): TileInfo | undefined;
+    /** Puts a tile, with its flip flags, at a cell, or takes it away with 0. Its chunk is drawn again. */
+    setTile(layer: string, column: number, row: number, gid: number): void;
+    /** What a tile says of itself, by global id. */
+    propertiesOf(gid: number): TileMapProperties;
+    /** The cell under a point of the map, and the top left corner of a cell. */
+    cellAt(x: number, y: number): {
+        readonly column: number;
+        readonly row: number;
+    };
+    cellOrigin(column: number, row: number): {
+        readonly x: number;
+        readonly y: number;
+    };
+    /** Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. */
+    cull(view: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    }): number;
+    /** Takes the meshes off the display and lets go of them. A scope can own a tile map through this. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/tilemap/tileMapDraw.d.ts' {
+import type { TileMap, TileMapOptions } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tilemapTypes.d.ts';
+/**
+ * A map drawn from its tilesets. Each tile layer is a container of chunks, and each chunk one mesh
+ * for each tileset it draws from, so that a large map is a few hundred meshes, not a node per tile.
+ */
+export function createTileMap(options: TileMapOptions): TileMap;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/particles.d.ts' {
+/** Optional 2D particles: emitters drawn as one mesh each, moved by the time a game gives them. */
+export { createParticleEmitter } from '__egret_types_egret3d__/packages/engine/dist/particles/particleEmitter.d.ts';
+export type { ParticleBurstSite, ParticleEmitter, ParticleEmitterOptions, ParticleRange, ParticleShape, ParticleSnapshot, ParticleView } from '__egret_types_egret3d__/packages/engine/dist/particles/particleTypes.d.ts';
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/particles/particleEmitter.d.ts' {
+import type { ParticleEmitter, ParticleEmitterOptions } from '__egret_types_egret3d__/packages/engine/dist/particles/particleTypes.d.ts';
+/** A stream of particles over one texture, drawn as one mesh that is built again each update. */
+export function createParticleEmitter(options: ParticleEmitterOptions): ParticleEmitter;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/particles/particleTypes.d.ts' {
+import type { AssetLease, DisplayObjectContainer, Texture } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+/** A value picked once for each particle, evenly between the two ends; a number is both ends. */
+export type ParticleRange = number | readonly [number, number];
+/** Where particles are born, around the place of the emitter. */
+export type ParticleShape = {
+    readonly kind: 'point';
+} | {
+    readonly kind: 'rectangle';
+    readonly width: number;
+    readonly height: number;
+} | {
+    readonly kind: 'circle';
+    readonly radius: number;
+    readonly edge?: boolean;
+};
+/** An emitter to make: its texture and how many particles, and how they are born, move, grow, fade and turn. */
+export interface ParticleEmitterOptions {
+    /** The image of each particle: the whole of the texture. */
+    readonly texture: AssetLease<Texture>;
+    /** The most particles alive at once, 1 to 16384. Defaults to 512. */
+    readonly maxParticles?: number;
+    /** Particles born each second while the emitter runs. Defaults to 50. */
+    readonly rate?: number;
+    /** Seconds a particle lives. Defaults to 1. */
+    readonly lifetime?: ParticleRange;
+    /** Units a second. Defaults to 100. */
+    readonly speed?: ParticleRange;
+    /** Degrees of the direction a particle sets off in; 0 is right, 90 down. Defaults to [0, 360]. */
+    readonly angle?: ParticleRange;
+    /** Units a second, every second, across and down. Defaults to none. */
+    readonly gravity?: {
+        readonly x: number;
+        readonly y: number;
+    };
+    /** How much of its speed a particle loses each second, as a rate: 0 none. Defaults to 0. */
+    readonly drag?: number;
+    /** The width and height of a particle in units at the scale of 1. Defaults to 8. */
+    readonly size?: number | {
+        readonly width: number;
+        readonly height: number;
+    };
+    /** The scale a particle is born with and dies with. Default to 1. */
+    readonly startScale?: ParticleRange;
+    readonly endScale?: ParticleRange;
+    /** The alpha it is born with and dies with. Default to 1 and 0. */
+    readonly startAlpha?: number;
+    readonly endAlpha?: number;
+    /** The tint it is born with and dies with, as 0xRRGGBB. Default to white. */
+    readonly startColor?: number;
+    readonly endColor?: number;
+    /** Degrees it is born turned by, and turns by each second. Default to 0. */
+    readonly rotation?: ParticleRange;
+    readonly spin?: ParticleRange;
+    readonly shape?: ParticleShape;
+    /** The same seed gives the same particles for the same updates. Defaults to 1. */
+    readonly seed?: number;
+    /** Whether it starts running. Defaults to true. */
+    readonly running?: boolean;
+    /** Seconds after which it stops by itself. Defaults to running until stopped. */
+    readonly duration?: number;
+    /**
+     * How the particles are combined with what is under them, as `DisplayObject.blendMode`: `add` for glows and sparks.
+     * Defaults to `normal`. The same as setting `blendMode` on `emitter.display` after it is made.
+     */
+    readonly blendMode?: 'normal' | 'add' | 'multiply' | 'screen' | 'erase';
+}
+/** An emitter as it is now: how many particles live, were born and were refused, and its time. */
+export interface ParticleSnapshot {
+    readonly alive: number;
+    readonly born: number;
+    /** Particles that could not be born because the most were alive. */
+    readonly refused: number;
+    readonly running: boolean;
+    readonly time: number;
+}
+/** A place and a count for one burst in a batch. */
+export interface ParticleBurstSite {
+    readonly x: number;
+    readonly y: number;
+    readonly count: number;
+}
+/** One live particle: where it is and how fast it moves, its age, scale, alpha, color and rotation. */
+export interface ParticleView {
+    readonly x: number;
+    readonly y: number;
+    readonly vx: number;
+    readonly vy: number;
+    /** 0 when born, 1 when it dies. */
+    readonly age: number;
+    readonly scale: number;
+    readonly alpha: number;
+    readonly color: number;
+    readonly rotation: number;
+}
+/**
+ * Particles drawn as one mesh. Put `display` in the world; the emitter is a place inside it, and a
+ * particle stays where it was born when the emitter moves. It keeps no clock: `update` moves it.
+ */
+export interface ParticleEmitter {
+    readonly state: 'active' | 'closed';
+    readonly display: DisplayObjectContainer;
+    /** The place particles are born around. */
+    x: number;
+    y: number;
+    readonly running: boolean;
+    readonly alive: number;
+    start(): void;
+    /** Stops new particles; those alive live out their lives. */
+    stop(): void;
+    /** Makes this many particles at once, running or not. */
+    burst(count: number): void;
+    /**
+     * Makes bursts in order at up to 16,384 sites and 1,048,576 requested particles, then builds the mesh once.
+     * Every coordinate must be finite and each count a nonnegative safe integer. The final place is that of
+     * the last site, even if its count is zero; an empty batch does nothing.
+     */
+    burstAtMany(sites: readonly ParticleBurstSite[]): void;
+    /** Takes every particle away at once. */
+    clear(): void;
+    update(seconds: number): void;
+    /** Each particle alive, in the order they are drawn. For checks and tools. */
+    particles(): readonly ParticleView[];
+    snapshot(): ParticleSnapshot;
+    /** Takes the mesh off the display and lets go of it. A scope can own an emitter through this. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/physics2d.d.ts' {
+/** Optional 2D collision and simple physics: bodies without turning, distance and rope joints, queries, and character movement. */
+export { createPhysicsWorld } from '__egret_types_egret3d__/packages/engine/dist/physics2d/physics2dWorld.d.ts';
+export type { PhysicsBody, PhysicsBodyKind, PhysicsBodyOptions, PhysicsContact, PhysicsJoint, PhysicsJointOptions, PhysicsMoveResult, PhysicsRayHit, PhysicsShape, PhysicsSnapshot, PhysicsTileColliders, PhysicsVector, PhysicsWorld, PhysicsWorldOptions } from '__egret_types_egret3d__/packages/engine/dist/physics2d/physics2dTypes.d.ts';
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/physics2d/physics2dWorld.d.ts' {
+import type { PhysicsWorld, PhysicsWorldOptions } from '__egret_types_egret3d__/packages/engine/dist/physics2d/physics2dTypes.d.ts';
+/** A world of bodies that move, meet and push each other apart, in fixed steps, without turning. */
+export function createPhysicsWorld(options?: PhysicsWorldOptions): PhysicsWorld;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/physics2d/physics2dTypes.d.ts' {
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+/** A 2D vector of the physics world. */
+export interface PhysicsVector {
+    readonly x: number;
+    readonly y: number;
+}
+/** A shape about the place of its body. A box and a polygon turn with the body; a circle has no turn to show. */
+export type PhysicsShape = {
+    readonly kind: 'circle';
+    readonly radius: number;
+} | {
+    readonly kind: 'box';
+    readonly width: number;
+    readonly height: number;
+} | {
+    readonly kind: 'polygon';
+    readonly points: readonly PhysicsVector[];
+};
+/** A static body never moves; a kinematic one moves by its speed alone and pushes; a dynamic one is moved by everything. */
+export type PhysicsBodyKind = 'static' | 'kinematic' | 'dynamic';
+/** A body to add: its kind and shape, where it is and how it moves, its material, its layers and what it moves. */
+export interface PhysicsBodyOptions {
+    readonly kind?: PhysicsBodyKind;
+    readonly shape: PhysicsShape;
+    readonly x?: number;
+    readonly y?: number;
+    /** Degrees. */
+    readonly angle?: number;
+    readonly vx?: number;
+    readonly vy?: number;
+    /** Mass for each unit of area of a dynamic body. Defaults to 1. */
+    readonly density?: number;
+    /** How much of the speed into a contact comes back out of it, 0 to 1. Defaults to 0. */
+    readonly restitution?: number;
+    /** How much a contact holds against sliding, 0 to 1 and more. Defaults to 0.3. */
+    readonly friction?: number;
+    /** How much of the world's gravity the body feels. Defaults to 1. */
+    readonly gravityScale?: number;
+    /** The groups the body is in, and the groups it meets, as bits. Default to 1 and every group. */
+    readonly layer?: number;
+    readonly mask?: number;
+    /** A sensor tells of what enters and leaves it and pushes nothing. */
+    readonly sensor?: boolean;
+    /** A display object placed where the body is, and turned as it is, after each step. */
+    readonly display?: DisplayObject;
+    /** Whatever the game keeps with the body. */
+    readonly data?: unknown;
+}
+/** A body in the physics world: its place and motion, its material and layers, and the calls that push it. */
+export interface PhysicsBody {
+    readonly id: number;
+    /** What it is now; `setKind` changes it. */
+    readonly kind: PhysicsBodyKind;
+    readonly shape: PhysicsShape;
+    /** Infinity unless it is dynamic. */
+    readonly mass: number;
+    readonly sensor: boolean;
+    readonly state: 'active' | 'removed';
+    x: number;
+    y: number;
+    angle: number;
+    vx: number;
+    vy: number;
+    restitution: number;
+    friction: number;
+    gravityScale: number;
+    layer: number;
+    mask: number;
+    data: unknown;
+    /** Adds speed at once: an impulse divided by the mass. */
+    applyImpulse(x: number, y: number): void;
+    /** Adds to the force on the body for the next step. */
+    applyForce(x: number, y: number): void;
+    /**
+     * Makes it static, kinematic or dynamic, keeping its place, its contacts, its joints and what the game keeps with it:
+     * a weight held up until its rope is cut, a crate that falls once struck. A static body stops; one made dynamic has the
+     * mass of its density, as given when it was added. The change takes effect from the next step.
+     */
+    setKind(kind: PhysicsBodyKind): void;
+    /** The box around the body, in the world. */
+    bounds(): {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    };
+}
+/**
+ * A joint to add between two bodies, or between a body and a fixed point of the world. `'distance'` keeps the two
+ * anchors at one length, as a rod; `'rope'` keeps them no further apart than it, and lets them come closer, as a rope.
+ * A distance joint of length 0 pins a body to a point, as a pendulum's bob is pinned to its string.
+ */
+export interface PhysicsJointOptions {
+    readonly kind: 'distance' | 'rope';
+    readonly a: PhysicsBody;
+    /** The other body. Without it the joint holds `a` to `point`, a place in the world. */
+    readonly b?: PhysicsBody;
+    readonly point?: PhysicsVector;
+    /** Where on each body the joint is held, from its centre, turned with the body's angle. Default to the centre. */
+    readonly anchorA?: PhysicsVector;
+    readonly anchorB?: PhysicsVector;
+    /** Defaults to the distance between the anchors when the joint is added. */
+    readonly length?: number;
+    /** How firmly a distance joint keeps its length, from above 0 (a soft spring) to 1 (a rod). Defaults to 1. */
+    readonly stiffness?: number;
+}
+/** A joint of the world: its kind, its bodies and its length, which can change, as a rope that is wound in. */
+export interface PhysicsJoint {
+    readonly kind: 'distance' | 'rope';
+    readonly a: PhysicsBody;
+    readonly b: PhysicsBody | undefined;
+    readonly state: 'active' | 'removed';
+    length: number;
+    /** How far apart its anchors are now. */
+    distance(): number;
+}
+/** Two bodies that began or ended touching, with the normal between them. */
+export interface PhysicsContact {
+    readonly type: 'begin' | 'end';
+    readonly a: PhysicsBody;
+    readonly b: PhysicsBody;
+    /** From a to b, at the moment the contact began or was last seen. */
+    readonly normal: PhysicsVector;
+    /** One of the two is a sensor: nothing was pushed. */
+    readonly sensor: boolean;
+}
+/** What a ray hit: the body, where, its normal, and how far along the ray. */
+export interface PhysicsRayHit {
+    readonly body: PhysicsBody;
+    readonly point: PhysicsVector;
+    readonly normal: PhysicsVector;
+    /** How far along the ray, from 0 at its start to 1 at its end. */
+    readonly fraction: number;
+}
+/** Where a moved body ended up, and the normals of what it hit on the way. */
+export interface PhysicsMoveResult {
+    readonly x: number;
+    readonly y: number;
+    /** Whether anything stopped any of the movement. */
+    readonly collided: boolean;
+    /** The normals of what it slid along, pointing away from it. */
+    readonly normals: readonly PhysicsVector[];
+}
+/** A physics world to make: its gravity, its step and iterations, and its limits. */
+export interface PhysicsWorldOptions {
+    /** Units a second, every second. Defaults to 0 across and 0 down. */
+    readonly gravity?: PhysicsVector;
+    /** The seconds of one step. A step is always this long, whatever time is given. Defaults to 1/60. */
+    readonly fixedStep?: number;
+    /** The most steps one update takes, so that a long pause does not freeze the game catching up. Defaults to 8. */
+    readonly maxSteps?: number;
+    /** Rounds of resolving contacts each step. Defaults to 8. */
+    readonly iterations?: number;
+    /** Bodies that meet slower than this, in units a second, do not bounce, so that what rests stays at rest. Defaults to twice the
+     *  speed gravity gives in one step, and at least 1. */
+    readonly bounceThreshold?: number;
+    /** The side of a cell of the grid that finds which bodies may touch. Defaults to 64. */
+    readonly cellSize?: number;
+    /** The most bodies, 1 to 65536. Defaults to 4096. */
+    readonly maxBodies?: number;
+}
+/** A grid of solid tiles to collide with: its size in tiles, its tile size, which are solid and where it is. */
+export interface PhysicsTileColliders {
+    readonly columns: number;
+    readonly rows: number;
+    readonly tileWidth: number;
+    readonly tileHeight: number;
+    /** Whether a cell is solid. Solid cells next to each other are made into as few boxes as can be. */
+    solid(column: number, row: number): boolean;
+    /** Where cell (0, 0) begins in the world. Defaults to (0, 0). */
+    readonly x?: number;
+    readonly y?: number;
+    readonly layer?: number;
+    readonly friction?: number;
+}
+/** The physics world as it is now: its bodies, contacts and steps. */
+export interface PhysicsSnapshot {
+    readonly bodies: number;
+    readonly contacts: number;
+    readonly steps: number;
+    /** Seconds given but not yet stepped. */
+    readonly pending: number;
+}
+/** A world of 2D bodies that collide, without turning: simple, steady physics for a 2D game. It keeps no clock. */
+export interface PhysicsWorld {
+    readonly state: 'active' | 'closed';
+    gravity: PhysicsVector;
+    readonly bodies: readonly PhysicsBody[];
+    addBody(options: PhysicsBodyOptions): PhysicsBody;
+    removeBody(body: PhysicsBody): void;
+    /** Static boxes for the solid cells of a grid, such as the walls of a tile map. */
+    addTileColliders(grid: PhysicsTileColliders): readonly PhysicsBody[];
+    /** Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. */
+    step(seconds: number): number;
+    /** Joins two bodies, or a body and a point. A joint goes with either of its bodies when that is removed. */
+    addJoint(options: PhysicsJointOptions): PhysicsJoint;
+    removeJoint(joint: PhysicsJoint): void;
+    readonly joints: readonly PhysicsJoint[];
+    /**
+     * Told each contact that begins and ends, after the step it happened in, once that step is done. A listener may change
+     * the world: add and remove bodies and joints, push bodies, change their kind. What it changes takes effect from the
+     * next step, and a body it removes tells the end of its contacts at once. It may not call `step`.
+     */
+    onContact(listener: (contact: PhysicsContact) => void): () => void;
+    /** The bodies whose shapes hold a point, or meet a rectangle. */
+    queryPoint(x: number, y: number, mask?: number): readonly PhysicsBody[];
+    queryRect(rect: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    }, mask?: number): readonly PhysicsBody[];
+    /** The first body a segment meets, sensors left out. */
+    raycast(from: PhysicsVector, to: PhysicsVector, mask?: number): PhysicsRayHit | undefined;
+    /** Moves a body by a distance at once, sliding along what is solid instead of passing into it. For characters. */
+    moveAndSlide(body: PhysicsBody, dx: number, dy: number): PhysicsMoveResult;
+    snapshot(): PhysicsSnapshot;
+    /** Removes every body. A scope can own a world through this. */
+    dispose(): void;
+}
+}

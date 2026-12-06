@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with bitmapfont,text-input]
+// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...]
 // Writes the engine as one file, and report.json saying what is in each file and how large it is, with llms.txt and the
 // licences beside them:
 //   egret2d.js    for <script src>; everything is on the global `Egret`, so a game is `Egret.play({ ... })`
@@ -225,6 +225,9 @@ async function main(args) {
     ['bitmapfont', ['@egret/engine/bitmapfont']],
     ['text-input', ['@egret/engine/web/text-input']],
     ['particles', ['@egret/engine/particles']],
+    ['camera', ['@egret/engine/camera']],
+    ['tilemap', ['@egret/engine/tilemap']],
+    ['physics2d', ['@egret/engine/physics2d']],
     ['gestures', ['@egret/engine/web/gestures']],
     ['semantics', ['@egret/engine/ui/semantics', '@egret/engine/web/semantics']],
     [
@@ -242,7 +245,7 @@ async function main(args) {
   const selected = options.with === undefined ? [] : options.with.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
     throw new TypeError(
-      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, gestures, semantics, or migrate-full.'
+      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, or migrate-full.'
     );
   const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
   const out = path.resolve(options.out);

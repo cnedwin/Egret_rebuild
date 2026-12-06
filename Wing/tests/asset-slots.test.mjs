@@ -395,6 +395,247 @@ test("things of a kind the code builds take the model of their kind's slot, and 
   assert.equal(taps.filter(([, callback]) => callback === later).length, 2);
 });
 
+// A 3D strategy game Codex wrote animated the parts of its code-built soldiers; a model made for a slot followed only
+// where its stand-in stood and which way it faced, and hiding the stand-in for it stopped the engine's hit tests on it.
+test("a slot's model keeps the game's rules on its stand-in, and walks, acts and falls as the game asks", async t => {
+  const previous = { window: globalThis.window };
+  t.after(() => {
+    globalThis.window = previous.window;
+  });
+  /** A thing of the engine: drawn by its node, whose `visible` it reads and sets. */
+  class Thing {
+    constructor(node, half) {
+      Object.assign(this, { node, x: 0, y: 0, z: 0, rotationX: 0, rotationY: 0, rotationZ: 0, removed: false });
+      Object.assign(this, { scaleX: 1, scaleY: 1, scaleZ: 1, middleX: 0, middleY: 0, middleZ: 0 });
+      [this.halfX, this.halfY, this.halfZ] = half;
+    }
+    get visible() {
+      return this.node.visible;
+    }
+    set visible(value) {
+      this.node.visible = value === true;
+    }
+    get scale() {
+      return this.scaleX;
+    }
+    set scale(value) {
+      this.scaleX = this.scaleY = this.scaleZ = value;
+    }
+  }
+  const node = (name, children = []) => ({ name, visible: true, children });
+  // A copy shares what it is made of, and its skinned body still names the bones of the original, as the engine's do.
+  const copyOf = original => ({ ...original, children: original.children.map(copyOf) });
+  const hips = node('hips', [node('arm')]);
+  const figure = node('figure', [
+    hips,
+    {
+      ...node('body'),
+      skeleton: { bones: [hips, hips.children[0]], inverseBindMatrices: new Float32Array(32) },
+      bindMatrix: new Float32Array(16),
+      bind(skeleton, matrix) {
+        this.bound = { skeleton, matrix };
+        return this;
+      }
+    }
+  ]);
+  figure.clone = function () {
+    return copyOf(this);
+  };
+  const crate = node('crate');
+  crate.clone = function () {
+    return copyOf(this);
+  };
+  const clips = [{ name: 'Armature|Idle' }, { name: 'Armature|Walk' }, { name: 'Armature|Attack' }];
+  const mixers = [];
+  class AnimationMixer3D {
+    constructor(root) {
+      Object.assign(this, { root, actions: new Map(), time: 0 });
+      mixers.push(this);
+    }
+    clipAction(clip) {
+      if (!this.actions.has(clip)) {
+        this.actions.set(clip, {
+          clip,
+          loop: 'repeat',
+          playing: false,
+          reset() {
+            return this;
+          },
+          play() {
+            this.playing = true;
+            return this;
+          },
+          crossFadeTo(next) {
+            this.playing = false;
+            next.playing = true;
+            return this;
+          }
+        });
+      }
+      return this.actions.get(clip);
+    }
+    update(seconds) {
+      this.time += seconds;
+    }
+    stopAll() {
+      for (const action of this.actions.values()) action.playing = false;
+    }
+    playing() {
+      return [...this.actions.values()].filter(action => action.playing).map(action => action.clip.name);
+    }
+  }
+  class Skeleton3D {
+    constructor(bones, inverseBindMatrices) {
+      Object.assign(this, { bones, inverseBindMatrices });
+    }
+  }
+  let update;
+  const placed = [];
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play: () => {} },
+    time: 0,
+    box: () => new Thing(node('box'), [0.5, 1, 0.5]),
+    add: scene => {
+      const model = new Thing(scene, [0.25, 0.5, 0.25]);
+      placed.push(model);
+      return model;
+    },
+    remove: thing => {
+      thing.removed = true;
+    },
+    onTap: () => {},
+    // As the engine's: a hidden thing meets nothing.
+    near: (a, b) => !a.removed && !b.removed && a.visible && b.visible && Math.hypot(a.x - b.x, a.z - b.z) < 2
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: () => {} },
+    __WING_STANDALONE_EGRET__: true,
+    __WING_INLINE_BOOT__: {
+      tuning: {},
+      slots: { knight: '/m/knight.glb', crate: '/m/crate.glb' },
+      kinds: [],
+      tables: {},
+      layout: {}
+    },
+    Egret: {
+      async play3d(options) {
+        update = options.update;
+        await options.setup(game);
+        return game;
+      },
+      projectToViewport3D: () => null,
+      async loadGltfFromUrl3D(url) {
+        return url.includes('knight')
+          ? { scene: figure, animations: clips, dispose() {} }
+          : { scene: crate, animations: [], dispose() {} };
+      },
+      AnimationMixer3D,
+      Skeleton3D
+    }
+  };
+  const { wingPlay3d } = await import('../public/runtime/wing-sdk.mjs');
+  let wing;
+  let stage;
+  let knight;
+  let box;
+  await wingPlay3d({
+    setup(wrapped, context) {
+      [stage, wing] = [wrapped, context];
+      knight = wing.slot3d('knight', { fallback: () => new Thing(node('stand-in', [node('sword')]), [0.5, 1, 0.5]) });
+      box = wing.slot3d('crate', {});
+    }
+  });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const frames = (count, move = () => {}) => {
+    for (let frame = 0; frame < count; frame++) {
+      move();
+      update(1 / 60);
+    }
+  };
+  const knightModel = placed.find(model => model.node.name === 'figure');
+  const crateModel = placed.find(model => model.node.name === 'crate');
+
+  // The model shows in the stand-in's place; the stand-in is not drawn but is still there to the game and its rules.
+  const enemy = stage.box();
+  const knightCopy = mixers[0].root;
+  assert.equal(knightModel.node, knightCopy);
+  assert.equal(mixers.length, 1, 'a model without clips has no mixer');
+  assert.equal(knight.visible, true);
+  assert.equal(knight.node.visible, false);
+  assert.equal(stage.near(knight, enemy), true);
+  // Its copy's skinned body is bound to the copy's own bones.
+  const [copiedHips, copiedBody] = knightCopy.children;
+  assert.notEqual(copiedHips, hips);
+  const [boundHips, boundArm] = copiedBody.bound.skeleton.bones;
+  assert.ok(boundHips === copiedHips && boundArm === copiedHips.children[0]);
+  assert.equal(copiedBody.bound.matrix, figure.children[1].bindMatrix);
+  assert.equal(figure.children[1].bound, undefined);
+
+  // The game hides and shows the stand-in, and the model with it.
+  knight.visible = false;
+  assert.equal(stage.near(knight, enemy), false);
+  assert.equal(knightCopy.visible, false);
+  knight.visible = true;
+  assert.equal(knightCopy.visible, true);
+  assert.equal(knight.node.visible, false);
+
+  // Standing it plays its idle; going, its walk; and the move the game asks, once, before it goes back.
+  frames(3);
+  assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
+  frames(10, () => (knight.x += 0.2));
+  assert.deepEqual(mixers[0].playing(), ['Armature|Walk']);
+  frames(10);
+  assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
+  wing.act(knight, 'attack');
+  const attack = mixers[0].clipAction(clips[2]);
+  assert.deepEqual(mixers[0].playing(), ['Armature|Attack']);
+  assert.equal(attack.loop, 'once');
+  attack.onFinished(attack);
+  assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
+  assert.ok(mixers[0].time > 0);
+
+  // It turns, tilts and stretches as its stand-in does, standing on the same ground: twice the size of the stand-in's
+  // box fits it, and the stand-in is twice as tall now.
+  Object.assign(knight, { rotationY: 90, rotationZ: 10, scaleY: 2 });
+  frames(1);
+  assert.deepEqual(
+    [knightModel.rotationY, knightModel.rotationZ, knightModel.scaleX, knightModel.scaleY, knightModel.y],
+    [90, 10, 2, 4, 0]
+  );
+
+  // A model with no clips makes the move by itself: it flinches and comes back, falls and stays down until 'idle'.
+  wing.act(box, 'hit');
+  frames(4);
+  assert.notEqual(crateModel.rotationZ, 0);
+  frames(20);
+  assert.equal(crateModel.rotationZ, 0);
+  wing.act(box, 'die');
+  frames(60);
+  assert.ok(crateModel.rotationZ > 80, String(crateModel.rotationZ));
+  frames(30);
+  assert.ok(crateModel.rotationZ > 80);
+  wing.act(box, 'idle');
+  frames(1);
+  assert.equal(crateModel.rotationZ, 0);
+  // Going, it bobs; standing again, it stands on its ground.
+  const lifts = [];
+  frames(20, () => {
+    box.z += 0.2;
+    lifts.push(crateModel.y);
+  });
+  assert.ok(Math.max(...lifts) > 0);
+  frames(60);
+  assert.ok(Math.abs(crateModel.y) < 1e-3, String(crateModel.y));
+
+  // A stand-in the game removes takes its model with it.
+  stage.remove(knight);
+  assert.equal(knightModel.removed, true);
+});
+
 test("in 2D, things of a kind the code builds show their kind's picture, and a new one reaches them all", async t => {
   const previous = {
     window: globalThis.window,

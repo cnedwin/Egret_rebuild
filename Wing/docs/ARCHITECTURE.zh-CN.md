@@ -208,7 +208,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 模型对 three.js 等引擎远比对白鹭引擎 7 熟悉，不了解的地方会按那些引擎的习惯去填。曾有一个生成的游戏把 3D 外观写成 `{ fog: 0x233d56, fogNear: 28, fogFar: 75, ambient: 0.8 }`。引擎把 `fog` 读作空气的浓度，这个颜色值就让整个世界被背景色遮住了。Wing 分四步让生成的代码贴合引擎：
 
-1. **引擎自带的指南，以及更深入的资料。** 每次请 AI 编写或修改游戏，都附上引擎自带的 `llms.txt`（随 Wing 所用的引擎一同发布），作为一切引擎调用的依据。Wing 自己的编写说明只补充指南没有涵盖的内容，例如 3D `game.look` 的各项。在工作区里编写的 Agent 还能阅读 `play` 和 `play3d` 的完整文档、指南卡片和示例游戏（`server/engine-knowledge.mjs`）。所有游戏都会读到 `ui-views.md`，即用 `game.show` 以数据描述界面。3D 游戏还会读到 `world3d.md`，即 `play3d` 之外世界还能容纳的东西（粒子、动画片段、物理、寻路、水面、地形、渲染器的后期效果），以及手机适配、存档和绘图的文档，因为 `play3d` 接受 `play` 的全部选项；工作区的 README 说明 `play3d` 游戏怎样用到它们（`game.scene`、`game.app.renderer`、`findGridPath3D`）。2D 游戏的 README 说明卡片可能提到、但 Wing 提供的 2D 引擎没有的入口（相机、图块地图、粒子、2D 物理），以及该用什么代替；以一条消息编写新游戏的模型会收到这类游戏的配方卡片，以及配方要求先读的卡片。
+1. **引擎自带的指南，以及更深入的资料。** 每次请 AI 编写或修改游戏，都附上引擎自带的 `llms.txt`（随 Wing 所用的引擎一同发布），作为一切引擎调用的依据。Wing 自己的编写说明只补充指南没有涵盖的内容，例如 3D `game.look` 的各项。在工作区里编写的 Agent 还能阅读 `play` 和 `play3d` 的完整文档、指南卡片和示例游戏（`server/engine-knowledge.mjs`）。所有游戏都会读到 `ui-views.md`，即用 `game.show` 以数据描述界面。3D 游戏还会读到 `world3d.md`，即 `play3d` 之外世界还能容纳的东西（粒子、动画片段、物理、寻路、水面、地形、渲染器的后期效果），以及手机适配、存档和绘图的文档，因为 `play3d` 接受 `play` 的全部选项；工作区的 README 说明 `play3d` 游戏怎样用到它们（`game.scene`、`game.app.renderer`、`findGridPath3D`）。Wing 提供的 2D 引擎在 `play` 之外还带有 2D 相机、图块地图、粒子发射器和 2D 物理（`createCamera2D`、`createTileMap`、`importTiledMap`、`createParticleEmitter`、`createPhysicsWorld`），用 `node tools/pack-single-file.mjs --with camera,tilemap,particles,physics2d` 打包。2D 游戏会读到它们的文档；README 说明卡片里从 `@egret/engine/...` 导入的这些名字改从 `'@egret/2d'` 导入，并说明相机要用一个自己的空 `game.sprite()` 作为它的世界，因为 `play` 每一帧都按 `game.view` 摆放 `game.world`。此前 README 告诉 Agent 引擎没有这些入口。以一条消息编写新游戏的模型会收到这类游戏的配方卡片，以及配方要求先读的卡片。
 2. **按引擎的类型声明检查。** `server/engine-check.mjs` 用 TypeScript 7，按 `types/egret/` 和 `types/egret7-wing.d.ts` 中的声明检查 AI 写出的代码，只保留与引擎或 Wing 有关的问题：引擎没有的方法、引擎不认识的选项、参数不对的调用，以及类型无法拒绝的取值，例如大于 1 的 `fog`。游戏自己数据里的问题留给游戏本身；修改只对它新引入的问题负责。
 3. **由原来的 AI 修正。** 问题连同代码和指南交回给写出这段代码的 AI，应用它给出的补丁后再检查一次，最多两轮。进度显示每次检查和每次修正。仍未解决的问题写在项目或修改的 `notice` 中。
 4. **运行时。** 3D `game.look` 只把引擎认识的项传给引擎，舍弃 0 到 1 之外的 `fog`，并在舞台上报告舍弃了什么。三选一卡片按 `title`、`name` 或 `label` 显示名称，按 `desc`、`description` 或 `detail` 显示说明。
@@ -370,7 +370,7 @@ Wing 的玩法基因（`server/gameplay-genes.mjs`）是能加深游戏的机制
 | 类型 | 游戏中的用法 | 替换后改变什么 |
 | --- | --- | --- |
 | `sprite2d`、`spine2d` | `wing.slot2d(id, …)`；需要多次绘制的图片用 `game.image(wing.asset(id), …)` | 槽位位置上绘制的图片、序列帧或 Spine 骨骼。通过 `wing.asset` 绘制的图片，舞台会重新加载来显示新图。 |
-| `model3d` | `wing.slot3d(id, { fallback, … })`，每个东西调用一次 | `.glb` 或 `.gltf` 模型，缩放到每个替身的包围盒内并跟随替身。游戏仍然移动替身、用替身做判定；游戏给替身设的点击（`game.onTap`）会转给它的模型，因为引擎会跳过隐藏的替身：此前 3D 策略地图上的城池一旦有了模型就点不动了。 |
+| `model3d` | `wing.slot3d(id, { fallback, … })`，每个东西调用一次 | `.glb` 或 `.gltf` 模型，缩放到每个替身的包围盒内，跟随替身的位置、绕三个轴的转动、各轴的大小和 `visible`。游戏仍然移动替身、用替身做判定：替身是引擎的物体时，Wing 只隐藏它的绘制，所以会跳过隐藏物体的 `game.near`、`overlaps`、`hits` 和 `pushOut` 仍然能碰到它；它的 `visible` 仍由游戏决定，并随之显示或隐藏模型。游戏给替身设的点击（`game.onTap`）会转给它的模型：此前 3D 策略地图上的城池一旦有了模型就点不动了。模型自带动画片段时，每个副本各自播放，副本里的蒙皮网格会重新绑定到副本自己的骨骼上：替身站着时播放待机，走动时播放行走，`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')` 要求的动作按同名片段播放。没有对应片段的模型自己做出这个动作（前冲、受击晃动、倒下、跳起），走动时上下起伏。游戏在自己的替身里移动的零件无法传给别处生成的模型，所以任务说明要求 Agent 在移动零件的同时调用 `wing.act`。 |
 | `audio_sfx` | `game.sfx.play(name)` | 播放该文件，代替槽位 `sounds` 中列出的每个声音；没有 `sounds` 的 `sfx-<name>` 槽位替换 `<name>`。其他声音不变。 |
 | `audio_bgm`，或 id 以 `-bgm` 结尾 | — | 背景音乐，游戏打开后循环播放，代替游戏用 `game.music` 生成的音乐：槽位有文件时游戏自己的音乐不出声，槽位清空或文件无法播放时恢复，除非游戏自己已经把音乐停了。它跨场景持续播放，舞台暂停时也暂停。浏览器要求玩家先操作时，在第一次点击、触摸或按键时开始播放。 |
 

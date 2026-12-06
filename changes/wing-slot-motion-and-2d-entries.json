@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing keeps a slot model's motion and its stand-in's rules, and serves the 2D camera, tile maps, particles and physics",
+    "body": "In a 3D game made in Egret Wing, a model made for a slot followed only where its stand-in stood and which way it faced, and hiding the stand-in for it stopped the engine's hit tests on it, so a game's units met nothing once their models came. The stand-in now stays to the game and its rules while only its drawing is hidden, and its visible flag stays the game's, showing or hiding the model. The model follows its turn about every axis and its size along each, plays the clips it carries on its own bones, idle or walking as the stand-in stands or goes, and makes the moves the game asks with the new wing.act: attack, hit, die, jump or cheer, by its clip or by itself. The 2D engine Wing serves now holds the 2D camera, tile maps, particle emitters and 2D physics, which the studio's agent was told the engine lacked; tools/pack-single-file.mjs packs them with --with camera,tilemap,particles,physics2d."
+  },
+  "zh": {
+    "title": "Egret Wing 保留槽位模型的动作和替身的判定，并提供 2D 相机、图块地图、粒子和物理",
+    "body": "在 Egret Wing 做的 3D 游戏里，为槽位生成的模型以前只跟随替身的位置和朝向；Wing 为了显示模型而隐藏替身，又让引擎的碰撞判断跳过了它，模型一到，游戏里的单位就再也碰不到任何东西。现在替身仍然参与游戏和判定，只隐藏绘制；它的 visible 仍由游戏决定，并随之显示或隐藏模型。模型跟随替身绕各个轴的转动和各轴的大小，用自己的骨骼播放自带的动画片段，替身站着时待机、走动时行走，并通过新的 wing.act 做出游戏要求的动作：攻击、受击、倒下、跳起或欢呼，有同名片段时播放片段，没有时自己做。Wing 提供的 2D 引擎现在带有 2D 相机、图块地图、粒子发射器和 2D 物理，此前工作区告诉 Agent 引擎没有这些；tools/pack-single-file.mjs 用 --with camera,tilemap,particles,physics2d 打包它们。"
+  }
+}
