@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
+import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
 import { upgradeProjectToModularTs } from './ts-modular.mjs';
 
@@ -14,7 +15,7 @@ import { upgradeProjectToModularTs } from './ts-modular.mjs';
  * Wing's official templates: whole games built in its studio and polished to its template standard, each the
  * example of one of its skeletons, with a reading guide (`GUIDE.md`, `GUIDE.zh-CN.md`) and a picture of play.
  */
-export const FEATURED_TEMPLATE_IDS = ['five-lanterns', 'lantern-bay-market'];
+export const FEATURED_TEMPLATE_IDS = ['five-lanterns', 'lantern-bay-market', 'fogharbor-lamplighter'];
 
 /** The first templates Wing shipped: small examples of a single scene, kept beside the official templates. */
 export const STARTER_TEMPLATE_IDS = [
@@ -357,6 +358,10 @@ export class WorkspaceManager {
     const newId = slugifyId(sourceId);
     const destDir = path.join(parentRoot, newId);
     copyDirRecursiveSync(srcInfo.dir, destDir);
+    // A template carries its design in English for the repository's readers and the original in Chinese; the copy
+    // works on the original, which Wing's studio reads and keeps.
+    const chineseDesign = path.join(destDir, DESIGN_CHINESE_FILE);
+    if (fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, path.join(destDir, DESIGN_FILE));
 
     const now = new Date().toISOString();
     const cleanBaseTitle = String(srcMeta.title || sourceId).replace(/\s*·\s*副本.*$/, '');

@@ -343,11 +343,11 @@
     },
     {
       "path": "Wing/games/five-lanterns/GUIDE.md",
-      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
+      "originRole": "Reading guide to the official Egret Wing template Lanterns of the Five, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
     },
     {
       "path": "Wing/games/five-lanterns/GUIDE.zh-CN.md",
-      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
+      "originRole": "Reading guide to the official Egret Wing template Lanterns of the Five, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
     },
     {
       "path": "Wing/games/five-lanterns/assets/actor-boatman.png",
@@ -543,6 +543,10 @@
     },
     {
       "path": "Wing/games/five-lanterns/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Lanterns of the Five, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/design.zh-CN.md",
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
     },
     {
@@ -726,6 +730,10 @@
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
     },
     {
+      "path": "Wing/games/five-lanterns/tools/capture-action.cjs",
+      "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
+    },
+    {
       "path": "Wing/games/five-lanterns/tsconfig.json",
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
     },
@@ -740,6 +748,806 @@
     {
       "path": "Wing/games/five-lanterns/wing.project.json",
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template Fogharbor Lamplighter, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template Fogharbor Lamplighter, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bank-floor.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bank-sky.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-anvil.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-clock.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-glass.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-magnet.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-oil.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-sail.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-scale.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bench-stone.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-bank.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-berth.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-dock.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-fog.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-surge.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/bgm-whale.ogg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/boss-whale-belly.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/boss-whale.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/camp-shed.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/chart-bank.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/chart-dock.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/coin-port.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/dock-floor.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/dock-sky.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/elite-barge.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/elite-helm.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/elite-prow.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/elite-ray.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/end-berth.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/end-fog.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/end-lostcourse.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/evolve-print.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-crab.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-fish.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-gull.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-jelly.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-moth.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/foe-snail.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/front-pier.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-bell.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-fan.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-knife.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-nail.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-plumb.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-reel.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-wick.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gear-wire.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gem-heart.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gem-prism.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/gem-salt.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/hero-cen.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/hero-lu.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/hero-qi.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/icon.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-ferry.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-furnace.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-inverted.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-keel.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-post.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-rack.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-ruler.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-station.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-track.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/mark-winch.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-boot.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-braid.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-dial.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-lens.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-oil.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-plate.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-sand.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/part-shell.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/purse-elite.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/purse-whale.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/rescue-ember.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-echo.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-grid.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-lantern.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-leaves.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-net.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-sail.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-spike.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/super-star.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/supply-patch.png",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-cen-fuse-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-cen-fuse.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-cen-out-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-cen-out.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-lu-fuse-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-lu-fuse.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-lu-out-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-lu-out.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-qi-fuse-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-qi-fuse.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-qi-out-en.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/assets/voice-qi-out.wav",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/enemy-extension.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/frame-window.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/profile-android.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/release-media.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/two-thumb-draft.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Fogharbor Lamplighter, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/game.mjs",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/layout.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/plan.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/release.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/slots.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/actorArt.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/artSlot.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/audio.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/catalog.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/combat.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/data.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/drafting.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/economy.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/encounters.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/enemies.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/evolutions.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/input.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/loot.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/main.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/music.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/random.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/receipt.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/rescue.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/rescueSession.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/roster.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/rules.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/dischargeTrace.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/draft.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/effectTexture.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/encounterView.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/evolutionView.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/field.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/fieldHud.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/gearArt.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/harborOffice.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/paper.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/receiptOutfit.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/rescueView.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/shellViews.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/shore.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/starRiver.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/swarm.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/tideSignals.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/weaponEffects.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/workshop.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/session.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/spatial.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/stage.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/state.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/stats.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/tides.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/workshop.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tables.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/autoplay-pacing.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/camp.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/catalog.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/combat-ordnance.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/combat.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/discharge.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/draft-interaction.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/draft.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/elites.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/enemies.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/evolutions.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/evolved-combat.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/fixtures.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/gold.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/harbor-voyages.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/loot.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/maps.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/movement.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/passives.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/persistence.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/receipt.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/release.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/rescue-session.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/rescue.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/roster.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/settlement.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/tides.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/voyage-checkpoints.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/voyage.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/whale.test.ts",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tsconfig.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tuning.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/wing.game.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/wing.project.json",
+      "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
     },
     {
       "path": "Wing/games/lantern-bay-market/.wing/shots/1-opening.png",
@@ -759,11 +1567,11 @@
     },
     {
       "path": "Wing/games/lantern-bay-market/GUIDE.md",
-      "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
+      "originRole": "Reading guide to the official Egret Wing template Lantern Bay Market, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
     },
     {
       "path": "Wing/games/lantern-bay-market/GUIDE.zh-CN.md",
-      "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
+      "originRole": "Reading guide to the official Egret Wing template Lantern Bay Market, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
     },
     {
       "path": "Wing/games/lantern-bay-market/assets/bay-quay.png",
@@ -1087,6 +1895,10 @@
     },
     {
       "path": "Wing/games/lantern-bay-market/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Lantern Bay Market, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/design.zh-CN.md",
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },
     {
@@ -2926,6 +3738,30 @@
     {
       "en": "Wing/vendor/egret3d/README.md",
       "zh": "Wing/vendor/egret3d/README.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/five-lanterns/GUIDE.md",
+      "zh": "Wing/games/five-lanterns/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/five-lanterns/design.md",
+      "zh": "Wing/games/five-lanterns/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/lantern-bay-market/GUIDE.md",
+      "zh": "Wing/games/lantern-bay-market/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/lantern-bay-market/design.md",
+      "zh": "Wing/games/lantern-bay-market/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/fogharbor-lamplighter/GUIDE.md",
+      "zh": "Wing/games/fogharbor-lamplighter/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/fogharbor-lamplighter/design.md",
+      "zh": "Wing/games/fogharbor-lamplighter/design.zh-CN.md"
     }
   ]
 }

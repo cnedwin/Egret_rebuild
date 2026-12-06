@@ -1,238 +1,238 @@
-# 五行照夜
+# Lanterns of the Five
 
-## 玩法
+## Play
 
-守灯人阿照要在天亮前点亮渡口沿线的三盏引航灯。每场都是两个人隔着一方共用的珠盘斗牌。开局可以直接把第六行的火珠往上推一格。三枚火珠碎成红光，飞进火印，手里的「灯花」亮起。抬头看守关人的下一手，再决定把第二次换珠留给哪张牌。
+The lamp keeper Azhao must light the three guiding lanterns along the ferry route before dawn. Every battle is a card duel between two people across one shared bead board. At the start you can push the fire bead in the sixth row up by one cell right away. Three fire beads shatter into red light and fly into the fire mark, and Spark in your hand lights up. Look up at the gatekeeper's next move, then decide which card to save your second swap for.
 
-**一手棋与一回合**
+**One move and one turn**
 
-1. 棋盘为 8×8，每格一珠。交换上下或左右相邻两珠，至少一珠须在交换后构成横向或纵向连续 3 枚以上同色。无效交换原路回弹，步数、牌、能量和随机数位置均保持原值。横竖相交的格子只收一次。同批消净后按列下落，空位自顶向下以种子等概率补入五色，直至盘面稳定。整盘无合法交换时免费重排至无现成三连且有解，重排不计收益。初盘同样满足这两项条件。
-2. 双方各持五格能量槽，每格初值 1、上限 9。消掉一珠给当前行动方同色能量 1 点，满槽仍计算掉牌进度。能量跨回合保留。玩家先手，双方每个自己的回合各有 **2 次有效交换、最多 2 次出牌**，可穿插行动，也可随时结束。改盘牌造成的消除按同样规则归使用者，改盘本身不占交换次数。
-3. 每场洗各自的牌组。每回合发 4 张，手牌上限 6。普通牌打出或回合结束时进弃牌堆，抽空后洗回弃牌。敌方提前亮出已发手牌中的意图，发牌只执行一次。第一关玩家首次发到灯花、垒石、剪铁、引泉各一张，余牌按种子洗。每张牌仅扣牌角标出的本色费用。付不起可看详情，牌留手里。水牌需要指定珠子时，点亮目标才可确认，取消不会扣费。
-4. 每方各有一道 **6 格落印**。每消一珠刻一格，满 6 格凝成一张「本场临牌」，余数结转。按消除批次、行优先、列次之处理，第六颗珠的元素决定掉落哪张专属牌。临牌可立即按本色付费打出，角上有空心印。手满时先展示，再放到独立的待领队列，按先进先出填入下一个空位。回合结束未用临牌连同待领队列一起散去，普通牌进弃牌堆。临牌不会进入永久牌组。一场内多次满格可多次掉牌。
-5. 双方的生命、盾、能量、手牌和状态独立。护盾叠加上限 18，先于生命吸收伤害，剩余护盾在持有者下次行动开始时清空。反击值取较高者，持盾实际挡住一次直接命中即消耗反击，对施术者造成相应固定伤害，可被盾吸收，不能再触发反击。寒意值同样取较高者并持续至持有者下回合开始，抵减下一次来袭的直接命中后耗尽。成长上限 3，每次己方回合开始回复等于层数的生命，每段木系直接伤害也加上层数。所有回复以生命上限为限。
-6. 相生为 **木→火→土→金→水→木**。每方各记上一张成功打出的牌，可隔回合。紧接的牌若属下一元素，其直接伤害乘 1.5。没有伤害的牌同样接走上一次机会，并为下一张留下自己的元素。相克为 **木克土、土克水、水克火、火克金、金克木**。攻击牌克目标的本命时，直接伤害再乘 1.25，其他配对乘 1。目标本命来自人物表，相克只参与这一步算伤。
-7. 单牌先付费，执行明示的剥盾，再逐段命中。单段伤害取「牌面值＋木成长＋牌面或羁绊附加值」，依次乘相生、相克、暴击系数，最后统一向下取整，再扣寒意、盾、生命。暴击为 1.5 倍，仅由金牌写明的条件触发。命中及其一次反击后判定倒地，立即停止余段及后效；同时倒地时防守方守住这一击，获胜。例：垒石后以剪铁打无盾木相，基础 5 点变为 9 点；面对 2 盾木相，剪铁正好剥尽盾，再计破盾暴击，结果为 14 点。两种结算均不移动棋盘和补珠随机数。
-8. 羁绊只看本人同一回合相邻两张牌。「剑盾同源」先打带盾印的土牌，紧接的剑印金牌少花 1 金，最低 1 金。它可以与土生金叠加。「连锁」先打潮印水牌，再打焰印火牌；若本回合已有任意一次操作因下落出现第二批消除，给火牌第一段加 4 点基础伤害。标志直到回合结束有效。土盾亮起时金珠旁出现所差金能量；潮牌在手时，玩家能先做一次叠消，或用水牌亲手接出第二批。羁绊不以点击速度计时。
-9. 敌人与你共用同一块盘、行动额度、洗弃牌、掉牌、费用和结算函数。敌方每回合结束后为下回合抽手牌，按守关人的优先顺序公开至多两张牌及次序，第一次在玩家入场时公开。标出牌名、费用、效果及缺色数量；临发一击前刷新预估伤害。敌方行动时优先兑现第一张，缺色才换珠，按立即消出的所缺色数、总消数、从上到下从左到右选步。如第一张最终付不起则试第二张；整手均付不起可攒色收手。未预告的临牌不临时偷袭。玩家可据此抢走金珠、架盾或直接抢攻。敌方选择水牌目标时按同一可见盘面计算首批消除，不偷看补珠。
-10. 阿照的生命上限 48，本命木。击败第一、二位守关人后各从三张明示奖励中选一张，永久加进本次牌组，回复 8 点生命，再赴下一关。换关重置盘面、五色能量、落印、盾、成长、寒意、上一张牌和双方牌堆；保留当前生命与已选牌。第一、二关胜利进入奖励，第三关胜利点亮渡灯，玩家生命归零进入失败结局。重新开局恢复 10 张起始牌与满生命，保留局数、胜场和最多点亮的灯数。
+1. The board is 8×8, one bead per cell. Swap two vertically or horizontally adjacent beads; after the swap, at least one of them must form a horizontal or vertical run of 3 or more of the same color. An invalid swap bounces back the way it came, and moves, cards, energy and the random-number position all keep their original values. A cell where a horizontal and a vertical line cross is collected only once. After a batch is cleared, beads fall by column, and empty cells are refilled from top to bottom with the five colors at equal seeded probability, until the board is stable. When the whole board has no legal swap, it is reshuffled for free until it has no ready-made line of three and has a solution; the reshuffle yields no gains. The opening board meets the same two conditions.
+2. Each side holds five energy slots, each starting at 1 with a cap of 9. Each bead cleared gives the acting side 1 energy of the same color; a full slot still counts toward drop progress. Energy carries over between turns. The player goes first; on each of its own turns, each side has **2 valid swaps and at most 2 casts**, which can be interleaved, and may end the turn at any time. Clears caused by board-changing cards go to the user by the same rules, and changing the board does not itself use a swap.
+3. Each battle shuffles each side's own deck. 4 cards are dealt each turn, with a hand limit of 6. Ordinary cards go to the discard pile when played or at the end of the turn, and the discards are shuffled back once the draw pile is empty. The foe reveals its intent in advance from the hand already dealt, and the deal happens only once. At the first gate the player's first deal is one each of Spark, Rampart, Shears and Spring, and the remaining cards are shuffled by seed. Each card charges only the cost in its own element shown on its corner. A card you cannot pay for can still be inspected, and stays in hand. When a water card needs beads chosen, it can be confirmed only once the targets are lit, and canceling costs nothing.
+4. Each side has a **6-pip imprint**. Each bead cleared carves one pip; at 6 pips it condenses into a "temporary card for this battle", and the remainder carries over. Beads are processed by clear batch, by row first and then by column, and the element of the sixth bead decides which dedicated card drops. A temporary card can be played at once by paying its cost in its own element, and has a hollow mark on its corner. When the hand is full it is shown first, then placed in a separate reserve queue, which fills the next free space first in, first out. At the end of the turn, unused temporary cards disperse together with the reserve queue, and ordinary cards go to the discard pile. Temporary cards never enter the permanent deck. Filling the imprint several times in one battle drops several cards.
+5. The two sides' health, ward, energy, hand and statuses are independent. Ward stacks up to 18 and absorbs damage before health; remaining ward is cleared when its holder's next action begins. Counter takes the higher value; when the ward actually blocks a direct hit, the counter is spent and deals the matching fixed damage to the caster, which ward can absorb and which cannot trigger another counter. Chill likewise takes the higher value and lasts until the start of its holder's next turn; it is used up after reducing the next incoming direct hit. Growth caps at 3; at the start of each of its own turns it restores health equal to its layers, and each hit of wood direct damage also adds the layers. All healing is limited by maximum health.
+6. Generation is **wood→fire→earth→metal→water→wood**. Each side remembers its last successfully played card, even across turns. If the next card belongs to the following element, its direct damage is multiplied by 1.5. A card without damage likewise takes up the previous chance and leaves its own element for the next card. Overcoming is **wood overcomes earth, earth overcomes water, water overcomes fire, fire overcomes metal, metal overcomes wood**. When an attack card overcomes the target's native element, direct damage is further multiplied by 1.25; other pairings multiply by 1. The target's native element comes from the character table, and overcoming takes part only in this step of the damage calculation.
+7. A single card pays first, performs any stated ward stripping, then lands its hits one by one. A single hit's damage is "printed value + wood growth + printed or bond bonus", multiplied in turn by the generation, overcoming and critical factors, rounded down once at the end, then taken from chill, ward and health. A critical is 1.5 times and is triggered only by a condition written on a metal card. Knockouts are judged after a hit and its one counter, and a knockout stops the remaining hits and after-effects at once; when both fall at the same time, the defending side holds against this blow and wins. Example: after Rampart, Shears against a wood target with no ward turns a base 5 into 9; against a wood target with 2 ward, Shears strips the ward exactly, then counts the ward-break critical, for a result of 14. Neither calculation moves the board or the refill random numbers.
+8. Bonds look only at two consecutive cards played by the same side in the same turn. For Blade and Ward, play an earth card with the Ward mark first, and the metal card with the Blade mark that immediately follows costs 1 less metal, to a minimum of 1 metal. It can stack with earth generating metal. For Chain, play a water card with the Tide mark first, then a fire card with the Flame mark; if any action this turn has already produced a second batch of clears through falling beads, the fire card's first hit gains 4 base damage. The flag lasts until the end of the turn. When an earth ward lights up, the metal energy still needed appears beside the metal beads; with a Tide card in hand, the player can make a cascade first, or use the water card to set up the second batch by hand. Bonds are not timed by tapping speed.
+9. The enemy shares with you the same board, action allowances, shuffling and discarding, drops, costs and resolution functions. After each of its turns the foe draws its hand for the next turn and reveals, in the gatekeeper's priority order, up to two cards and their order; the first reveal happens when the player enters. The reveal marks card names, costs, effects and how much of each color is missing; the estimated damage is refreshed just before a blow lands. When acting, the foe fulfills the first card first and swaps beads only when short of a color, choosing moves by the number of missing-color beads cleared at once, then total beads cleared, then top to bottom and left to right. If the first card cannot be paid in the end, it tries the second; if nothing in the hand can be paid, it may save colors and end its turn. Unannounced temporary cards are never used for a surprise attack. The player can use this to snatch metal beads, raise a ward or strike first. When the foe chooses water-card targets, it computes the first batch of clears from the same visible board and does not peek at the refills.
+10. Azhao has a maximum health of 48 and native element wood. After defeating the first and second gatekeepers, she picks one of three openly shown rewards each time, adds it permanently to this run's deck, restores 8 health, then heads to the next gate. Changing gates resets the board, the five energies, the imprint, ward, growth, chill, the last card and both sides' piles; current health and chosen cards are kept. A win at the first or second gate leads to the reward, a win at the third gate lights the ferry lanterns, and the player's health reaching zero leads to the defeat ending. Starting a new run restores the 10 starting cards and full health, and keeps the run count, wins and the most lamps lit.
 
-**手上操作。** 鼠标或单指拖过 23 舞台单位交换，也可点两枚相邻珠。再点原珠取消，点不相邻珠改选。横竖拖距相同取横向。点手牌先看放大的费用和效果，再点同一张或「出牌」确认。最多 6 张均在一排，按钮和珠格热区至少 44×44。方向键移焦，回车选珠／确认，数字 1–6 选牌，Tab 切换手牌、棋盘与按钮，空格结束回合，Esc 与屏幕暂停按钮打开同一菜单，选珠、连消或敌手行动时均可暂停和原位继续。收手使用与按钮一致的触区，可随时交权。手柄方向键与确认键等价，Start 暂停。下落期间锁住结算输入，放开手指后才接受下一手。
+**Hands-on controls.** Drag with the mouse or one finger across 23 stage units to swap, or tap two adjacent beads. Tap the original bead again to cancel, or tap a non-adjacent bead to reselect. When horizontal and vertical drag distances are equal, horizontal wins. Tapping a card first shows its enlarged cost and effect; tap the same card again or "Cast" to confirm. Up to 6 cards sit in one row, and hit areas for buttons and bead cells are at least 44×44. Arrow keys move the focus, Enter picks a bead / confirms, number keys 1–6 pick cards, Tab switches between the hand, the board and the buttons, Space ends the turn, and Esc and the on-screen pause button open the same menu; the game can be paused and resumed in place while picking beads, during chain clears or during the foe's action. Ending the turn uses the same touch area as the button and hands over control at any time. The gamepad's d-pad and confirm button work the same way, and Start pauses. Resolution input is locked while beads fall, and the next move is accepted only after the finger is lifted.
 
-## 内容
+## Content
 
-成品以 Egret Engine 7 的 `wingPlay` 驱动 450×800 二维舞台，沿用标题、战斗、奖励、结局四场景。所有战局数据由同一状态模块持有。棋盘、种子、抽牌、伤害和选招是可独立测试的规则，画面依次播放交换、下落、掉牌和命中事件。
+The finished game drives a 450×800 2D stage with Egret Engine 7's `wingPlay` and keeps four scenes: title, battle, reward and ending. All match data is held by one state module. The board, seeds, draws, damage and move choice are independently testable rules, and the screen plays the swap, fall, drop and hit events in order.
 
-| 表 | 行数 | 行与用途 |
+| Table | Rows | Rows and purpose |
 | --- | ---: | --- |
-| `elements` | 5 | 火「朱砂焰尖」、土「赭黄方玺」、金「象牙菱刃」、水「靛蓝水滴」、木「青绿双叶」。每行有色、形、字、珠槽、本色掉落牌、相生目标与相克目标。 |
-| `cards` | 15 | 每派各有一张起手常备牌、一张消珠临牌、一张可入牌组的传承牌。数值见下表。 |
-| `starter` | 5 | 灯花、垒石、剪铁、引泉、新梢各 2 张，共 10 张。每行记录牌与份数。 |
-| `actors` | 4 | 守灯人阿照（木）、退火匠（金）、砌关婆（土）、听潮客（水）。各有本命、肖像槽、动作、名字和两句短语。 |
-| `foes` | 3 | 退火匠、砌关婆、听潮客的生命、牌组、公开意图优先级，详见关卡表。 |
-| `stages` | 3 | 炉桥、叠瓦关、无月渡，每行是一渡，依序给出初盘、指定起手牌、背景与归航图、守关人、镜头锚点、配乐、入场语音与字幕及奖励。末行胜利归航，其余胜利择牌。每行都填写奖励引用，原末关在追加关卡后即可发奖。 |
-| `bonds` | 2 | 剑盾同源记录盾→剑的本色减费；连锁记录潮→焰与二次下落的首段加伤。牌面直接印对应图记。 |
-| `rewards` | 2 | 炉桥后「烈照／负岳／春还」，叠瓦关后「断铸／封渡／烈照」。选前显示完整牌面、本色费用、本次牌组同派张数。 |
-| `strings` | 82 | 标题与菜单 10、战况与资源 19、行动与结局 11、教学与结算 16、焦点与回执 8、对白字幕 8，另有 10 条选择与禁用提示。羁绊名称随羁绊行本地化。 |
-| `credits` | 4 | 由 Egret Wing 工作室的 AI（OpenAI Codex）策划、编写、绘制与作曲。创作者可以改成自己的名字。引擎为 Egret Engine 7 · Wing。 |
+| `elements` | 5 | Fire "cinnabar flame tip", earth "ochre square seal", metal "ivory diamond blade", water "indigo water drop", wood "green twin leaves". Each row has a color, shape, glyph, bead slot, own-element drop card, generation target and overcoming target. |
+| `cards` | 15 | Each school has one standard starting card, one temporary card from clearing beads and one legacy card that can join the deck. Values are in the table below. |
+| `starter` | 5 | 2 each of Spark, Rampart, Shears, Spring and Shoot, 10 cards in all. Each row records a card and its number of copies. |
+| `actors` | 4 | The lamp keeper Azhao (wood), the Smith (metal), the Mason (earth), the Tidekeeper (water). Each has a native element, portrait slot, actions, name and two short lines. |
+| `foes` | 3 | Health, deck and revealed-intent priority for the Smith, the Mason and the Tidekeeper; see the gate table for details. |
+| `stages` | 3 | Furnace Bridge, Tile Gate, Moonless Ferry; each row is one crossing, giving in order the opening board, assigned opening hand, backdrop and homecoming picture, gatekeeper, camera anchors, music, entrance voice and subtitle, and reward. A win on the last row sails home; wins on the others lead to a card pick. Every row fills in a reward reference, so the original last gate can give a reward once a gate is appended. |
+| `bonds` | 2 | Blade and Ward records the own-element discount for Ward→Blade; Chain records Tide→Flame and the first-hit bonus damage after a second fall. Card faces print the matching emblems directly. |
+| `rewards` | 2 | After Furnace Bridge "Flare / Mountain / Springtide", after Tile Gate "Split Cast / Sluice / Flare". Before picking, the full card face, own-element cost and number of same-school cards in this run's deck are shown. |
+| `strings` | 82 | Title and menus 10, battle status and resources 19, actions and endings 11, teaching and resolution 16, focus and receipts 8, dialogue subtitles 8, plus 10 selection and disabled hints. Bond names are localized with the bond rows. |
+| `credits` | 4 | Designed, written, drawn and composed by the AI of the Egret Wing studio (OpenAI Codex). Creators can change this to their own name. The engine is Egret Engine 7 · Wing. |
 
-82 条界面词条按以下行键交付；人物、地点、牌名与规则描述另随各内容行保存中英两列。可变的数字与名字统一插值，切换语言时重绘已打开的牌面和战报。
+The 82 interface strings are delivered under the following row keys; characters, places, card names and rule descriptions are kept separately in Chinese and English columns on each content row. Variable numbers and names are always interpolated, and switching languages redraws open card faces and battle reports.
 
-| 用途 | 词条行键 |
+| Purpose | String row keys |
 | --- | --- |
-| 标题与菜单 | title、subtitle、start、continue、settings、credits、saveQuit、back、restart、playAgain |
-| 战况与资源 | gate、turn、player、foe、hp、shield、growth、counter、chill、swaps、casts、hand、intent、waiting、paid、boardTarget、cost、foeSide、playerSide |
-| 行动与结局 | endTurn、play、choose、resultButton、reward、won、lost、record、best、clears、deck |
-| 教学与结算 | hintSwap、hintEnd、missing、invalid、reshuffle、drop、reserve、generating、overcoming、critical、armorBreak、hintMove、hintCastNow、hintConfirmNow、hintPassNow、touchSwap |
-| 焦点与回执 | focusBoard、targetOne、targetPair、cancel、gifted、damage、noTarget、rested |
-| 选择与禁用提示 | selectReward、selectCard、castsUsed、resolving、restartAsk、pickBead、pushEmber、swapArrow、pickSwap、swapNeighbor |
-| 对白字幕 | lineKeeperStart、lineKeeperWin、lineSmithStart、lineSmithHit、lineMasonStart、lineMasonShield、lineBoatStart、lineBoatShift |
+| Title and menus | title, subtitle, start, continue, settings, credits, saveQuit, back, restart, playAgain |
+| Battle status and resources | gate, turn, player, foe, hp, shield, growth, counter, chill, swaps, casts, hand, intent, waiting, paid, boardTarget, cost, foeSide, playerSide |
+| Actions and endings | endTurn, play, choose, resultButton, reward, won, lost, record, best, clears, deck |
+| Teaching and resolution | hintSwap, hintEnd, missing, invalid, reshuffle, drop, reserve, generating, overcoming, critical, armorBreak, hintMove, hintCastNow, hintConfirmNow, hintPassNow, touchSwap |
+| Focus and receipts | focusBoard, targetOne, targetPair, cancel, gifted, damage, noTarget, rested |
+| Selection and disabled hints | selectReward, selectCard, castsUsed, resolving, restartAsk, pickBead, pushEmber, swapArrow, pickSwap, swapNeighbor |
+| Dialogue subtitles | lineKeeperStart, lineKeeperWin, lineSmithStart, lineSmithHit, lineMasonStart, lineMasonShield, lineBoatStart, lineBoatShift |
 
-| 元素、标签 | 常备牌 | 消珠临牌 | 传承牌 |
+| Element, mark | Standard card | Temporary card from clears | Legacy card |
 | --- | --- | --- | --- |
-| 火 · 焰 | 灯花（3 火）造成 6 伤。 | 双烬（3 火）分两段各 4 伤。 | 烈照（5 火）造成 13 伤。 |
-| 土 · 盾 | 垒石（3 土）得 6 盾、反击 2。 | 回山（3 土）得 3 盾、反击 5。 | 负岳（4 土）先得 8 盾，再造成 4 伤。 |
-| 金 · 剑 | 剪铁（3 金）先剥 2 盾，再打 5；此次剥尽原有正盾时暴击。 | 听锷（3 金）先剥 4 盾，再打 6；同样按剥尽暴击。 | 断铸（5 金）先剥 6 盾，再打 9；同样按剥尽暴击。 |
-| 水 · 潮 | 引泉（2 水）造成 3 伤，再选一颗非水珠改为水，结算消除。 | 寒汀（3 水）造成 5 伤，为自己挂 3 寒意。 | 封渡（4 水）选同一行相邻两颗非水珠改为水，一次结算盘面，再为自己挂 6 寒意。 |
-| 木 · 芽 | 新梢（3 木）造成 4 伤，再添 1 层成长。 | 年轮（3 木）先添 1 层成长，再造成 4 伤。 | 春还（4 木）添 2 层成长，回复 5 生命并造成 5 伤。 |
+| Fire · Flame | Spark (3 fire) deals 6 damage. | Twin Embers (3 fire) hits twice for 4 damage each. | Flare (5 fire) deals 13 damage. |
+| Earth · Ward | Rampart (3 earth) gains 6 ward and counter 2. | Echo (3 earth) gains 3 ward and counter 5. | Mountain (4 earth) first gains 8 ward, then deals 4 damage. |
+| Metal · Blade | Shears (3 metal) first strips 2 ward, then hits for 5; it crits when this strip removes all of the existing positive ward. | Ringing Edge (3 metal) first strips 4 ward, then hits for 6; it likewise crits on a full strip. | Split Cast (5 metal) first strips 6 ward, then hits for 9; it likewise crits on a full strip. |
+| Water · Tide | Spring (2 water) deals 3 damage, then turns one chosen non-water bead into water and resolves the clears. | Cold Shoal (3 water) deals 5 damage and gives yourself 3 chill. | Sluice (4 water) turns two chosen adjacent non-water beads in the same row into water, resolves the board once, then gives yourself 6 chill. |
+| Wood · Bud | Shoot (3 wood) deals 4 damage, then adds 1 layer of growth. | Tree Rings (3 wood) first adds 1 layer of growth, then deals 4 damage. | Springtide (4 wood) adds 2 layers of growth, restores 5 health and deals 5 damage. |
 
-水牌的合法目标须在支付前选全，目标不存在则按钮显示原因。单牌的子效果依牌面从左至右结算。「先剥」只移除盾，反击须有随后的伤害被盾吸收才触发。临牌的消散规则按获得方式判断，敌方牌组自带的同名牌照常弃洗。
+A water card's legal targets must all be chosen before paying; if no target exists, the button shows the reason. A single card's sub-effects resolve from left to right as printed. "Strip first" removes only ward; a counter triggers only when subsequent damage is absorbed by the ward. Whether a temporary card disperses is judged by how it was obtained; same-named cards that belong to the foe's own deck are discarded and shuffled as usual.
 
-| 关卡 | 对手与牌组 | 出招习惯与玩家要读的信号 |
+| Gate | Opponent and deck | Play habits and signals for the player to read |
 | --- | --- | --- |
-| 炉桥 | 退火匠，金，24 生命。剪铁×3、灯花×2、垒石×1。 | 优先灯花、剪铁、垒石，按手中顺序补足两张，同名可重复。手套上的火星提前交代攻势；火克金，首消后灯花可立刻打出。 |
-| 叠瓦关 | 砌关婆，土，36 生命。垒石×2、回山×1、剪铁×2、新梢×2、负岳×1。 | 优先垒石→剪铁，再按负岳、回山、新梢、剪铁、垒石补足。盾上能读出反击点数，木克土，剥尽盾可绕开反击。 |
-| 无月渡 | 听潮客，水，46 生命。引泉×2、双烬×2、寒汀×1、灯花×1、封渡×1、负岳×1。 | 优先引泉→双烬，再按封渡、负岳、寒汀、双烬、引泉、灯花补足。蓝光先落在水牌上，玩家可以取走敌人需要的珠，或用土牌迎击。 |
+| Furnace Bridge | The Smith, metal, 24 health. Shears×3, Spark×2, Rampart×1. | Prefers Spark, Shears, Rampart, filling up to two cards in hand order; the same name may repeat. Sparks on the glove announce the attack in advance; fire overcomes metal, and after the first clear Spark can be played at once. |
+| Tile Gate | The Mason, earth, 36 health. Rampart×2, Echo×1, Shears×2, Shoot×2, Mountain×1. | Prefers Rampart→Shears, then fills up by Mountain, Echo, Shoot, Shears, Rampart. The counter value can be read on the ward; wood overcomes earth, and stripping the ward completely gets around the counter. |
+| Moonless Ferry | The Tidekeeper, water, 46 health. Spring×2, Twin Embers×2, Cold Shoal×1, Spark×1, Sluice×1, Mountain×1. | Prefers Spring→Twin Embers, then fills up by Sluice, Mountain, Cold Shoal, Twin Embers, Spring, Spark. Blue light falls on the water card first; the player can take the beads the enemy needs, or meet it with an earth card. |
 
-初盘读法为俯视，自上而下每行八珠。后续补珠与洗牌用可保存的独立随机流。第一关可交换 (5,6)↔(6,6) 消火；第二关 (6,7)↔(7,7) 消金；第三关 (7,5)↔(7,6) 消土。坐标为（行，列），从 1 数起。
+The opening boards are read from above, top to bottom, eight beads per row. Later refills and shuffles use separate random streams that can be saved. At the first gate, swapping (5,6)↔(6,6) clears fire; at the second gate (6,7)↔(7,7) clears metal; at the third gate (7,5)↔(7,6) clears earth. Coordinates are (row, column), counted from 1.
 
-| 行 | 炉桥 | 叠瓦关 | 无月渡 |
+| Row | Furnace Bridge | Tile Gate | Moonless Ferry |
 | ---: | --- | --- | --- |
-| 1 | 土木火水水金水木 | 土火水木水土金金 | 土火火木火水木水 |
-| 2 | 水土火火水金土火 | 火火水水木水土金 | 土火木金火火水水 |
-| 3 | 木土金金火木金金 | 火土土木木水土火 | 木木水土土火木木 |
-| 4 | 火水火火土水金土 | 金火水火火金水土 | 火火水水火金木木 |
-| 5 | 金土土火火土水土 | 水金金土火土火金 | 金金火土土水金土 |
-| 6 | 金土水金木火金水 | 水木水水土金木金 | 水土火火土金金木 |
-| 7 | 火火木水水木水金 | 火木水火水金金火 | 水水木金水土火火 |
-| 8 | 土水火火土水火土 | 火金木金水土土金 | 火土土水火木火金 |
+| 1 | Earth Wood Fire Water Water Metal Water Wood | Earth Fire Water Wood Water Earth Metal Metal | Earth Fire Fire Wood Fire Water Wood Water |
+| 2 | Water Earth Fire Fire Water Metal Earth Fire | Fire Fire Water Water Wood Water Earth Metal | Earth Fire Wood Metal Fire Fire Water Water |
+| 3 | Wood Earth Metal Metal Fire Wood Metal Metal | Fire Earth Earth Wood Wood Water Earth Fire | Wood Wood Water Earth Earth Fire Wood Wood |
+| 4 | Fire Water Fire Fire Earth Water Metal Earth | Metal Fire Water Fire Fire Metal Water Earth | Fire Fire Water Water Fire Metal Wood Wood |
+| 5 | Metal Earth Earth Fire Fire Earth Water Earth | Water Metal Metal Earth Fire Earth Fire Metal | Metal Metal Fire Earth Earth Water Metal Earth |
+| 6 | Metal Earth Water Metal Wood Fire Metal Water | Water Wood Water Water Earth Metal Wood Metal | Water Earth Fire Fire Earth Metal Metal Wood |
+| 7 | Fire Fire Wood Water Water Wood Water Metal | Fire Wood Water Fire Water Metal Metal Fire | Water Water Wood Metal Water Earth Fire Fire |
+| 8 | Earth Water Fire Fire Earth Water Fire Earth | Fire Metal Wood Metal Water Earth Earth Metal | Fire Earth Earth Water Fire Wood Fire Metal |
 
-## 画面
+## Screens
 
-**标题即炉桥。** 450×800 直屏内，黑水上第一盏炉灯照亮阿照与退火匠。游戏名像漆在桥栏上的四个字，第一回合的真棋盘已铺开。「上推火珠，点亮灯花」指向第六行。不弹教学窗。首次在标题拖珠或点两珠会开局并结算这一手；「起行」和回车也可进场。已有存档时主操作是「继续」，保留「重新起行」的明确入口，防止误触覆盖。Wing 前台提供设置、制作名单、继续；设置支持中英、音乐／音效音量和减震。
+**The title is Furnace Bridge.** In the 450×800 portrait screen, the first furnace lamp over the black water lights up Azhao and the Smith. The game's name looks like four characters lacquered on the bridge railing, and the real board of the first turn is already laid out. "Slide the ember up, light the Spark" points at the sixth row. No tutorial window pops up. The first drag of a bead or tap on two beads on the title starts the run and resolves that move; "Begin" and Enter also enter the game. With an existing save the primary action is "Continue", and a clear entry for "New run" is kept so that an accidental tap does not overwrite it. Wing's front end offers settings, credits and continue; settings support Chinese and English, music / sound-effect volume and reduced shaking.
 
-**战斗。** (0,0) 在左上。顶端显示关名、回合和灯数，右上留给暂停。两侧立绘贴近各自生命与状态，中间公开两张敌招、费用、效果及敌方能量。下方依次是己方能量与落印、单排手牌和珠盘。标题与战斗共用左上角 (5,230)、每格 55 的八乘八珠盘，盘底为 670；操作说明和按钮独占下方。选牌后即时标出缺色、相生／羁绊和预计伤害，指定水珠期间只占用上半屏说明。拖珠时以空心轮廓标出落点。首战教学读取眼前的盘、手牌、费用和剩余行动。上推火珠后看到火由 1 入账至 4，灯花标出 3 火；走另一步或先收手后，依新盘指向可支付的牌或合法交换。守关人交换时也让玩家看见珠子飞向对方对应的费用角。
+**Battle.** (0,0) is at the top left. The top shows the gate name, turn and lamp count, and the top right is left for pause. The portraits on both sides sit close to their own health and statuses, and the middle reveals the foe's two moves, their costs and effects, and the foe's energy. Below come, in order, your own energy and imprint, the single row of cards in hand, and the bead board. The title and battle share an eight-by-eight bead board with its top-left corner at (5,230) and 55 per cell, whose bottom edge is at 670; the instructions and buttons have the area below to themselves. After a card is picked, missing colors, generation / bond and expected damage are marked at once, and while water beads are being targeted the explanation takes only the upper half of the screen. While dragging a bead, a hollow outline marks where it will land. The first-battle tutorial reads the board, hand, costs and remaining actions in front of the player. After pushing the fire bead up, the player sees fire credited from 1 to 4 and Spark marked with 3 fire; after a different move or ending the turn first, it points, based on the new board, to a payable card or a legal swap. When the gatekeeper swaps, the player also sees the beads fly to the matching cost corner on the opponent's side.
 
-**奖励。** 前两处灯点亮后，原景降亮度，三张牌纵向排在单手可及的中下部。三行各有插图、费用、效果与同派已有张数。点／按方向键切换预览，点「带走」或回车确认。新牌飞进牌组，显示回复，再切换到下一处地点。回到未选的存档仍显示原来的三张。
+**Reward.** After the lamps at the first two places are lit, the scene dims, and three cards are stacked vertically in the lower middle within reach of one hand. Each of the three rows has an illustration, cost, effect and the number of same-school cards already owned. Tap / press the arrow keys to switch the preview, and tap "Take" or press Enter to confirm. The new card flies into the deck, the healing is shown, and then the game moves on to the next place. Returning to a save where no pick was made still shows the original three cards.
 
-**结局。** 第三盏灯亮起，渡船照着灯线回航，显示余血、选过的两张传承牌和历史最佳灯数。失败时原关灯芯余烬熄灭，无月渡的船前潮水仍起伏，开启减震则水面保持平稳，显示本关敌人、最后一次致命结算和已点亮灯数。「再走一次」「返回标题」均可操作，胜负各记一次。旧炉桥单战的通关数仍保存在旧局战记中。
+**Ending.** The third lamp lights, the ferry sails home following the line of lamps, and the remaining health, the two legacy cards picked and the best lamp count ever are shown. On defeat, the embers of the wick at that gate go out, and at Moonless Ferry the tide before the boat still rises and falls, or stays still with reduced shaking on; the screen shows this gate's enemy, the last fatal resolution and the number of lamps lit. Both "Play again" and "Title" can be used, and each win or loss is recorded once. The clear count of the old single Furnace Bridge battle is still kept in the old run records.
 
-**暂停与继续。** 标题直接提供设置和制作人员，对局、奖励和战记保留手机暂停按钮，Esc／Start 调用同一暂停页，可继续、设置或保存返回。每次完整交换、出牌、交权、领奖或结局在落稳的规则边界自动保存；动画中暂停保有原画面，续局从最近提交的状态接起。存下局号、双方区域与临牌队列、盘面、随机流位置、掉牌余数、意图、行动额度、相生与羁绊资格、奖励和结算标志。版本迁移补齐新增字段。已结算局只显示结局与战绩，重读不会再发奖励。现场文字默认中文，切换英文后沿用当局。
+**Pause and continue.** The title offers settings and credits directly; battle, reward and record keep the phone pause button, and Esc / Start call up the same pause page, which can continue, open settings or save and return. Every complete swap, cast, handover, reward claim or ending is saved automatically at a settled rule boundary; pausing during an animation keeps the current picture, and a continued run picks up from the most recently committed state. The save holds the run number, both sides' areas and temporary-card queues, the board, random-stream positions, drop remainders, intents, action allowances, generation and bond eligibility, rewards and resolution flags. Version migration fills in newly added fields. A finished run shows only its ending and record, and reloading does not grant the reward again. On-screen text defaults to Chinese, and after switching to English the current run keeps it.
 
-## 界面
+## Interface
 
-炉灯的金光标出能推动当前画面的操作。米纸色用于正文，五色仍表示珠、能量与流派。字号、高度、圆角按 450×800 舞台计。
+The gold light of the furnace lamp marks the action that moves the current screen forward. Rice-paper color is used for body text, and the five colors still stand for beads, energy and schools. Font sizes, heights and corner radii are measured on the 450×800 stage.
 
-| 令牌 | 取色与尺寸 |
+| Token | Color and size |
 | --- | --- |
-| 主色／其上文字 | 炉灯金 #FFC675／焦墨 #291C16 |
-| 次要色／其上文字 | 炉铁褐 #38332F／米纸 #F1DFC0 |
-| 警示色／其上文字 | 朱砂 #993D2E／暖白 #FFEFDA |
-| 底色／其上文字／注释 | 靛墨 #17191C／米纸 #F1DFC0／旧铜 #C99B61 |
-| 大标题／标题／正文／注释 | 34／26／19／16 |
-| 圆角、按钮高度 | 圆角 6；主按钮 64，次按钮和文字按钮 56 |
+| Primary / text on it | Furnace-lamp gold #FFC675 / charred ink #291C16 |
+| Secondary / text on it | Furnace-iron brown #38332F / rice paper #F1DFC0 |
+| Warning / text on it | Cinnabar #993D2E / warm white #FFEFDA |
+| Background / text on it / caption | Indigo ink #17191C / rice paper #F1DFC0 / old bronze #C99B61 |
+| Display / title / body / caption | 34 / 26 / 19 / 16 |
+| Corner radius, button height | Radius 6; primary button 64, secondary and text buttons 56 |
 
-| 画面 | 先看什么 | 唯一主操作 | 次要操作 |
+| Screen | What to see first | The one primary action | Secondary actions |
 | --- | --- | --- | --- |
-| 标题·炉桥 | 游戏名、桥上两人和首消火珠 | 下方「起行」，有存档时换为「继续」 | 设置、制作人员；已有行程可确认重新起行，也可直接在盘上开局 |
-| 战斗·三渡 | 守关人接下来的牌、双方血量，再看手牌本色费用 | 起手按「上推火珠」执行箭头所示的交换；有可付的牌时主按钮引导选牌，再原位变为「出牌」。没有可付的牌且已用完换珠时显示「收手」 | 点牌看详情、拖珠或点两珠交换、提前收手；右上暂停 |
-| 水牌指定 | 可改色的珠、已选目标与所需数目 | 点亮目标珠，或用「选择目标珠」确认当前焦点 | 取消选珠回到手牌 |
-| 关间传承 | 三张等重候选的牌效、费用和同派张数 | 点选后在下方「带走此牌」 | 切换候选查看详情 |
-| 归航／失守 | 胜负、点亮的灯数；失守时再看致命一击 | 下方「再走一次」 | 返回标题、查看战记 |
-| 暂停 | 暂停标题和续战入口 | 继续对局 | 设置、保存返回、返回标题 |
-| 设置 | 音量、语言与减震的当前值 | 完成调整后关闭 | 各项调节、切换 |
-| 制作人员 | 创作名单与引擎署名 | 关闭名单 | 阅读署名 |
-| 重开确认 | 当前行程会被放弃 | 取消并保留行程 | 确认重新起行 |
+| Title · Furnace Bridge | The game's name, the two people on the bridge and the fire beads of the first clear | "Begin" at the bottom, replaced by "Continue" when there is a save | Settings, credits; with a journey in progress, confirm a new run, or start directly on the board |
+| Battle · three crossings | The gatekeeper's upcoming cards and both sides' health, then the own-element costs of the hand | At the start, "Slide the ember up" performs the swap the arrow shows; when a card is payable, the primary button guides the card pick, then turns into "Cast" in place. With no payable card and no swaps left, it shows "End turn" | Tap a card for details, drag a bead or tap two beads to swap, end the turn early; pause at the top right |
+| Water-card targeting | Beads that can change color, targets already chosen and the number needed | Light up the target beads, or confirm the current focus with "Pick target" | Cancel the bead pick and return to the hand |
+| Legacy between gates | The effects, costs and same-school counts of three equally weighted candidates | After tapping a pick, "Take this card" below | Switch candidates to view details |
+| Homecoming / fallen | Win or loss and the lamps lit; on a loss, then the fatal blow | "Play again" at the bottom | Return to the title, view the record |
+| Pause | The pause title and the way back into battle | Continue the match | Settings, save and return, return to the title |
+| Settings | Current values of volume, language and reduced shaking | Close when adjustments are done | Each adjustment and toggle |
+| Credits | The list of makers and the engine attribution | Close the list | Read the attribution |
+| Restart confirmation | The current journey will be abandoned | Cancel and keep the journey | Confirm a new run |
 
-手牌不足额时压暗插画，保留费用和牌名。按牌或按变暗的出牌按钮，会写明所缺元素和点数，费用取羁绊折扣后的实价。缺少合法目标、出牌次数用尽和奖励尚未点选，也分别交代原因。控制区、珠盘、手牌各用独立触区。
+When a card in hand cannot be afforded, its illustration is dimmed while its cost and name stay. Pressing the card or the dimmed Cast button states the missing element and amount, with the cost taken as the actual price after any bond discount. A missing legal target, used-up casts and a reward not yet picked each state their reason too. The control area, bead board and hand each use their own touch area.
 
-## 美术
+## Art
 
-夜航木版套色画。最远的桥洞与水面用靛墨压暗，中景由赭红炉火勾出人物脸和手，最近的珠、牌角与敌方预兆留一圈米白刻线。牌插画不嵌文字，可共用中英版。首张风格稿先定世界、人物和界面，作为制作用图。可见物件均使用二维图片或骨骼槽；按钮底、条、焦点与粒子由程序绘制。
+Night-voyage color woodblock prints. The farthest bridge arches and the water are darkened with indigo ink, in the middle ground ochre-red furnace fire outlines the characters' faces and hands, and the nearest beads, card corners and enemy omens keep a ring of off-white carved line. Card illustrations embed no text, so the Chinese and English editions can share them. The first style frame sets the world, characters and interface first, and serves as the production reference. Every visible object uses a 2D picture or a skeleton slot; button backgrounds, bars, focus and particles are drawn by code.
 
-四名角色先用代码按剪纸轮廓分别画附件，以 `wing.slot2d` 创建 `spine2d` 演员槽。其余图像声明为 `sprite2d`。共用骨架 root→hip→chest→head、左右上臂→前臂→手、手持物、衣摆。从后至前排列后袖、后腿、衣摆、躯干、头、前袖、手、道具和前缘光。脚底为原点，握点、受击点与朝向固定。待机时胸腔每 1.6 秒起伏，衣摆滞后 0.12 秒。挥手用 0.12 秒预备、0.16 秒出手、0.22 秒收势。攻击、受击、倒地和庆祝以 `wing.act` 触发，换入同槽位 Spine 美术可沿用所有动作与站位。
+The four characters first have their attachments drawn separately in code from paper-cut silhouettes, and `wing.slot2d` creates `spine2d` actor slots. All other images are declared as `sprite2d`. The shared skeleton is root→hip→chest→head, left and right upper arm→forearm→hand, held item and hem. From back to front: back sleeve, back leg, hem, torso, head, front sleeve, hand, prop and front rim light. The soles of the feet are the origin, and grip points, hit points and facing are fixed. At idle the chest rises and falls every 1.6 seconds, with the hem lagging 0.12 seconds. A swing uses a 0.12-second windup, a 0.16-second strike and a 0.22-second recovery. Attack, hurt, fall and celebration are triggered with `wing.act`, and Spine art swapped into the same slot can reuse all actions and positions.
 
-- bg-furnace：炉桥的砖拱、风箱、桥心炉灯；左暖右暗，标题沿用同一景。
-- bg-tilegate：叠瓦关的弯瓦墙与半开的石闸，盾轮廓衬在灰紫天光中。
-- bg-ferry：无月渡的乌篷、系舟柱和横过水面的白浪线。
-- bg-arrival：胜利时三盏灯依次映入水中的远渡长景。
-- actor-keeper：阿照，短褐、宽袖、挑一盏铜灯，前腕和灯穗可独立摆动。
-- actor-smith：退火匠，白眉黑围裙，右手夹钳，后袖被炉风鼓起。
-- actor-joints：四人的透明骨骼附件图集，脸、袖、手与衣带独立装配；灯穗、铁钳、瓦盾和船桨各自绕握点摆动。
-- actor-mason：砌关婆，灰髻赭袄，左臂托瓦盾，前臂可独立横挡。
-- actor-boatman：听潮客，低笠、蓑肩、蓝绳船桨，动作先动桨尖。
-- tile-fire：朱红火舌形漆珠，镂空一道焰芯；亦作火费与焰印。
-- tile-earth：金赭方玺，刻横层与四角；亦作土费与盾牌流派标。
-- tile-metal：象牙白菱形刃片，双面折光；亦作金费与剑印。
-- tile-water：靛蓝尖顶水滴，内刻弧形浪线；亦作水费与潮印。
-- tile-wood：青绿双叶形，叶脉分叉；亦作木费与芽印。
-- board-tray：一整张煤黑榆木棋匣，浅铜格眼、无字边框，格内保留暗部。
-- card-back：墨蓝宣纸牌背，中间一道铜灯水纹，用于摸牌和洗牌。
-- card-spark：灯花，灯芯上爆开一枚小火星。
-- card-embers：双烬，两颗炭火前后弹出。
-- card-flare：烈照，一束贯穿桥洞的炉焰。
-- card-rampart：垒石，三层弧形瓦抵住刃背。
-- card-echo：回山，瓦盾弹回一道敲击波。
-- card-mountain：负岳，肩扛整片飞檐的石影。
-- card-shear：剪铁，一双亮刃切开薄甲扣。
-- card-edge：听锷，缺口上的剑锷响出三道白纹。
-- card-cleave：断铸，裂成两半的厚铁范。
-- card-spring：引泉，竹槽把水引入一个珠窝。
-- card-shoal：寒汀，低滩青石凝了一道霜边。
-- card-sluice：封渡，两颗水珠被同一道闸门锁在一起。
-- card-shoot：新梢，旧渡桩裂缝中抽出的嫩芽。
-- card-rings：年轮，半圈木纹里浮出新叶。
-- card-return：春还，枯枝在灯火边返青。
-- icon-lamp：立在灯座上的小航灯，暗亮着色共用，标记三关进度。
-- icon-shield：厚瓦盾面，用于护盾与防守预告。
-- icon-counter：沿瓦沿返回的铜箭，标出反击数值。
-- icon-chill：白纹包围蓝水珠，标出下击减伤。
-- icon-growth：三节新绿枝条，配成长层数。
-- icon-drop：六刻铜环与纸角，标记临牌及掉牌进度。
-- icon-origin：重叠的盾面与菱剑，标记剑盾同源。
-- icon-chain：两环相扣的浪与火芯，标记连锁。
-- icon-intent：半开的铜签夹，夹住守关人已预告的牌。
+- bg-furnace: Furnace Bridge's brick arches, bellows and the furnace lamp at the center of the bridge; warm on the left and dark on the right, and the title reuses the same scene.
+- bg-tilegate: Tile Gate's curved tile wall and half-open stone sluice gate, with shield silhouettes set against a gray-violet sky.
+- bg-ferry: Moonless Ferry's black-awning boat, mooring post and white wave lines across the water.
+- bg-arrival: A long view of the far crossing where, on victory, the three lamps are reflected one by one in the water.
+- actor-keeper: Azhao, in a short coarse jacket with wide sleeves, carrying a bronze lamp on a pole; the front wrist and the lamp tassel can swing independently.
+- actor-smith: The Smith, with white eyebrows and a black apron, tongs in the right hand, the back sleeve billowing in the furnace wind.
+- actor-joints: The transparent skeleton attachment atlas for the four characters, with faces, sleeves, hands and sashes rigged independently; the lamp tassel, iron tongs, tile shield and oar each swing around their grip point.
+- actor-mason: The Mason, with a gray bun and an ochre padded jacket, holding a tile shield on her left arm; the forearm can block crosswise on its own.
+- actor-boatman: The Tidekeeper, with a low bamboo hat, a straw-cape shoulder and an oar with blue cord; motions start at the oar tip.
+- tile-fire: A vermilion lacquer bead shaped like a tongue of flame, with a flame core cut through it; also serves as the fire cost and the Flame mark.
+- tile-earth: A golden-ochre square seal carved with horizontal layers and four corners; also serves as the earth cost and the school mark of Ward cards.
+- tile-metal: An ivory-white diamond-shaped blade, catching light on both faces; also serves as the metal cost and the Blade mark.
+- tile-water: An indigo pointed water drop with curved wave lines carved inside; also serves as the water cost and the Tide mark.
+- tile-wood: A blue-green twin-leaf shape with branching veins; also serves as the wood cost and the Bud mark.
+- board-tray: A single coal-black elm board tray with pale bronze cell openings and a frame without lettering, keeping the inside of the cells dark.
+- card-back: An ink-blue rice-paper card back with a bronze-lamp water pattern across the middle, used for drawing and shuffling.
+- card-spark: Spark, a small spark bursting from a lamp wick.
+- card-embers: Twin Embers, two live coals bouncing out one after the other.
+- card-flare: Flare, a beam of furnace flame running through a bridge arch.
+- card-rampart: Rampart, three layers of curved tiles bracing against the back of a blade.
+- card-echo: Echo, a tile shield sending back a striking wave.
+- card-mountain: Mountain, a stone figure carrying an entire flying eave on its shoulders.
+- card-shear: Shears, a pair of bright blades cutting through a thin armor clasp.
+- card-edge: Ringing Edge, a sword guard at a notch ringing out three white lines.
+- card-cleave: Split Cast, a thick iron casting mold split in two.
+- card-spring: Spring, a bamboo channel leading water into a bead socket.
+- card-shoal: Cold Shoal, a blue-gray stone on a low shoal edged with frost.
+- card-sluice: Sluice, two water beads locked together by the same sluice gate.
+- card-shoot: Shoot, a tender sprout pushing out of a crack in an old ferry post.
+- card-rings: Tree Rings, new leaves emerging from half a ring of wood grain.
+- card-return: Springtide, a withered branch turning green again beside the lamplight.
+- icon-lamp: A small navigation lamp standing on a lamp base, shared between its dark and lit tints, marking progress through the three gates.
+- icon-shield: A thick tile shield face, used for ward and defensive intents.
+- icon-counter: A bronze arrow returning along the tile's edge, marking the counter value.
+- icon-chill: White lines around a blue water bead, marking the damage reduction on the next hit.
+- icon-growth: A fresh green twig of three segments, paired with the growth layer count.
+- icon-drop: A bronze ring of six notches with a paper corner, marking temporary cards and drop progress.
+- icon-origin: An overlapping shield face and diamond sword, marking Blade and Ward.
+- icon-chain: A wave and a flame core interlocked as two rings, marking Chain.
+- icon-intent: A half-open bronze tally clip holding the card the gatekeeper has announced.
 
-## 声音
+## Sound
 
-同一段五声音阶在三地改变配器。第一次有效输入后开启音乐，声部为对白与提示让位。每个音效都有可替换的 audio_sfx 槽，音乐使用 audio_bgm 槽。八句对白各有 audio_voice 槽，中英文字幕随语言切换。配置录音后，播放对白时配乐让音；未配置录音时由字幕传达台词。
+The same pentatonic phrase changes its instrumentation across the three places. Music starts after the first valid input, and its voices make way for dialogue and cues. Every sound effect has a replaceable audio_sfx slot, and music uses audio_bgm slots. Each of the eight dialogue lines has an audio_voice slot, and Chinese and English subtitles switch with the language. With a recording set up, the music ducks while a line plays; without one, the subtitle carries the line.
 
-- theme-hearth：标题与炉桥，慢速拨弦配轻敲灯罩，进入交手后加入短拍。
-- theme-stone：叠瓦关，以瓦片和低鼓对答，留出护盾碎裂声的位置。
-- theme-tide：无月渡，用箫与断续水鼓提示两边交权。
-- theme-choice：领奖时抽去鼓点，只留三枚泛音给玩家读牌。
-- theme-home：三灯亮起时箫声上行，渡船靠岸后回到持续低音。
-- theme-ash：失败时拨弦下行，留一声远处的水响。
-- sfx-select：点珠、选牌、按钮确认或打开暂停，短木签声。
-- sfx-return：非法交换、缺能或取消目标，双音向下，区别于落子声。
-- sfx-swap：合法交换落定，两片漆珠轻碰。
-- sfx-match：同批消除奏和弦，第二批开始抬高音阶，逐批只响一次。
-- sfx-energy：同色光抵达能量槽时一声短铃。
-- sfx-shuffle：棋盘重排或弃牌洗回，连续三声轻擦。
-- sfx-card：发牌或带走奖励时的翻纸声。
-- sfx-drop：落印满六格，临牌飞入手中或待领区时响起翻纸声和上行铃音，同拍的能量铃让位。
-- sfx-cast：成功扣费出牌时一道破风声。
-- sfx-guard：获得盾或寒意时钝瓦音。
-- sfx-grow：增加成长或实际回复时的竹管音。
-- sfx-shift：水牌改色时的短水滑音。
-- sfx-hit：生命损失时的低击，随实际扣血浮数。
-- sfx-break：剥盾的金裂声只响一次，暴击标记随即亮起；扣血的低击在下一拍进入。
-- sfx-counter：反击兑付时回响一击。
-- sfx-link：相克或羁绊生效时的双弦泛音。
-- sfx-generation：相生连携响起五音相生铃，末音留韵；同次出牌的羁绊泛音让位。
-- sfx-turn：交给对方时敲一下，回到玩家时敲两下。
-- sfx-win：点亮一处阵灯时的清钟，终关有长尾。
-- sfx-loss：玩家倒地时炉灰落水，结局乐接入。
-- voice-keeper-start：阿照初次推珠说「借一点火。」年轻、语气平稳。
-- voice-keeper-win：第三盏灯亮起，阿照轻声「看得见岸了。」
-- voice-smith-start：退火匠举钳说「火色正好。」沙哑含笑。
-- voice-smith-hit：退火匠首次被克制时说「好一朵灯花！」
-- voice-mason-start：砌关婆入场说「看仔细这一层。」声音厚实。
-- voice-mason-shield：砌关婆首次架盾说「瓦要咬住瓦。」
-- voice-boat-start：听潮客推开缆绳说「听水走。」缓慢低沉。
-- voice-boat-shift：听潮客首次改盘说「水路换了。」
+- theme-hearth: Title and Furnace Bridge; slow plucked strings with light taps on a lamp shade, with short beats joining once the duel begins.
+- theme-stone: Tile Gate; tiles and a low drum in call and response, leaving room for the sound of ward breaking.
+- theme-tide: Moonless Ferry; a xiao flute and an intermittent water drum signaling the handover between the two sides.
+- theme-choice: At the reward, the drumbeat drops out and only three harmonics remain while the player reads the cards.
+- theme-home: As the three lamps light, the xiao rises, and once the ferry reaches the shore it returns to a sustained low note.
+- theme-ash: On defeat, plucked strings descend, leaving one distant sound of water.
+- sfx-select: Tapping a bead, picking a card, confirming a button or opening pause; a short wooden-tally click.
+- sfx-return: An illegal swap, missing energy or a canceled target; two descending notes, distinct from the placement sound.
+- sfx-swap: A legal swap settling; two lacquer beads tapping lightly.
+- sfx-match: A chord for each batch of clears, rising in pitch from the second batch, sounding only once per batch.
+- sfx-energy: A short bell when the same-color light reaches the energy slot.
+- sfx-shuffle: A board reshuffle or discards shuffled back; three light brushes in a row.
+- sfx-card: The sound of turning paper when dealing cards or taking a reward.
+- sfx-drop: When the imprint fills six pips and a temporary card flies into the hand or the reserve area, a paper-turning sound and a rising bell play, and the energy bell on the same beat gives way.
+- sfx-cast: A whoosh when a card is cast and its cost successfully paid.
+- sfx-guard: A dull tile sound when gaining ward or chill.
+- sfx-grow: A bamboo-tube sound when growth increases or health is actually restored.
+- sfx-shift: A short sliding water sound when a water card changes a color.
+- sfx-hit: A low hit when health is lost, with the floating number of the actual health lost.
+- sfx-break: The metallic crack of stripping ward sounds only once, and the critical marker lights up right after; the low hit of health loss comes in on the next beat.
+- sfx-counter: An echoing strike when a counter pays out.
+- sfx-link: A two-string harmonic when overcoming or a bond takes effect.
+- sfx-generation: A generation link rings the five-note generation chime, its last note lingering; the bond harmonic of the same cast gives way.
+- sfx-turn: One knock when handing over to the opponent, two knocks when control returns to the player.
+- sfx-win: A clear bell when the lamp of a place is lit, with a long tail at the final gate.
+- sfx-loss: Furnace ash falling into water when the player falls, as the ending music comes in.
+- voice-keeper-start: On her first bead push, Azhao says "Lend me a spark." Young, with a steady tone.
+- voice-keeper-win: As the third lamp lights, Azhao says softly, "I can see the shore."
+- voice-smith-start: The Smith raises his tongs and says "Just the right heat." Hoarse, with a smile.
+- voice-smith-hit: The first time the Smith is overcome, he says "Now that's a spark!"
+- voice-mason-start: The Mason enters saying "Watch this layer." A full, solid voice.
+- voice-mason-shield: The first time the Mason raises a ward, she says "Tile must lock in tile."
+- voice-boat-start: The Tidekeeper pushes the mooring rope aside and says "Follow the water." Slow and low.
+- voice-boat-shift: The first time the Tidekeeper changes the board, the line is "The current has turned."
 
-## 验收
+## Acceptance
 
-| 系统 | 玩家可重复的操作与可见结果 | 每帧上报的实际战局值；括号内为规则测试用例 |
+| System | Repeatable player actions and visible results | Actual match values reported every frame; rule test cases in parentheses |
 | --- | --- | --- |
-| 五色换珠 | 炉桥将 (6,6) 上推。首批正好有 3 颗火，火槽从 1 跳到 4，后续掉落按批播放。另一手非法交换弹回原位。 | `swapsLeft` 从 2 到 1。无效手保持额度，交叉五珠只收五份，稳定后 64 格都有珠且可走。 |
-| 本色施牌 | 首消后打灯花，只扣 3 火。面对金相退火匠，首张打出 7 点，血条从 24 到 17；第二次点同张旧牌不会重复扣费。 | `energySpent` 是本局玩家实际累计支付的能量，从 0 到 3。凑齐别色不能代付，超过每回合两张会被拦下。 |
-| 敌手预告 | 读出敌人准备的两张牌，保留或抢走它需要的颜色，再收手。可看到它争色、实际付费、出已承诺的牌或因缺色放弃。 | `foeIntent` 是剩余承诺牌的有序 ID 串，用于预告与执行。首张执行后移除，下次备牌后重新填入。测试双方对同一输入局面采用同一换珠、费用、伤害函数。 |
-| 消珠落印 | 连做两次无下落连消的三消，两批末珠均为金时，第二次弹出听锷。手满六张则显示待领，出牌后递补。 | `dropPips` 是玩家下一张临牌已填格数，0→3→0；从 5 格一次消 8 珠，发 2 张并剩 1 格。结束回合，临牌不进弃牌堆。 |
-| 五派术式 | 分别让双烬连续命中两次、以垒石挡击反击、以剪铁剥盾暴击、以引泉点珠改色、以新梢种下成长。为成长留一个回合能看见回血。 | `playerGrowth` 由木牌从 0 增至 1，下回合回 1，叠至 3 封顶。分别测两段各 4、6 盾反 2、正盾剥尽暴击、合法改色触发掉落。另测双方同时倒地、上限溢出及目标取消。 |
-| 五行生克 | 先垒石再剪铁，对木相目标比较无盾和原有 2 盾两种局面，分别读到 9 与 14。换成单独出剪铁、目标本命金时，裸伤为 5。 | `lastPlayerElement` 由未出牌变为土、再变为金；回合间保留，跨关清空。遍历 25 对元素，核对两张关系表；只改变目标本命时，棋盘、随机数、费用和掉牌余数相同。 |
-| 双牌羁绊 | 同一回合先打垒石，金牌费用由 3 变 2，只有 2 金也能发动。做出第二批消除后接引泉→双烬，第一段基础 8、第二段仍为 4。 | `bondWindow` 表示当下可兑现的下一牌条件，取 none、sword 或 ember；界面与结算共读。普通单批消除后接水火无加伤，跨回合清空。 |
-| 三关渡灯 | 连过炉桥、叠瓦关、无月渡，地图灯号依次亮起。换关保留伤后生命与关间回复，重置临时战斗资源。第三胜直达靠岸画面。 | `gatesCleared` 一局由 0 逐次增至 3。第二关落败时仍为 1。第三关胜为 `outcome=won`，任一关失守为 `lost`，其余为 `playing`。 |
-| 择牌传承 | 前两关各看三张、选择一张，新牌下一关可抽。刷新领奖页和快速双击同一奖励都只收一次。 | `deckSize` 是玩家永久牌组长度，胜利路线为 10→11→12。退出前后候选相同，掉牌与洗牌都不改变它。 |
-| 渡口战记 | 在换珠后、预告区与领奖页分别保存继续，再完成一场胜局和一场败局。重开一局可读前次最好灯数，结局能回到标题。 | `finishedRuns` 是该玩家已结算的局数，每个局号最多加 1。重读终局保持原数。回读盘面、手牌、双方能量、意图及随机流后，走同一手必得相同结果。 |
+| Five-color swaps | At Furnace Bridge, push (6,6) up. The first batch has exactly 3 fire, the fire slot jumps from 1 to 4, and later falls play batch by batch. Another, illegal swap bounces back into place. | `swapsLeft` goes from 2 to 1. An invalid move keeps the allowance, a cross of five beads is collected only five times, and after settling all 64 cells hold beads and a move is available. |
+| Paying in kind | After the first clear, play Spark; it takes only 3 fire. Against the metal-type Smith, the first card deals 7, and the health bar goes from 24 to 17; tapping the same old card a second time does not charge again. | `energySpent` is the energy the player has actually paid in total this run, going from 0 to 3. Gathering other colors cannot pay instead, and more than two cards per turn is blocked. |
+| Foe intent | Read the two cards the enemy has prepared, keep or snatch the colors it needs, then end the turn. You can see it compete for colors, actually pay, play the promised cards or give up for lack of a color. | `foeIntent` is the ordered ID string of the remaining promised cards, used for announcing and executing. The first card is removed once executed and refilled after the next draw. Test that both sides use the same swap, cost and damage functions for the same input position. |
+| Imprint drops | Make two match-3s in a row with no falling chain clears; when the last bead of both batches is metal, the second one pops out Ringing Edge. With a full hand of six, it shows as reserve and fills in after a card is played. | `dropPips` is the number of pips filled toward the player's next temporary card, 0→3→0; clearing 8 beads at once from 5 pips deals 2 cards and leaves 1 pip. At the end of the turn, temporary cards do not go to the discard pile. |
+| School techniques | Separately have Twin Embers hit twice in a row, block and counter with Rampart, strip ward for a critical with Shears, recolor a tapped bead with Spring, and plant growth with Shoot. Leave a turn for growth to see the healing. | `playerGrowth` rises from 0 to 1 by a wood card, heals 1 the next turn, and stacks to a cap of 3. Test separately two hits of 4 each, 6 ward with counter 2, a critical on fully stripping positive ward, and a legal recolor triggering a drop. Also test both sides falling at once, overflow past caps and target cancellation. |
+| Generation and overcoming | Rampart first, then Shears: against a wood target, compare the two positions with no ward and with 2 ward already there, reading 9 and 14 respectively. Switching to Shears alone against a target whose native element is metal, the bare damage is 5. | `lastPlayerElement` changes from no card played to earth, then to metal; it is kept between turns and cleared between gates. Go through all 25 element pairs and check both relation tables; when only the target's native element changes, the board, random numbers, costs and drop remainder are the same. |
+| Two-card bonds | Play Rampart first in the same turn, and the metal card's cost drops from 3 to 2, and it can be played with only 2 metal. After making a second batch of clears, follow with Spring→Twin Embers: the first hit's base is 8 and the second stays 4. | `bondWindow` is the next-card condition that can be fulfilled right now, taking none, sword or ember; the interface and resolution read it alike. After an ordinary single-batch clear, water then fire gives no bonus damage, and it is cleared between turns. |
+| Three gates | Clear Furnace Bridge, Tile Gate and Moonless Ferry in a row, and the lamp markers on the map light up in turn. Changing gates keeps the health after damage and the healing between gates, and resets temporary battle resources. The third win goes straight to the shore-landing screen. | `gatesCleared` rises one step at a time from 0 to 3 in a run. On a loss at the second gate it stays 1. A win at the third gate is `outcome=won`, falling at any gate is `lost`, and otherwise it is `playing`. |
+| Legacy pick | After each of the first two gates, view three cards and pick one; the new card can be drawn at the next gate. Refreshing the reward page and quickly double-tapping the same reward are both collected only once. | `deckSize` is the length of the player's permanent deck, 10→11→12 on the winning route. The candidates are the same before and after quitting, and neither drops nor shuffles change it. |
+| Ferry record | Save and continue separately after a swap, at the intent area and on the reward page, then finish one winning run and one losing run. A new run can read the previous best lamp count, and the ending can return to the title. | `finishedRuns` is the number of runs this player has finished, adding at most 1 per run number. Reloading a finished run keeps the same count. After reading back the board, hand, both sides' energy, intents and random streams, making the same move must give the same result. |
 
-首次起行使用教学种子 3。换珠与施牌都在结算落稳时保存；领奖确认后立即保存新增传承和实际回复量。旧炉桥单战的战记仍可回看，旧版胜场单独保留。
+The first run uses teaching seed 3. Swaps and casts are both saved when resolution settles; once a reward is confirmed, the new legacy and the actual amount healed are saved at once. The records of the old single Furnace Bridge battle can still be viewed, and wins from the old version are kept separately.
 
-**表现检验。** 两立绘待机也各自呼吸，间隔 1/6 秒连续看四帧，肩线、道具或衣摆有可见位移。换珠 0.12 秒，非法手往返 0.18 秒，消除、下落与能量飞入分批用缓出补间；击中有碎屑、音效和浮数，10 点以上直接伤害顿帧 0.05 秒并短震。减震开启时以轮廓闪光保留预警。胜败有独立的短闪与声句。炉桥常速声画验收保留两段有声录像：第一段从开局交换拍到灯花扣费、命中和收势；第二段用正常对局的破甲前存档核对剥盾和实伤。两段都从战斗场景取样，同时记录音效时点与回放电平。双语和窄屏下，六张手牌、五个费用数、敌人下一手、棋盘四角及手机暂停都可辨认和点击。
+**Presentation checks.** Both portraits also breathe on their own at idle: across four consecutive frames 1/6 second apart, the shoulder line, prop or hem moves visibly. A swap takes 0.12 seconds, an illegal move's round trip 0.18 seconds, and clears, falls and energy flying in use ease-out tweens batch by batch; a hit has debris, a sound effect and a floating number, and direct damage of 10 or more holds the frame for 0.05 seconds with a short shake. With reduced shaking on, an outline flash keeps the warning. Win and loss each have their own short flash and sound phrase. The normal-speed sound-and-picture acceptance at Furnace Bridge keeps two recordings with sound: the first runs from the opening swap to Spark's payment, hit and recovery; the second uses a save from a normal match just before a Sunder to check the ward stripping and the actual damage. Both are sampled from the battle scene, recording sound-effect timings and playback levels at the same time. In both languages and on narrow screens, the six cards in hand, the five cost numbers, the enemy's next move, the four corners of the board and the phone pause can all be recognized and tapped.
 
-**完整旅程平衡验收。** 每个已可结算的版本都用 Node 的纯规则跑种子 1–12，沿用该版本的牌组、关数和初始资源。公平玩家只读取手牌、公开的敌意图和眼前盘面，优先可致命伤害、能挡住预告的盾、可兑现的羁绊、前两回合的成长，再选预计实伤最高的牌。枚举合法交换，优先填眼下想出之牌的缺色，其次多消。三选一先补永久牌组中张数最少的派别，平手按牌面顺序选。自玩与玩家使用相同回合上限、出牌费用和决策规则。演示先在炉桥对局里以常速走完上推、掉牌、付费打灯花、对手受击和收势，随后演示以 8 倍速推进战斗，并缩短动作间的停留，标题与结局采用常速，领奖用 3 倍速，三张候选先展示再确认。完整失败局也可作为演示结果。
+**Full-journey balance acceptance.** Every version that can already resolve runs seeds 1–12 through the pure rules in Node, using that version's decks, gate count and starting resources. The fair player reads only the hand, the foe's public intent and the board in front of it, and prefers lethal damage, a ward that can block the announced attack, a bond that can be fulfilled and growth in the first two turns, then picks the card with the highest expected actual damage. It enumerates legal swaps, preferring to fill the missing colors of the card it wants to play right now, then more clears. In the pick of three it first fills the school with the fewest cards in the permanent deck, and breaks ties by card order. Self-play and the player use the same turn limit, card costs and decision rules. The demo first plays through the slide-up, the drop, paying for and playing Spark, the opponent being hit and the recovery at normal speed in the Furnace Bridge match, then advances battles at 8× speed with shorter pauses between actions; title and ending run at normal speed, rewards at 3× speed, and the three candidates are shown before confirming. A complete losing run can also serve as a demo result.
 
-- 策略的偏差逐次独立判定：每次决策有 1/8 概率取第二名，只有一项合法动作时取第一名。种子控制补珠、洗牌及策略的各自随机流，玩家暂停、动画时长和语言不改变结果。
-- 首版一战应在 12 个种子中至少 9 局获胜，另用固定低血／来袭场景覆盖失败。中位数目标 2–8 个玩家回合。跨关内容开放后，成品 12 局全部结束，其中玩家胜 5–9 局，守关方胜 3–7 局。走完全程的胜局中位数为 10–24 个玩家回合。
-- 成品胜局按每玩家回合 15 秒、每次领奖 8 秒估算，目标中位时长 2.7–6.3 分钟。纯规则只断言此估算，试玩另记实际用时。12 局各自最多运行 100 个玩家回合，超出即判平衡测试未过。
-- 资源增长按实际触发交换的玩家回合计算，每回合平均毛产能目标 4–15 点，满槽浪费单列。每局核对「入账＋溢出＝玩家实消珠数」及各色 0–9；每场每满 6 珠产生一张临牌，场末剩余 0–5 格。走完全程必收两张永久奖励。测试输出种子数、双方胜场、中位回合、估算分钟、平均产能、溢出、临牌数和最终牌组长度。
-- 逐一用固定局面复现表中的羁绊、术式和存档边界，再对至少 100 个种子的补盘验证无初始消除、稳定后必有合法手。规则和出招策略不导入引擎；实际场景每帧上报表中所有数值及 outcome。
+- Policy deviation is decided independently each time: each decision has a 1/8 chance of taking the second-ranked option, and takes the first when there is only one legal action. The seed controls the separate random streams for refills, shuffles and the policy; the player pausing, animation durations and language do not change the result.
+- The first version's single battle should win at least 9 of the 12 seeds, with fixed low-health / incoming-attack scenarios covering defeat. The median target is 2–8 player turns. Once multi-gate content opens, all 12 runs of the finished game end, with the player winning 5–9 and the gatekeepers 3–7. The median of winning runs that go the whole way is 10–24 player turns.
+- Winning runs of the finished game are estimated at 15 seconds per player turn and 8 seconds per reward pick, with a target median length of 2.7–6.3 minutes. The pure rules assert only this estimate; playtests record the actual time separately. Each of the 12 runs runs at most 100 player turns, and going over fails the balance test.
+- Resource growth is counted over player turns that actually made a swap, with a target average gross income of 4–15 points per turn; waste from full slots is listed separately. Each run checks "credited + overflow = beads the player actually cleared" and each color within 0–9; in each battle, every 6 beads filled produce one temporary card, with 0–5 pips left at the end of the battle. A run that goes the whole way must collect two permanent rewards. The test outputs the seed count, both sides' wins, median turns, estimated minutes, average income, overflow, the temporary card count and the final deck length.
+- Reproduce the bonds, techniques and save boundaries in the table one by one with fixed positions, then verify on refilled boards for at least 100 seeds that there are no initial clears and that a legal move always exists after settling. The rules and the move policy do not import the engine; the actual scene reports every value in the table and outcome every frame.
 
-十二种子复测全部结算，阿照胜 8 局，守关人胜 4 局。胜局中位 11.5 回合，按上述口径约 3.14 分钟；十二局共掉落 218 张临牌，平均每个换珠回合产生 13.21 点能量，共溢出 130 点，最终牌组均为 12 张。
+In the twelve-seed retest every run resolved: Azhao won 8 runs and the gatekeepers won 4. Winning runs had a median of 11.5 turns, about 3.14 minutes by the measure above; the twelve runs dropped 218 temporary cards in all, each swapping turn produced 13.21 energy on average, 130 points overflowed in total, and every final deck had 12 cards.
 
-**相生与归航。** 任一方成功打出上一张牌所生的元素，即从上一元素开始，沿相生顺序点亮五枚光环，配五声铃。镜头在 1.04 秒内轻推并回位，手牌、棋盘始终在原处。只放大该牌实际造成的直接伤害数字。以土盾承接火牌也能起环，盾量仍按牌面结算。自动试玩在炉桥用真实消珠所得的能量先打灯花，再出垒石，完整展示第一轮光环后加速。
+**Generation and homecoming.** When either side successfully plays the element generated by the previous card, five rings of light light up along the generation order starting from the previous element, with a five-note chime. The camera pushes in gently and returns within 1.04 seconds, while the hand and board stay in place throughout. Only the direct damage numbers that card actually deals are enlarged. Following a fire card with an earth ward also raises the rings, and the ward amount is still resolved as printed. Autoplay at Furnace Bridge first plays Spark with energy earned from real bead clears, then Rampart, and speeds up after showing the first round of rings in full.
 
-无月渡最后一击落下时，守关人慢慢倒下，三盏渡灯同时照亮水纹，1.24 秒后接入胜利画面。减少动态效果时，两处演出均改为 0.32 秒的柔和暖光，省去推镜、放大和慢动作。
+When the last blow lands at Moonless Ferry, the gatekeeper slowly falls, the three ferry lanterns light the ripples at the same time, and the victory screen follows 1.24 seconds later. With reduced motion, both shows become a 0.32-second soft warm glow, leaving out the camera push, enlargement and slow motion.
 
-工作台的两项玩法基因是关间传承三选一与敌手预告。
+The workbench's two gameplay genes are the pick of three legacies between gates and foe intent.

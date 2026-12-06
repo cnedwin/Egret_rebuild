@@ -1,327 +1,327 @@
-# 灯湾夜市
+# Lantern Bay Market
 
-## 玩法
+## Play
 
-桥头的最后一班渡船靠岸时，阿箬掀开蒸笼。玩家接过她的案板，把两枚青叶团拖到一起，做出第一笼可以当招牌的点心。舟伯点的是家常口味，柜台上的新菜可以留着赚钱。往后每做出一道好菜，都有同一个选择：留在案板上继续合、交给等菜的街坊，或摆在摊前长久营业。
+As the last ferry of the night docks at the bridgehead, Ruo lifts the steamer lid. The player takes over her board, drags two Leaf Parcels together and makes the first basket of dim sum fit to be a signature dish. Uncle Zhou orders something homely, and the new dish on the counter can stay there to earn money. From then on, every good dish brings the same choice: keep it on the board to merge further, hand it to a waiting neighbour, or set it out in front of the stall to trade for good.
 
-**案板与备料。** 案板七列九行，共 63 格。新档有 40 体力、0 金币、0 经验。三枚二级青叶团的位置见开局表。点备料器花 1 体力，产出所选链的一级原料一份，优先落在当前选中的空格，否则从左至右、从上至下找首个空格。生成器在底栏，不占格。每满 120 秒恢复 1 点，自然恢复上限 60；不足一轮的秒数保留，满额时停止蓄时。任务和签到发出的体力可以超出 60，花到 59 时重新计时。无空格、体力不足或食谱未开放时，给出具体原因，库存和体力原数保留。体力不足时备料键转为灰色，费用位显示距离下一点回力的分秒数，不足一秒向上取整；读屏同时报出菜名和等待时间。体力足够的当帧恢复正常备料。
+**Board and prep.** The board has seven columns and nine rows, 63 cells in all. A new save has 40 energy, 0 coins and 0 experience. The positions of the three tier-two Leaf Parcels are given in the opening table. Tapping a generator costs 1 energy and produces one tier-one ingredient of the selected chain, landing in the currently selected empty cell if there is one, otherwise in the first empty cell found from left to right and top to bottom. Generators sit on the dock and take up no cell. Energy recovers 1 point for every full 120 seconds, up to a natural cap of 60; seconds short of a full round are kept, and the timer stops while energy is full. Energy granted by tasks and check-ins may go above 60, and the timer restarts once it is spent down to 59. With no empty cell, too little energy or a recipe not yet open, a specific reason is given, and stock and energy keep their original amounts. When energy is short the prep button turns grey and its cost area shows the minutes and seconds until the next point returns, with less than a second rounded up; the screen reader reads out both the dish name and the wait. Prep returns to normal on the same frame that energy is enough.
 
-**合成。** 相同链、相同级的两件实物可合成下一阶，结果留在落点，起点腾空。二级需 2 份基础物，十级需 512 份。跨格拖动不要求相邻。拖到空格可搬动，拖到别链、不同级、十级成品或棋盘外则回位。拖拽与「点选食物，再点目标」共用一次提交；双指争用同一件只允许首次合法落点生效。长按 0.4 秒看菜名、品级、下一级和摊价，也可点选后用操作栏查看。格满时仍可合成、交单、摆摊或从详情确认清掉一件备料，清掉不收钱。
+**Merging.** Two physical items of the same chain and the same tier merge into the next tier; the result stays where it was dropped and the starting cell is emptied. Tier two needs 2 base items and tier ten needs 512. Dragging across cells does not require them to be adjacent. Dragging onto an empty cell moves the item; dragging onto a different chain, a different tier, a tier-ten finished dish or off the board sends it back. Dragging and "tap a dish, then tap the target" share one commit; when two fingers contend for the same item, only the first legal drop takes effect. Hold for 0.4 seconds to see the dish name, tier, next tier and stall price, or select it and look through the action bar. When the board is full you can still merge, serve, display, or confirm clearing a prepped item from its details; clearing pays nothing.
 
-**摆摊与营业。** 每条链对应一个摊门，各陈列 1 件三级以上的同链食品。陈列即营业，招牌样品一直留在柜台。拖同链新菜到已占柜台，先核对旧菜与新菜各自的每分钟收入，确认后原样品换回该菜的来源格；空柜取下须有一格空位。也可点选菜后按「摆招牌」，或在摊位账页内明确选择陈列。点「摊位」始终只打开账页。取消报价保留原菜、库存与收入。摊级一至三的倍率为 1、2、3，按食品级查每分钟底价。换菜或翻新前先结算原价时段。以整毫秒累计「每分钟金币数 × 毫秒」，满 60,000 单位派发 1 币，余数留账。三摊同收，钱包显示整数；粒子飞行不影响到款。第一笼每 10 秒产 1 币，首次交单的 48 币正好给竹蒸摊换上彩棚。
+**Displaying and trading.** Each chain has its own stall, and each stall displays 1 food of tier three or higher from that chain. Displaying is trading, and the signature sample stays on the counter all along. Dragging a new dish of the same chain onto an occupied counter first compares the per-minute income of the old dish and the new dish; after confirming, the original sample swaps back to that dish's source cell; taking a dish down and leaving the counter empty needs one free cell. You can also select a dish and press "Display dish", or explicitly choose to display it within the stall ledger. Tapping "Stalls" always opens only the ledger page. Cancelling the quote keeps the original dish, stock and income. Stall grades one to three have multipliers of 1, 2 and 3, and the base price per minute is looked up by food tier. Before a dish swap or a renovation, the period at the old price is settled first. "Coins per minute × milliseconds" accrues in whole milliseconds; every 60,000 units pays out 1 coin, and the remainder stays on the books. All three stalls earn at once, and the wallet shows whole numbers; flying particles do not affect when money arrives. The first basket makes 1 coin every 10 seconds, and the 48 coins from the first delivery are exactly enough to give the Bamboo Steamer stall its colourful canopy.
 
-**收摊再开。** 前台按经过时间结算；离店封存三摊当时的价。回店以单调推进的已处理时间戳计算离店时长，最少 0 秒，至多 28,800 秒计利润。按总价乘有效时长，接续前一段余数取整；不足一币仍保留余数。例：一笼三级蒸糕，一级摊离店 9 小时，账单记 8 小时、2,880 币。领原额给 2,880 币，看完片给 5,760 币，均含原额。两种领取共用一个账单号。回店先持久化截止时间、尾数和待收账单，再展示。反复开关不重复生成同一时段；有旧单时，后到的有效时段另记，按时间依次领取。影片跳过、无填充或中断都能改领原额；成功回调只结清仍待领的对应票号。体力恢复独立使用完整离店时长，每两分钟恢复一点，最多回到 60。第五版进度保留未收小票、累计已领金额和离店摊价；旧存档首次续玩沿用原有招牌、摊级及最后一次营业时间。设备时间倒退时沿用上次有效时间。
+**Closing and reopening.** In the foreground, takings settle by elapsed time; on leaving, the three stalls' prices at that moment are sealed. On return, time away is computed from a monotonically advancing processed timestamp, at least 0 seconds, and at most 28,800 seconds count toward profit. The total price is multiplied by the effective duration, carrying on from the previous remainder and taken in whole coins; less than one coin still keeps its remainder. Example: one basket of tier-three steamed cake on a grade-one stall, away for 9 hours: the bill records 8 hours and 2,880 coins. Collecting the base payout gives 2,880 coins, and watching the video to the end gives 5,760 coins, both including the base payout. The two ways of collecting share one bill number. On return, the cutoff time, the remainder and the pending bill are persisted first, then shown. Opening and closing repeatedly does not generate the same period twice; when an old bill exists, a later valid period is recorded separately, and they are collected in time order. A skipped video, no fill or an interruption can all switch to collecting the base payout; a success callback settles only the matching ticket number still waiting to be collected. Energy recovery independently uses the full time away, recovering one point every two minutes, back up to 60 at most. Version 5 progress keeps uncollected receipts, the total amount collected and the stall prices at leaving; an old save, on first resuming, keeps its original signature dishes, stall grades and last trading time. If the device time goes backwards, the last valid time is used.
 
-**街坊与订单。** 舟伯开局已到竹蒸摊。他的首票固定为「船头早饭」，需要一级米团和二级青叶团各一份。之后每 3 秒检查一次有无来客名额，按街级表的人数上限，从未在场且已解锁的客人中抽一位。每人只在街上出现一次，偏好摊开放且队较短便去，否则去已开放且队最短的摊；同长按摊门自西向东选。每摊最多 3 人，含队首。人从表中路口入街，沿路标以每秒 36 个舞台单位进队，交单后拎走纸包，从另一侧出口离开。每摊只有队首出一张票，后客向前补位。票从本摊已解锁的票池等权抽取，有两张以上可选时避开刚交的款；开张票只发一次。每票要两至三种指定物，各自数量和报酬固定。只用案板上的货，齐备后玩家点交单，一次扣齐并获金币与经验。同一张票重复按只付一次。顾客耐心等待，不限时、不罚款。收入有两笔来源：柜台的日常流水与玩家亲手完成的委托。
+**Neighbours and orders.** Uncle Zhou is already at the Bamboo Steamer stall at the start. His first ticket is always "Breakfast on the Ferry", needing one tier-one Rice Ball and one tier-two Leaf Parcel. After that, every 3 seconds the game checks for a free guest place and, up to the head count in the market level table, draws one guest who is not on the street and has been unlocked. Each person appears on the street only once and goes to their preferred stall if it is open and its queue is short, otherwise to the open stall with the shortest queue; on equal length, stalls are chosen from west to east. Each stall holds at most 3 people, including the one at the front. People enter the street from the junction in the table, follow the waypoints into the queue at 36 stage units per second, carry away a paper parcel after being served and leave by the exit on the other side. Only the person at the front of each stall's queue presents a ticket, and those behind move up. Tickets are drawn with equal weight from the stall's unlocked ticket pool, avoiding the one just served when two or more are available; the opening ticket is issued only once. Each ticket wants two to three specified items, each with a fixed quantity and reward. Only goods on the board count; once everything is ready the player taps Serve, and it is all deducted at once for coins and experience. Pressing the same ticket repeatedly pays only once. Customers wait patiently, with no time limit and no penalty. Income has two sources: the daily takings of the counters and the commissions the player completes by hand.
 
-**灯火与铺面。** 累计经验跨过门槛立即升街级，每级多点亮一盏灯。二、四、六级分别解锁风铃、布幡、花窗，玩家可免费挂在专设位置。三级开琥珀糖摊，五级开汀茶摊，连同对应生成器开放。开门即可陈列一级铺面的招牌，铺面升二级要求街级至少 2，升三级要求街级至少 5，各摊按表付费。蓬架、灯楼替换同一地脚的整张立面，柜上招牌仍是原菜。首次、再次合出五至十级食物皆放烟花，五、六级两簇，七、八级三簇，九、十级四簇；先从落点冒出金星，依次跨过蒸笼、屋脊和堤岸，所有摊面及水面被暖光照亮，再回到本街常亮的灯数。烟花不改变产率。
+**Lamps and shop fronts.** As soon as total experience crosses a threshold the market level rises, and each level lights one more lamp. Levels two, four and six unlock the wind chime, the cloth pennant and the papercut window, which the player can hang for free in their own spots. Level three opens the Amber Candy stall and level five opens the River Tea stall, together with their generators. A stall can display a signature dish at its grade-one front as soon as it opens; raising a front to grade two requires market level 2 or above, grade three requires market level 5 or above, and each stall pays the price in the table. The canopy frame and the lantern house replace the whole facade on the same footprint, and the signature dish on the counter remains the original dish. Making a dish of tier five to ten, for the first time or again, sets off fireworks: two bursts for tiers five and six, three for seven and eight, four for nine and ten. Gold stars first burst from the drop point and cross in turn the steamers, the rooftops and the embankment; all the stall fronts and the water are lit with warm light, then return to the street's steady lamp count. Fireworks do not change output rates.
 
-**营业日。** 以设备本地日期零时换日，存档记录已处理的最高日期，向前跨日只开当日三张差事。不补发缺席日的差事；当天完成即点领，一张一次。以当地年月日换算成自 1970-01-01 的公历日序，对 3 取余选 A、B、C 三组。当天有事离开，下次回来仍能接着做。签到单独按实到日盖戳，第一次来可盖第一页，同日一次，断签续页，第七页盖满永久保留。两者的领奖与回店账单分开。第六版进度保存当日差事的实到数、已领差事、累计差事酬金、已盖页数和上次盖戳日；旧档首次启用历页时从零记起。过零点在下一次输入前先换日；午夜前后的前台收入按时间边界分入相应营业日。
+**Trading days.** The day changes at local midnight on the device; the save records the highest date processed, and moving forward across days opens only that day's three errands. Errands for days away are not reissued; finish one on the day and tap to collect it, once per errand. The local year, month and day are converted to a Gregorian day number counted from 1970-01-01, and that number modulo 3 selects group A, B or C. If you have to leave during the day, you can carry on when you come back. Check-in is stamped separately by the days you actually visit: the first visit can stamp page one, once per day; a missed day continues on the next page, and once the seventh page is stamped it is kept for good. The rewards of the two are kept apart from the return bill. Version 6 progress saves the day's actual errand counts, collected errands, total errand pay, pages stamped and the last stamp date; an old save counts from zero the first time the journal pages are enabled. Past midnight, the day changes before the next input; foreground income around midnight is split at the time boundary into the matching trading days.
 
-**目标与引导。** 第一夜的短目标是让舟伯带着早饭上船。「两枚青叶团叠起来」→「把双糕摆上竹蒸摊」→「点竹筲添一枚米团」→「将米团和留下的青叶团交给舟伯」。开张小票收录首单价值 48 币，在后台保存，玩家立刻可继续。引导按已发生的实际动作推进，提前做完的内容直接认领；短签、格子高亮和按钮指引共同读取下一次可完成的动作。青叶团用完时，若案板有两枚米团就高亮这一对；缺一枚则指向备料。备齐早饭才亮交单。引导可以收起，再从街务重看。新手头五分钟只出现当前一步的短签，不锁其他格，也不强制等待。长期目标「满街灯宴」同时要求八级街、三摊均为二级以上且均有招牌、至少一个在售十级菜、三件街饰均已挂。满足时保存灯宴账页，经营结果由 playing 变为 won，终章可回街继续营业。没有破产、倒计时失败或必须观看的视频。
+**Goals and guidance.** The short goal of the first night is to see Uncle Zhou onto his boat with his breakfast. "Stack the two Leaf Parcels" → "Put the twin cakes on the Bamboo Steamer stall" → "Tap the Rice Basket to add a Rice Ball" → "Hand the Rice Ball and the kept Leaf Parcel to Uncle Zhou". The First Sale Receipt records the first order's value of 48 coins and is saved in the background, and the player can carry on at once. The guide advances by actions that have actually happened, and anything done early counts straight away; the notes, cell highlights and button pointers all read the next action that can be completed. When the Leaf Parcels run out, if the board has two Rice Balls, that pair is highlighted; if one is missing, the guide points to prep. Serve lights up only once the breakfast is complete. The guide can be folded away and viewed again from street affairs. In a new player's first five minutes only the note for the current step appears; no other cell is locked and no waiting is forced. The long-term goal, the "Lantern Street Feast", requires all at once market level eight, all three stalls at grade two or above and each with a signature dish, at least one tier-ten dish on sale, and all three decorations hung. When it is met, the feast ledger page is saved, the outcome changes from playing to won, and from the finale the player can return to the street and keep trading. There is no bankruptcy, no countdown failure and no compulsory video.
 
-**输入与续玩。** 手指和鼠标共用拖放与两次点选。方向键或手柄方向键移到邻格，回车或 A 键拿起、放下或确认；Tab 或肩键轮换案板、订单、备料器和街务，空格备当前原料。Esc、手柄 Start、屏上暂停钮均可暂停；弹层先处理返回并将焦点还给打开它的人。暂停时收住音画、顾客与手势；停留在暂停菜单的一段账时在继续时按前台经过时间一次补记，与离店时段互斥。第四版进度逐人记录来客的位置、路线、队位、提包状态和已出示的票号，并记住已经挂好的街饰。从旧版继续时，已有票据的街坊直接站回各自柜前，相同票号仍可交单。菜品改名时，先在旧账副本上按旧名别称 previousIds 或保存的食谱、品级和图槽迁移；早期 A1 至 C10 的旧名按对应食谱和品级迁移。案板、柜台、小票、离店报价和灯宴留影一起换名，保留原钱包和计价。遇到已撤下且无法唯一辨认的菜，保留完整原始账本供找回，其余格子与街级可照常续玩。合法交易、领赏、升等、离店和手动保存写入同一版本化存档，前台至少每 10 秒留一份进度。返回、重载、切换语言均恢复同一局。
+**Input and resuming.** Fingers and the mouse share drag-and-drop and two-tap selection. The arrow keys or the gamepad d-pad move to a neighbouring cell; Enter or the A button picks up, drops or confirms; Tab or the shoulder buttons cycle through the board, orders, generators and street affairs, and Space preps the current ingredient. Esc, the gamepad Start button and the on-screen pause button all pause; an overlay handles Back first and returns focus to whatever opened it. Pausing stops sound and picture, customers and gestures; the accounting time spent on the pause menu is booked once on continuing, by foreground elapsed time, and never overlaps with time away. Version 4 progress records each guest's position, route, queue place, parcel state and the ticket number shown, and remembers the decorations already hung. When resuming from an older version, neighbours who already have tickets stand straight back at their counters, and the same ticket numbers can still be served. When a dish is renamed, migration first runs on a copy of the old ledger, by the old-name aliases previousIds or by the saved recipe, tier and picture slot; the early old names A1 to C10 migrate by their matching recipe and tier. The board, counters, receipts, offline quotes and feast archive are renamed together, keeping the original wallet and pricing. On meeting a dish that has been withdrawn and cannot be uniquely identified, the complete original ledger is kept for recovery, and the other cells and the market level can be played on as usual. Legal trades, reward collection, upgrades, leaving and manual saves write to the same versioned save, and in the foreground progress is saved at least every 10 seconds. Going back, reloading and switching language all restore the same game.
 
-## 内容
+## Content
 
-以下是完工时的内容台账。表中每行都有稳定 ID；中文名和英文名成对存放。编写一条新食谱时，要填链、逐级菜品、备料器、适用摊门、解锁条件和票据；玩法读取行之间的引用。下列数量与营业规则由实装内容和平衡试玩共同核对。
+Below is the content ledger at completion. Every row in the tables has a stable ID; Chinese and English names are stored in pairs. Writing a new recipe means filling in the chain, the dishes tier by tier, the generator, the stall it suits, the unlock conditions and the tickets; play reads the references between rows. The counts and trading rules below are checked jointly against the implemented content and balance playtests.
 
-| 表 ID | 行数 | 行的内容和差别 |
+| Table ID | Rows | What a row holds and how rows differ |
 | --- | ---: | --- |
-| boardLayouts | 1 | 灯湾备料案，7 列 9 行，左上角、格距和安全边见画面。 |
-| openingStock | 3 | 坐标自 1 起。竹蒸二级分别放在第 3、4 列第 5 行和第 6 列第 7 行。前两枚作第一笼，第三枚留给舟伯。 |
-| economy | 1 | 灯湾营业规程：初始钱包与体力、自然上限与恢复间隔、离店上限、收益分母、换日规则、来客间隔、队容量、步速及结算存档间隔。 |
-| chains | 3 | 竹蒸用竹叶与圆笼，琥珀糖用串签与糖片，汀茶用瓷杯与茶壶；各指向备料器、摊门和开放街级。 |
-| tiers | 10 | 一级从备料器产出；二至十级各需 2 件同链前级。三级起可陈列，五级起列入烟花，十级封顶；每级存序号、可陈列标记和烟花簇数。 |
-| items | 30 | 每条链各有 10 道菜，依下列食谱递进。每道有链、品级、中英文菜名、独立图槽、下一道菜 ID。 |
-| generators | 3 | 竹筲出米团、铜锅出糖珠、青瓷瓮出嫩茶芽；均花 1 体力，分别在 1、3、5 级开放。 |
-| stalls | 3 | 西侧「笼边」、中段「糖汊」、东侧「汀盏」，各有专属链、三张立面、街景锚点和两笔翻新价。 |
-| stallGrades | 3 | 1 木推车、2 布棚铺、3 灯楼；开放所需街级分别 1、2、5，出价倍率分别 1、2、3。各摊新开门即为木推车。 |
-| stallRates | 8 | 可陈列品级 3 至 10，一级铺面的每分钟底价依次为 6、9、14、21、30、42、58、80 币。三链同价。 |
-| levels | 8 | 经验门槛、灯数、在街客人上限。食谱、摊位、街饰与居民各自的开放街级决定可见内容。 |
-| orders | 18 | 三个摊门各 6 款，固定实物、数量、门槛与报酬，见手写票单。 |
-| residents | 7 | 摊主阿箬掌柜；舟伯撑船、砚青装订旧书、木棉送包裹、梨婆剪纸、小满放纸鸢、闻笛唱晚场。六位客人的衣着、来路和偏好不同。 |
-| streetLayouts | 1 | 「湾口石埠」含两条入街路线、三个摊门与其队位、八个灯点、三个装饰位和屋脊烟花路径。 |
-| decorations | 3 | 贝壳风铃挂桥头、靛布鱼幡过街、剪纸花窗装东岸。分别要求街级 2、4、6，安装后长期可见。 |
-| tutorial | 4 | 叠青叶团、摆第一笼、添米团、交早饭。每行有目标物、动作判定、补料提示、双语短签和焦点位置。 |
-| dailyTasks | 9 | 三套营业差事，每套三张。每行记实际事件、要求数、奖励和套号。 |
-| checkInRewards | 7 | 每行记一页的中英文页名、页号、金币与体力。印格依页号按两列排开，第七页独占最后一行。 |
-| goals | 2 | 「第一张小票」保留首客、菜、币值；「满街灯宴」记录完工街级、招牌菜名、三摊和布置，供结尾回看。 |
-| sounds | 22 | 各动作的音色、音高、时长和音量，可由音效槽替换。 |
-| music | 3 | 开张、热市和灯宴共用湾口旋律种子，各自设节拍、循环小节和音量。 |
-| strings | 104 | 界面短句按下列词表分组。菜名、居民名、订单名、差事名及其英译直接在所属内容行。 |
-| credits | 4 | Egret Wing 工作室的 AI（OpenAI Codex）负责策划、编写、绘制与作曲。创作者可在各行把署名换成自己的名字。 |
+| boardLayouts | 1 | The Lantern Bay prep board, 7 columns and 9 rows; for the top-left corner, cell spacing and safe margins, see Screens. |
+| openingStock | 3 | Coordinates start at 1. The tier-two Bamboo Steamer dishes are placed at row 5 of columns 3 and 4 and at row 7 of column 6. The first two make the first basket, and the third is kept for Uncle Zhou. |
+| economy | 1 | The Lantern Bay trading rules: starting wallet and energy, natural cap and recovery interval, offline cap, sales denominator, day-change rule, guest interval, queue capacity, walking speed and the settlement save interval. |
+| chains | 3 | Bamboo Steamer uses bamboo leaves and round steamers, Amber Candy uses skewers and sugar wafers, River Tea uses porcelain cups and teapots; each points to its generator, its stall and its opening market level. |
+| tiers | 10 | Tier one comes from a generator; tiers two to ten each need 2 items of the previous tier from the same chain. Display starts at tier three, fireworks start at tier five, and tier ten is the top; each tier stores its number, a displayable flag and its firework burst count. |
+| items | 30 | Each chain has 10 dishes, rising through the recipes below. Each dish has a chain, a tier, a Chinese and an English dish name, its own picture slot and the next dish ID. |
+| generators | 3 | The Rice Basket makes Rice Balls, the Copper Pan makes Candy Pearls and the Celadon Jar makes Tender Tea Buds; each costs 1 energy, and they open at levels 1, 3 and 5 respectively. |
+| stalls | 3 | "Bamboo Hearth" in the west, "Amber Bend" in the middle and "River Teahouse" in the east, each with its own chain, three facades, a street anchor and two renovation prices. |
+| stallGrades | 3 | 1 Wooden Cart, 2 Canopy Stall, 3 Lantern House; they open at market levels 1, 2 and 5, with price multipliers of 1, 2 and 3. Every stall opens as a Wooden Cart. |
+| stallRates | 8 | Displayable tiers 3 to 10; at a grade-one front the base price per minute is 6, 9, 14, 21, 30, 42, 58 and 80 coins in turn. The three chains share the same prices. |
+| levels | 8 | Experience threshold, lamp count and cap on guests on the street. The opening market levels of recipes, stalls, decorations and residents decide what content is visible. |
+| orders | 18 | 6 for each of the three stalls, with fixed items, quantities, thresholds and rewards; see the handwritten ticket list. |
+| residents | 7 | Ruo, the stall keeper; Uncle Zhou poles the ferry, Yanqing binds old books, Mumian delivers parcels, Granny Li cuts paper, Xiaoman flies kites and Wendi sings the late show. The six guests differ in clothing, where they come from and their preferences. |
+| streetLayouts | 1 | "Ferry Quay" holds two routes into the street, three stalls with their queue places, eight lamp points, three decoration spots and the rooftop fireworks path. |
+| decorations | 3 | The Shell Wind Chime hangs at the bridgehead, the Indigo Fish Pennant crosses the street, and the Papercut Window goes on the east bank. They require market levels 2, 4 and 6, and stay visible for good once installed. |
+| tutorial | 4 | Stack the Leaf Parcels, display the first basket, add a Rice Ball, deliver breakfast. Each row has a target item, an action check, a restock hint, a bilingual note and a focus position. |
+| dailyTasks | 9 | Three sets of trading errands, three errands per set. Each row records the actual event, the required count, the reward and the set number. |
+| checkInRewards | 7 | Each row records a page's Chinese and English page name, page number, coins and energy. The stamp cells are laid out in two columns by page number, with the seventh page alone on the last row. |
+| goals | 2 | "First Sale Receipt" keeps the first customer, dish and coin value; "Lantern Street Feast" records the market level at completion, the signature dish names, the three stalls and the decorations, for looking back at the end. |
+| sounds | 22 | The timbre, pitch, duration and volume of each action's sound, replaceable through sound slots. |
+| music | 3 | Opening, busy market and feast share the bay melody seed, each with its own tempo, loop bars and volume. |
+| strings | 104 | Short interface lines are grouped by the word list below. Dish names, resident names, order names, errand names and their English translations live directly in their own content rows. |
+| credits | 4 | The AI of the Egret Wing studio (OpenAI Codex) handled the design, writing, drawing and composing. Creators can replace the credit in each row with their own name. |
 
-**三张食谱。** A、B、C 为下表的竹蒸、琥珀糖和汀茶；数字是食品品级，与街级独立。示例 B3 是梅花糖签。
+**The three recipes.** A, B and C are the Bamboo Steamer, Amber Candy and River Tea of the table below; the numbers are food tiers, independent of the market level. For example, B3 is the Plum Blossom Pop.
 
-| 品级 | A 竹蒸 | B 琥珀糖 | C 汀茶 |
+| Tier | A Bamboo Steamer | B Amber Candy | C River Tea |
 | ---: | --- | --- | --- |
-| 1 | 米团 | 糖珠 | 嫩茶芽 |
-| 2 | 青叶团 | 琥珀双珠 | 炒青茶撮 |
-| 3 | 竹笼双糕 | 梅花糖签 | 青瓷浅盏 |
-| 4 | 桂香方糕 | 糖衣橘瓣 | 陈皮暖茶 |
-| 5 | 荷瓣小笼 | 糖花风车 | 栀子浮盏 |
-| 6 | 杏花蒸盏 | 金丝糖梨 | 竹柄煎壶 |
-| 7 | 双层花笼 | 燕尾糖灯 | 双盏桂酿茶 |
-| 8 | 白鹭蒸舟 | 琥珀帆船 | 莲座茶盘 |
-| 9 | 月桥笼宴 | 糖雕月桥 | 水纹提梁壶 |
-| 10 | 满湾蒸席 | 琉光糖楼 | 一湾星茶席 |
+| 1 | Rice Ball | Candy Pearl | Tender Tea Bud |
+| 2 | Leaf Parcel | Twin Amber Pearls | Rolled Green Tea |
+| 3 | Bamboo Twin Cakes | Plum Blossom Pop | Celadon Tea Cup |
+| 4 | Osmanthus Square | Candied Tangerine | Tangerine Peel Tea |
+| 5 | Lotus Dumplings | Sugar Pinwheel | Gardenia Tea Bowl |
+| 6 | Apricot Blossom Cup | Gilded Sugar Pear | Bamboo Tea Pot |
+| 7 | Double Flower Steamer | Swallowtail Lantern | Twin Osmanthus Cups |
+| 8 | Egret Rice Boat | Amber Sailboat | Lotus Tea Tray |
+| 9 | Moon Bridge Feast | Sugar Moon Bridge | Ripple Handle Pot |
+| 10 | Lantern Bay Banquet | Amber Crystal Tower | Starlit Tea Service |
 
-**街级表。** 在街人数含进出路上的人，以六名顾客为上限；掌柜另计。灯从桥头向东依序点亮。西、中、东摊翻棚分别花 48、7,000、18,000 币，建灯楼分别花 15,000、30,000、48,000 币。每摊逐档结清。西摊双糕翻棚后每分钟赚 12 币，首晚 8 小时摊账为 5,760 币。翻倍后的 11,520 币可先做糖摊布棚。
+**Market level table.** The number on the street includes people on their way in and out, capped at six customers; the keeper is counted separately. Lamps light in order from the bridgehead eastward. Putting up the canopy at the west, middle and east stalls costs 48, 7,000 and 18,000 coins, and building the lantern house costs 15,000, 30,000 and 48,000 coins. Each stall pays grade by grade. After its canopy goes up, the west stall's twin cakes earn 12 coins a minute, and the first night's 8-hour stall bill is 5,760 coins. Doubled, the 11,520 coins can first buy the candy stall's canopy.
 
-| 街级 | 累计经验 | 灯 | 来客上限 | 街上新变化 |
+| Market level | Total experience | Lamps | Guest cap | New on the street |
 | ---: | ---: | ---: | ---: | --- |
-| 1 | 0 | 1 | 1 | 阿箬、舟伯与西侧蒸摊；开放首票及「船家便当」。 |
-| 2 | 8 | 2 | 2 | 砚青自桥头来；可翻棚，桥边可挂风铃。 |
-| 3 | 24 | 3 | 3 | 木棉自埠头来；糖摊开门。 |
-| 4 | 48 | 4 | 4 | 梨婆自桥头来；可牵起鱼幡。 |
-| 5 | 80 | 5 | 5 | 小满自埠头来；茶摊开门，可建灯楼。 |
-| 6 | 120 | 6 | 6 | 闻笛自桥头来；东岸可装花窗。 |
-| 7 | 176 | 7 | 6 | 桥下灯影成串，开放三张晚场票。 |
-| 8 | 240 | 8 | 6 | 最东侧灯亮，三摊均开放招待票，可筹齐灯宴。 |
+| 1 | 0 | 1 | 1 | Ruo, Uncle Zhou and the west steamer stall; the first ticket and "Boatman's Packed Lunch" open. |
+| 2 | 8 | 2 | 2 | Yanqing comes from the bridgehead; canopies can go up, and the wind chime can hang by the bridge. |
+| 3 | 24 | 3 | 3 | Mumian comes from the pier; the candy stall opens. |
+| 4 | 48 | 4 | 4 | Granny Li comes from the bridgehead; the fish pennant can be strung up. |
+| 5 | 80 | 5 | 5 | Xiaoman comes from the pier; the tea stall opens, and lantern houses can be built. |
+| 6 | 120 | 6 | 6 | Wendi comes from the bridgehead; the papercut window can go up on the east bank. |
+| 7 | 176 | 7 | 6 | Lamp reflections string out under the bridge; three late-show tickets open. |
+| 8 | 240 | 8 | 6 | The easternmost lamp lights, all three stalls open their welcome tickets, and the feast can be completed. |
 
-**湾口票单。** 每个编号为独立数据行。省略数量时取一份；乘号只修饰紧邻的菜。常规票按表中街级启用；舟伯的开张票独占西摊队首，首次交出后才轮普通票。
+**Bay ticket list.** Each number is its own data row. An omitted quantity means one; the multiplication sign applies only to the dish right before it. Regular tickets open at the market level in the table; Uncle Zhou's opening ticket holds the front of the west stall's queue alone, and regular tickets take their turn only after it is first served.
 
-| 摊 | 票名 | 最低街级 | 交付 | 金币 | 经验 |
+| Stall | Ticket | Min. market level | Deliver | Coins | Experience |
 | --- | --- | ---: | --- | ---: | ---: |
-| 西 01 | 船头早饭 | 1 | A1、A2 | 48 | 8 |
-| 西 02 | 船家便当 | 1 | A1×2、A2 | 22 | 6 |
-| 西 03 | 装书人的夜宵 | 2 | A2、A3 | 36 | 10 |
-| 西 04 | 送往渡口 | 3 | A3、B2 | 42 | 12 |
-| 西 05 | 晚场笼点 | 7 | A4、A2、C2 | 72 | 18 |
-| 西 06 | 蒸笼待客 | 8 | A5、A3、B3 | 145 | 30 |
-| 中 01 | 口袋里的糖 | 3 | B1、B2 | 23 | 7 |
-| 中 02 | 甜签一束 | 3 | B2×2、B3 | 50 | 13 |
-| 中 03 | 剪花配甜 | 4 | B3、A2 | 44 | 11 |
-| 中 04 | 茶边糖盘 | 5 | B3、C2、B1 | 48 | 14 |
-| 中 05 | 戏台分糖 | 7 | B4、A2、B1×2 | 78 | 19 |
-| 中 06 | 风车宴客 | 8 | B5、C3、B2 | 132 | 28 |
-| 东 01 | 过桥茶 | 5 | C1、C2 | 25 | 7 |
-| 东 02 | 暖手盏 | 5 | C2、C3 | 42 | 11 |
-| 东 03 | 青瓷配叶糕 | 5 | C3、A2 | 46 | 12 |
-| 东 04 | 茶点装船 | 6 | C3、A3、B2 | 64 | 16 |
-| 东 05 | 散场热茶 | 7 | C4、C2×2 | 77 | 19 |
-| 东 06 | 星茶迎客 | 8 | C5、B3、A2 | 136 | 28 |
+| West 01 | Breakfast on the Ferry | 1 | A1, A2 | 48 | 8 |
+| West 02 | Boatman's Packed Lunch | 1 | A1×2, A2 | 22 | 6 |
+| West 03 | Bookbinder's Supper | 2 | A2, A3 | 36 | 10 |
+| West 04 | Delivery to the Pier | 3 | A3, B2 | 42 | 12 |
+| West 05 | Late Show Steamer | 7 | A4, A2, C2 | 72 | 18 |
+| West 06 | Steamer Welcome | 8 | A5, A3, B3 | 145 | 30 |
+| Middle 01 | Pocket Candy | 3 | B1, B2 | 23 | 7 |
+| Middle 02 | Bouquet of Sweet Sticks | 3 | B2×2, B3 | 50 | 13 |
+| Middle 03 | Papercut Sweets | 4 | B3, A2 | 44 | 11 |
+| Middle 04 | Candy with Tea | 5 | B3, C2, B1 | 48 | 14 |
+| Middle 05 | Sweets at the Show | 7 | B4, A2, B1×2 | 78 | 19 |
+| Middle 06 | Pinwheel Party | 8 | B5, C3, B2 | 132 | 28 |
+| East 01 | Bridge Crossing Tea | 5 | C1, C2 | 25 | 7 |
+| East 02 | Hand Warmer Tea | 5 | C2, C3 | 42 | 11 |
+| East 03 | Celadon and Leaf Cake | 5 | C3, A2 | 46 | 12 |
+| East 04 | Ferry Tea Basket | 6 | C3, A3, B2 | 64 | 16 |
+| East 05 | Aftershow Hot Tea | 7 | C4, C2×2 | 77 | 19 |
+| East 06 | Starlight Tea Welcome | 8 | C5, B3, A2 | 136 | 28 |
 
-**人物与走位。** 以街景左上为局部原点，画幅 450×124。近岸步道从西入口 (−16,106) 经 (45,104)、(170,110)、(304,106) 到东埠口 (466,104)，两向共用折线。西、中、东摊脚分别在 (88,81)、(225,81)、(361,81)，三人的候位相对摊脚为 (0,13)、(33,21)、(66,30)。抵达自己摊的引道后上前，交单后下到步道出街；脚底高度决定遮挡顺序。舟伯、小满偏爱西摊，砚青、梨婆偏爱中摊，木棉、闻笛偏爱东摊；偏好关门时按队长分流。阿箬在西柜侧面揭盖、招手。八盏灯挂点从左至右为 (27,31)、(76,22)、(127,30)、(178,24)、(231,17)、(285,25)、(343,21)、(411,31)。风铃 (46,50)、鱼幡 (220,38)、花窗 (399,57)。烟花沿落点、(88,60)、(225,27)、(361,16) 的路径用该品级簇数均匀取点，最后一簇的倒影落在糖摊和茶摊之间的河面 (294,80)，水纹从 4 像素向近岸展宽至 32 像素。
+**Characters and walking.** The top left of the street scene is the local origin, and the frame is 450×124. The near-bank walkway runs from the west entrance (−16,106) through (45,104), (170,110) and (304,106) to the east pier mouth (466,104), one polyline shared by both directions. The west, middle and east stall feet are at (88,81), (225,81) and (361,81), and the three waiting places relative to a stall's foot are (0,13), (33,21) and (66,30). On reaching their own stall's approach, people step up; after being served they go down to the walkway and leave the street; foot height decides the drawing order. Uncle Zhou and Xiaoman prefer the west stall, Yanqing and Granny Li the middle stall, Mumian and Wendi the east stall; when the preferred stall is closed they split by queue length. Ruo lifts the lid and waves at the side of the west counter. From left to right, the eight lamps hang at (27,31), (76,22), (127,30), (178,24), (231,17), (285,25), (343,21) and (411,31). Wind chime (46,50), fish pennant (220,38), papercut window (399,57). Fireworks take evenly spaced points, as many as the tier's burst count, along the path through the drop point, (88,60), (225,27) and (361,16); the last burst's reflection falls on the river between the candy stall and the tea stall at (294,80), and the ripples widen from 4 pixels to 32 pixels toward the near bank.
 
-**差事与签到。** 差事 A 组为「洗筲」备料 6 次领 12 币、「包一屉」合成 3 次领 16 币、「递纸包」交 1 单领 24 币。B 组为「开早炉」备料 10 次领 16 币、「续笼火」合成 5 次领 20 币、「数铜钱」收 12 枚在线营业币领 24 币和 2 体力。C 组为「备晚市」备料 12 次领 20 币、「叠高笼」合成 8 次领 24 币、「两桌客」交 2 单领 32 币和 3 体力。签到第 1 至 7 页分别给「12 币＋4 体力、24 币、6 体力、48 币、8 体力、72 币、120 币＋12 体力」。日历同时列出当日、已盖与下一页，不用颜色独自传达状态。
+**Errands and check-in.** Errand group A is "Rinse the basket": prep 6 times for 12 coins; "Fill a steamer": merge 3 times for 16 coins; and "Pass the parcel": serve 1 order for 24 coins. Group B is "Light the stove": prep 10 times for 16 coins; "Tend the fire": merge 5 times for 20 coins; and "Count the coins": take 12 online trading coins for 24 coins and 2 energy. Group C is "Evening prep": prep 12 times for 20 coins; "Stack the baskets": merge 8 times for 24 coins; and "Serve two tables": serve 2 orders for 32 coins and 3 energy. Check-in pages 1 to 7 give "12 coins + 4 energy, 24 coins, 6 energy, 48 coins, 8 energy, 72 coins, 120 coins + 12 energy". The calendar lists today, the stamped pages and the next page together, and never conveys a state by colour alone.
 
-**双语词表。** strings 表共 104 条，涵盖格子读屏、补货指引、回力倒计时和换菜报价等用途。每条含 zh、en 和相同的具名插值；数量、菜名与百分数由数据填入。下表按使用场景举例，成套的角色对白、教程正文和菜名都可在所属内容行双语取用。
+**Bilingual word list.** The strings table has 104 entries, covering uses such as cell screen-reader text, restock pointers, the energy countdown and dish-swap quotes. Each has zh, en and the same named placeholders; quantities, dish names and percentages are filled in from data. The table below gives examples by situation; full sets of character dialogue, tutorial text and dish names are available in both languages in their own content rows.
 
-| 场景 | 文字用途举例 |
+| Situation | Example text uses |
 | --- | --- |
-| 门面与续玩 | 游戏名、开摊、继续营业、返回街口、设置、鸣谢、暂停、继续、保存、保存成功、保存失败、关闭 |
-| 资源与导航 | 金币、体力、经验、街级、自然回力倒计时、额外体力、订单、备料、摊位、日历、街饰、灯宴进度 |
-| 案板 | 空格、格子坐标、已选菜、移动至此、合成至此、品级、下一道菜、到顶、体力不足、案板已满、两件须相同、取消选择 |
-| 招牌与装修 | 摆招牌、取回、换菜、适配摊位、抬高品级提示、每分钟收益、取回需要空格、改造、改造价、余额不足、已达最高摊级、开放所需街级 |
-| 顾客与引导 | 所需菜品、拥有数量、交单、未备齐、等候中、奖励、开张小票、重看引导、收起短签、补备原料、已交付、队首客人 |
-| 收账与日历 | 离店时长、计收时长、原额领取、看影片领双份、可改领原额、前一张账单、今日差事、盖今日戳、领取奖励、已领取、下次换日、第几页 |
-| 街景与操作 | 亮灯数、队中人数、挂上街饰、已挂好、清掉食物、确认清掉、按键提示、手势提示、手柄提示、查看食物、切换备料器、此摊待开 |
-| 结尾与通用 | 满街灯宴、街级条件、陈列条件、翻新条件、镇街菜条件、街饰条件、回街经营、查看小票、上一项、下一项、已完成、可领取 |
+| Title and resuming | Game name, Open stall, Reopen, Back to the street entrance, Settings, Credits, Pause, Continue, Save, Save succeeded, Save failed, Close |
+| Resources and navigation | Coins, Energy, Experience, Market level, Natural energy countdown, Extra energy, Orders, Prep, Stalls, Calendar, Decorations, Feast progress |
+| Board | Empty, Cell coordinates, Selected dish, Move here, Merge here, Tier, Next dish, At the top, Not enough energy, Board full, The two must match, Deselect |
+| Signature dishes and remodelling | Display dish, Take back, Swap dish, Matching stall, Higher-tier hint, Earnings per minute, Taking back needs an empty cell, Remodel, Remodel price, Not enough balance, Highest stall grade reached, Market level needed to open |
+| Customers and guidance | Dishes needed, Quantity owned, Serve, Not complete, Waiting, Reward, First Sale Receipt, Show guide again, Fold note, Prep more ingredients, Delivered, Guest at the front |
+| Bills and calendar | Time away, Time credited, Collect base payout, Watch video for double, Can switch to base payout, Previous bill, Daily errands, Stamp today, Collect reward, Collected, Next day change, Page number |
+| Street and controls | Lamps lit, People in the queue, Hang decoration, Already hung, Clear food, Confirm clearing, Key hints, Gesture hints, Gamepad hints, View food, Switch generator, Stall not yet open |
+| Finale and general | Lantern Street Feast, Market level condition, Display condition, Renovation condition, Dish of honour condition, Decoration condition, Return to market, View receipt, Previous, Next, Done, Ready to collect |
 
-**模板结构。** 保留 src/main.ts 的场景注册、逐帧驱动和 wing.state 上报，舞台固定 450×800；src/state.ts 唯一持有可序列化经营状态。src/data.ts 统一从 wing.table 取以上表并校验引用。src/rules.ts 调用按系统分开的纯规则模块；棋盘、顾客、营业时钟、领取和结尾只接收状态、表与动作或时间。场景将同一个动作入口接到手势、语义按钮和键位，src/autoplay.ts 也走该入口。顾客与订单各用可保存的随机种子，日历直接由日期决定。画面从结果播放反馈，声音与特效不发钱。动效强度、回弹时长、飞币时长在 tuning.json 用中文标注。商店文案用中英文写明版本、合成经营玩法、八小时收益与可选视频。可供创作者日后选择的基因为 collection-book（查看已做菜式）和 day-weather（改变沿岸的天色与客流），两者均属后续扩展。
+**Template structure.** Keep the scene registration, per-frame driving and wing.state reporting of src/main.ts, with the stage fixed at 450×800; src/state.ts alone holds the serializable trading state. src/data.ts takes all of the tables above from wing.table and checks their references. src/rules.ts calls pure rule modules split by system; the board, customers, trading clock, collection and finale receive only state, tables and an action or a time. The scenes connect one action entry to gestures, semantic buttons and keys, and src/autoplay.ts also goes through that entry. Customers and orders each use a savable random seed, and the calendar is decided directly by the date. The view plays feedback from results, and sounds and effects pay no money. Motion strength, bounce duration and coin flight duration are labelled in Chinese in tuning.json. The store text states in Chinese and English the version, the merge-and-trade play, the eight-hour earnings and the optional video. The genes creators may choose later are collection-book (viewing the dishes made) and day-weather (changing the sky colour and foot traffic along the bank), both future extensions.
 
-## 画面
+## Screens
 
-- **镜头与反馈。** 手指抬菜时原格留一层淡影，可落格收紧四角，落错滑回。普通合成 0.18 秒内由 0.77 弹至 1.12 再回到原大，蒸汽从落点迸出；金币用约 0.45 秒从柜台或票角飞向钱包并滚数。高阶合成先留约 0.05 秒出炉停顿，金星约 0.46 秒飞到炉口，从第一簇起每隔约 0.36 秒开一簇。全街和水面在首簇变暖，末簇之后用约 0.7 秒淡回原来的灯色。灯笼解锁时一只接一只由暗转亮；人群抬眼，水面拉出短金线。帷幔摆动、笼汽上升、队首点菜、后客小步前移各有独立节奏。走路起停用约 0.15 秒缓动，转向按路径翻身。减少动态时，街面与倒影原地缓亮、淡出，焰火接力、烟花粒子与震屏停用；灯笼直接点亮，街坊仍照常入队交单。
+- **Camera and feedback.** When a finger lifts a dish, a faint shadow stays in the original cell, cells it can drop into tighten their four corners, and a wrong drop slides back. An ordinary merge pops from 0.77 to 1.12 and back to full size within 0.18 seconds, with steam bursting from the drop point; coins fly from the counter or the ticket corner to the wallet in about 0.45 seconds and the number rolls. A high-tier merge first holds a pause of about 0.05 seconds as it comes out of the oven, the gold star flies to the stove mouth in about 0.46 seconds, and from the first burst on, a burst opens about every 0.36 seconds. The whole street and the water turn warm at the first burst, and after the last burst fade back to the original lamp colour over about 0.7 seconds. When lanterns unlock they go from dark to lit one after another; the crowd looks up and the water draws out short gold lines. Swaying curtains, rising steam from the steamers, ordering at the front of the queue and the small steps forward of those behind each have their own rhythm. Walking starts and stops with an ease of about 0.15 seconds, and turns flip the character along the path. With reduced motion, the street and its reflection brighten gently in place and fade out; the firework relay, firework particles and screen shake are turned off; lanterns light directly, and neighbours still queue and get served as usual.
 
-## 界面
+## Interface
 
-从原画取灯笼金作行动色，摊帘深青作次色，收据朱印作警示。字号、圆角和高度按 450×800 舞台单位记录。
+From the original artwork, lantern gold is taken as the action colour, stall-curtain deep teal as the secondary colour and receipt seal vermilion as the warning. Font sizes, corner radii and heights are recorded in 450×800 stage units.
 
-| 令牌 | 取值 |
+| Token | Value |
 | --- | --- |
-| 主色／文字 | 灯笼金 #F2B360 ／ 茶褐 #38261E |
-| 次色／文字 | 摊帘青 #35584B ／ 米白 #FFEDC6 |
-| 警示色／文字 | 印泥朱 #964331 ／ 浅米 #FFEDCF |
-| 底色／文字／弱文字 | 夜岸青 #253B36 ／ 米白 #FFEDC6 ／ 暖灰 #D4C3A5 |
-| 大标题／标题／正文／注释 | 34／26／18／16 |
-| 圆角 | 11 |
-| 主／次／文字按钮高 | 常规账页 64／52／52。案板紧凑底栏主键高 54、宽 218，街口主键高 56、宽 392。 |
+| Primary / text | Lantern gold #F2B360 / Tea brown #38261E |
+| Secondary / text | Curtain teal #35584B / Rice white #FFEDC6 |
+| Warning / text | Seal-paste vermilion #964331 / Pale rice #FFEDCF |
+| Background / text / muted text | Night-bank teal #253B36 / Rice white #FFEDC6 / Warm grey #D4C3A5 |
+| Display title / title / body / caption | 34/26/18/16 |
+| Corner radius | 11 |
+| Primary / secondary / text button height | Regular ledger pages 64/52/52. On the board's compact dock the primary button is 54 high and 218 wide, and on the street entrance the primary button is 56 high and 392 wide. |
 
-票页保留米纸和深墨，灯笼金给当前画面的主键。按 Wing 的 390×844 手机口径，每格 58×51，实际约 50×44 CSS 像素。图上文字放在纸条或深底上。锁住的操作变暗，点按说明所需街级、所差铜钱、缺少的食材或下次领奖条件。
+Ticket pages keep rice paper and dark ink, and lantern gold goes to the current screen's primary button. By Wing's 390×844 phone measure, each cell is 58×51, about 50×44 CSS pixels in practice. Text over pictures sits on paper strips or dark backgrounds. Locked actions dim, and tapping one explains the market level needed, the coins still lacking, the missing ingredients or the condition for the next reward.
 
-| 画面 | 先看什么 | 唯一主操作 | 次要操作 |
+| Screen | What to see first | Single primary action | Secondary actions |
 | --- | --- | --- | --- |
-| 街口 | 店名、第一盏灯与两枚青叶团 | 开摊；有旧账时继续营业 | 设置、制作人员；也可直接拖合开张 |
-| 经营台与开张引导 | 当前短签指向的食材、柜台或订单 | 备当前食材 | 合并、摆招牌、交单、换食谱、翻账、暂停 |
-| 订单票夹 | 队首客人、缺哪道菜与报酬 | 齐货交单，缺货去备第一道缺菜，无客时回案板 | 选摊、定位其他缺菜、返回 |
-| 食物详情 | 菜名、品级与下一道菜 | 可陈列就摆招牌，否则回案板 | 清掉前确认、返回 |
-| 食谱 | 当前链的备料器、品级与开放门槛 | 选定当前备料器 | 翻食谱、返回 |
-| 摊位账页 | 当前与下一级的每分钟收入、差价 | 空柜有菜时摆招牌，其余可翻新时看价翻新；满级可换招牌，无经营动作时返回 | 取回或更换陈列、选摊、街饰、账单、短签和灯宴进度 |
-| 街饰手册 | 选中挂饰和开放条件 | 挂上选中的街饰 | 选挂饰、看摊位、返回 |
-| 开张小票 | 舟伯的实收餐款 | 可翻首棚时去看报价，其他时候回案板 | 返回 |
-| 灯宴进度 | 五项目标还差多少 | 回案板继续筹备；开宴后重看合影 | 看开张小票、返回 |
-| 离店收账 | 实收总额、有效计时和三摊明细 | 领取原额 | 看影片领双份、收起账单 |
-| 今日差事 | 完成量与可领的奖励 | 领下一张完成的差事 | 查看或点领具体差事、翻签到页、返回 |
-| 七日签到 | 今日可盖的一页和礼物 | 盖今日戳 | 查看其他印格、翻差事页、返回 |
-| 满街灯宴 | 全街合影、镇街菜和总产率 | 回街经营 | 查看合影与摊账 |
-| 暂停 | 当前已暂停 | 继续营业 | 保存、收摊、设置或回街口 |
-| 设置 | 音量、语言和减少动态的当前值 | 完成调整并关闭 | 调整各项设置 |
-| 制作人员 | 夜市的制作署名 | 关闭返回 | 阅读名单 |
-| 换菜／清菜确认 | 旧菜与新菜的收入报价，或将清掉的菜名 | 确认本次换菜或清菜 | 取消并保留原菜 |
+| Street entrance | The shop name, the first lamp and two Leaf Parcels | Open stall; Reopen when there is an old ledger | Settings, Credits; or open directly by dragging the pair together |
+| Trading desk and opening guide | The ingredient, counter or order the current note points to | Prep the current ingredient | Merge, Display dish, Serve, Change recipe, Turn the ledger, Pause |
+| Order ticket holder | The guest at the front, which dish is missing, and the reward | Serve when everything is ready; when short, go and prep the first missing dish; with no guest, back to the board | Choose stall, locate other missing dishes, Back |
+| Food details | Dish name, tier and next dish | Display dish if it can be displayed, otherwise back to the board | Confirm before clearing, Back |
+| Recipes | The current chain's generator, tiers and opening threshold | Select the current generator | Turn recipe, Back |
+| Stall ledger | Per-minute income at the current and next grade, and the difference | Display dish when the counter is empty and a dish is available; otherwise, when renovation is possible, check the price and renovate; at the top grade, swap the signature dish; with no trading action, Back | Take back or change the display, choose stall, decorations, bills, notes and feast progress |
+| Quay decorations | The selected ornament and its opening condition | Hang the selected decoration | Choose ornament, view stalls, Back |
+| First Sale Receipt | The meal payment actually received from Uncle Zhou | When the first canopy can go up, go and see the quote; otherwise back to the board | Back |
+| Feast progress | How far each of the five goals still has to go | Back to the board to keep preparing; after the feast opens, view the portrait again | View First Sale Receipt, Back |
+| Offline bill | Total received, effective time and the breakdown for the three stalls | Collect base payout | Watch video for double, fold the bill |
+| Daily errands | Progress and the rewards ready to collect | Collect the next completed errand | View or collect a specific errand, turn to the check-in page, Back |
+| Stamp book | Today's stampable page and its gift | Stamp today | View other stamp cells, turn to the errands page, Back |
+| Lantern Street Feast | The whole-street portrait, the dish of honour and the total output rate | Return to market | View the portrait and stall accounts |
+| Pause | Currently paused | Reopen | Save, close the stall, Settings or back to the street entrance |
+| Settings | Current values of volume, language and reduced motion | Finish adjusting and close | Adjust each setting |
+| Credits | The night market's production credits | Close and go back | Read the list |
+| Swap / clear confirmation | Income quotes for the old and new dish, or the name of the dish to be cleared | Confirm this swap or clear | Cancel and keep the original dish |
 
-- **街口与第一步。** 标题、营业台共用同一个可操作的湾口。屋檐下挂小号店名，第一眼看见一盏灯、舟伯和案板中央两枚相同的青叶团。两枚之间轻轻拉过一道弧光；直接拖合即可开摊，点「开摊」也可进入同一盘。新手首手势在场景交接时只提交一次。有存档则显示原街预览，主动作改为「继续营业」。冷启动先解码案板、起手菜、摊面、河岸、灯和手势引导，资源数值及触控与棋盘同时启用。开摊后继续加载顾客、订单小图和临近解锁的门面，翻账本时再取对应插画。初盘阻塞图共 7 张、293,096 字节；同一标题画面的 14 张完整原画经适配后共 358,895 字节。下行 2 Mbps、延迟 30 毫秒、禁用浏览器缓存、文本启用 gzip，验收从导航开始计时，真实触控事件拖合后核对两格和自动存档。优化前首屏图为 3,113,765 字节，首次合成用时 17.06 秒；优化后两次冷启动的可操作首屏分别在 4.76、4.92 秒出现，首次合成分别用时 5.80、6.53 秒。门面注册 front 的 resume，设置与鸣谢在下部预留区，进入经营即将该处交给底栏。
-- **常驻经营台。** 450×800 竖屏按单手设计。顶部 y=0–49 放街牌等级、经验细尺、金币、体力与暂停。y=50–173 是整幅水岸，前后层独立；y=174–226 显示一张真实队首订单的并列菜样、持有数与交单键，可点开所有票。案板从 (22,228) 起，横距 58、纵距 51，正好七列九行；图心对齐格心，格角留给品级数。y=692–743 为选中菜的独立操作带，y=744–799 给底栏和安全边，下排为当前备料器、独立换谱箭头、摊位、日历，订单入口在上一排左侧。备料器是最宽的主键，点即出料，旁边独立箭头可切换链。选中合格菜时操作带显示「摆招牌」，其余菜显示「看菜谱」。操作带有 214×51 的点击范围，在宽 390 的竖屏上高 44.2 像素；它与备料键互不相交。品级数字用 16 号字、订单数量用 17 号字。合成短签优先贴近案板上的目标；没有空处时移到订单条次行。短签在案板上时，订单条显示客人名，交单热区完整保留。
-- **票夹。** 点票条或底栏订单，从西到东切换已开摊门。每一页保留自己的票号，列出人物、菜样、已备数量和报酬。点缺少的菜会切到相应备料器，回到案板时指出可继续合成的低级食物或备料键。交单只结算所选摊门的实物与报酬，其他页保持原票。队首取餐后提包沿步道离街，后客按队位补上。前一份票交清到新客走到柜前的这段时间，票夹显示候位人数；新客站定后，打开的票页就亮出他自己的新票。
-- **食谱。** 点备料键右边的箭头或按 G 翻开三册食谱。每册从一级到十级画出全部菜样、名称与品级。页首写明生成器、体力消耗或开放街级。点页签或按左右键可翻册，按下方的备料按钮选定生成器，回到当前案板。
-- **摊位与街景。** 点摊门或底栏摊位打开账页，同一份招牌并排显示当前与下一档的门面、摊级和每分钟实收额。下方列出钱包、工钱及尚缺的铜钱或街级。玩家可以翻看同链合格菜样，摆上或取回招牌。支付后回街，旧门面在原地揭开，新门面旁短暂挂牌显示摊级和新时价。首张小票附上西摊翻新入口；从摊位页可进入灯宴进度页核对已翻新且营业的铺面和最高在售菜品品级。账页上方的「街饰手册」打开三件挂饰的图录，可预览各自的街级门槛。点已解锁的挂饰并确认，立即回街看它在专属挂点落定。挂饰免费，安装状态随街保存。
-- **离店账单。** 有待领收益时，「继续」后先展开窄收据，露出真实存档的摊面。列出离店时间、计入小时、各摊价、合计以及两个领取额。先列普通领取，再列激励视频双份；用同一张票显示影片返回态。点「收起账单，回摊位」可继续营业；摊位账页保留待收入口。暂停菜单也可「收摊离店」，从街口继续时查看同一笔账。两栏时钟分别列出离店与计收的时、分、秒。没有整币时直接进棋盘。
-- **历页。** 底栏日历打开今日三张差事与七日签到两页，页顶写营业日期。每张差事显示「实到数 / 需求数」及领取状态，页底主键注明下一张可领的差事；七页印格始终显示，今日可盖的位置压着未蘸墨的印章。可领的卡片显示系绳礼包。领取后，卡片当场压下朱印并显示已领；金币和体力随即入账。点完奖励留在同页，关闭回到刚操作的棋盘位置。
-- **开张小票与满街灯宴。** 首票是贴在票条边的折页，题头写舟伯、两件物品与实际入账额，可以马上收起。终章沿用同一条真实街，案板位置是一张灯宴合影与街账，摆着所选镇街招牌；能读到三摊各自的铺面等级与最后的分钟价。点「回街经营」收拢合影，原招牌、队列和历页均可续玩。
-- **系统画面。** 经营场景有可触暂停键，并用 wing.pause.items 加入保存入口。暂停、设置、鸣谢使用 Wing 的界面和木炭色、蜜金色主题，可调音乐、音效、语言、减少动态。UI 的面板、卷页与列表使用引擎语义控件，每格读出行列、实物菜名与品级或空格、选中状态和此时可做的动作。选菜操作带读出相同的可见动作和菜名，客人、摊门、生成器使用当前语言。点选替代拖动，满格时也能用焦点操作。中英文长词能换行，弹层内循环焦点，关闭即还原。
+- **Street entrance and the first step.** The title and the trading desk share the same playable bay. A small shop name hangs under the eaves; at first glance you see one lamp, Uncle Zhou and two identical Leaf Parcels in the middle of the board. A faint arc of light is drawn between the two; dragging them together opens the stall directly, and tapping "Open stall" also enters the same board. A new player's first gesture is committed only once across the scene handover. With a save, a preview of the original street is shown, and the main action becomes "Reopen". A cold start first decodes the board, starting dishes, stall fronts, riverbank, lamps and gesture guide, and resource values, touch and the board are enabled together. After the stall opens, customers, small order pictures and fronts about to unlock continue to load, and the matching illustrations are fetched when a ledger is opened. The blocking pictures of the opening board total 7 images and 293,096 bytes; the 14 complete original pictures of the same title screen total 358,895 bytes after fitting. With 2 Mbps downstream, 30 ms latency, the browser cache disabled and gzip on for text, acceptance timing starts at navigation, and after merging with real touch events the two cells and the autosave are checked. Before optimization the first-screen images were 3,113,765 bytes and the first merge took 17.06 seconds; after optimization, the playable first screen appeared at 4.76 and 4.92 seconds in two cold starts, and the first merge took 5.80 and 6.53 seconds. The title screen registers the resume of front; settings and credits sit in a reserved area at the bottom, which is handed over to the dock on entering trading.
+- **The persistent trading desk.** The 450×800 portrait screen is designed for one hand. The top, y=0–49, holds the market sign level, the fine experience bar, coins, energy and pause. y=50–173 is the full waterfront, with independent front and back layers; y=174–226 shows a real front-of-queue order's dish samples side by side, the counts held and the Serve button, and can be tapped to open all tickets. The board starts at (22,228), with a horizontal pitch of 58 and a vertical pitch of 51, exactly seven columns and nine rows; picture centres align with cell centres, and a cell corner is left for the tier number. y=692–743 is the separate action ribbon for the selected dish, and y=744–799 is for the dock and safe margin; the lower row holds the current generator, a separate recipe-switch arrow, stalls and calendar, with the order entry on the left of the row above. The generator is the widest primary button and produces an ingredient on tap, and a separate arrow beside it switches chain. When an eligible dish is selected the action ribbon shows "Display dish", and for other dishes it shows "Recipe". The action ribbon has a 214×51 tap area, 44.2 pixels tall on a 390-wide portrait screen, and it does not overlap the prep button. Tier numbers use size 16 type and order quantities size 17. Merge notes stick close to the target on the board first; when there is no room they move to the second line of the order strip. When a note is on the board, the order strip shows the guest's name, and the serve hot zone stays whole.
+- **Ticket holder.** Tap the ticket strip or the orders on the dock to switch between the open stalls from west to east. Each page keeps its own ticket number and lists the person, dish samples, quantities ready and reward. Tapping a missing dish switches to the matching generator, and on returning to the board points out lower-tier food that can be merged further, or the prep button. Serving settles only the items and reward of the selected stall, and other pages keep their original tickets. After the guest at the front takes the meal, they leave the street along the walkway with their bag, and those behind move up by queue place. In the time between one ticket being fully served and the new guest reaching the counter, the ticket holder shows the number waiting; once the new guest stands still, the open ticket page shows their own new ticket.
+- **Recipes.** Tap the arrow to the right of the prep button or press G to open the three recipe books. Each book draws all dish samples, names and tiers from tier one to tier ten. The page header states the generator, the energy cost or the opening market level. Tap a tab or press Left/Right to turn books, and press the prep button below to select the generator and return to the current board.
+- **Stalls and the street.** Tap a stall front or the stalls on the dock to open the ledger page; for the same signature dish it shows side by side the current and next grade's front, stall grade and per-minute takings. Below are listed the wallet, the cost and the coins or market level still lacking. The player can browse eligible dish samples of the same chain and put up or take back the signature dish. After paying, the view returns to the street; the old front is lifted away in place, and a sign briefly hangs beside the new front showing the stall grade and the new rate. The first receipt carries an entry to the west stall's renovation; from the stalls page you can enter the feast progress page to check the renovated, trading fronts and the highest tier of dish on sale. "Quay decorations" at the top of the ledger page opens a catalogue of the three ornaments, where each one's market level threshold can be previewed. Tap an unlocked ornament and confirm, and you go straight back to the street to see it settle at its own hanging point. Ornaments are free, and their installed state is saved with the street.
+- **Offline bill.** When there are earnings waiting, a narrow receipt unfolds first after "Continue", showing the stall fronts from the real save. It lists the time away, the hours counted, each stall's price, the total and the two collection amounts. The ordinary collection is listed first, then the rewarded video's double; the same ticket shows the state after the video returns. Tap "Fold receipt · Back to stalls" to keep trading; the stall ledger keeps an entry for collecting. The pause menu also has "Close for the night", and continuing from the street entrance shows the same bill. Two clock columns list the hours, minutes and seconds of time away and of time credited. When there is no whole coin, the game goes straight to the board.
+- **Journal pages.** The calendar on the dock opens two pages, today's three errands and the Stamp book, with the trading date at the top. Each errand shows "actual / required" and its collection state, and the primary button at the foot names the next errand ready to collect; the seven page stamp cells always show, and the spot that can be stamped today has an un-inked seal resting on it. A card ready to collect shows a tied gift parcel. Once it is collected, the card is pressed with a vermilion seal on the spot and shows collected; coins and energy are credited at once. After tapping a reward you stay on the same page, and closing returns to the board position just used.
+- **First Sale Receipt and the Lantern Street Feast.** The first ticket is a folded page stuck beside the ticket strip, headed with Uncle Zhou, the two items and the actual amount credited, and it can be folded away at once. The finale uses the same real street; in place of the board stand a feast portrait and the street ledger, showing the chosen dish of honour; the front grade and final per-minute price of each of the three stalls can be read. Tap "Return to market" to put the portrait away; the original signature dishes, queue and journal pages can all be played on.
+- **System screens.** The trading scene has a touchable pause button and adds a save entry through wing.pause.items. Pause, settings and credits use Wing's interface and its charcoal and honey-gold theme, with music, sound effects, language and reduced motion adjustable. The UI's panels, scrolls and lists use the engine's semantic controls; each cell reads out its row and column, the actual dish name and tier or empty, its selected state and the action available at that moment. The dish action ribbon reads out the same visible actions and dish name, and guests, stalls and generators use the current language. Tap selection replaces dragging, and focus operation also works when the board is full. Long Chinese and English words wrap, focus cycles within overlays, and closing restores it.
 
-## 美术
+## Art
 
-整条灯湾像一幅沿旧账本横向展开的水粉小景：靛青屋脊压住天色，朱砂棚布与竹青瓷器托住中景，浅米色案板和刚出笼的蜜金高光把眼睛带回手指下。开张时远岸笼在靛青夜雾里，街级升高后渐透出桥影和窗光。柜台摆上招牌才在铺前投下一圈暖光。每摊的三处候客脚点沿石板路排列，相邻两人横向间隔 33 个舞台像素，纵向分别错开 8、9 像素，给每个街坊留出完整头肩。
+The whole of Lantern Bay looks like a small gouache scene unrolled sideways along an old account book: indigo roof ridges hold down the sky, vermilion awnings and bamboo-green porcelain carry the middle ground, and the pale rice board and the honey-gold highlights of food fresh from the steamer lead the eye back to what lies under the finger. At opening, the far bank is wrapped in indigo night mist; as the market level rises, the shape of the bridge and window light gradually show through. Only once a counter has a signature dish does a ring of warm light fall in front of the stall. Each stall's three waiting footholds line up along the flagstone path; neighbouring people are 33 stage pixels apart horizontally and offset vertically by 8 and 9 pixels respectively, leaving each neighbour a full head and shoulders.
 
-先制作全局参照 assets/style.jpg，将阿箬、舟伯、三个摊门、夜水与一局真实比例的棋盘放在一页。以下为游戏和商店实际展示的独立 sprite2d 图槽；通过 wing.slot2d 实例化。人物和食物用透明底；人物绘制全身、脚底统一锚点，裁上半身即是票夹头像。美术不烘焙文字、数值或状态提示。图槽可单独替换，摊前招牌从棋盘实物图复用。在 Wing 编辑器里扩菜，把图片放入 assets，在 wing.game.json 中声明 sprite2d 的 id 和 file，在 items 行的 slot 引用该 id。沿用 food- 前缀可让工具识别菜品家族，图片文件名可与 id 不同。Wing 保存编辑后会把声明的文件路径登记到预览图槽，点击预览即可在放入该菜品的格子看见新图。直接编辑预览目录时，slots.json 是预览读取的图槽清单。交付前用 node tools/prepare-art.mjs --check 核对表中引用和图像文件；发布到需要静态扫描的模板目录时，可用 node tools/prepare-art.mjs 更新随包的字面量索引。三链收小到一格仍分别读得出笼的圆沿、糖的尖签、茶的杯把。
+First make the global reference assets/style.jpg, putting Ruo, Uncle Zhou, the three stalls, the night water and a true-scale board on one page. Below are the independent sprite2d picture slots actually shown in the game and on the store; they are instantiated through wing.slot2d. Characters and food use transparent backgrounds; characters are drawn full length with a shared foot anchor, and cropping to the upper body gives the ticket holder portrait. The art bakes in no text, numbers or state hints. Picture slots can be replaced one by one, and the signature dish in front of a stall reuses the board item's picture. To add dishes in the Wing editor, put the image in assets, declare the sprite2d id and file in wing.game.json, and reference that id in the slot of the items row. Keeping the food- prefix lets the tools recognize the dish family, and the image file name may differ from the id. When Wing saves an edit, it registers the declared file path in the preview picture slots, and tapping preview shows the new picture in the cells holding that dish. When editing the preview directory directly, slots.json is the picture slot list the preview reads. Before delivery, check the table references and image files with node tools/prepare-art.mjs --check; when publishing to template directories that need a static scan, node tools/prepare-art.mjs can update the bundled literal index. Shrunk to a single cell, the three chains still read apart: the steamer's round rim, the candy's pointed stick and the tea's cup handle.
 
-- icon：方形应用徽记。掀开的竹笼里升起一盏像月亮的米糕，无字。
-- bay-skyline：湿靛色河湾、矮檐、细月与远桥，灯位留空。
-- bay-quay：湾口石阶、木栈板与浅水，摊脚之间留出连贯步道。
-- prep-board：磨亮的浅榉木备料案与竹编收边，暗榫界定格线，兼作门面案板。
-- receipt-paper：折痕、票钉和留白的纤维小票，可伸缩作订单、开张票及回店账单。
-- calendar-paper：双面装订的蓝布历页与七处可盖戳的空白纸面。
-- finale-frame：镂空窗花相片框，框内显出玩家自己的街景与街坊。
-- pier-lamp-lit：橘芯、暖金边、透亮绢纹，随街级逐盏挂起。
-- decor-shell：三枚贝壳与红棉线编成的风铃。
-- decor-fishflag：跨街靛布鱼幡，燕尾下摆露出反面的针脚。
-- decor-window：东岸六瓣剪纸花窗，一点屋里的橙光透出来。
-- keeper-ruo：摊主阿箬，竹青围裙、挽起的袖子和米色头巾，掀盖时抬一边眉。
-- guest-zhou：舟伯，赭色短褂、撩起的裤脚，臂下夹着船绳。
-- guest-yan：砚青，窄方眼镜、月白长衫，胸前护着线装书。
-- guest-mumian：木棉，绛橙短马甲，背着斜挎的小格布包。
-- guest-li：梨婆，银发髻、石绿袄，篮口露出红纸弯角。
-- guest-man：小满，鹅黄雨披、红鞋，手里提一枚燕子线拐。
-- guest-di：闻笛，深紫对襟衣、白布鞋，笛穗垂在袖外。
-- gen-steamer：备米用的扁竹筲，筲沿系两段青叶。
-- gen-candy：一柄铜糖锅，锅沿凝着一滴蜜色糖浆。
-- gen-tea：青瓷茶瓮，木盖下压着一片新茶叶。
-- stall-a1：笼边木推车，小火口、裸竹篓和单层木柜。
-- stall-a2：笼边彩棚，朱砂布帘举高，同一轮轴旁添了叠笼架。
-- stall-a3：笼边灯楼，瓦檐挑出两角，透光的竹编灯包住蒸汽。
-- stall-b1：糖汊窄车，铜锅和插糖签的草束撑起轮廓。
-- stall-b2：糖汊赭黄棚，前沿挂透光薄糖片，横梁仍露出铜钉。
-- stall-b3：糖汊琥珀灯楼，燕尾檐和糖片风屏向中街挑出。
-- stall-c1：汀盏茶车，素瓷壶配柳木矮柜。
-- stall-c2：汀盏蓝布茶棚，月形壶架旁有半卷竹帘。
-- stall-c3：汀盏青瓷灯楼，窗格里叠出一排暖亮小杯。
-- food-a01：一枚粗磨米团，米粒在缺口露白。
-- food-a02：青叶团，绿叶对角裹住三角饭团。
-- food-a03：竹笼双糕，两块圆糕同在一只浅竹笼。
-- food-a04：桂香方糕，四方切口顶着碎金桂。
-- food-a05：荷瓣小笼，一圈白色折褶衬粉色荷瓣。
-- food-a06：杏花蒸盏，米白点心从杏花小盅探出。
-- food-a07：双层花笼，上下两屉各露半朵粉白蒸花。
-- food-a08：白鹭蒸舟，长叶舟前端是白鹭形米糕。
-- food-a09：月桥笼宴，三笼之间横跨一弯月桥饼。
-- food-a10：满湾蒸席，扇形竹席铺开，中心是高高的荷冠。
-- food-b01：一粒琥珀糖珠，逆光中心微红。
-- food-b02：琥珀双珠，小签穿起两枚圆糖。
-- food-b03：梅花糖签，五瓣莓红糖片围着金色花心。
-- food-b04：糖衣橘瓣，薄脆糖壳包着卷起的橘皮。
-- food-b05：糖花风车，四片半透明糖叶舒展开。
-- food-b06：金丝糖梨，梨身缠绕细细金丝。
-- food-b07：燕尾糖灯，燕尾形糖片从灯角垂下。
-- food-b08：琥珀帆船，两面琥珀帆支在糖壳船身上。
-- food-b09：糖雕月桥，桥拱透亮，栏杆泛蜜色。
-- food-b10：琉光糖楼，三层小楼错落挑檐，每层糖色深浅不同。
-- food-c01：一对嫩茶芽，叶茎带着白毫。
-- food-c02：炒青茶撮，一卷墨绿干茶落在小竹箬上。
-- food-c03：青瓷浅盏，一线白釉勾出淡茶的边。
-- food-c04：陈皮暖茶，橙皮浮在略深的琥珀茶汤上。
-- food-c05：栀子浮盏，一朵白栀子压在宽口盏的碧水面。
-- food-c06：竹柄煎壶，细短壶嘴、斜出的竹柄。
-- food-c07：双盏桂酿茶，成对小杯之间有一枝黄桂。
-- food-c08：莲座茶盘，盘底瓷瓣托着一壶和一盏。
-- food-c09：水纹提梁壶，高梁勾出拱桥轮廓，壶腹绕蓝纹。
-- food-c10：一湾星茶席，半月形茶盘上排着星斑杯与高提梁壶。
-- ui-coin：带波纹方孔的黄铜钱，资源栏与飞币共用。
-- ui-energy：竹叶裹住的小火苗，表示备料体力。
-- ui-xp：灯焰形搪瓷街牌，表示等级和经验进度。
-- ui-orders：两张用木夹夹起的小票。
-- ui-stalls：压着布帘的小屋檐，作底栏摊位入口。
-- ui-calendar：蓝绳系在小历本一角，作日历入口。
-- ui-seal：朱红渡口印，盖在签到页与已交的票上。
-- ui-gift：纸包和麻绳活结，指可领的日历奖励。
-- ui-ad：印有播放三角的短胶片，指看影片的选项。
-- ui-parcel：客人带走的荷叶纸包，提手留空。
-- ui-hint-hand：教学中伸出的一只围裙袖口小手，用于提示起点和落点。
+- icon: Square app badge. A moon-like rice cake rises from an opened bamboo steamer; no text.
+- bay-skyline: A wet-indigo river bay, low eaves, a thin moon and a distant bridge, with the lamp spots left empty.
+- bay-quay: The stone steps of the bay mouth, wooden boardwalk and shallow water, with a continuous walkway left between the stall feet.
+- prep-board: A polished pale beech prep board with a woven bamboo edge, hidden tenons marking the grid lines; it also serves as the board on the title screen.
+- receipt-paper: A small fibrous receipt with creases, a ticket pin and blank space, stretchable for orders, the opening ticket and the return bill.
+- calendar-paper: Double-sided bound blue-cloth journal pages with seven blank paper spaces that can be stamped.
+- finale-frame: A pierced lattice-window photo frame showing the player's own street and neighbours inside.
+- pier-lamp-lit: Orange core, warm gold rim and translucent silk pattern, hung lamp by lamp as the market level rises.
+- decor-shell: A wind chime woven of three shells and red cotton thread.
+- decor-fishflag: An indigo cloth fish pennant across the street, its swallowtail hem showing the stitches on the back.
+- decor-window: A six-petal papercut window on the east bank, with a little orange light from the room showing through.
+- keeper-ruo: Stall keeper Ruo, with a bamboo-green apron, rolled-up sleeves and a beige headscarf, raising one eyebrow as she lifts the lid.
+- guest-zhou: Uncle Zhou, in an ochre short jacket with rolled-up trouser legs and a boat rope under his arm.
+- guest-yan: Yanqing, with narrow square glasses and a moon-white long gown, holding a thread-bound book protectively to the chest.
+- guest-mumian: Mumian, in a deep orange short vest, carrying a small checked cloth bag slung across the body.
+- guest-li: Granny Li, with a silver bun and a stone-green padded jacket, the curled corners of red paper peeking from her basket.
+- guest-man: Xiaoman, in a goose-yellow rain cape and red shoes, holding a swallow kite reel.
+- guest-di: Wendi, in a dark purple front-fastening jacket and white cloth shoes, flute tassels hanging outside the sleeve.
+- gen-steamer: A flat bamboo basket for preparing rice, with two pieces of green leaf tied to its rim.
+- gen-candy: A copper candy pan, with a drop of honey-coloured syrup set on its rim.
+- gen-tea: A celadon tea jar, with a fresh tea leaf pressed under its wooden lid.
+- stall-a1: The Bamboo Hearth wooden cart, with a small fire mouth, a bare bamboo basket and a single-tier wooden cabinet.
+- stall-a2: The Bamboo Hearth colourful canopy, its vermilion cloth curtain raised, with a stacked-steamer rack added beside the same wheel axle.
+- stall-a3: The Bamboo Hearth lantern house, its tiled eaves jutting out at two corners, translucent woven-bamboo lanterns wrapping the steam.
+- stall-b1: The Amber Bend narrow cart, its outline held up by a copper pan and a straw bundle stuck with candy sticks.
+- stall-b2: The Amber Bend ochre-yellow canopy, translucent thin candy sheets hanging from its front edge, copper nails still showing on the crossbeam.
+- stall-b3: The Amber Bend amber lantern house, its swallowtail eaves and candy-sheet wind screen jutting out toward the middle of the street.
+- stall-c1: The River Teahouse tea cart, a plain porcelain pot with a low willow-wood cabinet.
+- stall-c2: The River Teahouse blue-cloth tea canopy, with a half-rolled bamboo blind beside a moon-shaped pot rack.
+- stall-c3: The River Teahouse celadon lantern house, a row of warmly lit small cups stacked in its window lattice.
+- food-a01: A coarse-ground Rice Ball, rice grains showing white at the gap.
+- food-a02: Leaf Parcel, a green leaf wrapped corner to corner around a triangular rice ball.
+- food-a03: Bamboo Twin Cakes, two round cakes together in one shallow bamboo steamer.
+- food-a04: Osmanthus Square, a square-cut cake topped with crushed golden osmanthus.
+- food-a05: Lotus Dumplings, a ring of white pleats set off by pink lotus petals.
+- food-a06: Apricot Blossom Cup, a rice-white dim sum peeking out of a small apricot-blossom cup.
+- food-a07: Double Flower Steamer, upper and lower trays each showing half a pink-white steamed flower.
+- food-a08: Egret Rice Boat, a long leaf boat with an egret-shaped rice cake at its front.
+- food-a09: Moon Bridge Feast, a curved moon-bridge cake spanning three steamers.
+- food-a10: Lantern Bay Banquet, a fan-shaped bamboo mat spread out, with a tall lotus crown at its centre.
+- food-b01: A single amber Candy Pearl, its centre faintly red against the light.
+- food-b02: Twin Amber Pearls, two round candies threaded on a small stick.
+- food-b03: Plum Blossom Pop, five berry-red candy petals around a golden centre.
+- food-b04: Candied Tangerine, a thin crisp candy shell wrapping curled tangerine peel.
+- food-b05: Sugar Pinwheel, four translucent candy leaves spreading out.
+- food-b06: Gilded Sugar Pear, the pear wrapped in fine gold threads.
+- food-b07: Swallowtail Lantern, swallowtail-shaped candy sheets hanging from the lantern's corners.
+- food-b08: Amber Sailboat, two amber sails set on a candy-shell hull.
+- food-b09: Sugar Moon Bridge, a translucent bridge arch with honey-tinted railings.
+- food-b10: Amber Crystal Tower, a small three-storey tower with staggered upturned eaves, each storey a different shade of candy.
+- food-c01: A pair of Tender Tea Buds, their stems covered in white down.
+- food-c02: Rolled Green Tea, a roll of dark green dry tea resting on a small bamboo leaf.
+- food-c03: Celadon Tea Cup, a line of white glaze outlining the edge of the pale tea.
+- food-c04: Tangerine Peel Tea, orange peel floating on slightly darker amber tea.
+- food-c05: Gardenia Tea Bowl, a white gardenia resting on the jade water of a wide-mouthed bowl.
+- food-c06: Bamboo Tea Pot, a short thin spout and a slanting bamboo handle.
+- food-c07: Twin Osmanthus Cups, a sprig of yellow osmanthus between a pair of small cups.
+- food-c08: Lotus Tea Tray, porcelain petals at the base holding up a pot and a cup.
+- food-c09: Ripple Handle Pot, a high handle tracing the outline of an arched bridge, blue patterns circling the pot's belly.
+- food-c10: Starlit Tea Service, star-speckled cups and a tall-handled pot arranged on a half-moon tea tray.
+- ui-coin: A brass coin with a rippled square hole, shared by the resource bar and the flying coins.
+- ui-energy: A small flame wrapped in a bamboo leaf, standing for prep energy.
+- ui-xp: A lamp-flame-shaped enamel street sign, standing for level and experience progress.
+- ui-orders: Two small receipts held by a wooden clip.
+- ui-stalls: A small eave pressing down a cloth curtain, the stalls entry on the dock.
+- ui-calendar: A blue cord tied to one corner of a small almanac, the calendar entry.
+- ui-seal: A vermilion ferry seal, stamped on check-in pages and served tickets.
+- ui-gift: A paper parcel with a hemp-cord slipknot, marking a calendar reward ready to collect.
+- ui-ad: A short strip of film printed with a play triangle, marking the watch-video option.
+- ui-parcel: A lotus-leaf paper parcel that guests carry away, with the handle left empty.
+- ui-hint-hand: A small hand reaching out of an apron cuff in the tutorial, marking the start and drop points.
 
-## 声音
+## Sound
 
-八句街坊台词随游戏附带普通话合成配音，开口时同时显示当前语言的文字。设备提供相应语言的本地嗓音时可朗读该语言，创作者也能为各角色替换录音。
+Eight neighbour lines come with synthesized Mandarin voices, and when a line is spoken its text appears in the current language at the same time. When the device provides a local voice for the language, the line can be read aloud in that language, and creators can also replace the recordings for each character.
 
-默认合成音乐共用一小节「渡船号子」的原创旋律，街上每忙一分就多听见一件乐器。首次有效输入后起乐，弹层里保留安静的底声，提示音避开同拍对白。中文声线配中英文等义短字幕。
+The default synthesized music shares an original one-bar melody, the "Ferry Chant", and the busier the street gets, the more instruments can be heard. Music starts after the first valid input, overlays keep a quiet bed underneath, and cue sounds avoid the beats of dialogue. The Chinese voices come with short subtitles of equal meaning in Chinese and English.
 
-- theme-bgm：全局背景音乐。放入一首曲子即可替换从开张、营业到灯宴的整局合成配乐。留空时，合成配乐随街级和灯宴切换。
-- sfx-tap：按页签、确认、关闭或暂停恢复时的轻木片声。
-- sfx-lift：选中菜或提起拖影时，竹案角轻擦。
-- sfx-place：移格、取回柜台样品或确认清掉备料时，纸垫轻响。
-- sfx-prep：备料器出菜时，按竹筲、铜锅、茶瓮的材质改变敲击音色。
-- sfx-merge：普通合成落稳时竹板上下相接，尾音随食品级略抬。
-- sfx-refuse：无效落点、余额不足、缺货或体力耗尽时一声轻闷扣。
-- sfx-display：招牌搁上柜台时，盘底碰木头与一声短铃。
-- sfx-coin：整批金币飞入钱包时的铜钱响，每批只响一次。
-- sfx-order：顾客到队首夹票时的木夹弹响。
-- sfx-serve：交单送出纸包时的折纸声，尾音与金币错开。
-- sfx-step：客人入队、补位和离开时由远及近的布鞋声，限频播放。
-- sfx-lamp：升级时每一盏新灯点亮，一声玻璃小叮。
-- sfx-build：翻新铺面时，木榫落定后跟一声卷帘展开。
-- sfx-hang：挂风铃、鱼幡或花窗时绳结收紧。
-- sfx-rocket：五级以上合成，第一束金星离开炉口时的上行哨声。
-- sfx-bloom：每一簇烟花在屋脊上散开时的柔和鼓点。
-- sfx-ledger：展开离店小票与领取时的算盘拨珠声。
-- sfx-stamp：签到盖戳和差事领赏时，厚纸落印。
-- sfx-finale：灯宴合影首次留存时，木鱼与两声清亮的泛音落在末拍。
-- sfx-ripples：灯宴尾奏收束时的河湾水声。
-- voice-ruo-open：阿箬揭盖时说「两枚青叶团，叠在一块儿。」声音干脆，话里带笑。
-- voice-zhou-serve：舟伯收到开张纸包时说「赶上这班船喽。」声音低缓，尾字拉长。
-- voice-yan-order：砚青第一次递单时说「书装好了，来吃口热的。」轻声，发字清楚。
-- voice-mumian-order：木棉第一次入队说「这一趟，刚好赶上。」明快，略带喘息。
-- voice-li-order：梨婆第一次到柜前说「给我挑朵甜的。」软声，停顿短。
-- voice-man-order：小满第一次递单时说「我的风筝也闻见香啦！」声音明亮。
-- voice-di-order：闻笛第一次到柜前说「散了戏，正好开饭。」带一点戏台余韵。
-- voice-ruo-feast：阿箬在满街灯宴揭幕时说「瞧，整条湾都亮了。」轻轻说完，让出最后一个乐句。
+- theme-bgm: Global background music. Drop in one track to replace the synthesized score of the whole session, from opening and trading to the feast. When empty, the synthesized score switches with the market level and the feast.
+- sfx-tap: A light wooden-chip sound when pressing a tab, confirming, closing or resuming from pause.
+- sfx-lift: A light brush against the corner of the bamboo board when selecting a dish or lifting its drag shadow.
+- sfx-place: A soft paper-mat sound when moving to a cell, taking back a counter sample or confirming the clearing of a prepped item.
+- sfx-prep: When a generator produces an item, the knock changes timbre with the material of the Rice Basket, the Copper Pan or the Celadon Jar.
+- sfx-merge: Bamboo boards meeting top and bottom as an ordinary merge settles, the tail rising slightly with the food tier.
+- sfx-refuse: One soft, muffled knock for an invalid drop, too little balance, missing goods or energy running out.
+- sfx-display: A plate bottom touching wood and a short bell when a signature dish is set on the counter.
+- sfx-coin: The ring of copper coins when a batch of coins flies into the wallet, once per batch.
+- sfx-order: The snap of a wooden clip when a customer reaching the front of the queue clips a ticket.
+- sfx-serve: A paper-folding sound when a paper parcel is handed over on serving, its tail kept apart from the coins.
+- sfx-step: Cloth-shoe steps coming from far to near as guests join the queue, move up and leave, rate-limited.
+- sfx-lamp: A small glass ting as each new lamp lights on levelling up.
+- sfx-build: When renovating a front, a wooden tenon settling into place followed by a rolling blind unfurling.
+- sfx-hang: A rope knot pulling tight when hanging the wind chime, fish pennant or papercut window.
+- sfx-rocket: The rising whistle as the first gold star leaves the stove mouth on a merge of tier five or above.
+- sfx-bloom: A soft drumbeat as each firework burst spreads above the rooftops.
+- sfx-ledger: The click of abacus beads when the offline receipt unfolds and when collecting.
+- sfx-stamp: A seal landing on thick paper when stamping a check-in or collecting an errand reward.
+- sfx-finale: When the feast portrait is first kept, a wooden fish and two clear overtones land on the last beat.
+- sfx-ripples: The sound of the bay's water as the feast's closing music settles.
+- voice-ruo-open: As she lifts the lid, Ruo says "Slide those two leaf parcels together." A crisp voice, with a smile in it.
+- voice-zhou-serve: On receiving the opening paper parcel, Uncle Zhou says "Just in time for my ferry." Low and slow, drawing out the last word.
+- voice-yan-order: Handing over a first order, Yanqing says "Books bound. Time for a hot bite." Soft, with clear diction.
+- voice-mumian-order: Joining the queue for the first time, Mumian says "Made it on this delivery round." Brisk, slightly out of breath.
+- voice-li-order: Reaching the counter for the first time, Granny Li says "Pick me a sweet little blossom." A soft voice, with short pauses.
+- voice-man-order: Handing over a first order, Xiaoman says "Even my kite can smell your cooking!" A bright voice.
+- voice-di-order: Reaching the counter for the first time, Wendi says "Curtain down, just in time for supper." With a touch of the stage still in it.
+- voice-ruo-feast: As the Lantern Street Feast is unveiled, Ruo says "Look, the whole bay is glowing." Said softly, leaving the last musical phrase free.
 
-经营事件记录街级、前台经营秒数与经验。开摊、续玩、升街级、翻新、完成引导和首开灯宴分别记录。缺货、体力不足或合成不成记录为操作失败（action_failed），可以继续营业。
+Trading events record the market level, foreground trading seconds and experience. Opening the stall, resuming, market level ups, renovations, completing the guide and the first opening of the feast are each recorded. Missing goods, too little energy or a failed merge are recorded as an action failure (action_failed), and trading can continue.
 
-## 验收
+## Acceptance
 
-以下是各系统交付时的检查口径。每帧由 wing.state 报告表中的值和 outcome；即使账页收起，所报的仍是同一份经营状态。
+Below are the check criteria for each system at delivery. Every frame, wing.state reports the values in the table and outcome; even with the ledger page folded, it reports the same trading state.
 
-| 系统 | 玩家做什么、看见什么 | 对应状态与可复算结果 |
+| System | What the player does and sees | Matching state and reproducible results |
 | --- | --- | --- |
-| 备料与回力 | 点竹筲，米团出现在空格；体力剩 39。等 119 秒再等 1 秒，分别看到 39、40。 | prepEnergySpent 从 0 增至 1；填满案板后再点，扣费与物品数均保持。体力自然恢复至 60 后多等一轮，下一次消耗仍从完整 120 秒起算。 |
-| 双件合成 | 原盘第 3 列青叶团拖到右侧同物，第 4 列留下竹笼双糕；做出荷瓣小笼后街面接到两簇烟花。 | highestMergedTier 从 0 到 3，之后到 5；两件减少为一件。逐链用 512 份一级原料各得一个十级成品，十级相撞回位。 |
-| 招牌摆摊 | 双糕上柜，案板腾出原格，西摊显示 6 币/分；换桂香方糕时双糕回到来源格。 | stockedStalls 从 0 到 1，取回回到 0；换菜前后案板加柜台的实物总数一致，满盘时换菜仍能原格交换。 |
-| 摊位流水 | 一级西摊摆双糕，9 秒仍为 0 币，第 10 秒收 1 币；翻棚后同菜每 5 秒收 1 币。 | onlineSalesGold 分别增加 1；原价 5 秒后翻棚，再按新价 2.5 秒合计恰为 1 币。逐帧结算与按整段结算的钱包、尾数相等。 |
-| 街坊订单 | 点首张齐货小票，米团和青叶团各少一份，舟伯拿走纸包，招牌仍在柜台。 | deliveredOrders 从 0 到 1，首单钱包净增 48、累计经验增 8。分别少任一菜、重复交同票、两张票争最后一件时检查只兑合法的一单。 |
-| 开张引导 | 从第一拖走到第一单，签条随动作转换；中途收起或续档后能继续，提前备好的菜会被识别。 | openingReceiptValue 初为 0，首单归档为 48，再查看仍为 48；屏上能读到舟伯和两种实交物，钱包不会因回看而变化。 |
-| 街级解锁 | 首单点亮第二盏灯，累计 24、80 经验时分别能选糖锅、茶瓮；多级同升逐灯接亮。 | marketLevel 经 1→2→3→5，240 经验为 8；23/24 的糖锅和 79/80 的茶瓮可用性在边界变化。八个级别的灯数均等于实际街级。 |
-| 铺面翻新 | 用首单的 48 币给蒸车上布棚，立面换成 stall-a2，柜台标价翻倍。糖摊与茶摊可各翻两次。 | renovationGoldSpent 从 0 到 48；西摊再花 15,000 币后累计 15,048，三摊全部翻到三级共 118,048 币。单次重复提交必须指明原级和目标级，按已变更摊级拒绝旧操作。 |
-| 街坊排队 | 在二级街等第二名顾客，能同时看到队首与后客；交单后有人取包离开，有人往前挪。 | waitingGuests 取已到候位的实际人数，随抵达、离开变化；单人只有一个目标，每摊候位不超过 3，六级后全街不超过 6 位客人。按四帧每帧间隔 1/6 秒观察脚步、灯摆与水面。 |
-| 街饰布置 | 点挂风铃，桥边多了一串贝壳；四级拉布幡，六级装花窗，重开仍在原位。 | installedDecorCount 依次为 1、2、3。重复点同一处只保留一件，未到门槛的安装保持原样。 |
-| 离线收账 | 零尾数、三级食品、一级摊离店 9 小时再开，票列「离店 9 小时，计收 8 小时」。 | offlineGoldClaimed 原额增加 2,880 或看完视频增加 5,760。测试 0 秒、7:59:59、8:00:00、超时、时钟倒退、待领重载、跳过、重复与迟到回调。一个已付票号不能第二次改动钱包。 |
-| 今日差事 | A 组按 6 次备料、3 次合成、1 次交单完成三张差事，领完折起票角。 | taskRewardGold 净增 12＋16＋24＝52；跨零点后新组三张进度从零开始，前日已领金额保留。 |
-| 七日签到 | 在七个不同日期盖戳，第三天缺席可在第四个实际日期续盖第三页；第七页出现整排印记。 | signedDays 从 0 逐日到 7。同日重复领、时钟回拨不推进；整个册子共发 276 币、30 体力，礼赠超出自然上限仍完整到账。 |
-| 满街灯宴 | 八级时，先少一件街饰或少一摊营业，账页具体显示差哪一件。最后挂花窗或摆上十级镇街菜，整条街入镜。 | outcome 由 playing 变为 won，只封存一次灯宴账页；回到棋盘可接单，续档仍保留合影。日历和广告状态不参与结尾门槛。 |
+| Prep and energy | Tap the Rice Basket, and a Rice Ball appears in an empty cell; 39 energy remains. Wait 119 seconds and then 1 more second, seeing 39 and then 40. | prepEnergySpent goes from 0 to 1; tapping again after filling the board leaves both the charge and the item count unchanged. After energy recovers naturally to 60, wait one more round, and the next spend still counts from a full 120 seconds. |
+| Two-item merge | Drag the Leaf Parcel in column 3 of the starting board onto the identical item to its right, leaving Bamboo Twin Cakes in column 4; after Lotus Dumplings are made, the street receives two firework bursts. | highestMergedTier goes from 0 to 3, then to 5; two items become one. For each chain, 512 tier-one ingredients make one tier-ten finished dish, and tier-ten dishes that collide go back. |
+| Signature display | The twin cakes go onto the counter, the board frees the original cell, and the west stall shows 6 coins/min; when Osmanthus Square is swapped in, the twin cakes return to the source cell. | stockedStalls goes from 0 to 1, and taking the dish back returns it to 0; the total of items on the board plus the counters is the same before and after a swap, and on a full board a swap can still exchange in place. |
+| Stall takings | With the twin cakes on the grade-one west stall, it is still 0 coins at 9 seconds and earns 1 coin at the 10th second; after the canopy goes up, the same dish earns 1 coin every 5 seconds. | onlineSalesGold increases by 1 each time; 5 seconds at the original price, then the canopy, then 2.5 seconds at the new price add up to exactly 1 coin. Wallet and remainder are equal whether settled frame by frame or over the whole span. |
+| Neighbour orders | Tap the first complete ticket; one Rice Ball and one Leaf Parcel are removed, Uncle Zhou takes the paper parcel, and the signature dish stays on the counter. | deliveredOrders goes from 0 to 1; on the first order the wallet gains a net 48 and total experience gains 8. When either dish is missing, the same ticket is served twice, or two tickets contend for the last item, check that only the legal order is paid. |
+| Opening guide | From the first drag to the first order, the note changes with each action; folding it midway or resuming the save lets it continue, and dishes prepared early are recognized. | openingReceiptValue starts at 0, is archived as 48 at the first order and is still 48 when viewed again; Uncle Zhou and the two items actually delivered can be read on screen, and looking back does not change the wallet. |
+| Market level unlocks | The first order lights the second lamp; at 24 and 80 total experience the Copper Pan and the Celadon Jar become selectable; several levels gained at once light their lamps one after another. | marketLevel goes 1→2→3→5, and is 8 at 240 experience; the availability of the Copper Pan at 23/24 and of the Celadon Jar at 79/80 changes at the boundary. At all eight levels the lamp count equals the actual market level. |
+| Front renovation | Use the first order's 48 coins to put a canopy on the steamer cart; the facade changes to stall-a2 and the counter's price doubles. The candy stall and the tea stall can each be renovated twice. | renovationGoldSpent goes from 0 to 48; after the west stall spends another 15,000 coins the total is 15,048, and renovating all three stalls to grade three costs 118,048 coins in total. A single repeated submission must state the original grade and the target grade, and an old operation is rejected once the stall grade has changed. |
+| Neighbour queues | At market level two, wait for the second customer; the guest at the front and the guest behind can be seen at once; after serving, someone takes their bag and leaves while someone moves forward. | waitingGuests takes the actual number of people who have reached their waiting places, changing with arrivals and departures; each person has only one target, each stall has no more than 3 waiting places, and from level six on there are no more than 6 guests on the whole street. Watch footsteps, swaying lamps and the water over four frames, each 1/6 second apart. |
+| Decoration placement | Tap to hang the wind chime, and a string of shells appears by the bridge; at level four string up the cloth pennant and at level six install the papercut window; they stay in place after reopening. | installedDecorCount is 1, 2 and 3 in turn. Tapping the same spot again keeps only one item, and installing before the threshold leaves things as they were. |
+| Offline bill | With zero remainder, a tier-three food and a grade-one stall, reopen after 9 hours away; the ticket lists "9 hours away, 8 hours credited". | offlineGoldClaimed increases by 2,880 for the base payout or by 5,760 after watching the video. Test 0 seconds, 7:59:59, 8:00:00, overtime, the clock going backwards, reloading with a pending bill, skipping, and repeated and late callbacks. A ticket number already paid cannot change the wallet a second time. |
+| Daily errands | Group A completes three errands with 6 preps, 3 merges and 1 order served; once all are collected, the ticket corners fold. | taskRewardGold gains a net 12+16+24=52; after crossing midnight the new group's three errands start from zero, and the amounts collected the previous day are kept. |
+| Stamp book | Stamp on seven different dates; after missing the third day, page three can still be stamped on the fourth actual date; a full row of stamps appears on the seventh page. | signedDays goes from 0 to 7 day by day. Claiming twice on the same day or turning the clock back does not advance it; the whole book gives 276 coins and 30 energy in total, and gifts above the natural cap still arrive in full. |
+| Lantern Street Feast | At level eight, first leave out one decoration or one trading stall, and the ledger page shows exactly which one is missing. Finally hang the papercut window or put the tier-ten dish of honour on display, and the whole street comes into the picture. | outcome changes from playing to won, and the feast ledger page is sealed only once; back on the board, orders can be taken, and resuming the save still keeps the portrait. The calendar and ad states play no part in the ending threshold. |
 
-**开张与收官。** 开张小票与灯宴合影分别封存在同一份街账里。结尾合影由当天陈列的三份招牌、三个铺面和三件街饰现场组成，七位街坊站在八盏灯下。回街后的价格与招牌继续变化，合影保留开宴时的模样。
+**Opening and close.** The First Sale Receipt and the feast portrait are each sealed in the same street ledger. The ending portrait is assembled live from the three signature dishes on display that day, the three fronts and the three decorations, with the seven neighbours standing under eight lamps. After returning to the street, prices and signature dishes keep changing, while the portrait keeps how things looked when the feast opened.
 
-**平衡目标。** 用正式纯规则和同一经营策略分别以原额结账和每次完成视频领取两倍两种策略，从零档各跑 12 个固定种子。每日上午 07:00、下午 15:00、晚上 23:00 各来一次，有体力时以 1.2 秒一次有效操作估算主动经营时间，每次最多经营 20 分钟。策略先留足首票材料与三摊的首件招牌，再按单位原料所得经验选可做的票，经验够 240 后专心把一种招牌做到十级；领取到期摊账、差事与签到后，按西、中、东顺序购入已有招牌且现金足够的改造，追踪六次实际付款。每个种子都有少量不同的择摊、做菜顺序和可恢复的错误落点。记录每次到店的体力、钱包、陈列物、在线及离店收入，分别统计历日跨度和累计实际操作时间。
+**Balance targets.** Using the official pure rules and the same trading strategy in two variants, settling at the base payout and collecting double through a completed video every time, run 12 fixed seeds each from an empty save. Visit once each day at 07:00 in the morning, 15:00 in the afternoon and 23:00 at night; while there is energy, estimate active trading time at one valid action every 1.2 seconds, trading for at most 20 minutes per visit. The strategy first keeps enough material for the first ticket and the first signature dish of each of the three stalls, then picks doable tickets by experience gained per base ingredient; once experience reaches 240, it concentrates on taking one signature dish to tier ten. After collecting due stall bills, errands and check-ins, it buys, in west, middle, east order, the remodels of stalls that already have a signature dish and for which cash is enough, tracking six actual payments. Each seed has a few different stall choices, cooking orders and recoverable wrong drops. Record energy, wallet, displayed items, and online and offline income at each visit, and tally the calendar span and the total actual operation time separately.
 
-- 首屏出现后 3 秒内可以完成第一次有效操作；熟悉操作的试玩者在 10 秒内合出并摆上第一件招牌，10–120 秒拿到第一张小票，初学者在 5 分钟内完成合成、摆摊、备料和交单。
-- 12/12 种子应可到达灯宴，失败率 0，NPC 只取餐、不竞争胜利。目标为首次开摊起第 3–7 个营业日完成，主动经营时间中位数 20–55 分钟，超出 7 个营业日仍未完成的种子须报告阻塞处。七日签到可在通关前或后独立盖满。
-- 首单后钱包至少有 48 币，原价翻棚后仍可经营；三摊入门招牌全翻棚时总产率 36 币/分；达成灯宴时最低总产率为 184 币/分（一件十级、两件三级、三间二级铺）。钱包与剩余体力始终非负。一次完整 8 小时离店后，原额收益等于离店快照总价乘 480 分钟并接续原有尾数。报告首单时间、首五级菜时间、完成日、主动分钟、完工率、总入账及首尾产率。
-- 另设边界局，验证第 63 格、满盘换菜、零体力、经验恰到门槛、离店不足一币、奖励溢出、保存加载往返、从上一里程碑迁移、已领待领两类票据。每个核心规则用 Node 测试直接读取正式表和纯规则；用诊断行输出实测数据。
+- Within 3 seconds of the first screen appearing, the first valid action can be completed; a playtester familiar with the controls merges and displays the first signature dish within 10 seconds and gets the first receipt in 10–120 seconds; a beginner completes merging, displaying, prepping and serving within 5 minutes.
+- 12/12 seeds should reach the feast, a failure rate of 0; NPCs only collect meals and do not compete for victory. The target is completion on trading days 3–7 counted from the first stall opening, with a median active trading time of 20–55 minutes; any seed still unfinished after 7 trading days must report where it is blocked. The Stamp book can be filled independently before or after winning.
+- After the first order the wallet holds at least 48 coins, and trading can continue after the canopy goes up at the listed price; with entry-level signature dishes at all three stalls and every canopy up, the total output rate is 36 coins/min; on reaching the feast the minimum total output rate is 184 coins/min (one tier-ten dish, two tier-three dishes, three grade-two shops). Wallet and remaining energy are never negative. After one full 8-hour absence, the base earnings equal the total price of the departure snapshot times 480 minutes, continuing from the existing remainder. Report the time of the first order, the time of the first tier-five dish, the completion day, active minutes, completion rate, total income and the first and last output rates.
+- Also set up boundary games verifying the 63rd cell, swapping dishes on a full board, zero energy, experience exactly at a threshold, less than one coin earned while away, reward overflow, save/load round trips, migration from the previous milestone, and both kinds of tickets, collected and pending. Each core rule is tested with Node reading the official tables and pure rules directly, and diagnostic lines output the measured data.
 
-**三摊经营阶段的验收。** 从开张开始，用十二个种子积累至少 240 经验，点亮八盏灯，三家各保留一件合格招牌。逐一检查三条食谱各以 512 份一级食材合出十级成品。三摊共十八种票，每张都可抽到并凭实物交付。旧档以留存经验确认应开的摊门，原案板、招牌、第一张小票及正在等待的旧票均可继续使用。试玩有单独的存档栏。
+**Acceptance for the three-stall trading stage.** Starting from the opening, use twelve seeds to build up at least 240 experience, light eight lamps and keep one eligible signature dish at each of the three stalls. Check one by one that each of the three recipes merges 512 tier-one ingredients into a tier-ten finished dish. The three stalls have eighteen kinds of tickets in all, and each can be drawn and served with real items. Old saves use the retained experience to confirm which stalls should be open, and the original board, signature dishes, First Sale Receipt and old tickets still waiting can all continue to be used. Playtests have their own save slot.
 
-**翻新阶段的验收。** 首单后从小票进入西摊，看清每分钟 6 币与 12 币的并排报价，再花 48 币架棚。前 20 秒能翻到灯宴进度页。八档底价分别核对三个摊门的全部三级倍率。三个三级摊均摆三级菜时合计每分钟 54 币，西摊换上五级菜后合计 78 币。重开后仍按该价营业；摆回案板的旧菜占用被换走的那一格。
+**Acceptance for the renovation stage.** After the first order, go from the receipt into the west stall, see the side-by-side quotes of 6 coins and 12 coins per minute, then spend 48 coins to put up the canopy. Within the first 20 seconds the feast progress page can be reached. The eight base prices are checked against all three grade multipliers for each of the three stalls. With three grade-three stalls each displaying a tier-three dish, the total is 54 coins per minute, and after the west stall switches to a tier-five dish the total is 78 coins. After reopening they still trade at that price; the old dish put back on the board takes the cell of the dish it was swapped for.
 
-**自动试玩。** 开摊后按真实动作合成、陈列、交首票，用首单酬金翻棚。随后查看历页、领取九小时离店的八小时封顶摊账，再挂街饰，看街坊递补和五级烟花。后半程把重复备料与拖合分批演示，逐次按规则消耗体力、计入经营时间。体力不足等到恢复，回店照常核账。首合五级切回正常播放速度。两份四级菜先在案上停 0.7 秒，一份拿起滑向另一份，落定后出现五级菜。飞星从新菜落点跨过屋顶，最后一簇花照亮东岸，水纹退尽后才可翻开食谱。同道五级菜第二次出炉时，以双倍速度再看一次双花和倒影。此后每次首次合出更高品级，都先展示原料、拖合，再放完本级烟花；重复菜品快速备齐。倒影消退后继续备菜、结账或翻页。十级菜上柜后停留在灯宴合影，随后回街再交一单。试玩使用独立存档，七次签到中跳过一天。两组共 24 局每天三次到店，全部在第 4 个营业日开宴，主动操作时间中位数均为 27.55 分钟。单倍 12 局均有五项改造在报价时现金不足，双倍 12 局均有四项。两组各局都至少有三次后续付款花掉当时钱包的四成。种子 1 的普通经营者分六次到店完成全部改造，双倍经营者分四次。
+**Automatic playtest.** After opening the stall it merges, displays and serves the first ticket with real actions, and uses the first order's pay to put up the canopy. Then it views the journal pages, collects a nine-hour absence's stall bill capped at eight hours, hangs a decoration, and watches neighbours fill in and the tier-five fireworks. The second half demonstrates repeated prepping and drag-merging in batches, each time spending energy and counting trading time by the rules. When energy runs short it waits for recovery, and bills are checked as usual on return. The first tier-five merge switches back to normal playback speed. Two tier-four dishes first rest on the board for 0.7 seconds; one is picked up and slides onto the other, and the tier-five dish appears once it lands. The flying star crosses the roofs from the new dish's drop point, the last burst lights the east bank, and the recipes can be opened only after the ripples have fully faded. When the same tier-five dish comes out a second time, the two bursts and the reflection are watched again at double speed. After that, each time a higher tier is merged for the first time, it first shows the ingredients and the drag-merge, then plays that tier's fireworks in full; repeated dishes are prepared quickly. After the reflection fades it carries on prepping, settling bills or turning pages. Once the tier-ten dish goes on the counter it rests on the feast portrait, then returns to the street to serve one more order. The playtest uses its own save and skips one day in the seven check-ins. The two groups, 24 games in all with three visits a day, all open the feast on trading day 4, with a median active operation time of 27.55 minutes in both. All 12 single-payout games have five remodels where cash fell short at the time of the quote, and all 12 double-payout games have four. Every game in both groups has at least three later payments that each spend four tenths of the wallet at the time. With seed 1, the ordinary trader completes all remodels over six visits, and the double trader over four.
 
-**交付检查。** 自动试玩逐帧报告全部 14 个验收值；在首拖、翻棚、五级烟花、顾客补位、离线领取和结尾分别留观察点。移动端单指与键盘各做一次从开摊到首单；切成英文逐页检查数字、焦点和换行；低动态下仍辨认点亮顺序与招牌品级。存档加载后逐项核对案板 63 格、唯一物品归属、钱包、队首票号、日期、各时钟尾数与待领账单。开摊、引导完成、升等、翻新、领取及灯宴记录对应发布事件，灯宴胜利只记首次。商店页、中英文简介、版本及无字图标随最终里程碑交付。
+**Delivery check.** The automatic playtest reports all 14 acceptance values every frame, with observation points at the first drag, the canopy, the tier-five fireworks, customers moving up, the offline collection and the ending. On mobile, one finger and the keyboard each play once from opening the stall to the first order; switch to English and check numbers, focus and line wrapping page by page; under reduced motion the lighting order and signature dish tiers can still be told apart. After loading a save, check item by item the 63 board cells, the unique ownership of each item, the wallet, the front-of-queue ticket number, the date, each clock's remainder and the pending bills. Opening the stall, completing the guide, upgrades, renovation, collection and the feast record their matching release events, and the feast victory is recorded only the first time. The store page, the Chinese and English introductions, the version and the textless icon are delivered with the final milestone.

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "walkSpeed",
+      "label": "走位速度",
+      "value": 175,
+      "min": 100,
+      "max": 240,
+      "step": 5,
+      "group": "走位"
+    },
+    {
+      "key": "pickRadius",
+      "label": "盐星吸附距离",
+      "value": 56,
+      "min": 32,
+      "max": 96,
+      "step": 2,
+      "group": "拾取"
+    },
+    {
+      "key": "stickRadius",
+      "label": "摇杆半径",
+      "value": 48,
+      "min": 32,
+      "max": 72,
+      "step": 2,
+      "group": "触控"
+    },
+    {
+      "key": "stickDeadZone",
+      "label": "摇杆死区",
+      "value": 0.12,
+      "min": 0.04,
+      "max": 0.28,
+      "step": 0.01,
+      "group": "触控"
+    }
+  ],
+  "presets": []
+}

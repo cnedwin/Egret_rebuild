@@ -9,6 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkProjectEngineUse } from '../server/engine-check.mjs';
+import { DESIGN_CHINESE_FILE, DESIGN_SECTIONS, designSummary } from '../server/game-design.mjs';
 import { runGameTests } from '../server/game-tests.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots } from '../server/play-preview.mjs';
@@ -46,8 +47,14 @@ for (const id of FEATURED_TEMPLATE_IDS) {
     // The example of one of Wing's skeletons, with its wow moment in both languages.
     assert.ok(skeletons.includes(meta.exampleOf), `${id} is the example of no skeleton: ${meta.exampleOf}`);
     assert.ok(meta.wow?.zh && meta.wow?.en, `${id} names no wow moment`);
-    // Its design, plan, tables and reading guide in both languages.
-    for (const file of ['design.md', 'plan.json', 'tables.json']) assert.ok(fs.existsSync(path.join(dir, file)), file);
+    // Its design, plan, tables and reading guide in both languages. The design Wing's studio wrote in Chinese has an
+    // English edition with the same sections, pictures, sounds and checks; a copy works on the Chinese one.
+    for (const file of ['design.md', 'design.zh-CN.md', 'plan.json', 'tables.json']) {
+      assert.ok(fs.existsSync(path.join(dir, file)), file);
+    }
+    const designed = designSummary(dir, DESIGN_CHINESE_FILE);
+    assert.equal(designed.sections, DESIGN_SECTIONS.length, `${id}'s design misses a section`);
+    assert.deepEqual(designSummary(dir), designed, `${id}'s English design differs from its original`);
     const guide = templateGuide(dir);
     assert.ok(guide.zh.length > 2000 && guide.en.length > 2000, `${id} lacks its guide in a language`);
     // Its store page in both languages, its version and its drawn icon.
@@ -137,4 +144,13 @@ test('the hub lists the official templates first, with a guide and a cover, then
     assert.match(guide.en, /^# /);
   }
   assert.equal((await fetch(`${app.url}/api/projects/starforge-saga/cover`)).status, 404);
+  // A creator's copy of a template works on the design Wing's studio wrote, in Chinese, as its own design.md.
+  const [first] = FEATURED_TEMPLATE_IDS;
+  const forked = await (await fetch(`${app.url}/api/projects/${first}/fork`, { method: 'POST', body: '{}' })).json();
+  const copy = path.join(home, 'projects', forked.project.id);
+  assert.equal(
+    fs.readFileSync(path.join(copy, 'design.md'), 'utf8'),
+    fs.readFileSync(path.join(games, first, 'design.zh-CN.md'), 'utf8')
+  );
+  assert.ok(!fs.existsSync(path.join(copy, 'design.zh-CN.md')));
 });

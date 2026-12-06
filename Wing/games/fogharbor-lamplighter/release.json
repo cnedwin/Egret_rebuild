@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "雾港借火人",
+    "en": "Fogharbor Lamplighter"
+  },
+  "summary": {
+    "zh": "背起雾港最后一盏灯，走位迎战十分钟敌潮，让进化的兵器为末班渡船劈开归路。",
+    "en": "Carry the last lamp into a ten-minute tide of fog creatures. Evolve your tools and clear a path home for the final ferry."
+  },
+  "description": {
+    "zh": "雾里听不见钟，渡船上的人只能数灯。你背起港里的最后一盏活火，走进退潮的海床。用方向键、WASD、手柄或左半屏摇杆带开敌群，手里的工器具会自行迎敌。\n\n盐蛾落下的第一颗晶石会引你走近。收集经验宝石，每次升级在三张图纸中选一张。八件武器都能升到五级，配上对应的被动道具就会进化。引雷梭和铜辫接成「万灯通电」时，海图在脚下摊开，金线穿过敌潮，散落的盐星沿着灯光汇回来。\n\n每两分钟守住一名精英的攻势，最后一分钟看清无声钟鲸的招式，在十分钟钟响前将它击退。金币带回灯棚，可以升级八个工位，雇用铸钟匠戚槌与领航员小芦，打开通往倒钟船坞的航线。三名借火人各有起手兵器与天赋，两座港的走位和来敌方向也各不相同。\n\n横屏游玩，支持中英文、暂停、续玩与减弱动态效果。",
+    "en": "The fog has swallowed the bells. Aboard the last ferry, the passengers are counting lights. Take the harbor’s last living flame onto the exposed seabed and lead the fog creatures away. Move with arrow keys, WASD, a controller, or the touch stick on the left. Your tools strike on their own.\n\nFollow the first bright crystal a salt moth drops. Gather experience and choose one of three blueprints each time you level up. Raise any of eight weapons to level five and find its matching passive item to evolve it. Pair the Storm Shuttle with Copper Braid to unleash Harbor Grid. A tide chart unfurls. Gold arcs cross the horde as fallen crystals stream back to your lamp.\n\nAn elite closes in every two minutes. In the final minute, read the Silent Bellwhale’s warning signals and bring it down before the tenth bell. Carry your coins back to the lamp shed to improve eight workstations, hire a bellfounder and a ferry pilot, and open a route to Inverted Bell Dock. Each of the three keepers brings a different weapon and talent. Each of the two harbors calls for a different course.\n\nLandscape play in English or Chinese, with pause, saved voyages, and reduced motion."
+  },
+  "keywords": {
+    "zh": [
+      "割草幸存者",
+      "自动攻击",
+      "木刻",
+      "武器进化",
+      "手柄",
+      "横屏"
+    ],
+    "en": [
+      "survivors",
+      "horde survival",
+      "woodcut",
+      "weapon evolution",
+      "controller",
+      "landscape"
+    ]
+  }
+}
