@@ -159,12 +159,17 @@ export class MemoryEngine {
     return cur;
   }
 
+  /**
+   * The creator's lasting habits, read from what they say: a clause that begins as a habit does, 以后, 所有游戏都,
+   * 默认都 or 默认用, 我喜欢, 永远, 记住. A word inside a clause is no habit: a request to read a game's 手感默认值
+   * from its tables had been kept as a preference for every game.
+   */
   learnFromUserPrompt(promptText) {
     if (!promptText || typeof promptText !== 'string') return [];
     const learned = [];
     const patterns = [
       {
-        re: /(?:以后|所有游戏|默认|我喜欢|我偏爱|永远|记住)([^。！？\n]{4,48})/u,
+        re: /(?:^|[，。！？；、,.!?;\s])(?:以后|所有游戏|默认(?=[都用要是给开把])|我(?:更)?喜欢|我偏爱|永远|记住)([^。！？\n]{4,48})/u,
         category: '跨项目习惯'
       },
       {
@@ -176,7 +181,8 @@ export class MemoryEngine {
     for (const p of patterns) {
       const m = p.re.exec(promptText);
       if (m) {
-        const rule = p.prefix ? `${p.prefix}${m[1].trim()}` : m[1].trim();
+        const said = m[1].trim().replace(/^[：:，,、\s]+/u, '');
+        const rule = p.prefix ? `${p.prefix}${said}` : said;
         this.addTasteTrait({ category: p.category, rule, source: `来自对话原话：「${promptText.slice(0, 36)}」` });
         learned.push(rule);
       }
