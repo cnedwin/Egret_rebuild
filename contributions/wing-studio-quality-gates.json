@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/game-quality.mjs",
+      "originRole": "First-party Egret Wing studio code that holds a game an agent made to its own documents: static facts of unused tables, columns, strings, assets, slots and tuning, the leftovers of its build, a consistency review by a read-only reviewer with one fix by the builder, and advice for readiness; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/originality.mjs",
+      "originRole": "First-party Egret Wing studio code that finds the titles, characters and signature words of well-known games in a game's words, with word boundaries, folded accents and context; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/originality-terms.json",
+      "originRole": "First-party Egret Wing data: a curated list, in English and Chinese, of the titles, characters and signature words of well-known games and franchises that a game Wing's studio makes should not carry, named only to keep them out; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/wing-folder.mjs",
+      "originRole": "First-party Egret Wing studio code that keeps a game's .wing/ folder to what Wing writes there, removing an agent's scratch work and leftovers; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/game-quality.test.mjs",
+      "originRole": "First-party Egret Wing regression for the studio's quality gates with stand-in agents and fixture folders: the consistency review and its fix, static facts, build leftovers, originality matching with false-positive guards, readiness advice and the cleanup of .wing/; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

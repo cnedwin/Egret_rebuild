@@ -1167,6 +1167,7 @@ export default function App() {
       studioFreshSessions: status.studio?.freshSessions === true,
       studioStallMinutes: status.studio?.stallMinutes ?? 20,
       codexSandbox: status.studio?.codexSandbox || 'auto',
+      studioConsistencyReview: status.studio?.consistencyReview ?? 'whole',
       studioAgents: Object.fromEntries(
         Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
       ),
@@ -2824,6 +2825,7 @@ export default function App() {
         studioFreshSessions: byokDraft.studioFreshSessions === true,
         studioStallMinutes: byokDraft.studioStallMinutes ?? 20,
         codexSandbox: byokDraft.codexSandbox || 'auto',
+        studioConsistencyReview: byokDraft.studioConsistencyReview ?? 'whole',
         studioAgents: byokDraft.studioAgents || {},
         providers: byokDraft.providers
       })
@@ -6169,6 +6171,20 @@ export default function App() {
                             <option value="auto">自动（按 Codex 自己的设置）</option>
                             <option value="unelevated">unelevated：不提权，隔离较弱，不用单独的沙箱账户和防火墙</option>
                             <option value="elevated">elevated：提权，隔离更强，需要 Codex 能完成沙箱设置</option>
+                          </select>
+                        </label>
+                        {/* A reviewer reads the design, plan, tables, tests and store page against the code. */}
+                        <label>
+                          一致性检查
+                          <select
+                            data-testid="studio-consistency-review"
+                            value={byokDraft.studioConsistencyReview ?? 'whole'}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioConsistencyReview: e.target.value })}
+                          >
+                            <option value="whole">整个游戏搭完后</option>
+                            <option value="all">整个游戏搭完后，以及补完最后一步的修改后</option>
+                            <option value="off">不检查</option>
                           </select>
                         </label>
                         {/* The model and effort of each phase: planning thinks hardest, a fix least. */}

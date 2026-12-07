@@ -1129,13 +1129,16 @@ test('a made game is moved into place even when a program left running holds its
 
 test('AI Center keeps the studio settings, and a playtest picture is made small for the creator', async t => {
   const wing = await startWing(t);
-  // Fresh sessions are off until they are asked for.
-  assert.equal((await wing.call('/api/byok')).byokStatus.studio.freshSessions, false);
+  // Fresh sessions are off until they are asked for; the consistency review runs after a whole build.
+  const first = (await wing.call('/api/byok')).byokStatus.studio;
+  assert.equal(first.freshSessions, false);
+  assert.equal(first.consistencyReview, 'whole');
   const saved = await wing.call('/api/byok', {
     studio: false,
     studioReviewRounds: 3,
     studioAutoplaySeconds: 40,
-    studioFreshSessions: true
+    studioFreshSessions: true,
+    studioConsistencyReview: 'all'
   });
   const { agents, ...studio } = saved.byokStatus.studio;
   // The stall time and Codex's sandbox mode keep their defaults until they are set (tests/studio-reliability.test.mjs).
@@ -1145,17 +1148,19 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
     autoplaySeconds: 40,
     freshSessions: true,
     stallMinutes: 20,
-    codexSandbox: 'auto'
+    codexSandbox: 'auto',
+    consistencyReview: 'all'
   });
   // Each agent's models and efforts, phase by phase, come with the settings (tests/agent-models.test.mjs).
   assert.deepEqual(Object.keys(agents), ['codex', 'claude']);
-  // Out of range, a setting is held to its bounds; one left out keeps what was saved.
+  // Out of range, a setting is held to its bounds; one left out, or one Wing does not know, keeps what was saved.
   const bounded = await wing.call('/api/byok', {
     studio: true,
     studioReviewRounds: 9,
     studioAutoplaySeconds: 600,
     studioStallMinutes: 999,
-    codexSandbox: 'unelevated'
+    codexSandbox: 'unelevated',
+    studioConsistencyReview: 'sometimes'
   });
   const { agents: _, ...held } = bounded.byokStatus.studio;
   assert.deepEqual(held, {
@@ -1164,12 +1169,14 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
     autoplaySeconds: 60,
     freshSessions: true,
     stallMinutes: 240,
-    codexSandbox: 'unelevated'
+    codexSandbox: 'unelevated',
+    consistencyReview: 'all'
   });
   // A mode Wing does not know keeps the one saved.
   assert.equal((await wing.call('/api/byok', { codexSandbox: 'none' })).byokStatus.studio.codexSandbox, 'unelevated');
-  const off = await wing.call('/api/byok', { studioFreshSessions: false });
+  const off = await wing.call('/api/byok', { studioFreshSessions: false, studioConsistencyReview: 'off' });
   assert.equal(off.byokStatus.studio.freshSessions, false);
+  assert.equal(off.byokStatus.studio.consistencyReview, 'off');
 
   const file = path.join(tempDir(t, 'thumbnail'), 'shot.png');
   fs.writeFileSync(file, magentaPicture(16));

@@ -28,6 +28,7 @@ import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoice
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
 import { settleParts } from './model-check.mjs';
+import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
 
 export const PROVIDER_CATALOG = [
   {
@@ -746,7 +747,11 @@ export class MultimodalByokHub {
         ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
         ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
         // The model and effort of each phase, as AI Center saved them (`agentChoice`).
-        ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {})
+        ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {}),
+        // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
+        ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
+          ? { studioConsistencyReview: saved.studioConsistencyReview }
+          : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -1098,6 +1103,7 @@ export class MultimodalByokHub {
         // Minutes without a heartbeat before a build's agent is ended, and the sandbox mode of Codex on Windows.
         stallMinutes: Number.isInteger(raw.studioStallMinutes) ? raw.studioStallMinutes : DEFAULT_STALL_MINUTES,
         codexSandbox: codexSandboxMode(raw),
+        consistencyReview: consistencyMode(raw.studioConsistencyReview),
         // The model and effort Codex and Claude Code work with in each phase, and what each offers.
         agents: Object.fromEntries(
           ['codex', 'claude'].map(kind => {
@@ -1173,6 +1179,11 @@ export class MultimodalByokHub {
       ...(CODEX_SANDBOX_MODES.includes(patch.codexSandbox) || CODEX_SANDBOX_MODES.includes(cur.codexSandbox)
         ? { codexSandbox: CODEX_SANDBOX_MODES.includes(patch.codexSandbox) ? patch.codexSandbox : cur.codexSandbox }
         : {}),
+      ...(CONSISTENCY_REVIEW_MODES.includes(patch.studioConsistencyReview)
+        ? { studioConsistencyReview: patch.studioConsistencyReview }
+        : CONSISTENCY_REVIEW_MODES.includes(cur.studioConsistencyReview)
+          ? { studioConsistencyReview: cur.studioConsistencyReview }
+          : {}),
       ...(patch.studioAgents || cur.studioAgents
         ? { studioAgents: savedAgentChoices(patch.studioAgents ?? cur.studioAgents) }
         : {})
