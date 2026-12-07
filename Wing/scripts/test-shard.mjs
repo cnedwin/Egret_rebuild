@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Runs one part of Wing's tests: `node scripts/test-shard.mjs 2/4`. CI runs the parts at once, each on a runner of its
+ * own; within a part the test files run one at a time, as `npm test` runs them all. A part holds whole test files and,
+ * from the studio's file, its long browser tests one by one, shared out by how long each took on the Ubuntu runner so
+ * that the parts end at about the same time. A test that none of the named ones matches runs with the rest of its file,
+ * so that a renamed or new test still runs once.
+ *
+ * `--plan` prints every part as JSON and runs nothing.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const wing = path.resolve(import.meta.dirname, '..');
+const STUDIO = 'game-studio.test.mjs';
+
+/** Seconds a test file took on the Ubuntu runner for PR #702; a file not named here takes a few. */
+const FILE_SECONDS = {
+  'progress-and-cards.test.mjs': 29,
+  'game-foundation.test.mjs': 22,
+  'model-kit.test.mjs': 21,
+  'ui-design.test.mjs': 19,
+  'templates.test.mjs': 15,
+  'asset-slots.test.mjs': 12,
+  'wing-e2e.test.mjs': 12
+};
+const OTHER_FILE_SECONDS = 4;
+
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The long browser tests of the studio's file, each with the seconds it takes, and what the rest of the file takes. */
+function studioTests() {
+  const skeletons = fs
+    .readdirSync(path.join(wing, 'server', 'skeletons'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .sort();
+  return [
+    ...skeletons.map(name => ({
+      name: `skeleton ${name}`,
+      pattern: `^${escape(`a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`)}$`,
+      // A 3D skeleton draws more: the Windows runner, which draws in software, showed it at 8 to 16 frames a second.
+      seconds: name.endsWith('3d') ? 40 : 32
+    })),
+    { name: 'replays', pattern: '^a game real Codex wrote is replayed through the studio', seconds: 60 },
+    { name: 'studio playtests', pattern: '^Wing plays the game an agent wrote, sends it the pictures', seconds: 80 },
+    { name: 'edit playtest', pattern: '^Wing plays the changed copy of a game', seconds: 55 }
+  ];
+}
+const STUDIO_REST_SECONDS = 85;
+
+/** The parts, each a list of units: a whole file, or one or the rest of the studio's file. */
+export function planParts(total, files = fs.readdirSync(path.join(wing, 'tests'))) {
+  const units = [];
+  for (const file of files.filter(file => file.endsWith('.test.mjs')).sort()) {
+    if (file !== STUDIO) {
+      units.push({ name: file, file, seconds: FILE_SECONDS[file] ?? OTHER_FILE_SECONDS });
+      continue;
+    }
+    for (const one of studioTests()) units.push({ ...one, file });
+    units.push({ name: `${file} (the rest)`, file, rest: true, seconds: STUDIO_REST_SECONDS });
+  }
+  // The longest first, each to the part that has the least so far.
+  const parts = Array.from({ length: total }, () => ({ seconds: 0, units: [] }));
+  for (const unit of [...units].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))) {
+    const part = parts.reduce((least, part) => (part.seconds < least.seconds ? part : least));
+    part.units.push(unit);
+    part.seconds += unit.seconds;
+  }
+  return parts;
+}
+
+/** The `node --test` runs of a part: its whole files at once, then its share of the studio's file. */
+export function partRuns(parts, index) {
+  const own = parts[index].units;
+  const runs = [];
+  const whole = own.filter(unit => !unit.pattern && !unit.rest).map(unit => path.join('tests', unit.file));
+  if (whole.length) runs.push(whole);
+  const studio = path.join('tests', STUDIO);
+  if (own.some(unit => unit.rest)) {
+    // The rest of the file, and this part's long tests with it: the long tests of the other parts are left out.
+    const elsewhere = parts.flatMap((part, at) => (at === index ? [] : part.units.filter(unit => unit.pattern)));
+    runs.push([...elsewhere.map(unit => `--test-skip-pattern=${unit.pattern}`), studio]);
+  } else {
+    const long = own.filter(unit => unit.pattern);
+    if (long.length) runs.push([...long.map(unit => `--test-name-pattern=${unit.pattern}`), studio]);
+  }
+  return runs;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+  const args = process.argv.slice(2);
+  const [index, total] = (args.find(arg => /^\d+\/\d+$/.test(arg)) || '1/1').split('/').map(Number);
+  if (!(total >= 1 && index >= 1 && index <= total)) {
+    console.error('Usage: node scripts/test-shard.mjs <part>/<parts> [--plan]');
+    process.exit(2);
+  }
+  const parts = planParts(total);
+  if (args.includes('--plan')) {
+    console.log(
+      JSON.stringify(
+        parts.map((part, at) => ({ ...part, runs: partRuns(parts, at) })),
+        null,
+        2
+      )
+    );
+    process.exit(0);
+  }
+  const part = parts[index - 1];
+  console.log(
+    `Part ${index} of ${total}, about ${part.seconds}s on the Ubuntu runner: ${part.units.map(unit => unit.name).join(', ')}`
+  );
+  let failed = false;
+  for (const run of partRuns(parts, index - 1)) {
+    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...run], {
+      cwd: wing,
+      stdio: 'inherit'
+    });
+    if (result.status !== 0) failed = true;
+  }
+  process.exit(failed ? 1 : 0);
+}

@@ -10,19 +10,22 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Wing typecheck, build and tests (${{ matrix.os }})
+    name: Wing tests (${{ matrix.os }}, part ${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests run in four parts at once, shared out by how long each took (`Wing/scripts/test-shard.mjs`).
+        part: [1, 2, 3, 4]
         include:
-          # The three browser cases skip themselves without a browser, so each runner names the one it has.
+          # The browser cases skip themselves without a browser, so each runner names the one it has.
           - os: ubuntu-latest
             browser: /usr/bin/google-chrome
           - os: windows-latest
             browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
     runs-on: ${{ matrix.os }}
-    # A Windows runner's browser tests may take twice as long as on its last run: the budget is about twice its usual run.
-    timeout-minutes: 60
+    # A Windows runner's browser tests may take twice as long as on its last run: a part has about twice its usual time.
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -37,8 +40,10 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      # The type check reads the whole source, once on each system.
       - run: npm run typecheck
+        if: matrix.part == 1
       - run: npm run build
       # A missing browser would turn the browser cases into skips; fail instead.
       - run: test -f "$WING_TEST_BROWSER_EXE"
-      - run: npm test
+      - run: node scripts/test-shard.mjs ${{ matrix.part }}/4
