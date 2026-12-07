@@ -10,6 +10,8 @@ import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
 function tempDir(t, name) {
@@ -18,8 +20,8 @@ function tempDir(t, name) {
   return dir;
 }
 
-/** A workbench with its own home, the given AI settings and a copy of one template, open in a browser page. */
-async function openWing(t, providers, template = 'catch-the-moon') {
+/** A workbench with its own home, the given AI settings and a copy of one game, open in a browser page. */
+async function openWing(t, providers, game = 'catch-the-moon') {
   const { chromium } = await import('playwright-core');
   const home = tempDir(t, 'progress-home');
   const previousHome = process.env.EGRET_WING_HOME;
@@ -28,7 +30,7 @@ async function openWing(t, providers, template = 'catch-the-moon') {
   if (providers)
     fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify({ studio: false, ...providers }));
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, game), path.join(gamesRoot, game), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   t.after(async () => {
@@ -38,9 +40,8 @@ async function openWing(t, providers, template = 'catch-the-moon') {
     else process.env.EGRET_WING_HOME = previousHome;
   });
   const page = await browser.newPage();
+  // The game is the creator's own, so Wing opens the workbench on it rather than the project hub.
   await page.goto(app.url);
-  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
-  await page.getByTestId('hub-back').click();
   return page;
 }
 
@@ -55,7 +56,7 @@ function slowCodex(t) {
       subtitle: '开船、下网、收集每一种鱼',
       controls: '方向键开船，空格下网',
       summary: '海边捕鱼的首玩版本',
-      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8'),
       slots: []
     })
   );
@@ -131,7 +132,7 @@ function guidedCodex(t) {
       subtitle: '退潮拾贝',
       controls: '方向键移动',
       summary: '海湾拾贝的首玩版本',
-      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8'),
       slots: [{ id: 'seal-hero', label: '主角', kind: 'sprite2d' }]
     })
   );

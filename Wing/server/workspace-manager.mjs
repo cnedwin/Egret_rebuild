@@ -23,16 +23,8 @@ export const FEATURED_TEMPLATE_IDS = [
   'cloudlight-watch'
 ];
 
-/** The first templates Wing shipped: small examples of a single scene, kept beside the official templates. */
-export const STARTER_TEMPLATE_IDS = [
-  'starforge-saga',
-  'catch-the-moon',
-  'mist-ferry',
-  'snow-shrine-3d',
-  'astral-orbit'
-];
-
-export const OFFICIAL_TEMPLATE_IDS = [...FEATURED_TEMPLATE_IDS, ...STARTER_TEMPLATE_IDS];
+/** Every official template, in the order the hub lists them. */
+export const OFFICIAL_TEMPLATE_IDS = FEATURED_TEMPLATE_IDS;
 
 /** The picture of a template's play shown on its card: the first of the pictures its last playtest kept. */
 export function templateCover(dir) {
@@ -293,7 +285,6 @@ export class WorkspaceManager {
       // A copy of a template keeps its fields, but only the template itself is shown as one.
       ...(official
         ? {
-            starter: STARTER_TEMPLATE_IDS.includes(meta.id),
             hasGuide: Boolean(templateGuide(dir).zh || templateGuide(dir).en),
             hasCover: Boolean(templateCover(dir))
           }

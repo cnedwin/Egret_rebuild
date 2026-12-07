@@ -14,6 +14,8 @@ import { createWingServer } from '../server/index.mjs';
 import { noteFrequency, readScore, renderScoreWav } from '../server/score-synth.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const BRIEF = '一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花';
 
 // No agent installed on this machine may run here: PATH and LOCALAPPDATA name an empty folder for the whole file.
@@ -37,7 +39,7 @@ async function startWing(t, providers) {
   if (providers)
     fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify({ studio: false, ...providers }));
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(async () => {
     await app.close();
@@ -85,7 +87,7 @@ function fakeAgent(t, name, env = {}) {
       subtitle: '退潮拾贝',
       controls: '方向键移动',
       summary: '海湾拾贝的首玩版本',
-      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8'),
       slots: [
         { id: 'seal-hero', label: '主角', kind: 'sprite2d' },
         { id: 'full-moon-emblem', label: '月亮徽记', kind: 'sprite2d' }

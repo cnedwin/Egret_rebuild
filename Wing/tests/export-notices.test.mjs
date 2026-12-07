@@ -15,12 +15,13 @@ const originals = {
   'robust-predicates.LICENSE': 'third-party/robust-predicates-3.0.3.LICENSE'
 };
 
+// A 2D and a 3D game: early single-file Wing games, kept as fixtures.
 for (const project of ['catch-the-moon', 'snow-shrine-3d']) {
   test(project + ' carries original engine notices in every export', t => {
     const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-export-notices-'));
     t.after(() => fs.rmSync(stage, { recursive: true, force: true }));
     const projectDir = path.join(stage, project);
-    fs.cpSync(path.join(wing, 'games', project), projectDir, { recursive: true });
+    fs.cpSync(path.join(wing, 'tests', 'fixtures', 'games', project), projectDir, { recursive: true });
     const options = {
       projectDir,
       vendorDir: path.join(wing, 'vendor'),

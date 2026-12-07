@@ -39,6 +39,8 @@ fs.writeFileSync(
   JSON.stringify({ preferredBrain: 'builtin-synth' })
 );
 copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
+// Early single-file Wing games, kept as fixtures: a 2D game to edit and a 3D one.
+copyDirRecursive(path.join(ROOT_DIR, 'tests', 'fixtures', 'games'), tmpGames);
 
 const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1' });
 const edgePath = findEdgeExecutable();
@@ -82,7 +84,8 @@ try {
     await page.mouse.click(iframeBox.x + iframeBox.width * 0.5, iframeBox.y + iframeBox.height * 0.74);
     await page.waitForTimeout(350);
   }
-  await page.getByRole('button', { name: /满月飞鱼谢幕/ }).click();
+  await page.getByTestId('chat-input').fill('把接球容错调宽一点，节奏更惬意');
+  await page.getByTestId('chat-send').click();
   await page.waitForTimeout(1200);
 
   // Switch to Split-Screen Compare (r1 vs r2)!

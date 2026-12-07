@@ -37,13 +37,13 @@ test('previews name only loopback origins CSP can express, and a page opened at 
     const policy = (await fetch(previewOrigin + '/stage.html')).headers.get('content-security-policy');
     assert.equal(policy, `frame-ancestors 'self' http://localhost:${app.port} http://127.0.0.1:${app.port}`);
 
-    const moved = await request(app.port, '/?project=starforge-saga', {
+    const moved = await request(app.port, '/?project=five-lanterns', {
       Host: `[::1]:${app.port}`,
       'Sec-Fetch-Dest': 'document',
       'Sec-Fetch-Site': 'none'
     });
     assert.equal(moved.statusCode, 307);
-    assert.equal(moved.headers.location, `http://localhost:${app.port}/?project=starforge-saga`);
+    assert.equal(moved.headers.location, `http://localhost:${app.port}/?project=five-lanterns`);
 
     // Only a page navigation moves; the API answers at [::1] as before.
     const api = await request(app.port, '/api/bootstrap', { Host: `[::1]:${app.port}` });

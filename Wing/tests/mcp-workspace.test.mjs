@@ -58,7 +58,8 @@ for (const transport of ['HTTP', 'stdio']) {
     let socket;
     try {
       const games = path.join(root, 'games');
-      const templateId = 'catch-the-moon';
+      // A small project under an official template's id, which the workbench protects as that template.
+      const templateId = 'five-lanterns';
       const template = path.join(games, templateId);
       seedProject(template, templateId);
       const original = tree(template);

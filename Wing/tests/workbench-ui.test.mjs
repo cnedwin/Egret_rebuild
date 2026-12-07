@@ -12,6 +12,7 @@ import { createWingServer } from '../server/index.mjs';
 import { recordBuild } from '../server/game-health.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
 function tempDir(t, name) {
@@ -25,12 +26,19 @@ function tempDir(t, name) {
 }
 
 /**
- * A workbench with its own home, the given AI settings and copies of the given templates, open in a page of the given
- * size. `prepare(home)` may put projects in the home before Wing starts.
+ * A workbench with its own home, the given AI settings, copies of the given official templates and of the given games
+ * of the creator's own, open in a page of the given size. The games are early single-file Wing games kept as fixtures.
+ * `prepare(home)` may put projects in the home before Wing starts.
  */
 async function openWing(
   t,
-  { providers = { preferredBrain: 'builtin-synth' }, templates = ['catch-the-moon'], viewport, prepare } = {}
+  {
+    providers = { preferredBrain: 'builtin-synth' },
+    templates = [],
+    games = ['catch-the-moon'],
+    viewport,
+    prepare
+  } = {}
 ) {
   const { chromium } = await import('playwright-core');
   const home = tempDir(t, 'ui-home');
@@ -40,6 +48,9 @@ async function openWing(
   const gamesRoot = path.join(home, 'games');
   for (const template of templates) {
     fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
+  }
+  for (const game of games) {
+    fs.cpSync(path.join(fixtureGames, game), path.join(gamesRoot, game), { recursive: true });
   }
   prepare?.(home);
   const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
@@ -61,7 +72,7 @@ function slowStudioCodex(t, pids) {
   const game = path.join(dir, 'game.json');
   fs.writeFileSync(
     game,
-    JSON.stringify({ gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8') })
+    JSON.stringify({ gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8') })
   );
   const env = {
     FAKE_AGENT_MODE: 'game',
@@ -97,7 +108,8 @@ function alive(pid) {
 test('the first time, the hub shows what Wing found; after that Wing opens the project opened last', {
   skip
 }, async t => {
-  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'] });
+  // Only templates: the creator has no game yet.
+  const { page } = await openWing(t, { templates: ['five-lanterns', 'lantern-bay-market'], games: [] });
   const hub = page.getByTestId('project-hub');
   await hub.waitFor();
   const services = hub.getByTestId('hub-services');
@@ -107,11 +119,13 @@ test('the first time, the hub shows what Wing found; after that Wing opens the p
   assert.match(await services.getByTestId('service-voice').innerText(), /只显示文字/);
   assert.match(await services.getByTestId('service-writer').innerText(), /写游戏与改游戏/);
 
-  await page.getByTestId('project-select').selectOption('mist-ferry');
+  await page.getByTestId('project-select').selectOption('lantern-bay-market');
   await hub.waitFor({ state: 'detached' });
   await page.waitForTimeout(500);
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]')?.value === 'mist-ferry');
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="project-select"]')?.value === 'lantern-bay-market'
+  );
   // Not the first time any more: the stage, not the hub.
   await page.getByTestId('main-stage-iframe').waitFor();
   assert.equal(await page.getByTestId('project-hub').count(), 0);
@@ -164,7 +178,10 @@ test('a build shows its stage and step, is still there after a reload, and stops
   await list.getByText('已停止').waitFor({ timeout: 30_000 });
   await chip.waitFor({ state: 'detached' });
   const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
-  assert.equal(catalog.userProjects.length, 0);
+  assert.deepEqual(
+    catalog.userProjects.map(project => project.id),
+    ['catch-the-moon']
+  );
   const calls = fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number);
   const deadline = Date.now() + 10_000;
   while (calls.some(alive) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
@@ -172,13 +189,13 @@ test('a build shows its stage and step, is still there after a reload, and stops
 });
 
 test('a project is deleted only after asking, and comes back from the recycle bin', { skip }, async t => {
-  const { page } = await openWing(t);
+  const { page } = await openWing(t, { templates: ['five-lanterns'], games: [] });
   const hub = page.getByTestId('project-hub');
   await hub.waitFor();
-  await page.getByTestId('btn-fork-catch-the-moon').click();
+  await page.getByTestId('btn-fork-five-lanterns').click();
   await hub.waitFor({ state: 'detached' });
   const id = await page.getByTestId('project-select').inputValue();
-  assert.notEqual(id, 'catch-the-moon');
+  assert.notEqual(id, 'five-lanterns');
 
   await page.getByTestId('open-project-hub').click();
   const card = page.getByTestId(`user-proj-card-${id}`);
@@ -204,7 +221,6 @@ test('a project is deleted only after asking, and comes back from the recycle bi
 
 test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {
   const { page } = await openWing(t, {
-    templates: ['catch-the-moon'],
     prepare(home) {
       const dir = path.join(home, 'projects', 'five-health');
       fs.cpSync(path.join(wingDir, 'games', 'five-lanterns'), dir, { recursive: true });
@@ -266,7 +282,7 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
 });
 
 test('Enter that picks a word of an input method does not send the half-typed request', { skip }, async t => {
-  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'] });
+  const { page } = await openWing(t, { games: ['catch-the-moon', 'mist-ferry'] });
   await page.getByTestId('project-select').selectOption('mist-ferry');
   const sent = [];
   page.on('request', request => {
@@ -290,7 +306,7 @@ test('Enter that picks a word of an input method does not send the half-typed re
 
 test('the workbench fits a laptop in one row and keeps the stage on a phone', { skip }, async t => {
   const { page } = await openWing(t, {
-    templates: ['catch-the-moon', 'mist-ferry'],
+    games: ['catch-the-moon', 'mist-ferry'],
     viewport: { width: 1280, height: 800 }
   });
   await page.getByTestId('project-select').selectOption('mist-ferry');

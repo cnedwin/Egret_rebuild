@@ -72,6 +72,8 @@ import {
 } from '../server/studio-replies.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 const BRIEF = '在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上，收集图鉴';
 
@@ -100,7 +102,7 @@ function studioAgent(t, name, env = {}) {
   const game = path.join(dir, 'game.json');
   fs.writeFileSync(
     game,
-    JSON.stringify({ gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8') })
+    JSON.stringify({ gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8') })
   );
   const all = { FAKE_AGENT_MODE: 'game', FAKE_AGENT_LOG: log, FAKE_AGENT_GAME: game, ...env };
   let bin;
@@ -133,7 +135,7 @@ async function startWing(t, providers) {
   process.env.EGRET_WING_HOME = home;
   if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(async () => {
     await app.close();
@@ -1540,7 +1542,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
 test('a model reached by its API works in the studio through the actions Wing does for it', async t => {
   // A stand-in for DeepSeek's chat interface that answers as a model following Wing's protocol would: it reads before
   // it writes, and what it is answered with is what Wing found in the folder.
-  const gameMjs = fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8');
+  const gameMjs = fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8');
   const asked = [];
   const answer = actions => '先看一下。\n```json\n' + JSON.stringify(actions) + '\n```';
   const reply = body => {
