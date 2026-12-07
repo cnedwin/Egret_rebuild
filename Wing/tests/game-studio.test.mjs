@@ -3643,3 +3643,25 @@ test('a new game reads the official template grown from its skeleton, without it
   assert.ok(!fs.existsSync(path.join(other, '.wing', 'studio', 'engine', 'template')));
   assert.doesNotMatch(fs.readFileSync(path.join(other, 'AGENTS.md'), 'utf8'), /A whole game of this kind/);
 });
+
+test('of several templates grown from one skeleton, a new game reads the one of its own kind', t => {
+  const templates = tempDir(t, 'templates-of-levels');
+  const make = (id, meta) => {
+    fs.mkdirSync(path.join(templates, id, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(templates, id, 'wing.project.json'),
+      JSON.stringify({ id, exampleOf: 'levels', ...meta })
+    );
+  };
+  make('a-glass-puzzle', { title: '光路', gameGenre: 'puzzle', brief: '一款解谜游戏：转动镜子让光照亮每块水晶' });
+  make('b-paper-hero', { title: '纸侠', gameGenre: 'platformer', brief: '一款横版闯关平台跳跃游戏：跑、跳、二段跳' });
+  const read = brief => {
+    const dir = tempDir(t, 'reads-of-levels');
+    prepareStudioWorkspace({ dir, mode: '2d', brief, skeleton: 'levels', templates });
+    return fs.readdirSync(path.join(dir, '.wing', 'studio', 'engine', 'template'));
+  };
+  assert.deepEqual(read('做一款横版平台跳跃闯关游戏，主角会二段跳'), ['b-paper-hero']);
+  assert.deepEqual(read('做一款解谜游戏，推箱子过关'), ['a-glass-puzzle']);
+  // A game of neither kind reads the first by id.
+  assert.deepEqual(read('做一款关卡游戏'), ['a-glass-puzzle']);
+});

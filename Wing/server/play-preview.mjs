@@ -384,6 +384,15 @@ export function reconcileSlots(slots, code, mode, tables = null) {
     if (by.length) return kind === 'model3d' ? 'model3d' : 'sprite2d';
     if (unread('slot3d') && kind === 'model3d' && named(id)) return 'model3d';
     if (unread('slot2d') && kind !== 'model3d' && named(id)) return kind === 'spine2d' ? 'spine2d' : 'sprite2d';
+    // A picture or model a row of the tables names is drawn from that row, through a call given its name in a
+    // variable: a platformer read each act's tile atlas (`tiles-alley`) from its table and called `wing.asset(atlas)`,
+    // and its three atlases had lost their slots.
+    if (tabled.has(id)) {
+      if (unread('slot3d') && kind === 'model3d') return 'model3d';
+      if (unread('slot2d') || /\.asset(?:\?\.)?\(/.test(text)) {
+        return kind === 'model3d' ? 'model3d' : kind === 'spine2d' ? 'spine2d' : 'sprite2d';
+      }
+    }
     // Code that reaches its pictures through a helper, as `picture('city', …)` calling `wing.asset(id)`, names the
     // slot as a word of its own, or builds its name: a card game drew `art.picture(ui, 'card-' + card.id, …)`, and
     // its fifteen cards, five tiles and four icons had lost their slots.
