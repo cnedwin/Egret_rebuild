@@ -3982,6 +3982,10 @@
       "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
     },
     {
+      "path": "Wing/scripts/test-shard.mjs",
+      "originRole": "First-party script that runs one of the parts Egret Wing's tests are shared out in by their measured time, which CI runs at once; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/server/agent-models.mjs",
       "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
     },
@@ -4908,6 +4912,10 @@
     {
       "path": "Wing/tests/templates.test.mjs",
       "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
+    },
+    {
+      "path": "Wing/tests/test-shard.test.mjs",
+      "originRole": "First-party regression for the parts Egret Wing's tests run in at once: every test runs in one part, and the parts end at about the same time."
     },
     {
       "path": "Wing/tests/toolchain.test.mjs",
