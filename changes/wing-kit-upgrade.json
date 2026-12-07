@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "A 3D game whose agent changed Wing's modeling kit is offered the newer kit when it is edited",
+    "body": "Wing keeps a modeling kit that a game's agent changed, as models that use its additions would break if Wing wrote over it, so such a game never reached the kit's later materials, faceted stones and world look. The kit now says its version, and an edit of a game whose own kit is older is given Wing's kit beside it, in a file the game does not import, with the names the newer kit adds and those the game's copy added. When the edit touches the models, the agent joins the two. Through Wing's edit route, Codex rebuilt Cloudlight Watch's models with the newer kit: the island became dark faceted cliffs, the gate a stone arch, the enemies a faceted fox and a rhino, and the models' colours far from the style picture went from six to two."
+  },
+  "zh": {
+    "title": "Agent 改过 Wing 建模工具的 3D 游戏，在修改时会拿到新版工具",
+    "body": "游戏的 Agent 改过的建模工具，Wing 一直原样保留：如果 Wing 覆盖它，用到这些改动的模型就会坏掉。所以这类游戏永远用不上工具后来加的材质、多面体石块和世界观感。现在工具会写明自己的版本；修改一个自带旧版工具的游戏时，Wing 把新版工具放在旁边一个游戏不会引用的文件里，并写明新版多了哪些名字、游戏的副本自己加了哪些名字。当修改涉及模型时，由 Agent 把两者合到一起。通过 Wing 的修改流程，Codex 用新版工具重做了「云灯守望」的模型：浮岛变成了深色多面体断崖，关门变成了石拱门，敌人变成了多面体的狐狸和犀牛，模型里离风格图太远的颜色从六种减到两种。"
+  }
+}

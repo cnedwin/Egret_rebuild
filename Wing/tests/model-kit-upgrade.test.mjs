@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: Apache-2.0
+// How a 3D game reaches Wing's newer modeling kit: a copy an earlier Wing wrote is replaced, and a copy the game's
+// agent made its own stays, with Wing's newer kit given beside it in an edit and the agent told what each one has.
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+const {
+  EARLIER_KIT_DIGESTS,
+  MODEL_KIT_FILE,
+  NEWER_MODEL_KIT_FILE,
+  kitNamesOf,
+  kitVersionOf,
+  modelKitSource,
+  newerKitSection,
+  offerNewerKit,
+  writeModelKit
+} = await import('../server/model-kit.mjs');
+
+const digest = text => crypto.createHash('sha256').update(text).digest('hex');
+const kitFile = dir => path.join(dir, ...MODEL_KIT_FILE.split('/'));
+const newerFile = dir => path.join(dir, ...NEWER_MODEL_KIT_FILE.split('/'));
+
+/** A game folder holding `kit` as its own copy of the kit, or none. */
+function gameWith(t, kit) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kit-upgrade-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  if (kit !== undefined) {
+    fs.mkdirSync(path.dirname(kitFile(dir)), { recursive: true });
+    fs.writeFileSync(kitFile(dir), kit);
+  }
+  return dir;
+}
+
+/** A kit of the first version, as an agent left it: it says no version, and adds a method of its own. */
+const OLDER_OWN_KIT = [
+  "// Wing's modeling kit: low-poly 3D models built in code.",
+  "import { Object3D } from '@egret/3d';",
+  'const MODEL3D_KIT = (() => {',
+  'function fail(what: string): never {',
+  '  throw new Error(what);',
+  '}',
+  'class ModelBuilder {',
+  '  readonly #parts: number[] = [];',
+  '  box(width: number): number {',
+  '    if (width < 0) fail("a box of no size");',
+  '    return width;',
+  '  }',
+  '  /** A two-sided face, for cliffs. */',
+  '  facet(a: number, b: number, c: number): number {',
+  '    return a + b + c;',
+  '  }',
+  '  get size(): number {',
+  '    return this.#parts.length;',
+  '  }',
+  '}',
+  'function defineModel(kind: string): ModelBuilder {',
+  '  return new ModelBuilder();',
+  '}',
+  'return { ModelBuilder, defineModel };',
+  '})();',
+  'export const ModelBuilder = MODEL3D_KIT.ModelBuilder;',
+  'export const defineModel = MODEL3D_KIT.defineModel;',
+  ''
+].join('\n');
+
+test("a kit says its version, and its names are what it exports and its classes' methods", () => {
+  const source = modelKitSource();
+  assert.equal(kitVersionOf(source), 2);
+  assert.match(source.split('\n')[1], /^\/\/ Kit version 2\. Keep this line when you add to the kit/);
+  assert.equal(kitVersionOf(OLDER_OWN_KIT), 1, 'a kit that says no version is the first');
+  const names = kitNamesOf(source);
+  for (const name of [
+    'defineModel',
+    'worldLook',
+    'ModelBuilder',
+    'MaterialKind',
+    'box',
+    'material',
+    'rock',
+    'hull',
+    'add'
+  ])
+    assert.ok(names.has(name), name);
+  for (const name of ['if', 'for', 'fail', 'tri', 'constructor', 'return'])
+    assert.ok(!names.has(name), `${name} is not a name the kit gives a game`);
+  assert.deepEqual([...kitNamesOf(OLDER_OWN_KIT)].sort(), ['ModelBuilder', 'box', 'defineModel', 'facet', 'size']);
+});
+
+test('a copy an earlier Wing wrote is replaced, and a copy the agent changed stays', t => {
+  // The earlier kits' bytes are not in this checkout: a copy is recognised by its SHA-256 alone.
+  for (const known of [
+    '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d',
+    '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743'
+  ])
+    assert.ok(EARLIER_KIT_DIGESTS.has(known), known);
+  assert.ok(!EARLIER_KIT_DIGESTS.has(digest(modelKitSource())), 'this kit is not called earlier');
+
+  const none = gameWith(t);
+  assert.equal(writeModelKit(none, { mode: '3d' }), true, 'a game without the kit is given it');
+  assert.equal(fs.readFileSync(kitFile(none), 'utf8'), modelKitSource());
+  assert.equal(writeModelKit(gameWith(t), { mode: '2d' }), false, 'a 2D game is given none');
+
+  const written = '// a kit an earlier Wing wrote\n';
+  EARLIER_KIT_DIGESTS.add(digest(written));
+  t.after(() => EARLIER_KIT_DIGESTS.delete(digest(written)));
+  const earlier = gameWith(t, written);
+  assert.equal(offerNewerKit(earlier, { mode: '3d' }), null, 'Wing replaces its own copy instead of offering');
+  assert.equal(writeModelKit(earlier, { mode: '3d' }), true);
+  assert.equal(fs.readFileSync(kitFile(earlier), 'utf8'), modelKitSource());
+
+  const own = gameWith(t, OLDER_OWN_KIT);
+  assert.equal(writeModelKit(own, { mode: '3d' }), false);
+  assert.equal(fs.readFileSync(kitFile(own), 'utf8'), OLDER_OWN_KIT, 'the models that use `facet` still build');
+});
+
+test("an older kit the agent made its own is given Wing's newer kit beside it, with what each one has", t => {
+  const own = gameWith(t, OLDER_OWN_KIT);
+  const offer = offerNewerKit(own, { mode: '3d' });
+  assert.equal(offer.file, NEWER_MODEL_KIT_FILE);
+  assert.equal(offer.version, 2);
+  assert.equal(offer.own, 1);
+  for (const name of ['material', 'rock', 'hull', 'worldLook', 'MaterialKind'])
+    assert.ok(offer.adds.includes(name), name);
+  assert.ok(!offer.adds.includes('box'), 'what both have is not new');
+  assert.deepEqual(offer.kept, ['facet']);
+  assert.equal(
+    fs.readFileSync(newerFile(own), 'utf8'),
+    modelKitSource(),
+    'the newer kit, where the game imports nothing'
+  );
+  assert.equal(fs.readFileSync(kitFile(own), 'utf8'), OLDER_OWN_KIT, "the game's own copy is left as it is");
+
+  const told = newerKitSection(offer);
+  assert.match(told, /^## Wing's newer modeling kit/);
+  assert.match(
+    told,
+    /version 2 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
+  );
+  assert.match(told, /`material`/);
+  assert.match(told, /add back what the game's own copy added \(`facet`\)/);
+  assert.match(told, /keep its version line/);
+  assert.equal(newerKitSection(null), '');
+
+  // A copy the agent changed after taking the newer kit, keeping its version line, is as new as Wing's.
+  const joined = modelKitSource().replace(
+    '  /** Every part made so far,',
+    '  /** A two-sided face, for cliffs. */\n  facet(a: Vec3, b: Vec3, c: Vec3, color: number): ModelPiece {\n    return this.hull([a, b, c, [0, 0, 0]], color);\n  }\n\n  /** Every part made so far,'
+  );
+  assert.ok(joined.includes('facet('), 'the joined kit has the game’s method');
+  const current = gameWith(t, joined);
+  assert.equal(offerNewerKit(current, { mode: '3d' }), null);
+  assert.ok(!fs.existsSync(newerFile(current)));
+  assert.equal(offerNewerKit(gameWith(t, modelKitSource()), { mode: '3d' }), null, "Wing's own kit needs nothing");
+  assert.equal(offerNewerKit(gameWith(t), { mode: '3d' }), null, 'a game without a kit is given one, not offered one');
+  assert.equal(offerNewerKit(gameWith(t, OLDER_OWN_KIT), { mode: '2d' }), null);
+});
+
+test("an edit of a 3D game with an older kit of its own tells the agent of Wing's newer kit", async t => {
+  const { applyStudioEdit, prepareStudioEdit } = await import('../server/game-studio.mjs');
+  const target = gameWith(t, OLDER_OWN_KIT);
+  fs.writeFileSync(path.join(target, 'src', 'main.ts'), "import { defineModel } from './kit/model3d.ts';\n");
+  const work = gameWith(t);
+  const { task } = await prepareStudioEdit({
+    dir: work,
+    source: target,
+    previewId: 'p',
+    projectId: 'q',
+    title: '云灯',
+    mode: '3d',
+    request: '按风格图重做塔的模型'
+  });
+  assert.match(task, /## Wing's newer modeling kit/);
+  assert.match(task, /add back what the game's own copy added \(`facet`\)/);
+  assert.equal(fs.readFileSync(path.join(work, 'AGENTS.md'), 'utf8'), task);
+  assert.equal(fs.readFileSync(newerFile(work), 'utf8'), modelKitSource());
+  assert.equal(fs.readFileSync(kitFile(work), 'utf8'), OLDER_OWN_KIT);
+  // The agent joins the two; what comes back to the game is its kit, never the copy Wing offered.
+  fs.writeFileSync(kitFile(work), modelKitSource());
+  const { changed } = applyStudioEdit({ dir: work, target, previewId: 'p', projectId: 'q' });
+  assert.equal(fs.readFileSync(kitFile(target), 'utf8'), modelKitSource());
+  assert.ok(!fs.existsSync(newerFile(target)), 'the offered copy stays in the edit');
+  assert.ok(changed.some(entry => String(entry.file || entry.path || entry).includes('model3d.ts')));
+
+  // A game whose kit is Wing's own hears nothing of it.
+  const plain = gameWith(t, modelKitSource());
+  const quiet = await prepareStudioEdit({
+    dir: gameWith(t),
+    source: plain,
+    previewId: 'p',
+    projectId: 'r',
+    title: '云灯',
+    mode: '3d',
+    request: '改一句提示'
+  });
+  assert.doesNotMatch(quiet.task, /newer modeling kit/);
+});
