@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing's playtest tries once more a start that the browser's graphics refused",
+    "body": "On a Windows runner without a GPU, the first page of a fresh headless Edge to start WebGL2 failed with WEBGL2_START_FAILED in some runs, and the same game started on the next try: main went red on the style comparison's playtest test. Wing's playtest now tries such a start once more, a second later, and keeps what refused for the record, so neither the tests nor the agent read the browser's refusal as the game's own failure. A game's own error is not tried again, a start refused twice is reported as it is, and the stage now records every cause down an error's chain, so the next refusal names what refused."
+  },
+  "zh": {
+    "title": "Egret Wing 试玩遇到浏览器图形层拒绝的启动时，会再试一次",
+    "body": "在没有 GPU 的 Windows 执行机上，全新启动的无头 Edge 里，第一个启动 WebGL2 的页面有时会以 WEBGL2_START_FAILED 失败，而同一个游戏再试一次就能启动：main 因此在风格对照的试玩测试上变红了。现在 Wing 的试玩遇到这种启动，会等一秒再试一次，并把被拒的原因留作记录，这样测试和 Agent 都不会把浏览器的拒绝当成游戏自己的失败。游戏自己的错误不会重试，两次都被拒的启动按原样报告；舞台现在会记下错误链里的每一层原因，下次再被拒时能看出是什么拒绝了启动。"
+  }
+}
