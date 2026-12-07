@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+// The parts CI runs Wing's tests in at once (`scripts/test-shard.mjs`): every test runs in one part and one only.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { planParts, partRuns } from '../scripts/test-shard.mjs';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const files = fs.readdirSync(path.join(wingDir, 'tests')).filter(file => file.endsWith('.test.mjs'));
+
+test('each test file runs in one part, and the studio file is shared out test by test with its rest in one', () => {
+  const parts = planParts(4);
+  assert.equal(parts.length, 4);
+  const units = parts.flatMap(part => part.units);
+  for (const file of files.filter(file => file !== 'game-studio.test.mjs')) {
+    assert.equal(units.filter(unit => unit.file === file).length, 1, file);
+  }
+  const studio = units.filter(unit => unit.file === 'game-studio.test.mjs');
+  assert.equal(studio.filter(unit => unit.rest).length, 1);
+  const patterns = studio.filter(unit => unit.pattern).map(unit => unit.pattern);
+  assert.equal(new Set(patterns).size, patterns.length);
+  // Every skeleton is a test of its own, and each is named in a part.
+  const skeletons = fs
+    .readdirSync(path.join(wingDir, 'server', 'skeletons'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory());
+  assert.ok(skeletons.length >= 13);
+  for (const { name } of skeletons) {
+    const title = `a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`;
+    assert.equal(patterns.filter(pattern => new RegExp(pattern).test(title)).length, 1, name);
+  }
+  // The parts end at about the same time.
+  const seconds = parts.map(part => part.seconds);
+  assert.ok(Math.max(...seconds) - Math.min(...seconds) <= 40, JSON.stringify(seconds));
+});
+
+test('the part with the rest of the studio file leaves out only the long tests of the other parts', () => {
+  const parts = planParts(4);
+  const studioRuns = parts.map((_, index) =>
+    partRuns(parts, index).find(run => run.at(-1).endsWith('game-studio.test.mjs'))
+  );
+  const withRest = parts.findIndex(part => part.units.some(unit => unit.rest));
+  const skipped = studioRuns[withRest].filter(arg => arg.startsWith('--test-skip-pattern='));
+  const named = studioRuns
+    .filter((_, index) => index !== withRest)
+    .flatMap(run => (run || []).filter(arg => arg.startsWith('--test-name-pattern=')));
+  assert.deepEqual(
+    skipped.map(arg => arg.slice('--test-skip-pattern='.length)).sort(),
+    named.map(arg => arg.slice('--test-name-pattern='.length)).sort()
+  );
+  // A test none of the long ones names, as one added later, runs with the rest.
+  const added = 'a new studio test';
+  assert.ok(!skipped.some(arg => new RegExp(arg.slice('--test-skip-pattern='.length)).test(added)));
+  // One part is all of them.
+  assert.deepEqual(partRuns(planParts(1), 0).at(-1), [path.join('tests', 'game-studio.test.mjs')]);
+});
+
+test('the long tests the parts name are in the studio file', () => {
+  const source = fs.readFileSync(path.join(wingDir, 'tests', 'game-studio.test.mjs'), 'utf8');
+  for (const unit of planParts(1)[0].units.filter(unit => unit.pattern && !unit.name.startsWith('skeleton '))) {
+    const words = unit.pattern.replace(/^\^/, '');
+    assert.ok(source.includes(words), unit.name);
+  }
+  assert.ok(
+    source.includes('a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}')
+  );
+});

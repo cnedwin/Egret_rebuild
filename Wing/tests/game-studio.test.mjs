@@ -1743,11 +1743,13 @@ for (const name of fs.existsSync(REPLAYS) ? fs.readdirSync(REPLAYS).sort() : [])
   const replay = JSON.parse(fs.readFileSync(path.join(REPLAYS, name, 'replay.json'), 'utf8'));
   test(`a game real Codex wrote is replayed through the studio and grows a step: ${name}`, async t => {
     const agent = studioAgent(t, 'codex', { FAKE_AGENT_REPLAY: path.join(REPLAYS, name) });
+    // The studio's own playtests and review have tests of their own below, and a replay answers each of them alike:
+    // here the game is played once, after it is made.
     const wing = await startWing(t, {
       preferredBrain: 'local-cli',
       preferredCli: 'codex',
       customCliPaths: { codex: agent.bin },
-      studioReviewRounds: skip ? 0 : 1,
+      studioReviewRounds: 0,
       studioAutoplaySeconds: 10
     });
     const created = await wing.call('/api/projects/spark-create', { brief: replay.brief, choices: replay.choices });
@@ -2671,26 +2673,29 @@ test('a self-play that wins while nothing goes against it is told it may play be
   assert.doesNotMatch(describePlaytest(seen), /It won while/);
 });
 
-test('every skeleton starts on the stage, plays itself and moves the values of its systems', { skip }, async t => {
-  const wing = await startWing(t);
-  const { previewOrigin } = await wing.call('/api/bootstrap');
-  // The value each skeleton's own system moves while it plays itself.
-  const moves = {
-    strategy: 'turn',
-    strategy3d: 'turn',
-    management: 'money',
-    adventure: 'xp',
-    levels: 'picked',
-    tabletop: 'played',
-    cardbattle: 'played',
-    romance: 'talks',
-    driving3d: 'gatesPassed',
-    survivors: 'kills',
-    shooter3d: 'shots',
-    deduction: 'collected',
-    action3d: 'defeated'
-  };
-  for (const [name, key] of Object.entries(moves)) {
+// The value each skeleton's own system moves while it plays itself. Each skeleton is a test of its own, so that the
+// parts of the tests that CI runs at once (`scripts/test-shard.mjs`) share them out.
+const SKELETON_MOVES = {
+  strategy: 'turn',
+  strategy3d: 'turn',
+  management: 'money',
+  adventure: 'xp',
+  levels: 'picked',
+  tabletop: 'played',
+  cardbattle: 'played',
+  romance: 'talks',
+  driving3d: 'gatesPassed',
+  survivors: 'kills',
+  shooter3d: 'shots',
+  deduction: 'collected',
+  action3d: 'defeated'
+};
+for (const [name, key] of Object.entries(SKELETON_MOVES)) {
+  test(`a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`, {
+    skip
+  }, async t => {
+    const wing = await startWing(t);
+    const { previewOrigin } = await wing.call('/api/bootstrap');
     const id = `skeleton-${name}`;
     const dir = path.join(wing.gamesRoot, id);
     const mode = name.endsWith('3d') ? '3d' : '2d';
@@ -2741,8 +2746,8 @@ test('every skeleton starts on the stage, plays itself and moves the values of i
           .map(button => `${button.words}${button.answered ? '' : ' (no answer)'}`)
           .join(', ')}`
     );
-  }
-});
+  });
+}
 
 test('a playtest finds words drawn over other words, but not a shadow, a hidden text or one taken off the stage, and words that promise work to come', {
   skip
@@ -3115,7 +3120,9 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     preferredBrain: 'local-cli',
     preferredCli: 'codex',
     customCliPaths: { codex: agent.bin },
-    studioReviewRounds: 2
+    studioReviewRounds: 2,
+    // A short self-play: what is tested is what Wing sends of each playtest, not how far the game gets.
+    studioAutoplaySeconds: 6
   });
   // The whole game at once, as the creator may pick in the new-game window.
   const created = await wing.call('/api/projects/spark-create', { brief: BRIEF, choices: { build: 'whole' } });
@@ -3172,7 +3179,8 @@ test('Wing plays the changed copy of a game before it brings the change back, an
     preferredBrain: 'local-cli',
     preferredCli: 'codex',
     customCliPaths: { codex: agent.bin },
-    studioReviewRounds: 1
+    studioReviewRounds: 1,
+    studioAutoplaySeconds: 6
   });
   const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
   assert.equal(created.status, 200, created.error);
