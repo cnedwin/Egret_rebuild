@@ -112,7 +112,10 @@ export function watchBuildFolder(dir) {
   if (!job) return () => {};
   let watcher;
   try {
-    watcher = fs.watch(dir, { recursive: true }, () => heartbeat(job));
+    // The folder's own long path: on Windows a path with an 8.3 short name in it (`C:\Users\RUNNER~1\…`, the temporary
+    // folder of GitHub's Windows runners) is reported back by the system in its long form, and libuv's recursive watch
+    // then fails an assertion (`fs-event.c`, `!_wcsnicmp(filename, dir, dirlen)`) that ends the whole process.
+    watcher = fs.watch(fs.realpathSync.native(dir), { recursive: true }, () => heartbeat(job));
     watcher.on('error', () => {});
   } catch {
     return () => {};
