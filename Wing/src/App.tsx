@@ -1252,8 +1252,12 @@ export default function App() {
     setBuilds(prev => {
       // Reports can cross: the answer to a stop request may come after the build has ended. An older report never
       // replaces a newer one, and a build that ended does not run again.
-      const known = prev.running.find(entry => entry.id === build.id) ?? prev.recent.find(entry => entry.id === build.id);
-      if (known && (known.updatedAt > build.updatedAt || (!RUNNING_STATES.has(known.state) && RUNNING_STATES.has(build.state)))) {
+      const known =
+        prev.running.find(entry => entry.id === build.id) ?? prev.recent.find(entry => entry.id === build.id);
+      if (
+        known &&
+        (known.updatedAt > build.updatedAt || (!RUNNING_STATES.has(known.state) && RUNNING_STATES.has(build.state)))
+      ) {
         return prev;
       }
       const running = prev.running.filter(entry => entry.id !== build.id);
@@ -1307,7 +1311,7 @@ export default function App() {
       if (Array.isArray(data.projects)) setProjects(data.projects);
       if (data.workspace) {
         setWorkspaceCatalog(data.workspace);
-        }
+      }
       if (data.bundle) setBundle(data.bundle);
       setActiveId(data.projectId);
       notify('已自动为你克隆独立副本到个人工作区，内置官方模板完好无损！');
@@ -1483,9 +1487,7 @@ export default function App() {
       const mainFile = (data.bundle?.sourceFiles || []).find((f: any) => f.path === 'src/main.ts');
       if (mainFile) setSourceEditorDraft(mainFile.content);
       setStageReloadToken(t => t + 1);
-      notify(
-        '已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！'
-      );
+      notify('已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！');
     } else {
       notify(`${data.error || '模块拆分失败'}`);
     }
@@ -2469,9 +2471,7 @@ export default function App() {
         setWeappVerifyState({ loading: false, report: data.sandboxReport });
       }
       notify(
-        data.launched
-          ? '已完成构建并拉起微信/抖音开发者工具预览！'
-          : '已生成可直接导入开发者工具的独立小游戏分包目录！'
+        data.launched ? '已完成构建并拉起微信/抖音开发者工具预览！' : '已生成可直接导入开发者工具的独立小游戏分包目录！'
       );
     } catch (err: any) {
       setDevtoolsLaunchState({ loading: false, ok: false, message: err?.message || '操作失败' });
@@ -3365,9 +3365,7 @@ export default function App() {
                       }}
                       onClick={() => postToStage({ type: 'set-lowend-sim', enabled: !telemetry.lowEndSim })}
                     >
-                      {telemetry.lowEndSim
-                        ? '关闭低端手机降频模拟（恢复满帧）'
-                        : '模拟千元低端安卓机 (30FPS 压力测试)'}
+                      {telemetry.lowEndSim ? '关闭低端手机降频模拟（恢复满帧）' : '模拟千元低端安卓机 (30FPS 压力测试)'}
                     </button>
 
                     <div
@@ -3380,8 +3378,7 @@ export default function App() {
                       }}
                     >
                       <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        跨局存档 (`wing.save`) 商业数值联调：当前星币{' '}
-                        <strong>{telemetry.saveData?.coins ?? 0}</strong>
+                        跨局存档 (`wing.save`) 商业数值联调：当前星币 <strong>{telemetry.saveData?.coins ?? 0}</strong>
                       </span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -3930,9 +3927,15 @@ export default function App() {
           {showOnboarding && uiMode === 'simple' && dockTab === 'chat' && (
             <div className="onboarding-strip" data-testid="onboarding-strip">
               <span>
-                <strong>三步上手：</strong>在舞台上直接玩；在下面写一句要改什么，或暂停后在画面上圈画；改好后点右上「发布」导出。
+                <strong>三步上手：</strong>
+                在舞台上直接玩；在下面写一句要改什么，或暂停后在画面上圈画；改好后点右上「发布」导出。
               </span>
-              <button type="button" className="strip-close" aria-label="收起上手提示" onClick={() => setShowOnboarding(false)}>
+              <button
+                type="button"
+                className="strip-close"
+                aria-label="收起上手提示"
+                onClick={() => setShowOnboarding(false)}
+              >
                 ✕
               </button>
             </div>
@@ -3950,7 +3953,8 @@ export default function App() {
               return (
                 <div className="main-model-reminder missing" data-testid="main-model-reminder" role="status">
                   <span className="main-model-reminder-text">
-                    还没有能写游戏的 AI：现在只能套用六种内置玩法。安装 Codex 或 Claude Code，或填一个大模型的 API 密钥。
+                    还没有能写游戏的 AI：现在只能套用六种内置玩法。安装 Codex 或 Claude Code，或填一个大模型的 API
+                    密钥。
                   </span>
                   <button type="button" data-testid="main-model-open" onClick={() => openAiCenter('local-cli')}>
                     去设置
@@ -4085,9 +4089,12 @@ export default function App() {
                 {(bundle?.chat || []).length === 0 && (
                   <div className="chat-msg assistant" data-testid="chat-welcome">
                     舞台上是《{bundle?.project?.title}》，可以直接玩。
-                    {'\n\n'}在下面写一句要改什么，AI 会改好并重新放上舞台。也可以点左下角「暂停并编辑画面」，在画面上圈画或钉上批注再写；
+                    {'\n\n'}在下面写一句要改什么，AI
+                    会改好并重新放上舞台。也可以点左下角「暂停并编辑画面」，在画面上圈画或钉上批注再写；
                     在「手感与配表」里锁定的参数，AI 修改时不会动。
-                    {bundle?.project?.isTemplate ? '\n\n这是只读的官方模板：第一次修改时，Wing 会先克隆一份你自己的项目。' : ''}
+                    {bundle?.project?.isTemplate
+                      ? '\n\n这是只读的官方模板：第一次修改时，Wing 会先克隆一份你自己的项目。'
+                      : ''}
                   </div>
                 )}
                 {(bundle?.chat || []).map((m: any) => (
@@ -4121,11 +4128,7 @@ export default function App() {
                 {projectBusy && (
                   <BuildView
                     testId="agent-progress-banner"
-                    build={
-                      activeBuild ??
-                      buildById(pendingBuilds.edit?.id) ??
-                      buildById(pendingBuilds.heal?.id)
-                    }
+                    build={activeBuild ?? buildById(pendingBuilds.edit?.id) ?? buildById(pendingBuilds.heal?.id)}
                     startedAt={pendingBuilds.edit?.startedAt ?? pendingBuilds.heal?.startedAt}
                     now={clockNow}
                     fallback={autoHealing ? '正在修复舞台报错…' : '正在读取游戏和你锁定的参数…'}
@@ -4428,8 +4431,8 @@ export default function App() {
                   /* Spreadsheet-Like Commercial Data Table Editor (`tables.json`) */
                   <>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      像填 Excel 表格一样直接修改怪物血量、金币掉落或装备升级价格，改完舞台立即生效
-                      并自动保存至独立 <code>tables.json</code>。
+                      像填 Excel 表格一样直接修改怪物血量、金币掉落或装备升级价格，改完舞台立即生效 并自动保存至独立{' '}
+                      <code>tables.json</code>。
                     </div>
 
                     {Object.keys(bundle?.tables || {}).length === 0 ? (
@@ -5898,9 +5901,7 @@ export default function App() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 13.5 }}>
-                            {spec.name}
-                          </strong>
+                          <strong style={{ fontSize: 13.5 }}>{spec.name}</strong>
                           {(spec.categories || []).map((c: string) => (
                             <span key={c} className="cap-badge">
                               {capLabels[c] || c}
@@ -6055,7 +6056,8 @@ export default function App() {
                         }}
                       >
                         <div>
-                          <strong>这台电脑上找到 {readyCount} 个本机 AI。</strong>默认按顺序选用已安装的；也可以只用其中一个。没有安装的可以用
+                          <strong>这台电脑上找到 {readyCount} 个本机 AI。</strong>
+                          默认按顺序选用已安装的；也可以只用其中一个。没有安装的可以用
                           <code>npm install -g</code> 一键安装。
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
@@ -6213,9 +6215,7 @@ export default function App() {
                                   gap: 6
                                 }}
                               >
-                                <strong style={{ fontSize: 13.5 }}>
-                                  {cli.name}
-                                </strong>
+                                <strong style={{ fontSize: 13.5 }}>{cli.name}</strong>
                                 <span
                                   style={{ fontSize: 11, color: isReady ? '#34d399' : '#94a3b8', whiteSpace: 'nowrap' }}
                                 >
@@ -6359,8 +6359,10 @@ export default function App() {
                   return (
                     <>
                       <p className="ai-center-note">
-                        主模型是一个大模型的 API 密钥。本机有 Codex 或 Claude Code 时，游戏由它们在工作室里搭建，主模型只是备用：本机 AI
-                        失败时接手写游戏，单独重新生成图片、模型和音效时编写它们。图片、3D 模型、配音和音乐要真正画出、做出，需要在「各项生成服务」里设置对应的服务。
+                        主模型是一个大模型的 API 密钥。本机有 Codex 或 Claude Code
+                        时，游戏由它们在工作室里搭建，主模型只是备用：本机 AI
+                        失败时接手写游戏，单独重新生成图片、模型和音效时编写它们。图片、3D
+                        模型、配音和音乐要真正画出、做出，需要在「各项生成服务」里设置对应的服务。
                       </p>
 
                       {/* Step 1: Pick the main model */}
@@ -6420,13 +6422,16 @@ export default function App() {
                           <div className="routing-cell">
                             <label>3D 模型</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              没有 3D 服务时，3D 游戏里的人物和建筑用几何体拼成的替身；要生成真正的模型，在「各项生成服务」设置 Tripo、Meshy 等。
+                              没有 3D 服务时，3D
+                              游戏里的人物和建筑用几何体拼成的替身；要生成真正的模型，在「各项生成服务」设置
+                              Tripo、Meshy 等。
                             </span>
                           </div>
                           <div className="routing-cell">
                             <label>音乐、音效与配音</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              没有音频服务时，音乐和音效由内置合成器生成，台词不配音；要作曲和配音，设置 ElevenLabs 或 MiniMax。
+                              没有音频服务时，音乐和音效由内置合成器生成，台词不配音；要作曲和配音，设置 ElevenLabs 或
+                              MiniMax。
                             </span>
                           </div>
                         </div>
@@ -6621,9 +6626,7 @@ export default function App() {
             data-testid="modular-code-modal"
           >
             <div className="modal-header">
-              <h2>
-                源码 · 《{bundle?.project?.title}》
-              </h2>
+              <h2>源码 · 《{bundle?.project?.title}》</h2>
               <button type="button" onClick={() => setCodeModal(false)}>
                 ✕
               </button>
@@ -6732,7 +6735,8 @@ export default function App() {
               </button>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              导出的包里包含你在舞台上摆放的内容和界面（<code>layout.json</code>）、数值配表（<code>tables.json</code>）和锁定的参数。
+              导出的包里包含你在舞台上摆放的内容和界面（<code>layout.json</code>）、数值配表（<code>tables.json</code>
+              ）和锁定的参数。
             </div>
 
             <ReleasePanel projectId={activeId} notify={notify} onSaved={syncAutoFork} />
@@ -7174,7 +7178,9 @@ export default function App() {
       {/* MODAL 7: Project Hub — My Projects + Read-Only Official Templates + Custom Local Disk Workspace (P0-1) */}
       {projectHubOpen && (
         <ProjectHub
-          catalog={workspaceCatalog as { userWorkspaceRoot: string; userProjects: HubProject[]; templates: HubProject[] }}
+          catalog={
+            workspaceCatalog as { userWorkspaceRoot: string; userProjects: HubProject[]; templates: HubProject[] }
+          }
           activeId={activeId}
           running={builds.running}
           services={byokStatus?.services}
@@ -7479,9 +7485,7 @@ export default function App() {
                 ✕
               </button>
             </div>
-            <p className="modal-intro">
-              构建在 Wing 里进行，关掉或刷新页面不会中断；关闭 Wing 会中断正在进行的构建。
-            </p>
+            <p className="modal-intro">构建在 Wing 里进行，关掉或刷新页面不会中断；关闭 Wing 会中断正在进行的构建。</p>
             <BuildsList
               builds={builds}
               now={clockNow}

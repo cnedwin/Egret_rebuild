@@ -91,7 +91,9 @@ export function servicesOverview(status = {}, byok = null) {
     id: 'images',
     label: '图片',
     state: images ? 'ok' : 'optional',
-    value: images ? providerName(status, status.preferredImageProvider, ['openai', 'gemini', 'fal', 'doubao', 'qwen']) : '没有生图服务',
+    value: images
+      ? providerName(status, status.preferredImageProvider, ['openai', 'gemini', 'fal', 'doubao', 'qwen'])
+      : '没有生图服务',
     effect: images
       ? '画角色、道具和界面图片'
       : drawsItself

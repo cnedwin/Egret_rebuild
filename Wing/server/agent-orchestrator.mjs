@@ -975,7 +975,8 @@ export class AgentOrchestrator {
           writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
-      if (!outcome.ok) return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
+      if (!outcome.ok)
+        return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');

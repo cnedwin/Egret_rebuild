@@ -50,7 +50,12 @@ export interface GameHealth {
     polished: number;
     recheck: { verdict: string; fixed: Issue[]; open: Issue[]; fresh: Issue[]; unsure: Issue[] } | null;
   } | null;
-  release: { version: string; named: boolean; analyticsUrl: string; problems: { target: string; text: string }[] } | null;
+  release: {
+    version: string;
+    named: boolean;
+    analyticsUrl: string;
+    problems: { target: string; text: string }[];
+  } | null;
   players: string[];
 }
 
@@ -340,7 +345,10 @@ export function HealthPanel({
                 onClick={() =>
                   onAsk(
                     `按独立评审修好这些问题：\n${openIssues
-                      .map(issue => `- [${SEVERITY[issue.severity] ?? issue.severity}] ${issue.zh || issue.issue}${issue.fix ? `（${issue.fix}）` : ''}`)
+                      .map(
+                        issue =>
+                          `- [${SEVERITY[issue.severity] ?? issue.severity}] ${issue.zh || issue.issue}${issue.fix ? `（${issue.fix}）` : ''}`
+                      )
                       .join('\n')}`
                   )
                 }
@@ -357,7 +365,9 @@ export function HealthPanel({
           <h3>规则测试</h3>
           {tests?.at && <span className="health-muted">{when(tests.at)}</span>}
         </header>
-        <p className={`health-muted ${tests && !tests.error && tests.files.length && !tests.failed.length ? 'ok' : ''}`}>
+        <p
+          className={`health-muted ${tests && !tests.error && tests.files.length && !tests.failed.length ? 'ok' : ''}`}
+        >
           {!tests
             ? '还没有运行。点「重新检查」运行一次。'
             : tests.error
@@ -405,7 +415,9 @@ export function HealthPanel({
             ))}
           </ul>
         ) : (
-          <p className="health-muted">各平台需要的信息都已填好{release?.version ? `，版本 ${release.version}` : ''}。</p>
+          <p className="health-muted">
+            各平台需要的信息都已填好{release?.version ? `，版本 ${release.version}` : ''}。
+          </p>
         )}
       </section>
 
@@ -421,7 +433,10 @@ export function HealthPanel({
           </ul>
         ) : (
           <p className="health-muted">
-            还没有玩家数据。{release?.analyticsUrl ? '已设置上报地址，玩家玩过后会出现在这里。' : '在「发布」里设置上报地址，或导入玩家记录。'}
+            还没有玩家数据。
+            {release?.analyticsUrl
+              ? '已设置上报地址，玩家玩过后会出现在这里。'
+              : '在「发布」里设置上报地址，或导入玩家记录。'}
           </p>
         )}
       </section>

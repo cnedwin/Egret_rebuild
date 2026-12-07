@@ -279,7 +279,10 @@ export function ProjectHub({
                       >
                         文件夹
                       </button>
-                      <a href={`/api/projects/${encodeURIComponent(project.id)}/export/backup.zip`} download={`${project.id}-backup.zip`}>
+                      <a
+                        href={`/api/projects/${encodeURIComponent(project.id)}/export/backup.zip`}
+                        download={`${project.id}-backup.zip`}
+                      >
                         备份
                       </a>
                       <button

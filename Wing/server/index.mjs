@@ -214,7 +214,9 @@ export async function createWingServer(options = {}) {
   const buildSent = new Map();
   const sendBuild = snapshot => {
     const last = buildSent.get(snapshot.id);
-    const key = [snapshot.state, snapshot.stage, snapshot.milestone?.index, snapshot.turns, snapshot.notes.length].join('|');
+    const key = [snapshot.state, snapshot.stage, snapshot.milestone?.index, snapshot.turns, snapshot.notes.length].join(
+      '|'
+    );
     const now = Date.now();
     if (last?.timer) clearTimeout(last.timer);
     if (!last || last.key !== key || now - last.at >= 500 || snapshot.state !== 'running') {
@@ -224,11 +226,14 @@ export async function createWingServer(options = {}) {
       return;
     }
     // The latest of a quick run of changes is still sent.
-    const timer = setTimeout(() => {
-      buildSent.set(snapshot.id, { key, at: Date.now() });
-      const fresh = jobs.get(snapshot.id);
-      if (fresh) broadcast('build-updated', { build: fresh });
-    }, 500 - (now - last.at));
+    const timer = setTimeout(
+      () => {
+        buildSent.set(snapshot.id, { key, at: Date.now() });
+        const fresh = jobs.get(snapshot.id);
+        if (fresh) broadcast('build-updated', { build: fresh });
+      },
+      500 - (now - last.at)
+    );
     buildSent.set(snapshot.id, { ...last, timer });
   };
   const jobs = new BuildJobs({ file: path.join(homeDir, 'builds.json'), onChange: sendBuild });

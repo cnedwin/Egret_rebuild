@@ -113,7 +113,12 @@ test('a build records its stages, steps, pace, agent, model and effort, and stay
       tell('cli', '正在定计划', { agent: 'OpenAI Codex CLI', turn: 'plan', model: 'gpt-6.2-astra', effort: 'xhigh' });
       tell('plan', '📋 AI 把游戏分成 3 步', { milestones: ['海湾', '潮汐', '结局'] });
       tell('milestone', '🧱 第 1/3 步：海湾…', { milestone: 1, milestones: ['海湾', '潮汐', '结局'], through: 3 });
-      tell('cli', '🧱 第 1/3 步：海湾…', { agent: 'OpenAI Codex CLI', turn: 'build', model: 'gpt-6.2-astra', effort: 'high' });
+      tell('cli', '🧱 第 1/3 步：海湾…', {
+        agent: 'OpenAI Codex CLI',
+        turn: 'build',
+        model: 'gpt-6.2-astra',
+        effort: 'high'
+      });
       jobs.progress({ phase: 'cli-activity', projectId: null, note: '先搭建海湾', chars: 120 });
       tell('check', '🔧 引擎检查…');
       clock += 8 * 60_000;
@@ -129,7 +134,12 @@ test('a build records its stages, steps, pace, agent, model and effort, and stay
       assert.equal(now.notes.at(-1).text, '先搭建海湾');
       assert.equal(now.detail, '第 2/3 步：潮汐…');
       assert.ok(now.stages.plan && now.stages.check);
-      tell('review', '正在评审', { agent: 'OpenAI Codex CLI', turn: 'review', model: 'gpt-6.2-astra', effort: 'medium' });
+      tell('review', '正在评审', {
+        agent: 'OpenAI Codex CLI',
+        turn: 'review',
+        model: 'gpt-6.2-astra',
+        effort: 'medium'
+      });
       assert.equal(jobs.get(job.id).stage, 'review');
       assert.equal(jobs.get(job.id).effort, 'medium');
       return { id: 'bay-game', title: '海湾拾贝' };
@@ -270,7 +280,9 @@ test("a game's health holds its readiness, steps, last playtest, review in both 
           round: 1,
           shell: { missingText: [] },
           systems: [{ name: '五色换珠', ok: true }],
-          autoplay: { feel: { perMinute: { feedback: 3, sounds: 1 }, moved: 0.01, counts: { slotActors: 0, images: 2 } } },
+          autoplay: {
+            feel: { perMinute: { feedback: 3, sounds: 1 }, moved: 0.01, counts: { slotActors: 0, images: 2 } }
+          },
           journey: {
             phone: { fps: 22, slowdown: 4, on: 'battle' },
             screens: [
@@ -283,11 +295,23 @@ test("a game's health holds its readiness, steps, last playtest, review in both 
       review: {
         verdict: '能玩到结局，手机上偏卡',
         issues: [
-          { severity: 'major', area: 'feel', issue: 'Spells land with no impact.', zh: '施法没有打击感', fix: 'Add a shake.' },
+          {
+            severity: 'major',
+            area: 'feel',
+            issue: 'Spells land with no impact.',
+            zh: '施法没有打击感',
+            fix: 'Add a shake.'
+          },
           { severity: 'minor', area: 'audio', issue: 'Quiet.', zh: '', fix: '' }
         ],
         polished: 1,
-        recheck: { verdict: '还差一点', fixed: [], open: [{ severity: 'major', issue: 'Spells land with no impact.', zh: '施法没有打击感', why: 'Still flat.' }], fresh: [], unsure: [] }
+        recheck: {
+          verdict: '还差一点',
+          fixed: [],
+          open: [{ severity: 'major', issue: 'Spells land with no impact.', zh: '施法没有打击感', why: 'Still flat.' }],
+          fresh: [],
+          unsure: []
+        }
       }
     }
   });
@@ -361,9 +385,8 @@ test('the overview says which AI writes games and what each missing service leav
 
   // A 3D service's command-line tool makes a model when the creator asks in the art panel; the agent's own models
   // cost nothing. Neither is a missing service.
-  const models = status => servicesOverview({ gameWriters: [], modelService: null, ...status }, byok).find(
-    entry => entry.id === 'models'
-  );
+  const models = status =>
+    servicesOverview({ gameWriters: [], modelService: null, ...status }, byok).find(entry => entry.id === 'models');
   const tripoCli = models({ preferred3dProvider: 'tripo-cli', modelClis: { 'tripo-cli': true, 'meshy-cli': false } });
   assert.equal(tripoCli.state, 'ok');
   assert.equal(tripoCli.value, 'Tripo CLI');

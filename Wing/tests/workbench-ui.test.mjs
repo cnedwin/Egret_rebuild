@@ -28,7 +28,10 @@ function tempDir(t, name) {
  * A workbench with its own home, the given AI settings and copies of the given templates, open in a page of the given
  * size. `prepare(home)` may put projects in the home before Wing starts.
  */
-async function openWing(t, { providers = { preferredBrain: 'builtin-synth' }, templates = ['catch-the-moon'], viewport, prepare } = {}) {
+async function openWing(
+  t,
+  { providers = { preferredBrain: 'builtin-synth' }, templates = ['catch-the-moon'], viewport, prepare } = {}
+) {
   const { chromium } = await import('playwright-core');
   const home = tempDir(t, 'ui-home');
   const previousHome = process.env.EGRET_WING_HOME;
@@ -91,7 +94,9 @@ function alive(pid) {
   }
 }
 
-test('the first time, the hub shows what Wing found; after that Wing opens the project opened last', { skip }, async t => {
+test('the first time, the hub shows what Wing found; after that Wing opens the project opened last', {
+  skip
+}, async t => {
   const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'] });
   const hub = page.getByTestId('project-hub');
   await hub.waitFor();
@@ -112,10 +117,16 @@ test('the first time, the hub shows what Wing found; after that Wing opens the p
   assert.equal(await page.getByTestId('project-hub').count(), 0);
 });
 
-test('a build shows its stage and step, is still there after a reload, and stops on the creator’s word', { skip }, async t => {
+test('a build shows its stage and step, is still there after a reload, and stops on the creator’s word', {
+  skip
+}, async t => {
   const pids = path.join(tempDir(t, 'ui-pids'), 'pids.txt');
   const { page, app } = await openWing(t, {
-    providers: { preferredBrain: 'local-cli', preferredCli: 'codex', customCliPaths: { codex: slowStudioCodex(t, pids) } }
+    providers: {
+      preferredBrain: 'local-cli',
+      preferredCli: 'codex',
+      customCliPaths: { codex: slowStudioCodex(t, pids) }
+    }
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByTestId('new-spark-textarea').fill('在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上');
@@ -198,7 +209,10 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
       const dir = path.join(home, 'projects', 'five-health');
       fs.cpSync(path.join(wingDir, 'games', 'five-lanterns'), dir, { recursive: true });
       const meta = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
-      fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ ...meta, id: 'five-health', title: '五行体检' }));
+      fs.writeFileSync(
+        path.join(dir, 'wing.project.json'),
+        JSON.stringify({ ...meta, id: 'five-health', title: '五行体检' })
+      );
       recordBuild(dir, {
         kind: 'edit',
         engineUsed: '本机 OpenAI Codex CLI',
@@ -217,13 +231,18 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
           ],
           review: {
             verdict: '能玩到结局，手机上偏卡',
-            issues: [{ severity: 'major', area: 'feel', issue: 'Spells land flat.', zh: '施法没有打击感', fix: 'Shake.' }]
+            issues: [
+              { severity: 'major', area: 'feel', issue: 'Spells land flat.', zh: '施法没有打击感', fix: 'Shake.' }
+            ]
           }
         }
       });
     }
   });
-  await page.getByTestId('project-hub').waitFor({ state: 'detached' }).catch(() => {});
+  await page
+    .getByTestId('project-hub')
+    .waitFor({ state: 'detached' })
+    .catch(() => {});
   await page.getByTestId('project-select').selectOption('five-health');
   await page.getByTestId('dock-tab-health').click();
   const health = page.getByTestId('health-panel');
@@ -253,7 +272,9 @@ test('Enter that picks a word of an input method does not send the half-typed re
   const input = page.getByTestId('chat-input');
   await input.fill('把雾');
   await input.evaluate(element =>
-    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true }))
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true })
+    )
   );
   await input.evaluate(element =>
     element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))
@@ -265,7 +286,10 @@ test('Enter that picks a word of an input method does not send the half-typed re
 });
 
 test('the workbench fits a laptop in one row and keeps the stage on a phone', { skip }, async t => {
-  const { page } = await openWing(t, { templates: ['catch-the-moon', 'mist-ferry'], viewport: { width: 1280, height: 800 } });
+  const { page } = await openWing(t, {
+    templates: ['catch-the-moon', 'mist-ferry'],
+    viewport: { width: 1280, height: 800 }
+  });
   await page.getByTestId('project-select').selectOption('mist-ferry');
   await page.getByTestId('main-stage-iframe').waitFor();
   const laptop = await page.evaluate(() =>
@@ -288,7 +312,9 @@ test('the workbench fits a laptop in one row and keeps the stage on a phone', { 
       .filter(el => el.offsetParent !== null)
       .map(el => el.getBoundingClientRect());
     const overlaps = controls.some((a, i) =>
-      controls.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+      controls.some(
+        (b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+      )
     );
     return { stage: stage.width, stageHeight: stage.height, page: document.documentElement.scrollWidth, overlaps };
   });

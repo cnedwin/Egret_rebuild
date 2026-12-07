@@ -183,7 +183,10 @@ export class BuildJobs {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = `${this.file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ builds: [...running, ...finished].map(job => this.record(job)) }, null, 2));
+      fs.writeFileSync(
+        tmp,
+        JSON.stringify({ builds: [...running, ...finished].map(job => this.record(job)) }, null, 2)
+      );
       fs.renameSync(tmp, this.file);
     } catch {}
   }
@@ -311,7 +314,10 @@ export class BuildJobs {
         notable = true;
       }
       if (Array.isArray(event.plan)) {
-        job.plan = event.plan.map(entry => ({ text: plainLine(entry?.text).slice(0, 200), done: Boolean(entry?.done) }));
+        job.plan = event.plan.map(entry => ({
+          text: plainLine(entry?.text).slice(0, 200),
+          done: Boolean(entry?.done)
+        }));
         notable = true;
       }
     } else {
@@ -347,7 +353,14 @@ export class BuildJobs {
         notable = true;
       } else if (phase === 'plan' && Array.isArray(event.milestones) && !job.milestone) {
         const titles = event.milestones.map(title => plainLine(title));
-        job.milestone = { index: 0, total: titles.length, through: titles.length, titles, firstAt: null, currentAt: null };
+        job.milestone = {
+          index: 0,
+          total: titles.length,
+          through: titles.length,
+          titles,
+          firstAt: null,
+          currentAt: null
+        };
         notable = true;
       }
       if (event.detail) job.detail = plainLine(event.detail).slice(0, 300);
@@ -429,8 +442,7 @@ export class BuildJobs {
       stages: { ...job.stages },
       detail: job.detail,
       milestone,
-      remainingMinutes:
-        RUNNING.has(job.state) && job.milestone ? remainingMinutes(job.milestone, now) : null,
+      remainingMinutes: RUNNING.has(job.state) && job.milestone ? remainingMinutes(job.milestone, now) : null,
       typical: this.typical(job.kind),
       agent: job.agent,
       model: job.model,

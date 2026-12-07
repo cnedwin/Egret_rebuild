@@ -269,13 +269,7 @@ export function BuildsChip({ running, now, onOpen }: { running: BuildSnapshot[];
   if (!running.length) return null;
   const first = running[0];
   return (
-    <button
-      type="button"
-      className="builds-chip"
-      data-testid="builds-chip"
-      onClick={onOpen}
-      title="查看正在进行的构建"
-    >
+    <button type="button" className="builds-chip" data-testid="builds-chip" onClick={onOpen} title="查看正在进行的构建">
       <span className="agent-progress-dot" aria-hidden="true" />
       <span className="builds-chip-short">构建</span>
       <span className="builds-chip-text">
