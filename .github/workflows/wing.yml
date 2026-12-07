@@ -46,4 +46,6 @@ jobs:
       - run: npm run build
       # A missing browser would turn the browser cases into skips; fail instead.
       - run: test -f "$WING_TEST_BROWSER_EXE"
+      # The runner's browser version, WebGL renderer and WebGPU, for a log to tell a runner without a GPU from a fault.
+      - run: node scripts/browser-info.mjs
       - run: node scripts/test-shard.mjs ${{ matrix.part }}/4

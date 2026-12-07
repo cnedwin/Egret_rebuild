@@ -5,7 +5,7 @@
  * registers global hotkeys, system tray, native dialogs, and crash auto-recovery.
  */
 const path = require('node:path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, shell, nativeImage, ipcMain, Notification } = require('electron');
 const { pathToFileURL } = require('node:url');
 
 let mainWindow = null;
@@ -51,6 +51,25 @@ async function createMainWindow(serverUrl) {
     }
   });
 }
+
+// Windows shows an app's notifications under its application id, the installer's appId.
+if (process.platform === 'win32') app.setAppUserModelId('com.egret.wing.studio');
+
+// The workbench tells of a build that ended, failed or stopped making progress; a click brings the window back.
+ipcMain.on('egret-wing:notify', (event, message) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !Notification.isSupported()) return;
+  const notice = new Notification({
+    title: String(message?.title ?? '').slice(0, 120),
+    body: String(message?.body ?? '').slice(0, 400),
+    icon: path.resolve(__dirname, '../../public/brand/png/egret7-appicon-dark-256.png')
+  });
+  notice.on('click', () => {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  notice.show();
+});
 
 app.whenReady().then(async () => {
   const serverUrl = await bootEmbeddedServer();

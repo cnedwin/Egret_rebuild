@@ -3069,13 +3069,13 @@ test("a start the browser's graphics refused is tried once more; a game that fai
     /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
   );
 
-  // A start refused each time is told as it is, with every cause down the chain.
+  // A start refused each time is told as it is, with every cause down the chain and what the browser's graphics are.
   const never = await play(game('graphics-never', 'true'));
   assert.match(
     never.bootError,
-    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
+    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context \| Graphics: Browser \d[\d.]*.*; WebGL2 .+; WebGL .+; WebGPU .+$/
   );
-  assert.equal(never.graphicsRetried, never.bootError, 'tried once more, and no more');
+  assert.ok(never.bootError.startsWith(`${never.graphicsRetried} | Graphics: `), 'tried once more, and no more');
 
   // A game whose own code fails is not tried again.
   const id = game('fails-by-itself', 'false');

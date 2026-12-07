@@ -74,6 +74,7 @@ export function ProjectHub({
   onCatalog,
   confirm,
   notify,
+  onOpenQueue,
   refreshKey
 }: {
   catalog: { userWorkspaceRoot: string; userProjects: HubProject[]; templates: HubProject[] };
@@ -96,6 +97,8 @@ export function ProjectHub({
   onCatalog: (data: any) => void;
   confirm: (request: ConfirmRequest) => void;
   notify: (text: string) => void;
+  /** Opens the build queue: every build of this Wing, across projects. */
+  onOpenQueue?: () => void;
   /** Changes when the projects changed, for their summaries and the bin to be read again. */
   refreshKey: unknown;
 }) {
@@ -166,6 +169,11 @@ export function ProjectHub({
             {onClose && (
               <button type="button" data-testid="hub-back" onClick={onClose}>
                 回到工作台
+              </button>
+            )}
+            {onOpenQueue && (
+              <button type="button" data-testid="hub-open-queue" onClick={onOpenQueue}>
+                构建队列{running.length ? `（${running.length} 个进行中）` : ''}
               </button>
             )}
             <button type="button" className="btn-primary" data-testid="hub-new-game" onClick={onNewGame}>

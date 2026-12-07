@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing lists every build in one queue and tells the creator when one ends or stalls",
+    "body": "A creator who builds several games at once, each for hours, no longer has to ask for their progress or read build files and logs. The workbench's build queue, opened from the topbar and the project hub, lists every build of this Wing: the game, or its brief before it has a project; running, done, failed, stalled, paused or interrupted; its stage and step with the step's title; the time it has taken and may still take; and the latest note of its agent, with a button to open the game. A build that ends, fails or makes no progress for twenty minutes is told in the workbench and, while Wing is not in front, as a system notification in the browser and the Electron and Tauri desktop apps. The scripts that make Wing's official templates are now in the repository with a guide in English and Chinese, and the importer has a dry run. When a playtest's graphics do not start, its error names the browser's version, its WebGL renderer and whether WebGPU is available, and each CI runner prints its browser's."
+  },
+  "zh": {
+    "title": "Egret Wing 用一个队列列出全部构建，构建结束或停滞时提醒创作者",
+    "body": "同时构建好几款游戏、每款都要几个小时时，创作者不必再反复询问进度，也不用翻看构建记录和日志。从顶栏和项目主页都能打开工作台的构建队列，里面列出这个 Wing 的全部构建：游戏名，还没有项目时显示需求；进行中、完成、失败、没有进展、已暂停或已中断；当前阶段和第几步及这一步的标题；已用时间和估计的剩余时间；以及 Agent 最新的说明，并可以直接打开游戏。构建完成、失败或二十分钟没有进展时，工作台会显示提醒；Wing 不在前台时，浏览器、Electron 桌面版和 Tauri 桌面版还会发出系统通知。制作 Wing 官方模板的脚本收进了仓库，附中英文说明，导入脚本可以先试运行。试玩时游戏的图形没有启动，错误信息会写明浏览器版本、WebGL 渲染器以及能否使用 WebGPU；每台 CI 执行机也会打印自己浏览器的这些信息。"
+  }
+}

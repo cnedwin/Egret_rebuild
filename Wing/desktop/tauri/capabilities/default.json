@@ -1,0 +1,9 @@
+{
+  "identifier": "workbench",
+  "description": "What the Egret Wing workbench, served by Wing's own local server on port 4777, may ask of the shell: system notifications when a build ends, fails or stops making progress.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:4777/*", "http://localhost:4777/*"]
+  },
+  "permissions": ["notification:default"]
+}
