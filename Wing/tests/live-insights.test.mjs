@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { evaluateCoDirectorCards } from '../server/codirector.mjs';
-import { createWingServer } from '../server/index.mjs';
+import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 import {
   cleanBatch,
   importLiveData,
@@ -175,8 +175,8 @@ test("Wing collects a game's reports, reads them back, and keeps none for a temp
   fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
   fs.writeFileSync(path.join(dir, 'game.mjs'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n");
   // An official template beside it, which the server protects.
-  const template = path.join(gamesRoot, 'catch-the-moon');
-  fs.cpSync(dir, template, { recursive: true });
+  const template = path.join(gamesRoot, 'five-lanterns');
+  fs.cpSync(path.join(ROOT_DIR, 'games', 'five-lanterns'), template, { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
   t.after(async () => {
     await app.close();
@@ -213,7 +213,7 @@ test("Wing collects a game's reports, reads them back, and keeps none for a temp
   );
   assert.equal((await (await fetch(live, { method: 'DELETE' })).json()).insights, null);
   // A template is read-only: it keeps no reports.
-  const refused = await fetch(`${app.url}/api/projects/catch-the-moon/live`, { method: 'POST', body: '{}' });
+  const refused = await fetch(`${app.url}/api/projects/five-lanterns/live`, { method: 'POST', body: '{}' });
   assert.equal(refused.status, 409);
   assert.ok(!fs.existsSync(path.join(template, '.wing', 'live')));
 });
