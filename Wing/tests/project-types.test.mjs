@@ -12,7 +12,6 @@ import { unzipSync } from 'fflate';
 import { exportProjectSourceZip } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { STARTER_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 import {
   bundleModularTsProject,
   DEFAULT_TSCONFIG,
@@ -47,11 +46,12 @@ function typeCheck(dir) {
   return (run.stdout + run.stderr).split('\n').filter(line => line.includes('error TS'));
 }
 
-// The official templates are modular projects already; tests/templates.test.mjs checks them against the engine.
-test('every starter template and every generated genre scaffolds into a project TypeScript 7 accepts', t => {
+// The official templates are modular projects already; tests/templates.test.mjs checks them against the engine. The
+// early single-file Wing games kept as fixtures stand for a project an earlier Wing made.
+test('every early single-file game and every generated genre scaffolds into a project TypeScript 7 accepts', t => {
   const root = tempDir(t, 'project-types');
-  const games = path.join(wingDir, 'games');
-  for (const id of STARTER_TEMPLATE_IDS) {
+  const games = path.join(wingDir, 'tests', 'fixtures', 'games');
+  for (const id of fs.readdirSync(games).sort()) {
     const meta = JSON.parse(fs.readFileSync(path.join(games, id, 'wing.project.json'), 'utf8'));
     const dir = scaffold(path.join(root, id), fs.readFileSync(path.join(games, id, 'game.mjs'), 'utf8'), meta);
     assert.deepEqual(typeCheck(dir), [], id);
@@ -249,7 +249,7 @@ test('every error the workbench API returns has a stable code beside its message
     assert.equal(missing.status, 404);
     assert.equal(missing.code, 'PROJECT_NOT_FOUND');
     assert.equal(typeof missing.error, 'string');
-    const broken = await call('/api/projects/catch-the-moon/files', {
+    const broken = await call('/api/projects/five-lanterns/files', {
       filePath: 'src/main.ts',
       content: 'const a: = 1;\n'
     });

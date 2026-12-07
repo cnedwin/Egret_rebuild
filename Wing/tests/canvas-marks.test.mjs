@@ -13,6 +13,8 @@ import { MAX_MARK_PINS, markedPrompt, prepareEditPictures, readCanvasMarks } fro
 import { createWingServer } from '../server/index.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
 const PNG = encodeRgbaToPng(2, 2, Buffer.alloc(16, 200));
@@ -36,7 +38,7 @@ function fakeCodex(t) {
     game,
     JSON.stringify({
       summary: '按批注换了主角',
-      gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8')
+      gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8')
     })
   );
   const env = { FAKE_AGENT_MODE: 'game', FAKE_AGENT_LOG: log, FAKE_AGENT_GAME: game };
@@ -73,7 +75,7 @@ async function startWing(t, agent) {
     JSON.stringify({ preferredBrain: 'local-cli', preferredCli: 'codex', customCliPaths: { codex: agent.bin } })
   );
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(async () => {
     await app.close();
@@ -227,7 +229,7 @@ test('an edit with marks hands Codex the marked frame and says what the pins say
   assert.equal(fs.existsSync(path.dirname(call.pictures[0].file)), false);
 });
 
-test('an edit with only marks needs a note, and a refused edit copies no template', async t => {
+test('an edit with only marks needs a note, and a refused edit makes nothing', async t => {
   const agent = fakeCodex(t);
   const wing = await startWing(t, agent);
   const before = wing.projects();
@@ -286,9 +288,8 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   const page = await browser.newPage({ viewport: { width: 1480, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  // The game is the creator's own, so Wing opens the workbench on it rather than the project hub.
   await page.goto(wing.app.url);
-  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
-  await page.getByTestId('hub-back').click();
   const frame = page.frameLocator('[data-testid="main-stage-iframe"]');
   const stage = frame.locator('body');
   await stage.evaluate(

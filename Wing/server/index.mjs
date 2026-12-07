@@ -33,7 +33,7 @@ import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
-import { templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
+import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
 import {
   refreshTsToolingFiles,
   upgradeProjectToModularTs,
@@ -411,7 +411,7 @@ export async function createWingServer(options = {}) {
 
       // Project-authored content always runs on a separate, read-only origin.
       if (pathname === '/mobile-play.html') {
-        res.writeHead(307, { Location: localPreview.url + '/play/catch-the-moon' }).end();
+        res.writeHead(307, { Location: localPreview.url + '/play/' + FEATURED_TEMPLATE_IDS[0] }).end();
         return;
       }
       if (pathname.startsWith('/games-live/') || pathname.startsWith('/play/') || pathname === '/stage.html') {
@@ -1701,7 +1701,7 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/mobile-qr' && req.method === 'GET') {
-        const proj = parsedUrl.searchParams.get('project') || 'catch-the-moon';
+        const proj = parsedUrl.searchParams.get('project') || FEATURED_TEMPLATE_IDS[0];
         const selected = validSegment(proj) && workspace.resolveProject(proj);
         if (!selected) {
           res.writeHead(404).end();

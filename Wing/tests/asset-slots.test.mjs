@@ -16,10 +16,10 @@ import {
   slotCalls,
   slotKinds
 } from '../server/play-preview.mjs';
-import { STARTER_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
-const games = path.join(wing, 'games');
+// Early single-file Wing games, kept as fixtures: a 2D game and a 3D one.
+const fixtureGames = path.join(wing, 'tests', 'fixtures', 'games');
 const briefs = ['3D 山谷 巨像首领', '弹反 剑客', '弹球 打砖块', '潜行 探照灯', '节奏 接住', '幸存者 割草'];
 
 function literal(text) {
@@ -54,24 +54,10 @@ function idleSlots(slots, code) {
   return idle;
 }
 
-function gameCode(dir) {
-  return fs
-    .readdirSync(dir, { recursive: true })
-    .map(String)
-    .filter(file => /\.(?:mjs|js|ts)$/.test(file) && !/\.d\.ts$/.test(file) && !file.split(/[\\/]/).includes('assets'))
-    .map(file => fs.readFileSync(path.join(dir, file), 'utf8'))
-    .join('\n');
-}
-
-test('every slot of every starter example and every offline genre changes something in its game', () => {
-  // The starter examples name their slots in `wing.slot2d` and their sounds in `game.sfx.play`. An official template
+test('every slot of every offline genre changes something in its game', () => {
+  // The offline genres name their slots in `wing.slot2d` and their sounds in `game.sfx.play`. An official template
   // built in the studio reaches its art through helpers of its own, and is read as Wing reads any game
   // (templates.test.mjs).
-  for (const id of STARTER_TEMPLATE_IDS) {
-    const { slots = [] } = JSON.parse(fs.readFileSync(path.join(games, id, 'slots.json'), 'utf8'));
-    assert.ok(slots.length, id + ' declares slots');
-    assert.deepEqual(idleSlots(slots, gameCode(path.join(games, id))), [], id);
-  }
   for (const brief of briefs) {
     const spec = synthesizeDeepPlayableFromSpark(brief);
     assert.ok(spec.slots.length, brief + ' declares slots');
@@ -94,7 +80,7 @@ test('every slot of every starter example and every offline genre changes someth
 function project(t, slots) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slots-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.cpSync(path.join(games, 'snow-shrine-3d'), dir, { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'snow-shrine-3d'), dir, { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'assets', 'lantern.glb'), 'glTF-model');
   fs.writeFileSync(path.join(dir, 'assets', 'lantern-preview.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -970,7 +956,7 @@ test('an exported page carries a slot model and sound under their own types', t 
   assert.deepEqual(boot.kinds, []);
 });
 
-test('a template slot change lands in one copy, and its model and sound reach the running game', {
+test('a template slot change lands in one copy, and a model and a sound reach the running game', {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
 }, async t => {
   const { chromium } = await import('playwright-core');
@@ -986,17 +972,18 @@ test('a template slot change lands in one copy, and its model and sound reach th
     else process.env.EGRET_WING_HOME = previousHome;
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
+  // An official template, and two games of the creator's own beside it.
   const gamesRoot = path.join(tmpRoot, 'games');
+  fs.cpSync(path.join(wing, 'games', 'five-lanterns'), path.join(gamesRoot, 'five-lanterns'), { recursive: true });
   for (const id of ['snow-shrine-3d', 'catch-the-moon']) {
-    fs.cpSync(path.join(games, id), path.join(gamesRoot, id), { recursive: true });
+    fs.cpSync(path.join(fixtureGames, id), path.join(gamesRoot, id), { recursive: true });
   }
-  const templateSlots = fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8');
+  const templateSlots = fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'slots.json'), 'utf8');
   app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
+  // The creator has games of their own, so Wing opens the workbench on one of them rather than the hub.
   await page.goto(app.url);
-  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
-  await page.getByTestId('hub-back').click();
   await page.evaluate(() => {
     window.__slotApplied = [];
     window.addEventListener('message', event => {
@@ -1034,34 +1021,59 @@ test('a template slot change lands in one copy, and its model and sound reach th
     );
     return applied.jsonValue();
   };
+  /** The file a project's slot holds, once it is another than `before`. */
+  const slotChanged = async (dir, slotId, before) => {
+    for (let i = 0; i < 600; i++) {
+      let url;
+      try {
+        url = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots.find(s => s.id === slotId)?.url;
+      } catch {}
+      if (url && url !== before) return url;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error(`the slot ${slotId} of ${dir} never changed`);
+  };
+  const copies = () => fs.readdirSync(path.join(tmpRoot, 'home', 'projects'));
 
+  await select.selectOption('five-lanterns');
+  await stageRuns('five-lanterns');
+  await page.getByTestId('dock-tab-assets').click();
+  await page.getByTestId('btn-gen-sfx-select').click();
+
+  // The protected template is left as it was; the workbench moves to the one copy that holds the change.
+  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'five-lanterns');
+  const copy = await select.inputValue();
+  const copyDir = path.join(tmpRoot, 'home', 'projects', copy);
+  await stageRuns(copy);
+  const firstSound = await slotChanged(copyDir, 'sfx-select');
+  assert.match(firstSound, new RegExp(`^/games-live/${copy}/assets/sfx-select-studio-\\d+\\.wav$`));
+  assert.equal(fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'slots.json'), 'utf8'), templateSlots);
+  assert.deepEqual(copies(), [copy]);
+
+  // A second change goes to the same copy.
+  await page.getByTestId('btn-gen-sfx-select').click();
+  await slotChanged(copyDir, 'sfx-select', firstSound);
+  assert.equal(await select.inputValue(), copy);
+  assert.deepEqual(copies(), [copy]);
+
+  // A game of the creator's own takes the change itself, and the stage swaps in each new model.
   await select.selectOption('snow-shrine-3d');
   await stageRuns('snow-shrine-3d');
   await page.getByTestId('dock-tab-assets').click();
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
-
-  // The protected template is left as it was; the workbench moves to the one copy that holds the change.
-  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'snow-shrine-3d');
-  const copy = await select.inputValue();
-  await stageRuns(copy);
-  const firstModel = await modelOnStage(copy);
-  assert.equal(fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8'), templateSlots);
-  const copies = () => fs.readdirSync(path.join(tmpRoot, 'home', 'projects'));
-  assert.deepEqual(copies(), [copy]);
+  const firstModel = await modelOnStage('snow-shrine-3d');
   const warnings = () => stage.locator('body').evaluate(() => window.__wingController.runtime.warnings);
   assert.deepEqual(
     (await warnings()).filter(w => w.includes('资产槽')),
     []
   );
-
-  // A second change goes to the same copy, and the stage swaps in the new model.
   await page.evaluate(() => (window.__slotApplied.length = 0));
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
-  const secondModel = await modelOnStage(copy);
+  const secondModel = await modelOnStage('snow-shrine-3d');
   assert.notEqual(secondModel, firstModel);
-  assert.equal(await select.inputValue(), copy);
+  assert.equal(await select.inputValue(), 'snow-shrine-3d');
   assert.deepEqual(copies(), [copy]);
-  const saved = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'home', 'projects', copy, 'slots.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8'));
   assert.equal(saved.slots.find(s => s.id === 'lantern-bearer-3d').glbUrl, secondModel);
 
   // An audio slot plays its file in place of the sounds it names, and leaves the game's other sounds alone.
