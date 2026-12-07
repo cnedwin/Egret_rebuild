@@ -1308,6 +1308,21 @@ function createWingController(mode, initialConfig, kit = null) {
   let sceneSetups = 0;
   let sceneRetried = false;
   const funnelEvents = [];
+  /**
+   * The names the game used while it ran, however it wrote them, in quotes or in a variable read from its tables: the
+   * moments it noted (`wing.commercial.track`, with how many times each), the sounds it played and the lines it said.
+   * A playtest reads them (`getUsedNames`): a firecracker game noted all ten of its moments through
+   * `wing.commercial.track(event, …)`, and Wing, which read only names in quotes, had counted none. A few dozen of each
+   * are kept.
+   */
+  const usedNames = { moments: new Map(), sounds: new Set(), voices: new Set() };
+  const useName = (kind, name) => {
+    const kept = usedNames[kind];
+    const text = String(name ?? '').slice(0, 64);
+    if (!text || (!kept.has(text) && kept.size >= 64)) return;
+    if (kept instanceof Map) kept.set(text, (kept.get(text) || 0) + 1);
+    else kept.add(text);
+  };
   // What an exported game reports to its maker, when its release gives an address; nothing on Wing's stage.
   const live = createLiveReport(initialConfig);
   live.track('session_start', { mode, language: initialConfig.language || 'zh' });
@@ -3162,6 +3177,7 @@ function createWingController(mode, initialConfig, kit = null) {
      * so the game shows the line as text too.
      */
     say(slotId, options = {}) {
+      useName('voices', slotId);
       const url = audioSlotUrls.get(String(slotId));
       const volume = Math.max(0, Math.min(1, Number(options?.volume ?? 1)));
       if (!url || !volume || typeof Audio === 'undefined') return false;
@@ -3604,6 +3620,7 @@ function createWingController(mode, initialConfig, kit = null) {
     // =========================================================================
     commercial: {
       track(eventName, props = {}) {
+        useName('moments', eventName);
         const item = { event: eventName, props, at: Number((runtime.rawGame?.time || 0).toFixed(2)) };
         funnelEvents.push(item);
         live.track(eventName, props);
@@ -4077,6 +4094,7 @@ function createWingController(mode, initialConfig, kit = null) {
     if (!rawGame.sfx.play.__wingSfx) {
       rawGame.sfx.play = (name, opts) => {
         feel.sounds += 1;
+        useName('sounds', name);
         try {
           const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
           if (replacement) {
@@ -4688,6 +4706,20 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     /** What the game did to answer its player since the page opened, and over how many seconds of its own time. */
     getFeelReport: () => ({ seconds: feelSeconds || Number(runtime.rawGame?.time) || 0, ...feel }),
+    /**
+     * The names the game used since the page opened, however its code wrote them (`usedNames`): the moments it noted
+     * with how many times each, the sounds it played, the lines it said, and the screens it registers, with those
+     * registered as its front.
+     */
+    getUsedNames: () => ({
+      moments: Object.fromEntries(usedNames.moments),
+      sounds: [...usedNames.sounds],
+      voices: [...usedNames.voices],
+      scenes: Array.from(sceneDefs.keys(), String),
+      fronts: Array.from(sceneDefs.values())
+        .filter(scene => scene.front)
+        .map(scene => String(scene.id))
+    }),
     /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
     sceneMeta: () =>
       Array.from(sceneDefs.values()).map(scene => ({

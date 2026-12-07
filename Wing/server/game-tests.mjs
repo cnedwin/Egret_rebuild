@@ -111,21 +111,26 @@ function yamlText(value) {
  * Reads Node's TAP report: how many passed and failed, and each failed test with its message, what it expected and
  * got, and where it is (`at`), in the game's own files when `root` is the copy that ran and `names` maps the copy's
  * names back. A suite that failed only because a test inside it did is not reported again; a file that could not
- * load is a failure of its own.
+ * load is a failure of its own. What the balance tests measured comes with it: `balance` of the whole game and
+ * `slices` of part of it (see `TESTS_SECTION`).
  */
 export function readTap(text, { root = '', names = new Map() } = {}) {
   const lines = String(text || '').split(/\r?\n/);
   const failed = [];
-  // What a balance test measured, as it printed with `t.diagnostic('balance ' + JSON.stringify({ ... }))`.
+  // What a balance test measured, as it printed with `t.diagnostic('balance ' + JSON.stringify({ ... }))` for the whole
+  // game, or with `t.diagnostic('slice ' + …)` for part of it: a deckbuilder's tests that played 2 of its 8 stages had
+  // shown as its balance, and hid the whole-game test that found every loss on its last encounter.
   const balance = [];
+  const slices = [];
   let passed = 0;
   let failures = 0;
   for (let i = 0; i < lines.length; i++) {
-    const measured = /^\s*# balance (\{.*\})\s*$/.exec(lines[i]);
-    if (measured && balance.length < 8) {
+    const measured = /^\s*# (balance|slice) (\{.*\})\s*$/.exec(lines[i]);
+    if (measured) {
+      const kept = measured[1] === 'balance' ? balance : slices;
       try {
-        const value = JSON.parse(measured[1]);
-        if (value && typeof value === 'object' && !Array.isArray(value)) balance.push(value);
+        const value = JSON.parse(measured[2]);
+        if (kept.length < 8 && value && typeof value === 'object' && !Array.isArray(value)) kept.push(value);
       } catch {}
       continue;
     }
@@ -170,7 +175,12 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
     }
     failed.push({ name: result[2].trim().replace(/\\\\/g, '/'), detail: detail.filter(Boolean).join('; ') });
   }
-  return { passed, failed: failures || failed.length ? failed : [], ...(balance.length ? { balance } : {}) };
+  return {
+    passed,
+    failed: failures || failed.length ? failed : [],
+    ...(balance.length ? { balance } : {}),
+    ...(slices.length ? { slices } : {})
+  };
 }
 
 /**
@@ -256,10 +266,14 @@ back. They import the game's rules and state from \`src/\` by relative paths end
 the view or Wing's hooks: keep the rules in modules that import no \`@egret/*\` value, as the recipes split them. Wing
 runs the tests after each milestone, with the game's files to read and nothing else, and sends you what failed.
 
-One of them is a balance test, once the game can be played to an end: it plays whole runs with the game's own AI or
-autoplay policy over a dozen seeds, through the pure rules, and asserts the targets design.md's 验收 sets (how long a
-run lasts, how often each side wins, how a resource grows). It prints what it measured, which Wing shows the creator:
-\`t.diagnostic('balance ' + JSON.stringify({ runs: 12, wins: 0.58, minutes: 4.2 }))\`.
+One of them is a balance test of the whole game, once the game can be played to an end. It plays the full content
+(every stage, level or encounter, not the first few) over a dozen seeds through the pure rules, with two policies of
+the game's own AI or autoplay: a strong one, and a casual one that plays as a new player does. It asserts the targets
+design.md's 验收 sets (how long a run lasts, how often each side wins, how a resource grows) and that the strong policy
+wins more than the casual one. It prints what it measured, a line for each policy, which Wing shows the creator first:
+\`t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, minutes: 4.2 }))\`. A test that
+measures part of the game, one stage or one fight, prints \`slice\` in place of \`balance\`; Wing shows it after the
+whole game's.
 `;
 
 /** What the agent is told of a game's tests: none written, or the ones that failed with what they expected. */
@@ -292,21 +306,60 @@ export function testsWanted(result) {
   return Boolean(result && (result.error || !result.files.length || result.failed.length));
 }
 
-/** What the balance tests measured, as the creator reads it: `runs 12 · wins 0.58 · minutes 4.2`; empty without any. */
-export function balanceLine(result) {
-  const measured = result?.balance;
-  if (!measured?.length) return '';
-  const parts = measured.slice(0, 3).map(entry =>
-    Object.entries(entry)
-      .filter(([, value]) => ['number', 'string', 'boolean'].includes(typeof value))
+/**
+ * What the balance tests leave unmeasured, as advice in `language` ('zh' for the creator, 'en' for the agent): no
+ * measurement of the whole game, only slices of it; or the whole game played with one policy, or with none named.
+ * Empty when the whole game was measured with two policies or more, or nothing was measured.
+ */
+export function balanceAdvice(result, language = 'en') {
+  const whole = result?.balance ?? [];
+  const slices = result?.slices ?? [];
+  const zh = language === 'zh';
+  if (!whole.length) {
+    if (!slices.length) return '';
+    return zh
+      ? '只测了游戏的片段，没有整局：建议写一个玩完全部内容的整局平衡测试'
+      : 'only slices of the game were measured, none of the whole game: a balance test that plays the full content is advised';
+  }
+  const policies = [
+    ...new Set(whole.map(entry => entry.policy).filter(policy => typeof policy === 'string' && policy))
+  ];
+  if (policies.length >= 2) return '';
+  return zh
+    ? `整局只用了一种策略${policies.length ? `（${policies[0].slice(0, 20)}）` : '（没有标明 policy）'}：建议再用一种休闲策略玩整局，并断言强策略赢得更多`
+    : `the whole game was played with one policy only${policies.length ? ` (${policies[0].slice(0, 20)})` : ', or with none named'}: playing it with a casual policy too, and asserting that the strong one wins more, is advised`;
+}
+
+/** One balance measurement as the creator reads it: its policy first, then a few of its values. */
+function measurementText(entry) {
+  const policy = typeof entry.policy === 'string' && entry.policy ? [`policy ${entry.policy.slice(0, 20)}`] : [];
+  return [
+    ...policy,
+    ...Object.entries(entry)
+      .filter(([key, value]) => key !== 'policy' && ['number', 'string', 'boolean'].includes(typeof value))
       .slice(0, 6)
       .map(
         ([key, value]) =>
           `${key} ${typeof value === 'number' ? Math.round(value * 100) / 100 : String(value).slice(0, 20)}`
       )
-      .join(' · ')
-  );
-  return `- **数值平衡**：${parts.join('；')}`;
+  ].join(' · ');
+}
+
+/**
+ * What the balance tests measured, as the creator reads it: the whole game first, `runs 12 · wins 0.58 · minutes 4.2`,
+ * then the slices of it, labelled, and advice when the whole game went unmeasured or was played with one policy
+ * (`balanceAdvice`); empty without any measurement.
+ */
+export function balanceLine(result) {
+  const whole = result?.balance ?? [];
+  const slices = result?.slices ?? [];
+  if (!whole.length && !slices.length) return '';
+  const parts = [
+    ...whole.slice(0, 3).map(entry => (slices.length ? `整局 ${measurementText(entry)}` : measurementText(entry))),
+    ...slices.slice(0, whole.length ? 2 : 3).map(entry => `片段 ${measurementText(entry)}`)
+  ];
+  const advice = balanceAdvice(result, 'zh');
+  return `- **数值平衡**：${parts.join('；')}${advice ? `（${advice}）` : ''}`;
 }
 
 /** What a test run reads as to the creator: `12 个全部通过`, or what failed or why none ran. */

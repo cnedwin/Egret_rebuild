@@ -155,8 +155,8 @@ async function pressButtons(page) {
  * Plays the stage at `url` in a `width` by `height` window and writes its pictures into `outDir`. Resolves with what
  * was seen: `shots` (the files and what each shows), `errors`, `fps`, `state` (the last `wing.state`), `events`,
  * `changed` (the share of the picture that differed between the first shot and the one under input, before any button
- * was pressed), `buttons` (those pressed, and whether the game answered) and `bootError`. With no browser, or when the
- * browser cannot run, it resolves with `skipped` and why.
+ * was pressed), `buttons` (those pressed, and whether the game answered), `names` (the names it used, `mergeNames`) and
+ * `bootError`. With no browser, or when the browser cannot run, it resolves with `skipped` and why.
  */
 export async function playtestGame({
   url,
@@ -279,6 +279,7 @@ export async function playtestGame({
       },
       [pictures[0], pictures[1]]
     );
+    const named = await usedNames(page);
     await page.close();
     const autoplay =
       autoplaySeconds > 0
@@ -346,6 +347,8 @@ export async function playtestGame({
       overlaps: [...overlaps.values()].slice(0, 8),
       promised: [...promised.values()].slice(0, 8),
       art: artOf(art),
+      // The names the game used while Wing played it and while it played itself, however its code wrote them.
+      names: mergeNames(named, autoplay?.names),
       ...(autoplay ? { autoplay } : {})
     };
   } catch (error) {
@@ -357,9 +360,10 @@ export async function playtestGame({
 
 /**
  * Whether each system of a plan was seen at work while the game played itself: the value its `check` names in
- * `wing.state` moved as the check says (`increases`, `decreases`, or by default `changes`). A system without a check
- * is not judged, nor one named in `later`, whose milestone is not built yet: it comes back `later`. Each comes back
- * with what was seen of its value.
+ * `wing.state` moved as the check says (`increases`, `decreases`, or by default `changes`). The value may be one the
+ * game reports inside a part of its state (`nested`): by its path, `resources.gold`, or by its own name when one path
+ * alone ends in it. A system without a check is not judged, nor one named in `later`, whose milestone is not built
+ * yet: it comes back `later`. Each comes back with what was seen of its value.
  */
 export function checkSystems(systems = [], autoplay = null, { later = [] } = {}) {
   return systems
@@ -369,8 +373,9 @@ export function checkSystems(systems = [], autoplay = null, { later = [] } = {})
       if (later.includes(system.name)) {
         return { name: system.name, key, expect, ok: false, later: true, saw: 'comes with a later milestone' };
       }
-      const seen = autoplay?.series?.[key];
-      if (!seen) return { name: system.name, key, expect, ok: false, saw: `${key} was not reported` };
+      const found = reportedValue(autoplay, key);
+      if (!found) return { name: system.name, key, expect, ok: false, saw: `${key} was not reported` };
+      const { seen } = found;
       const numeric = typeof seen.first === 'number';
       const ok =
         expect === 'increases'
@@ -378,8 +383,91 @@ export function checkSystems(systems = [], autoplay = null, { later = [] } = {})
           : expect === 'decreases'
             ? numeric && seen.min < seen.first
             : seen.changes > 0;
-      return { name: system.name, key, expect, ok, saw: `${key} ${seen.first} → ${seen.last}` };
+      return { name: system.name, key, expect, ok, saw: `${found.path} ${seen.first} → ${seen.last}` };
     });
+}
+
+/**
+ * How the value named `key` moved over a self-play, with the path it was found at: a part of `wing.state` itself, or a
+ * value inside one (`nested`), by its path or by its own name when one path alone ends in it: a game that keeps its
+ * state by the rows of its tables reports `{ resources: { gold: 5 } }`, and a check of `gold` reads it there. Null when
+ * the game reported no such value.
+ */
+function reportedValue(autoplay, key) {
+  const series = autoplay?.series?.[key];
+  if (series) return { path: key, seen: series };
+  const nested = autoplay?.nested || {};
+  if (nested[key]) return { path: key, seen: nested[key] };
+  const ending = Object.keys(nested).filter(path => path.endsWith('.' + key));
+  return ending.length === 1 ? { path: ending[0], seen: nested[ending[0]] } : null;
+}
+
+/**
+ * The values a game reported inside the parts of its `wing.state`, each by its path: `resources.gold` of
+ * `{ resources: { gold: 5 } }`, three levels deep and two hundred values at most. Lists are left as they are.
+ */
+export function nestedState(state) {
+  const out = {};
+  let count = 0;
+  const visit = (value, prefix, level) => {
+    for (const [key, inner] of Object.entries(value)) {
+      if (count >= 200) return;
+      const at = `${prefix}.${key}`;
+      if (inner && typeof inner === 'object') {
+        if (!Array.isArray(inner) && level < 3) visit(inner, at, level + 1);
+      } else if (['number', 'string', 'boolean'].includes(typeof inner)) {
+        out[at] = inner;
+        count++;
+      }
+    }
+  };
+  for (const [key, value] of Object.entries(state || {})) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) visit(value, key, 1);
+  }
+  return out;
+}
+
+/**
+ * Whether what a game reported says it shows the results of a run that has ended, where the player may still act:
+ * `phase` 'results', as the task asks a game to report on such a screen. A roguelite bought its lasting upgrades there,
+ * after its outcome, and a self-play that stopped at the outcome never saw them change.
+ */
+export function resultsPhase(state = {}) {
+  return String(state?.phase ?? '').toLowerCase() === 'results';
+}
+
+/** How long a self-play is still watched once it reports an end, so that what acts on the end screen is seen. */
+export const AFTER_END_MS = 4000;
+
+/** How long at most a self-play is watched after its end while it reports its results (`resultsPhase`). */
+export const RESULTS_MS = 10000;
+
+/** The names the game on `page` used since it opened (`getUsedNames` of the runtime); null when it cannot tell. */
+async function usedNames(page) {
+  return page.evaluate(() => window.__wingController?.getUsedNames?.() ?? null).catch(() => null);
+}
+
+/**
+ * The names two pages of a game used, together: the moments it noted, with how many times each, the sounds it played,
+ * the lines it said, the screens it registers and those registered as its front. Null when neither could tell.
+ */
+export function mergeNames(...reports) {
+  const given = reports.filter(report => report && typeof report === 'object');
+  if (!given.length) return null;
+  const moments = {};
+  for (const report of given) {
+    for (const [name, count] of Object.entries(report.moments || {})) {
+      moments[name] = (moments[name] || 0) + (Number(count) || 0);
+    }
+  }
+  const union = key => [...new Set(given.flatMap(report => (Array.isArray(report[key]) ? report[key] : [])))];
+  return {
+    moments,
+    sounds: union('sounds'),
+    voices: union('voices'),
+    scenes: union('scenes'),
+    fronts: union('fronts')
+  };
 }
 
 /** Whether what a game reported says it has ended: an outcome, a winner, or the end scene. */
@@ -488,7 +576,8 @@ async function settle(page, ms = 1500) {
 
 /**
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
- * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
+ * twice a second for up to `seconds`, or until it reports an end and `AFTER_END_MS` after it, longer while it shows its
+ * results (`resultsPhase`, up to `RESULTS_MS`). Keeps a picture of where it got to.
  */
 /** Words of Chinese, as a screen shown in English should not hold. */
 const HAN = /\p{Script=Han}/u;
@@ -672,6 +761,18 @@ async function selfPlay(
     const samples = [];
     const started = Date.now();
     let ended = false;
+    // Once the self-play reports an end, it is watched for a few seconds more, and as long as it shows its results:
+    // a roguelite bought its lasting upgrades on its results screen, and a self-play that stopped at the outcome never
+    // saw them change. Its end is pictured as it first shows, and the last report of an end is its outcome.
+    let endedAt = 0;
+    let finalState = null;
+    let endPicture = null;
+    let endMoments = null;
+    const watching = () => {
+      if (!ended) return Date.now() - started < seconds * 1000;
+      const since = Date.now() - endedAt;
+      return since < AFTER_END_MS || (since < RESULTS_MS && resultsPhase(samples.at(-1)));
+    };
     // Each screen the game shows while it plays itself, by the scene it reports or the one `wing.scenes` holds, and a
     // picture of the first few the first time each shows.
     const scenes = [];
@@ -692,7 +793,7 @@ async function selfPlay(
     // its end screen, and four pictures of a still screen read as a game in which nothing moves.
     let moments = null;
     const motionAt = started + Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
-    while (Date.now() - started < seconds * 1000) {
+    while (watching()) {
       await page.waitForTimeout(500);
       const now = await page.evaluate(() => {
         const controller = window.__wingController;
@@ -705,6 +806,14 @@ async function selfPlay(
       });
       const { state } = now;
       samples.push(state);
+      if (ended) {
+        // After its end the game is only watched: what it reports and the screens it shows.
+        if (now.scene) reached.add(now.scene);
+        const scene = typeof state.scene === 'string' && state.scene ? state.scene : now.scene;
+        if (scene && !scenes.includes(scene)) scenes.push(scene);
+        if (endedState(state)) finalState = state;
+        continue;
+      }
       // The models of the screens it goes through, read as they come: its end screen may show none of them.
       if (samples.length % 4 === 1) {
         const kept = await collectModels(page);
@@ -743,7 +852,15 @@ async function selfPlay(
       if (at > settledAt && fps > 0) lowestFps = lowestFps ? Math.min(lowestFps, fps) : fps;
       if (endedState(state)) {
         ended = true;
-        break;
+        finalState = state;
+        // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash,
+        // dimmed all over, as the end is read the moment it is reported.
+        await settle(page);
+        endPicture = await page.screenshot();
+        await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
+        if (!moments) endMoments = await fourMoments(page);
+        endedAt = Date.now();
+        continue;
       }
       if (!moments && at >= motionAt) {
         moments = await fourMoments(page);
@@ -764,19 +881,22 @@ async function selfPlay(
       (window.__wingController?.wing?.scenes?.list?.() || []).map(scene => String(scene.id))
     );
     for (const id of await page.evaluate(() => [...(window.__wingPlaytestScenes || [])])) reached.add(id);
-    // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash, dimmed
-    // all over, as the end is read the moment it is reported.
-    if (ended) await settle(page);
     // Four moments of the self-play a sixth of a second apart, in one picture: stills hide what moves, and a game whose
     // characters stand frozen looked as finished as one that lives. A self-play that ended before they were taken
     // shows its end, whose movement is not judged. Then what the game did to answer its player.
     const playing = Boolean(moments);
-    const motion = motionSheet(moments ?? (await fourMoments(page)), path.join(outDir, '8-motion.png'));
+    const motion = motionSheet(moments ?? endMoments ?? (await fourMoments(page)), path.join(outDir, '8-motion.png'));
     const answered = await page.evaluate(() => window.__wingController?.getFeelReport?.() ?? null).catch(() => null);
     const feel = answered ? feelOf(answered, playing ? motion.moved : null) : null;
+    // The end as it first showed, or where the self-play got to when its time was up.
     const file = path.join(outDir, '4-autoplay.png');
-    await page.screenshot({ path: file });
-    await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
+    if (endPicture) fs.writeFileSync(file, endPicture);
+    else {
+      await page.screenshot({ path: file });
+      await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
+    }
+    const pictured = Math.round(((endPicture ? endedAt : Date.now()) - started) / 1000);
+    const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
     const models = await inspectModels(page, { outDir, style, played: world || file }).catch(() => null);
@@ -792,14 +912,18 @@ async function selfPlay(
           skipped: String(error?.message || error).split('\n')[0]
         }))
       : null;
+    const nested = stateSeries([firstState, ...samples].map(nestedState));
     return {
       ...(journey ? { journey } : {}),
       seconds: elapsed,
       samples: samples.length,
       // From the first value the game reported of each part of its state: one moved before the first sample counts.
       series: stateSeries([firstState, ...samples]),
+      // The values inside the parts of its state, by their paths (`nestedState`).
+      ...(Object.keys(nested).length ? { nested } : {}),
       ended,
-      final: samples.at(-1) || {},
+      final: finalState || samples.at(-1) || {},
+      ...(names ? { names } : {}),
       errors: ownErrors,
       scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
       unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
@@ -824,7 +948,7 @@ async function selfPlay(
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
-        says: `after about ${elapsed} seconds of the game playing itself (wing.autoplay)`,
+        says: `after about ${pictured} seconds of the game playing itself (wing.autoplay)${endPicture ? ', as its end showed' : ''}`,
         file
       }
     };
