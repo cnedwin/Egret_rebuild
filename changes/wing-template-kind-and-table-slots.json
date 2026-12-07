@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Wing reads the template of a new game's own kind, and keeps the pictures its tables name",
+    "body": "When several official templates grow from one skeleton, a new game now reads the one closest to its own kind. A picture or model slot a row of a game's tables names is kept when the code draws it through a name in a variable, so a data-driven game no longer loses art that its tables list."
+  },
+  "zh": {
+    "title": "Wing 为新游戏挑同类模板作参考，并保留数据表里写到的图片",
+    "body": "同一个骨架有几个官方模板时，新游戏会参考和它最接近的那个。数据表里写到的图片和模型槽位，代码用变量里的名字取用时也会保留，数据驱动的游戏不再因此丢失表里列出的美术。"
+  }
+}

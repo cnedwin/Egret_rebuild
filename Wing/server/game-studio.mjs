@@ -39,7 +39,7 @@ import {
 } from './game-review.mjs';
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
-import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
+import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
@@ -149,10 +149,22 @@ const TEMPLATE_FILES = [
 ];
 
 /**
- * Copies the official template that is the example of the skeleton `name` into `dir`, under a folder of its id, and
- * returns `{ id, title }`; null when no template is the example of that skeleton.
+ * How far down the new game's kinds `genres` (Wing's reading of its brief, the likeliest first) the template's own kind
+ * comes: its `gameGenre` and the kinds its brief reads as. Infinity when they share none.
  */
-export function copyTemplateExample(dir, name, root = TEMPLATES) {
+function templateFit(meta, genres) {
+  const own = new Set([meta.gameGenre, ...classifyGenres(meta.brief || '')].filter(Boolean));
+  const at = genres.findIndex(genre => own.has(genre));
+  return at < 0 ? Infinity : at;
+}
+
+/**
+ * Copies the official template that is the example of the skeleton `name` into `dir`, under a folder of its id, and
+ * returns `{ id, title }`; null when no template is the example of that skeleton. When several are, the one whose kind
+ * comes first among the new game's `genres` is copied (a platformer reads the platformer of the level skeleton, a
+ * puzzle its puzzle); of equal fit, or with no kind in common, the first by id.
+ */
+export function copyTemplateExample(dir, name, root = TEMPLATES, genres = []) {
   if (!name) return null;
   let entries = [];
   try {
@@ -160,11 +172,17 @@ export function copyTemplateExample(dir, name, root = TEMPLATES) {
   } catch {
     return null;
   }
+  const candidates = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
+    const meta = readJson(path.join(root, entry.name, 'wing.project.json'));
+    if (meta?.exampleOf === name) candidates.push({ entry, meta, fit: templateFit(meta, genres) });
+  }
+  // A stable sort keeps the order by id among templates of equal fit (Infinity included, so no subtraction).
+  const best = candidates.sort((a, b) => (a.fit === b.fit ? 0 : a.fit < b.fit ? -1 : 1))[0];
+  if (best) {
+    const { entry, meta } = best;
     const from = path.join(root, entry.name);
-    const meta = readJson(path.join(from, 'wing.project.json'));
-    if (meta?.exampleOf !== name) continue;
     const to = path.join(dir, entry.name);
     for (const part of TEMPLATE_PARTS) {
       if (fs.existsSync(path.join(from, part))) {
@@ -980,7 +998,9 @@ export function prepareStudioWorkspace({
   const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
   if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
   // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
-  const example = started ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates) : null;
+  const example = started
+    ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, classifyGenres(brief))
+    : null;
   writeModelKit(dir, { mode });
   const task = studioTask({
     mode,
