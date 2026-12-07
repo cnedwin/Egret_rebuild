@@ -3270,7 +3270,10 @@ test('of several templates grown from one skeleton, a new game reads the one of 
   const templates = tempDir(t, 'templates-of-levels');
   const make = (id, meta) => {
     fs.mkdirSync(path.join(templates, id, 'src'), { recursive: true });
-    fs.writeFileSync(path.join(templates, id, 'wing.project.json'), JSON.stringify({ id, exampleOf: 'levels', ...meta }));
+    fs.writeFileSync(
+      path.join(templates, id, 'wing.project.json'),
+      JSON.stringify({ id, exampleOf: 'levels', ...meta })
+    );
   };
   make('a-glass-puzzle', { title: '光路', gameGenre: 'puzzle', brief: '一款解谜游戏：转动镜子让光照亮每块水晶' });
   make('b-paper-hero', { title: '纸侠', gameGenre: 'platformer', brief: '一款横版闯关平台跳跃游戏：跑、跳、二段跳' });
