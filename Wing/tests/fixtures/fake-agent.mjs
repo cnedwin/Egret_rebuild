@@ -11,6 +11,28 @@ process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) specification += chunk;
 
 const args = process.argv.slice(2);
+// Asked to run a command in its sandbox (`codex sandbox … -C <folder> -- <command>`), as Wing checks Codex's sandbox
+// before a build, it runs the command in that folder, writing its arguments to FAKE_AGENT_SANDBOX_LOG. With
+// FAKE_AGENT_SANDBOX=broken it fails as Codex's Windows sandbox did once its setup broke. This call is not logged with
+// the agent's turns.
+if (args[0] === 'sandbox') {
+  if (process.env.FAKE_AGENT_SANDBOX_LOG)
+    fs.appendFileSync(process.env.FAKE_AGENT_SANDBOX_LOG, JSON.stringify(args) + '\n');
+  if (process.env.FAKE_AGENT_SANDBOX === 'broken') {
+    process.stderr.write(
+      'windows sandbox failed: orchestrator_helper_exit_nonzero: setup helper exited with status Some(1)\n'
+    );
+    process.exit(1);
+  }
+  const { spawnSync } = await import('node:child_process');
+  const command = args.slice(args.indexOf('--') + 1);
+  const ran = spawnSync(command[0], command.slice(1), {
+    cwd: args[args.indexOf('-C') + 1],
+    stdio: 'ignore',
+    windowsHide: true
+  });
+  process.exit(ran.status ?? 1);
+}
 if (process.env.FAKE_AGENT_LOG) {
   // The pictures Codex is handed with --image, and how large each file is while the agent runs (-1: missing).
   const pictures = args.flatMap((arg, index) =>
@@ -32,6 +54,13 @@ const mode = process.env.FAKE_AGENT_MODE;
 if (mode === 'fail') {
   process.stderr.write('starting\nUsage limit reached for this account\n');
   process.exit(3);
+}
+// Codex after its Windows sandbox broke: every run ends before any turn, saying why on standard error.
+if (mode === 'sandbox-fail') {
+  process.stderr.write(
+    'windows sandbox failed: orchestrator_helper_exit_nonzero: setup helper exited with status Some(1)\n'
+  );
+  process.exit(1);
 }
 
 // Claude Code that is not signed in says so on standard output, not on standard error.
@@ -84,19 +113,27 @@ if (specification.startsWith('You are the lead designer and the QA lead')) {
 // (WING_STUDIO_RECORD), it replays them: a session that begins with a new game replays the replay's `create` turns,
 // one that begins with an edit its `grow` turns. Each call writes the next turn's files into its folder as the agent
 // wrote them, a byte order mark and CRLF line ends included, removes what it removed, puts a small picture where it
-// drew one, and answers as it answered. A call after the last turn changes nothing.
+// drew one, and answers as it answered. A call asked something other than the next turn was (a check Wing has added
+// since the recording) changes nothing and leaves that turn for the call that asks it; so does a call after the last.
 if (studio && process.env.FAKE_AGENT_REPLAY) {
   const resumed = args.includes('resume') || args.includes('--resume');
   const progress = `${process.env.FAKE_AGENT_LOG}.replay.json`;
   const at = resumed && fs.existsSync(progress) ? JSON.parse(fs.readFileSync(progress, 'utf8')) : null;
   const part = at ? at.part : specification.includes('# Change this game in Egret Wing') ? 'grow' : 'create';
   const index = at ? at.index + 1 : 1;
-  fs.writeFileSync(progress, JSON.stringify({ part, index }));
   const recording = `${process.env.FAKE_AGENT_REPLAY}/${part}`;
   const told = `${recording}/turn-${index}.json`;
+  const asked =
+    specification
+      .split('\n')
+      .find(line => line.trim())
+      ?.trim() ?? '';
+  const next = fs.existsSync(told) ? JSON.parse(fs.readFileSync(told, 'utf8')) : null;
+  const matches = next && next.asked.trim() === asked;
+  fs.writeFileSync(progress, JSON.stringify({ part, index: matches ? index : index - 1 }));
   let reply = 'DONE';
-  if (fs.existsSync(told)) {
-    const turn = JSON.parse(fs.readFileSync(told, 'utf8'));
+  if (matches) {
+    const turn = next;
     for (const name of turn.written) {
       let bytes = fs.readFileSync(`${recording}/turn-${index}/${name}`);
       if (turn.crlf?.includes(name)) bytes = Buffer.from(bytes.toString('utf8').replace(/\n/g, '\r\n'));
@@ -146,7 +183,19 @@ if (studio) {
   const editing = specification.includes('# Change this game in Egret Wing');
   let reply = 'DONE';
   let drawn = null;
-  if (editing && !resumed && specification.includes('Build milestone 2 of 2 of plan.json')) {
+  // With FAKE_AGENT_NO_WORKSPACE=n, the first n requests for a milestone are answered as Codex answered every turn
+  // after its sandbox broke, and change nothing.
+  const blocked = () => {
+    if (!process.env.FAKE_AGENT_NO_WORKSPACE || !/^MILESTONE \d+ of/.test(specification.trim())) return false;
+    const counter = `${process.env.FAKE_AGENT_LOG}.no-workspace`;
+    const seen = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0;
+    if (seen >= Number(process.env.FAKE_AGENT_NO_WORKSPACE)) return false;
+    fs.writeFileSync(counter, String(seen + 1));
+    return true;
+  };
+  if (blocked()) {
+    reply = '本机工作区启动失败，无法打开工程。';
+  } else if (editing && !resumed && specification.includes('Build milestone 2 of 2 of plan.json')) {
     // Asked for the next milestone of its plan, it adds it to the game.
     fs.appendFileSync('src/main.ts', '// milestone 2: the tide\n');
     reply = '涨潮会把人赶回岸上';

@@ -15,6 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { failCurrentBuild } from './build-jobs.mjs';
 
 function runProcessCapture(exe, args, timeoutMs = 120_000) {
   return new Promise(resolve => {
@@ -251,12 +252,20 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
     return next;
   }
 
+  /**
+   * Records an error no code caught, and Wing carries on. An error thrown while a build worked (it carries the build
+   * through `AsyncLocalStorage`) also ends that build with the error: an exception in the handler that ends an agent's
+   * turn had left a build "running" for three hours, waiting for a turn that would never end.
+   */
   function recordShieldedError(kind, err) {
     shieldedExceptions++;
     const msg = err?.stack || err?.message || String(err);
     lastCrashSummary = `[${new Date().toISOString()}] [${kind}] ${String(err?.message || err).slice(0, 180)}`;
     try {
       fs.appendFileSync(crashLogPath, `${lastCrashSummary}\n${msg}\n\n`, 'utf8');
+    } catch {}
+    try {
+      failCurrentBuild(err, kind);
     } catch {}
   }
 

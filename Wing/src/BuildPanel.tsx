@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 /** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
 export interface BuildSnapshot {
@@ -8,7 +8,7 @@ export interface BuildSnapshot {
   kindName: string;
   projectId: string | null;
   title: string;
-  state: 'running' | 'stopping' | 'done' | 'failed' | 'stopped' | 'interrupted';
+  state: 'running' | 'stopping' | 'paused' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'stalled';
   startedAt: number;
   updatedAt: number;
   endedAt: number | null;
@@ -29,6 +29,13 @@ export interface BuildSnapshot {
   notes: { at: number; text: string }[];
   plan: { text: string; done: boolean }[] | null;
   shots: { label: string; picture: string | null }[];
+  /** Why a paused build waits, and what to do before it goes on. */
+  pause?: { cause: string; message: string; at: number } | null;
+  /** Whether a build that did not finish can be taken up again from its working folder, and by which build it was. */
+  resumable?: boolean;
+  resumedBy?: string;
+  /** How large the log of the agent's session has grown, in bytes. */
+  sessionBytes?: number;
 }
 
 export interface BuildList {
@@ -36,7 +43,39 @@ export interface BuildList {
   recent: BuildSnapshot[];
 }
 
-export const RUNNING_STATES = new Set(['running', 'stopping']);
+/** The states of a build at work, a paused one among them: it holds its project and is shown with its view. */
+export const RUNNING_STATES = new Set(['running', 'stopping', 'paused']);
+
+/**
+ * 继续这次制作: a paused build goes on where it paused; one that did not finish is taken up from its working folder. The
+ * server tells of the build as it goes on (`build-updated`); a build taken up again may run for hours, so the answer
+ * is not waited for here. Resolves with what the server said at once when it refused.
+ */
+export async function resumeBuild(build: BuildSnapshot): Promise<string | null> {
+  const asked = fetch(`/api/builds/${encodeURIComponent(build.id)}/resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  if (build.state !== 'paused') {
+    // The answer of a build taken up again comes when the game is built; only a refusal comes at once.
+    const quick = await Promise.race([asked, new Promise<null>(resolve => setTimeout(() => resolve(null), 3000))]);
+    if (!quick || quick.ok) return null;
+    const data = await quick.json().catch(() => ({}));
+    return data.error || '没能继续这次制作';
+  }
+  const res = await asked;
+  if (res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  return data.error || '没能继续这次制作';
+}
+
+/** A size in bytes as the creator reads it: 180 MB. */
+function spokenBytes(bytes: number) {
+  return bytes >= 1024 * 1024
+    ? `${Math.round(bytes / (1024 * 1024))} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 /** The stages of a build, in order, as the creator reads them. */
 const STAGES: [string, string][] = [
@@ -94,6 +133,7 @@ export function buildHeadline(build: BuildSnapshot) {
       ? ` · 第 ${build.milestone.index}/${build.milestone.total} 步`
       : '';
   if (build.state === 'stopping') return '正在停止';
+  if (build.state === 'paused') return `已暂停 · ${build.stageName}${step}`;
   return `${build.stageName}${step}`;
 }
 
@@ -104,6 +144,7 @@ const QUIET_MS = 60_000;
  * A build while it runs: its stages in order with the current one marked, the steps of its plan, how long it has
  * taken and how long the rest may take, the agent with its model and effort, what the agent reports, the latest
  * playtest's pictures, and a button to stop it. Before the server has told of the build, `fallback` says what began.
+ * A paused build says why and what to do, with a button that resumes it (`onResume`, `resumeBuild` by default).
  */
 export function BuildView({
   build,
@@ -112,6 +153,7 @@ export function BuildView({
   hint,
   testId,
   onStop,
+  onResume,
   modelName = slug => slug,
   startedAt
 }: {
@@ -121,23 +163,32 @@ export function BuildView({
   hint?: ReactNode;
   testId: string;
   onStop?: (build: BuildSnapshot) => void;
+  onResume?: (build: BuildSnapshot) => void;
   modelName?: (slug: string) => string;
   /** When the request began, for the clock before the server has told of the build. */
   startedAt?: number;
 }) {
+  const [refused, setRefused] = useState('');
+  const resume = (target: BuildSnapshot) => {
+    setRefused('');
+    if (onResume) onResume(target);
+    else void resumeBuild(target).then(error => setRefused(error || ''));
+  };
   const began = build?.startedAt ?? startedAt ?? now;
   const stages = build ? stagesOf(build) : STAGES.slice(0, 1);
   const currentAt = stages.findIndex(([key]) => key === (build?.stage ?? 'prepare'));
   const plan = build?.plan ?? null;
   const planNext = plan ? plan.findIndex(entry => !entry.done) : -1;
   const steps = build?.milestone;
-  const quiet = build ? now - build.updatedAt > QUIET_MS : false;
+  const paused = build?.state === 'paused';
+  const quiet = build && !paused ? now - build.updatedAt > QUIET_MS : false;
   const works = build?.agent
     ? [
         build.agent,
         build.model ? modelName(build.model) : '',
         build.effort ? `思考强度 ${EFFORT_NAMES[build.effort] ?? build.effort}` : '',
-        build.turns > 1 ? `第 ${build.turns} 轮` : ''
+        build.turns > 1 ? `第 ${build.turns} 轮` : '',
+        build.sessionBytes ? `会话记录 ${spokenBytes(build.sessionBytes)}` : ''
       ]
         .filter(Boolean)
         .join(' · ')
@@ -171,6 +222,13 @@ export function BuildView({
       <div className="agent-run-bar" aria-hidden="true">
         <span />
       </div>
+      {paused && build && (
+        <div className="build-paused" data-testid={`${testId}-paused`} role="alert">
+          <strong>已暂停</strong>
+          <p>{build.pause?.message || build.detail}</p>
+          {refused && <p className="build-refused">{refused}</p>}
+        </div>
+      )}
       {timing && (
         <div className="agent-run-meta" data-testid={`${testId}-timing`}>
           {timing}
@@ -245,9 +303,14 @@ export function BuildView({
           )}
         </div>
       )}
-      {(hint || (build && onStop)) && (
+      {(hint || (build && onStop) || paused) && (
         <div className="build-foot">
           {hint && <div className="agent-run-hint">{hint}</div>}
+          {build && paused && (
+            <button type="button" className="primary" data-testid={`${testId}-resume`} onClick={() => resume(build)}>
+              继续这次制作
+            </button>
+          )}
           {build && onStop && RUNNING_STATES.has(build.state) && (
             <button
               type="button"
@@ -264,8 +327,37 @@ export function BuildView({
   );
 }
 
-/** The topbar's sign of the builds under way: how many, and where the first one is. */
-export function BuildsChip({ running, now, onOpen }: { running: BuildSnapshot[]; now: number; onOpen: () => void }) {
+/**
+ * The topbar's sign of the builds under way: how many, and where the first one is. With none under way, a build that
+ * did not finish and can be taken up again (`resumable`) is told, so that its 继续这次制作 can be reached.
+ */
+export function BuildsChip({
+  running,
+  resumable = [],
+  now,
+  onOpen
+}: {
+  running: BuildSnapshot[];
+  resumable?: BuildSnapshot[];
+  now: number;
+  onOpen: () => void;
+}) {
+  if (!running.length && resumable.length) {
+    return (
+      <button
+        type="button"
+        className="builds-chip"
+        data-testid="builds-chip-resumable"
+        onClick={onOpen}
+        title="有没做完的制作可以接着做"
+      >
+        <span className="builds-chip-short">继续</span>
+        <span className="builds-chip-text">
+          {resumable.length > 1 ? `${resumable.length} 次制作可以继续` : '有一次制作可以继续'}
+        </span>
+      </button>
+    );
+  }
   if (!running.length) return null;
   const first = running[0];
   return (
@@ -285,17 +377,20 @@ const ENDED: Record<string, string> = {
   done: '完成',
   failed: '失败',
   stopped: '已停止',
-  interrupted: '中断'
+  interrupted: '中断',
+  stalled: '卡住'
 };
 
 /**
  * Every build Wing knows of: those under way, each with its whole view and its stop button, and those that ended,
- * with how they ended, how long they took and the game they made or changed.
+ * with how they ended, how long they took and the game they made or changed. A new game's build that did not finish
+ * and left its working folder offers 继续这次制作 (`onResume`, `resumeBuild` by default).
  */
 export function BuildsList({
   builds,
   now,
   onStop,
+  onResume,
   onOpenProject,
   projectTitle,
   modelName
@@ -303,10 +398,22 @@ export function BuildsList({
   builds: BuildList;
   now: number;
   onStop: (build: BuildSnapshot) => void;
+  onResume?: (build: BuildSnapshot) => void;
   onOpenProject: (projectId: string) => void;
   projectTitle: (projectId: string) => string | null;
   modelName?: (slug: string) => string;
 }) {
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const resume = (build: BuildSnapshot) => {
+    if (onResume) {
+      onResume(build);
+      return;
+    }
+    setRefused(current => ({ ...current, [build.id]: '' }));
+    void resumeBuild(build).then(error => {
+      if (error) setRefused(current => ({ ...current, [build.id]: error }));
+    });
+  };
   return (
     <div className="builds-list" data-testid="builds-list">
       {builds.running.length === 0 && <p className="builds-empty">现在没有正在进行的构建。</p>}
@@ -328,6 +435,7 @@ export function BuildsList({
             fallback="正在准备…"
             testId={`build-${build.id}`}
             onStop={onStop}
+            onResume={onResume}
             modelName={modelName}
           />
         </section>
@@ -342,6 +450,7 @@ export function BuildsList({
                 <span className="builds-recent-title">
                   {build.kindName}：{build.title || projectTitle(build.projectId || '') || '未命名'}
                   {build.error ? <small>{build.error}</small> : null}
+                  {refused[build.id] ? <small className="build-refused">{refused[build.id]}</small> : null}
                 </span>
                 <span className="builds-recent-time">
                   {build.endedAt
@@ -353,6 +462,16 @@ export function BuildsList({
                 {build.state === 'done' && build.projectId && projectTitle(build.projectId) && (
                   <button type="button" onClick={() => onOpenProject(build.projectId!)}>
                     打开
+                  </button>
+                )}
+                {build.resumable && (
+                  <button
+                    type="button"
+                    data-testid={`build-recent-${build.id}-resume`}
+                    title="把这次中断的制作接管为项目，并接着搭建还没做完的步骤"
+                    onClick={() => resume(build)}
+                  >
+                    继续这次制作
                   </button>
                 )}
               </li>

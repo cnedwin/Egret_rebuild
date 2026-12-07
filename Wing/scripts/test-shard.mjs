@@ -25,7 +25,9 @@ const FILE_SECONDS = {
   'asset-slots.test.mjs': 12,
   'wing-e2e.test.mjs': 12,
   // Estimated, not yet measured on the runner: two turns wait out the three seconds after their agent exits.
-  'agent-processes.test.mjs': 11
+  'agent-processes.test.mjs': 11,
+  // Estimated from a Windows run of 31 s: stand-in agents, engine checks, a JPEG decoded and two builds in the browser.
+  'studio-reliability.test.mjs': 30
 };
 const OTHER_FILE_SECONDS = 4;
 

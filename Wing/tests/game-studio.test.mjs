@@ -91,6 +91,11 @@ function tempDir(t, name) {
   return dir;
 }
 
+/** A picture an agent was shown, by its name: a large one is shown as a small JPEG of it (`pictureForAgent`). */
+function shownName(file) {
+  return path.basename(file).replace(/\.(?:png|jpg)$/i, '');
+}
+
 /** A PNG of `size` pixels a side: magenta around a blue middle. */
 function magentaPicture(size = 8) {
   const rgba = Buffer.alloc(size * size * 4);
@@ -1130,13 +1135,36 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
     studioFreshSessions: true
   });
   const { agents, ...studio } = saved.byokStatus.studio;
-  assert.deepEqual(studio, { on: false, reviewRounds: 3, autoplaySeconds: 40, freshSessions: true });
+  // The stall time and Codex's sandbox mode keep their defaults until they are set (tests/studio-reliability.test.mjs).
+  assert.deepEqual(studio, {
+    on: false,
+    reviewRounds: 3,
+    autoplaySeconds: 40,
+    freshSessions: true,
+    stallMinutes: 20,
+    codexSandbox: 'auto'
+  });
   // Each agent's models and efforts, phase by phase, come with the settings (tests/agent-models.test.mjs).
   assert.deepEqual(Object.keys(agents), ['codex', 'claude']);
   // Out of range, a setting is held to its bounds; one left out keeps what was saved.
-  const bounded = await wing.call('/api/byok', { studio: true, studioReviewRounds: 9, studioAutoplaySeconds: 600 });
+  const bounded = await wing.call('/api/byok', {
+    studio: true,
+    studioReviewRounds: 9,
+    studioAutoplaySeconds: 600,
+    studioStallMinutes: 999,
+    codexSandbox: 'unelevated'
+  });
   const { agents: _, ...held } = bounded.byokStatus.studio;
-  assert.deepEqual(held, { on: true, reviewRounds: 4, autoplaySeconds: 60, freshSessions: true });
+  assert.deepEqual(held, {
+    on: true,
+    reviewRounds: 4,
+    autoplaySeconds: 60,
+    freshSessions: true,
+    stallMinutes: 240,
+    codexSandbox: 'unelevated'
+  });
+  // A mode Wing does not know keeps the one saved.
+  assert.equal((await wing.call('/api/byok', { codexSandbox: 'none' })).byokStatus.studio.codexSandbox, 'unelevated');
   const off = await wing.call('/api/byok', { studioFreshSessions: false });
   assert.equal(off.byokStatus.studio.freshSessions, false);
 
@@ -1852,7 +1880,7 @@ test('what an agent wrote is read with or without a byte order mark, and picture
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(
     path.join(dir, 'plan.json'),
-    '﻿' +
+    '\uFEFF' +
       JSON.stringify({
         milestones: [{ title: '首战' }],
         systems: [
@@ -1861,7 +1889,7 @@ test('what an agent wrote is read with or without a byte order mark, and picture
         ]
       })
   );
-  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), '﻿export {};\n');
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), '\uFEFFexport {};\n');
   assert.equal(readStudioPlan(dir).milestones[0].title, '首战');
   stripByteOrderMarks(dir);
   assert.equal(fs.readFileSync(path.join(dir, 'plan.json'))[0], 0x7b);
@@ -2368,16 +2396,20 @@ function plannedGame(dir) {
 /**
  * A stand-in for an agent that keeps its sessions as Codex does: a turn without `resume` begins a new one, and each
  * turn is kept with the session it continued (`resume`), the session it answered with and the pictures it was shown.
+ * Each turn changes the game in `dir`, as a turn that did work does: Wing does not count a turn that changed nothing.
  * `answer(prompt, index)` may answer a turn otherwise.
  */
-function sessionAgent(answer = () => null) {
+function sessionAgent(answer = () => null, dir = null) {
   const turns = [];
   let made = 0;
   const run = async (prompt, { resume = '', images = [] } = {}) => {
     const session = resume || `s${++made}`;
     const index = turns.length;
     turns.push({ prompt, resume, session, images: images.map(file => path.basename(file)) });
-    return answer(prompt, index) || { ok: true, text: index ? '好了' : 'PLANNED', session };
+    const answered = answer(prompt, index);
+    if (answered) return answered;
+    if (dir) fs.appendFileSync(path.join(dir, 'src', 'main.ts'), `// turn ${index}\n`);
+    return { ok: true, text: index ? '好了' : 'PLANNED', session };
   };
   return { run, turns };
 }
@@ -2404,7 +2436,7 @@ async function runPlanned(dir, run, options = {}) {
 test('with fresh sessions each milestone is a session of its own, which its checks continue', async t => {
   const dir = tempDir(t, 'studio-fresh');
   plannedGame(dir);
-  const { run, turns } = sessionAgent();
+  const { run, turns } = sessionAgent(undefined, dir);
   const outcome = await runPlanned(dir, run, { freshSessions: true });
   assert.equal(outcome.ok, true, outcome.error);
   assert.deepEqual(
@@ -2450,7 +2482,7 @@ test('with fresh sessions each milestone is a session of its own, which its chec
 test('without fresh sessions one session runs the whole build, and every turn is shown the style picture', async t => {
   const dir = tempDir(t, 'studio-one-session');
   plannedGame(dir);
-  const { run, turns } = sessionAgent();
+  const { run, turns } = sessionAgent(undefined, dir);
   const outcome = await runPlanned(dir, run);
   assert.equal(outcome.ok, true, outcome.error);
   assert.deepEqual(
@@ -2473,7 +2505,7 @@ test('a milestone whose agent crashed is built again in a new session, and one t
   // Crashed once: the milestone is built again in a session of its own, from the journal.
   const once = tempDir(t, 'studio-crash-once');
   plannedGame(once);
-  const retried = sessionAgent((prompt, index) => (index === 3 ? crash : null));
+  const retried = sessionAgent((prompt, index) => (index === 3 ? crash : null), once);
   const built = await runPlanned(once, retried.run, { freshSessions: true });
   assert.equal(built.ok, true, built.error);
   assert.deepEqual(
@@ -2496,7 +2528,7 @@ test('a milestone whose agent crashed is built again in a new session, and one t
   // Crashed twice: the milestone is left, the next is built, and the reply says which failed and why.
   const twice = tempDir(t, 'studio-crash-twice');
   plannedGame(twice);
-  const failing = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null));
+  const failing = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null), twice);
   const left = await runPlanned(twice, failing.run, { freshSessions: true });
   assert.equal(left.ok, true, left.error);
   assert.deepEqual(
@@ -2531,7 +2563,7 @@ test('a milestone whose agent crashed is built again in a new session, and one t
   // Without fresh sessions a failed milestone ends the milestones, as before.
   const before = tempDir(t, 'studio-crash-before');
   plannedGame(before);
-  const stopped = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null));
+  const stopped = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null), before);
   const ended = await runPlanned(before, stopped.run);
   assert.equal(ended.ok, true, ended.error);
   assert.deepEqual(
@@ -3551,10 +3583,10 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   const second = agent.calls().find(call => call.specification.startsWith('MILESTONE 2 of 2'));
   assert.match(second.specification, /HOW THE GAME LOOKS NOW\. Wing ran your game in a browser/);
   // Three pictures of it played as a new player would, one of it playing itself, and from the walk after the
-  // self-play one of it in English and one on a phone.
+  // self-play one of it in English and one on a phone. A large one is shown as a small JPEG of it.
   assert.deepEqual(
-    second.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
+    second.pictures.map(picture => shownName(picture.file)),
+    ['1-opening', '2-playing', '3-later', '4-autoplay', '8-motion', '7-language', '9-phone']
   );
   for (const picture of second.pictures) assert.ok(picture.bytes > 5000, picture.file);
   const reviews = agent.calls().filter(call => call.specification.includes('PLAYTEST'));
@@ -3565,7 +3597,7 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     assert.match(review.specification, /Frames per second/);
     assert.ok(review.args.includes('resume') && review.args.includes('thread-studio-1'));
     assert.equal(review.pictures.length, 7);
-    assert.equal(path.basename(review.pictures.at(-1).file), '9-phone.png');
+    assert.equal(shownName(review.pictures.at(-1).file), '9-phone');
   });
   // Then a session that did not build the game reviews it: it only reads, keeps no session, and gets its pictures
   // before the `-` that gives it the prompt. Its one minor issue asks for no polish.
@@ -3573,7 +3605,7 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   assert.ok(reviewer.args.includes('read-only') && reviewer.args.includes('--ephemeral'));
   assert.ok(!reviewer.args.includes('resume'));
   assert.ok(reviewer.args.includes('--image') && reviewer.args.lastIndexOf('--image') < reviewer.args.indexOf('-'));
-  assert.ok(reviewer.pictures.some(picture => path.basename(picture.file) === '4-autoplay.png'));
+  assert.ok(reviewer.pictures.some(picture => shownName(picture.file) === '4-autoplay'));
   assert.ok(!agent.calls().some(call => call.specification.startsWith('An independent reviewer')));
   reviews.forEach(review => {
     for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
@@ -3607,8 +3639,8 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   assert.match(review.specification, /PLAYTEST, round 1/);
   assert.match(review.specification, /compare it with what the creator asked in AGENTS\.md/);
   assert.deepEqual(
-    review.pictures.map(picture => path.basename(picture.file)),
-    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
+    review.pictures.map(picture => shownName(picture.file)),
+    ['1-opening', '2-playing', '3-later', '4-autoplay', '8-motion', '7-language', '9-phone']
   );
   for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);

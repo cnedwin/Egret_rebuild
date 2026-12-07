@@ -140,6 +140,15 @@ export function turnTimeoutMs(phase, effort) {
  * the agent actually used, whatever was asked.
  */
 export function codexSessionModel(threadId, home = codexHome()) {
+  const file = codexSessionLog(threadId, home);
+  return file ? lastTurnContext(file) : null;
+}
+
+/**
+ * The log of a Codex session (its `rollout-…-<thread>.jsonl` under `sessions/<year>/<month>/<day>/`), newest first;
+ * null when there is none.
+ */
+export function codexSessionLog(threadId, home = codexHome()) {
   if (!threadId || !/^[\w-]+$/.test(threadId)) return null;
   const root = path.join(home, 'sessions');
   const found = [];
@@ -158,8 +167,42 @@ export function codexSessionModel(threadId, home = codexHome()) {
     }
   };
   walk(root, 0);
-  if (!found.length) return null;
-  return lastTurnContext(found[0]);
+  return found[0] ?? null;
+}
+
+/** Where Claude Code keeps its own files. */
+function claudeHome() {
+  return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+}
+
+/** The log of a Claude Code session (`projects/<folder>/<session>.jsonl`); null when there is none. */
+export function claudeSessionLog(sessionId, home = claudeHome()) {
+  if (!sessionId || !/^[\w-]+$/.test(sessionId)) return null;
+  let folders = [];
+  try {
+    folders = fs.readdirSync(path.join(home, 'projects'));
+  } catch {
+    return null;
+  }
+  for (const folder of folders) {
+    const file = path.join(home, 'projects', folder, `${sessionId}.jsonl`);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+/**
+ * How many bytes the log of an agent's session holds, Codex's or Claude Code's; null when it cannot be found. A Codex
+ * log keeps every picture its session was shown: the logs of six builds had grown to between 130 and 600 MB.
+ */
+export function sessionLogBytes(kind, session) {
+  const file = kind === 'codex' ? codexSessionLog(session) : kind === 'claude' ? claudeSessionLog(session) : null;
+  if (!file) return null;
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return null;
+  }
 }
 
 /** How much of a Codex log is read at a time, from its end. */

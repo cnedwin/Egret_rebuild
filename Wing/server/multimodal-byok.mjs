@@ -25,6 +25,7 @@ import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
+import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
 import { settleParts } from './model-check.mjs';
 
@@ -739,7 +740,13 @@ export class MultimodalByokHub {
         ...(Number.isInteger(saved.studioAutoplaySeconds)
           ? { studioAutoplaySeconds: saved.studioAutoplaySeconds }
           : {}),
-        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {})
+        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
+        // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
+        // passes Codex on Windows (`auto` passes none).
+        ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
+        ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
+        // The model and effort of each phase, as AI Center saved them (`agentChoice`).
+        ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -1088,6 +1095,9 @@ export class MultimodalByokHub {
         reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
         autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20,
         freshSessions: raw.studioFreshSessions === true,
+        // Minutes without a heartbeat before a build's agent is ended, and the sandbox mode of Codex on Windows.
+        stallMinutes: Number.isInteger(raw.studioStallMinutes) ? raw.studioStallMinutes : DEFAULT_STALL_MINUTES,
+        codexSandbox: codexSandboxMode(raw),
         // The model and effort Codex and Claude Code work with in each phase, and what each offers.
         agents: Object.fromEntries(
           ['codex', 'claude'].map(kind => {
@@ -1156,6 +1166,12 @@ export class MultimodalByokHub {
         : {}),
       ...(typeof (patch.studioFreshSessions ?? cur.studioFreshSessions) === 'boolean'
         ? { studioFreshSessions: patch.studioFreshSessions ?? cur.studioFreshSessions }
+        : {}),
+      ...(Number.isInteger(patch.studioStallMinutes ?? cur.studioStallMinutes)
+        ? { studioStallMinutes: Math.max(0, Math.min(240, patch.studioStallMinutes ?? cur.studioStallMinutes)) }
+        : {}),
+      ...(CODEX_SANDBOX_MODES.includes(patch.codexSandbox) || CODEX_SANDBOX_MODES.includes(cur.codexSandbox)
+        ? { codexSandbox: CODEX_SANDBOX_MODES.includes(patch.codexSandbox) ? patch.codexSandbox : cur.codexSandbox }
         : {}),
       ...(patch.studioAgents || cur.studioAgents
         ? { studioAgents: savedAgentChoices(patch.studioAgents ?? cur.studioAgents) }

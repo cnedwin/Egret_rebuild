@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agentArgs, codexSessionModel } from './agent-models.mjs';
+import { agentArgs, codexSessionModel, sessionLogBytes } from './agent-models.mjs';
 import {
   AGENT_START_FAILED,
   agentJobHelper,
@@ -14,7 +14,14 @@ import {
   endTurnProcesses,
   spawnAgent
 } from './agent-processes.mjs';
-import { buildStopped, onBuildStop } from './build-jobs.mjs';
+import {
+  ENVIRONMENT_CAUSES,
+  SIGNED_OUT,
+  codexSandboxArgs,
+  environmentCause,
+  environmentMessage
+} from './agent-environment.mjs';
+import { buildStopped, currentBuild, heartbeat, onBuildStall, onBuildStop } from './build-jobs.mjs';
 
 export { endAgentProcess };
 
@@ -38,8 +45,8 @@ const AGENT_CLI_TIMEOUT_MS = 30 * 60 * 1000;
 /** How often, at most, the count of what an agent has written is reported while it writes. */
 const AGENT_ACTIVITY_INTERVAL_MS = 1000;
 
-/** What a local agent says when it is not logged in. */
-const SIGNED_OUT = /not logged in|please run \/login|codex login|log ?in required|unauthori[sz]ed/i;
+/** The names of the agents, as a message about one of them says it. */
+const AGENT_NAMES = { codex: 'Codex', claude: 'Claude Code' };
 
 /** The last lines of the first of `outputs` that says anything. */
 function agentSaid(outputs) {
@@ -319,7 +326,13 @@ function codexSessionPictures(threadId) {
  * with a new request, as Wing does after it has checked and played the game.
  *
  * The turn ends when the agent exits, and what the agent started ends with it (`agent-processes.mjs`). An agent that
- * exited with an error, and not because it is signed out, answers with `crashed: true`.
+ * exited with an error, and not because it is signed out, answers with `crashed: true`. A failure that comes from the
+ * machine or the account (Codex's sandbox, the sign-in, the quota, the network, the disk) answers with `environment`,
+ * its cause, and a message that says what to do; it is no crash. A build that stalls while the agent works ends the
+ * agent and answers with `stalled` (`build-jobs.mjs`). Every line the agent writes is a heartbeat of its build.
+ *
+ * `sandbox` is the Codex sandbox mode of AI Center (`codexSandboxArgs`): on Windows every `codex exec` is passed it
+ * unless it is `auto`. An answer carries `sessionBytes`, the size of its session's log, when Wing can find it.
  */
 export async function tryRunLocalAgentCli(
   cliPath,
@@ -333,7 +346,8 @@ export async function tryRunLocalAgentCli(
     write = false,
     resume = '',
     model = '',
-    effort = ''
+    effort = '',
+    sandbox = 'auto'
   } = {}
 ) {
   // A build the creator stopped starts no agent.
@@ -373,6 +387,7 @@ export async function tryRunLocalAgentCli(
       args = resume
         ? ['exec', 'resume', '--skip-git-repo-check', '-c', 'sandbox_mode="workspace-write"']
         : ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write'];
+      args.push(...codexSandboxArgs(sandbox));
       args.push('--json', '--output-last-message', lastMessageFile);
       // The model and effort of this phase; without them Codex works with those of its own settings.
       args.push(...agentArgs('codex', { model, effort }));
@@ -386,6 +401,7 @@ export async function tryRunLocalAgentCli(
         '--skip-git-repo-check',
         '--sandbox',
         'read-only',
+        ...codexSandboxArgs(sandbox),
         '--ephemeral',
         '--json',
         '--output-last-message',
@@ -525,12 +541,16 @@ export async function tryRunLocalAgentCli(
     let grace = null;
     let timer = null;
     let leaveBuild = () => {};
+    let leaveStall = () => {};
+    // The build the turn belongs to, whose heartbeat each line the agent writes is.
+    const build = currentBuild();
     const settle = answer => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearTimeout(grace);
       leaveBuild();
+      leaveStall();
       resolve(answer);
     };
     timer = setTimeout(() => {
@@ -546,9 +566,23 @@ export async function tryRunLocalAgentCli(
       if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
       settle({ ok: false, stopped: true, error: '构建已停止' });
     });
+    // A build that has heard nothing for its stall time ends the agent: it hung, and the build goes on without it.
+    leaveStall = onBuildStall(({ minutes }) => {
+      if (settled) return;
+      endAgentProcess(child);
+      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+      settle({
+        ok: false,
+        stalled: true,
+        crashed: true,
+        environment: 'stall',
+        error: environmentMessage('stall', { minutes })
+      });
+    });
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', chunk => {
+      heartbeat(build);
       stdout += chunk;
       pending += chunk;
       const lines = pending.split('\n');
@@ -556,6 +590,7 @@ export async function tryRunLocalAgentCli(
       for (const line of lines) readLine(line);
     });
     child.stderr?.on('data', chunk => {
+      heartbeat(build);
       stderr += chunk;
     });
     child.on('error', err => {
@@ -568,6 +603,13 @@ export async function tryRunLocalAgentCli(
       if (pending) readLine(pending);
       pending = '';
       const text = takeAnswer();
+      const session = threadId || sessionId || resume;
+      // How large the session's log has grown: a resumed session past 200 MB is left for a new one (`runStudio`).
+      let bytes = null;
+      try {
+        bytes = write && session ? sessionLogBytes(kind, session) : null;
+      } catch {}
+      const size = Number.isFinite(bytes) ? { sessionBytes: bytes } : {};
       if (code === 0 && text.trim()) {
         // What the agent worked with: Codex's log says; Claude Code names its model as it starts. A log that cannot
         // be read leaves what was asked.
@@ -580,20 +622,44 @@ export async function tryRunLocalAgentCli(
           ok: true,
           text,
           pictures: takePictures(),
-          session: threadId || sessionId || resume,
-          ...(ran ? { ran } : {})
+          session,
+          ...(ran ? { ran } : {}),
+          ...size
         };
       }
       // The helper that gives the agent its job could not start it, and has said why.
       if (code === AGENT_START_FAILED) return { ok: false, error: '无法启动：' + agentSaid([stderr]) };
       const outputs = [failure, stderr, plain, stdout];
-      const signedOut = SIGNED_OUT.test(agentSaid(outputs));
+      const said = agentSaid(outputs);
+      const signedOut = SIGNED_OUT.test(said);
+      // What the failure comes from, read from what the agent said rather than the events it streamed.
+      const cause = signedOut ? 'signed-out' : environmentCause([failure, stderr, plain].join('\n'), code);
+      if (cause !== 'signed-out' && ENVIRONMENT_CAUSES.has(cause)) {
+        return {
+          ok: false,
+          environment: cause,
+          error: environmentMessage(cause, { said, mode: sandbox }),
+          signedOut: false,
+          ...size
+        };
+      }
+      if (cause === 'stack-overflow') {
+        return {
+          ok: false,
+          crashed: true,
+          signedOut: false,
+          error: environmentMessage(cause, { said, code: code ?? signal, agent: AGENT_NAMES[kind] || kind }),
+          ...size
+        };
+      }
       return {
         ok: false,
         error: agentFailure(code ?? signal, ...outputs),
         signedOut,
+        ...(signedOut ? { environment: 'signed-out' } : {}),
         // An agent that exited with an error, or was ended by a signal, may finish in a session begun anew.
-        ...(code !== 0 && !signedOut ? { crashed: true } : {})
+        ...(code !== 0 && !signedOut ? { crashed: true } : {}),
+        ...size
       };
     };
     const finish = (code, signal) => {

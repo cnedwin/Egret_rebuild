@@ -44,7 +44,15 @@ import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
-import { throwIfStopped } from './build-jobs.mjs';
+import { noteCheckpoint, pauseBuild, throwIfStopped } from './build-jobs.mjs';
+import {
+  ENVIRONMENT_CAUSES,
+  NO_CHANGE,
+  environmentCause,
+  environmentMessage,
+  pauseMessage
+} from './agent-environment.mjs';
+import { pictureForAgent } from './studio-pictures.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
@@ -119,6 +127,38 @@ journal.
 
 /** What a turn that begins a new session is first told, unless its request names the journal itself. */
 const NEW_SESSION_NOTE = `This is a new session. Read AGENTS.md, then ${JOURNAL_FILE}, before you start, and add your entry to the journal when you finish (see Journal in AGENTS.md).`;
+
+/**
+ * How large the log of a session may grow before Wing begins the next turn in a new session, handed on through the
+ * journal, whether or not the build works in fresh sessions. A Codex session of 600 MB had crashed with its stack
+ * overflowed.
+ */
+export const STUDIO_SESSION_MAX_BYTES = 200 * 1024 * 1024;
+
+/** What the turn that leaves a session too large for a new one is first told. */
+const LARGE_SESSION_NOTE = `This is a new session: the one before it grew too large to continue. Read AGENTS.md, then ${JOURNAL_FILE}, where Wing recorded what was built so far, and read the game's files to see where the work stands. When you finish, add a short entry at the end of the journal: what you did and what is still open.`;
+
+/**
+ * How long each await of the studio may take before Wing goes on without it: a turn of the agent (which ends itself
+ * well before, and a stalled one sooner, `build-jobs.mjs`), a playtest, the engine check and the rule tests. Each has a
+ * limit of its own inside; these hold if that one does not.
+ */
+export const STUDIO_DEADLINES = {
+  turn: 2 * 60 * 60_000,
+  review: 2 * 60 * 60_000,
+  playtest: 10 * 60_000,
+  engine: 10 * 60_000,
+  tests: 10 * 60_000
+};
+
+/** `promise`, or what `late()` gives when it has not settled within `ms`. */
+export function withDeadline(promise, ms, late) {
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => resolve(late()), ms);
+  });
+  return Promise.race([Promise.resolve(promise), deadline]).finally(() => clearTimeout(timer));
+}
 
 /** The date and time an entry of the journal is headed with, in the creator's time. */
 function journalTime(when = new Date()) {
@@ -1540,7 +1580,7 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
 /** A JSON file as an agent wrote it, with or without a byte order mark; undefined when it is missing or not JSON. */
 function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch {
     return undefined;
   }
@@ -1891,6 +1931,36 @@ function workFingerprint(dir) {
   return hash.digest('hex');
 }
 
+/** What a turn may change: the work (`workFingerprint`) and the plan, which the plan's own turns write. */
+function turnFingerprint(dir) {
+  const plan = path.join(dir, 'plan.json');
+  return `${workFingerprint(dir)}:${fs.existsSync(plan) ? crypto.createHash('sha256').update(fs.readFileSync(plan)).digest('hex') : ''}`;
+}
+
+/**
+ * A turn's answer as the studio takes it, once Wing knows whether the turn changed the game (`changed`). An answer
+ * that changed nothing and says the agent could not open or start its folder, or the like, failed for the environment
+ * (`environment`); one asked to change the game (`quiet` false: a milestone, a build, a fix) that changed nothing failed
+ * with `NO_CHANGE`. Codex had answered every turn after its sandbox broke that it could not open the project, and each
+ * milestone counted as built. `mode` is the Codex sandbox mode, for what the creator is told to do.
+ */
+export function judgeTurn(answer, { changed, quiet = false, mode = 'auto' }) {
+  if (!answer?.ok || changed) return answer;
+  const said = answerLine(answer.text);
+  const cause = environmentCause(answer.text);
+  if (cause && cause !== 'stall' && ENVIRONMENT_CAUSES.has(cause)) {
+    return {
+      ...answer,
+      ok: false,
+      unchanged: true,
+      environment: cause,
+      error: environmentMessage(cause, { said, mode })
+    };
+  }
+  if (quiet) return answer;
+  return { ...answer, ok: false, unchanged: true, error: `${NO_CHANGE}${said ? `（它的回复：“${said}”）` : ''}` };
+}
+
 /**
  * Removes what only the agent needed: the task files and the studio folder, whose last playtest's pictures the game
  * keeps as its screenshots for a store.
@@ -1963,6 +2033,15 @@ function answerLine(text) {
  * grew over a whole build had reached 600 MB of log, and its agent crashed. A milestone whose agent crashed is tried
  * once more in a new session; one that still fails is left for later, and the next is built. Without it, one session
  * runs from the plan to the last polish, as before.
+ *
+ * Unattended for hours, the studio does not take a turn that changed nothing for work done (`judgeTurn`): a milestone,
+ * a build or a fix that changed no file fails with `NO_CHANGE`. A turn that failed for the environment (Codex's
+ * sandbox, the sign-in, the quota, the network, the disk, a stall) is tried once more, unless `checkEnvironment()`
+ * (a check that calls no model) finds the environment broken; a second failure in a row pauses the build until the
+ * creator resumes it (`pauseBuild`), and the turn is tried again once the check passes. The build's first turn is
+ * not retried: another agent may write the game instead. A session whose log passed `STUDIO_SESSION_MAX_BYTES` is
+ * left for a new one, handed on through the journal, with or without fresh sessions. Every playtest, engine check and
+ * test run has a deadline (`deadlines`), and the pictures an agent is shown are made small (`pictureForAgent`).
  */
 export async function runStudio({
   dir,
@@ -1992,7 +2071,14 @@ export async function runStudio({
   review = null,
   // Sessions that each hold one part of the work, handed on through the journal; a model reached by its API, which
   // reads no task file of its own, keeps one session.
-  freshSessions = false
+  freshSessions = false,
+  // A check of the agent's environment that calls no model (`preflightCodexSandbox`), resolving with `{ ok, cause,
+  // message }`; null checks nothing.
+  checkEnvironment = null,
+  // The Codex sandbox mode the agent runs in, for what the creator is told to do when it fails.
+  sandboxMode = 'auto',
+  // How long each await may take (`STUDIO_DEADLINES`).
+  deadlines = STUDIO_DEADLINES
 }) {
   const drawn = [];
   let session = '';
@@ -2002,47 +2088,156 @@ export async function runStudio({
   let asked = 0;
   // The model and effort of each turn, as the agent worked with them, by phase.
   const worked = [];
+  // The agent's one-line answers that came with a change, and the milestones built, as far as the build got.
+  const answers = [];
+  const milestones = [];
+  // Wing writes the journal with fresh sessions, and from the turn a session too large was left for a new one.
+  let journaling = fresh;
   if (fresh) ensureJournal(dir);
+  // The size of each session's log after its last turn, and each turn's, as the build reports it.
+  const sessionSizes = new Map();
+  const sessionLogs = [];
+  // Turns in a row that failed for the environment rather than for the work.
+  let environmentStreak = 0;
+  const minutes = ms => Math.max(1, Math.round(ms / 60_000));
+
+  /** Starts the journal for a session that takes over from one too large: what Wing knows was built so far. */
+  const handOver = bytes => {
+    ensureJournal(dir);
+    const built = milestones.filter(milestone => milestone.done).map(milestone => milestone.title);
+    const lines = [
+      `The session before this one grew to ${Math.round(bytes / 1048576)} MB of log and was left; the next turn begins a new one.`,
+      built.length ? `Milestones built so far: ${built.join(', ')}.` : '',
+      answers.length ? `What the agent said of its work: ${answers.slice(-6).join(' / ')}` : ''
+    ].filter(Boolean);
+    appendJournal(dir, `## ${journalTime()} · Wing · a new session\n\n${lines.join('\n')}`);
+  };
+
   /**
    * One turn of the agent. With fresh sessions, `begin` starts a session of its own and `resume` continues a session
    * kept for it; otherwise the turn continues the session of the turn before. `step` names the turn in the journal.
+   * `quiet` is a turn that may answer without changing the game: a playtest, or an edit that may need no change.
    */
-  const turn = async (prompt, { begin = false, resume, step = '', ...options } = {}) => {
-    const continued = fresh ? (resume !== undefined ? resume : begin ? '' : session) : session;
+  const once = async (prompt, { begin = false, resume, step = '', quiet = false, ...options } = {}) => {
+    let continued = fresh ? (resume !== undefined ? resume : begin ? '' : session) : session;
+    // A session whose log has grown too large is left: the turn begins a new one, handed on through the journal.
+    let handoff = false;
+    const grown = continued ? sessionSizes.get(continued) || 0 : 0;
+    if (grown > STUDIO_SESSION_MAX_BYTES && STUDIO_AGENTS.includes(kind)) {
+      report(
+        'session',
+        `🧹 上一个会话的记录已有 ${Math.round(grown / 1048576)} MB，这一轮换一个新会话，靠游戏的开发日志（${JOURNAL_FILE}）交接…`
+      );
+      if (!journaling) handOver(grown);
+      journaling = true;
+      continued = '';
+      handoff = true;
+    }
     // Codex and a model are shown the game's style picture with every request once it exists, or with fresh sessions
-    // with the first request of each; Claude Code reads it from assets/.
+    // with the first request of each; Claude Code reads it from assets/. Each picture is shown made small.
     const style = SEEING_AGENTS.includes(kind) && (!fresh || !continued) ? stylePicture(dir) : null;
     const given = options.images || [];
-    const images = style && !given.includes(style) ? [...given, style] : given;
+    const images = (style && !given.includes(style) ? [...given, style] : given).map(file =>
+      pictureForAgent(file, dir)
+    );
     const before = record ? textHashes(dir) : null;
+    const was = turnFingerprint(dir);
     const phase = options.phase || 'fix';
     // A session begun after the first is told where the work stands.
-    const request =
-      fresh && !continued && asked && !prompt.includes(JOURNAL_FILE) ? `${NEW_SESSION_NOTE}\n\n${prompt}` : prompt;
+    const note = handoff ? LARGE_SESSION_NOTE : fresh && !continued && asked ? NEW_SESSION_NOTE : '';
+    const request = note && !prompt.includes(JOURNAL_FILE) ? `${note}\n\n${prompt}` : prompt;
     asked++;
     // A build the creator stopped takes no further turn, and an answer that comes after the stop is not used.
     throwIfStopped();
-    const answer = await run(request, { ...options, phase, images, resume: continued });
+    let answer = await withDeadline(
+      run(request, { ...options, phase, images, resume: continued }),
+      deadlines.turn,
+      () => ({
+        ok: false,
+        crashed: true,
+        error: `这一轮 ${minutes(deadlines.turn)} 分钟没有结束`
+      })
+    );
     throwIfStopped();
     if (record) recordTurn(record, ++turns, dir, before, request, answer);
     if (answer.ran) worked.push({ phase, ...answer.ran });
+    const answered = answer.session || continued;
+    if (Number.isFinite(answer.sessionBytes) && answered) {
+      sessionSizes.set(answered, answer.sessionBytes);
+      sessionLogs.push({ step: step || phase, session: answered, bytes: answer.sessionBytes });
+      report('cli-activity', '', { sessionBytes: answer.sessionBytes });
+    }
     if (answer.ok) {
-      session = answer.session || continued;
+      session = answered;
       drawn.push(...(answer.pictures || []));
       stripByteOrderMarks(dir);
       await settleStudioArt(dir, { previewId, drawn });
+      answer = judgeTurn(answer, { changed: turnFingerprint(dir) !== was, quiet, mode: sandboxMode });
     } else if (fresh) session = continued;
-    if (fresh) appendJournal(dir, journalLine(step || phase, answer));
+    if (journaling) appendJournal(dir, journalLine(step || phase, answer));
     return answer;
   };
 
-  // Wing's playtests and the reviewer's turns stop with the build, as the agent's turns do.
+  /**
+   * A turn, tried again when it failed for the environment: at once when the environment checks out, and after a pause
+   * the creator ends when it fails twice in a row or the check finds it broken. The build's first turn answers as it
+   * failed, so that another agent may write the game instead.
+   */
+  const turn = async (prompt, options = {}) => {
+    const firstTurn = asked === 0;
+    for (;;) {
+      const answer = await once(prompt, options);
+      if (!answer.environment) {
+        environmentStreak = 0;
+        return answer;
+      }
+      environmentStreak++;
+      if (firstTurn) return answer;
+      let message = answer.error;
+      if (environmentStreak < 2) {
+        const check = checkEnvironment ? await checkEnvironment() : null;
+        if (!check || check.ok) {
+          report('check', `⚠️ 这一轮因运行环境出错没有完成，正在重试一次：${answerLine(answer.error).slice(0, 120)}`);
+          continue;
+        }
+        message = check.message;
+      }
+      // Paused until the creator resumes and the environment checks out; a stop ends the build here.
+      for (;;) {
+        const paused = pauseBuild({ cause: answer.environment, message: pauseMessage(message) });
+        if (!paused) return answer;
+        await paused;
+        const check = checkEnvironment ? await checkEnvironment() : null;
+        if (!check || check.ok) break;
+        message = check.message;
+      }
+      environmentStreak = 0;
+      report('check', '▶️ 已继续：正在重做暂停前没有完成的那一步…');
+    }
+  };
+
+  // Wing's playtests and the reviewer's turns stop with the build, as the agent's turns do; each has a deadline.
   const play = async round => {
     throwIfStopped();
-    const seen = await playtest(round);
+    const seen = await withDeadline(playtest(round), deadlines.playtest, () => ({
+      skipped: `试玩 ${minutes(deadlines.playtest)} 分钟没有结束，这一轮跳过`
+    }));
     throwIfStopped();
     return seen;
   };
+  const engineCheck = () =>
+    withDeadline(checkEngine(dir), deadlines.engine, () => ({ problems: [], checked: false, timedOut: true }));
+  const testRun = () =>
+    withDeadline(runTests(dir), deadlines.tests, () => ({
+      files: [],
+      passed: 0,
+      failed: [],
+      timedOut: true,
+      error: `规则测试 ${minutes(deadlines.tests)} 分钟没有跑完`
+    }));
+  // The pictures of a playtest as the agent reaches them in its folder: made small, as it is shown them.
+  const agentNames = files =>
+    files.map(file => path.relative(dir, pictureForAgent(file, dir)).split(path.sep).join('/'));
   const start = workFingerprint(dir);
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
@@ -2050,12 +2245,21 @@ export async function runStudio({
     images: references,
     phase: edit ? 'build' : 'plan',
     begin: true,
-    step: edit ? 'the change' : 'the plan'
+    step: edit ? 'the change' : 'the plan',
+    // The plan is read below; an edit that builds a milestone has to change the game, another may answer without.
+    quiet: !(edit && writeTests)
   });
-  if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
+  if (!first.ok) {
+    return {
+      ok: false,
+      error: first.error,
+      signedOut: Boolean(first.signedOut),
+      ...(first.environment ? { environment: first.environment } : {})
+    };
+  }
   // The session that built the game: the first, or the last milestone's; the playtests continue it.
   let buildSession = session;
-  const answers = [answerLine(first.text)].filter(Boolean);
+  answers.push(...[answerLine(first.text)].filter(Boolean));
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
 
   // What a playtest saw of each system of the plan as it stands, while the game played itself. The systems of the
@@ -2071,7 +2275,7 @@ export async function runStudio({
   // The engine's declarations, then what the agent fixed of them, for a few rounds. With `begin`, the rounds are a
   // session of their own; otherwise they continue the session of the work they check.
   const repairEngine = async (most = engineRounds, { begin = false } = {}) => {
-    let checked = await checkEngine(dir);
+    let checked = await engineCheck();
     for (let round = 1; checked.problems.length && round <= most; round++) {
       report(
         'check',
@@ -2079,7 +2283,7 @@ export async function runStudio({
       );
       const fix = await turn(checked.prompt, { begin: begin && round === 1, step: `engine check ${round}` });
       if (!fix.ok) break;
-      checked = await checkEngine(dir);
+      checked = await engineCheck();
     }
     return checked;
   };
@@ -2090,8 +2294,10 @@ export async function runStudio({
   let askedForTests = false;
   const repairTests = async (most, { final = false, begin = false } = {}) => {
     if (!runTests) return tests;
-    let result = await runTests(dir);
+    let result = await testRun();
     for (let round = 1; round <= most && testsWanted(result); round++) {
+      // Tests that ran out of time are told as they are, and not sent to the agent.
+      if (result.timedOut) break;
       if (!result.files.length && (!writeTests || askedForTests)) break;
       if (!result.files.length) askedForTests = true;
       report(
@@ -2107,7 +2313,7 @@ export async function runStudio({
         step: `rule tests ${round}`
       });
       if (!fix.ok) break;
-      result = await runTests(dir);
+      result = await testRun();
     }
     tests = result;
     return result;
@@ -2135,7 +2341,6 @@ export async function runStudio({
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
   // Wing checks the code and looks at the game, and the next milestone brings what it saw.
   const plan = edit ? null : readStudioPlan(dir);
-  const milestones = [];
   // How many milestones are built now: all of them, or the core alone with the rest left for the creator to ask for.
   const now = plan ? Math.max(1, Math.min(through, plan.milestones.length)) : 0;
   // The milestones built so far as a playtest judges them: `count` while none failed, else the titles of those built.
@@ -2155,6 +2360,8 @@ export async function runStudio({
         : `📋 AI 把游戏分成 ${titles.length} 步来做：${titles.join(' → ')}`,
       { milestones: titles }
     );
+    // Where the build stands, for a build Wing is closed during to be taken up again: the plan, then each milestone.
+    noteCheckpoint({ milestones: titles, through: now, built: [] });
     let look = '';
     let lookImages = [];
     // How long the steps built so far took tells the creator how long the rest may: a whole game took an hour or two.
@@ -2192,6 +2399,7 @@ export async function runStudio({
         said: answer.ok ? answerLine(answer.text) : '',
         ...(answer.ok ? {} : { error: answer.error, ...(answer.crashed ? { crashed: true } : {}) })
       });
+      noteCheckpoint({ built: milestones.filter(milestone => milestone.done).map(milestone => milestone.title) });
       if (!answer.ok) {
         // One session's failure need not end the build: the next milestone begins anew, and this one is left for the
         // creator to ask for again. An agent that is not signed in builds nothing more.
@@ -2210,7 +2418,7 @@ export async function runStudio({
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
       const seen = judge(await play(`step-${index + 1}`), builtNow(index + 1));
       if (!seen.skipped) {
-        const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
+        const names = agentNames((seen.shots || []).map(shot => shot.file));
         look = describeLook(seen, { width, height, names });
         lookImages = SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [];
         report('playtest', `🖼️ 第 ${index + 1} 步的试玩截图会随下一步交给 AI`, { shots: shownShots(seen) });
@@ -2226,7 +2434,14 @@ export async function runStudio({
       begin: true,
       step: 'unfinished game'
     });
-    if (!again.ok) return { ok: false, error: again.error };
+    if (!again.ok) {
+      return {
+        ok: false,
+        error:
+          again.unchanged && !again.environment ? `没有写完游戏：${result.problem}（${again.error}）` : again.error,
+        ...(again.environment ? { environment: again.environment } : {})
+      };
+    }
     result = readStudioResult(dir, { starter });
     if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   }
@@ -2297,14 +2512,16 @@ export async function runStudio({
     playtests.push({ round, ...seen });
     report('playtest', `🖼️ 第 ${round} 轮试玩截图已交给 AI，正在按截图修改…`, { shots: shownShots(seen) });
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
-    const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
+    const names = agentNames((seen.shots || []).map(shot => shot.file));
     const before = workFingerprint(dir);
     const partial = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
-    // The playtests continue the session that built the game, from one round to the next.
+    // The playtests continue the session that built the game, from one round to the next. An agent that finds nothing
+    // to fix answers DONE and changes nothing.
     const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
       images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
       resume: buildSession,
-      step: `playtest ${round}`
+      step: `playtest ${round}`,
+      quiet: true
     });
     buildSession = session;
     if (!answer.ok) break;
@@ -2342,10 +2559,16 @@ export async function runStudio({
     const shown = seen => {
       const pictures = reviewPictures(seen);
       return {
-        names: pictures.map(shot => path.relative(dir, shot.file).split(path.sep).join('/')),
-        images: SEEING_AGENTS.includes(kind) ? pictures.map(shot => shot.file) : []
+        names: agentNames(pictures.map(shot => shot.file)),
+        images: SEEING_AGENTS.includes(kind) ? pictures.map(shot => pictureForAgent(shot.file, dir)) : []
       };
     };
+    // The reviewer's turns end in time, as the builder's do.
+    const reviewTurn = (prompt, options) =>
+      withDeadline(review(prompt, options), deadlines.review, () => ({
+        ok: false,
+        error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
+      }));
     const first = shown(lastSeen);
     const findings = [
       ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
@@ -2353,7 +2576,7 @@ export async function runStudio({
       ),
       ...journeyLines(lastSeen.journey).slice(1)
     ];
-    const asked = await review(reviewPrompt({ seen: lastSeen, findings, names: first.names }), {
+    const asked = await reviewTurn(reviewPrompt({ seen: lastSeen, findings, names: first.names }), {
       images: first.images
     });
     throwIfStopped();
@@ -2383,7 +2606,7 @@ export async function runStudio({
       if (!seen) break;
       report('review', '🔎 正在请评审复核打磨后的版本…');
       const again = shown(seen);
-      const checked = await review(recheckPrompt({ issues: serious, seen, names: again.names, said }), {
+      const checked = await reviewTurn(recheckPrompt({ issues: serious, seen, names: again.names, said }), {
         images: again.images
       });
       throwIfStopped();
@@ -2400,7 +2623,7 @@ export async function runStudio({
   // A build stopped during its last steps keeps nothing of them.
   throwIfStopped();
   // What the playtest fixes left of the tests, told as it is.
-  if (runTests && (playtests.some(round => round.fixed) || reviewed?.polished)) tests = await runTests(dir);
+  if (runTests && (playtests.some(round => round.fixed) || reviewed?.polished)) tests = await testRun();
   result = readStudioResult(dir, { starter });
   if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   return {
@@ -2412,6 +2635,8 @@ export async function runStudio({
     playtests,
     answers,
     worked: workedSummary(worked),
+    // How large each session's log was after each turn, where Wing could find it.
+    sessionLogs,
     design: designSummary(dir),
     ...(reviewed ? { review: reviewed } : {}),
     ...(!edit || writeTests

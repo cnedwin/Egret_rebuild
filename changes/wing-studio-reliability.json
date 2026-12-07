@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing keeps an unattended studio build moving, or pauses it with what to do",
+    "body": "A build no longer hangs unseen: an error no code caught while it works ends it with that error, and a build with no progress, no agent output and no change in its folder for the stall time (20 minutes by default) has its agent's process tree ended, then is ended as stalled. Playtests, engine checks and test runs have deadlines. A milestone, build or fix that changed no file is not counted as done. Failures of Codex's sandbox, the sign-in, the quota, the network or the disk are told in Chinese with what to do, Codex's sandbox is checked without a model before each build, and two such failures in a row pause the build until 继续这次制作. The new AI Center setting Codex 沙箱模式 passes unelevated or elevated to every codex exec on Windows. A new game's build that Wing was closed during, or that stalled, can be taken up from its folder and built on; an interrupted edit's copy is cleaned. Agents are shown small JPEGs of the pictures, the size of each session's log is shown, and a session past 200 MB is left for a new one through the journal."
+  },
+  "zh": {
+    "title": "Egret Wing 让无人值守的工作室构建一直走下去，出问题时暂停并说明怎么办",
+    "body": "构建不会再悄悄卡住：构建工作时出现没有被任何代码捕获的错误，会以这个错误结束构建；超过卡住判定的时间（默认 20 分钟）没有进度、没有 Agent 输出、文件夹也没有变化，Wing 会结束 Agent 的进程树，仍不动就以“卡住”结束构建。试玩、引擎检查和规则测试都有期限。搭建步骤、搭建或修正的一轮如果没有改动任何文件，不再算作完成。Codex 沙箱、登录、额度、网络或磁盘的问题会用中文说明发生了什么、该怎么办；每次构建前 Wing 不调用模型先检查 Codex 的沙箱，连续两次因运行环境失败就暂停，等创作者点「继续这次制作」。「AI 模型中心」新增「Codex 沙箱模式」，在 Windows 上给每个 codex exec 传 unelevated 或 elevated。Wing 关闭时或卡住而没做完的新游戏构建，可以从它的文件夹接管为项目并接着搭建；被中断的修改会清理它的副本。发给 Agent 的图片先缩成小 JPEG，构建面板显示会话记录的大小，超过 200 MB 的会话会通过开发日志交给新会话。"
+  }
+}
