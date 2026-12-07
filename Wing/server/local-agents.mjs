@@ -6,29 +6,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { agentArgs, codexSessionModel } from './agent-models.mjs';
+import {
+  AGENT_START_FAILED,
+  agentJobHelper,
+  endAgentProcess,
+  endTurnProcesses,
+  spawnAgent
+} from './agent-processes.mjs';
 import { buildStopped, onBuildStop } from './build-jobs.mjs';
 
+export { endAgentProcess };
+
 /**
- * Ends an agent and what it started. On Windows an agent runs under a command shim and starts its own processes:
- * ending the shim alone would leave them working, so the whole tree of the agent's process is ended.
+ * How long Wing reads what an agent wrote after it exited. A program the agent started may hold its output open: the
+ * turn ends then all the same, and the program with it.
  */
-export function endAgentProcess(child) {
-  if (!child?.pid) return;
-  if (process.platform === 'win32') {
-    try {
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
-        'error',
-        () => {}
-      );
-      return;
-    } catch {}
-  }
-  try {
-    child.kill('SIGTERM');
-  } catch {}
-}
+export const AGENT_EXIT_GRACE_MS = 3000;
 
 /** The pictures an agent can be shown, by their extension, with their media types. */
 export const PICTURE_TYPES = {
@@ -63,7 +57,9 @@ export function agentFailure(code, ...outputs) {
     return `没有登录（它的回复：“${said}”）。请先用它登录，或在「AI 模型中心」改选其他 AI`;
   }
   if (code === 0) return '没有输出任何内容';
-  return said ? `运行失败（退出码 ${code}）：${said}` : `运行失败：退出码 ${code}`;
+  // A process ended by a signal has no exit code: the signal is named instead.
+  const how = typeof code === 'string' ? `被信号 ${code} 结束` : `退出码 ${code}`;
+  return said ? `运行失败（${how}）：${said}` : `运行失败：${how}`;
 }
 
 /** How long Wing asks other agents first after one answered that it is not logged in. */
@@ -321,8 +317,11 @@ function codexSessionPictures(threadId) {
  * With `write`, Codex or Claude Code works in `cwd` as a developer would: it reads and writes the files there and
  * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
  * with a new request, as Wing does after it has checked and played the game.
+ *
+ * The turn ends when the agent exits, and what the agent started ends with it (`agent-processes.mjs`). An agent that
+ * exited with an error, and not because it is signed out, answers with `crashed: true`.
  */
-export function tryRunLocalAgentCli(
+export async function tryRunLocalAgentCli(
   cliPath,
   kind,
   promptText,
@@ -338,7 +337,10 @@ export function tryRunLocalAgentCli(
   } = {}
 ) {
   // A build the creator stopped starts no agent.
-  if (buildStopped()) return Promise.resolve({ ok: false, stopped: true, error: '构建已停止' });
+  if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
+  // On Windows the agent runs in a job of its own; the helper that makes one is built once.
+  const helper = await agentJobHelper();
+  if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
   return new Promise(resolve => {
     const stdinInstruction = write
       ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
@@ -502,33 +504,47 @@ export function tryRunLocalAgentCli(
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
     const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
     const execArgs = useCmdShim ? ['/d', '/c', cliPath, ...args] : args;
-    const child = spawn(execBin, execArgs, {
-      cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH || ''}` },
-      windowsHide: true
-    });
+    const child = spawnAgent(
+      execBin,
+      execArgs,
+      {
+        cwd,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH || ''}` }
+      },
+      helper
+    );
+    // An agent that exits before it has read its request leaves the write without a reader: that is no failure of Wing.
+    child.stdin?.on('error', () => {});
     try {
       child.stdin?.write(promptText, 'utf8');
       child.stdin?.end();
     } catch {}
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        leaveBuild();
-        endAgentProcess(child);
-        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-        resolve({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
-      }
-    }, timeoutMs);
-    // Stopping the build ends the agent at once and answers that it was stopped.
-    const leaveBuild = onBuildStop(() => {
+    // The agent's exit, then a moment to read what it wrote before its pipes are let go of.
+    let exited = null;
+    let grace = null;
+    let timer = null;
+    let leaveBuild = () => {};
+    const settle = answer => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(grace);
+      leaveBuild();
+      resolve(answer);
+    };
+    timer = setTimeout(() => {
+      if (settled) return;
       endAgentProcess(child);
       if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-      resolve({ ok: false, stopped: true, error: '构建已停止' });
+      settle({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
+    }, timeoutMs);
+    // Stopping the build ends the agent at once and answers that it was stopped.
+    leaveBuild = onBuildStop(() => {
+      if (settled) return;
+      endAgentProcess(child);
+      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+      settle({ ok: false, stopped: true, error: '构建已停止' });
     });
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
@@ -543,42 +559,63 @@ export function tryRunLocalAgentCli(
       stderr += chunk;
     });
     child.on('error', err => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        leaveBuild();
-        if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-        resolve({ ok: false, error: '无法启动：' + err.message });
-      }
+      if (settled) return;
+      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+      settle({ ok: false, error: '无法启动：' + err.message });
     });
-    child.on('close', code => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        leaveBuild();
-        if (pending) readLine(pending);
-        const text = takeAnswer();
-        if (code === 0 && text.trim()) {
-          // What the agent worked with: Codex's log says; Claude Code names its model as it starts.
-          const ran =
-            (kind === 'codex' ? codexSessionModel(threadId || resume) : null) ||
-            (ranModel || model || effort ? { model: ranModel || model, effort } : null);
-          resolve({
-            ok: true,
-            text,
-            pictures: takePictures(),
-            session: threadId || sessionId || resume,
-            ...(ran ? { ran } : {})
-          });
-        } else {
-          const outputs = [failure, stderr, plain, stdout];
-          resolve({
-            ok: false,
-            error: agentFailure(code, ...outputs),
-            signedOut: SIGNED_OUT.test(agentSaid(outputs))
-          });
-        }
+    // What the agent answered, read once its turn has ended.
+    const answerOf = (code, signal) => {
+      if (pending) readLine(pending);
+      pending = '';
+      const text = takeAnswer();
+      if (code === 0 && text.trim()) {
+        // What the agent worked with: Codex's log says; Claude Code names its model as it starts. A log that cannot
+        // be read leaves what was asked.
+        let logged = null;
+        try {
+          logged = kind === 'codex' ? codexSessionModel(threadId || resume) : null;
+        } catch {}
+        const ran = logged || (ranModel || model || effort ? { model: ranModel || model, effort } : null);
+        return {
+          ok: true,
+          text,
+          pictures: takePictures(),
+          session: threadId || sessionId || resume,
+          ...(ran ? { ran } : {})
+        };
       }
+      // The helper that gives the agent its job could not start it, and has said why.
+      if (code === AGENT_START_FAILED) return { ok: false, error: '无法启动：' + agentSaid([stderr]) };
+      const outputs = [failure, stderr, plain, stdout];
+      const signedOut = SIGNED_OUT.test(agentSaid(outputs));
+      return {
+        ok: false,
+        error: agentFailure(code ?? signal, ...outputs),
+        signedOut,
+        // An agent that exited with an error, or was ended by a signal, may finish in a session begun anew.
+        ...(code !== 0 && !signedOut ? { crashed: true } : {})
+      };
+    };
+    const finish = (code, signal) => {
+      if (settled) return;
+      // A program the agent started that still holds a pipe keeps it no longer, and ends with the turn.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      endTurnProcesses(child);
+      let result;
+      try {
+        result = answerOf(code, signal);
+      } catch (error) {
+        // Whatever reading the answer meets, the turn ends: a Codex log too long to read once kept a build waiting
+        // for three hours.
+        result = { ok: false, error: '读取回复时出错：' + String(error?.message || error).split('\n')[0] };
+      }
+      settle(result);
+    };
+    child.on('exit', (code, signal) => {
+      exited = { code, signal };
+      grace = setTimeout(() => finish(code, signal), AGENT_EXIT_GRACE_MS);
     });
+    child.on('close', (code, signal) => finish(exited ? exited.code : code, exited ? exited.signal : signal));
   });
 }

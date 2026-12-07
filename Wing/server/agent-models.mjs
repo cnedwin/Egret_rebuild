@@ -159,16 +159,72 @@ export function codexSessionModel(threadId, home = codexHome()) {
   };
   walk(root, 0);
   if (!found.length) return null;
-  let last = null;
-  for (const line of fs.readFileSync(found[0], 'utf8').split('\n')) {
-    if (!line.includes('"turn_context"')) continue;
+  return lastTurnContext(found[0]);
+}
+
+/** How much of a Codex log is read at a time, from its end. */
+const LOG_CHUNK = 1024 * 1024;
+
+/** The longest line of a Codex log read whole: a turn's context is a few kilobytes, a picture it holds far more. */
+const LOG_LINE_LIMIT = 4 * 1024 * 1024;
+
+/**
+ * The model and effort of the last `turn_context` of a Codex log, read from its end a chunk at a time. A log keeps
+ * every picture its session was shown, and one of 600 MB is more than a string can hold: read whole, it threw.
+ */
+function lastTurnContext(file) {
+  const contextOf = line => {
+    if (!line.includes('"turn_context"')) return null;
     try {
-      const event = JSON.parse(line);
+      const event = JSON.parse(line.toString('utf8'));
       const payload = event.payload || {};
       if (event.type === 'turn_context' && payload.model) {
-        last = { model: String(payload.model), effort: String(payload.effort || payload.reasoning_effort || '') };
+        return { model: String(payload.model), effort: String(payload.effort || payload.reasoning_effort || '') };
       }
     } catch {}
+    return null;
+  };
+  const fd = fs.openSync(file, 'r');
+  try {
+    let position = fs.fstatSync(fd).size;
+    // The start of the earliest line read so far, whose beginning lies before what is read next; `long` while it is
+    // a line too long to be a turn's context, which is passed over.
+    let tail = Buffer.alloc(0);
+    let long = false;
+    while (position > 0) {
+      const size = Math.min(LOG_CHUNK, position);
+      position -= size;
+      const chunk = Buffer.alloc(size);
+      fs.readSync(fd, chunk, 0, size, position);
+      let buffer = chunk;
+      // The end of the line looked at next, in `buffer`.
+      let end = chunk.length;
+      if (long) {
+        // The end of this chunk is the beginning of the long line.
+        const cut = chunk.lastIndexOf(10, end - 1);
+        if (cut < 0) continue;
+        end = cut;
+        long = false;
+      } else {
+        buffer = Buffer.concat([chunk, tail]);
+        end = buffer.length;
+      }
+      for (let at = end > 0 ? buffer.lastIndexOf(10, end - 1) : -1; at >= 0; ) {
+        const found = contextOf(buffer.subarray(at + 1, end));
+        if (found) return found;
+        end = at;
+        at = end > 0 ? buffer.lastIndexOf(10, end - 1) : -1;
+      }
+      // The first line of the log, or one that begins before this chunk.
+      if (position === 0) return contextOf(buffer.subarray(0, end));
+      tail = buffer.subarray(0, end);
+      if (tail.length > LOG_LINE_LIMIT) {
+        tail = Buffer.alloc(0);
+        long = true;
+      }
+    }
+    return null;
+  } finally {
+    fs.closeSync(fd);
   }
-  return last;
 }

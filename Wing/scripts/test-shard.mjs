@@ -23,7 +23,9 @@ const FILE_SECONDS = {
   'ui-design.test.mjs': 19,
   'templates.test.mjs': 15,
   'asset-slots.test.mjs': 12,
-  'wing-e2e.test.mjs': 12
+  'wing-e2e.test.mjs': 12,
+  // Estimated, not yet measured on the runner: two turns wait out the three seconds after their agent exits.
+  'agent-processes.test.mjs': 11
 };
 const OTHER_FILE_SECONDS = 4;
 
