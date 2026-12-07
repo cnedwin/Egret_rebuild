@@ -176,6 +176,20 @@ test('a slot is read by its kind whatever an AI called it, and agrees with the c
     ['sfx-prep']
   );
   assert.deepEqual(reconcileSlots(sounds, playing, '2d'), []);
+  // So is a picture a row names, drawn through a call given its name in a variable: a platformer read each act's tile
+  // atlas from its table. One no row names is still dropped, and without the tables so are they all.
+  const acts = { acts: { rows: [{ id: 'alley', tiles: 'tiles-alley' }, { id: 'sky', tiles: 'tiles-sky' }] } };
+  const atlases = [
+    { id: 'tiles-alley', kind: 'sprite2d' },
+    { id: 'tiles-sky', kind: 'sprite2d' },
+    { id: 'tiles-unused', kind: 'sprite2d' }
+  ];
+  const drawing = 'const url = wing.asset(act.tiles);';
+  assert.deepEqual(
+    reconcileSlots(atlases, drawing, '2d', acts).map(slot => slot.id),
+    ['tiles-alley', 'tiles-sky']
+  );
+  assert.deepEqual(reconcileSlots(atlases, drawing, '2d'), []);
   // The store icon is kept though no code names it: the export and the store page show it.
   assert.deepEqual(
     reconcileSlots(
