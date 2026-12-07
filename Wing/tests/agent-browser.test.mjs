@@ -35,11 +35,15 @@ function profiles() {
 }
 
 test('a lent browser answers on this machine only, on a port it chooses, with a profile of its own', () => {
-  const args = agentBrowserArgs('PROFILE');
+  const args = agentBrowserArgs('PROFILE', 'win32');
   assert.ok(args.includes('--headless=new'));
   assert.ok(args.includes('--remote-debugging-address=127.0.0.1'));
   assert.ok(args.includes('--remote-debugging-port=0'));
   assert.ok(args.includes('--user-data-dir=PROFILE'));
+  // It reaches this machine only, and keeps Chrome's own sandbox where that can start.
+  assert.ok(args.includes('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'));
+  assert.equal(args.includes('--no-sandbox'), false);
+  assert.ok(agentBrowserArgs('PROFILE', 'linux').includes('--no-sandbox'));
 });
 
 test('without a browser the build goes on without one, and nothing is written for the agent', async t => {
@@ -79,6 +83,8 @@ test('an agent plays a page in the lent browser over the protocol, and the brows
   const page = await context.newPage();
   await page.setContent('<p>lent</p><script>document.title = String(6 * 7)</script>');
   assert.equal(await page.title(), '42');
+  // A page out on the network is not reached: the browser runs outside the agent's sandbox.
+  await assert.rejects(page.goto('http://example.com/'), /ERR_NAME_NOT_RESOLVED/);
   await page.close();
   // Disconnecting leaves the browser to the build.
   await client.close();

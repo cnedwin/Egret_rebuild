@@ -34,13 +34,21 @@ export const AGENT_BROWSER_START_MS = 20_000;
 const lent = new Set();
 let guarded = false;
 
-/** The command line of a browser lent to an agent, its profile in `profile`. */
-export function agentBrowserArgs(profile) {
+/**
+ * The command line of a browser lent to an agent, its profile in `profile`, on `platform`. The browser reaches this
+ * machine only: it runs outside the agent's sandbox, and must not take the agent to a network its sandbox keeps from it.
+ */
+export function agentBrowserArgs(profile, platform = process.platform) {
   return [
     '--headless=new',
     // The protocol answers on this machine only, on a port the browser chooses and writes to `DevToolsActivePort`.
     '--remote-debugging-address=127.0.0.1',
     '--remote-debugging-port=0',
+    // No name resolves but this machine's; addresses such as 127.0.0.1 are not looked up.
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+    // As Playwright starts it for Wing's playtests: Linux runners that forbid unprivileged user namespaces stop
+    // Chrome's own sandbox from starting, and with it the browser.
+    ...(platform === 'linux' ? ['--no-sandbox'] : []),
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
