@@ -3314,3 +3314,198 @@ input[type="range"] {
   background: var(--cyan-glow);
   border-color: var(--cyan-primary);
 }
+
+/* The build queue: every build of this Wing, across projects, and the notices of those that ended or stalled. */
+.queue-card {
+  width: min(960px, 100%);
+}
+
+.queue-notify {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle-card);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.queue-notify button {
+  flex-shrink: 0;
+}
+
+.queue-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  font-size: 12.5px;
+}
+
+.queue-row-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.queue-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.queue-game {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.queue-kind {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.queue-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.queue-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+}
+
+.queue-works {
+  color: var(--text-muted);
+}
+
+.queue-row-note {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-row-error {
+  color: var(--rose-alert);
+  white-space: normal;
+}
+
+.queue-row-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.queue-row-actions:empty {
+  display: none;
+}
+
+.queue-state-running,
+.queue-state-stopping {
+  border-left-color: var(--cyan-primary);
+}
+
+.queue-state-running .queue-badge {
+  color: var(--accent-text);
+  border-color: var(--border-bright);
+  background: var(--cyan-glow);
+}
+
+.queue-state-done {
+  border-left-color: var(--emerald-ok);
+}
+
+.queue-state-done .queue-badge {
+  color: var(--emerald-ok);
+}
+
+.queue-state-stalled,
+.queue-state-paused,
+.queue-state-unknown {
+  border-left-color: var(--gold-pin);
+}
+
+.queue-state-stalled .queue-badge,
+.queue-state-paused .queue-badge,
+.queue-state-unknown .queue-badge {
+  color: var(--gold-text);
+  background: var(--gold-glow);
+}
+
+.queue-state-failed,
+.queue-state-interrupted {
+  border-left-color: var(--rose-alert);
+}
+
+.queue-state-failed .queue-badge,
+.queue-state-interrupted .queue-badge {
+  color: var(--rose-alert);
+}
+
+.queue-notices {
+  position: fixed;
+  right: 18px;
+  top: 62px;
+  z-index: 160;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 36px));
+}
+
+.queue-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-bright);
+  border-left: 3px solid var(--border-bright);
+  background: var(--bg-modal);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+}
+
+.queue-notice span {
+  color: var(--text-secondary);
+}
+
+.queue-notice-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+  .queue-row-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .queue-kind {
+    display: none;
+  }
+}

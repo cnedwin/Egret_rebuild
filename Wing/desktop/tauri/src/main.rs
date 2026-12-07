@@ -80,6 +80,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // The workbench tells of a build that ended, failed or stopped making progress (capabilities/default.json).
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             let res_dir = app.path().resource_dir().unwrap_or_else(|_| std::env::current_dir().unwrap());
             let sidecar_holder = spawn_supervised_sidecar(res_dir, port);
