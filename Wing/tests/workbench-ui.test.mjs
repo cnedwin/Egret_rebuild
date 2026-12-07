@@ -257,9 +257,12 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
   assert.ok((await health.getByTestId('health-release').innerText()).includes('微信'));
   await health.getByTestId('health-fix-missing').waitFor();
 
-  // The hub's card says how far the game is.
+  // The hub's card says how far the game is, once it has read the game's health: the card shows before it, empty, and
+  // the Windows runner read it then.
   await page.getByTestId('open-project-hub').click();
-  assert.match(await page.getByTestId('hub-health-five-health').innerText(), /上线准备 \d+\/17/);
+  const card = page.getByTestId('hub-health-five-health');
+  await card.filter({ hasText: /上线准备 \d+\/17/ }).waitFor();
+  assert.match(await card.innerText(), /上线准备 \d+\/17/);
 });
 
 test('Enter that picks a word of an input method does not send the half-typed request', { skip }, async t => {
