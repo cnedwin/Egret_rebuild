@@ -82,250 +82,6 @@
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "Wing/games/astral-orbit/game.mjs",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/astral-orbit/slots.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/astral-orbit/tuning.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/astral-orbit/wing.project.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/atlas-0.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/atlas-0.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-strip.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655.sheet.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-strip.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857.sheet.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-strip.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315.sheet.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-strip.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499.sheet.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.baked.png",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475-strip.svg",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/seal-hero-anim-1796306617475.sheet.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/assets/sfx-coin-studio-1796306688237.wav",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/game.mjs",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/slots.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/tuning.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/catch-the-moon/wing.project.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
       "path": "Wing/games/cloudlight-watch/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
     },
@@ -2778,58 +2534,6 @@
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },
     {
-      "path": "Wing/games/mist-ferry/game.mjs",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/mist-ferry/slots.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/mist-ferry/tuning.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/mist-ferry/wing.project.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/snow-shrine-3d/game.mjs",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/snow-shrine-3d/slots.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/snow-shrine-3d/tuning.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/snow-shrine-3d/wing.project.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/starforge-saga/game.mjs",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/starforge-saga/slots.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/starforge-saga/tables.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/starforge-saga/tuning.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
-      "path": "Wing/games/starforge-saga/wing.project.json",
-      "originRole": "Read-only protected official showcase game templates and assets for Egret Wing; Apache-2.0."
-    },
-    {
       "path": "Wing/games/tidelight/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses."
     },
@@ -4732,6 +4436,286 @@
     {
       "path": "Wing/tests/fixtures/fake-agent.mjs",
       "originRole": "First-party Egret Wing AI-Native game creation studio source, runtime, desktop packager, tests, and documentation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/atlas-0.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/atlas-0.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f0.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f1.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f2.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-f3.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655-strip.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306630655.sheet.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f0.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f1.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f2.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-f3.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857-strip.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306633857.sheet.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f0.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f1.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f2.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-f3.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315-strip.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306638315.sheet.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f0.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f1.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f2.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-f3.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499-strip.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/full-moon-emblem-anim-1796306643499.sheet.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f0.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f1.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f2.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.baked.png",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-f3.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475-strip.svg",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/seal-hero-anim-1796306617475.sheet.json",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/assets/sfx-coin-studio-1796306688237.wav",
+      "originRole": "Fixture for Wing's tests: an asset Wing generated for an early single-file Wing demo game, kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/game.mjs",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/slots.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/tuning.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/catch-the-moon/wing.project.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/mist-ferry/game.mjs",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/mist-ferry/slots.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/mist-ferry/tuning.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/mist-ferry/wing.project.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/snow-shrine-3d/game.mjs",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/snow-shrine-3d/slots.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/snow-shrine-3d/tuning.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/snow-shrine-3d/wing.project.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/starforge-saga/game.mjs",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/starforge-saga/slots.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/starforge-saga/tables.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/starforge-saga/tuning.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/games/starforge-saga/wing.project.json",
+      "originRole": "Fixture for Wing's tests: an early single-file Wing demo game kept to test legacy projects; Apache-2.0."
     },
     {
       "path": "Wing/tests/fixtures/replays/autumn-fox/create/turn-1.json",

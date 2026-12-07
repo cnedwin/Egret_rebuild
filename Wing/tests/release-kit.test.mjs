@@ -174,11 +174,11 @@ test('a game keeps the pictures of its last playtest as screenshots, without the
   assert.equal(keepShots(folder(t), game), 0);
 });
 
-/** catch-the-moon with a release, a drawn icon and a kept screenshot. */
+/** catch-the-moon, an early Wing game kept as a fixture, with a release, a drawn icon and a kept screenshot. */
 function releasedGame(t) {
   const stage = folder(t);
   const projectDir = path.join(stage, 'catch-the-moon');
-  fs.cpSync(path.join(wing, 'games', 'catch-the-moon'), projectDir, { recursive: true });
+  fs.cpSync(path.join(wing, 'tests', 'fixtures', 'games', 'catch-the-moon'), projectDir, { recursive: true });
   fs.writeFileSync(
     path.join(projectDir, 'release.json'),
     JSON.stringify({

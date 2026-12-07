@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing's template hub drops its five early demos",
+    "body": "The five small single-file demos Egret Wing first shipped, Starforge Saga, Catch the Moon, Mist Ferry, Snow Shrine 3D and Astral Orbit, are no longer in its template hub. The official templates show what they showed: scenes, saves and rewarded ads in Lantern Bay Market, Fogharbor Lamplighter and Tidelight; a survivors game in Fogharbor Lamplighter; World3D lights and a follow camera in Cloudlight Watch; and sequence-frame animation of a slot is open to every project. The edits and co-director cards Wing kept for two of the demos went with them. A phone that opens Wing's play page without naming a game now plays the first official template. Four of the demos stay in Wing's tests as examples of a project an earlier Wing made."
+  },
+  "zh": {
+    "title": "Egret Wing 模板库移除五个早期示例",
+    "body": "Egret Wing 最早自带的五个单文件小示例：《星穹铁匠铺》《接住月亮》《雾渡》《雪夜神祠 3D》和《星轨幸存者》，已从模板库移除。它们展示的内容官方模板都有：场景、存档和激励视频广告见《灯湾夜市》《雾港借火人》和《潮光显影》，割草幸存者玩法见《雾港借火人》，World3D 光照和跟随镜头见《云灯守望》，槽位的序列帧动画则所有项目都能用。Wing 为其中两个示例专门准备的修改和副导演卡片也一并移除。手机打开 Wing 的试玩页而没有指定游戏时，现在玩的是第一个官方模板。其中四个示例保留在 Wing 的测试里，代表早期 Wing 做出的项目。"
+  }
+}

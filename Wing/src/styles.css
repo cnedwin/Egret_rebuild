@@ -825,22 +825,6 @@ button:disabled {
   color: var(--gold-text);
 }
 
-.quick-prompts {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.quick-prompts::-webkit-scrollbar { display: none; }
-
-.quick-prompts button {
-  padding: 4px 9px;
-  font-size: 11.5px;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-  color: var(--text-secondary);
-}
-
 .composer-input-row {
   display: flex;
   gap: 8px;

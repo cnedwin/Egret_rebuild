@@ -10,6 +10,8 @@ import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
 // QR success fixtures bind a local test socket without requiring a physical LAN adapter.
 const testLanHosts = () => ['127.0.0.1'];
+// Early single-file Wing games, kept as fixtures of games the creator works on.
+const FIXTURE_GAMES = path.join(ROOT_DIR, 'tests', 'fixtures', 'games');
 
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
@@ -28,7 +30,7 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
   let app;
   try {
     const gamesRoot = path.join(tmpRoot, 'games');
-    copyDirRecursive(path.join(ROOT_DIR, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+    copyDirRecursive(path.join(FIXTURE_GAMES, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
     app = await createWingServer({ gamesRoot, port: 0, getLanHosts: testLanHosts });
     assert.equal(app.server.address().address, '127.0.0.1');
     const health = app.url + '/api/health';
@@ -90,12 +92,12 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
       }
       assert.equal((await fetch(origin + '/stage.html', { method: 'POST' })).status, 405);
     }
-    copyDirRecursive(path.join(ROOT_DIR, 'games', 'mist-ferry'), path.join(gamesRoot, 'mist-ferry'));
+    copyDirRecursive(path.join(FIXTURE_GAMES, 'mist-ferry'), path.join(gamesRoot, 'mist-ferry'));
     assert.equal((await fetch(mobile.origin + '/games-live/mist-ferry/boot.json')).status, 404);
     const forkResponse = await fetch(app.url + '/api/projects/catch-the-moon/fork', { method: 'POST' });
     const { project: fork } = await forkResponse.json();
     await fetch(app.url + '/api/mobile-qr?project=' + encodeURIComponent(fork.id));
-    const templateDir = path.join(gamesRoot, 'catch-the-moon');
+    const sourceDir = path.join(gamesRoot, 'catch-the-moon');
     const inherited = JSON.parse(fs.readFileSync(path.join(fork.diskPath, 'slots.json'), 'utf8')).slots[0].url;
     const sheetFile = path.join(fork.diskPath, 'assets', path.basename(inherited));
     const frameName = path.basename(JSON.parse(fs.readFileSync(sheetFile, 'utf8')).frames[0]);
@@ -120,7 +122,7 @@ test('Workbench authority and isolated read-only stage and QR previews', async (
       }
     }
     await checkForkAssets();
-    fs.renameSync(templateDir, path.join(tmpRoot, 'removed-template'));
+    fs.renameSync(sourceDir, path.join(tmpRoot, 'removed-source'));
     await checkForkAssets();
     assert.equal((await fetch(mobile.origin + '/games-live/catch-the-moon/game.mjs')).status, 404);
     const next = await fetch(app.url + '/api/mobile-qr?project=mist-ferry');
@@ -212,7 +214,7 @@ test('Preview origins survive restart and retain their reservations during confl
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
   const gamesRoot = path.join(tmpRoot, 'games');
-  copyDirRecursive(path.join(ROOT_DIR, 'games/catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+  copyDirRecursive(path.join(FIXTURE_GAMES, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
   const start = () => createWingServer({ gamesRoot, port: 0, getLanHosts: testLanHosts });
   async function origins(app) {
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
@@ -271,7 +273,7 @@ test('Desktop and phone games restore SDK saves after restarting Wing', {
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
   const gamesRoot = path.join(tmpRoot, 'games');
-  copyDirRecursive(path.join(ROOT_DIR, 'games/catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+  copyDirRecursive(path.join(FIXTURE_GAMES, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
   let app;
   let browser;
   try {
@@ -329,7 +331,7 @@ test('Main and comparison frames run games on the read-only origin', {
   let browser;
   try {
     const gamesRoot = path.join(tmpRoot, 'games');
-    copyDirRecursive(path.join(ROOT_DIR, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+    copyDirRecursive(path.join(FIXTURE_GAMES, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
     app = await createWingServer({ gamesRoot, port: 0 });
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     assert.notEqual(previewOrigin, app.url);
@@ -392,10 +394,11 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
   fs.mkdirSync(tmpHome, { recursive: true });
   fs.writeFileSync(path.join(tmpHome, 'providers.local.json'), JSON.stringify({ preferredBrain: 'builtin-synth' }));
   copyDirRecursive(path.join(ROOT_DIR, 'games'), tmpGames);
+  copyDirRecursive(FIXTURE_GAMES, tmpGames);
 
   const app = await createWingServer({ gamesRoot: tmpGames, port: 0, host: '127.0.0.1', getLanHosts: testLanHosts });
   try {
-    // 1. Bootstrap returns 4 flagship showcase projects + taste profile + MCP endpoint
+    // 1. Bootstrap returns the official templates and the games beside them + taste profile + MCP endpoint
     const bootRes = await fetch(`${app.url}/api/bootstrap`);
     assert.equal(bootRes.status, 200);
     const boot = await bootRes.json();
@@ -423,7 +426,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        prompt: '把判定变难收紧一点，并且记住：以后所有游戏都不要开场长篇弹窗教程，满月升空时让银河飞鱼群跃出谢幕！'
+        prompt: '把判定变难收紧一点，并且记住：以后所有游戏都不要开场长篇弹窗教程！'
       })
     });
     assert.equal(iterRes.status, 200);
@@ -433,7 +436,6 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     const guardedParam = iter.tuning.parameters.find(p => p.key === 'catchWindowPx');
     assert.equal(guardedParam.value, 68);
     assert.ok(iter.learnedTraits.length >= 1, 'Should automatically learn creator preference from prompt');
-    assert.ok(iter.bundle.code.includes('moon-fish-finale'), 'Should inject flying fish finale into game.mjs');
 
     // 3. Zero-Template-Wall Spark Creation (2D + reference image AND 3D!)
     const fakePng =
@@ -830,7 +832,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     const migClaw = await migClawRes.json();
     assert.ok(migClaw.scanSummary.exmlFileCount >= 1, 'Gold-claw EUI fixture must scan .exml skins');
 
-    // 10. Commercial Multi-Scene Project (`starforge-saga`), Data Tables (`tables.json`), Direct Canvas Layout (`layout.json`), and WeChat Mini-Game Subpackage Export!
+    // 10. Commercial Multi-Scene Project (`starforge-saga`, an early Wing game kept as a fixture), Data Tables (`tables.json`), Direct Canvas Layout (`layout.json`), and WeChat Mini-Game Subpackage Export!
     const sagaBundle = await (await fetch(`${app.url}/api/projects/starforge-saga`)).json();
     assert.ok(sagaBundle.code.includes('wing.scenes.register'), 'Starforge Saga must register multi-scene router');
     assert.ok(Array.isArray(sagaBundle.tables?.monsters?.rows), 'Starforge Saga must expose monsters data table');
@@ -940,7 +942,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       body: JSON.stringify({ preferredBrain: 'builtin-synth', preferredCli: 'auto' })
     });
 
-    // 13. P0-1: Project Hub, Custom User Workspace Root, Template Isolation Fork, Rename, External Disk Folder & Snapshot Backup
+    // 13. P0-1: Project Hub, Custom User Workspace Root, Isolated Fork, Rename, External Disk Folder & Snapshot Backup
     const customWsDir = path.join(tmpRoot, 'my-custom-games-drive');
     const wsCfgRes = await (
       await fetch(`${app.url}/api/workspace/config`, {
@@ -959,7 +961,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       })
     ).json();
     const forkedId = forkRes.project.id;
-    assert.ok(forkedId.startsWith('starforge-saga-'), 'Forked ID must derive cleanly from template');
+    assert.ok(forkedId.startsWith('starforge-saga-'), 'Forked ID must derive cleanly from its source');
     assert.equal(forkRes.project.isTemplate, false);
     assert.equal(forkRes.project.isModularTs, true, 'Forked project must automatically scaffold Modular TypeScript');
     assert.ok(

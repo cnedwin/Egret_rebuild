@@ -45,69 +45,7 @@ export function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, select
     }
   }
 
-  // 2. Signature Project Gameplay Evolutions
-  if (
-    /飞鱼|鱼群|银河|彩蛋|满月.*鱼/.test(p) &&
-    project.id === 'catch-the-moon' &&
-    !nextCode.includes('moon-fish-finale')
-  ) {
-    nextCode = nextCode.replace(
-      "statusLabel.text = '🌕 连续接住！小海豹把璀璨满月顶回了夜空！';",
-      `statusLabel.text = '🌕 满月升空！银河飞鱼群跃出舞台谢幕！';
-            for (let fi = 0; fi < 8; fi++) {
-              const fish = game.sprite(fg => {
-                fg.beginFill(0x7dd3fc, 0.9).drawEllipse(-14, -6, 28, 12).endFill();
-                fg.beginFill(0xfef08a).moveTo(-14, 0).lineTo(-24, -8).lineTo(-24, 8).endFill();
-              });
-              fish.x = 120 + fi * 95;
-              fish.y = 470;
-              wing.tag(fish, { id: 'moon-fish-finale-' + fi, label: '月光谢幕飞鱼', role: 'fx' });
-              game.tween(fish).to({ y: 190 + (fi % 3) * 35, rotation: -18 }, 0.9 + fi * 0.08, 'backOut');
-            }`
-    );
-    notes.push('已植入「满月银河飞鱼群跃起谢幕」终章演出代码');
-  }
-
-  if (
-    /双子|快速星珠|双倍星尘|第二阶段/.test(p) &&
-    project.id === 'catch-the-moon' &&
-    !nextCode.includes('goldenRapidPearl')
-  ) {
-    nextCode = nextCode.replace(
-      'pearlVy = fallSpeed;',
-      `const goldenRapidPearl = streak >= 1;
-        pearlVy = goldenRapidPearl ? fallSpeed * 1.25 : fallSpeed;
-        if (goldenRapidPearl) {
-          wing.juice.popup(pearl.x, 155, '⚡ 疾速双倍星珠!', { color: 0xfde047, size: 18 });
-          game.burst(pearl.x, 128, { color: 0xfacc15, count: 14, speed: 160, life: 0.4 });
-        }`
-    );
-    notes.push('已加入连顶后的「金色疾速流星珠」二阶段变速挑战与街机飘字');
-  }
-
-  if (/芦苇|隐身|藏|掩护/.test(p) && project.id === 'mist-ferry' && !nextCode.includes('reed-shelter-zone')) {
-    nextCode = nextCode
-      .replace(
-        "wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });",
-        `wing.tag(dock, { id: 'harbor-beacon', label: '对岸灯楼渡口', role: 'goal' });
-    const reedZone = game.sprite(rg => {
-      rg.beginFill(0x14532d, 0.48).drawCircle(0, 0, 58).endFill();
-      rg.lineStyle(2, 0x4ade80, 0.55).drawCircle(0, 0, 58);
-    });
-    reedZone.x = 430; reedZone.y = 355;
-    wing.tag(reedZone, { id: 'reed-shelter-zone', label: '青芦苇隐蔽湾', role: 'shelter' });
-    dock.__reedZone = reedZone;`
-      )
-      .replace(
-        'if (beastChasing > 0 && beastWarnTimer <= 0) {',
-        `const inReeds = dock.__reedZone && Math.hypot(boat.x - dock.__reedZone.x, boat.y - dock.__reedZone.y) < 58;
-    if (inReeds) { boat.alpha = 0.52; beastChasing = Math.max(0, beastChasing - dt * 2.5); } else { boat.alpha = 1; }
-    if (beastChasing > 0 && beastWarnTimer <= 0 && !inReeds) {`
-      );
-    notes.push('已在河道中央新增「青芦苇隐蔽湾」，驶入后半透明敛息并快速甩脱河灵追踪');
-  }
-
-  // 3. Universal Anti-Toy Roguelite 3-Choice Perk Draft Injector!
+  // 2. Universal Anti-Toy Roguelite 3-Choice Perk Draft Injector!
   if (/肉鸽|三选一|卡牌|觉醒|构筑|流派|draftCards/i.test(p) && !nextCode.includes('draftCards')) {
     nextCode = nextCode
       .replace(
@@ -134,7 +72,7 @@ export function applyBuiltinSurgicalEdit({ project, code, tuning, prompt, select
     notes.push('已植入局中「🎴 三选一肉鸽战技觉醒卡牌（支持键 1/2/3 快选）」，每局可走出不同强化流派');
   }
 
-  // 4. Universal Arcade Juice Injector (Floating Popups + HitStop + Shake!)
+  // 3. Universal Arcade Juice Injector (Floating Popups + HitStop + Shake!)
   if (
     /粒子|震|打击感|爽|连击|飘字|跳字|果冻|特效|正反馈|juice/i.test(p) &&
     !nextCode.includes('/* wing-arcade-juice */')
