@@ -343,7 +343,7 @@ function joinedKinds(text) {
 }
 
 /** Every word the cells of a game's tables hold, at any depth; empty without tables. */
-function tableWords(tables) {
+export function tableWords(tables) {
   const words = new Set();
   const visit = value => {
     if (typeof value === 'string') words.add(value);
@@ -360,7 +360,8 @@ function tableWords(tables) {
  * `wing.asset`, by its id or through a helper that names it, keeps its kind. A slot is used by its own name, as the
  * slot of a kind whose things the code names (`city` for `'city-' + city.id`), or as one of the things of a kind the
  * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code or the game's
- * `tables` name, and a slot the code uses without declaring it is added, a kind's under the kind's name.
+ * `tables` name, and a voice slot the code never says, by its name or by a name from a variable that a row of the
+ * `tables` holds. A slot the code uses without declaring it is added, a kind's under the kind's name.
  */
 export function reconcileSlots(slots, code, mode, tables = null) {
   // A sound a row of the tables names is played by that row: a night market's three preparers each had their own
@@ -403,7 +404,11 @@ export function reconcileSlots(slots, code, mode, tables = null) {
     if (!slot || typeof slot !== 'object' || !slot.id) continue;
     if (slot.kind === 'audio_bgm') kept.push(slot);
     else if (slot.kind === 'audio_voice') {
-      if (quoted(slot.id) || said.some(call => slotReached(slot.id, call))) kept.push(slot);
+      // A line a row of the tables names is said from that row, through `wing.say(line.voice)`, as a game that keeps
+      // its dialogue in its tables says it.
+      if (quoted(slot.id) || said.some(call => slotReached(slot.id, call)) || (tabled.has(slot.id) && unread('say'))) {
+        kept.push(slot);
+      }
     } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
       if (sounds.some(sound => quoted(sound) || tabled.has(sound))) kept.push(slot);

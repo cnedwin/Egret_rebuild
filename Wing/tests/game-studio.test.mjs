@@ -273,7 +273,10 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   assert.match(task, /every\s+`city-…` takes the model of the slot `city`/);
   assert.match(task, /A name written out in quotes, `wing\.slot3d\('arrow', …\)`, is a slot of\s+its own/);
   assert.match(task, /many times with one name for things that\s+look alike/);
-  assert.match(task, /cannot read one passed in a variable/);
+  assert.match(
+    task,
+    /or take it from a row\s+of tables\.json \(`wing\.slot3d\(unit\.model, …\)`\); Wing reads the name there/
+  );
   assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
   assert.doesNotMatch(task, /The main character, which the creator may replace/);
 });
