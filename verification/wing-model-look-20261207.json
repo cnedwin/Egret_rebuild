@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-model-look",
+  "date": "2026-12-07",
+  "subject": "Cloudlight Watch, Wing/games/cloudlight-watch as shipped on main at d72b75e3: a 3D tower defence whose models Codex built with Wing's modeling kit, which its agent extended with two-sided faces and instanced props.",
+  "question": "Whether the models read as toys beside the game's style picture because of how they take the light, or because of their shapes.",
+  "environment": {
+    "browser": "Microsoft Edge, headless, through Wing's own stage",
+    "backend": "webgl2",
+    "quality": "high, set after the game started; headless Edge picks low, which draws no post-processing",
+    "system": "Windows 11",
+    "selfPlaySeconds": 24
+  },
+  "variants": [
+    {
+      "id": "shipped",
+      "what": "as shipped",
+      "post": {
+        "enabled": true,
+        "bloom": true,
+        "bloomIntensity": 0.6,
+        "bloomThreshold": 1,
+        "ssao": true,
+        "ssaoIntensity": 1,
+        "vignette": 0,
+        "saturation": 1,
+        "contrast": 1
+      },
+      "measure": {
+        "models": 18,
+        "kit": 18,
+        "meanParts": 52.389,
+        "meanMeshes": 1.556,
+        "meanTriangles": 366.333,
+        "draws": 74,
+        "withProblems": 0
+      }
+    },
+    {
+      "id": "materials",
+      "what": "the same parts, each given a material guessed from its colour (six kinds: matte, stone, wood, cloth, metal, gem), colours a quarter darker at each model's foot, and post-processing strengths of bloom 0.7, occlusion 0.6, vignette 0.3, saturation 0.92 and contrast 1.1",
+      "post": {
+        "enabled": true,
+        "bloom": true,
+        "bloomIntensity": 0.9149999999999999,
+        "bloomThreshold": 0.7350000000000001,
+        "ssao": true,
+        "ssaoIntensity": 1.3599999999999999,
+        "vignette": 0.3,
+        "saturation": 0.92,
+        "contrast": 1.1
+      },
+      "measure": {
+        "models": 18,
+        "kit": 18,
+        "meanParts": 52.389,
+        "meanMeshes": 4.444,
+        "meanTriangles": 366.333,
+        "draws": 212,
+        "withProblems": 0
+      }
+    },
+    {
+      "id": "moonlit",
+      "what": "the materials variant under a moonlit light taken from the style picture",
+      "post": {
+        "enabled": true,
+        "bloom": true,
+        "bloomIntensity": 0.9149999999999999,
+        "bloomThreshold": 0.7350000000000001,
+        "ssao": true,
+        "ssaoIntensity": 1.3599999999999999,
+        "vignette": 0.3,
+        "saturation": 0.92,
+        "contrast": 1.1
+      },
+      "measure": {
+        "models": 18,
+        "kit": 18,
+        "meanParts": 52.389,
+        "meanMeshes": 4.444,
+        "meanTriangles": 366.333,
+        "draws": 212,
+        "withProblems": 0
+      }
+    }
+  ],
+  "observed": [
+    "Brass read as bronze, crystals caught the light, and the moonlit variant came nearer the style picture's night.",
+    "All three still read as toys: their shapes, proportions and colours, the flat island and the small size things are drawn at set them apart from the style picture.",
+    "Six kinds of material made 4.4 meshes a model and 212 draws on the stage, from 1.6 and 74.",
+    "These are the author's readings of the screenshots, not measurements."
+  ],
+  "styleComparison": {
+    "what": "The style picture beside the game as it played, by Wing's new comparison after a 20-second self-play of the shipped game: its palette by k-means in CIELAB, and the models' colours farther than 24 from every colour of it (CIELAB, lightness counting half).",
+    "stylePalette": [
+      {
+        "color": "0x152a3c",
+        "share": 0.456
+      },
+      {
+        "color": "0x4a3e39",
+        "share": 0.153
+      },
+      {
+        "color": "0x2a6b81",
+        "share": 0.119
+      },
+      {
+        "color": "0x83572d",
+        "share": 0.1
+      },
+      {
+        "color": "0x2d6558",
+        "share": 0.079
+      },
+      {
+        "color": "0xb49a82",
+        "share": 0.06
+      },
+      {
+        "color": "0xcd7c26",
+        "share": 0.025
+      }
+    ],
+    "offStyle": [
+      {
+        "color": "0x8472ad",
+        "nearest": "0x152a3c",
+        "distance": 31.708,
+        "part": "coil",
+        "model": "tower-tesla"
+      },
+      {
+        "color": "0xae98e1",
+        "nearest": "0x152a3c",
+        "distance": 40.92,
+        "part": "prism",
+        "model": "crown-prism"
+      },
+      {
+        "color": "0x5e548c",
+        "nearest": "0x152a3c",
+        "distance": 27.522,
+        "part": "coil",
+        "model": "tower-tesla"
+      },
+      {
+        "color": "0xffdf83",
+        "nearest": "0xcd7c26",
+        "distance": 30.718,
+        "part": "悬晶上尖",
+        "model": "crystal"
+      },
+      {
+        "color": "0xbff7f5",
+        "nearest": "0x2d6558",
+        "distance": 28.41,
+        "part": "mist-blade",
+        "model": "crown-mist"
+      },
+      {
+        "color": "0x8be4e7",
+        "nearest": "0x2d6558",
+        "distance": 26.307,
+        "part": "mist-blade",
+        "model": "crown-mist"
+      }
+    ]
+  },
+  "decision": "The kit keeps three materials, matte, metal and gem, as the rougher kinds differ by nothing seen at the game's distance and each costs a draw; the main change is the agent's comparison of the game with its style picture, with faceted stones and hulls for the shapes it names.",
+  "notMeasured": [
+    "A game built anew by Codex with these changes, compared with this one.",
+    "A desktop GPU's own choice of quality: the variants were drawn at high quality on WebGL2 in headless Edge."
+  ]
+}

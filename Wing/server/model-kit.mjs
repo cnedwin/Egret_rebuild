@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The modeling kit Wing gives every 3D game, src/kit/model3d.ts: low-poly models built in code from parts placed
-// against each other, one mesh shared by every thing of a kind. Its source is server/kits/model3d.ts.
+// against each other, a mesh for each material shared by every thing of a kind. Its source is server/kits/model3d.ts.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,9 +12,12 @@ const SOURCE = path.join(import.meta.dirname, 'kits', 'model3d.ts');
 
 /**
  * SHA-256 of every kit an earlier Wing wrote. A game's copy that still has one of them is Wing's to replace; one the
- * agent changed is the game's own and stays. None yet: this is the first.
+ * agent changed is the game's own and stays.
  */
-const EARLIER_KITS = new Set([]);
+export const EARLIER_KIT_DIGESTS = new Set([
+  // The first kit: parts placed against each other, one mesh of one material for each kind.
+  '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d'
+]);
 
 /** The kit as Wing writes it into a game. */
 export function modelKitSource() {
@@ -33,7 +36,7 @@ export function writeModelKit(dir, { mode = '2d' } = {}) {
   const source = modelKitSource();
   if (fs.existsSync(file)) {
     const held = fs.readFileSync(file, 'utf8');
-    if (held === source || !EARLIER_KITS.has(digest(held))) return false;
+    if (held === source || !EARLIER_KIT_DIGESTS.has(digest(held))) return false;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, source);

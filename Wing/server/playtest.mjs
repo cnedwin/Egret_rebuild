@@ -164,7 +164,9 @@ export async function playtestGame({
   height = 540,
   browserPath = findBrowser(),
   timeoutMs = 30000,
-  autoplaySeconds = 0
+  autoplaySeconds = 0,
+  // The game's style picture, which its 3D world is set beside after it plays itself.
+  style = null
 }) {
   if (!browserPath) return { skipped: '没有找到 Microsoft Edge 或 Google Chrome，无法试玩截图' };
   let chromium;
@@ -287,7 +289,7 @@ export async function playtestGame({
     await page.close();
     const autoplay =
       autoplaySeconds > 0
-        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs, art })
+        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs, art, style })
         : null;
     for (const pair of autoplay?.overlaps || [])
       if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
@@ -334,6 +336,7 @@ export async function playtestGame({
         ...(autoplay?.sceneShots || []),
         ...(autoplay?.shot ? [autoplay.shot] : []),
         ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
+        ...(autoplay?.models?.style?.shot ? [autoplay.models.style.shot] : []),
         ...(autoplay?.models?.shot ? [autoplay.models.shot] : []),
         ...walkShots
       ],
@@ -639,7 +642,10 @@ async function onAPhone(page, { outDir, scenes, goto }) {
   return { held, size: PHONE[held], on: play?.id ?? null, name, file, fps, slowdown: LOW_END_SLOWDOWN };
 }
 
-async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true }) {
+async function selfPlay(
+  browser,
+  { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true, style = null }
+) {
   const errors = [];
   const overlaps = new Map();
   const promised = new Map();
@@ -686,6 +692,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     const reached = new Set();
     let lowestFps = 0;
     let modelsKept = 0;
+    // The world when the most things of its 3D models stood on its stage, set beside the style picture: the end screen
+    // of a tower defence covered it with a panel.
+    let world = null;
+    let worldMost = 0;
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
@@ -711,6 +721,12 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
         const kept = await collectModels(page);
         if (kept > modelsKept) settledAt = Date.now() + 1000;
         modelsKept = kept;
+        const onStage = style && !endedState(state) ? await standInsOnStage(page) : 0;
+        if (onStage > worldMost) {
+          worldMost = onStage;
+          world = (await page.screenshot().catch(() => null)) || world;
+          settledAt = Date.now() + 1000;
+        }
       }
       const at = Date.now();
       const fps = at > last.at ? Math.round(((now.frames - last.frames) * 1000) / (at - last.at)) : 0;
@@ -772,8 +788,9 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
-    // The models the game builds in code, checked and drawn from four sides (`server/model-check.mjs`).
-    const models = await inspectModels(page, { outDir }).catch(() => null);
+    // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
+    // style picture (`server/model-check.mjs`).
+    const models = await inspectModels(page, { outDir, style, played: world || file }).catch(() => null);
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
@@ -823,6 +840,15 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
   } finally {
     await page.close().catch(() => {});
   }
+}
+
+/** How many things of the game's 3D models stand on its stage now: 0 for a 2D game. */
+function standInsOnStage(page) {
+  return page
+    .evaluate(() =>
+      (window.__wingController?.getStandIns?.() || []).reduce((sum, entry) => sum + (Number(entry.count) || 0), 0)
+    )
+    .catch(() => 0);
 }
 
 /** How far into a self-play its four moments of play are taken, at most: before most self-plays reach an end. */

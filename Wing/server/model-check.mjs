@@ -548,6 +548,9 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
             name: part.name,
             apart: Boolean(part.apart),
             glow: Boolean(part.glow),
+            ...(Number.isInteger(part.color) ? { color: part.color } : {}),
+            ...(typeof part.material === 'string' ? { material: part.material } : {}),
+            ...(part.surface && typeof part.surface === 'object' ? { surface: { ...part.surface } } : {}),
             positions: place(part.positions, relative),
             colors: Array.from(part.colors, value => Math.round(value * 1000) / 1000)
           });
@@ -654,9 +657,15 @@ export async function drawModelSheet({
           max[k] = Math.max(max[k], part.positions[i + k]);
         }
       const geometry = E.createGeometry3D({ positions: part.positions, colors: part.colors });
+      // A kit model's part takes the light as its material does, as it is drawn in the game.
+      const surface = part.surface || {};
       const material = part.glow
         ? E.createUnlitMaterial3D({ vertexColors: true })
-        : E.createStandardMaterial3D({ vertexColors: true, roughness: 0.8 });
+        : E.createStandardMaterial3D({
+            vertexColors: true,
+            roughness: Number.isFinite(surface.roughness) ? surface.roughness : 0.8,
+            metallic: Number.isFinite(surface.metallic) ? surface.metallic : 0
+          });
       made.push(geometry, material);
       scene.addChild(new E.Mesh3D(geometry, material));
     }
@@ -722,6 +731,319 @@ export async function drawModelSheet({
   return { sheet: sheet.toDataURL('image/png'), views: viewed };
 }
 
+/** The colours a picture's palette is cut into, and the least share of the picture one must cover to be kept. */
+const PALETTE = 8;
+const PALETTE_SHARE = 0.02;
+/**
+ * How far a model's colour may be from every colour of the style picture before Wing names it, in CIELAB with
+ * lightness counting half: a picture's light moves its colours' lightness more than their hue.
+ */
+const OFF_STYLE = 24;
+/** The model colours named against the style picture, at most. */
+const OFF_STYLE_SHOWN = 6;
+
+const rgbOf = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+const hexOf = rgb => rgb.reduce((hex, value) => hex * 256 + Math.max(0, Math.min(255, Math.round(value))), 0);
+/** A colour as code writes it, 0xRRGGBB. */
+export const colourName = hex => '0x' + hex.toString(16).padStart(6, '0');
+
+/** A colour of 0 to 255 a channel in CIELAB, under daylight (D65). */
+function labOf([r, g, b]) {
+  const linear = value => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const [R, G, B] = [linear(r), linear(g), linear(b)];
+  const f = t => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+  const y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+  const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+const labDistance = (p, q) => Math.hypot((p[0] - q[0]) / 2, p[1] - q[1], p[2] - q[2]);
+
+/** How far apart two colours, 0xRRGGBB, look: CIELAB with lightness counting half. */
+export function colourDistance(a, b) {
+  return labDistance(labOf(rgbOf(a)), labOf(rgbOf(b)));
+}
+
+/**
+ * The palette of a picture from its pixels (`rgb`, r, g, b of 0 to 255 in a row): its colours by k-means in CIELAB,
+ * started from the colours farthest apart, each with the share of the picture it covers, the most first. The same
+ * pixels give the same palette.
+ */
+export function paletteOf(rgb, { colours = PALETTE } = {}) {
+  const pixels = [];
+  const step = Math.max(1, Math.floor(rgb.length / 3 / 6000));
+  for (let i = 0; i + 2 < rgb.length; i += 3 * step) {
+    const colour = [rgb[i], rgb[i + 1], rgb[i + 2]];
+    pixels.push({ rgb: colour, lab: labOf(colour) });
+  }
+  if (!pixels.length) return [];
+  const mean = [0, 1, 2].map(k => pixels.reduce((sum, pixel) => sum + pixel.lab[k], 0) / pixels.length);
+  const centres = [mean];
+  while (centres.length < Math.min(colours, pixels.length)) {
+    let far = null;
+    let farthest = -1;
+    for (const pixel of pixels) {
+      const near = Math.min(...centres.map(centre => labDistance(pixel.lab, centre)));
+      if (near > farthest) [far, farthest] = [pixel, near];
+    }
+    if (!far || farthest <= 0) break;
+    centres.push([...far.lab]);
+  }
+  let groups = [];
+  for (let round = 0; round < 12; round++) {
+    groups = centres.map(() => ({ lab: [0, 0, 0], rgb: [0, 0, 0], count: 0 }));
+    for (const pixel of pixels) {
+      let best = 0;
+      for (let c = 1; c < centres.length; c++)
+        if (labDistance(pixel.lab, centres[c]) < labDistance(pixel.lab, centres[best])) best = c;
+      const group = groups[best];
+      group.count++;
+      for (let k = 0; k < 3; k++) {
+        group.lab[k] += pixel.lab[k];
+        group.rgb[k] += pixel.rgb[k];
+      }
+    }
+    for (const [c, group] of groups.entries())
+      if (group.count) centres[c] = group.lab.map(value => value / group.count);
+  }
+  return groups
+    .filter(group => group.count / pixels.length >= PALETTE_SHARE)
+    .map(group => ({
+      color: hexOf(group.rgb.map(value => value / group.count)),
+      share: round(group.count / pixels.length)
+    }))
+    .sort((a, b) => b.share - a.share);
+}
+
+/** The area of a part's triangles, from its corners as x, y, z in a row. */
+function areaOf(positions) {
+  let area = 0;
+  for (let i = 0; i + 8 < positions.length; i += 9) {
+    const u = [
+      positions[i + 3] - positions[i],
+      positions[i + 4] - positions[i + 1],
+      positions[i + 5] - positions[i + 2]
+    ];
+    const v = [
+      positions[i + 6] - positions[i],
+      positions[i + 7] - positions[i + 1],
+      positions[i + 8] - positions[i + 2]
+    ];
+    area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  return area;
+}
+
+/** A part's colour, 0xRRGGBB: the kit's own, or the mean of its corners' colours (linear, 0 to 1) as sRGB. */
+function colourOfPart(part) {
+  if (Number.isInteger(part.color)) return part.color;
+  const colors = part.colors || [];
+  if (colors.length < 3) return null;
+  const sum = [0, 0, 0];
+  for (let i = 0; i + 2 < colors.length; i += 3) for (let k = 0; k < 3; k++) sum[k] += colors[i + k];
+  const corners = Math.floor(colors.length / 3);
+  const srgb = value => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055) * 255;
+  return hexOf(sum.map(value => srgb(Math.max(0, Math.min(1, value / corners)))));
+}
+
+/**
+ * The colours of the models (as `readStandIns` reads them) farthest from every colour of the style picture's
+ * `palette`, those that cover the most of the models first: each with the nearest colour there, how far it is, and
+ * the parts and the models that have it. Nothing when every colour is near one of the picture's.
+ */
+export function offStyle(models, palette, { limit = OFF_STYLE_SHOWN } = {}) {
+  if (!palette?.length) return [];
+  const colours = new Map();
+  for (const model of models || [])
+    for (const part of model.parts || []) {
+      const colour = colourOfPart(part);
+      if (colour === null) continue;
+      const entry = colours.get(colour) || { color: colour, area: 0, parts: new Set(), models: new Set() };
+      entry.area += areaOf(part.positions || []);
+      entry.parts.add(String(part.name || 'mesh'));
+      entry.models.add(String(model.slotId));
+      colours.set(colour, entry);
+    }
+  const found = [];
+  for (const entry of colours.values()) {
+    let nearest = palette[0].color;
+    for (const { color } of palette)
+      if (colourDistance(entry.color, color) < colourDistance(entry.color, nearest)) nearest = color;
+    const distance = colourDistance(entry.color, nearest);
+    if (distance > OFF_STYLE)
+      found.push({
+        color: entry.color,
+        nearest,
+        distance: round(distance),
+        area: entry.area,
+        parts: [...entry.parts],
+        models: [...entry.models]
+      });
+  }
+  return found
+    .sort((a, b) => b.area * b.distance - a.area * a.distance)
+    .slice(0, limit)
+    .map(({ area, ...entry }) => entry);
+}
+
+/** Runs in the page: the pixels of the picture at `url`, at most `size` across, as r, g, b in a row; null unread. */
+export async function samplePicture({ url, size = 96 }) {
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    return null;
+  }
+  const scale = Math.min(1, size / Math.max(1, image.naturalWidth, image.naturalHeight));
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const pen = canvas.getContext('2d');
+  pen.drawImage(image, 0, 0, width, height);
+  const data = pen.getImageData(0, 0, width, height).data;
+  const rgb = [];
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 128) rgb.push(data[i], data[i + 1], data[i + 2]);
+  return rgb;
+}
+
+/**
+ * Runs in the page: the style picture beside the game as it played, each with its palette under it, and the models'
+ * colours farthest from the style picture beside the nearest there. Returns a PNG data URL.
+ */
+export async function drawStyleSheet({
+  style,
+  styleName = 'style',
+  game,
+  stylePalette = [],
+  gamePalette = [],
+  off = []
+}) {
+  const load = async url => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  };
+  const [left, right] = await Promise.all([load(style), load(game)]);
+  const half = 600;
+  const pad = 12;
+  const box = half - pad * 2;
+  const fit = image => {
+    const scale = Math.min(box / image.naturalWidth, 380 / image.naturalHeight);
+    return [Math.round(image.naturalWidth * scale), Math.round(image.naturalHeight * scale)];
+  };
+  const [lw, lh] = fit(left);
+  const [rw, rh] = fit(right);
+  const picture = Math.max(lh, rh);
+  const strip = 40;
+  const pairs = off.length ? 34 + 44 : 0;
+  const canvas = document.createElement('canvas');
+  canvas.width = half * 2;
+  canvas.height = 30 + picture + pad + strip + 24 + pairs + pad;
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = '#1d232b';
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.textBaseline = 'middle';
+  const hex = color => '#' + color.toString(16).padStart(6, '0');
+  const label = (text, x, y) => {
+    pen.fillStyle = '#e8edf2';
+    pen.font = 'bold 15px sans-serif';
+    pen.fillText(text, x, y);
+  };
+  const swatches = (palette, x, y) => {
+    let at = x;
+    for (const { color, share } of palette) {
+      const width = Math.max(4, Math.round(box * share));
+      pen.fillStyle = hex(color);
+      pen.fillRect(at, y, Math.min(width, x + box - at), strip);
+      at += width;
+      if (at >= x + box) break;
+    }
+  };
+  label(`the style picture, assets/${styleName}`, pad, 15);
+  label('the game as it played', half + pad, 15);
+  pen.drawImage(left, pad, 30, lw, lh);
+  pen.drawImage(right, half + pad, 30, rw, rh);
+  const stripAt = 30 + picture + pad;
+  swatches(stylePalette, pad, stripAt);
+  swatches(gamePalette, half + pad, stripAt);
+  pen.fillStyle = '#9aa7b4';
+  pen.font = '13px sans-serif';
+  pen.fillText('its colours, by how much of it each covers', pad, stripAt + strip + 12);
+  pen.fillText('its colours, by how much of it each covers', half + pad, stripAt + strip + 12);
+  if (off.length) {
+    const top = stripAt + strip + 24;
+    label("models' colours far from the style picture  →  the nearest colour there", pad, top + 14);
+    off.forEach(({ color, nearest }, index) => {
+      const x = pad + index * 196;
+      pen.fillStyle = hex(color);
+      pen.fillRect(x, top + 30, 70, 36);
+      pen.fillStyle = hex(nearest);
+      pen.fillRect(x + 90, top + 30, 70, 36);
+      pen.fillStyle = '#e8edf2';
+      pen.font = '16px sans-serif';
+      pen.fillText('→', x + 73, top + 48);
+    });
+  }
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * A picture as a data URL, which the page can draw: a PNG screenshot's bytes, or a file; null for a file that is
+ * missing or not a picture.
+ */
+function pictureUrl(file) {
+  if (Buffer.isBuffer(file)) return file.length ? `data:image/png;base64,${file.toString('base64')}` : null;
+  const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+  const type = types[path.extname(file || '').toLowerCase()];
+  if (!type || !fs.existsSync(file)) return null;
+  return `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
+}
+
+/**
+ * Sets the game as it played (`played`, a screenshot) beside its style picture (`style`): writes `5-style.png` in
+ * `outDir` and returns its shot, the two palettes and the models' colours farthest from the style picture.
+ */
+async function compareStyle(page, { read, style, played, outDir }) {
+  const styleUrl = pictureUrl(style);
+  const gameUrl = pictureUrl(played);
+  if (!styleUrl || !gameUrl) return null;
+  const stylePixels = await page.evaluate(samplePicture, { url: styleUrl });
+  const gamePixels = await page.evaluate(samplePicture, { url: gameUrl });
+  if (!stylePixels?.length || !gamePixels?.length) return null;
+  const stylePalette = paletteOf(stylePixels);
+  const gamePalette = paletteOf(gamePixels);
+  const off = offStyle(read, stylePalette);
+  const drawn = await page.evaluate(drawStyleSheet, {
+    style: styleUrl,
+    styleName: path.basename(style),
+    game: gameUrl,
+    stylePalette,
+    gamePalette,
+    off
+  });
+  const file = path.join(outDir, '5-style.png');
+  fs.writeFileSync(file, Buffer.from(drawn.slice(drawn.indexOf(',') + 1), 'base64'));
+  return {
+    stylePalette,
+    gamePalette,
+    off,
+    shot: {
+      name: '5-style.png',
+      label: '风格',
+      says: `the style picture, ${path.basename(style)}, beside the game as it played, when the most things of its models stood on its stage, each with its colours under it${off.length ? ", and the models' colours farthest from the style picture beside the nearest colour there" : ''}`,
+      file
+    }
+  };
+}
+
 /**
  * Reads the stand-ins the game in `page` shows now into what the page keeps for `inspectModels`, while it plays.
  * Resolves with how many models the page keeps; 0 when it cannot read them. Never throws.
@@ -736,10 +1058,11 @@ export async function collectModels(page) {
 
 /**
  * Reads, checks and draws the models of the game open in `page`, after a playtest. Writes the sheet as
- * `6-models.png` in `outDir`. Null when the game shows no 3D stand-in (a 2D game, or one whose every slot holds a
- * model made elsewhere).
+ * `6-models.png` in `outDir`, and given the game's style picture (`style`) and a screenshot of the game as it played
+ * (`played`), the two side by side as `5-style.png`. Null when the game shows no 3D stand-in (a 2D game, or one whose
+ * every slot holds a model made elsewhere).
  */
-export async function inspectModels(page, { outDir, limit = SHEET_MODELS } = {}) {
+export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style = null, played = null } = {}) {
   let read;
   try {
     read = await page.evaluate(readStandIns, {});
@@ -781,7 +1104,21 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS } = {})
   } catch (error) {
     sheetError = String(error?.message || error).split('\n')[0];
   }
-  return { models, ...(shot ? { shot } : {}), ...(sheetError ? { sheetError } : {}) };
+  let compared = null;
+  let styleError;
+  if (style && played && outDir)
+    try {
+      compared = await compareStyle(page, { read, style, played, outDir });
+    } catch (error) {
+      styleError = String(error?.message || error).split('\n')[0];
+    }
+  return {
+    models,
+    ...(shot ? { shot } : {}),
+    ...(sheetError ? { sheetError } : {}),
+    ...(compared ? { style: compared } : {}),
+    ...(styleError ? { styleError } : {})
+  };
 }
 
 /** What an agent is told of the models after a playtest: their problems, each named with its part and its fix. */
@@ -813,8 +1150,25 @@ export function modelLines(inspected) {
         .map(model => `${quote(model.slotId)} (${model.meshes} meshes × ${model.count})`)
         .join(
           ', '
-        )}. Build them with \`src/kit/model3d.ts\`, which makes each model one mesh that every thing of it shares.`
+        )}. Build them with \`src/kit/model3d.ts\`, which makes each model a mesh for each material, shared by every thing of it.`
     );
+  const style = inspected.style;
+  if (style?.shot) {
+    const far = style.off.map(
+      entry =>
+        `${colourName(entry.color)} (${entry.parts.slice(0, 3).map(quote).join(', ')} of ${entry.models
+          .slice(0, 3)
+          .map(quote)
+          .join(', ')}; nearest there ${colourName(entry.nearest)})`
+    );
+    lines.push(
+      `5-style.png sets the style picture beside the game as it played, each with its colours under it. ${
+        far.length
+          ? `The models' colours farthest from every colour of the style picture: ${far.join(', ')}. `
+          : "Every colour of the models is near one of the style picture's. "
+      }Make the world look like the style picture at the distance the game is played from: compare their colours, how things take the light (matte, \`.material('metal')\`, \`.material('gem')\`, what glows), their shapes (the proportions, stone and crystal cut in facets with \`m.rock\` and \`m.hull\`, how much detail shows), the light and how large things are drawn. Name the three differences that matter most and fix them, in the models, in \`game.look\` and in \`worldLook\`.`
+    );
+  }
   return lines;
 }
 

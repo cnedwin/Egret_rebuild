@@ -1,9 +1,9 @@
 // Wing's modeling kit: low-poly 3D models built in code, written into a 3D game by Egret Wing as src/kit/model3d.ts.
 //
-// A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, each one colour, each
-// placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })` builds a kind once and
-// every thing of the kind shares it: one mesh of flat faces coloured part by part, so a hundred soldiers are a hundred
-// draws, not a hundred times thirty.
+// A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, faceted rocks and hulls,
+// each one colour, each placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })`
+// builds a kind once and every thing of the kind shares it: a mesh of flat faces coloured part by part for each
+// material it uses, so a hundred soldiers are a hundred or two hundred draws, not a hundred times thirty.
 //
 //   import { defineModel } from '../kit/model3d.ts';
 //
@@ -13,7 +13,8 @@
 //     const shaft = m.taper(0.38, 0.28, 1.3, stone).on(plinth).name('shaft'); // sits on the plinth's top
 //     const deck = m.prism(0.5, 0.12, wood).on(shaft).name('deck');
 //     m.ring(6, 0.42, () => m.box(0.12, 0.16, 0.12, stone).on(deck).name('merlon')); // six round the deck
-//     m.box(0.7, 0.06, 0.06, brass).on(deck, { z: 0.1 }).sink(0.02).name('bow'); // pressed in, no crack
+//     m.box(0.7, 0.06, 0.06, brass).on(deck, { z: 0.1 }).sink(0.02).material('metal').name('bow'); // pressed in
+//     m.rock(0.5, 0.3, 0.4, stone, { seed: 2 }).beside(plinth, 'left').sink(0.1).ground().name('stone'); // facets
 //   });
 //
 //   export const soldier = (side: number, cloth: number) => defineModel('soldier-' + side, m => {
@@ -40,7 +41,8 @@
 //   stand against. `.sink(depth)` presses a part into the one it was placed against, so that round parts join
 //   without a crack; a ball on a body wants about a fifth of its size.
 // - Shape a part before placing it: `.turn(x, y, z)` in degrees and `.scale(...)` turn and size it about its middle,
-//   which moves its faces. `m.limb(from, to, ...)` and `m.tube(points, ...)` are the parts made where they are.
+//   which moves its faces. `m.limb(from, to, ...)`, `m.tube(points, ...)` and `m.hull(corners, ...)` are the parts made
+//   where they are.
 // - Repeat instead of copying numbers: `m.mirror('x', arm)` adds the other side, `m.ring(n, radius, () => part)`
 //   copies a part round where it was made, `m.row(n, [dx, dy, dz], () => part)` in a row about it.
 // - `m.group(a, b, c)` moves, turns and names parts as one: build an arm, then place the arm. `m.all()` is every part
@@ -48,16 +50,26 @@
 // - Name every part (`.name('helmet')`): Wing checks each model after a playtest and names the part that floats loose,
 //   leaves a crack, hides inside another or sinks the model below its base, and sends a sheet of every model from four
 //   sides. `.apart()` marks a part meant to float, as a halo.
+// - Build to the game's style picture, `assets/style.png`: its colours, its shapes and how its things take the light.
+//   Read it before the first model, and after each playtest compare it with the game beside it in 5-style.png.
 // - Work from the large to the small: the silhouette in two to five large parts with the proportions exaggerated for
-//   the distance the game is seen from, then limbs and features, then details. Three to five colours and one accent.
-//   A window, a door or a mouth is a dark panel sunk into the wall, not a hole.
+//   the distance the game is seen from, then limbs and features, then details. Three to five colours and one accent,
+//   taken from the style picture. A window, a door or a mouth is a dark panel sunk into the wall, not a hole.
+// - Stone, cliffs and crystal are cut in facets, as low-poly art draws them: `m.rock(w, h, d, colour, { seed })` for
+//   a stone, `m.hull(corners, colour)` for any solid between corners you give, not a box with its corners left square.
+// - `.material('metal')` makes a part shine as brass, iron or gold, `.material('gem')` as glass, ice or crystal; the
+//   rest is matte, told apart by its colour. Each material a model uses is a mesh and a draw for each thing of it:
+//   two or three at most. A model is darker at its foot than at its top, as in a world's light: `{ shade: 0.25 }`
+//   unless given, 0 for none.
+// - `worldLook(game, { bloom, occlusion, vignette, saturation, contrast })`, after `game.look(...)`, draws the world
+//   in the style picture's light: how strongly lamps and crystals glow, how dark the creases are.
 // - Few sides read as low-poly: 5 to 8 round a limb or a post, 8 to 12 round a tower. A model's budget is 3000
 //   triangles unless it says otherwise (`{ budget: 1500 }`); round parts cost the most.
 // - Things of a kind share its colours. A kind that looks different, as each side's soldiers, is a kind of its own
 //   (`soldier(side, TEAM[side])` above): `defineModel` is built once for each name it is given. `.glow()` makes a
 //   part shine with its own colour, as a lamp or a crystal.
-// - A model is one mesh: a part that moves of its own, as a turret that turns or a wheel that spins, is a kind of its
-//   own, added as a thing that follows its body.
+// - A model is one mesh for each material: a part that moves of its own, as a turret that turns or a wheel that
+//   spins, is a kind of its own, added as a thing that follows its body.
 import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
 import { Mesh3D, Object3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
 
@@ -79,6 +91,38 @@ export interface ModelOptions {
   readonly floats?: boolean;
   /** The triangles it may have; 3000 unless given. */
   readonly budget?: number;
+  /**
+   * How much darker a model is at its foot than at its top, 0 to 1; 0.25 unless given. The light of a world falls
+   * from above and is lost among the things on the ground, so a model lit from its top reads as standing in it.
+   */
+  readonly shade?: number;
+}
+
+/**
+ * How a part takes the light: `matte` unless given, as stone, wood, cloth, skin and paint do, their colours telling
+ * them apart; `metal` shines where the light falls and darkens where it does not, as brass, iron and gold; `gem` is
+ * smooth and catches bright points of light, as glass, ice, crystal and water. Each one a model uses is a mesh, so a
+ * thing of it costs a draw more.
+ */
+export type MaterialKind = 'matte' | 'metal' | 'gem';
+
+/**
+ * How the world of a 3D game is drawn after its light: the glow round what is bright, the dark of its creases, the
+ * corners and the colours. Each is applied where the device draws it: a phone that draws without effects keeps none.
+ */
+export interface WorldLook {
+  /** How strongly what is bright spills a glow round it, 0 to 1: lamps, crystals, the sun on water. 0 turns it off. */
+  readonly bloom?: number;
+  /** How dark the creases and the feet of things are, 0 to 1, where the device draws it. */
+  readonly occlusion?: number;
+  /** How much the corners darken, 0 to 1. */
+  readonly vignette?: number;
+  /** The strength of the colours: 1 as lit, less towards grey, more stronger. */
+  readonly saturation?: number;
+  /** 1 as lit; more darkens the darks and brightens the lights. */
+  readonly contrast?: number;
+  /** How bright the whole frame is: 1 as lit. */
+  readonly exposure?: number;
 }
 
 interface PartData {
@@ -86,6 +130,7 @@ interface PartData {
   color: number;
   glow: boolean;
   apart: boolean;
+  material: MaterialKind;
   /** Its triangles' corners, x, y and z in a row, in the model's space. */
   points: number[];
 }
@@ -94,6 +139,12 @@ interface PartData {
 // or `ball` of the kit would meet one of the game's.
 const MODEL3D_KIT = (() => {
 const AXES: Record<Axis, 0 | 1 | 2> = { x: 0, y: 1, z: 2 };
+/** How each material takes the light: its roughness and its metalness. */
+const MATERIALS: Readonly<Record<MaterialKind, { readonly roughness: number; readonly metallic: number }>> = {
+  matte: { roughness: 0.85, metallic: 0 },
+  metal: { roughness: 0.35, metallic: 0.8 },
+  gem: { roughness: 0.15, metallic: 0 }
+};
 const clampSides = (sides: number, low: number, high: number): number =>
   Math.max(low, Math.min(high, Math.round(Number.isFinite(sides) ? sides : low)));
 
@@ -396,6 +447,79 @@ function extrude(outline: readonly (readonly [number, number])[], depth: number)
   return out;
 }
 
+/**
+ * The solid whose corners are the outermost of `corners`: each face is a plane that every corner is on or behind, cut
+ * into triangles round its own corners, so four corners on one face make one face of two triangles.
+ */
+function hull(corners: readonly Vec3[]): number[] {
+  const points: Vec3[] = [];
+  const seen = new Set<string>();
+  for (const point of corners) {
+    const key = point.map(value => Math.round(value * 1e6)).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    points.push(point);
+  }
+  let size = 0;
+  for (const a of points)
+    for (const b of points) size = Math.max(size, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+  const near = Math.max(1e-9, size * 1e-6);
+  const planes: { readonly n: Vec3; readonly d: number }[] = [];
+  const out: number[] = [];
+  for (let i = 0; i < points.length; i++)
+    for (let j = i + 1; j < points.length; j++)
+      for (let k = j + 1; k < points.length; k++) {
+        const [a, b, c] = [points[i]!, points[j]!, points[k]!];
+        const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let nx = u[1] * v[2] - u[2] * v[1];
+        let ny = u[2] * v[0] - u[0] * v[2];
+        let nz = u[0] * v[1] - u[1] * v[0];
+        const length = Math.hypot(nx, ny, nz);
+        if (length <= near * size) continue;
+        [nx, ny, nz] = [nx / length, ny / length, nz / length];
+        let d = nx * a[0] + ny * a[1] + nz * a[2];
+        let front = 0;
+        let back = 0;
+        for (const p of points) {
+          const side = nx * p[0] + ny * p[1] + nz * p[2] - d;
+          if (side > near) front++;
+          else if (side < -near) back++;
+          if (front && back) break;
+        }
+        if (front && back) continue;
+        if (!front && !back) fail('the corners of a hull lie on one plane: it has no inside');
+        if (front) [nx, ny, nz, d] = [-nx, -ny, -nz, -d];
+        if (planes.some(p => Math.abs(p.n[0] - nx) + Math.abs(p.n[1] - ny) + Math.abs(p.n[2] - nz) < 1e-6 && Math.abs(p.d - d) <= near))
+          continue;
+        planes.push({ n: [nx, ny, nz], d });
+        // The face: its corners round in order as seen from outside, in a frame of two sides along the plane.
+        const ul = Math.hypot(...u);
+        const e1: Vec3 = [u[0] / ul, u[1] / ul, u[2] / ul];
+        const e2: Vec3 = [ny * e1[2] - nz * e1[1], nz * e1[0] - nx * e1[2], nx * e1[1] - ny * e1[0]];
+        const flat = points
+          .filter(p => Math.abs(nx * p[0] + ny * p[1] + nz * p[2] - d) <= near)
+          .map(p => ({ p, x: p[0] * e1[0] + p[1] * e1[1] + p[2] * e1[2], y: p[0] * e2[0] + p[1] * e2[1] + p[2] * e2[2] }))
+          .sort((m, n) => m.x - n.x || m.y - n.y);
+        const turn = (o: { x: number; y: number }, m: { x: number; y: number }, n: { x: number; y: number }): number =>
+          (m.x - o.x) * (n.y - o.y) - (m.y - o.y) * (n.x - o.x);
+        const lower: typeof flat = [];
+        for (const q of flat) {
+          while (lower.length >= 2 && turn(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= near * size) lower.pop();
+          lower.push(q);
+        }
+        const upper: typeof flat = [];
+        for (const q of [...flat].reverse()) {
+          while (upper.length >= 2 && turn(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= near * size) upper.pop();
+          upper.push(q);
+        }
+        const round = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+        for (let at = 1; at + 1 < round.length; at++) tri(out, round[0]!.p, round[at]!.p, round[at + 1]!.p);
+      }
+  if (planes.length < 4) fail('a hull needs four corners that are not on one plane');
+  return out;
+}
+
 /** Moves the points so that the middle of their box is at 0, 0, 0. */
 function centred(points: number[]): number[] {
   const min = [Infinity, Infinity, Infinity];
@@ -632,7 +756,15 @@ class ModelPiece {
     return this;
   }
 
-  /** Makes it shine with its own colour, unlit, as a lamp, a crystal or a screen. */
+  /** How it takes the light, every part of it: `'metal'` or `'gem'`, or `'matte'` as every part is unless given. */
+  material(kind: MaterialKind): this {
+    if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIALS, kind))
+      fail(`there is no material ${String(kind)}: matte, metal or gem`);
+    for (const part of this.#parts) part.material = kind;
+    return this;
+  }
+
+  /** Makes it shine with its own colour, unlit, as a lamp, a flame or a screen. */
   glow(): this {
     for (const part of this.#parts) part.glow = true;
     return this;
@@ -652,7 +784,7 @@ class ModelBuilder {
   #make(points: number[], color: number, name: string): ModelPiece {
     if (!points.length) fail(`a ${name} with no size`);
     for (const value of points) if (!Number.isFinite(value)) fail(`a ${name} of sizes that are not numbers`);
-    const part: PartData = { name, color, glow: false, apart: false, points };
+    const part: PartData = { name, color, glow: false, apart: false, material: 'matte', points };
     this.#parts.push(part);
     return new ModelPiece([part]);
   }
@@ -763,6 +895,63 @@ class ModelBuilder {
     return this.#make(centred(extrude(outline, Math.abs(depth))), color, 'extrude');
   }
 
+  /**
+   * The solid round corners of the model, each face cut flat between the outermost of them, made where they are: a cut
+   * stone, a crystal, a cliff, a boat's hull, a beast's head of planes. A corner inside the others makes no face.
+   */
+  hull(corners: readonly Vec3[], color: number): ModelPiece {
+    if (!Array.isArray(corners) || corners.length < 4) fail('a hull needs four corners or more');
+    if (corners.length > 48) fail('a hull takes 48 corners at most');
+    for (const corner of corners) finite(...corner);
+    return this.#make(hull(corners), color, 'hull');
+  }
+
+  /**
+   * A stone of facets cut at random, `width` × `height` × `depth`: a rock, a boulder, a cliff's block, an island's
+   * underside. The same `seed` cuts the same stone, so give each stone of a pile its own. More `corners`, more and
+   * smaller facets: 6 to 24, 9 unless given.
+   */
+  rock(width: number, height: number, depth: number, color: number, options: { readonly seed?: number; readonly corners?: number } = {}): ModelPiece {
+    finite(width, height, depth);
+    const count = clampSides(options.corners ?? 9, 6, 24);
+    let state = Math.floor(Number.isFinite(options.seed) ? options.seed! : 1) >>> 0 || 1;
+    const random = (): number => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    // Six corners round the axes, each drawn in or out a little, keep it solid; the rest fall anywhere on it.
+    const corners: Vec3[] = [];
+    for (const axis of [0, 1, 2])
+      for (const sign of [1, -1]) {
+        const corner: [number, number, number] = [(random() - 0.5) * 0.5, (random() - 0.5) * 0.5, (random() - 0.5) * 0.5];
+        corner[axis] = sign * (0.75 + 0.25 * random());
+        corners.push(corner);
+      }
+    for (let i = corners.length; i < count; i++) {
+      const y = 2 * random() - 1;
+      const turn = 2 * Math.PI * random();
+      const reach = 0.8 + 0.2 * random();
+      const across = Math.sqrt(1 - y * y) * reach;
+      corners.push([Math.cos(turn) * across, y * reach, Math.sin(turn) * across]);
+    }
+    const points = hull(corners);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < points.length; i++) {
+      min[i % 3] = Math.min(min[i % 3]!, points[i]!);
+      max[i % 3] = Math.max(max[i % 3]!, points[i]!);
+    }
+    const size = [Math.abs(width), Math.abs(height), Math.abs(depth)];
+    for (let i = 0; i < points.length; i++) {
+      const k = i % 3;
+      points[i] = ((points[i]! - (min[k]! + max[k]!) / 2) / Math.max(1e-9, max[k]! - min[k]!)) * size[k]!;
+    }
+    return this.#make(points, color, 'rock');
+  }
+
   /** A tube through points of the model, of limbs joined by small balls: a pipe, a rope, a tail, a handle. */
   tube(points: readonly Vec3[], radius: number, color: number, sides = 5): ModelPiece {
     if (!Array.isArray(points) || points.length < 2) fail('a tube needs two points or more');
@@ -844,12 +1033,28 @@ function linear(color: number): [number, number, number] {
   return [channel((hex >> 16) & 255), channel((hex >> 8) & 255), channel(hex & 255)];
 }
 
-/** One mesh's arrays from parts: corners, flat normals and colours. */
-function arrays(parts: readonly PartData[]): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
+/** How a model darkens from its top to its foot: the share it loses there, and where its foot and top are. */
+interface Shading {
+  readonly shade: number;
+  readonly foot: number;
+  readonly height: number;
+}
+
+const UNSHADED: Shading = { shade: 0, foot: 0, height: 1 };
+
+/** One mesh's arrays from parts: corners, flat normals and colours, each corner darker the nearer the foot. */
+function arrays(
+  parts: readonly PartData[],
+  shading: Shading = UNSHADED
+): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
   const total = parts.reduce((sum, part) => sum + part.points.length, 0);
   const positions = new Float32Array(total);
   const normals = new Float32Array(total);
   const colors = new Float32Array(total);
+  const lit = (y: number): number => {
+    const up = Math.max(0, Math.min(1, (y - shading.foot) / shading.height));
+    return 1 - shading.shade * (1 - up) ** 2;
+  };
   let at = 0;
   for (const part of parts) {
     const rgb = linear(part.color);
@@ -874,14 +1079,21 @@ function arrays(parts: readonly PartData[]): { positions: Float32Array; normals:
         normals[o] = nx;
         normals[o + 1] = ny;
         normals[o + 2] = nz;
-        colors[o] = rgb[0];
-        colors[o + 1] = rgb[1];
-        colors[o + 2] = rgb[2];
+        const light = lit(p[i + corner * 3 + 1]!);
+        colors[o] = rgb[0] * light;
+        colors[o + 1] = rgb[1] * light;
+        colors[o + 2] = rgb[2] * light;
       }
     }
     at += p.length;
   }
   return { positions, normals, colors };
+}
+
+/** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
+function materialOf(part: PartData): Material3D {
+  if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
+  return createStandardMaterial3D({ vertexColors: true, ...MATERIALS[part.material] });
 }
 
 interface Built {
@@ -926,33 +1138,41 @@ class ModelKind {
     }
     const parts = m.partsOf();
     if (!parts.length) fail(`the model ${this.kind} has no parts`);
-    const meshes = [];
-    const solid = parts.filter(part => !part.glow);
-    if (solid.length)
-      meshes.push({
-        geometry: createGeometry3D(arrays(solid)),
-        material: createStandardMaterial3D({ vertexColors: true, roughness: 0.8 })
-      });
-    const glowing = parts.filter(part => part.glow);
-    if (glowing.length)
-      meshes.push({ geometry: createGeometry3D(arrays(glowing)), material: createUnlitMaterial3D({ vertexColors: true }) });
     const whole = new ModelPiece([...parts]);
+    const shade = this.#options.shade ?? 0.25;
+    const shading: Shading = {
+      shade: Number.isFinite(shade) ? Math.max(0, Math.min(1, shade)) : 0.25,
+      foot: whole.box.min[1],
+      height: Math.max(1e-6, whole.height)
+    };
+    // One mesh for each way the parts take the light: what glows, and each material.
+    const groups = new Map<string, PartData[]>();
+    for (const part of parts) {
+      const key = part.glow ? 'glow' : part.material;
+      const group = groups.get(key);
+      if (group) group.push(part);
+      else groups.set(key, [part]);
+    }
+    const meshes = [...groups.values()].map(group => ({
+      geometry: createGeometry3D(arrays(group, group[0]!.glow ? UNSHADED : shading)),
+      material: materialOf(group[0]!)
+    }));
     const triangles = parts.reduce((sum, part) => sum + part.points.length / 9, 0);
     this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth] };
     registry().kinds.set(this.kind, {
       floats: Boolean(this.#options.floats),
       budget: this.#options.budget ?? 3000,
       meshes: meshes.length,
-      parts: parts.map(part => {
-        const rgb = linear(part.color);
-        return {
-          name: part.name,
-          apart: part.apart,
-          glow: part.glow,
-          positions: Float32Array.from(part.points),
-          colors: Float32Array.from({ length: part.points.length }, (_, i) => rgb[i % 3]!)
-        };
-      })
+      parts: parts.map(part => ({
+        name: part.name,
+        apart: part.apart,
+        glow: part.glow,
+        color: part.color,
+        material: part.material,
+        surface: MATERIALS[part.material],
+        positions: Float32Array.from(part.points),
+        colors: arrays([part], part.glow ? UNSHADED : shading).colors
+      }))
     });
     return this.#built;
   }
@@ -1001,7 +1221,43 @@ function defineModel(kind: string, build: (m: ModelBuilder) => void, options: Mo
   return made;
 }
 
-return { ModelPiece, ModelBuilder, ModelKind, defineModel };
+/**
+ * Draws the game's world with a look: a glow round what is bright, dark creases, darker corners, the strength of the
+ * colours and the brightness of the frame. It turns no effect on: the device's quality chooses which it draws, so a
+ * phone keeps its speed, and this sets how strongly each is drawn; a strength of 0 turns one off.
+ */
+function worldLook(game: Play3DGame, look: WorldLook): void {
+  const renderer = game?.app?.renderer;
+  if (!renderer || !look || typeof look !== 'object') return;
+  const share = (value: number | undefined): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
+  const within = (value: number | undefined, low: number, high: number): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : undefined;
+  const exposure = within(look.exposure, 0.2, 4);
+  if (exposure !== undefined) renderer.exposure = exposure;
+  // Strengths are set even while the device draws no effects, so a quality changed later draws them as given.
+  const post = renderer.postProcess;
+  if (!post) return;
+  const bloom = share(look.bloom);
+  if (bloom !== undefined) {
+    if (bloom === 0) post.bloom = false;
+    post.bloomIntensity = 0.25 + 0.95 * bloom;
+    post.bloomThreshold = 1.05 - 0.45 * bloom;
+  }
+  const occlusion = share(look.occlusion);
+  if (occlusion !== undefined) {
+    if (occlusion === 0) post.ssao = false;
+    post.ssaoIntensity = 0.4 + 1.6 * occlusion;
+  }
+  const vignette = share(look.vignette);
+  if (vignette !== undefined) post.vignette = vignette;
+  const saturation = within(look.saturation, 0, 2);
+  if (saturation !== undefined) post.saturation = saturation;
+  const contrast = within(look.contrast, 0.5, 2);
+  if (contrast !== undefined) post.contrast = contrast;
+}
+
+return { ModelPiece, ModelBuilder, ModelKind, defineModel, worldLook };
 })();
 
 /** A part of a model, or several parts moved as one. */
@@ -1015,3 +1271,5 @@ export const ModelKind = MODEL3D_KIT.ModelKind;
 export type ModelKind = InstanceType<typeof MODEL3D_KIT.ModelKind>;
 /** Defines a kind of model: see the top of this file. */
 export const defineModel = MODEL3D_KIT.defineModel;
+/** Draws the world with a look taken from the style picture: see the top of this file. */
+export const worldLook = MODEL3D_KIT.worldLook;
