@@ -6,6 +6,8 @@
  * read from AI Center's settings and the agents found on this machine; nothing is asked of a service.
  */
 
+import { MODEL_CLIS } from './model-cli.mjs';
+
 const LOCAL_NAMES = {
   claude: 'Claude Code',
   codex: 'Codex',
@@ -98,17 +100,7 @@ export function servicesOverview(status = {}, byok = null) {
     tab: 'specialist-matrix'
   });
 
-  const models = status.modelService || null;
-  rows.push({
-    id: 'models',
-    label: '3D 模型',
-    state: models ? 'ok' : 'missing',
-    value: models ? String(models.name || models.id) : '没有 3D 服务',
-    effect: models
-      ? '3D 游戏做好后，按 AI 写的描述生成人物和建筑的模型'
-      : '3D 游戏里的人物和建筑会用几何体拼成的替身（2D 游戏不受影响）',
-    tab: 'specialist-matrix'
-  });
+  rows.push(modelsRow(status));
 
   const voice = byok?.voiceProvider?.() ?? null;
   rows.push({
@@ -131,6 +123,55 @@ export function servicesOverview(status = {}, byok = null) {
   });
 
   return rows;
+}
+
+/**
+ * The row of a 3D game's models, by the way AI Center picked: a cloud service that makes them once the game is built, a
+ * service's command-line tool the creator runs a slot at a time from the art panel, or the agent's own models in code,
+ * which are also what a game keeps while nothing else makes its models.
+ */
+function modelsRow(status) {
+  const row = { id: 'models', label: '3D 模型', tab: 'specialist-matrix' };
+  const service = status.modelService || null;
+  if (service) {
+    return {
+      ...row,
+      state: 'ok',
+      value: String(service.name || service.id),
+      effect: '3D 游戏做好后，按 AI 写的描述生成人物和建筑的模型'
+    };
+  }
+  const route = String(status.preferred3dProvider || 'auto');
+  const cli = Object.hasOwn(MODEL_CLIS, route) ? MODEL_CLIS[route] : null;
+  if (cli) {
+    return status.modelClis?.[route]
+      ? {
+          ...row,
+          state: 'ok',
+          value: cli.name,
+          effect: '在美术面板逐个点「生成 3D 模型」时，用你在终端登录的账户点数照游戏里的模型做精模，不会自动扣点'
+        }
+      : {
+          ...row,
+          state: 'warn',
+          value: `${cli.name}（未安装）`,
+          effect: `在终端运行 ${cli.install}，再运行 ${cli.signIn}；在那之前，3D 游戏用 AI 在代码里搭的模型`
+        };
+  }
+  if (route === 'agent') {
+    return {
+      ...row,
+      state: 'ok',
+      value: 'AI 在代码里建模',
+      effect: 'AI 用 Wing 的建模工具在代码里搭出低多边形的人物和建筑，不花服务点数'
+    };
+  }
+  return {
+    ...row,
+    state: 'missing',
+    value: '没有 3D 服务',
+    effect: '3D 游戏里的人物和建筑由 AI 在代码里用几何体搭成低多边形模型（2D 游戏不受影响）'
+  };
 }
 
 /** The name of the service AI Center uses for a task: the one picked, or the first with a key among `ids`. */

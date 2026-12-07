@@ -358,6 +358,23 @@ test('the overview says which AI writes games and what each missing service leav
   assert.match(failing.find(entry => entry.id === 'main').effect, /401/);
   assert.equal(failing.find(entry => entry.id === 'models').state, 'ok');
   assert.equal(failing.find(entry => entry.id === 'voice').state, 'ok');
+
+  // A 3D service's command-line tool makes a model when the creator asks in the art panel; the agent's own models
+  // cost nothing. Neither is a missing service.
+  const models = status => servicesOverview({ gameWriters: [], modelService: null, ...status }, byok).find(
+    entry => entry.id === 'models'
+  );
+  const tripoCli = models({ preferred3dProvider: 'tripo-cli', modelClis: { 'tripo-cli': true, 'meshy-cli': false } });
+  assert.equal(tripoCli.state, 'ok');
+  assert.equal(tripoCli.value, 'Tripo CLI');
+  assert.match(tripoCli.effect, /生成 3D 模型/);
+  const meshyCli = models({ preferred3dProvider: 'meshy-cli', modelClis: { 'tripo-cli': true, 'meshy-cli': false } });
+  assert.equal(meshyCli.state, 'warn');
+  assert.equal(meshyCli.value, 'Meshy CLI（未安装）');
+  assert.match(meshyCli.effect, /npm install -g meshy-cli/);
+  const agent = models({ preferred3dProvider: 'agent' });
+  assert.equal(agent.state, 'ok');
+  assert.match(agent.effect, /建模工具/);
 });
 
 test('the workbench routes: the bin, the project opened last, builds, health and the services overview', async t => {
