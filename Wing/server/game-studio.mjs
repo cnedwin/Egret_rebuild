@@ -56,6 +56,7 @@ import { pictureForAgent } from './studio-pictures.mjs';
 import { CONSISTENCY_REVIEW_DEFAULT, consistencyRound, consistencyWanted, LEFTOVERS_RULE } from './game-quality.mjs';
 import { originalitySection } from './originality.mjs';
 import { cleanWingFolder, SCRATCH_RULE } from './wing-folder.mjs';
+import { AGENT_BROWSER_FILE } from './agent-browser.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
@@ -77,7 +78,14 @@ export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
  * game belongs. An agent had served its game from a server of its own and left it running for three hours after.
  */
 export const STOP_WHAT_YOU_START =
-  'Stop every program you start before you reply, a server, a watcher or a browser: Wing moves the folder when you are done, and a program still running in it keeps the folder locked on Windows.';
+  'Stop every program you start before you reply, a server or a watcher: Wing moves the folder when you are done, and a program still running in it keeps the folder locked on Windows.';
+
+/**
+ * An agent checks what it built in a browser. One it starts itself cannot start in Codex's unelevated sandbox, and on
+ * Windows each that failed left an error box on the creator's desktop: Wing lends it a browser that runs outside the
+ * sandbox instead (`agent-browser.mjs`).
+ */
+export const USE_THE_LENT_BROWSER = `To see and play the game while you work, use the browser Wing runs for you outside your sandbox. \`${AGENT_BROWSER_FILE}\` gives its address (\`endpoint\`), the game's page (\`game\`) and the folder of Wing's Playwright (\`playwright\`): connect with \`const { chromium } = await import(pathToFileURL(path.join(playwright, 'index.mjs')).href); const browser = await chromium.connectOverCDP(endpoint);\`, open pages of your own, and close them when you are done (\`browser.close()\` then only disconnects). Do not start a browser of your own: none can start in your sandbox, and on Windows each one that fails leaves an error box on the creator's screen. Without that file Wing has no browser to lend, and its playtests after your turn show you the game.`;
 
 /**
  * The game's journal, in its folder: what each turn built and decided and what it left open, for the next session to
@@ -778,6 +786,7 @@ player) applies; their commands, test runs and project layout do not.
   The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 - ${STOP_WHAT_YOU_START}
+- ${USE_THE_LENT_BROWSER}
 - ${SCRATCH_RULE}
 
 ${journal ? `${JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
@@ -1305,6 +1314,7 @@ ${ENGINE_SECTION}
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 - ${STOP_WHAT_YOU_START}
+- ${USE_THE_LENT_BROWSER}
 - ${SCRATCH_RULE}
 
 ${originalitySection()}
