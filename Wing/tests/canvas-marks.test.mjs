@@ -287,6 +287,8 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(wing.app.url);
+  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
+  await page.getByTestId('hub-back').click();
   const frame = page.frameLocator('[data-testid="main-stage-iframe"]');
   const stage = frame.locator('body');
   await stage.evaluate(
@@ -339,11 +341,11 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   await panel.getByText('圈画 1 笔 · 3 个钉').waitFor();
   await page.getByTestId('marks-undo').click();
   await panel.getByText('圈画 1 笔 · 2 个钉').waitFor();
-  await panel.getByText('🎯 马戏团小海豹').waitFor();
+  await panel.getByText('马戏团小海豹').waitFor();
 
   // With marks and no word yet, nothing can be submitted.
   const send = page.getByTestId('chat-send');
-  assert.equal(await send.innerText(), '提交批注 ↗');
+  assert.equal(await send.innerText(), '提交批注');
   assert.equal(await send.isDisabled(), true);
   await page.getByTestId('mark-note-1').fill('海豹换成企鹅');
   await page.getByTestId('mark-note-2').fill('这里加一颗流星');

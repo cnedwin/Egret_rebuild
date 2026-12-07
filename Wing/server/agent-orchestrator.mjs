@@ -54,6 +54,8 @@ import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
 import { playtestGame } from './playtest.mjs';
+import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
+import { recordBuild } from './game-health.mjs';
 import {
   fallbackNotice,
   MODELS_MADE_AT_ONCE,
@@ -455,6 +457,8 @@ async function runAiAttempts({
     skipped = chosen.skipped;
   }
   for (const cli of clis) {
+    // A stopped build tries no other writer.
+    throwIfStopped();
     const runCli = async (prompt, label) => {
       reportProgress('cli', label, { agent: cli.name });
       const watched = cli.id === 'codex' || cli.id === 'claude';
@@ -470,6 +474,7 @@ async function runAiAttempts({
       );
     };
     const cliRes = await runCli(typeof cliPrompt === 'function' ? cliPrompt(cli) : cliPrompt, cliLabel(cli.name));
+    if (cliRes.stopped) throw new BuildStopped();
     if (!cliRes.ok) {
       if (cliRes.signedOut) signedOut?.add(cli);
       attempts.push({
@@ -499,9 +504,12 @@ async function runAiAttempts({
     attempts.push({ name: brain, ran: false, detail: '没有配置 API 密钥' });
   }
   if (picked) {
+    throwIfStopped();
     reportProgress('llm', llmLabel(picked));
     try {
       const llmRes = await byok.generateMultimodalText({ systemPrompt, userPrompt, attachments });
+      // A model's answer that arrives after the build was stopped is not used.
+      throwIfStopped();
       const parsed = extractJsonFence(llmRes?.text);
       const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
       if (!problem) {
@@ -525,6 +533,7 @@ async function runAiAttempts({
       }
       attempts.push({ name: llmRes?.provider || picked, ran: true, detail: problem });
     } catch (error) {
+      if (error instanceof BuildStopped) throw error;
       attempts.push({ name: picked, ran: true, detail: '请求失败：' + (error?.message || String(error)) });
     }
   }
@@ -759,15 +768,18 @@ export class AgentOrchestrator {
         })
       });
       if (!outcome.ok) {
-        fs.rmSync(dir, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
         this.studioDirs.delete(studioId);
-        return { ok: false, error: outcome.error, signedOut: outcome.signedOut };
+        return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
       }
       finishStudioWorkspace(dir);
       return { ok: true, dir, studioId, ...outcome, skeleton: prepared.skeleton, engineUsed: writerName(cli) };
     } catch (error) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      } catch {}
       this.studioDirs.delete(studioId);
+      if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       uploads.dispose();
@@ -796,16 +808,18 @@ export class AgentOrchestrator {
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
         // model and effort of the phase.
         if (cli.kind === 'model') {
-          tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing));
+          tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing), {
+            turn: phase
+          });
           return model.run(prompt, { resume, images });
         }
         const choice = agentChoice(raw, cli.id, phase);
-        const worksWith = choiceLabel(choice);
-        tell(
-          'cli',
-          (label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing)) +
-            (worksWith ? `（${worksWith}）` : '')
-        );
+        // The model and effort travel with the report, for the build's view to show beside the agent's name.
+        tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing), {
+          turn: phase,
+          model: choice.model || '',
+          effort: choice.effort || ''
+        });
         return tryRunLocalAgentCli(cli.binaryPath, cli.id, `${prompt}\n\n${STUDIO_NARRATION_RULE}`, dir, {
           write: true,
           resume,
@@ -820,8 +834,11 @@ export class AgentOrchestrator {
         if (cli.kind === 'model')
           return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
         const choice = agentChoice(raw, cli.id, 'review');
-        const worksWith = choiceLabel(choice);
-        tell('review', `🧐 正在由${writerName(cli)}作为独立评审试玩这一版${worksWith ? `（${worksWith}）` : ''}…`);
+        tell('review', `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
+          turn: 'review',
+          model: choice.model || '',
+          effort: choice.effort || ''
+        });
         return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, dir, {
           write: false,
           images,
@@ -958,7 +975,8 @@ export class AgentOrchestrator {
           writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
-      if (!outcome.ok) return { ok: false, error: outcome.error, signedOut: outcome.signedOut };
+      if (!outcome.ok)
+        return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
@@ -966,6 +984,7 @@ export class AgentOrchestrator {
       // An edit that finishes the game tells the creator what the stores still need of them.
       return { ...outcome, ...applied, engineUsed, releaseNote: outcome.complete ? releaseLine(dir) : '' };
     } catch (error) {
+      if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
@@ -1017,6 +1036,7 @@ export class AgentOrchestrator {
         engineUsed = outcome.engineUsed;
         break;
       }
+      if (outcome.stopped) throw new BuildStopped();
       if (outcome.signedOut) this.signedOut.add(cli);
       studioAttempts.push({
         name: cli.name,
@@ -1082,6 +1102,8 @@ export class AgentOrchestrator {
     let offlineNotice = '';
 
     const made = await this.writeNewGame({ brief, attachments, picked, guided, memoryBrief });
+    // A stopped build makes no game, not even from the offline templates.
+    throwIfStopped();
     let spec = made.spec;
     let engineUsed = made.engineUsed || 'Wing 内置六流派离线模板';
     const { studio, written, aiNotice } = made;
@@ -1260,7 +1282,7 @@ export class AgentOrchestrator {
             });
           }
         } catch (error) {
-          animationNotice = `⚠️ 「${hero.label}」的动画没有生成：${error?.message || error}。可以稍后在「换美术音效」里重新生成。`;
+          animationNotice = `⚠️ 「${hero.label}」的动画没有生成：${error?.message || error}。可以稍后在「美术与音效」里重新生成。`;
         }
       }
     }
@@ -1314,6 +1336,8 @@ export class AgentOrchestrator {
       mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.() || this.byok.modelCliChoice?.()) : '';
     // A character's lines wait for a voice service; without one, the game shows them as text.
     const voicesLine = voiceLinesLine(slots, this.byok.voiceProvider?.());
+    // What the build found is kept with the game, for its health to show after this reply has scrolled away.
+    if (studio) recordBuild(dir, { kind: 'create', engineUsed, outcome: studio });
     this.memory.appendChatMessage(projectId, { role: 'user', text: brief });
     this.memory.appendChatMessage(projectId, {
       role: 'assistant',
@@ -1476,6 +1500,7 @@ export class AgentOrchestrator {
         studioEdit = outcome;
         break;
       }
+      if (outcome.stopped) throw new BuildStopped();
       if (outcome.signedOut) this.signedOut.add(cli);
       studioAttempts.push({
         name: cli.name,
@@ -1494,6 +1519,7 @@ export class AgentOrchestrator {
         } catch {}
         const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d', tables);
         fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
+        recordBuild(dir, { kind: 'edit', engineUsed: studioEdit.engineUsed, outcome: studioEdit });
       }
       let tuning = currentTuning;
       try {
@@ -1605,6 +1631,8 @@ export class AgentOrchestrator {
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
         aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
+        // A change the creator stopped is not applied, not even the built-in one.
+        throwIfStopped();
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         const modOut = applyBuiltinModularSurgicalEdit({
@@ -1661,6 +1689,8 @@ export class AgentOrchestrator {
         engineUsed = written.engineUsed;
         aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
+        // A change the creator stopped is not applied, not even the built-in one.
+        throwIfStopped();
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         result = {

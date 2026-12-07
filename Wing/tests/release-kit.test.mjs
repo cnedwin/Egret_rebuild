@@ -321,12 +321,12 @@ test('a whole game tells its creator what the stores still need of them', t => {
   const { projectDir } = releasedGame(t);
   assert.equal(
     releaseLine(projectDir),
-    '- **上架**：商店介绍中英文齐全，图标已画好，截图 1 张，都在源码包的 store/ 里；发布前请在「发布导出」里填写隐私说明的联系方式'
+    '- **上架**：商店介绍中英文齐全，图标已画好，截图 1 张，都在源码包的 store/ 里；发布前请在「发布」里填写隐私说明的联系方式'
   );
   const bare = folder(t, { 'wing.project.json': { id: 'bay', title: '海湾' } });
   assert.equal(
     releaseLine(bare),
-    '- **上架**：商店介绍还不完整，图标暂用游戏名的第一个字，截图 0 张，都在源码包的 store/ 里；发布前请在「发布导出」里填写微信 AppID、抖音 AppID、商店链接、隐私说明的联系方式'
+    '- **上架**：商店介绍还不完整，图标暂用游戏名的第一个字，截图 0 张，都在源码包的 store/ 里；发布前请在「发布」里填写微信 AppID、抖音 AppID、商店链接、隐私说明的联系方式'
   );
 });
 

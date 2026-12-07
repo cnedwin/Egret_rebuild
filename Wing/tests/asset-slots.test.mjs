@@ -995,6 +995,8 @@ test('a template slot change lands in one copy, and its model and sound reach th
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
   await page.goto(app.url);
+  // The first time Wing opens it shows the project hub; these cases work on the workbench behind it.
+  await page.getByTestId('hub-back').click();
   await page.evaluate(() => {
     window.__slotApplied = [];
     window.addEventListener('message', event => {
@@ -1035,7 +1037,7 @@ test('a template slot change lands in one copy, and its model and sound reach th
 
   await select.selectOption('snow-shrine-3d');
   await stageRuns('snow-shrine-3d');
-  await page.getByRole('button', { name: /换美术音效/ }).click();
+  await page.getByTestId('dock-tab-assets').click();
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
 
   // The protected template is left as it was; the workbench moves to the one copy that holds the change.

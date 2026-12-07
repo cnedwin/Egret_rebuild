@@ -2417,3 +2417,916 @@ input[type="range"] {
   color: var(--accent-text);
   cursor: pointer;
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   The workbench's chrome after the audit of 2026-12: a topbar that fits a laptop, builds the creator can follow and
+   stop, a game's health, the project hub as a page, confirmations, and a layout that keeps the stage on a phone.
+   --------------------------------------------------------------------------------------------------------------- */
+
+.tb-button {
+  white-space: nowrap;
+  padding: 6px 11px;
+  flex-shrink: 0;
+}
+
+.tb-button[aria-pressed='true'] {
+  border-color: var(--border-bright);
+  background: var(--cyan-glow);
+}
+
+.tb-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: var(--gold-glow);
+  color: var(--gold-text);
+}
+
+.status-dot.warn {
+  background: var(--gold-pin);
+}
+
+.brand-cluster {
+  gap: 10px;
+}
+
+.brand-cluster .project-switcher-select {
+  min-width: 140px;
+  max-width: 240px;
+}
+
+.menu-narrow {
+  display: none;
+}
+
+.link-button {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+
+.link-button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.btn-danger {
+  background: var(--rose-alert);
+  border-color: var(--rose-alert);
+  color: #fff;
+  font-weight: 650;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #fff;
+}
+
+.btn-danger-text {
+  color: var(--rose-alert);
+}
+
+.strip-close {
+  padding: 1px 6px;
+  font-size: 11px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.modal-intro,
+.ai-center-note {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* A confirmation before what cannot be taken back in one click. */
+.confirm-backdrop {
+  z-index: 200;
+}
+
+.confirm-card {
+  width: min(440px, 100%);
+}
+
+.confirm-card h2 {
+  font-size: 17px;
+}
+
+.confirm-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A build: its stages, its steps, what the agent reports and the button that stops it. */
+.build-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+}
+
+.build-stages li {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.build-stages li.done {
+  color: var(--cyan-primary);
+  border-color: var(--border-bright);
+}
+
+.build-stages li.done::before {
+  content: '✓ ';
+}
+
+.build-stages li.active {
+  color: var(--accent-fill-text);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  font-weight: 650;
+}
+
+.build-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.build-steps li {
+  display: flex;
+  gap: 6px;
+}
+
+.build-steps li.done {
+  color: var(--cyan-primary);
+}
+
+.build-steps li.active {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.build-steps li.later {
+  color: var(--text-muted);
+}
+
+.build-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.build-foot .agent-run-hint {
+  flex: 1;
+}
+
+.builds-chip {
+  max-width: 280px;
+  min-width: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border-color: var(--border-bright);
+  background: var(--cyan-glow);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.builds-chip .agent-progress-dot {
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.builds-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.builds-chip-short {
+  display: none;
+}
+
+.builds-chip-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.builds-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.builds-item header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.builds-empty {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.builds-heading {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.builds-recent {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.builds-recent li {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.builds-recent-state {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ended-done .builds-recent-state {
+  color: var(--emerald-ok);
+}
+
+.ended-failed .builds-recent-state,
+.ended-interrupted .builds-recent-state {
+  color: var(--rose-alert);
+}
+
+.builds-recent-title small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.builds-recent-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* What Wing found to make games with. */
+.services-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle-card);
+}
+
+.services-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.services-card h3 {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.services-intro {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.services-card ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.services-card li {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  font-size: 12.5px;
+}
+
+.service-state {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-align: center;
+  border: 1px solid var(--border-subtle);
+}
+
+.service-ok .service-state {
+  color: var(--emerald-ok);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.service-warn .service-state,
+.service-missing .service-state {
+  color: var(--gold-text);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.service-optional .service-state {
+  color: var(--text-secondary);
+}
+
+.service-body strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.service-body em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.service-body small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* A game's health in the co-director's desk. */
+.health {
+  gap: 12px;
+}
+
+.health-head {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.health-score {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.health-score strong {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.health-score small {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.health-score span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.health-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.health-bar span {
+  display: block;
+  height: 100%;
+  background: var(--cyan-primary);
+  border-radius: inherit;
+}
+
+.health-muted {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.health-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.health-section header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.health-section h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.health-items,
+.health-issues,
+.health-facts {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.health-items li,
+.health-issues li {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.health-items small,
+.health-issues small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.health-tag {
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  align-self: start;
+}
+
+.health-items li.ok .health-tag {
+  color: var(--emerald-ok);
+}
+
+.health-items li.missing .health-tag,
+.health-issue.blocker .health-tag,
+.health-issue.major .health-tag {
+  color: var(--gold-text);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.health-items li.pending .health-tag,
+.health-issue.minor .health-tag {
+  color: var(--text-secondary);
+}
+
+.health-facts li {
+  padding-left: 12px;
+  position: relative;
+  line-height: 1.5;
+}
+
+.health-facts li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.health-facts li.ok::before {
+  background: var(--emerald-ok);
+}
+
+.health-facts li.missing::before {
+  background: var(--gold-pin);
+}
+
+.health-verdict {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.health-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* The project hub, a page of its own under the topbar. */
+.hub-page {
+  position: fixed;
+  top: 54px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background: var(--bg-obsidian);
+}
+
+.hub-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hub-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hub-head h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hub-head p {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hub-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hub-head-actions .btn-primary {
+  padding: 8px 18px;
+  font-size: 13.5px;
+}
+
+.hub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hub-section > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hub-section h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.hub-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.hub-empty {
+  padding: 18px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hub-creating,
+.hub-building {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--accent-text);
+}
+
+.hub-creating .agent-progress-dot,
+.hub-building .agent-progress-dot {
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.hub-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hub-rename {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.hub-card-health {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12.5px;
+  color: var(--text-main);
+  min-height: 1.5em;
+}
+
+.hub-card-health .warn {
+  color: var(--gold-text);
+}
+
+.hub-card-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.hub-card-actions button,
+.hub-card-actions a {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.hub-card-actions a {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.hub-card-actions .hub-open {
+  border-color: var(--border-bright);
+  font-weight: 600;
+}
+
+.hub-trash summary,
+.hub-folders summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.hub-trash ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hub-trash li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.hub-trash small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.hub-folder-row {
+  display: grid;
+  grid-template-columns: 13em minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.hub-folder-row label {
+  color: var(--text-secondary);
+}
+
+.dock-tabs {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: none;
+}
+
+.dock-tab {
+  white-space: nowrap;
+}
+
+.scene-pills {
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.scene-pill {
+  white-space: nowrap;
+}
+
+.stage-subbar .telemetry-pill,
+.stage-subbar .btn-spark {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* A laptop: the least used controls move into the menu. */
+@media (max-width: 1180px) {
+  .tb-optional,
+  .subbar-optional {
+    display: none !important;
+  }
+
+  .menu-narrow {
+    display: flex;
+  }
+
+  .brand-cluster .project-switcher-select {
+    max-width: 190px;
+  }
+}
+
+@media (max-width: 980px) {
+  .brand-title-group {
+    display: none;
+  }
+
+  .wing-main {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+/* A phone: the stage first, the desk under it, and the page scrolls. */
+@media (max-width: 760px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100%;
+    overflow: auto;
+  }
+
+  .wing-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    grid-template-rows: auto auto;
+  }
+
+  .wing-topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px 12px;
+    position: sticky;
+    top: 0;
+  }
+
+  .brand-cluster {
+    flex: 1 1 100%;
+  }
+
+  .brand-cluster .project-switcher-select {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  .builds-chip {
+    flex-shrink: 0;
+  }
+
+  .builds-chip-text {
+    display: none;
+  }
+
+  .builds-chip-short {
+    display: inline;
+  }
+
+  .topbar-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+
+  .wing-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .stage-zone {
+    height: 72vh;
+    min-height: 420px;
+  }
+
+  .stage-subbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .companion-dock {
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+    height: auto;
+    min-height: 80vh;
+  }
+
+  .wing-shell.hub-open .wing-main {
+    display: none;
+  }
+
+  .hub-page {
+    position: static;
+  }
+
+  .hub-inner {
+    padding: 16px 16px 40px;
+  }
+
+  .hub-folder-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .hub-folder-row label {
+    grid-column: 1 / -1;
+  }
+
+  .hub-head-actions {
+    width: 100%;
+  }
+
+  .health-head {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A secondary action that matters on its card: outlined in the accent, never a second primary. */
+.btn-outline {
+  background: transparent;
+  border-color: var(--border-bright);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.btn-outline:hover:not(:disabled),
+.btn-outline.active {
+  background: var(--cyan-glow);
+  border-color: var(--cyan-primary);
+}

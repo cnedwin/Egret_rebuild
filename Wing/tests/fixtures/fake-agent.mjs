@@ -126,6 +126,20 @@ if (studio && process.env.FAKE_AGENT_REPLAY) {
   }
   process.exit(0);
 }
+// FAKE_AGENT_PID_FILE records each call's process id, and FAKE_AGENT_STUDIO_PAUSE_MS has a call in a folder wait before
+// it works: a test stops a build while its agent is under way and sees the agent end.
+// With FAKE_AGENT_STUDIO_PAUSE_AFTER=n, only the calls after the first n wait: the plan is written, then a step waits.
+if (process.env.FAKE_AGENT_PID_FILE) fs.appendFileSync(process.env.FAKE_AGENT_PID_FILE, `${process.pid}\n`);
+const callsSoFar = process.env.FAKE_AGENT_PID_FILE
+  ? fs.readFileSync(process.env.FAKE_AGENT_PID_FILE, 'utf8').trim().split('\n').length
+  : 1;
+if (
+  studio &&
+  process.env.FAKE_AGENT_STUDIO_PAUSE_MS &&
+  callsSoFar > Number(process.env.FAKE_AGENT_STUDIO_PAUSE_AFTER || 0)
+) {
+  await new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_AGENT_STUDIO_PAUSE_MS)));
+}
 if (studio) {
   const resumed = args.includes('resume') || args.includes('--resume');
   // Asked to change a copy of a game, it adds a lantern: a line in the entry, a picture with its slot and a number.

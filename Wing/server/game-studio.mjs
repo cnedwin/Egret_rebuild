@@ -44,6 +44,7 @@ import { writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
+import { throwIfStopped } from './build-jobs.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
@@ -1783,7 +1784,10 @@ export async function runStudio({
     const images = style && !given.includes(style) ? [...given, style] : given;
     const before = record ? textHashes(dir) : null;
     const phase = options.phase || 'fix';
+    // A build the creator stopped takes no further turn, and an answer that comes after the stop is not used.
+    throwIfStopped();
     const answer = await run(prompt, { ...options, phase, images, resume: session });
+    throwIfStopped();
     if (record) recordTurn(record, ++turns, dir, before, prompt, answer);
     if (answer.ran) worked.push({ phase, ...answer.ran });
     if (answer.ok) {
@@ -1795,6 +1799,13 @@ export async function runStudio({
     return answer;
   };
 
+  // Wing's playtests and the reviewer's turns stop with the build, as the agent's turns do.
+  const play = async round => {
+    throwIfStopped();
+    const seen = await playtest(round);
+    throwIfStopped();
+    return seen;
+  };
   const start = workFingerprint(dir);
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
@@ -1897,7 +1908,8 @@ export async function runStudio({
       const label = `🧱 第 ${index + 1}/${titles.length} 步：${titles[index]}…`;
       report('milestone', label + remainingTime(Date.now() - begun, index, now), {
         milestone: index + 1,
-        milestones: titles
+        milestones: titles,
+        through: now
       });
       const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
         images: lookImages,
@@ -1919,7 +1931,7 @@ export async function runStudio({
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
-      const seen = judge(await playtest(`step-${index + 1}`), index + 1);
+      const seen = judge(await play(`step-${index + 1}`), index + 1);
       if (!seen.skipped) {
         const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
         look = describeLook(seen, { width, height, names });
@@ -1993,7 +2005,7 @@ export async function runStudio({
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
     report('playtest', `🎮 第 ${round} 轮试玩：正在浏览器里试玩并截图…`);
-    const seen = judge(await playtest(round), plan ? now : built);
+    const seen = judge(await play(round), plan ? now : built);
     if (seen.skipped) {
       playtests.push({ round, skipped: seen.skipped });
       report('playtest', `ℹ️ 跳过试玩截图：${seen.skipped}`);
@@ -2024,7 +2036,7 @@ export async function runStudio({
   // said their self-play never reached an end, of the version before the agent's last fix.
   const replay = async (doing, done) => {
     report('playtest', doing);
-    const seen = judge(await playtest(playtests.length + 1), plan ? now : built);
+    const seen = judge(await play(playtests.length + 1), plan ? now : built);
     if (seen.skipped) return null;
     playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
     report('playtest', done, { shots: shownShots(seen) });
@@ -2056,6 +2068,7 @@ export async function runStudio({
     const asked = await review(reviewPrompt({ seen: lastSeen, findings, names: first.names }), {
       images: first.images
     });
+    throwIfStopped();
     reviewed = asked?.ok ? (readReview(asked.text) ?? { verdict: '', issues: [], unread: true }) : null;
     let serious = seriousIssues(reviewed);
     for (let pass = 0; serious.length && pass < REVIEW_POLISHES; pass++) {
@@ -2080,6 +2093,7 @@ export async function runStudio({
       const checked = await review(recheckPrompt({ issues: serious, seen, names: again.names, said }), {
         images: again.images
       });
+      throwIfStopped();
       const recheck = checked?.ok ? readRecheck(checked.text, serious) : null;
       if (!recheck) break;
       // What the re-checks found, together: every issue fixed so far, and what the last one left.
@@ -2090,6 +2104,8 @@ export async function runStudio({
       serious = [...recheck.open, ...recheck.fresh];
     }
   }
+  // A build stopped during its last steps keeps nothing of them.
+  throwIfStopped();
   // What the playtest fixes left of the tests, told as it is.
   if (runTests && (playtests.some(round => round.fixed) || reviewed?.polished)) tests = await runTests(dir);
   result = readStudioResult(dir, { starter });
@@ -2125,7 +2141,7 @@ export async function runStudio({
  * What the last playtest's stage reported of the foundation, with the stand-ins it showed and the words it still showed
  * in Chinese once the game was in English, as readiness reads them; undefined without a walk.
  */
-function stageReport(seen) {
+export function stageReport(seen) {
   if (!seen?.shell) return undefined;
   return {
     ...seen.shell,

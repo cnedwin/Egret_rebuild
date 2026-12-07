@@ -8,6 +8,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { agentArgs, codexSessionModel } from './agent-models.mjs';
+import { buildStopped, onBuildStop } from './build-jobs.mjs';
+
+/**
+ * Ends an agent and what it started. On Windows an agent runs under a command shim and starts its own processes:
+ * ending the shim alone would leave them working, so the whole tree of the agent's process is ended.
+ */
+export function endAgentProcess(child) {
+  if (!child?.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
+        'error',
+        () => {}
+      );
+      return;
+    } catch {}
+  }
+  try {
+    child.kill('SIGTERM');
+  } catch {}
+}
 
 /** The pictures an agent can be shown, by their extension, with their media types. */
 export const PICTURE_TYPES = {
@@ -316,6 +337,8 @@ export function tryRunLocalAgentCli(
     effort = ''
   } = {}
 ) {
+  // A build the creator stopped starts no agent.
+  if (buildStopped()) return Promise.resolve({ ok: false, stopped: true, error: '构建已停止' });
   return new Promise(resolve => {
     const stdinInstruction = write
       ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
@@ -492,13 +515,21 @@ export function tryRunLocalAgentCli(
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        try {
-          child.kill();
-        } catch {}
+        leaveBuild();
+        endAgentProcess(child);
         if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
         resolve({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
       }
     }, timeoutMs);
+    // Stopping the build ends the agent at once and answers that it was stopped.
+    const leaveBuild = onBuildStop(() => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      endAgentProcess(child);
+      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
+      resolve({ ok: false, stopped: true, error: '构建已停止' });
+    });
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', chunk => {
@@ -515,6 +546,7 @@ export function tryRunLocalAgentCli(
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        leaveBuild();
         if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
         resolve({ ok: false, error: '无法启动：' + err.message });
       }
@@ -523,6 +555,7 @@ export function tryRunLocalAgentCli(
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        leaveBuild();
         if (pending) readLine(pending);
         const text = takeAnswer();
         if (code === 0 && text.trim()) {

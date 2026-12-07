@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing keeps a game's builds, health and projects in view",
+    "body": "A build of a whole game takes hours, and the creator had seen a line of text: the workbench now shows its stage and step, the steps of the plan, how long the rest may take at the pace so far, and the agent with its model and effort. The build is still there after a reload, and it can be stopped, ending its agent and leaving the game as it was. Each game has a health tab: readiness item by item, the last playtest on a phone, the reviewer's issues in the creator's language and the re-check, rule tests, what the stores need and players' data, with what is missing handed to the AI in one request. A deleted project waits 30 days in a recycle bin with its snapshots, after a confirmation. The first run shows which AI Wing found and what each missing service leaves out; Wing then opens the project opened last. The project hub is a page, each screen has one primary action, Wing's own interface drops its picture characters, Chinese typed with an input method is not sent half-way, and the workbench fits a laptop and keeps the stage on a phone."
+  },
+  "zh": {
+    "title": "Egret Wing 让构建、游戏体检和项目一目了然",
+    "body": "构建一整款游戏要几个小时，创作者之前只看到一行字。现在工作台会显示当前阶段和第几步、计划里的全部步骤、按已完成步骤的速度估计剩下的时间，以及正在工作的 Agent 和它的模型、思考强度。刷新页面后构建仍在，也可以停止：Agent 会被结束，游戏保持开始前的样子。每个游戏有「体检」分页：逐项的上线准备、手机上的最近一次试玩、用中文写的评审问题和复核结果、规则测试、商店还缺什么以及玩家数据，缺少的项目可以用一个请求交给 AI。删除项目前会先确认，删除的项目连同快照在回收站保留 30 天。第一次打开时会说明找到了哪些 AI、缺少的服务会影响什么；之后 Wing 打开最后打开的项目。项目主页成为一个页面，每个画面只有一个主操作，Wing 自己的界面去掉了表情符号，用输入法打中文时不会把半句话发出去，工作台在笔记本宽度上不再折行，在手机上也保留舞台。"
+  }
+}

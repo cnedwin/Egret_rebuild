@@ -119,14 +119,14 @@ export function TemplateGallery({
       <button
         type="button"
         data-testid={`btn-fork-${tpl.id}`}
-        className="btn-primary"
+        className="btn-outline"
         style={{ flex: 1, justifyContent: 'center', padding: '5px 10px', fontSize: 11.5 }}
         onClick={() => onFork(tpl.id)}
       >
-        🚀 克隆为我的项目
+        克隆为我的项目
       </button>
       <button type="button" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => onPlay(tpl.id)}>
-        👀 试玩母版
+        试玩母版
       </button>
       {tpl.hasGuide && (
         <button
@@ -135,7 +135,7 @@ export function TemplateGallery({
           style={{ padding: '5px 10px', fontSize: 11.5 }}
           onClick={() => void openGuide(tpl)}
         >
-          📖 导读
+          导读
         </button>
       )}
     </div>
@@ -175,7 +175,7 @@ export function TemplateGallery({
                   {tpl.subtitle || tpl.brief}
                 </span>
                 {tpl.wow?.zh && (
-                  <span style={{ fontSize: 11.5, lineHeight: 1.45, color: '#fcd34d' }}>✨ 惊艳点：{tpl.wow.zh}</span>
+                  <span style={{ fontSize: 11.5, lineHeight: 1.45, color: '#fcd34d' }}>惊艳点：{tpl.wow.zh}</span>
                 )}
               </div>
               {buttons(tpl)}
@@ -221,7 +221,7 @@ export function TemplateGallery({
             onClick={event => event.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>📖 《{guide.title}》模板导读</h2>
+              <h2>《{guide.title}》模板导读</h2>
               <div style={{ display: 'flex', gap: 6 }}>
                 {guide.zh && guide.en && (
                   <button type="button" onClick={() => setGuide({ ...guide, lang: guide.lang === 'zh' ? 'en' : 'zh' })}>
