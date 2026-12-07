@@ -260,9 +260,17 @@ ${
   \`fallback\` is your own model, built with Wing's modeling kit, \`src/kit/model3d.ts\` (read the top of the file
   first): \`defineModel('<kind>', m => { ... })\` makes a low-poly model of named parts, each placed against another
   (\`.on\`, \`.beside\`, \`.sink\`) and mirrored or repeated rather than put at guessed coordinates, and every thing of
-  the kind shares its one mesh; the fallback returns \`kind.add(game, { x, z })\`. After each playtest Wing checks every
-  model, names the part that floats loose, leaves a crack or hides inside another, and shows you a sheet of the models
-  from four sides: fix what it names, and what the sheet shows. Your model is the slot's model: never export it into a
+  the kind shares its meshes; the fallback returns \`kind.add(game, { x, z })\`. Build the world to the style picture:
+  before the first model, look at \`assets/style.png\` and write down its colours, its shapes (proportions, stone and
+  crystal cut in facets with \`m.rock\` and \`m.hull\`, how much detail shows) and how its things take the light
+  (\`.material('metal')\`, \`.material('gem')\`, what glows); set \`game.look\` and the kit's \`worldLook\` from its light.
+  After each playtest Wing checks every model, names the part that floats loose, leaves a crack or hides inside
+  another, and shows you a sheet of the models from four sides and \`5-style.png\`, the style picture beside the game
+  as it played: fix what it names, and the three differences from the style picture that matter most. A figure that
+  moves by itself, a person, an animal or a creature, is the hardest to build from parts: give it a stand-in that reads
+  at the game's distance, by its silhouette, colours and pose, and spend the detail on the buildings, props and land; a
+  3D service the creator sets up makes the finished figure from its views.
+  Your model is the slot's model: never export it into a
   \`.glb\` in \`assets/\` for its slot. A file in a \`model3d\` slot is for a model made elsewhere, and it freezes yours
   and hides it from Wing's check: a tower defence had exported every model it built, and its changes and its check
   then reached none of them. The model stands in until a 3D generation service the

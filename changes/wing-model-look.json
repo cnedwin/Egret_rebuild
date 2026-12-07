@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing sets a 3D game beside its style picture after each playtest, and its modeling kit draws stone, metal and crystal as the style asks",
+    "body": "Cloudlight Watch built every model with Wing's modeling kit and passed its check, and still looked like a toy beside its style picture. Drawn again with materials and post-processing it read a little better, but what set it apart were its shapes, proportions and colours, which no check of geometry sees and which its agent had never been asked to compare. After each playtest of a 3D game Wing now sets the game, at the moment the most of its models stood on its stage, beside its style picture in 5-style.png, each with its palette, names the models' colours far from every colour of the style picture with their parts, and asks the agent to fix the three differences that matter most. The modeling kit gives parts a material, matte, metal or gem, shades models darker at their foot, cuts stone and crystal in facets with m.rock and m.hull, and sets the world's bloom, occlusion and colours with worldLook without turning on an effect the device leaves out. The agent writes down the style picture's colours, shapes, materials and light before its first model, and gives a figure that moves by itself a readable stand-in for a 3D service to finish."
+  },
+  "zh": {
+    "title": "Egret Wing 每次试玩后把 3D 游戏和它的风格图并排对照，建模工具按风格画出石头、金属和水晶",
+    "body": "「云灯守望」的每个模型都用 Wing 的建模工具来建，也都通过了检查，可是放在风格图旁边仍然像玩具。配上材质和后期效果重画一遍，效果好了一点，但真正拉开差距的是造型、比例和配色：几何检查看不见这些，Agent 也从来没被要求去对比。现在每次试玩 3D 游戏后，Wing 取场上模型最多那一刻的游戏截图，和风格图并排放进 5-style.png，各配上色板；它点名模型里离风格图每种颜色都很远的颜色以及用到这些颜色的部件，并要求 Agent 改掉最要紧的三处差别。建模工具可以给部件设定材质（哑光、金属或晶体），让模型底部比顶部暗，用 m.rock 和 m.hull 把石头和水晶切成多面体，并用 worldLook 设定世界的光晕、环境光遮蔽和色彩，但不会打开设备画质没有开启的效果。建第一个模型之前，Agent 先写下风格图的颜色、造型、材质和光照；对自己会动的角色，它做一个认得出的替身，正式模型交给 3D 服务来做。"
+  }
+}

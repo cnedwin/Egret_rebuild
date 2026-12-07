@@ -41,6 +41,7 @@ import {
   prepareStudioWorkspace,
   readStudioPlan,
   skeletonFor,
+  stylePicture,
   runStudio
 } from './game-studio.mjs';
 import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
@@ -866,7 +867,9 @@ export class AgentOrchestrator {
               width,
               height,
               // Then the game plays itself, to show its systems at work and whether it reaches an end.
-              autoplaySeconds
+              autoplaySeconds,
+              // A 3D game's world is set beside its style picture, read as each playtest starts.
+              style: stylePicture(dir)
             })
           : Promise.resolve({ skipped: '舞台预览没有启动' })
     };
