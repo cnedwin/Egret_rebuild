@@ -50,6 +50,7 @@ import { readinessLine } from './commercial-readiness.mjs';
 import { releaseLine } from './release-kit.mjs';
 import { insightPrompt, liveInsights } from './live-insights.mjs';
 import { reviewLine } from './game-review.mjs';
+import { consistencyLine } from './game-quality.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
@@ -828,6 +829,8 @@ export class AgentOrchestrator {
     let turns = 0;
     return {
       report: tell,
+      // The consistency review after a whole build, as AI Center sets it (`game-quality.mjs`).
+      consistencyReview: raw.studioConsistencyReview,
       run: (prompt, { resume = '', images = [], label = '', phase = resume ? 'fix' : 'build' } = {}) => {
         const later = turns++ > 0;
         const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
@@ -853,12 +856,12 @@ export class AgentOrchestrator {
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
-      review: (prompt, { images = [] } = {}) => {
+      review: (prompt, { images = [], label = '' } = {}) => {
         // A model reached by its API has no tools to read the folder with: it is not asked to review.
         if (cli.kind === 'model')
           return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
         const choice = agentChoice(raw, cli.id, 'review');
-        tell('review', `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
+        tell('review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
           turn: 'review',
           model: choice.model || '',
           effort: choice.effort || ''
@@ -1385,6 +1388,7 @@ export class AgentOrchestrator {
             readinessLine(studio?.readiness),
             studio?.complete ? releaseLine(dir) : '',
             reviewLine(studio?.review),
+            consistencyLine(studio?.consistency),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',

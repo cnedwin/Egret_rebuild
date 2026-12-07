@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
+import { adviceItems } from './game-quality.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
 import { ICON_SLOT, iconFile, readRelease } from './release-kit.mjs';
 
@@ -274,12 +275,18 @@ export function readiness(dir, known = {}) {
     `${noted.size} moments noted with wing.commercial.track${noted.size ? ` (${[...noted].slice(0, 6).join(', ')})` : ''}`,
     'Note the moments a publisher reads with `wing.commercial.track(name, { ... })`: a level, run or battle begun, won and lost (`level_start`, `level_win`, `level_lose` with its number, seconds and score), a tutorial step finished, an upgrade or a purchase.'
   );
-  return { items, passed: items.filter(item => item.ok).length, total: items.length };
+  // Advice of Wing's quality checks (`game-quality.mjs`): originality and development leftovers, listed after the
+  // items and counted in neither `passed` nor `total`.
+  const advice = adviceItems(dir).map(item => ({ ...item, foundation: false, advice: true }));
+  return { items: [...items, ...advice], passed: items.filter(item => item.ok).length, total: items.length };
 }
 
-/** The items a run asks for: all of them for a whole game, those of the foundation for a game built in part. */
+/**
+ * The items a run asks for: all of them for a whole game, those of the foundation for a game built in part. Advice is
+ * left to the consistency review.
+ */
 export function readinessWanted(result, { complete = true } = {}) {
-  return result.items.filter(item => !item.ok && (complete || item.foundation));
+  return result.items.filter(item => !item.ok && !item.advice && (complete || item.foundation));
 }
 
 /** What the agent is asked for the items its game lacks. */
@@ -291,9 +298,12 @@ export function readinessPrompt(missing) {
   ].join('\n');
 }
 
-/** The creator's line: how many items the game meets, and those it misses. */
+/** The creator's line: how many items the game meets, those it misses, and the advice it has. */
 export function readinessLine(result) {
   if (!result) return '';
-  const missing = result.items.filter(item => !item.ok).map(item => item.label);
-  return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}`;
+  const missing = result.items.filter(item => !item.ok && !item.advice).map(item => item.label);
+  const advice = result.items.filter(item => !item.ok && item.advice).map(item => item.label);
+  return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}${
+    advice.length ? `；建议检查：${advice.join('、')}` : ''
+  }`;
 }

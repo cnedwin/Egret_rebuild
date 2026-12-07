@@ -1160,6 +1160,7 @@ export default function App() {
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       studioFreshSessions: status.studio?.freshSessions === true,
+      studioConsistencyReview: status.studio?.consistencyReview ?? 'whole',
       studioAgents: Object.fromEntries(
         Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
       ),
@@ -2815,6 +2816,7 @@ export default function App() {
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         studioFreshSessions: byokDraft.studioFreshSessions === true,
+        studioConsistencyReview: byokDraft.studioConsistencyReview ?? 'whole',
         studioAgents: byokDraft.studioAgents || {},
         providers: byokDraft.providers
       })
@@ -6105,6 +6107,20 @@ export default function App() {
                             onChange={e => setByokDraft({ ...byokDraft, studioFreshSessions: e.target.checked })}
                           />
                           分段会话：Codex 和 Claude Code 每一步都开新会话，靠游戏里的开发日志（.wing/journal.md）交接
+                        </label>
+                        {/* A reviewer reads the design, plan, tables, tests and store page against the code. */}
+                        <label>
+                          一致性检查
+                          <select
+                            data-testid="studio-consistency-review"
+                            value={byokDraft.studioConsistencyReview ?? 'whole'}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioConsistencyReview: e.target.value })}
+                          >
+                            <option value="whole">整个游戏搭完后</option>
+                            <option value="all">整个游戏搭完后，以及补完最后一步的修改后</option>
+                            <option value="off">不检查</option>
+                          </select>
                         </label>
                         {/* The model and effort of each phase: planning thinks hardest, a fix least. */}
                         {(['codex', 'claude'] as const).map(kind => {
