@@ -18,7 +18,7 @@ import {
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
-import { BuildBusy, BuildJobs, BuildStopped } from './build-jobs.mjs';
+import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES } from './build-jobs.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
@@ -237,7 +237,16 @@ export async function createWingServer(options = {}) {
     );
     buildSent.set(snapshot.id, { ...last, timer });
   };
-  const jobs = new BuildJobs({ file: path.join(homeDir, 'builds.json'), onChange: sendBuild });
+  // A build with no heartbeat for AI Center's stall time (`studioStallMinutes`) has its agent ended, and is ended
+  // itself when it still does not move; a build Wing was closed during is told as interrupted.
+  const jobs = new BuildJobs({
+    file: path.join(homeDir, 'builds.json'),
+    onChange: sendBuild,
+    stallMs: () => {
+      const minutes = byok.loadRawConfig?.().studioStallMinutes;
+      return (Number.isInteger(minutes) ? minutes : DEFAULT_STALL_MINUTES) * 60_000;
+    }
+  }).watch(options.buildWatch || {});
 
   const orchestrator = new AgentOrchestrator({
     gamesRoot,
@@ -250,8 +259,9 @@ export async function createWingServer(options = {}) {
       broadcast('agent-progress', job ? { ...progressEvt, buildId: job.id } : progressEvt);
     }
   });
-  // Working folders that a Wing closed while an agent worked left behind are cleared away.
-  orchestrator.clearLeftWorkspaces();
+  // Working folders that a Wing closed while an agent worked left behind are cleared away, but for those of new games'
+  // builds that can be taken up again.
+  orchestrator.clearLeftWorkspaces(undefined, jobs.keptFolders());
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
   const audits = new Map();
 
@@ -562,6 +572,55 @@ export async function createWingServer(options = {}) {
         sendJson(res, 200, { build: stopped });
         return;
       }
+      // 继续这次制作: a paused build goes on where it paused; a new game's build that Wing was closed during, or that
+      // stalled or failed, is taken up from its working folder as a project and built on (`resumeStudioBuild`).
+      const resumeBuildMatch = /^\/api\/builds\/([^/]+)\/resume$/.exec(pathname);
+      if (resumeBuildMatch && req.method === 'POST') {
+        const id = resumeBuildMatch[1];
+        const resumed = jobs.resume(id);
+        if (resumed) {
+          sendJson(res, 200, { build: resumed });
+          return;
+        }
+        const earlier = jobs.jobs.get(id);
+        if (!earlier || !jobs.resumable(earlier)) {
+          sendJson(res, 409, {
+            code: 'BUILD_NOT_RESUMABLE',
+            error: earlier?.resumedBy
+              ? '这次制作已经接着做过了'
+              : '这次制作没有可以接着做的部分：它的工作文件夹已经不在，或者还没有计划'
+          });
+          return;
+        }
+        const body = await readBodyJson(req);
+        const job = jobs.start({ id: body.buildId, kind: 'create', title: earlier.title || '继续制作' });
+        // Taken up once: a second request finds it taken, unless this one fails before the folder became a project.
+        jobs.markResumed(id, job.id);
+        let out;
+        try {
+          out = await jobs.run(
+            job,
+            () => orchestrator.resumeStudioBuild(earlier.checkpoint),
+            made => ({ projectId: made.project.id, title: made.project.title })
+          );
+        } catch (error) {
+          if (fs.existsSync(path.join(earlier.checkpoint.dir, 'plan.json'))) jobs.markResumed(id, '');
+          throw error;
+        }
+        workspace.saveSnapshotBackup(out.project.id, '接管中断的制作');
+        const catalog = workspace.listCatalog();
+        broadcast('project-created', { project: out.project });
+        sendJson(res, 200, {
+          buildId: job.id,
+          resumedFrom: id,
+          project: out.project,
+          bundle: loadProjectBundle(out.project.id),
+          workspace: catalog,
+          projects: catalog.allProjects
+        });
+        return;
+      }
+
       // Every build of this home in one list, each with its game, state, step, times and latest note.
       if (pathname === '/api/build-queue' && req.method === 'GET') {
         const titles = new Map(workspace.listCatalog().allProjects.map(project => [project.id, project.title]));
@@ -1813,6 +1872,11 @@ export async function createWingServer(options = {}) {
         sendJson(res, 409, { code: err.code, error: err.message, build: err.job });
         return;
       }
+      // Wing ended the build while it worked: it stalled, or an error no code caught ended it.
+      if (err instanceof BuildEnded) {
+        sendJson(res, 500, { code: err.code, error: err.message, build: err.job });
+        return;
+      }
       if (err instanceof WingAiError) {
         // No AI could be reached (503), or every one that ran failed (502). Each attempt is listed for the creator.
         sendJson(res, err.code === 'AI_UNAVAILABLE' ? 503 : 502, {
@@ -1874,6 +1938,7 @@ export async function createWingServer(options = {}) {
     orchestrator,
     jobs,
     async close() {
+      jobs.close();
       for (const client of wss.clients) client.terminate();
       await new Promise(r => wss.close(r));
       await new Promise(r => server.close(r));

@@ -55,6 +55,8 @@ Wing/
 │   ├── live-insights.mjs         # 读回玩家的上报：在哪里停下、输得最多的关卡、出错
 │   ├── ui-design.mjs             # 游戏画面怎样引导玩家，在手机尺寸上实测；Wing 的界面范式
 │   ├── agent-models.mjs          # Agent 每个阶段使用的模型和思考强度
+│   ├── agent-environment.mjs     # 机器或账户的问题、处理办法、Codex 沙箱模式和沙箱检查
+│   ├── studio-pictures.mjs       # 发给 Agent 的图片先缩成小 JPEG（jpeg-encoder.mjs）
 │   ├── skeletons/                # 新游戏起步用的骨架，每类游戏一个
 │   ├── engine-knowledge.mjs      # 交给 AI 阅读的引擎文档、指南卡片和示例游戏
 │   ├── gameplay-genes.mjs        # 玩法基因：按适合的游戏类型分类的机制，作为建议提供给创作者
@@ -121,7 +123,7 @@ Wing/
 | | `POST /api/projects/:id/fork` / `open-external` / `rename` | 克隆母版副本、挂载本地磁盘工程、重命名 |
 | | `POST /api/workspace/opened` | 记住最后打开的项目 |
 | 回收站 | `POST /api/projects/:id/delete`、`GET /api/trash`、`POST /api/trash/:entry/restore`、`purge` | 把项目移入回收站、恢复或彻底删除 |
-| 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；这个主目录的全部构建列表 |
+| 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`POST /api/builds/:id/resume`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；让暂停的构建继续，或接管没做完的新游戏构建；这个主目录的全部构建列表 |
 | 体检 | `GET /api/projects/:id/health`、`POST /api/projects/:id/health/check`、`GET /api/health-summary` | 游戏的上线准备、搭建步骤、最近的试玩与评审、商店与玩家数据；项目主页的摘要 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
@@ -186,6 +188,9 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 | `GUIDED_UPLOAD_EMPTY` | 400 | 上传到这一步的内容中没有 PNG、JPEG、WebP 或 GIF 图片。 |
 | `GUIDED_DOC_EMPTY` | 400 | 确认的设定文档是空的。 |
 | `ROADMAP_INVALID` | 400 | 路线图不能这样改：游戏没有路线图、这一步已搭建或不存在、不能再往这个方向挪、新的一步没有标题，或路线图已有八步。 |
+| `BUILD_STALLED` | 500 | Wing 结束了这次构建：超过卡住判定的时间没有任何动静；新游戏的文件夹保留下来，可以接着做。 |
+| `BUILD_FAILED` | 500 | 构建工作时出现了没有被任何代码捕获的错误，构建因此结束；说明中给出这个错误。 |
+| `BUILD_NOT_RESUMABLE` | 409 | 这次构建不能继续：它没有暂停、已经被接管过，或者它的文件夹或计划已经不在。 |
 | `INTERNAL_ERROR` | 500 | 意外故障，说明中给出出错的环节。 |
 
 ## 6. AI 生成
@@ -297,8 +302,8 @@ Agent 编写期间，舞台以工作名 `studio-<id>` 运行这个文件夹，�
 
 - **按 Wing 能读的方式读文本。** Windows 上的 PowerShell 写文件时会加字节顺序标记（BOM），而 `JSON.parse` 不接受它：Codex 的一次真实运行就这样写出了 `plan.json`，Wing 没有读到计划，游戏是在没有计划的情况下做出来的。现在每一轮之后，Wing 都会去掉 Agent 可写的文本文件开头的 BOM。
 - **创作者看到的。** 每次试玩的进度报告都带有试玩画面的小图（`shots`）和系统检查的一行结果，进度视图把它们显示在 Agent 的步骤下面。
-- **设置。** 「AI 模型中心」的本机 Agent 面板可以设置是否启用工作区（`studio`）、试玩轮数（`studioReviewRounds`）、游戏自己玩的秒数（`studioAutoplaySeconds`）、是否让每部分工作各用一个会话（`studioFreshSessions`，默认关闭，见下文），以及什么时候请评审对照代码阅读整个游戏（`studioConsistencyReview`，见[质量关卡](#质量关卡)）。
-- **遗留的文件夹。** Wing 在 Agent 工作时停止，会留下工作区文件夹。下次启动时，Wing 删除其中超过六小时、不属于任何项目、也没有正在运行的工作区使用的文件夹。
+- **设置。** 「AI 模型中心」的本机 Agent 面板可以设置是否启用工作区（`studio`）、试玩轮数（`studioReviewRounds`）、游戏自己玩的秒数（`studioAutoplaySeconds`）、是否让每部分工作各用一个会话（`studioFreshSessions`，默认关闭，见下文）、一次构建多久没有动静算卡住（`studioStallMinutes`，卡住判定），Windows 上 Codex 的沙箱模式（`codexSandbox`，Codex 沙箱模式；见[无人值守的构建](#无人值守的构建)），以及什么时候请评审对照代码阅读整个游戏（`studioConsistencyReview`，见[质量关卡](#质量关卡)）。
+- **遗留的文件夹。** Wing 在 Agent 工作时停止，会留下工作区文件夹。下次启动时，Wing 删除其中超过六小时、不属于任何项目、没有正在运行的工作区使用、也不是可以继续的构建要保留的文件夹。
 
 ### 会话与开发日志
 
@@ -317,6 +322,18 @@ Agent 运行的命令可能留下仍在运行的程序：游戏的服务器、�
 - **其他系统。** Agent 带领自己的进程组（`detached`），进程组随这一轮结束：先请求结束，稍后强制结束。自己另开会话（session）的程序会离开这个进程组，不受约束。Wing 退出或被要求停止时，仍在运行的进程组都会结束。
 - **一轮的结束。** 以前一轮要等 Agent 的输出关闭才算结束，而 Agent 留下的程序可能一直占着输出。现在 Agent 退出后，Wing 最多再用三秒读完它写的内容（`AGENT_EXIT_GRACE_MS`），不论管道是否还被占着，这一轮都会结束。停止构建或一轮超时，会结束 Agent 的进程树，连同它的作业或进程组。
 - **读取回答。** 不论读取回答时遇到什么问题，这一轮都会结束。一个 600 MB 的 Codex 日志超出了字符串能容纳的长度：为了读出这一轮用的模型而整份读取它时，在结束这一轮的处理函数里抛出了异常，而这时这一轮的计时已经停了，一次搭建为一轮早已完成的工作等了三个小时。现在日志从末尾读起，每次读 1 MB。
+
+### 无人值守的构建
+
+一整款游戏要无人值守地搭建好几个小时。2026 年 12 月 7 日，结束 Agent 一轮的处理函数里抛出一个异常后，一次构建保持"进行中"整整三个小时：Wing 的崩溃防护记下了异常就继续运行，没有任何东西结束这次构建。当晚稍后，Codex 的 Windows 沙箱坏了（"setup helper exited with status Some(1)"）；从那以后，Codex 每一轮都回答"本机工作区启动失败 / 无法打开工程"，不改任何文件，而搭建步骤的一轮不论改没改东西都算完成，所以构建以一个个空的步骤"完成"。Wing 重启后构建就丢了，有两次是手工把做完的工作区文件夹救回来的；会话记录因为截图涨到 130 至 577 MB；失败只写着"运行失败（退出码 3221225477）"，原因要到 `~/.codex/.sandbox` 下的日志里去找。现在 Wing 让这样的构建继续走下去，或者明明白白地结束或暂停它（`server/build-jobs.mjs`、`server/agent-environment.mjs`、`server/game-studio.mjs`）：
+
+- **不再悄悄卡住。** 构建工作时没有被任何代码捕获的错误（`uncaughtException`、`unhandledRejection`）带着它所在的构建（`AsyncLocalStorage`），崩溃防护会以这个错误结束那次构建（`failCurrentBuild`，状态 `failed`），构建面板和 `builds.json` 里都能看到，请求立即以 500 `BUILD_FAILED` 作答。不在任何构建里的错误仍像以前一样只记下来。每次构建都有心跳：每条进度、Agent 的每次输出、游戏文件夹里的每次变化（递归的 `fs.watch`，移动文件夹之前先停掉）。Wing 每 30 秒看一次所有构建：进行中的构建超过卡住判定的时间（`studioStallMinutes`，默认 20 分钟，0 表示不检测）没有心跳，就结束它的 Agent 这一轮，连同 Agent 的进程树和作业对象，这一轮以 `stalled` 作答；之后构建再有一个卡住判定的时间来恢复动静，仍然不动、而且是 Wing 自己的工作在等待（没有进行中的一轮）的构建，以 `stalled` 结束，请求以 500 `BUILD_STALLED` 作答，工作区文件夹保留下来以便继续。工作室里其他每一处等待都有期限（`STUDIO_DEADLINES`）：试玩（10 分钟，跳过这一轮）、引擎检查（10 分钟，记为没有检查）、规则测试（10 分钟），以及作为兜底的一轮 Agent 或一次评审（2 小时），它们各自原有的期限照旧。
+- **什么都没改的一轮。** 搭建步骤、搭建或修正的一轮如果没有改动游戏的文件（`workFingerprint` 和 `plan.json`），就以"AI 没有改动任何文件"和 Agent 的回答记为失败（`judgeTurn`）：这一步不算搭建好，修正的循环就此结束。试玩之后的一轮可以回答 DONE，不搭建步骤的修改可以不改文件，新游戏的第一轮仍按它写了什么来读。
+- **运行环境出错。** Agent 失败时说的话，以及什么都没改的回答，会被读出是不是机器或账户的问题（`environmentCause`）：Codex 的沙箱（`setup helper exited with status`、`orchestrator_helper_exit_nonzero`、`sandbox failed`）、打不开或启动不了工作区、没有登录、额度用完、限流、网络和磁盘已满。这样的一轮带着 `environment`（原因）和一段中文说明作答，说清发生了什么、该怎么办（`environmentMessage`）；它不算崩溃，也不按崩溃重试。栈溢出算崩溃，说明会写出它通常的来由（会话太大）和 Wing 会怎么做；卡住的一轮会写明多久没有动静。
+- **检查运行环境。** 在工作室开始构建或修改之前，以及暂停的构建继续之前，Wing 不调用模型就检查 Codex 的沙箱（`preflightCodexSandbox`）：在 `.wing/studio/sandbox-probe/` 里通过作业辅助程序运行 `codex sandbox [-c windows.sandbox="<mode>"] -P :workspace -C <文件夹> -- cmd /d /c mkdir wing-sandbox-ok`（其他系统上只用 `mkdir`），限时 45 秒。沙箱失败或者进不了这个文件夹，构建立即带着说明结束，不运行任何一轮；无法这样询问的 Codex（较旧的版本、检查超时）交给之后的各轮去判断。构建进行中，因运行环境失败的一轮会再试一次，除非检查发现环境确实坏了；连续第二次失败，或者检查失败，构建就暂停（`paused`，`pauseBuild`），并写明原因和处理办法。构建面板显示这段说明和「继续这次制作」按钮；`POST /api/builds/:id/resume` 的作用相同。继续时 Wing 先再检查一次环境，环境仍然坏着就再次暂停，否则重做那一轮；暂停时被停止的构建就此停止。暂停的构建仍占着它的项目，也不会被判为卡住。构建的第一轮不重试，以便由另一个 Agent 来写这个游戏。
+- **Codex 沙箱模式。** 「AI 模型中心」的「Codex 沙箱模式」（`codexSandbox`）可选 `auto`（Wing 不传任何参数，Codex 按它自己的 `config.toml`）、`unelevated` 和 `elevated`。在 Windows 上，只要不是 `auto`，Wing 启动的每个 `codex exec` 以及沙箱检查都会带上 `-c windows.sandbox="<mode>"`；Wing 从不改写 Codex 自己的配置。在沙箱坏掉的那台电脑上，Codex 桌面应用的沙箱服务配置好的设置是无界面的 `codex exec` 无法达到的：elevated 的检查立即以 `setup helper exited with status Some(1)` 失败，改成 `unelevated` 立即可用。沙箱失败的说明会建议改成 `unelevated`，并说明代价：隔离较弱，不使用单独的沙箱账户，也不用防火墙阻断网络。
+- **继续一次构建。** 构建会记下它的工作在哪里（`noteCheckpoint`）：新游戏记下工作区文件夹、描述和选择、计划的步骤和已经做好的步骤；修改记下它的副本。Wing 启动时，`builds.json` 里还标着进行中的构建改为 `interrupted`；修改的副本被删除，构建说明游戏保持修改前的样子。被中断、卡住或失败的新游戏构建，如果它的文件夹和 `plan.json` 还在，就是 `resumable`，清理遗留文件夹时也会保留它。在面板里点「继续这次制作」或调用 `POST /api/builds/:id/resume`，会开始一次新构建：把这个文件夹接管为项目（`adoptStudioFolder`：读出 Agent 写好的内容，把已经做好的步骤标为完成，再交给 `mountGame`，也就是完成的构建挂载游戏用的同一段代码），然后像「继续搭建」那样，一次修改搭建一步，把这次构建原本要搭建、还没搭好的步骤做完（`resumeStudioBuild`）。一次构建只能被接管一次（之后返回 409 `BUILD_NOT_RESUMABLE`）。
+- **会话大小。** 每一轮的回答带着它的会话记录的大小（`sessionBytes`：Codex 是 `sessions/` 下的 `rollout-…-<thread>.jsonl`，Claude Code 是 `projects/` 下的 `<session>.jsonl`）；构建面板显示最近一次的大小（会话记录），结果里列出每一轮的大小（`sessionLogs`）。要接着用的会话记录超过 200 MB（`STUDIO_SESSION_MAX_BYTES`）时，下一轮不论是否开了分段会话都改用新会话，通过开发日志交接，进度里也会说明；没开分段会话时，Wing 这时才开始写开发日志，先写下目前已经做好的部分。发给 Agent 的图片会先缩小（`pictureForAgent`）：超过 64 KB 或 960 像素的 PNG 转成长边不超过 960 像素、质量 80 的 JPEG（`server/jpeg-encoder.mjs`，Wing 自己的基线编码器），放在 `.wing/studio/agent-pictures/` 下；创作者的图片和游戏留作商店截图的画面保持原样。
 
 ### 骨架
 
@@ -603,7 +620,7 @@ Wing 的玩法基因（`server/gameplay-genes.mjs`）是能加深游戏的机制
 
 在工作室里搭建一整款游戏要几个小时。2026 年 12 月对工作台的一次审计发现，创作者几乎看不到这个过程：三个与工作室阶段对不上的步骤、一行会被下一条进度替换的文字、没有时间估计，刷新页面后什么都不剩。构建的结果以一条会被顶走的聊天消息送达，评审发现的问题只剩一个计数。项目连同它的快照，点一下就会被删除，不经过任何确认。现在工作台把这些都放在眼前。
 
-- **构建**（`server/build-jobs.mjs`）。每个调用 AI 的请求都是一次构建：新游戏（`create`）、修改（`edit`）、分步创作的一步（`guided`）和修复舞台报错（`heal`）。工作台给请求一个 `buildId`；构建进行时服务器一直记着它，所以刷新后、另一个窗口里或项目主页上都能看到。构建的工作在各次等待之间带着它（`AsyncLocalStorage`）：每条进度都记到它自己的构建上，按阶段归入准备、规划、搭建、检查与测试、试玩、评审与打磨、完成（`stageOf`）：规划的一轮属于规划，搭建步骤属于搭建，评审属于评审与打磨，修改属于要求修改的那个阶段。工作室的步骤进度带着这是第几步、所有步骤的标题，以及这次要搭建几步（`through`）。构建按已完成步骤的速度估计剩下的时间（`remainingMinutes`）；第二步开始之前，给出这台电脑上同类构建最近五次的平均用时。每一轮都写明是哪个 Agent、用的模型和思考强度，并保留 Agent 自己的说明和计划（最近八条）。构建的变化以 `build-updated` 告诉每个打开的工作台（阶段、步骤或状态变化时立即发送；Agent 只在写字时最多每秒两次），并连同最近结束的三十次存进 `<home>/builds.json`；Wing 关闭时还在进行的构建，下次打开时标为中断。同一个项目同时只有一个构建（`BuildBusy`，409 `BUILD_RUNNING`），正在构建的项目不能删除。
+- **构建**（`server/build-jobs.mjs`）。每个调用 AI 的请求都是一次构建：新游戏（`create`）、修改（`edit`）、分步创作的一步（`guided`）和修复舞台报错（`heal`）。工作台给请求一个 `buildId`；构建进行时服务器一直记着它，所以刷新后、另一个窗口里或项目主页上都能看到。构建的工作在各次等待之间带着它（`AsyncLocalStorage`）：每条进度都记到它自己的构建上，按阶段归入准备、规划、搭建、检查与测试、试玩、评审与打磨、完成（`stageOf`）：规划的一轮属于规划，搭建步骤属于搭建，评审属于评审与打磨，修改属于要求修改的那个阶段。工作室的步骤进度带着这是第几步、所有步骤的标题，以及这次要搭建几步（`through`）。构建按已完成步骤的速度估计剩下的时间（`remainingMinutes`）；第二步开始之前，给出这台电脑上同类构建最近五次的平均用时。每一轮都写明是哪个 Agent、用的模型和思考强度，并保留 Agent 自己的说明和计划（最近八条）。构建的变化以 `build-updated` 告诉每个打开的工作台（阶段、步骤或状态变化时立即发送；Agent 只在写字时最多每秒两次），并连同最近结束的三十次存进 `<home>/builds.json`；Wing 关闭时还在进行的构建，下次打开时标为中断。同一个项目同时只有一个构建（`BuildBusy`，409 `BUILD_RUNNING`），正在构建的项目不能删除。构建也可能 `paused`（因运行环境暂停，等「继续这次制作」）或以 `stalled`（卡住）结束，没做完的新游戏构建可以从它的文件夹接着做；Agent 的会话记录大小显示在它的轮次旁边（见[无人值守的构建](#无人值守的构建)）。
 - **停止。** `POST /api/builds/:id/stop` 中止构建：它运行的 Agent 连同 Agent 启动的进程一起结束（Windows 上结束它的进程树和作业，其他系统上结束它的进程组，见 [Agent 启动的进程](#agent-启动的进程)），工作在下一步停下（`throwIfStopped`：在每一轮、每次试玩和评审的前后，以及任何替代方案之前）。不再尝试其他 Agent，也不会用离线模板代替；新游戏不会创建，它的工作文件夹被删除；修改则保持游戏开始前的样子。请求以 409 `BUILD_STOPPED` 作答。通过 API 调用的模型会把进行中的请求做完，但它的回答不会被使用。
 - **构建队列**（`server/build-queue.mjs`、`src/BuildQueue.tsx`）。2026-12-07 同时构建了六款游戏，每款两到四个小时，创作者只能不断询问进度，手动翻看 `builds.json` 和日志。构建队列在一个视图里列出这个 Wing 主目录的全部构建，从顶栏的「构建队列」和项目主页都能打开：游戏名，还没有项目时显示需求的标题；状态；阶段和第 `x/y` 步及这一步的标题；已用时间，以及按已完成步骤的速度（没有时按这台电脑上同类构建的用时）估计的剩余时间；Agent 最新的说明；以及打开游戏的按钮。数据来自 `GET /api/build-queue`，进行中的构建排在前面。正在进行、但二十分钟没有任何进度的构建显示为没有进展（`STALL_MINUTES`）；队列不认识的状态（例如以后的 Wing 加入的暂停）按原名显示。事件流报告构建有变化时，视图会重新读取队列，最多每两秒一次；有构建进行时，每十五秒也读一次。
 - **提醒。** 工作台看到正在进行的构建完成、失败、没有进展、暂停、中断，或进入它不认识的状态时，会在角落里显示一条提醒，可以直接打开游戏或构建队列；创作者自己停止的构建不提醒。工作台不在前台时，提醒还会作为系统通知发出：在 Electron 桌面版里经由主进程（`desktop/electron/preload.cjs`），在 Tauri 桌面版里经由通知插件（`desktop/tauri/capabilities/default.json` 允许工作台页面使用它），在浏览器里经由 Notification API；浏览器的通知权限只询问一次，在第一个构建开始时，或由创作者在构建队列里点按钮询问。同一个浏览器的多个页面，对同一个构建状态只发一次系统通知。

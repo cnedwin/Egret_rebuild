@@ -41,6 +41,7 @@ import {
   prepareStudioEdit,
   prepareStudioWorkspace,
   readStudioPlan,
+  readStudioResult,
   skeletonFor,
   stylePicture,
   runStudio
@@ -57,7 +58,15 @@ import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
 import { playtestGame } from './playtest.mjs';
-import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
+import {
+  BuildStopped,
+  buildKeepsWork,
+  noteCheckpoint,
+  setBuildProject,
+  throwIfStopped,
+  watchBuildFolder
+} from './build-jobs.mjs';
+import { codexSandboxMode, preflightCodexSandbox } from './agent-environment.mjs';
 import { recordBuild } from './game-health.mjs';
 import {
   fallbackNotice,
@@ -479,6 +488,7 @@ async function runAiAttempts({
         cwd,
         {
           images,
+          sandbox: codexSandboxMode(byok.loadRawConfig?.()),
           onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
         }
       );
@@ -623,9 +633,10 @@ export class AgentOrchestrator {
   /**
    * Removes the working folders (`studio-<id>`, with no `wing.project.json`) an earlier Wing left in the create root
    * when it was closed while an agent worked. A folder changed within `olderThanMs` is left, in case another Wing on
-   * the same folder is still working in it. Returns the names removed.
+   * the same folder is still working in it, and so is each folder of `keep`, a build that may be resumed. Returns the
+   * names removed.
    */
-  clearLeftWorkspaces(olderThanMs = 6 * 60 * 60 * 1000) {
+  clearLeftWorkspaces(olderThanMs = 6 * 60 * 60 * 1000, keep = new Set()) {
     const root = this.getCreateRoot();
     const removed = [];
     let names = [];
@@ -637,7 +648,7 @@ export class AgentOrchestrator {
     for (const name of names) {
       const dir = path.join(root, name);
       try {
-        if (!/^studio-[\w-]+$/.test(name) || this.studioDirs.has(name)) continue;
+        if (!/^studio-[\w-]+$/.test(name) || this.studioDirs.has(name) || keep.has(name)) continue;
         if (!fs.statSync(dir).isDirectory() || fs.existsSync(path.join(dir, 'wing.project.json'))) continue;
         if (Date.now() - fs.statSync(dir).mtimeMs < olderThanMs) continue;
         fs.rmSync(dir, { recursive: true, force: true });
@@ -734,6 +745,15 @@ export class AgentOrchestrator {
     const uploads = prepareEditPictures({ attachments });
     this.studioDirs.set(studioId, dir);
     const freshSessions = this.freshSessions(cli);
+    // The folder is removed when the game is not made, unless Wing ended the build and its work may be resumed.
+    const discard = () => {
+      if (buildKeepsWork()) return;
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      } catch {}
+      this.studioDirs.delete(studioId);
+    };
+    let unwatch = () => {};
     try {
       const prepared = prepareStudioWorkspace({
         dir,
@@ -754,6 +774,33 @@ export class AgentOrchestrator {
       const rounds = Number.isInteger(raw.studioReviewRounds)
         ? Math.max(0, Math.min(4, raw.studioReviewRounds))
         : STUDIO_REVIEW_ROUNDS;
+      // Codex's sandbox is checked before any turn: a broken one had answered every turn of a build with nothing.
+      const ready = await this.checkAgentEnvironment(cli, dir);
+      if (!ready.ok) {
+        discard();
+        return { ok: false, error: ready.message, environment: ready.cause };
+      }
+      // Where the work lies and what a resume needs, for a build Wing is closed during or that stalls. A game made
+      // anew (`progressId`) is not resumed: its folder is removed with the build.
+      noteCheckpoint({
+        kind: progressId ? 'regenerate' : 'create',
+        dir,
+        studioId,
+        agent: cli.id,
+        engineUsed: writerName(cli),
+        brief,
+        choices: {
+          dimension: picked.dimension,
+          orientation: picked.orientation,
+          animation: picked.animation,
+          build: picked.build
+        },
+        mode,
+        width,
+        height,
+        skeleton: prepared.skeleton || null
+      });
+      unwatch = watchBuildFolder(dir);
       const outcome = await runStudio({
         dir,
         task: prepared.task,
@@ -767,6 +814,7 @@ export class AgentOrchestrator {
         // The core of the game first, unless the creator asked for the whole game at once.
         through: picked.build === 'whole' ? Infinity : 1,
         freshSessions,
+        sandboxMode: codexSandboxMode(raw),
         ...this.studioRunners({
           cli,
           studioId,
@@ -780,22 +828,41 @@ export class AgentOrchestrator {
               : `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做核心玩法，其余的之后逐步搭建）…`
         })
       });
+      unwatch();
       if (!outcome.ok) {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-        this.studioDirs.delete(studioId);
-        return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
+        discard();
+        return {
+          ok: false,
+          error: outcome.error,
+          signedOut: outcome.signedOut,
+          stopped: outcome.stopped,
+          environment: outcome.environment
+        };
       }
       finishStudioWorkspace(dir);
       return { ok: true, dir, studioId, ...outcome, skeleton: prepared.skeleton, engineUsed: writerName(cli) };
     } catch (error) {
-      try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-      } catch {}
-      this.studioDirs.delete(studioId);
+      unwatch();
+      discard();
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       uploads.dispose();
+    }
+  }
+
+  /**
+   * Whether `cli` can work in `dir` before it is asked to: Codex's sandbox is started through `codex sandbox`, in the
+   * mode AI Center gives it, to make a folder there (`preflightCodexSandbox`). No model is called. Any other agent, or
+   * a Codex that cannot be asked so, passes.
+   */
+  async checkAgentEnvironment(cli, dir) {
+    if (cli?.id !== 'codex' || !cli.binaryPath) return { ok: true, unchecked: true };
+    const mode = codexSandboxMode(this.byok.loadRawConfig?.());
+    try {
+      return await preflightCodexSandbox({ cliPath: cli.binaryPath, mode, dir });
+    } catch (error) {
+      return { ok: true, unchecked: true, said: String(error?.message || error) };
     }
   }
 
@@ -852,10 +919,14 @@ export class AgentOrchestrator {
           resume,
           images,
           ...choice,
+          // Read at every turn: a mode the creator changes while a build is paused holds for the turns after.
+          sandbox: codexSandboxMode(this.byok.loadRawConfig?.()),
           timeoutMs: turnTimeoutMs(phase, choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
+      // Whether the agent's environment works, checked without a model before a paused build goes on.
+      checkEnvironment: () => this.checkAgentEnvironment(cli, dir),
       review: (prompt, { images = [], label = '' } = {}) => {
         // A model reached by its API has no tools to read the folder with: it is not asked to review.
         if (cli.kind === 'model')
@@ -870,6 +941,7 @@ export class AgentOrchestrator {
           write: false,
           images,
           ...choice,
+          sandbox: codexSandboxMode(this.byok.loadRawConfig?.()),
           timeoutMs: turnTimeoutMs('review', choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
@@ -936,7 +1008,10 @@ export class AgentOrchestrator {
     const height = project.height || 540;
     const freshSessions = this.freshSessions(cli);
     this.studioDirs.set(studioId, work);
+    let unwatch = () => {};
     try {
+      // The copy is the edit's own: a build Wing is closed during removes it the next time, and the game stays as it was.
+      noteCheckpoint({ kind: 'edit', dir: work, studioId, projectId });
       let slots = [];
       try {
         slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
@@ -970,6 +1045,9 @@ export class AgentOrchestrator {
       const rounds = Number.isInteger(raw.studioReviewRounds)
         ? Math.max(0, Math.min(STUDIO_EDIT_REVIEW_ROUNDS, raw.studioReviewRounds))
         : STUDIO_EDIT_REVIEW_ROUNDS;
+      const ready = await this.checkAgentEnvironment(cli, work);
+      if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
+      unwatch = watchBuildFolder(work);
       const outcome = await runStudio({
         dir: work,
         task: prepared.task,
@@ -982,6 +1060,7 @@ export class AgentOrchestrator {
         height,
         edit: true,
         freshSessions,
+        sandboxMode: codexSandboxMode(raw),
         // An edit that builds a milestone writes the tests of its rules; another keeps the tests there are passing.
         writeTests: Boolean(building),
         // The systems of milestones still to come are not judged when the game plays itself.
@@ -1007,8 +1086,16 @@ export class AgentOrchestrator {
           writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
-      if (!outcome.ok)
-        return { ok: false, error: outcome.error, signedOut: outcome.signedOut, stopped: outcome.stopped };
+      unwatch();
+      if (!outcome.ok) {
+        return {
+          ok: false,
+          error: outcome.error,
+          signedOut: outcome.signedOut,
+          stopped: outcome.stopped,
+          environment: outcome.environment
+        };
+      }
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
@@ -1019,6 +1106,7 @@ export class AgentOrchestrator {
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
+      unwatch();
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
       try {
         fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
@@ -1154,7 +1242,43 @@ export class AgentOrchestrator {
           `离线模板只有六种固定玩法，这次套用的是「${genre}」，和你的描述不同。在「AI 模型中心」连接 AI 后，可以用同一句话重新生成。`;
       }
     }
-    this.reportProgress(null, 'mount', '🚀 静态契约校验通过，正在挂载至 60FPS 因果舞台…');
+    return this.mountGame({
+      spec,
+      studio,
+      brief,
+      attachments,
+      picked,
+      guided,
+      engineUsed,
+      notice: offlineNotice || aiNotice,
+      offline: Boolean(offlineNotice)
+    });
+  }
+
+  /**
+   * Makes a new game a project of the creator's: the studio folder an agent wrote it in (`studio`) is moved into place,
+   * or a game written in one message (`spec`) becomes modules; then its `wing.project.json`, its slots with their
+   * addresses under the project's id, tuning, tables, layout, the animation the creator picked, the living bible, the
+   * first revision, its health and the reply. `adopted` is a studio folder taken up after its build was interrupted
+   * (`adoptStudioFolder`). Returns the project's description, with the notice the creator is given.
+   */
+  async mountGame({
+    spec,
+    studio = null,
+    brief,
+    attachments = [],
+    picked,
+    guided = null,
+    engineUsed,
+    notice: given = '',
+    offline = false,
+    adopted = false
+  }) {
+    this.reportProgress(
+      null,
+      'mount',
+      adopted ? '📦 正在把中断前做好的部分接管为项目…' : '🚀 静态契约校验通过，正在挂载至 60FPS 因果舞台…'
+    );
 
     // A model may leave out the tuning; the project then starts with no sliders rather than an unreadable file.
     spec.tuning ??= { schemaVersion: 1, parameters: [], presets: [] };
@@ -1349,7 +1473,7 @@ export class AgentOrchestrator {
       code: bundleModularTsProject(dir),
       tuning: spec.tuning
     });
-    const notice = [offlineNotice || aiNotice, animationNotice].filter(Boolean).join('\n\n');
+    const notice = [given, animationNotice].filter(Boolean).join('\n\n');
     // What a writer in its own folder went through: the playtests Wing ran and showed it, then what the last one saw,
     // a check of the agent's last change when it made one after the pictures.
     const played = (studio?.playtests || []).filter(round => !round.skipped);
@@ -1401,10 +1525,97 @@ export class AgentOrchestrator {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      meta: { engineUsed, revision: 1, isModularTs: true, offline: Boolean(offlineNotice) }
+      meta: { engineUsed, revision: 1, isModularTs: true, offline, ...(adopted ? { adopted: true } : {}) }
     });
 
     return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
+  }
+
+  /**
+   * Takes up the studio folder of a new game's build that did not finish (Wing was closed, or the build stalled or
+   * failed), as recorded by its `checkpoint`: what the agent wrote is read from the folder, the plan with the milestones
+   * built marked done, and the folder becomes a project through `mountGame`, as a finished build's does. A folder
+   * without a plan is not taken. Returns the project's description.
+   */
+  async adoptStudioFolder(checkpoint) {
+    const dir = checkpoint?.dir;
+    const plan = dir ? readStudioPlan(dir) : null;
+    if (!plan)
+      throw new WingAiError('BUILD_NOT_RESUMABLE', '这次制作的工作文件夹已经不在，或者还没有计划，无法接着做', []);
+    const picked = creatorChoices(checkpoint.choices || {});
+    const read = readStudioResult(dir);
+    const mode = checkpoint.mode === '3d' ? '3d' : '2d';
+    // A build stopped before the game was written still has its skeleton, which runs: it is taken with its plan.
+    const spec = read.spec ?? {
+      title:
+        String(checkpoint.brief || '')
+          .trim()
+          .slice(0, 12) || '未完成的游戏',
+      subtitle: '',
+      controls: '',
+      summary: '',
+      genre: '',
+      genes: [],
+      tuning: { schemaVersion: 1, parameters: [], presets: [] },
+      tables: {},
+      slots: [],
+      code: bundleModularTsProject(dir),
+      mode
+    };
+    const built = new Set(checkpoint.built || []);
+    const studio = {
+      dir,
+      studioId: checkpoint.studioId || path.basename(dir),
+      spec,
+      plan,
+      milestones: plan.milestones.map(milestone => ({ title: milestone.title, done: built.has(milestone.title) })),
+      rounds: 0,
+      playtests: [],
+      answers: [],
+      skeleton: checkpoint.skeleton || null,
+      engineUsed: checkpoint.engineUsed || ''
+    };
+    // The task files and the studio folder go, as when a build finishes; the journal stays with the game.
+    finishStudioWorkspace(dir);
+    this.studioDirs.set(studio.studioId, dir);
+    const done = studio.milestones.filter(milestone => milestone.done).length;
+    return this.mountGame({
+      spec,
+      studio,
+      brief: String(checkpoint.brief || ''),
+      picked,
+      engineUsed: checkpoint.engineUsed || 'AI',
+      notice: `ℹ️ 这款游戏的制作中途中断了，Wing 接管了工作文件夹里已经做好的部分（计划的 ${plan.milestones.length} 步里完成了 ${done} 步）。`,
+      adopted: true
+    });
+  }
+
+  /**
+   * Takes up a new game's build that did not finish (`adoptStudioFolder`), then builds on, as 继续搭建 does, the
+   * milestones the build was to build (`checkpoint.through`: the core, or the whole game) that are not built yet, one
+   * edit each. A milestone that is not built ends the run; the game keeps what was built. Returns the project.
+   */
+  async resumeStudioBuild(checkpoint) {
+    const adopted = await this.adoptStudioFolder(checkpoint);
+    setBuildProject(adopted.id, adopted.title);
+    const through = Number.isFinite(checkpoint.through)
+      ? checkpoint.through
+      : creatorChoices(checkpoint.choices || {}).build === 'whole'
+        ? Infinity
+        : 1;
+    let project = adopted;
+    let last = null;
+    for (;;) {
+      throwIfStopped();
+      const next = nextMilestone(project.plan);
+      if (next < 0 || next >= through) break;
+      const out = await this.iterateProject({ projectId: adopted.id, prompt: '继续搭建', milestone: next });
+      last = out;
+      project = out.project;
+      // A milestone the edit did not build is not asked for again in this run.
+      if (!project.plan?.milestones?.[next]?.done) break;
+    }
+    return { project: { ...project, isModularTs: true }, adopted, ...(last ? { lastEdit: last } : {}) };
   }
 
   /**

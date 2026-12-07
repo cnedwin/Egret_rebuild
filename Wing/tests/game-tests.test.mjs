@@ -291,6 +291,8 @@ test('a studio game is asked to test its rules after a milestone, and to fix the
       fs.writeFileSync(path.join(dir, 'src', 'rules.ts'), RULES.replace('>=', '>'));
       return { ok: true, text: '平局归守方', session: 's' };
     }
+    // A milestone changes the game: one that changed nothing is not built.
+    if (/^MILESTONE 2 of 2/.test(prompt)) fs.appendFileSync(path.join(dir, 'src', 'main.ts'), '// the map\n');
     return { ok: true, text: '地图做好了', session: 's' };
   };
   const outcome = await runStudio({

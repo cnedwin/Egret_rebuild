@@ -2655,7 +2655,7 @@ input[type="range"] {
 
 .builds-recent li {
   display: grid;
-  grid-template-columns: 4.5em minmax(0, 1fr) auto auto;
+  grid-template-columns: 4.5em minmax(0, 1fr) auto auto auto;
   gap: 8px;
   align-items: center;
 }
@@ -2670,7 +2670,25 @@ input[type="range"] {
 }
 
 .ended-failed .builds-recent-state,
-.ended-interrupted .builds-recent-state {
+.ended-interrupted .builds-recent-state,
+.ended-stalled .builds-recent-state {
+  color: var(--rose-alert);
+}
+
+/* A build paused for its environment: what happened and what to do, above its resume button. */
+.build-paused {
+  border: 1px solid var(--rose-alert);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+.build-paused p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+}
+
+.build-refused {
   color: var(--rose-alert);
 }
 

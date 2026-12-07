@@ -7,11 +7,21 @@
  *
  * The build a piece of work belongs to travels with it through its awaits (`AsyncLocalStorage`): the agent it starts,
  * the progress it reports and the checks between its turns find it with `currentBuild()` and stop with it.
+ *
+ * A build runs for hours unattended, and nothing may keep it waiting unseen. Every progress report, every line its agent
+ * writes and every change in its game's folder is a heartbeat (`heartbeat`, `watchBuildFolder`); a build without one
+ * for the stall time (`watch`) has its agent's turn ended, and a build still without one is ended as stalled. An error
+ * no code caught while the build worked ends the build with that error (`failCurrentBuild`). A build may pause until
+ * the creator resumes it (`pauseBuild`), and records where its work lies (`noteCheckpoint`), so that one Wing was closed
+ * during, or one that stalled, can be taken up again.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_STALL_MINUTES, stalledBuildMessage } from './agent-environment.mjs';
+
+export { DEFAULT_STALL_MINUTES };
 
 const context = new AsyncLocalStorage();
 
@@ -21,6 +31,19 @@ export class BuildStopped extends Error {
     super('构建已停止');
     this.name = 'BuildStopped';
     this.code = 'BUILD_STOPPED';
+  }
+}
+
+/**
+ * The build was ended by Wing while its work still ran: it stalled (`BUILD_STALLED`), or an error no code caught ended
+ * it (`BUILD_FAILED`). The request that started it answers with this.
+ */
+export class BuildEnded extends Error {
+  constructor(code, message, job = null) {
+    super(message);
+    this.name = 'BuildEnded';
+    this.code = code;
+    this.job = job;
   }
 }
 
@@ -62,6 +85,101 @@ export function onBuildStop(fn) {
   }
   signal.addEventListener('abort', fn, { once: true });
   return () => signal.removeEventListener('abort', fn);
+}
+
+/**
+ * Runs `fn({ minutes })` when the current build stalls while it is registered: an agent's turn registers to be ended.
+ * Returns what removes it. Outside a build nothing is registered.
+ */
+export function onBuildStall(fn) {
+  const job = context.getStore();
+  if (!job?.stallListeners) return () => {};
+  job.stallListeners.add(fn);
+  return () => job.stallListeners.delete(fn);
+}
+
+/** Records that the build `job` (the current one by default) is alive: its agent wrote, or its folder changed. */
+export function heartbeat(job = context.getStore()) {
+  if (job) job.beatAt = job.owner ? job.owner.now() : Date.now();
+}
+
+/**
+ * Watches the folder `dir` of the current build: every change in it is a heartbeat. Returns what ends the watch, which
+ * is ended before the folder is moved or removed. Where the platform cannot watch a folder, nothing is watched.
+ */
+export function watchBuildFolder(dir) {
+  const job = context.getStore();
+  if (!job) return () => {};
+  let watcher;
+  try {
+    // The folder's own long path: on Windows a path with an 8.3 short name in it (`RUNNER~1` in the temporary folder of
+    // GitHub's Windows runners) is reported back by the system in its long form, and libuv's recursive watch then fails
+    // an assertion (`fs-event.c`, `!_wcsnicmp(filename, dir, dirlen)`) that ends the whole process.
+    watcher = fs.watch(fs.realpathSync.native(dir), { recursive: true }, () => heartbeat(job));
+    watcher.on('error', () => {});
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      watcher.close();
+    } catch {}
+  };
+}
+
+/**
+ * Ends the current build with `error`, which no code caught while it worked (`uncaughtException`,
+ * `unhandledRejection`): the build is failed with the error, its agent ended, and its request answers. A build being
+ * stopped, or an error of a stop, is left to the stop. Returns the build, or null outside one.
+ */
+export function failCurrentBuild(error, kind = 'uncaughtException') {
+  const job = context.getStore();
+  if (!job?.owner || !RUNNING.has(job.state) || job.state === 'stopping') return null;
+  if (error instanceof BuildStopped || error?.code === 'BUILD_STOPPED') return null;
+  const what = kind === 'unhandledRejection' ? '未处理的 Promise 拒绝' : '未捕获的异常';
+  const said = String(error?.message || error || '').split('\n')[0];
+  job.owner.end(job, {
+    state: 'failed',
+    code: 'BUILD_FAILED',
+    error: `Wing 内部出错（${what}），这次构建没能继续：${said}`
+  });
+  return job;
+}
+
+/**
+ * Pauses the current build until the creator resumes it: `cause` and `message` say why and what to do. Resolves when
+ * it is resumed; rejects with `BuildStopped` when it is stopped instead. Null outside a build, which cannot pause.
+ */
+export function pauseBuild({ cause = 'environment', message = '' } = {}) {
+  const job = context.getStore();
+  if (!job?.owner) return null;
+  return job.owner.pause(job, { cause, message });
+}
+
+/**
+ * Records where the current build's work lies (`dir`, the studio folder) and what a resume needs (the brief, the
+ * choices, the milestones built), merged into what it recorded before.
+ */
+export function noteCheckpoint(patch) {
+  const job = context.getStore();
+  if (!job?.owner || !patch) return;
+  job.checkpoint = { ...(job.checkpoint || {}), ...patch };
+  job.owner.save();
+}
+
+/** Names the project the current build now works on: a resumed build adopts its game, then builds on it. */
+export function setBuildProject(projectId, title = '') {
+  const job = context.getStore();
+  if (!job?.owner || !projectId) return;
+  job.projectId = projectId;
+  if (title) job.title = plainLine(title).slice(0, 80);
+  job.owner.save();
+  job.owner.changed(job);
+}
+
+/** Whether the current build's working folder is to be kept: Wing ended it, and it may be resumed. */
+export function buildKeepsWork() {
+  return context.getStore()?.keepWork === true;
 }
 
 /** The stages a build goes through, in order, as the creator reads them. */
@@ -130,20 +248,51 @@ export function remainingMinutes({ index, through, firstAt, currentAt }, now) {
 }
 
 const KINDS = { create: '新游戏', edit: '修改', guided: '分步创作', heal: '自愈修复' };
-const RUNNING = new Set(['running', 'stopping']);
+/** The states of a build at work: it holds its project, and Wing keeps it running. */
+const RUNNING = new Set(['running', 'stopping', 'paused']);
+/** The states a new game's build may be resumed from, when its working folder is still there. */
+const RESUMABLE = new Set(['interrupted', 'stalled', 'failed']);
 const KEEP_FINISHED = 30;
 const NOTES = 8;
 
+/** What of a build is Wing's own while it runs and is never saved. */
+const RUNTIME_FIELDS = ['controller', 'shots', 'owner', 'stallListeners', 'waiter', 'ended', 'keepWork'];
+
+/** A studio folder of Wing's: `studio-<id>`, holding no project. */
+function studioFolder(dir) {
+  return (
+    typeof dir === 'string' &&
+    /^studio-[\w-]+$/.test(path.basename(dir)) &&
+    !fs.existsSync(path.join(dir, 'wing.project.json'))
+  );
+}
+
 export class BuildJobs {
   /**
-   * `file` keeps the builds between runs of Wing; `onChange(snapshot)` hears of every change of a build.
+   * `file` keeps the builds between runs of Wing; `onChange(snapshot)` hears of every change of a build. `stallMs()`
+   * says how long a build may go without a heartbeat (0: no limit), read again at every look (`watch`).
    */
-  constructor({ file = null, onChange = () => {}, now = () => Date.now() } = {}) {
+  constructor({
+    file = null,
+    onChange = () => {},
+    now = () => Date.now(),
+    stallMs = () => DEFAULT_STALL_MINUTES * 60_000
+  } = {}) {
     this.file = file;
     this.onChange = onChange;
     this.now = now;
+    this.stallMs = stallMs;
     this.jobs = new Map();
+    this.timer = null;
     this.load();
+  }
+
+  /** A build as Wing keeps it while it runs: the saved fields with those of its own. */
+  revive(job) {
+    Object.defineProperty(job, 'owner', { value: this, enumerable: false, configurable: true, writable: true });
+    job.controller = new AbortController();
+    job.stallListeners = new Set();
+    return job;
   }
 
   load() {
@@ -157,17 +306,49 @@ export class BuildJobs {
     let changed = false;
     for (const entry of saved) {
       if (!entry?.id) continue;
-      const job = { ...entry, controller: new AbortController() };
+      const job = this.revive({ ...entry });
       if (RUNNING.has(job.state)) {
-        // Wing was closed while it worked: the build did not finish, and nothing of it was kept.
+        // Wing was closed while it worked: the build did not finish. A new game's folder is kept to be resumed; the
+        // copy an edit worked on is removed, and the game stays as it was.
         job.state = 'interrupted';
         job.endedAt = job.updatedAt || job.startedAt;
+        job.pause = null;
         job.error = 'Wing 在构建时被关闭，这次构建没有完成';
+        const copy = job.checkpoint?.kind !== 'create' ? job.checkpoint?.dir : null;
+        if (copy && studioFolder(copy)) {
+          try {
+            fs.rmSync(copy, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+          } catch {}
+          job.error = 'Wing 在修改时被关闭，这次修改没有完成，游戏保持修改前的样子；它的临时副本已清理';
+        }
         changed = true;
       }
       this.jobs.set(job.id, job);
     }
     if (changed) this.save();
+  }
+
+  /**
+   * Whether a new game's build may be taken up again: it was interrupted, stalled or failed, and the folder its agent
+   * worked in is still there with its plan and no project made of it.
+   */
+  resumable(job) {
+    const dir = job?.checkpoint?.kind === 'create' ? job.checkpoint.dir : null;
+    return Boolean(
+      job.kind === 'create' &&
+        RESUMABLE.has(job.state) &&
+        !job.resumedBy &&
+        dir &&
+        studioFolder(dir) &&
+        fs.existsSync(path.join(dir, 'plan.json'))
+    );
+  }
+
+  /** The studio folders resumable builds keep, which no clearing of left folders may take. */
+  keptFolders() {
+    return new Set(
+      [...this.jobs.values()].filter(job => this.resumable(job)).map(job => path.basename(job.checkpoint.dir))
+    );
   }
 
   save() {
@@ -191,9 +372,10 @@ export class BuildJobs {
     } catch {}
   }
 
-  /** What is saved of a build: everything but its controller, its agents and its pictures. */
+  /** What is saved of a build: everything but its controller, its agents, its waits and its pictures. */
   record(job) {
-    const { controller, shots, ...kept } = job;
+    const kept = { ...job };
+    for (const field of RUNTIME_FIELDS) delete kept[field];
     return kept;
   }
 
@@ -207,7 +389,7 @@ export class BuildJobs {
       if (busy) throw new BuildBusy(this.snapshot(busy));
     }
     const at = this.now();
-    const job = {
+    const job = this.revive({
       id: /^[\w-]{8,64}$/.test(String(id)) && !this.jobs.has(id) ? String(id) : crypto.randomUUID(),
       kind: KINDS[kind] ? kind : 'edit',
       projectId: projectId || null,
@@ -215,6 +397,7 @@ export class BuildJobs {
       state: 'running',
       startedAt: at,
       updatedAt: at,
+      beatAt: at,
       endedAt: null,
       error: '',
       stage: 'prepare',
@@ -229,9 +412,13 @@ export class BuildJobs {
       chars: 0,
       notes: [],
       plan: null,
-      shots: [],
-      controller: new AbortController()
-    };
+      pause: null,
+      stalls: 0,
+      sessionBytes: 0,
+      checkpoint: null,
+      resumedBy: '',
+      shots: []
+    });
     this.jobs.set(job.id, job);
     this.save();
     this.changed(job);
@@ -240,12 +427,17 @@ export class BuildJobs {
 
   /**
    * Runs `fn` as the work of `job` and finishes the build with what it resolved or threw. `describe(result)` may name
-   * the project the build made or changed and its title.
+   * the project the build made or changed and its title. A build Wing ended while `fn` still ran (`end`) answers at
+   * once with `BuildEnded`, whatever `fn` does after.
    */
   run(job, fn, describe = () => ({})) {
+    const ended = new Promise((_, reject) => {
+      job.ended = reject;
+    });
+    ended.catch(() => {});
     return context.run(job, async () => {
       try {
-        const result = await fn();
+        const result = await Promise.race([fn(), ended]);
         if (job.controller.signal.aborted) {
           this.finish(job, { state: 'stopped' });
         } else {
@@ -253,6 +445,7 @@ export class BuildJobs {
         }
         return result;
       } catch (error) {
+        if (error instanceof BuildEnded) throw error;
         const stopped = error instanceof BuildStopped || job.controller.signal.aborted;
         this.finish(job, {
           state: stopped ? 'stopped' : 'failed',
@@ -261,6 +454,123 @@ export class BuildJobs {
         throw stopped && !(error instanceof BuildStopped) ? new BuildStopped() : error;
       }
     });
+  }
+
+  /**
+   * Ends `job` while its work may still run: as `state` (`stalled` or `failed`) with `error`. Its agent is ended, its
+   * folder kept to be resumed, and its request answers with `BuildEnded` (`code`).
+   */
+  end(job, { state, code, error }) {
+    if (!RUNNING.has(job.state)) return;
+    job.keepWork = true;
+    const waiter = job.waiter;
+    job.waiter = null;
+    this.finish(job, { state, error: plainLine(error).slice(0, 600) });
+    job.controller.abort();
+    waiter?.reject(new BuildEnded(code, error, this.snapshot(job)));
+    job.ended?.(new BuildEnded(code, error, this.snapshot(job)));
+  }
+
+  /**
+   * Pauses `job` until `resume`: it keeps its project and its place, and the watch passes it over. Resolves when it is
+   * resumed; rejects with `BuildStopped` when it is stopped.
+   */
+  pause(job, { cause = 'environment', message = '' } = {}) {
+    if (job.state !== 'running') return Promise.reject(new BuildStopped());
+    const at = this.now();
+    job.state = 'paused';
+    job.pause = { cause, message: plainLine(message).slice(0, 600), at };
+    job.detail = plainLine(message).slice(0, 300);
+    job.updatedAt = at;
+    const waiting = new Promise((resolve, reject) => {
+      job.waiter = { resolve, reject };
+    });
+    this.save();
+    this.changed(job);
+    return waiting;
+  }
+
+  /** Resumes a paused build: its work goes on from where it paused. Null when the build is not paused. */
+  resume(id) {
+    const job = this.jobs.get(id);
+    if (!job || job.state !== 'paused') return null;
+    const at = this.now();
+    const waiter = job.waiter;
+    job.waiter = null;
+    job.state = 'running';
+    job.pause = null;
+    job.beatAt = at;
+    job.updatedAt = at;
+    job.detail = '正在继续…';
+    this.save();
+    this.changed(job);
+    waiter?.resolve();
+    return this.snapshot(job);
+  }
+
+  /** Marks a resumable build as taken up by the build `by`, which carries its work on. */
+  markResumed(id, by) {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    job.resumedBy = by;
+    this.save();
+    this.changed(job);
+  }
+
+  /**
+   * Looks at the running builds every `everyMs` and stalls those without a heartbeat for `stallMs()` (`checkStalls`).
+   * The timer does not keep Wing running; `close` ends it.
+   */
+  watch({ everyMs = 30_000 } = {}) {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.checkStalls(), everyMs);
+    this.timer.unref?.();
+    return this;
+  }
+
+  close() {
+    clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** Stalls each running build whose last heartbeat is older than the stall time; returns those it stalled. */
+  checkStalls(now = this.now()) {
+    const limit = Number(this.stallMs()) || 0;
+    if (limit <= 0) return [];
+    const stalled = [];
+    for (const job of [...this.jobs.values()]) {
+      if (job.state !== 'running' || now - (job.beatAt ?? job.updatedAt) < limit) continue;
+      this.stall(job, limit);
+      stalled.push(job.id);
+    }
+    return stalled;
+  }
+
+  /**
+   * A build with no heartbeat for `limit` ms. An agent's turn under way is ended, and the build gets another `limit`
+   * to move; a build with no turn under way (Wing's own work waits) is ended as stalled, its folder kept.
+   */
+  stall(job, limit) {
+    const minutes = Math.max(1, Math.round(limit / 60_000));
+    const at = this.now();
+    job.stalls = (job.stalls || 0) + 1;
+    const listeners = [...(job.stallListeners || [])];
+    if (listeners.length) {
+      job.beatAt = at;
+      job.notes = [...job.notes, { at, text: `已经 ${minutes} 分钟没有任何动静，正在结束卡住的 AI 进程` }].slice(
+        -NOTES
+      );
+      this.save();
+      this.changed(job);
+      for (const listener of listeners) {
+        try {
+          listener({ minutes });
+        } catch {}
+      }
+      return 'turn';
+    }
+    this.end(job, { state: 'stalled', code: 'BUILD_STALLED', error: stalledBuildMessage(minutes) });
+    return 'build';
   }
 
   finish(job, { state, error = '', projectId, title } = {}) {
@@ -306,9 +616,15 @@ export class BuildJobs {
     const at = this.now();
     const phase = String(event.phase || '');
     job.updatedAt = at;
+    job.beatAt = at;
     let notable = false;
     if (phase === 'cli-activity') {
       if (Number.isFinite(event.chars)) job.chars = event.chars;
+      // How large the log of the agent's session has grown, after its turn.
+      if (Number.isFinite(event.sessionBytes)) {
+        job.sessionBytes = event.sessionBytes;
+        notable = true;
+      }
       if (event.note) {
         job.notes = [...job.notes, { at, text: plainLine(event.note).slice(0, 200) }].slice(-NOTES);
         notable = true;
@@ -378,15 +694,19 @@ export class BuildJobs {
     this.changed(job);
   }
 
-  /** Asks a running build to stop: its agents are ended, and its work stops at the next step. */
+  /** Asks a running build to stop: its agents are ended, and its work stops at the next step. A paused one stops now. */
   stop(id) {
     const job = this.jobs.get(id);
     if (!job || !RUNNING.has(job.state)) return null;
+    const waiter = job.waiter;
+    job.waiter = null;
     job.state = 'stopping';
+    job.pause = null;
     job.updatedAt = this.now();
     job.detail = '正在停止…';
     job.controller.abort();
     this.changed(job);
+    waiter?.reject(new BuildStopped());
     return this.snapshot(job);
   }
 
@@ -452,7 +772,13 @@ export class BuildJobs {
       chars: job.chars,
       notes: job.notes,
       plan: job.plan,
-      shots: job.shots || []
+      shots: job.shots || [],
+      // Why a paused build waits and what to do; whether an ended one can be taken up again, and by which build.
+      pause: job.pause || null,
+      resumable: RUNNING.has(job.state) ? false : this.resumable(job),
+      resumedBy: job.resumedBy || '',
+      stalls: job.stalls || 0,
+      sessionBytes: job.sessionBytes || 0
     };
   }
 

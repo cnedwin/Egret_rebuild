@@ -1165,6 +1165,8 @@ export default function App() {
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       studioFreshSessions: status.studio?.freshSessions === true,
+      studioStallMinutes: status.studio?.stallMinutes ?? 20,
+      codexSandbox: status.studio?.codexSandbox || 'auto',
       studioConsistencyReview: status.studio?.consistencyReview ?? 'whole',
       studioAgents: Object.fromEntries(
         Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
@@ -2821,6 +2823,8 @@ export default function App() {
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         studioFreshSessions: byokDraft.studioFreshSessions === true,
+        studioStallMinutes: byokDraft.studioStallMinutes ?? 20,
+        codexSandbox: byokDraft.codexSandbox || 'auto',
         studioConsistencyReview: byokDraft.studioConsistencyReview ?? 'whole',
         studioAgents: byokDraft.studioAgents || {},
         providers: byokDraft.providers
@@ -3012,7 +3016,12 @@ export default function App() {
             })()}
           </select>
 
-          <BuildsChip running={builds.running} now={clockNow} onOpen={() => setBuildsOpen(true)} />
+          <BuildsChip
+            running={builds.running}
+            resumable={builds.recent.filter(build => build.resumable)}
+            now={clockNow}
+            onOpen={() => setBuildsOpen(true)}
+          />
         </div>
 
         <div className="topbar-actions">
@@ -6135,6 +6144,34 @@ export default function App() {
                             onChange={e => setByokDraft({ ...byokDraft, studioFreshSessions: e.target.checked })}
                           />
                           分段会话：Codex 和 Claude Code 每一步都开新会话，靠游戏里的开发日志（.wing/journal.md）交接
+                        </label>
+                        {/* Unattended builds: how long a build may go without a sign of life, and Codex's sandbox. */}
+                        <label>
+                          卡住判定
+                          <select
+                            data-testid="studio-stall-minutes"
+                            value={byokDraft.studioStallMinutes ?? 20}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioStallMinutes: Number(e.target.value) })}
+                          >
+                            {[10, 20, 30, 60, 0].map(minutes => (
+                              <option key={minutes} value={minutes}>
+                                {minutes ? `${minutes} 分钟没有任何动静` : '不检测'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label title="只在 Windows 上起作用：Wing 启动的每个 codex exec 都带上这个沙箱模式">
+                          Codex 沙箱模式
+                          <select
+                            data-testid="codex-sandbox-mode"
+                            value={byokDraft.codexSandbox || 'auto'}
+                            onChange={e => setByokDraft({ ...byokDraft, codexSandbox: e.target.value })}
+                          >
+                            <option value="auto">自动（按 Codex 自己的设置）</option>
+                            <option value="unelevated">unelevated：不提权，隔离较弱，不用单独的沙箱账户和防火墙</option>
+                            <option value="elevated">elevated：提权，隔离更强，需要 Codex 能完成沙箱设置</option>
+                          </select>
                         </label>
                         {/* A reviewer reads the design, plan, tables, tests and store page against the code. */}
                         <label>
