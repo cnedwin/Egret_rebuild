@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/tests/model-kit-upgrade.test.mjs",
+      "originRole": "First-party Egret Wing regression of how a 3D game reaches the newer modeling kit: the kit's version and names, a copy an earlier Wing wrote replaced, a copy the agent changed kept, and the newer kit offered beside it in an edit with what each one has; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/wing-model-look-rebuild-20261207.json",
+      "originRole": "First-party record of Codex rebuilding Cloudlight Watch's code-built models through Egret Wing's edit route with the newer modeling kit, measured before and after in headless Microsoft Edge; prepared with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

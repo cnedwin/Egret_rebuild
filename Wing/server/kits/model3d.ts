@@ -1,4 +1,5 @@
 // Wing's modeling kit: low-poly 3D models built in code, written into a 3D game by Egret Wing as src/kit/model3d.ts.
+// Kit version 2. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
 //
 // A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, faceted rocks and hulls,
 // each one colour, each placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })`

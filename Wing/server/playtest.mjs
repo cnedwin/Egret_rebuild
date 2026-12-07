@@ -190,16 +190,7 @@ export async function playtestGame({
     page.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
     });
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
-    const booted = await page
-      .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
-        timeout: timeoutMs
-      })
-      .then(
-        () => true,
-        () => false
-      );
-    const bootError = await page.evaluate(() => window.__stageBootError || '');
+    const { booted, bootError, retried } = await openStage(page, url, { timeoutMs, errors });
     if (!booted || bootError) {
       const file = path.join(outDir, PLAYTEST_SHOTS[0].name);
       await page.screenshot({ path: file });
@@ -207,6 +198,7 @@ export async function playtestGame({
         shots: [{ ...PLAYTEST_SHOTS[0], file }],
         errors,
         bootError: bootError || `游戏在 ${Math.round(timeoutMs / 1000)} 秒内没有启动`,
+        ...(retried ? { graphicsRetried: retried } : {}),
         fps: 0,
         state: {},
         events: [],
@@ -343,6 +335,8 @@ export async function playtestGame({
       ...(walked ? { journey: walked, shell: walked.shell } : {}),
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
+      // The browser's graphics refused the first start, which was tried again: kept for the record, not the game's.
+      ...(retried ? { graphicsRetried: retried } : {}),
       fps: seen.fps,
       state: seen.state,
       events: seen.events,
@@ -506,15 +500,7 @@ const HAN = /\p{Script=Han}/u;
  */
 async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, art }) {
   const controller = fn => page.evaluate(fn).catch(() => null);
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const booted = await page
-    .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
-      timeout: timeoutMs
-    })
-    .then(
-      () => true,
-      () => false
-    );
+  const { booted } = await openStage(page, url, { timeoutMs });
   if (!booted) return { skipped: 'the game did not start again after its self-play' };
   await page.waitForTimeout(900);
   const back = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || {};
@@ -659,26 +645,28 @@ async function selfPlay(
     // The page's own frames, counted against the clock: the game's frame rate runs on its scaled time, three times as
     // fast while it plays itself. Each frame also notes the screen of `wing.scenes` it shows, from the first, so that
     // a screen gone through in a moment, as a title the self-play leaves at once, is seen.
+    // It also notes the first value the game reports of each part of its state: a deduction game's self-play had
+    // gathered its five clues within half a second, before the first sample, which then read the value already moved.
     await page.addInitScript(() => {
       window.__wingPlaytestFrames = 0;
       window.__wingPlaytestScenes = new Set();
+      window.__wingPlaytestFirstState = {};
       const count = () => {
         window.__wingPlaytestFrames++;
         const current = window.__wingController?.wing?.scenes?.current;
         if (current !== null && current !== undefined) window.__wingPlaytestScenes.add(String(current));
+        const state = window.__wingController?.runtime?.latestState;
+        if (state && typeof state === 'object')
+          for (const [key, value] of Object.entries(state))
+            if (!(key in window.__wingPlaytestFirstState)) window.__wingPlaytestFirstState[key] = value;
         requestAnimationFrame(count);
       };
       requestAnimationFrame(count);
     });
-    await page.goto(url + (url.includes('?') ? '&' : '?') + 'autoplay=1', { waitUntil: 'domcontentloaded' });
-    const booted = await page
-      .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
-        timeout: timeoutMs
-      })
-      .then(
-        () => true,
-        () => false
-      );
+    const { booted } = await openStage(page, url + (url.includes('?') ? '&' : '?') + 'autoplay=1', {
+      timeoutMs,
+      errors
+    });
     if (!booted) return { seconds: 0, samples: 0, series: {}, ended: false, final: {}, errors, bootError: '没有启动' };
     const samples = [];
     const started = Date.now();
@@ -791,6 +779,7 @@ async function selfPlay(
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
     const models = await inspectModels(page, { outDir, style, played: world || file }).catch(() => null);
+    const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
@@ -806,7 +795,8 @@ async function selfPlay(
       ...(journey ? { journey } : {}),
       seconds: elapsed,
       samples: samples.length,
-      series: stateSeries(samples),
+      // From the first value the game reported of each part of its state: one moved before the first sample counts.
+      series: stateSeries([firstState, ...samples]),
       ended,
       final: samples.at(-1) || {},
       errors: ownErrors,
@@ -840,6 +830,41 @@ async function selfPlay(
   } finally {
     await page.close().catch(() => {});
   }
+}
+
+/**
+ * A start the browser's graphics refused rather than the game: a WebGL2 or WebGPU host, or a 3D renderer, that could
+ * not start or lost its context while starting. On a Windows runner without a GPU, the first page of a fresh headless
+ * Edge to start WebGL2 failed so in some runs, while the same game started on the next try.
+ */
+const GRAPHICS_START_FAILED =
+  /\b(?:WEBGL2_START_FAILED|WEBGL2_CONTEXT_UNAVAILABLE|WEBGL2_CONTEXT_LOST|WEBGPU_START_FAILED|WEBGPU_DEVICE_FAILED|WEBGPU_DEVICE_LOST|WORLD3D_CONTEXT_UNAVAILABLE|WORLD3D_CONTEXT_LOST)\b/;
+
+/**
+ * Opens the stage at `url` in `page` and waits until its game starts or says why it did not. A start the browser's
+ * graphics refused is tried once more, a second later, and what the first start reported (`errors` from `mark` on) is
+ * left out of the playtest's own: it said nothing of the game. Resolves with whether it started, its boot error, and
+ * the first start's error when it was tried again.
+ */
+async function openStage(page, url, { timeoutMs, errors, mark = errors?.length ?? 0 }) {
+  const open = async () => {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    const booted = await page
+      .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
+        timeout: timeoutMs
+      })
+      .then(
+        () => true,
+        () => false
+      );
+    const bootError = await page.evaluate(() => window.__stageBootError || '').catch(() => '');
+    return { booted, bootError };
+  };
+  const first = await open();
+  if (!GRAPHICS_START_FAILED.test(first.bootError)) return first;
+  await page.waitForTimeout(1000);
+  if (errors) errors.splice(mark);
+  return { ...(await open()), retried: first.bootError };
 }
 
 /** How many things of the game's 3D models stand on its stage now: 0 for a 2D game. */

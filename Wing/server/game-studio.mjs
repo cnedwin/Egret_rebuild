@@ -40,7 +40,7 @@ import {
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
-import { writeModelKit } from './model-kit.mjs';
+import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
@@ -1341,22 +1341,25 @@ export async function prepareStudioEdit({
   fs.writeFileSync(path.join(studio, 'art.json'), JSON.stringify({ used: [], cut }, null, 2));
   await settleStudioArt(dir, { previewId });
 
-  const task = studioEditTask({
-    title,
-    mode,
-    width,
-    height,
-    brief,
-    request,
-    memoryBrief,
-    references: copied,
-    pinned,
-    journal
-  });
+  // A 3D game holds Wing's kit; one whose agent made the kit its own is given Wing's newer kit beside it.
+  writeModelKit(dir, { mode });
+  const kit = newerKitSection(offerNewerKit(dir, { mode }));
+  const task =
+    studioEditTask({
+      title,
+      mode,
+      width,
+      height,
+      brief,
+      request,
+      memoryBrief,
+      references: copied,
+      pinned,
+      journal
+    }) + (kit ? `\n\n${kit}\n` : '');
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
-  writeModelKit(dir, { mode });
   return { task, references: copied.map(file => path.join(dir, file)) };
 }
 
