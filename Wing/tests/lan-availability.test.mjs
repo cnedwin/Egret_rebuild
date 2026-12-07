@@ -22,8 +22,9 @@ async function workbench(t, getLanHosts) {
     }
   });
   const gamesRoot = path.join(root, 'games');
+  // Two early single-file Wing games, kept as fixtures.
   for (const id of ['starforge-saga', 'mist-ferry']) {
-    fs.cpSync(path.join(ROOT_DIR, 'games', id), path.join(gamesRoot, id), { recursive: true });
+    fs.cpSync(path.join(ROOT_DIR, 'tests', 'fixtures', 'games', id), path.join(gamesRoot, id), { recursive: true });
   }
   app = await createWingServer({ gamesRoot, homeDir: home, port: 0, getLanHosts });
   const qr = (id = 'starforge-saga') => fetch(app.url + '/api/mobile-qr?project=' + id);

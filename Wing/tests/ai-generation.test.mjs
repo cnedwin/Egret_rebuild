@@ -14,6 +14,8 @@ import { createWingServer } from '../server/index.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures: a game the AI is said to have written, and a project to edit.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const FISHING_BRIEF =
   '一个写实3D加二次元渲染的游戏，玩家在海边开船到处移动，海里随机出现一些鱼口，玩家下网有概率捞到鱼，鱼的种类很多，由低到高，还有收集系统和成就系统。';
 
@@ -29,7 +31,7 @@ function tempDir(t, name) {
   return dir;
 }
 
-/** A workbench with its own home, AI settings and a copy of one template. */
+/** A workbench with its own home, AI settings and a copy of one game. */
 async function startWing(t, providers) {
   const home = tempDir(t, 'ai-home');
   const previousHome = process.env.EGRET_WING_HOME;
@@ -38,7 +40,7 @@ async function startWing(t, providers) {
   if (providers)
     fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify({ studio: false, ...providers }));
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(async () => {
     await app.close();
@@ -107,7 +109,7 @@ function fakeAgent(t, mode, name = 'codex', { gameMjs, fix, slots = [] } = {}) {
       subtitle: '开船、下网、收集每一种鱼',
       controls: '方向键开船，空格下网',
       summary: '海边捕鱼的首玩版本',
-      gameMjs: gameMjs ?? fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8'),
+      gameMjs: gameMjs ?? fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8'),
       slots
     })
   );
@@ -307,7 +309,7 @@ test('what an agent does is told in plain words, never as the command it runs', 
 const THREE_STYLE_LOOK = 'game.look({ fog: 0x233d56, fogNear: 28 });';
 const threeStyleGame = () =>
   fs
-    .readFileSync(path.join(wingDir, 'games', 'snow-shrine-3d', 'game.mjs'), 'utf8')
+    .readFileSync(path.join(fixtureGames, 'snow-shrine-3d', 'game.mjs'), 'utf8')
     .replace('setup(game, wing) {', `setup(game, wing) {\n    ${THREE_STYLE_LOOK}`);
 
 test('engine calls the engine refuses go back to their writer, and the game shows only when they are right', async t => {
@@ -492,7 +494,7 @@ test('a slot that would show nothing in its game is refused before anything is w
   assert.equal(added.status, 200);
   assert.equal(added.slot.kind, 'sprite2d');
   // A 3D game shows pictures on its interface, but no skeleton.
-  fs.cpSync(path.join(wingDir, 'games', 'snow-shrine-3d'), path.join(wing.gamesRoot, 'snow-shrine-3d'), {
+  fs.cpSync(path.join(fixtureGames, 'snow-shrine-3d'), path.join(wing.gamesRoot, 'snow-shrine-3d'), {
     recursive: true
   });
   const skeleton = await wing.call('/api/projects/snow-shrine-3d/slots', { label: '雪狐骨骼', kind: 'spine2d' });

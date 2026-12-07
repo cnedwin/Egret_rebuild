@@ -25,6 +25,8 @@ import { servicesOverview, writerMissing } from '../server/ai-services.mjs';
 import { createWingServer } from '../server/index.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
+// Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
@@ -461,7 +463,7 @@ test('a new game stopped while its agent works makes no game and is remembered a
   const game = path.join(agentDir, 'game.json');
   fs.writeFileSync(
     game,
-    JSON.stringify({ gameMjs: fs.readFileSync(path.join(wingDir, 'games', 'catch-the-moon', 'game.mjs'), 'utf8') })
+    JSON.stringify({ gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8') })
   );
   const codex = fakeAgent(t, 'codex', {
     FAKE_AGENT_MODE: 'game',
@@ -474,7 +476,7 @@ test('a new game stopped while its agent works makes no game and is remembered a
     JSON.stringify({ preferredBrain: 'local-cli', preferredCli: 'codex', customCliPaths: { codex } })
   );
   const gamesRoot = path.join(home, 'games');
-  fs.cpSync(path.join(wingDir, 'games', 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(() => app.close());
 
@@ -497,9 +499,12 @@ test('a new game stopped while its agent works makes no game and is remembered a
   assert.equal((await answer.json()).code, 'BUILD_STOPPED');
   const after = await (await fetch(`${app.url}/api/builds`)).json();
   assert.equal(after.recent[0].state, 'stopped');
-  // No game was made, and the working folder is gone.
+  // No game was made beside the one there was, and the working folder is gone.
   const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
-  assert.equal(catalog.userProjects.length, 0);
+  assert.deepEqual(
+    catalog.userProjects.map(project => project.id),
+    ['catch-the-moon']
+  );
   const root = catalog.userWorkspaceRoot;
   assert.deepEqual(
     fs.readdirSync(root).filter(name => name.startsWith('studio-')),
