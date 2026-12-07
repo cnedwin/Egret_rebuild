@@ -645,13 +645,20 @@ async function selfPlay(
     // The page's own frames, counted against the clock: the game's frame rate runs on its scaled time, three times as
     // fast while it plays itself. Each frame also notes the screen of `wing.scenes` it shows, from the first, so that
     // a screen gone through in a moment, as a title the self-play leaves at once, is seen.
+    // It also notes the first value the game reports of each part of its state: a deduction game's self-play had
+    // gathered its five clues within half a second, before the first sample, which then read the value already moved.
     await page.addInitScript(() => {
       window.__wingPlaytestFrames = 0;
       window.__wingPlaytestScenes = new Set();
+      window.__wingPlaytestFirstState = {};
       const count = () => {
         window.__wingPlaytestFrames++;
         const current = window.__wingController?.wing?.scenes?.current;
         if (current !== null && current !== undefined) window.__wingPlaytestScenes.add(String(current));
+        const state = window.__wingController?.runtime?.latestState;
+        if (state && typeof state === 'object')
+          for (const [key, value] of Object.entries(state))
+            if (!(key in window.__wingPlaytestFirstState)) window.__wingPlaytestFirstState[key] = value;
         requestAnimationFrame(count);
       };
       requestAnimationFrame(count);
@@ -772,6 +779,7 @@ async function selfPlay(
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
     const models = await inspectModels(page, { outDir, style, played: world || file }).catch(() => null);
+    const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
     // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
@@ -787,7 +795,8 @@ async function selfPlay(
       ...(journey ? { journey } : {}),
       seconds: elapsed,
       samples: samples.length,
-      series: stateSeries(samples),
+      // From the first value the game reported of each part of its state: one moved before the first sample counts.
+      series: stateSeries([firstState, ...samples]),
       ended,
       final: samples.at(-1) || {},
       errors: ownErrors,
