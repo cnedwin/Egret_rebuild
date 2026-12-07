@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "A studio turn ends with its agent, and a build may work in a session per milestone",
+    "body": "On Windows the local agent now runs in a job object, so the servers, watchers and sandbox runners it starts end with its turn, and a turn ends when the agent exits even when a program it left holds its output. A Codex log too long to read no longer keeps a finished turn waiting. With the new studio setting 分段会话 (off by default), each milestone and each check works in a fresh agent session, handed on through the game's journal, .wing/journal.md; a milestone whose agent crashed is tried again in a new session, and one that still fails no longer stops the build."
+  },
+  "zh": {
+    "title": "工作室的每一轮随 Agent 结束，搭建可以每个里程碑一个会话",
+    "body": "在 Windows 上，本机 Agent 现在运行在作业对象里：它启动的服务器、监视程序和沙箱进程随这一轮结束；即使它留下的程序还占着输出，Agent 一退出这一轮就结束。读不下的超大 Codex 日志不再让已经完成的一轮一直等下去。新的工作室设置「分段会话」（默认关闭）让每个里程碑和每项检查各用一个新的 Agent 会话，通过游戏里的开发日志 .wing/journal.md 交接；Agent 崩溃的里程碑会在新会话里重做一次，仍然失败的不再中断整个搭建。"
+  }
+}

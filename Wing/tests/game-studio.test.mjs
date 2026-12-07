@@ -13,11 +13,18 @@ import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
 import {
+  appendJournal,
+  applyStudioEdit,
+  boundJournal,
   briefNumbers,
   editRoadmap,
+  ensureJournal,
+  JOURNAL_FILE,
+  journalLine,
   laterSystems,
   milestonePrompt,
   planCheckProblems,
+  prepareStudioEdit,
   prepareStudioWorkspace,
   readStudioPlan,
   readStudioResult,
@@ -63,6 +70,7 @@ import {
   modelSlotsLine,
   nextStepRequest,
   planLines,
+  planRecord,
   playtestLine,
   regenerateRequest,
   regenerationOf,
@@ -1111,15 +1119,24 @@ test('a made game is moved into place even when a program left running holds its
 
 test('AI Center keeps the studio settings, and a playtest picture is made small for the creator', async t => {
   const wing = await startWing(t);
-  const saved = await wing.call('/api/byok', { studio: false, studioReviewRounds: 3, studioAutoplaySeconds: 40 });
+  // Fresh sessions are off until they are asked for.
+  assert.equal((await wing.call('/api/byok')).byokStatus.studio.freshSessions, false);
+  const saved = await wing.call('/api/byok', {
+    studio: false,
+    studioReviewRounds: 3,
+    studioAutoplaySeconds: 40,
+    studioFreshSessions: true
+  });
   const { agents, ...studio } = saved.byokStatus.studio;
-  assert.deepEqual(studio, { on: false, reviewRounds: 3, autoplaySeconds: 40 });
+  assert.deepEqual(studio, { on: false, reviewRounds: 3, autoplaySeconds: 40, freshSessions: true });
   // Each agent's models and efforts, phase by phase, come with the settings (tests/agent-models.test.mjs).
   assert.deepEqual(Object.keys(agents), ['codex', 'claude']);
-  // Out of range, a setting is held to its bounds.
+  // Out of range, a setting is held to its bounds; one left out keeps what was saved.
   const bounded = await wing.call('/api/byok', { studio: true, studioReviewRounds: 9, studioAutoplaySeconds: 600 });
   const { agents: _, ...held } = bounded.byokStatus.studio;
-  assert.deepEqual(held, { on: true, reviewRounds: 4, autoplaySeconds: 60 });
+  assert.deepEqual(held, { on: true, reviewRounds: 4, autoplaySeconds: 60, freshSessions: true });
+  const off = await wing.call('/api/byok', { studioFreshSessions: false });
+  assert.equal(off.byokStatus.studio.freshSessions, false);
 
   const file = path.join(tempDir(t, 'thumbnail'), 'shot.png');
   fs.writeFileSync(file, magentaPicture(16));
@@ -2311,6 +2328,291 @@ function writeDesign(dir, { systems = [], tables = [] } = {}) {
   ].join('\n');
   fs.writeFileSync(path.join(dir, 'design.md'), text);
 }
+
+/**
+ * A game planned in three milestones, its design whole, its entry, slots and style picture written: Wing asks nothing
+ * of it beyond its milestones but what a game ready for players has.
+ */
+function plannedGame(dir) {
+  const plan = {
+    kind: 'strategy',
+    scale: '三座城',
+    systems: [
+      { name: '内政', check: { key: 'gold', expect: 'increases' } },
+      { name: '征战', check: { key: 'cities', expect: 'changes' } },
+      { name: '人才', check: { key: 'officers', expect: 'increases' } }
+    ],
+    milestones: [
+      { title: '天下', build: '地图与回合', systems: ['内政'] },
+      { title: '征战', build: '战斗', systems: ['征战'] },
+      { title: '人才', build: '武将', systems: ['人才'] }
+    ]
+  };
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(plan));
+  writeDesign(dir, { systems: ['内政', '征战', '人才'] });
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+  fs.writeFileSync(
+    path.join(dir, 'wing.game.json'),
+    JSON.stringify({
+      title: '天下',
+      slots: ['map-china', 'portrait', 'icon-gold', 'bg-title'].map(id => ({ id, kind: 'sprite2d' }))
+    })
+  );
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'style.png'), magentaPicture(8));
+}
+
+/**
+ * A stand-in for an agent that keeps its sessions as Codex does: a turn without `resume` begins a new one, and each
+ * turn is kept with the session it continued (`resume`), the session it answered with and the pictures it was shown.
+ * `answer(prompt, index)` may answer a turn otherwise.
+ */
+function sessionAgent(answer = () => null) {
+  const turns = [];
+  let made = 0;
+  const run = async (prompt, { resume = '', images = [] } = {}) => {
+    const session = resume || `s${++made}`;
+    const index = turns.length;
+    turns.push({ prompt, resume, session, images: images.map(file => path.basename(file)) });
+    return answer(prompt, index) || { ok: true, text: index ? '好了' : 'PLANNED', session };
+  };
+  return { run, turns };
+}
+
+/** The studio on a planned game, with an engine check that finds one problem after the first milestone. */
+async function runPlanned(dir, run, options = {}) {
+  let checks = 0;
+  return runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () =>
+      ++checks === 1
+        ? { problems: ['wing.nope'], checked: true, prompt: 'PROBLEMS: fix the engine calls.' }
+        : { problems: [], checked: true },
+    playtest: async () => ({ skipped: 'none' }),
+    previewId: 'fresh',
+    rounds: 0,
+    ...options
+  });
+}
+
+test('with fresh sessions each milestone is a session of its own, which its checks continue', async t => {
+  const dir = tempDir(t, 'studio-fresh');
+  plannedGame(dir);
+  const { run, turns } = sessionAgent();
+  const outcome = await runPlanned(dir, run, { freshSessions: true });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.deepEqual(
+    outcome.milestones.map(milestone => milestone.done),
+    [true, true, true]
+  );
+  const asked = turns.map(turn => turn.prompt.split('\n')[0]);
+  assert.deepEqual(asked.slice(0, 5), [
+    'task',
+    'MILESTONE 1 of 3: 天下.',
+    'PROBLEMS: fix the engine calls.',
+    'MILESTONE 2 of 3: 征战.',
+    'MILESTONE 3 of 3: 人才.'
+  ]);
+  // The plan, each milestone and the check after the milestones begin sessions of their own; the engine check after
+  // the first milestone continues that milestone's.
+  assert.deepEqual(
+    turns.map(turn => turn.resume),
+    ['', '', 's2', '', '', '']
+  );
+  assert.match(turns[5].prompt, /Wing checked the game against what a game ready for players has/);
+  // A milestone names the journal; a later check is told it begins a new session.
+  assert.match(turns[1].prompt, /This is a new session: read AGENTS\.md, then \.wing\/journal\.md/);
+  assert.match(turns[5].prompt, /^This is a new session\. Read AGENTS\.md, then \.wing\/journal\.md/);
+  assert.doesNotMatch(turns[2].prompt, /new session/);
+  // The style picture goes with the first turn of each session, and not with a turn that continues one.
+  assert.deepEqual(
+    turns.map(turn => turn.images.includes('style.png')),
+    [true, true, false, true, true, true]
+  );
+
+  // Wing's own line for each turn is in the game's journal, under the section the agent writes on the game.
+  const journal = fs.readFileSync(path.join(dir, '.wing', 'journal.md'), 'utf8');
+  assert.match(journal, /^# Journal\n[\s\S]*\n## The game\n/);
+  const lines = journal.split('\n').filter(line => line.includes(' · Wing · '));
+  assert.equal(lines.length, turns.length);
+  assert.match(lines[0], /^## \d{4}-\d{2}-\d{2} \d{2}:\d{2} · Wing · the plan · done: PLANNED$/);
+  assert.match(lines[1], / · Wing · milestone 1\/3 「天下」 · done: 好了$/);
+  assert.match(lines[2], / · Wing · engine check 1 · done: 好了$/);
+  assert.match(lines[5], / · Wing · readiness · done: 好了$/);
+});
+
+test('without fresh sessions one session runs the whole build, and every turn is shown the style picture', async t => {
+  const dir = tempDir(t, 'studio-one-session');
+  plannedGame(dir);
+  const { run, turns } = sessionAgent();
+  const outcome = await runPlanned(dir, run);
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.deepEqual(
+    turns.map(turn => turn.resume),
+    ['', 's1', 's1', 's1', 's1', 's1']
+  );
+  assert.ok(turns.every(turn => turn.images.includes('style.png')));
+  assert.doesNotMatch(turns[1].prompt, /journal/);
+  assert.match(turns[5].prompt, /^Wing checked the game against what a game ready for players has/);
+  assert.equal(fs.existsSync(path.join(dir, '.wing', 'journal.md')), false);
+});
+
+test('a milestone whose agent crashed is built again in a new session, and one that fails twice is left for later', async t => {
+  const crash = {
+    ok: false,
+    crashed: true,
+    error: "运行失败（退出码 3221225477）：thread 'tokio-rt-worker' has overflowed its stack"
+  };
+
+  // Crashed once: the milestone is built again in a session of its own, from the journal.
+  const once = tempDir(t, 'studio-crash-once');
+  plannedGame(once);
+  const retried = sessionAgent((prompt, index) => (index === 3 ? crash : null));
+  const built = await runPlanned(once, retried.run, { freshSessions: true });
+  assert.equal(built.ok, true, built.error);
+  assert.deepEqual(
+    built.milestones.map(milestone => milestone.done),
+    [true, true, true]
+  );
+  const again = retried.turns[4];
+  assert.match(again.prompt, /^MILESTONE 2 of 3: 征战\./);
+  assert.match(
+    again.prompt,
+    /A session before you began this milestone and ended before it was done\. Read \.wing\/journal\.md/
+  );
+  assert.equal(again.resume, '');
+  assert.equal(built.complete, true);
+  assert.match(
+    fs.readFileSync(path.join(once, '.wing', 'journal.md'), 'utf8'),
+    /· Wing · milestone 2\/3 「征战」 · not finished \(the agent exited\): 运行失败[\s\S]*· Wing · milestone 2\/3 「征战」, again · done/
+  );
+
+  // Crashed twice: the milestone is left, the next is built, and the reply says which failed and why.
+  const twice = tempDir(t, 'studio-crash-twice');
+  plannedGame(twice);
+  const failing = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null));
+  const left = await runPlanned(twice, failing.run, { freshSessions: true });
+  assert.equal(left.ok, true, left.error);
+  assert.deepEqual(
+    left.milestones.map(milestone => [milestone.title, milestone.done, Boolean(milestone.crashed)]),
+    [
+      ['天下', true, false],
+      ['征战', false, true],
+      ['人才', true, false]
+    ]
+  );
+  assert.equal(failing.turns.filter(turn => turn.prompt.startsWith('MILESTONE 2 of 3')).length, 2);
+  assert.ok(failing.turns.some(turn => turn.prompt.startsWith('MILESTONE 3 of 3')));
+  assert.equal(left.complete, false);
+  const record = planRecord(left);
+  assert.equal(record.milestones[1].done, false);
+  assert.match(record.milestones[1].failed, /^运行失败（退出码 3221225477）/);
+  const lines = planLines(record);
+  assert.equal(
+    lines.find(line => line.startsWith('- **搭建步骤**')),
+    '- **搭建步骤**：①天下 ✅  ②征战 ❌  ③人才 ✅'
+  );
+  assert.match(
+    lines.find(line => line.startsWith('- **没有完成的步骤**')),
+    /^- \*\*没有完成的步骤\*\*：②征战（运行失败（退出码 3221225477）：thread 'tokio-rt-worker' has overflowed its stack/
+  );
+  // The step left is the next one the creator asks for.
+  assert.match(
+    lines.find(line => line.startsWith('- **下一步**')),
+    /「征战」/
+  );
+
+  // Without fresh sessions a failed milestone ends the milestones, as before.
+  const before = tempDir(t, 'studio-crash-before');
+  plannedGame(before);
+  const stopped = sessionAgent(prompt => (prompt.startsWith('MILESTONE 2 of 3') ? crash : null));
+  const ended = await runPlanned(before, stopped.run);
+  assert.equal(ended.ok, true, ended.error);
+  assert.deepEqual(
+    ended.milestones.map(milestone => milestone.done),
+    [true, false]
+  );
+  assert.equal(stopped.turns.filter(turn => turn.prompt.startsWith('MILESTONE')).length, 2);
+});
+
+test("the journal tells the agent of itself, comes with an edit's copy and back, and is kept short", async t => {
+  // The task tells of the journal only with fresh sessions.
+  assert.doesNotMatch(studioTask({ brief: BRIEF }), /journal/i);
+  const task = studioTask({ brief: BRIEF, journal: true });
+  assert.match(task, /## Journal\n\n`\.wing\/journal\.md` is the game's journal/);
+  assert.match(task, /\*\*At the end of every turn, add an entry\*\*/);
+  assert.match(task, /each milestone in a new session of yours that starts from the files and the journal/);
+  assert.match(task, /Leave out `\.wing\/` \(but write the journal, `\.wing\/journal\.md`\)/);
+  const plan = { milestones: [{ title: '海湾', build: '', systems: [] }], systems: [] };
+  assert.doesNotMatch(milestonePrompt(plan, 0), /journal/);
+  assert.match(milestonePrompt(plan, 0, { journal: true }), /read AGENTS\.md, then \.wing\/journal\.md/);
+
+  // A new game's folder holds the journal from the start, and an edit's copy brings the game's and takes it back.
+  const dir = tempDir(t, 'journal-game');
+  prepareStudioWorkspace({ dir, brief: BRIEF, journal: true });
+  assert.match(fs.readFileSync(path.join(dir, JOURNAL_FILE), 'utf8'), /^# Journal\n/);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /## Journal/);
+  appendJournal(dir, '## 2026-12-07 10:00 · 海湾 · 搭好了沙滩和贝壳');
+  const copy = tempDir(t, 'journal-copy');
+  const edit = await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'journal-copy',
+    projectId: 'journal-game',
+    request: '加一盏灯笼',
+    journal: true
+  });
+  assert.match(edit.task, /Read it\s+first\*\*, before you change anything/);
+  assert.match(fs.readFileSync(path.join(copy, JOURNAL_FILE), 'utf8'), /搭好了沙滩和贝壳/);
+  appendJournal(copy, '## 2026-12-07 11:00 · 灯笼 · 在岸边挂了灯笼');
+  const applied = applyStudioEdit({ dir: copy, target: dir, previewId: 'journal-copy', projectId: 'journal-game' });
+  assert.match(fs.readFileSync(path.join(dir, JOURNAL_FILE), 'utf8'), /在岸边挂了灯笼/);
+  assert.ok(!applied.changed.some(change => change.file.includes('journal')));
+
+  // Grown past its bound, the journal keeps its head, the game's section among it, and its latest entries.
+  const small = tempDir(t, 'journal-bound');
+  ensureJournal(small);
+  // The agent writes its section on the game in place of Wing's stand-in.
+  const file = path.join(small, JOURNAL_FILE);
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, 'utf8').replace('(Not written yet.)', '海湾拾贝：退潮时拾贝，涨潮前回到岸上。')
+  );
+  for (let index = 1; index <= 40; index++) {
+    appendJournal(
+      small,
+      `## 2026-12-07 10:${String(index).padStart(2, '0')} · 第 ${index} 次\n\n${'做了一些事。'.repeat(20)}`,
+      4096
+    );
+  }
+  const bounded = fs.readFileSync(path.join(small, JOURNAL_FILE), 'utf8');
+  assert.ok(Buffer.byteLength(bounded) <= 4096, `${Buffer.byteLength(bounded)} bytes`);
+  assert.match(bounded, /^# Journal\n[\s\S]*## The game\n/);
+  assert.match(bounded, /海湾拾贝：退潮时拾贝/);
+  assert.match(bounded, /· 第 40 次\n/);
+  assert.doesNotMatch(bounded, /· 第 1 次\n/);
+  // One note says how many entries were dropped, however often the journal was cut.
+  const notes = bounded.match(/_Wing dropped (\d+) earlier entries to keep this journal short\._/g) || [];
+  assert.equal(notes.length, 1);
+  const dropped = Number(/dropped (\d+)/.exec(notes[0])[1]);
+  const kept = bounded.split('\n').filter(line => /^## \d{4}-/.test(line)).length;
+  assert.equal(dropped + kept, 40);
+  // A journal within its bound is kept as it is.
+  assert.equal(boundJournal('# Journal\n\n## 2026-12-07 10:00 · a\n', 4096), '# Journal\n\n## 2026-12-07 10:00 · a\n');
+  // Wing's line says what the turn was and how it ended, on one line.
+  assert.equal(
+    journalLine(
+      'milestone 2/3 「征战」',
+      { ok: false, crashed: true, error: '运行失败\n退出码 3' },
+      new Date(2026, 11, 7, 9, 5)
+    ),
+    '## 2026-12-07 09:05 · Wing · milestone 2/3 「征战」 · not finished (the agent exited): 运行失败 退出码 3'
+  );
+});
 
 test('a design document is read against the plan once, and the reply says what it holds', async t => {
   const dir = tempDir(t, 'studio-design');

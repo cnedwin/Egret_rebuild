@@ -1160,6 +1160,7 @@ export default function App() {
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
+      studioFreshSessions: status.studio?.freshSessions === true,
       studioAgents: Object.fromEntries(
         Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
       ),
@@ -2814,6 +2815,7 @@ export default function App() {
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
+        studioFreshSessions: byokDraft.studioFreshSessions === true,
         studioAgents: byokDraft.studioAgents || {},
         providers: byokDraft.providers
       })
@@ -6126,6 +6128,16 @@ export default function App() {
                               </option>
                             ))}
                           </select>
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            data-testid="studio-fresh-sessions"
+                            checked={byokDraft.studioFreshSessions === true}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioFreshSessions: e.target.checked })}
+                          />
+                          分段会话：Codex 和 Claude Code 每一步都开新会话，靠游戏里的开发日志（.wing/journal.md）交接
                         </label>
                         {/* The model and effort of each phase: planning thinks hardest, a fix least. */}
                         {(['codex', 'claude'] as const).map(kind => {

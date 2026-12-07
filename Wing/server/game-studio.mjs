@@ -68,6 +68,144 @@ export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
 export const STOP_WHAT_YOU_START =
   'Stop every program you start before you reply, a server, a watcher or a browser: Wing moves the folder when you are done, and a program still running in it keeps the folder locked on Windows.';
 
+/**
+ * The game's journal, in its folder: what each turn built and decided and what it left open, for the next session to
+ * read first. It lies in `.wing/`, beside the studio folder Wing removes, and stays with the game for later edits.
+ */
+export const JOURNAL_FILE = '.wing/journal.md';
+
+/** How large the journal grows before Wing keeps only its first section and its latest entries. */
+export const JOURNAL_MAX_BYTES = 40 * 1024;
+
+/** What a new journal holds: its title and the section on the game the agent writes. */
+const JOURNAL_START = `# Journal
+
+Read this first in every session. The first section, \`## The game\`, says what the game is and how it is built; each
+turn adds a dated entry at the end.
+
+## The game
+
+(Not written yet.)
+`;
+
+/** How the task tells the agent of the journal (`JOURNAL_FILE`), when Wing starts its sessions anew. */
+const JOURNAL_SECTION = `## Journal
+
+\`${JOURNAL_FILE}\` is the game's journal, and it stays with the game. Wing starts each milestone, and each check after
+the milestones, in a new session of yours that knows only these files: the journal is how one session hands its work to
+the next.
+
+- **Read it first**, at the start of every session.
+- Its first section, \`## The game\`, says in a few lines what the game is and how it is built: its modules, its state
+  and the decisions every later session must keep. Keep it true as the game changes.
+- **At the end of every turn, add an entry** after the others: a heading \`## <date and time> · <what you did>\`, then a
+  few short lines: what you built or changed, the decisions a later turn must keep, and what is still open. Wing adds a
+  line of its own after each turn.
+- Keep entries short: Wing keeps the journal under ${JOURNAL_MAX_BYTES / 1024} KB, and drops the oldest entries first.
+`;
+
+/** How the task of an edit tells the agent of the journal. */
+const EDIT_JOURNAL_SECTION = `## Journal
+
+\`${JOURNAL_FILE}\` is the game's journal: what earlier sessions built and decided, and what they left open. **Read it
+first**, before you change anything. Wing may check your change in a new session that knows only these files and the
+journal.
+
+- Keep its first section, \`## The game\`, true as the game changes.
+- **When you finish, add an entry** after the others: a heading \`## <date and time> · <what you did>\`, then a few short
+  lines: what you changed, the decisions a later change must keep, and what is still open. Wing adds a line of its own
+  after each turn.
+`;
+
+/** What a turn that begins a new session is first told, unless its request names the journal itself. */
+const NEW_SESSION_NOTE = `This is a new session. Read AGENTS.md, then ${JOURNAL_FILE}, before you start, and add your entry to the journal when you finish (see Journal in AGENTS.md).`;
+
+/** The date and time an entry of the journal is headed with, in the creator's time. */
+function journalTime(when = new Date()) {
+  const two = number => String(number).padStart(2, '0');
+  return `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())} ${two(when.getHours())}:${two(when.getMinutes())}`;
+}
+
+/** Whether a line heads an entry of the journal: a section headed by a date. */
+const ENTRY_HEADING = /^## \d{4}-\d{2}-\d{2}\b/;
+
+/** The note Wing leaves where it dropped entries, read again so that notes do not pile up. */
+const DROPPED_NOTE = /^_Wing dropped (\d+) earlier entr(?:y|ies) to keep this journal short\._$/;
+
+/** `text` cut to at most `bytes` bytes of UTF-8, at a whole character. */
+function cutBytes(text, bytes) {
+  const buffer = Buffer.from(text, 'utf8');
+  return buffer.length <= bytes ? text : buffer.subarray(0, bytes).toString('utf8').replace(/�+$/, '');
+}
+
+/**
+ * The journal kept within `max` bytes: its head (the title and the sections before the first dated entry, the game's
+ * summary among them), then as many of its latest entries as fit, with a note of how many earlier ones were dropped.
+ * A head too long keeps its first half of `max`, and an entry too long its beginning.
+ */
+export function boundJournal(text, max = JOURNAL_MAX_BYTES) {
+  if (Buffer.byteLength(text, 'utf8') <= max) return text;
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const first = lines.findIndex(line => ENTRY_HEADING.test(line));
+  const headLines = first < 0 ? lines : lines.slice(0, first);
+  let dropped = 0;
+  const head = headLines
+    .filter(line => {
+      const note = DROPPED_NOTE.exec(line.trim());
+      if (note) dropped += Number(note[1]);
+      return !note;
+    })
+    .join('\n')
+    .replace(/\n+$/, '');
+  const entries = [];
+  for (const line of first < 0 ? [] : lines.slice(first)) {
+    if (ENTRY_HEADING.test(line) || !entries.length) entries.push([line]);
+    else entries.at(-1).push(line);
+  }
+  const blocks = entries.map(entry => entry.join('\n').replace(/\n+$/, ''));
+  const kept = cutBytes(head, Math.floor(max / 2));
+  // Room for the note, whose count may grow by a digit or two.
+  let room = max - Buffer.byteLength(kept, 'utf8') - 120;
+  const latest = [];
+  for (let at = blocks.length - 1; at >= 0; at--) {
+    const size = Buffer.byteLength(blocks[at], 'utf8') + 2;
+    if (size > room) {
+      if (!latest.length) latest.unshift(cutBytes(blocks[at], Math.max(0, room - 2)));
+      break;
+    }
+    latest.unshift(blocks[at]);
+    room -= size;
+  }
+  dropped += blocks.length - latest.length;
+  const note = `_Wing dropped ${dropped} earlier entr${dropped === 1 ? 'y' : 'ies'} to keep this journal short._`;
+  return [kept, note, ...latest].join('\n\n') + '\n';
+}
+
+/** Makes the game's journal when it has none yet. */
+export function ensureJournal(dir) {
+  const file = path.join(dir, JOURNAL_FILE);
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JOURNAL_START);
+}
+
+/** Adds an entry to the game's journal and keeps it within its bounds. */
+export function appendJournal(dir, entry, max = JOURNAL_MAX_BYTES) {
+  ensureJournal(dir);
+  const file = path.join(dir, JOURNAL_FILE);
+  const text = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, boundJournal(`${text.replace(/\s*$/, '')}\n\n${entry.trim()}\n`, max));
+}
+
+/** Wing's line in the journal for a turn: when, what it was asked, and how the turn ended. */
+export function journalLine(step, answer, when = new Date()) {
+  const said = answer.ok ? answerLine(answer.text) : '';
+  const outcome = answer.ok
+    ? `done${said ? `: ${said.slice(0, 200)}` : ''}`
+    : `not finished${answer.crashed ? ' (the agent exited)' : ''}: ${String(answer.error || '').slice(0, 200)}`;
+  return `## ${journalTime(when)} · Wing · ${step} · ${outcome}`.replace(/\s*\n\s*/g, ' ');
+}
+
 const PICTURE_FILE = /\.(?:png|jpe?g|webp|svg)$/i;
 
 /**
@@ -424,7 +562,9 @@ export function studioTask({
   references = [],
   build = 'core',
   skeleton = null,
-  example = null
+  example = null,
+  // Each milestone in a session of its own, handed over through the journal (`JOURNAL_FILE`).
+  journal = false
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
@@ -507,7 +647,7 @@ that each milestone adds to the game instead of rewriting it:
 
 ## Your plan, and how Wing runs your work
 
-Wing runs the work in steps and continues your session for each:
+${journal ? 'Wing runs the work in steps, each milestone in a new session of yours that starts from the files and the journal (see Journal):' : 'Wing runs the work in steps and continues your session for each:'}
 
 1. **Now: the design and the plan, and nothing else.** Read the engine's README and the recipe of this kind of game
    (see The engine), then write \`design.md\` and \`plan.json\`, and reply PLANNED.
@@ -570,10 +710,10 @@ player) applies; their commands, test runs and project layout do not.
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
 - \`release.json\`, written as the game is finished: its page for the stores in both languages and its version (see
   The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
-  Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
+  Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 - ${STOP_WHAT_YOU_START}
 
-${FOUNDATION_SECTION}
+${journal ? `${JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -830,14 +970,25 @@ function scaleLine(plan) {
 /**
  * What the agent is asked for one milestone, with what Wing saw of the game after the one before (`look`). `through`
  * is how many milestones are built now: when it stops short of the plan, its last is the version the creator plays
- * first, and the rest come later.
+ * first, and the rest come later. With `journal`, the milestone begins a session of its own, which reads the journal
+ * first; with `retry`, a session before it began the milestone and ended before it was done.
  */
-export function milestonePrompt(plan, index, { look = '', through = plan.milestones.length } = {}) {
+export function milestonePrompt(
+  plan,
+  index,
+  { look = '', through = plan.milestones.length, journal = false, retry = false } = {}
+) {
   const milestone = plan.milestones[index];
   const count = plan.milestones.length;
   const last = index === Math.min(through, count) - 1;
   return [
     `MILESTONE ${index + 1} of ${count}: ${milestone.title}.`,
+    journal
+      ? `This is a new session: read AGENTS.md, then ${JOURNAL_FILE}, which says what the sessions before you built and decided. When you are done, add your entry to the journal (see Journal in AGENTS.md).`
+      : '',
+    retry
+      ? `A session before you began this milestone and ended before it was done. Read ${JOURNAL_FILE} and the files to see what it left, and finish the milestone.`
+      : '',
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
     scaleLine(plan),
@@ -968,7 +1119,8 @@ export function prepareStudioWorkspace({
   references = [],
   build = 'core',
   skeleton = null,
-  templates = TEMPLATES
+  templates = TEMPLATES,
+  journal = false
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -993,8 +1145,10 @@ export function prepareStudioWorkspace({
     references: copied,
     build,
     skeleton: started,
-    example
+    example,
+    journal
   });
+  if (journal) ensureJournal(dir);
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
@@ -1036,7 +1190,9 @@ export function studioEditTask({
   request,
   memoryBrief = '',
   references = [],
-  pinned = []
+  pinned = [],
+  // The game's journal (`JOURNAL_FILE`), read first and added to, when Wing starts its sessions anew.
+  journal = false
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Change this game in Egret Wing
@@ -1076,10 +1232,10 @@ ${ENGINE_SECTION}
   adds it there too.
 - \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
-- Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
+- Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 - ${STOP_WHAT_YOU_START}
 
-${FOUNDATION_SECTION}
+${journal ? `${EDIT_JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -1128,12 +1284,18 @@ export async function prepareStudioEdit({
   request,
   memoryBrief = '',
   references = [],
-  pinned = []
+  pinned = [],
+  journal = false
 }) {
   fs.mkdirSync(dir, { recursive: true });
   for (const entry of fs.readdirSync(source)) {
     if (!EDIT_LEFT_OUT.has(entry)) fs.cpSync(path.join(source, entry), path.join(dir, entry), { recursive: true });
   }
+  // The game's journal goes with the copy, and comes back with the change (`applyStudioEdit`).
+  if (fs.existsSync(path.join(source, JOURNAL_FILE))) {
+    fs.mkdirSync(path.dirname(path.join(dir, JOURNAL_FILE)), { recursive: true });
+    fs.copyFileSync(path.join(source, JOURNAL_FILE), path.join(dir, JOURNAL_FILE));
+  } else if (journal) ensureJournal(dir);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   const studio = path.join(dir, STUDIO_DIR);
@@ -1188,7 +1350,8 @@ export async function prepareStudioEdit({
     request,
     memoryBrief,
     references: copied,
-    pinned
+    pinned,
+    journal
   });
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
@@ -1325,6 +1488,16 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
   }
   // The pictures of the copy's last playtest become the game's screenshots for a store.
   keepShots(dir, target);
+  // The journal comes back as the sessions of the change left it; it is Wing's record, not a file of the game's.
+  const written = path.join(dir, JOURNAL_FILE);
+  const journal = path.join(target, JOURNAL_FILE);
+  if (
+    fs.existsSync(written) &&
+    !(fs.existsSync(journal) && fs.readFileSync(written).equals(fs.readFileSync(journal)))
+  ) {
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    fs.copyFileSync(written, journal);
+  }
 
   let slots = [];
   try {
@@ -1759,6 +1932,14 @@ function answerLine(text) {
  * after it (`fixed`); a last one Wing ran to check that change, shown to no agent, is `checkOnly`. A planned game adds
  * `plan` and `milestones`, each with its title, whether its turn finished (`done`) and what the agent said of it. An
  * edit that left every file as it was resolves with `unchanged: true` and is not played. With `{ ok: false, error, signedOut }` when the agent failed or left the game unwritten.
+ *
+ * With `freshSessions`, Codex and Claude Code work in sessions that each hold one part of the work, and hand it on
+ * through the game's journal (`JOURNAL_FILE`), to which Wing adds a line after every turn: the plan's session, then
+ * one for each milestone and the checks Wing runs after it, one for each check after the milestones and its own
+ * repairs, the last milestone's again for the playtests, and one for each polish after the review. A session that
+ * grew over a whole build had reached 600 MB of log, and its agent crashed. A milestone whose agent crashed is tried
+ * once more in a new session; one that still fails is left for later, and the next is built. Without it, one session
+ * runs from the plan to the last polish, as before.
  */
 export async function runStudio({
   dir,
@@ -1785,34 +1966,50 @@ export async function runStudio({
   writeTests = !edit,
   // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
   // no review.
-  review = null
+  review = null,
+  // Sessions that each hold one part of the work, handed on through the journal; a model reached by its API, which
+  // reads no task file of its own, keeps one session.
+  freshSessions = false
 }) {
   const drawn = [];
   let session = '';
+  const fresh = Boolean(freshSessions) && STUDIO_AGENTS.includes(kind);
   const record = process.env.WING_STUDIO_RECORD ? path.join(process.env.WING_STUDIO_RECORD, previewId || 'studio') : '';
   let turns = 0;
+  let asked = 0;
   // The model and effort of each turn, as the agent worked with them, by phase.
   const worked = [];
-  const turn = async (prompt, options = {}) => {
-    // Codex and a model are shown the game's style picture with every request once it exists; Claude Code reads it
-    // from assets/.
-    const style = SEEING_AGENTS.includes(kind) ? stylePicture(dir) : null;
+  if (fresh) ensureJournal(dir);
+  /**
+   * One turn of the agent. With fresh sessions, `begin` starts a session of its own and `resume` continues a session
+   * kept for it; otherwise the turn continues the session of the turn before. `step` names the turn in the journal.
+   */
+  const turn = async (prompt, { begin = false, resume, step = '', ...options } = {}) => {
+    const continued = fresh ? (resume !== undefined ? resume : begin ? '' : session) : session;
+    // Codex and a model are shown the game's style picture with every request once it exists, or with fresh sessions
+    // with the first request of each; Claude Code reads it from assets/.
+    const style = SEEING_AGENTS.includes(kind) && (!fresh || !continued) ? stylePicture(dir) : null;
     const given = options.images || [];
     const images = style && !given.includes(style) ? [...given, style] : given;
     const before = record ? textHashes(dir) : null;
     const phase = options.phase || 'fix';
+    // A session begun after the first is told where the work stands.
+    const request =
+      fresh && !continued && asked && !prompt.includes(JOURNAL_FILE) ? `${NEW_SESSION_NOTE}\n\n${prompt}` : prompt;
+    asked++;
     // A build the creator stopped takes no further turn, and an answer that comes after the stop is not used.
     throwIfStopped();
-    const answer = await run(prompt, { ...options, phase, images, resume: session });
+    const answer = await run(request, { ...options, phase, images, resume: continued });
     throwIfStopped();
-    if (record) recordTurn(record, ++turns, dir, before, prompt, answer);
+    if (record) recordTurn(record, ++turns, dir, before, request, answer);
     if (answer.ran) worked.push({ phase, ...answer.ran });
     if (answer.ok) {
-      session = answer.session || session;
+      session = answer.session || continued;
       drawn.push(...(answer.pictures || []));
       stripByteOrderMarks(dir);
       await settleStudioArt(dir, { previewId, drawn });
-    }
+    } else if (fresh) session = continued;
+    if (fresh) appendJournal(dir, journalLine(step || phase, answer));
     return answer;
   };
 
@@ -1826,8 +2023,15 @@ export async function runStudio({
   const start = workFingerprint(dir);
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
-  const first = await turn(task, { images: references, phase: edit ? 'build' : 'plan' });
+  const first = await turn(task, {
+    images: references,
+    phase: edit ? 'build' : 'plan',
+    begin: true,
+    step: edit ? 'the change' : 'the plan'
+  });
   if (!first.ok) return { ok: false, error: first.error, signedOut: Boolean(first.signedOut) };
+  // The session that built the game: the first, or the last milestone's; the playtests continue it.
+  let buildSession = session;
   const answers = [answerLine(first.text)].filter(Boolean);
   if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
 
@@ -1841,15 +2045,16 @@ export async function runStudio({
     return seen;
   };
 
-  // The engine's declarations, then what the agent fixed of them, for a few rounds.
-  const repairEngine = async (most = engineRounds) => {
+  // The engine's declarations, then what the agent fixed of them, for a few rounds. With `begin`, the rounds are a
+  // session of their own; otherwise they continue the session of the work they check.
+  const repairEngine = async (most = engineRounds, { begin = false } = {}) => {
     let checked = await checkEngine(dir);
     for (let round = 1; checked.problems.length && round <= most; round++) {
       report(
         'check',
         `🔧 引擎检查发现 ${checked.problems.length} 处调用与白鹭引擎 7 的接口不符，正在请 AI 修正（第 ${round} 轮）…`
       );
-      const fix = await turn(checked.prompt);
+      const fix = await turn(checked.prompt, { begin: begin && round === 1, step: `engine check ${round}` });
       if (!fix.ok) break;
       checked = await checkEngine(dir);
     }
@@ -1860,7 +2065,7 @@ export async function runStudio({
   let tests = null;
   // Asked once for tests and given none, an agent is not asked again in this run.
   let askedForTests = false;
-  const repairTests = async (most, { final = false } = {}) => {
+  const repairTests = async (most, { final = false, begin = false } = {}) => {
     if (!runTests) return tests;
     let result = await runTests(dir);
     for (let round = 1; round <= most && testsWanted(result); round++) {
@@ -1874,7 +2079,10 @@ export async function runStudio({
             ? `🧪 规则测试有 ${result.failed.length} 个没有通过，正在请 AI 修正（第 ${round} 轮）…`
             : '🧪 游戏还没有规则测试，正在请 AI 按设计文档补上…'
       );
-      const fix = await turn(testsPrompt(result, { final }));
+      const fix = await turn(testsPrompt(result, { final }), {
+        begin: begin && round === 1,
+        step: `rule tests ${round}`
+      });
       if (!fix.ok) break;
       result = await runTests(dir);
     }
@@ -1890,7 +2098,7 @@ export async function runStudio({
       'plan',
       `🧭 计划里有 ${counted.length} 个系统的检查只数了反馈或自动试玩的步数，正在请 AI 换成游戏自己的数值…`
     );
-    await turn(planCheckPrompt(counted), { phase: 'plan' });
+    await turn(planCheckPrompt(counted), { phase: 'plan', step: 'plan checks' });
   }
   // The design the milestones build to, read against the plan once: a section left out, a list of three pictures for
   // a game of forty people, a system no one can tell works.
@@ -1898,7 +2106,7 @@ export async function runStudio({
   const unwritten = planned ? designProblems(dir, planned) : [];
   if (unwritten.length) {
     report('plan', `📝 设计文档还缺 ${unwritten.length} 处，正在请 AI 补全…`);
-    await turn(designPrompt(unwritten), { phase: 'plan' });
+    await turn(designPrompt(unwritten), { phase: 'plan', step: 'design.md' });
   }
 
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
@@ -1907,7 +2115,14 @@ export async function runStudio({
   const milestones = [];
   // How many milestones are built now: all of them, or the core alone with the rest left for the creator to ask for.
   const now = plan ? Math.max(1, Math.min(through, plan.milestones.length)) : 0;
+  // The milestones built so far as a playtest judges them: `count` while none failed, else the titles of those built.
+  const builtNow = count =>
+    fresh && milestones.some(milestone => !milestone.done)
+      ? milestones.filter(milestone => milestone.done).map(milestone => milestone.title)
+      : count;
   if (plan) {
+    // The game is built by its milestones' sessions, not the plan's.
+    buildSession = '';
     answers.length = 0;
     const titles = plan.milestones.map(milestone => milestone.title);
     report(
@@ -1928,18 +2143,40 @@ export async function runStudio({
         milestones: titles,
         through: now
       });
-      const answer = await turn(milestonePrompt(plan, index, { look, through: now }), {
+      const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
+      // With fresh sessions, each milestone is a session of its own, which its checks below continue.
+      let answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: fresh }), {
         images: lookImages,
         label,
-        phase: 'build'
+        phase: 'build',
+        begin: true,
+        step
       });
+      // An agent that crashed under way builds the milestone again in a new session, from what the first one left.
+      if (fresh && !answer.ok && answer.crashed) {
+        report('milestone', `⚠️ 第 ${index + 1} 步时 AI 意外退出（${answer.error}），正在开一个新会话重做这一步…`);
+        answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: true, retry: true }), {
+          images: lookImages,
+          label,
+          phase: 'build',
+          begin: true,
+          step: `${step}, again`
+        });
+      }
       milestones.push({
         title: titles[index],
         done: answer.ok,
         said: answer.ok ? answerLine(answer.text) : '',
-        ...(answer.ok ? {} : { error: answer.error })
+        ...(answer.ok ? {} : { error: answer.error, ...(answer.crashed ? { crashed: true } : {}) })
       });
-      if (!answer.ok) break;
+      if (!answer.ok) {
+        // One session's failure need not end the build: the next milestone begins anew, and this one is left for the
+        // creator to ask for again. An agent that is not signed in builds nothing more.
+        if (!fresh || answer.signedOut) break;
+        report('milestone', `⏭ 第 ${index + 1} 步「${titles[index]}」没有完成（${answer.error}），先接着搭建下一步`);
+        continue;
+      }
+      buildSession = session;
       look = '';
       lookImages = [];
       if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
@@ -1948,7 +2185,7 @@ export async function runStudio({
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
-      const seen = judge(await play(`step-${index + 1}`), index + 1);
+      const seen = judge(await play(`step-${index + 1}`), builtNow(index + 1));
       if (!seen.skipped) {
         const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
         look = describeLook(seen, { width, height, names });
@@ -1958,9 +2195,14 @@ export async function runStudio({
     }
   }
 
+  // With fresh sessions, each check after the milestones begins a session of its own, which only its own repairs
+  // continue.
   let result = readStudioResult(dir, { starter });
   if (result.problem) {
-    const again = await turn(`Your work is not finished: ${result.problem} Finish the game as AGENTS.md says.`);
+    const again = await turn(`Your work is not finished: ${result.problem} Finish the game as AGENTS.md says.`, {
+      begin: true,
+      step: 'unfinished game'
+    });
     if (!again.ok) return { ok: false, error: again.error };
     result = readStudioResult(dir, { starter });
     if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
@@ -1974,12 +2216,13 @@ export async function runStudio({
   const short = complete ? scaleProblems(dir, readStudioPlan(dir)) : [];
   if (short.length) {
     report('check', `📏 游戏还没有达到计划的规模（${short.length} 处），正在请 AI 补足…`);
-    await turn(scalePrompt(short));
+    await turn(scalePrompt(short), { begin: true, step: 'scale' });
     // So large a rewrite of the tables is read back: a table that is no longer JSON would be read as none.
     const broken = jsonProblem(path.join(dir, 'tables.json'));
     if (broken) {
       await turn(
-        `tables.json is no longer valid JSON: ${broken}. Fix it, keeping its rows, and reply with one line in Chinese.`
+        `tables.json is no longer valid JSON: ${broken}. Fix it, keeping its rows, and reply with one line in Chinese.`,
+        { step: 'tables.json' }
       );
     }
   }
@@ -1987,18 +2230,18 @@ export async function runStudio({
   const undrawn = complete ? undrawnArt(dir) : [];
   if (undrawn.length) {
     report('check', `🎨 设计文档列出的 ${undrawn.length} 张图还没有做进游戏，正在请 AI 补上…`);
-    await turn(undrawnArtPrompt(undrawn));
+    await turn(undrawnArtPrompt(undrawn), { begin: true, step: 'undrawn art' });
   }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
   const art = slotProblems(dir).filter(problem => !knownArt.has(problem));
   if (art.length) {
     report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
-    await turn(slotRepairPrompt(art));
+    await turn(slotRepairPrompt(art), { begin: true, step: 'art slots' });
   }
   report('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
-  let engine = await repairEngine();
+  let engine = await repairEngine(engineRounds, { begin: true });
   if (runTests) report('check', '🧪 正在运行游戏的规则测试…');
-  await repairTests(2, { final: true });
+  await repairTests(2, { final: true, begin: true });
   // What a game ready for players has, asked for once: the foundation of a game built in part, everything of a whole
   // one. An edit that builds no milestone is not asked: the creator asked for something else.
   if (!edit || writeTests) {
@@ -2011,7 +2254,7 @@ export async function runStudio({
         'check',
         `🚀 离可以上线还差 ${missing.length} 项（${missing.map(item => item.label).join('、')}），正在请 AI 补上…`
       );
-      const asked = await turn(readinessPrompt(missing));
+      const asked = await turn(readinessPrompt(missing), { begin: true, step: 'readiness' });
       if (asked.ok) {
         engine = await repairEngine(1);
         await repairTests(1, { final: true });
@@ -2022,7 +2265,7 @@ export async function runStudio({
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
     report('playtest', `🎮 第 ${round} 轮试玩：正在浏览器里试玩并截图…`);
-    const seen = judge(await play(round), plan ? now : built);
+    const seen = judge(await play(round), plan ? builtNow(now) : built);
     if (seen.skipped) {
       playtests.push({ round, skipped: seen.skipped });
       report('playtest', `ℹ️ 跳过试玩截图：${seen.skipped}`);
@@ -2034,9 +2277,13 @@ export async function runStudio({
     const names = (seen.shots || []).map(shot => path.relative(dir, shot.file).split(path.sep).join('/'));
     const before = workFingerprint(dir);
     const partial = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
+    // The playtests continue the session that built the game, from one round to the next.
     const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
-      images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : []
+      images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
+      resume: buildSession,
+      step: `playtest ${round}`
     });
+    buildSession = session;
     if (!answer.ok) break;
     const changed = workFingerprint(dir) !== before;
     if (!changed) break;
@@ -2046,6 +2293,7 @@ export async function runStudio({
     if (after.problem) break;
     result = after;
     engine = await repairEngine();
+    buildSession = session;
     if (/^\s*DONE\b/i.test(answer.text)) break;
   }
   // The agent changed the game after the last playtest it was shown: Wing plays it once more, asking nothing of the
@@ -2053,7 +2301,7 @@ export async function runStudio({
   // said their self-play never reached an end, of the version before the agent's last fix.
   const replay = async (doing, done) => {
     report('playtest', doing);
-    const seen = judge(await play(playtests.length + 1), plan ? now : built);
+    const seen = judge(await play(playtests.length + 1), plan ? builtNow(now) : built);
     if (seen.skipped) return null;
     playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
     report('playtest', done, { shots: shownShots(seen) });
@@ -2096,7 +2344,12 @@ export async function runStudio({
           : `🛠️ 评审提出 ${serious.length} 个重要问题，正在请 AI 按评审打磨…`
       );
       const before = workFingerprint(dir);
-      const polished = await turn(polishPrompt(serious, { again: pass > 0 }), { phase: 'build' });
+      // Each polish is a session of its own, which its checks continue.
+      const polished = await turn(polishPrompt(serious, { again: pass > 0 }), {
+        phase: 'build',
+        begin: true,
+        step: `polish ${pass + 1}`
+      });
       if (!polished.ok || workFingerprint(dir) === before) break;
       reviewed.polished = pass + 1;
       const said = answerLine(polished.text);

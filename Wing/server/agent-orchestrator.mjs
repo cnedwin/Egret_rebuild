@@ -30,6 +30,7 @@ import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './ca
 import { engineKnowledgeSection } from './engine-knowledge.mjs';
 import { classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
 import {
+  JOURNAL_FILE,
   STUDIO_AGENTS,
   STUDIO_DIR,
   STUDIO_EDIT_REVIEW_ROUNDS,
@@ -731,6 +732,7 @@ export class AgentOrchestrator {
     const dir = path.join(this.getCreateRoot(), studioId);
     const uploads = prepareEditPictures({ attachments });
     this.studioDirs.set(studioId, dir);
+    const freshSessions = this.freshSessions(cli);
     try {
       const prepared = prepareStudioWorkspace({
         dir,
@@ -744,7 +746,8 @@ export class AgentOrchestrator {
         references: [...uploads.images, ...(guided?.images || [])],
         build: picked.build,
         // The game starts from Wing's skeleton of its kind, which already runs and holds a whole game's structure.
-        skeleton: skeletonFor({ mode, genres: classifyGenres(brief) })
+        skeleton: skeletonFor({ mode, genres: classifyGenres(brief) }),
+        journal: freshSessions
       });
       const raw = this.byok.loadRawConfig?.() || {};
       const rounds = Number.isInteger(raw.studioReviewRounds)
@@ -762,6 +765,7 @@ export class AgentOrchestrator {
         height,
         // The core of the game first, unless the creator asked for the whole game at once.
         through: picked.build === 'whole' ? Infinity : 1,
+        freshSessions,
         ...this.studioRunners({
           cli,
           studioId,
@@ -795,6 +799,15 @@ export class AgentOrchestrator {
   }
 
   /**
+   * Whether `cli` works in sessions that each hold one part of the work, handed on through the game's journal
+   * (`studioFreshSessions` in AI Center's settings, off unless set). Only Codex and Claude Code, which read the task
+   * file of their folder in every session, do; a model reached by its API keeps one session.
+   */
+  freshSessions(cli) {
+    return (this.byok.loadRawConfig?.() || {}).studioFreshSessions === true && STUDIO_AGENTS.includes(cli.id);
+  }
+
+  /**
    * How the studio runs an agent in `dir`, played on the stage as `studioId`, and checks its work: the agent's turns,
    * the engine check (leaving out the problems in `known`, which the game had before an edit) and the playtests.
    * Progress is reported for `progressId`, the game being changed, or a new game when null.
@@ -810,20 +823,23 @@ export class AgentOrchestrator {
       cli.kind === 'model'
         ? createModelAgent({ byok: this.byok, dir, onActivity: activity => tell('cli-activity', '', activity) })
         : null;
+    // The first turn writes the plan or the change; every later one works on what Wing found, in the session it
+    // continues or in one of its own.
+    let turns = 0;
     return {
       report: tell,
       run: (prompt, { resume = '', images = [], label = '', phase = resume ? 'fix' : 'build' } = {}) => {
+        const later = turns++ > 0;
+        const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
         // model and effort of the phase.
         if (cli.kind === 'model') {
-          tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing), {
-            turn: phase
-          });
+          tell('cli', doing, { turn: phase });
           return model.run(prompt, { resume, images });
         }
         const choice = agentChoice(raw, cli.id, phase);
         // The model and effort travel with the report, for the build's view to show beside the agent's name.
-        tell('cli', label || (resume ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing), {
+        tell('cli', doing, {
           turn: phase,
           model: choice.model || '',
           effort: choice.effort || ''
@@ -915,6 +931,7 @@ export class AgentOrchestrator {
     const mode = project.mode === '3d' ? '3d' : '2d';
     const width = project.width || 960;
     const height = project.height || 540;
+    const freshSessions = this.freshSessions(cli);
     this.studioDirs.set(studioId, work);
     try {
       let slots = [];
@@ -941,7 +958,8 @@ export class AgentOrchestrator {
           : request,
         memoryBrief,
         references: images,
-        pinned
+        pinned,
+        journal: freshSessions
       });
       // An edit answers for what it changes: problems the game had before it are not its to repair.
       const known = new Set((await checkProjectEngineUse(work)).problems.map(engineProblemKey));
@@ -960,6 +978,7 @@ export class AgentOrchestrator {
         width,
         height,
         edit: true,
+        freshSessions,
         // An edit that builds a milestone writes the tests of its rules; another keeps the tests there are passing.
         writeTests: Boolean(building),
         // The systems of milestones still to come are not judged when the game plays itself.
@@ -2043,6 +2062,12 @@ export class AgentOrchestrator {
       for (const name of ['tsconfig.json', 'game.mjs', 'wing.game.json', 'plan.json']) {
         if (fs.existsSync(path.join(studio.dir, name)))
           fs.copyFileSync(path.join(studio.dir, name), path.join(dir, name));
+      }
+      // The journal of the old game goes with it; the new game brings its own, if it has one.
+      fs.rmSync(path.join(dir, JOURNAL_FILE), { force: true });
+      if (fs.existsSync(path.join(studio.dir, JOURNAL_FILE))) {
+        fs.mkdirSync(path.dirname(path.join(dir, JOURNAL_FILE)), { recursive: true });
+        fs.copyFileSync(path.join(studio.dir, JOURNAL_FILE), path.join(dir, JOURNAL_FILE));
       }
       declared = studioSlots(studio.dir, studio.studioId, projectId);
       try {
