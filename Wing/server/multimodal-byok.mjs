@@ -733,9 +733,13 @@ export class MultimodalByokHub {
         preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
         // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
         // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
+        // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
         studio: saved.studio !== false,
         ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
-        ...(Number.isInteger(saved.studioAutoplaySeconds) ? { studioAutoplaySeconds: saved.studioAutoplaySeconds } : {})
+        ...(Number.isInteger(saved.studioAutoplaySeconds)
+          ? { studioAutoplaySeconds: saved.studioAutoplaySeconds }
+          : {}),
+        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -1083,6 +1087,7 @@ export class MultimodalByokHub {
         on: raw.studio !== false,
         reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
         autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20,
+        freshSessions: raw.studioFreshSessions === true,
         // The model and effort Codex and Claude Code work with in each phase, and what each offers.
         agents: Object.fromEntries(
           ['codex', 'claude'].map(kind => {
@@ -1148,6 +1153,9 @@ export class MultimodalByokHub {
         ? {
             studioAutoplaySeconds: Math.max(0, Math.min(60, patch.studioAutoplaySeconds ?? cur.studioAutoplaySeconds))
           }
+        : {}),
+      ...(typeof (patch.studioFreshSessions ?? cur.studioFreshSessions) === 'boolean'
+        ? { studioFreshSessions: patch.studioFreshSessions ?? cur.studioFreshSessions }
         : {}),
       ...(patch.studioAgents || cur.studioAgents
         ? { studioAgents: savedAgentChoices(patch.studioAgents ?? cur.studioAgents) }

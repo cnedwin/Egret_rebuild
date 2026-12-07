@@ -123,6 +123,26 @@ test('what a Codex session worked with is read from its log, and the reply says 
   assert.equal(codexSessionModel('another-thread', home), null);
   assert.equal(codexSessionModel('../escape', home), null);
 
+  // A log is read from its end: one that holds pictures, in lines too long to be read whole, is still read, as is a
+  // context that lies across two of the pieces it is read in. A log of 600 MB had been more than a string can hold.
+  const picture = n => JSON.stringify({ type: 'response_item', payload: { image: 'A'.repeat(n) } });
+  const long = '01a24a1f-8a39-76f0-8d35-8b8d2ca4d066';
+  fs.writeFileSync(
+    path.join(day, `rollout-2026-12-06T15-00-00-${long}.jsonl`),
+    [context('quick', 'low'), picture(5 * 1024 * 1024), context('best', 'high'), picture(5 * 1024 * 1024), ''].join(
+      '\n'
+    )
+  );
+  assert.deepEqual(codexSessionModel(long, home), { model: 'best', effort: 'high' });
+  const across = '01a24a1f-8a39-76f0-8d35-8b8d2ca4d067';
+  const tail = picture(1024 * 1024 - 60);
+  fs.writeFileSync(
+    path.join(day, `rollout-2026-12-06T15-10-00-${across}.jsonl`),
+    [context('quick', 'low'), context('best', 'medium'), tail].join('\n')
+  );
+  assert.ok(Buffer.byteLength(tail) + 1 < 1024 * 1024 && Buffer.byteLength(tail) + 60 > 1024 * 1024);
+  assert.deepEqual(codexSessionModel(across, home), { model: 'best', effort: 'medium' });
+
   const worked = workedSummary([
     { phase: 'plan', model: 'best', effort: 'xhigh' },
     { phase: 'build', model: 'best', effort: 'high' },

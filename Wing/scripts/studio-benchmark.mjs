@@ -8,7 +8,11 @@
  * It runs real agents and spends their quota, so it is not part of the test suite:
  *
  *   node scripts/studio-benchmark.mjs --briefs <briefs.json> --out <folder> [--agent codex] [--build core|whole]
- *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record]
+ *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record] [--fresh-sessions]
+ *
+ * `--fresh-sessions` turns on AI Center's `studioFreshSessions` for the run: each milestone, and each check after the
+ * milestones, in an agent session of its own, handed on through the game's journal. Run once with it and once without
+ * to compare the two.
  *
  * `briefs.json` is a list of `{ "id", "brief", "choices"?, "original"? }`. `original` is what the game measured against
  * holds, as `{ "bytes", "modules", "tests", "assets", "entries" }`, each optional: the results then give each game's gap
@@ -32,13 +36,19 @@ const agent = option('agent', 'codex');
 const build = option('build', 'core') === 'whole' ? 'whole' : 'core';
 const grow = Math.max(0, Number(option('grow', 0)) || 0);
 const rounds = Math.max(0, Math.min(4, Number(option('rounds', 1))));
+const freshSessions = process.argv.includes('--fresh-sessions');
 
 const home = path.join(out, 'home');
 fs.rmSync(home, { recursive: true, force: true });
 fs.mkdirSync(home, { recursive: true });
 fs.writeFileSync(
   path.join(home, 'providers.local.json'),
-  JSON.stringify({ preferredBrain: 'local-cli', preferredCli: agent, studioReviewRounds: rounds })
+  JSON.stringify({
+    preferredBrain: 'local-cli',
+    preferredCli: agent,
+    studioReviewRounds: rounds,
+    ...(freshSessions ? { studioFreshSessions: true } : {})
+  })
 );
 process.env.EGRET_WING_HOME = home;
 if (process.argv.includes('--record')) process.env.WING_STUDIO_RECORD = path.join(out, 'record');
@@ -187,7 +197,7 @@ function reportOf(results) {
   return [
     '# Studio benchmark',
     '',
-    `Agent ${agent}, build ${build}, ${rounds} playtest round(s), ${new Date().toISOString()}.`,
+    `Agent ${agent}, build ${build}, ${rounds} playtest round(s)${freshSessions ? ', fresh sessions' : ''}, ${new Date().toISOString()}.`,
     '',
     '| Game | Code KB | Modules | Rule tests | Art designed/slots/drawn | Assets | Engine entries | Time | Worked with |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -249,7 +259,7 @@ const results = [];
 const save = () => {
   fs.writeFileSync(
     path.join(out, 'results.json'),
-    JSON.stringify({ agent, build, grow, rounds, at: new Date().toISOString(), results }, null, 2) + '\n'
+    JSON.stringify({ agent, build, grow, rounds, freshSessions, at: new Date().toISOString(), results }, null, 2) + '\n'
   );
   fs.writeFileSync(path.join(out, 'report.md'), reportOf(results));
 };

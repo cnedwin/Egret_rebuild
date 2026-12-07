@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/agent-processes.mjs",
+      "originRole": "First-party Egret Wing studio code that keeps what a local agent starts to its turn: a Windows job object through a helper compiled with Windows PowerShell's C# compiler, and a process group elsewhere; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/agent-processes.test.mjs",
+      "originRole": "First-party Egret Wing regression with a real stand-in agent process: a turn ends when the agent exits, what it left ends with it, its folder can be moved, it ends with Wing, and a crash is told apart from a sign-out; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/lingering-agent.mjs",
+      "originRole": "First-party Egret Wing test fixture: a stand-in for Codex that leaves a program running as it ends its turn, or exits with an error; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/fixtures/leaving-wing.mjs",
+      "originRole": "First-party Egret Wing test fixture: a Wing that exits while the agent it started works; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

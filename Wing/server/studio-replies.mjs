@@ -285,26 +285,42 @@ const STEP_MARKS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨
 
 /**
  * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it
- * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built.
+ * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built, and
+ * `failed(index)` why a milestone this build tried was not.
  */
-function planRecordOf(plan, built) {
+function planRecordOf(plan, built, failed = () => '') {
   if (!plan) return null;
   return {
     kind: plan.kind,
     scale: plan.scale,
     systems: plan.systems,
-    milestones: plan.milestones.map((milestone, index) => ({
-      title: milestone.title,
-      build: milestone.build,
-      systems: milestone.systems,
-      done: Boolean(built(index, milestone))
-    }))
+    milestones: plan.milestones.map((milestone, index) => {
+      const done = Boolean(built(index, milestone));
+      const why = done ? '' : failed(index);
+      return {
+        title: milestone.title,
+        build: milestone.build,
+        systems: milestone.systems,
+        done,
+        ...(why ? { failed: why } : {})
+      };
+    })
   };
 }
 
-/** What a project keeps of the plan of a game an agent wrote in its folder, with the milestones it built. */
+/**
+ * What a project keeps of the plan of a game an agent wrote in its folder, with the milestones it built and why each
+ * it tried and did not finish was not.
+ */
 export function planRecord(studio) {
-  return planRecordOf(studio?.plan, index => studio.milestones?.[index]?.done);
+  return planRecordOf(
+    studio?.plan,
+    index => studio.milestones?.[index]?.done,
+    index => {
+      const tried = studio.milestones?.[index];
+      return tried && !tried.done ? String(tried.error || '没有完成').slice(0, 120) : '';
+    }
+  );
 }
 
 /**
@@ -331,19 +347,26 @@ export function nextMilestone(plan) {
 }
 
 /**
- * What the reply says of a game's plan: its scale, its systems, each milestone as built or still to come, and the next
- * one to ask for. Empty lines for a game without a plan.
+ * What the reply says of a game's plan: its scale, its systems, each milestone as built, not finished (with why) or
+ * still to come, and the next one to ask for. Empty lines for a game without a plan.
  */
 export function planLines(record) {
   if (!record) return [];
+  const mark = index => STEP_MARKS[index] || `${index + 1}.`;
   const steps = record.milestones.map(
-    (milestone, index) => `${STEP_MARKS[index] || `${index + 1}.`}${milestone.title} ${milestone.done ? '✅' : '⏭'}`
+    (milestone, index) => `${mark(index)}${milestone.title} ${milestone.done ? '✅' : milestone.failed ? '❌' : '⏭'}`
   );
+  const failed = record.milestones
+    .map((milestone, index) =>
+      milestone.failed && !milestone.done ? `${mark(index)}${milestone.title}（${milestone.failed}）` : ''
+    )
+    .filter(Boolean);
   const next = record.milestones[nextMilestone(record)];
   return [
     record.scale ? `- **规模**：${record.scale}` : '',
     record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
     `- **搭建步骤**：${steps.join('  ')}`,
+    failed.length ? `- **没有完成的步骤**：${failed.join('；')}。之后可以单独再搭建` : '',
     next
       ? `- **下一步**：「${next.title}」。在副导演台点「搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
       : ''
