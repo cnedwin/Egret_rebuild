@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/tests/data-driven-checks.test.mjs",
+      "originRole": "First-party Egret Wing regression for checks of a game that keeps its names in its tables: moments, sounds, voices, a front and a tutorial named in a variable, balance tests of the whole game and of slices, a system value inside a part of the state, and a self-play watched on its results screen after its end, with a real stage for the last; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

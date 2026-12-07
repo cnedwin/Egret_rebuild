@@ -19,6 +19,7 @@ import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES } from './build-jobs.mjs';
+import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
@@ -617,6 +618,13 @@ export async function createWingServer(options = {}) {
           workspace: catalog,
           projects: catalog.allProjects
         });
+        return;
+      }
+
+      // Every build of this home in one list, each with its game, state, step, times and latest note.
+      if (pathname === '/api/build-queue' && req.method === 'GET') {
+        const titles = new Map(workspace.listCatalog().allProjects.map(project => [project.id, project.title]));
+        sendJson(res, 200, buildQueue(jobs.list(), { projectTitle: id => titles.get(id) ?? null }));
         return;
       }
 

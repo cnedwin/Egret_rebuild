@@ -1,0 +1,17 @@
+{
+  "source": "stage/tidelight",
+  "guides": "guides/tidelight",
+  "id": "tidelight",
+  "name": "Tidelight",
+  "exampleOf": "levels",
+  "date": "2026-12-07T00:00:00.000Z",
+  "wow": {
+    "zh": "光束本身就是主角：柔和的辉光、在镜子和棱镜上的折射、红绿蓝混成新的颜色；点亮最后一块盐玻璃时，光沿着整条路径回流一遍，棋盘被点亮成一幅图案，每一章的关卡图案拼起来就是一幅完整的画。",
+    "en": "The beam is the star: a soft glow, refraction through mirrors and prisms, and red, green and blue mixing into new colours; when the last salt-glass plate lights, the light flows back along its whole path and the board lights up as a picture, and the pictures of a chapter's levels join into one whole painting."
+  },
+  "shots": ["1-opening.png", "2-playing.png", "7-language.png", "9-phone.png"],
+  "omit": [],
+  "role": "Official Egret Wing template game Tidelight, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) gave one lesson line the colour filter name the interface uses.",
+  "guideRole": "Reading guide to the official Egret Wing template Tidelight, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0.",
+  "designRole": "English translation of the design document of the official Egret Wing template Tidelight, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+}

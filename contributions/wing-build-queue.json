@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/desktop/tauri/capabilities/default.json",
+      "originRole": "First-party Tauri capability of the Egret Wing desktop shell that lets the workbench's page, served by Wing's local server, use the notification plugin for its builds; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/browser-info.mjs",
+      "originRole": "First-party Egret Wing CI diagnostic that prints the version, WebGL renderers and WebGPU availability of the browser Wing's tests run; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/README.md",
+      "originRole": "First-party guide to Egret Wing's official template pipeline, from the studio build through the curation, interface, review and consistency passes to the import and pull request; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/README.zh-CN.md",
+      "originRole": "First-party Chinese edition of the guide to Egret Wing's official template pipeline; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/adopt-studio.mjs",
+      "originRole": "First-party manual Egret Wing repair script that mounts a studio game whose build failed at its last step, as Wing's mount would; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/check-template.mjs",
+      "originRole": "First-party Egret Wing script that checks a staged or imported game against the official template standard; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/curate-requests.json",
+      "originRole": "First-party Chinese requests Egret Wing's template pipeline sends to the studio's agent: the curation to the template standard and the interface pass; prepared with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/example-briefs.json",
+      "originRole": "First-party example brief list for Egret Wing's studio benchmark: the first-party brief the official template Tidelight was built from; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/example-config.json",
+      "originRole": "First-party example import config of Egret Wing's template importer: the values the official template Tidelight was imported with, its source and guides given as folders beside the config; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/import-template.mjs",
+      "originRole": "First-party Egret Wing script that imports a staged studio game as an official template through the repository's canonical text writer, with its designs, guides and declarations, and a dry run; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/shrink-art.mjs",
+      "originRole": "First-party Egret Wing script that redraws a staged template's style picture as a smaller JPEG and its large icon as a smaller PNG in a headless browser; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/templates/template-polish.mjs",
+      "originRole": "First-party Egret Wing script that runs a list of requests on a game in Wing's studio, then playtests it and reads its tests and readiness; spends a real agent's quota, so not a test; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/build-queue.mjs",
+      "originRole": "First-party Egret Wing server module that lists every build of a Wing home with its game, state, step, times and latest note, telling a quiet build as stalled; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/graphics-info.mjs",
+      "originRole": "First-party Egret Wing module that reads a browser's version, WebGL renderers and vendors and WebGPU adapter, told when a game's graphics do not start; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/BuildQueue.tsx",
+      "originRole": "First-party Egret Wing workbench view of the build queue across projects, with the in-app and system notices of builds that end, fail or stall; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/build-queue.test.mjs",
+      "originRole": "First-party Egret Wing regression of the build queue: its entries, order, stalled and unknown states, its route, and the workbench view reached from the topbar and hub with its notice of an ended build; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/template-import.test.mjs",
+      "originRole": "First-party Egret Wing regression of the template importer on a small staged game in a stand-in repository: dry run, canonical writing, declarations, re-import and refusals; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Wing/scripts/templates/README.md",
+      "zh": "Wing/scripts/templates/README.zh-CN.md"
+    }
+  ]
+}

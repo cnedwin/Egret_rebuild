@@ -41,7 +41,7 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
-import { slotCalls, slotReached } from './play-preview.mjs';
+import { slotCalls, slotReached, tableWords } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 import { noteCheckpoint, pauseBuild, throwIfStopped } from './build-jobs.mjs';
@@ -489,8 +489,8 @@ ${
   of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of
   its own: declare it. Call \`wing.slot3d\` for every thing in the world, many times with one name for things that
   look alike, and take a thing away with \`game.remove\`, which takes its model with it. Write the slot's name where
-  you call it, as a string, or a string ending in \`-\` with the thing's own name joined to it; Wing reads the name
-  there, and cannot read one passed in a variable.
+  you call it, as a string, or a string ending in \`-\` with the thing's own name joined to it, or take it from a row
+  of tables.json (\`wing.slot3d(unit.model, …)\`); Wing reads the name there, and cannot read one built elsewhere.
 - The interface of a 3D game is pictures: a portrait for each person the player chooses, reads about or talks to,
   icons, the painted map of a strategy game, the backdrop of menus and panels. Draw them in the style, declare them as
   \`sprite2d\` slots and show them on the interface with \`await game.image(wing.asset('<id>'), { x, y, width })\`; a
@@ -503,8 +503,9 @@ ${
 - Characters who speak have a voice slot for each line they say at its moments (a greeting, a call such as 碰 or
   将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
   "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
-  it with \`wing.say('voice-<who>-<what>')\` where it happens. A voice service the creator set up speaks the lines;
-  until then a line is silent, so show it as text too. A few short lines per character, not a script.
+  it with \`wing.say('voice-<who>-<what>')\` where it happens, or with the id the line's row of tables.json holds. A
+  voice service the creator set up speaks the lines; until then a line is silent, so show it as text too. A few short
+  lines per character, not a script.
 `;
 }
 
@@ -546,7 +547,8 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   and icon, and writes the store kit from them; a rewarded ad is \`wing.commercial.rewardedAd({ placement, onReward })\`.
 - **After release.** Note the moments a publisher reads with \`wing.commercial.track(name, { … })\`: a level, run or
   battle begun, won and lost (\`level_start\`, \`level_win\`, \`level_lose\` with its number, seconds and score), a
-  tutorial step finished, an upgrade or purchase. Wing adds the screens reached and the errors that stop the game, and
+  tutorial step finished, an upgrade or purchase. The name may come from a table; Wing counts the moments it sees the
+  game send while it plays it. Wing adds the screens reached and the errors that stop the game, and
   an exported game sends them to the address its creator gives; an error shows the player a screen to start again.
 `;
 
@@ -569,7 +571,9 @@ game reaches its end. Speed a long game up to get there, by
 it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every frame, report with \`wing.state\`
 the value each system's check names in \`plan.json\`, and \`outcome\`: \`'playing'\`, \`'won'\` or \`'lost'\`. Wing reads
 them while the game plays itself and tells you which systems it saw at work: report the game's own values, not counts
-of what the self-play did.
+of what the self-play did. After an outcome Wing watches a few seconds more; while a results screen after a run is
+open (rewards claimed, lasting upgrades bought with what the run earned), report \`phase: 'results'\` and let the
+self-play act there: Wing watches for up to ten seconds while it does.
 `;
 
 /** The value of a number written in Chinese numerals (`十二`, `两`, `一百二十`) or in digits; NaN otherwise. */
@@ -1819,6 +1823,11 @@ export function slotProblems(dir) {
   const declared = Array.isArray(game?.slots) ? game.slots.filter(slot => slot && typeof slot.id === 'string') : [];
   const problems = [];
   const named = new Set();
+  // A name given in a variable that a row of the tables holds is read there, as the template standard keeps names in
+  // tables: a declared voice the tables name answers `wing.say(line.voice)`, a picture or model the others.
+  const tabled = tableWords(readJson(path.join(dir, 'tables.json')));
+  const voice = slot => slot.kind === 'audio_voice' || /^voice-/.test(slot.id);
+  const readFromTables = call => declared.some(slot => tabled.has(slot.id) && voice(slot) === (call.call === 'say'));
   for (const file of filesUnder(dir, 'src').filter(name => /\.(?:ts|mts|js|mjs)$/.test(name))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     // The style picture is a sheet to draw from, with its palette and figures: a caravan game showed it as the backdrop
@@ -1841,6 +1850,7 @@ export function slotProblems(dir) {
       if (call.id === 'style') continue;
       const where = '`' + text.slice(call.at + 1, call.at + 41).split('\n')[0] + '…` in `' + file + '`';
       if (call.unread) {
+        if (!call.joined && readFromTables(call)) continue;
         if (call.joined) {
           const kind = call.joined.replace(/\W+$/, '') || 'army';
           problems.push(
@@ -2666,6 +2676,8 @@ export function stageReport(seen) {
     standIns: seen.art?.standIns ?? [],
     hanLeft: seen.journey?.language?.left ?? [],
     feel: seen.autoplay?.feel,
+    // The names the game used while it was played, however its code wrote them: the moments it sent, its sounds.
+    names: seen.names ?? undefined,
     phone: seen.journey?.phone,
     ui: seen.journey?.screens?.filter(screen => screen.ui).map(screen => ({ scene: screen.id, findings: screen.ui }))
   };

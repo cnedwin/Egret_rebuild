@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Wing's checks read a game that keeps its names in its tables",
+    "body": "Readiness counts the moments, sounds, front and tutorial a game names through its tables as it counts names written in quotes: by the rows that hold them, or by what the runtime saw the game use while Wing played it. A voice slot a row names is kept, and the agent is no longer asked to write such a name into its call. Balance tests print `balance` for the whole game and `slice` for part of it, with an optional `policy`; the reply lists the whole game first and advises a casual policy beside the strong one. The self-play is watched for a few seconds after its end, and longer while the game reports `phase: 'results'`, so that what a results screen does is seen."
+  },
+  "zh": {
+    "title": "Wing 的检查能读懂把名字放在数据表里的游戏",
+    "body": "上线准备对游戏通过数据表取用的时刻、音效、首页和新手引导，与写在引号里的名字一样计数：看数据表里写着的行，或看 Wing 试玩时运行时记下的游戏用过的名字。数据表某一行写到的语音槽位会保留，也不再要求 Agent 把这样的名字写进调用。平衡测试用 `balance` 打印整局，用 `slice` 打印局部，并可用 `policy` 标明策略；回复先列整局，并建议在强策略之外再加一种休闲策略。自动试玩在结束后还会再看几秒，游戏报告 `phase: 'results'` 时看得更久，结算画面上发生的事也能被看到。"
+  }
+}

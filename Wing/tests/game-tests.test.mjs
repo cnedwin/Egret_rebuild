@@ -123,13 +123,21 @@ test('a balance test plays whole runs and what it measured reaches the creator',
       '});',
       "test('a second table', t => t.diagnostic('balance ' + JSON.stringify({ minutes: 4.25 })));",
       "test('a word that is not a measurement', t => t.diagnostic('balance is good'));",
+      // A test of part of the game prints `slice`: it is kept apart from the whole game's.
+      "test('the first two stages', t => t.diagnostic('slice ' + JSON.stringify({ stages: 2, runs: 12, wins: 12 })));",
       ''
     ].join('\n')
   });
   const result = await runGameTests(dir);
-  assert.equal(result.passed, 3);
+  assert.equal(result.passed, 4);
   assert.deepEqual(result.balance, [{ runs: 12, redWins: 7 / 12, note: 'red attacks' }, { minutes: 4.25 }]);
-  assert.equal(balanceLine(result), '- **数值平衡**：runs 12 · redWins 0.58 · note red attacks；minutes 4.25');
+  assert.deepEqual(result.slices, [{ stages: 2, runs: 12, wins: 12 }]);
+  // The whole game first, then the slice, labelled; the whole game was played with no policy named, which is advised.
+  assert.equal(
+    balanceLine(result),
+    '- **数值平衡**：整局 runs 12 · redWins 0.58 · note red attacks；整局 minutes 4.25；片段 stages 2 · runs 12 · wins 12' +
+      '（整局只用了一种策略（没有标明 policy）：建议再用一种休闲策略玩整局，并断言强策略赢得更多）'
+  );
   assert.equal(balanceLine({ files: ['x'], passed: 1, failed: [] }), '');
 });
 
