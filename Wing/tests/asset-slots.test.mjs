@@ -16,6 +16,7 @@ import {
   slotCalls,
   slotKinds
 } from '../server/play-preview.mjs';
+import { STARTER_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const games = path.join(wing, 'games');
@@ -62,8 +63,11 @@ function gameCode(dir) {
     .join('\n');
 }
 
-test('every slot of every template and every offline genre changes something in its game', () => {
-  for (const id of fs.readdirSync(games)) {
+test('every slot of every starter example and every offline genre changes something in its game', () => {
+  // The starter examples name their slots in `wing.slot2d` and their sounds in `game.sfx.play`. An official template
+  // built in the studio reaches its art through helpers of its own, and is read as Wing reads any game
+  // (templates.test.mjs).
+  for (const id of STARTER_TEMPLATE_IDS) {
     const { slots = [] } = JSON.parse(fs.readFileSync(path.join(games, id, 'slots.json'), 'utf8'));
     assert.ok(slots.length, id + ' declares slots');
     assert.deepEqual(idleSlots(slots, gameCode(path.join(games, id))), [], id);
@@ -152,6 +156,37 @@ test('a slot is read by its kind whatever an AI called it, and agrees with the c
       ['sea-bgm', 'audio_bgm', '海浪'],
       ['lamp', 'model3d', '船灯']
     ]
+  );
+  // A sound a row of the game's tables names is played by that row, though the code names no sound of it.
+  const preparers = {
+    generators: {
+      rows: [
+        { id: 'steamer', sound: 'prep' },
+        { id: 'kettle', sound: 'prep-tea' }
+      ]
+    }
+  };
+  const sounds = [
+    { id: 'sfx-prep', kind: 'audio_sfx', sounds: ['prep', 'prep-tea'] },
+    { id: 'sfx-gong', kind: 'audio_sfx', sounds: ['gong'] }
+  ];
+  const playing = 'for (const row of generators) game.sfx.play(row.sound);';
+  assert.deepEqual(
+    reconcileSlots(sounds, playing, '2d', preparers).map(slot => slot.id),
+    ['sfx-prep']
+  );
+  assert.deepEqual(reconcileSlots(sounds, playing, '2d'), []);
+  // The store icon is kept though no code names it: the export and the store page show it.
+  assert.deepEqual(
+    reconcileSlots(
+      [
+        { id: 'icon', kind: 'sprite2d' },
+        { id: 'unused', kind: 'sprite2d' }
+      ],
+      'game.start();',
+      '2d'
+    ).map(slot => slot.id),
+    ['icon']
   );
 
   // A project an AI already wrote is read the same way, its 3D mode deciding a slot of no kind.

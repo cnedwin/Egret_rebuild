@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { collectModels, inspectModels, modelLines } from './model-check.mjs';
+import { uiFindings, uiLines } from './ui-design.mjs';
 
 /**
  * A playtest picture made small for the creator to see while the agent works: a PNG data address `width` wide, each
@@ -291,13 +292,52 @@ export async function playtestGame({
     for (const pair of autoplay?.overlaps || [])
       if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
     for (const seen of autoplay?.promised || []) if (!promised.has(seen.words)) promised.set(seen.words, seen);
+    // The walk's pictures the agent has not seen: screens the self-play never reached, and the game in its other language.
+    const walked = autoplay?.journey && !autoplay.journey.skipped ? autoplay.journey : null;
+    const reached = new Set(autoplay?.scenes || []);
+    const walkShots = walked
+      ? [
+          ...walked.screens
+            .filter(screen => !reached.has(screen.id))
+            .slice(0, 4)
+            .map(screen => ({
+              name: screen.name,
+              label: screen.id,
+              says: `the screen \`${screen.id}\`, which the self-play never reached, opened with wing.scenes.goto`,
+              file: screen.file
+            })),
+          ...(walked.language?.file
+            ? [
+                {
+                  name: walked.language.name,
+                  label: walked.language.to,
+                  says: `the screen \`${walked.language.on}\` with the game's language set to ${walked.language.to === 'en' ? 'English' : 'Chinese'}`,
+                  file: walked.language.file
+                }
+              ]
+            : []),
+          ...(walked.phone?.file
+            ? [
+                {
+                  name: walked.phone.name,
+                  label: '手机',
+                  says: `the screen \`${walked.phone.on}\` on a phone held ${walked.phone.held === 'landscape' ? 'across' : 'upright'}, ${walked.phone.size.width}×${walked.phone.size.height} CSS pixels`,
+                  file: walked.phone.file
+                }
+              ]
+            : [])
+        ]
+      : [];
     return {
       shots: [
         ...shots,
         ...(autoplay?.sceneShots || []),
         ...(autoplay?.shot ? [autoplay.shot] : []),
-        ...(autoplay?.models?.shot ? [autoplay.models.shot] : [])
+        ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
+        ...(autoplay?.models?.shot ? [autoplay.models.shot] : []),
+        ...walkShots
       ],
+      ...(walked ? { journey: walked, shell: walked.shell } : {}),
       errors: [...new Set([...errors, ...seen.errors])].slice(0, 12),
       bootError: '',
       fps: seen.fps,
@@ -452,7 +492,154 @@ async function settle(page, ms = 1500) {
  * Opens the game again with `autoplay=1`, so that it plays itself (`wing.autoplay`), and samples what it reports
  * twice a second for up to `seconds`, or until it reports an end. Keeps a picture of where it got to.
  */
-async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map() }) {
+/** Words of Chinese, as a screen shown in English should not hold. */
+const HAN = /\p{Script=Han}/u;
+
+/**
+ * A player's walk through the game after its self-play, on the same page, so that what the self-play saved is there:
+ * the front as a returning player finds it, then every screen the game registers with a picture of each, Escape on a
+ * screen of play, and the game shown in its other language. Returns what was seen, with Wing's report of the
+ * foundation (`getShellReport`). A game whose foundation is missing walks the same, and the gaps are what it shows.
+ */
+async function walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, art }) {
+  const controller = fn => page.evaluate(fn).catch(() => null);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const booted = await page
+    .waitForFunction(() => window.__stageBootError || window.__wingController?.runtime?.rawGame, null, {
+      timeout: timeoutMs
+    })
+    .then(
+      () => true,
+      () => false
+    );
+  if (!booted) return { skipped: 'the game did not start again after its self-play' };
+  await page.waitForTimeout(900);
+  const back = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || {};
+  const front = { items: back.frontItems ?? [], slots: back.slots ?? [] };
+  const scenes = (await controller(() => window.__wingController?.sceneMeta?.() ?? [])) || [];
+  const goto = id => page.evaluate(id => window.__wingController.wing.scenes.goto(id), id).catch(() => null);
+  const screens = [];
+  for (const scene of scenes.slice(0, 12)) {
+    const before = (await controller(() => window.__wingController.runtime.errors.length)) ?? 0;
+    await goto(scene.id);
+    await page.waitForTimeout(700);
+    const name = `6-screen-${screens.length + 1}.png`;
+    const file = path.join(outDir, name);
+    await page.screenshot({ path: file });
+    await readWords(page, { overlaps, promised, art }, name);
+    const errors =
+      (await page
+        .evaluate(from => window.__wingController.runtime.errors.slice(from).map(String), before)
+        .catch(() => [])) || [];
+    // What a screen reader reaches of it: the controls of its semantic tree, and those without a name.
+    const reach = await controller(() => window.__wingController.getSemanticsReport?.() ?? null);
+    // How the screen leads the player: one action to take, read, reached and pressed on a phone (`ui-design.mjs`).
+    const layout = await controller(() => window.__wingController.getUiReport?.() ?? null);
+    screens.push({
+      id: scene.id,
+      name,
+      file,
+      errors: errors.slice(0, 3),
+      ...(reach ? { reach: { controls: reach.controls, unnamed: reach.unnamed } } : {}),
+      ...(layout ? { ui: uiFindings(layout) } : {})
+    });
+  }
+  // Escape on the first screen that may be paused, or on the game itself when it registers none.
+  const pause = { tried: false, opened: false, held: false };
+  const candidates = scenes.length ? scenes.filter(scene => scene.pause && !scene.front) : [{ id: null }];
+  for (const scene of candidates.slice(0, 3)) {
+    if (scene.id) await goto(scene.id);
+    await page.waitForTimeout(400);
+    pause.tried = true;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const state = await controller(() => ({
+      opened: window.__wingController.wing.pause?.paused === true,
+      held: window.__wingController.runtime.rawGame?.paused === true
+    }));
+    if (state?.opened) {
+      Object.assign(pause, state, { on: scene.id });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
+      break;
+    }
+  }
+  // The other language: words a screen still shows in Chinese once the game is set to English.
+  const language = await page
+    .evaluate(async () => {
+      const w = window.__wingController.wing;
+      const from = w.language;
+      if (!w.settings?.set) return { from: null };
+      const to = from === 'zh' ? 'en' : 'zh';
+      w.settings.set({ language: to });
+      if (w.scenes.current) await w.scenes.goto(w.scenes.current);
+      return { from, to, on: w.scenes.current };
+    })
+    .catch(() => ({ from: null }));
+  if (language.to) {
+    await page.waitForTimeout(700);
+    const name = '7-language.png';
+    const file = path.join(outDir, name);
+    await page.screenshot({ path: file });
+    language.name = name;
+    language.file = file;
+    const words = (await controller(() => window.__wingController.getShownWords?.() ?? [])) || [];
+    language.left = language.to === 'en' ? words.filter(words => HAN.test(words)).slice(0, 8) : [];
+    await page
+      .evaluate(from => window.__wingController.wing.settings.set({ language: from }), language.from)
+      .catch(() => {});
+  }
+  const shell = (await controller(() => window.__wingController?.getShellReport?.() ?? null)) || null;
+  const phone = await onAPhone(page, { outDir, scenes, goto }).catch(error => ({
+    skipped: String(error?.message || error).split('\n')[0]
+  }));
+  return { front, scenes: scenes.map(scene => scene.id), screens, pause, language, shell, phone };
+}
+
+/** A phone's screen, held across or upright, in CSS pixels. */
+const PHONE = { landscape: { width: 844, height: 390 }, portrait: { width: 390, height: 844 } };
+
+/** How much slower a low-end phone's processor is taken to be than the machine the playtest runs on. */
+const LOW_END_SLOWDOWN = 4;
+
+/**
+ * The game on a phone: its first screen of play at a phone's size, held as the game is held, pictured; then its frames
+ * a second with the processor slowed as a low-end phone's is. The page goes back to its own size and speed after.
+ */
+async function onAPhone(page, { outDir, scenes, goto }) {
+  const own = page.viewportSize();
+  const design = await page.evaluate(() => ({
+    width: window.__wingController?.runtime?.designWidth || 960,
+    height: window.__wingController?.runtime?.designHeight || 540
+  }));
+  const held = design.width >= design.height ? 'landscape' : 'portrait';
+  const play = scenes.find(scene => scene.pause && !scene.front) ?? scenes.find(scene => !scene.front);
+  if (play) await goto(play.id);
+  await page.setViewportSize(PHONE[held]);
+  await page.waitForTimeout(900);
+  const name = '9-phone.png';
+  const file = path.join(outDir, name);
+  await page.screenshot({ path: file });
+  let fps = null;
+  let session = null;
+  try {
+    session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate: LOW_END_SLOWDOWN });
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+    const started = Date.now();
+    await page.waitForTimeout(2000);
+    const after = await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0);
+    // A headless page draws as fast as it can; a phone shows at most 60 frames a second.
+    fps = Math.min(60, Math.round(((after - before) * 1000) / Math.max(1, Date.now() - started)));
+  } finally {
+    await session?.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+    if (own) await page.setViewportSize(own).catch(() => {});
+  }
+  return { held, size: PHONE[held], on: play?.id ?? null, name, file, fps, slowdown: LOW_END_SLOWDOWN };
+}
+
+async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true }) {
   const errors = [];
   const overlaps = new Map();
   const promised = new Map();
@@ -502,6 +689,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
+    // Four moments of play, taken while the game plays rather than once it has ended: a card game's self-play reached
+    // its end screen, and four pictures of a still screen read as a game in which nothing moves.
+    let moments = null;
+    const motionAt = started + Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
     while (Date.now() - started < seconds * 1000) {
       await page.waitForTimeout(500);
       const now = await page.evaluate(() => {
@@ -549,6 +740,10 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
         ended = true;
         break;
       }
+      if (!moments && at >= motionAt) {
+        moments = await fourMoments(page);
+        settledAt = Date.now() + 1000;
+      }
     }
     // A self-play that ended, or ran out, before a reading away from its pictures has its frame rate read once more,
     // after the last picture settles: a run on a slow machine may show its screens and end within a few seconds.
@@ -567,6 +762,13 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash, dimmed
     // all over, as the end is read the moment it is reported.
     if (ended) await settle(page);
+    // Four moments of the self-play a sixth of a second apart, in one picture: stills hide what moves, and a game whose
+    // characters stand frozen looked as finished as one that lives. A self-play that ended before they were taken
+    // shows its end, whose movement is not judged. Then what the game did to answer its player.
+    const playing = Boolean(moments);
+    const motion = motionSheet(moments ?? (await fourMoments(page)), path.join(outDir, '8-motion.png'));
+    const answered = await page.evaluate(() => window.__wingController?.getFeelReport?.() ?? null).catch(() => null);
+    const feel = answered ? feelOf(answered, playing ? motion.moved : null) : null;
     const file = path.join(outDir, '4-autoplay.png');
     await page.screenshot({ path: file });
     await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
@@ -574,19 +776,42 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
     const models = await inspectModels(page, { outDir }).catch(() => null);
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
+    // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
+    // what it met by screen.
+    const ownErrors = [...new Set([...errors, ...runtimeErrors])].slice(0, 12);
+    // Then a player's walk through it, on the same page and its saves.
+    const journey = walk
+      ? await walkThrough(page, { url, outDir, timeoutMs, overlaps, promised, art }).catch(error => ({
+          skipped: String(error?.message || error).split('\n')[0]
+        }))
+      : null;
     return {
+      ...(journey ? { journey } : {}),
       seconds: elapsed,
       samples: samples.length,
       series: stateSeries(samples),
       ended,
       final: samples.at(-1) || {},
-      errors: [...new Set([...errors, ...runtimeErrors])].slice(0, 12),
+      errors: ownErrors,
       scenes: [...new Set([...scenes, ...reached])].slice(0, 16),
       unseen: registered.filter(id => !reached.has(id) && !scenes.includes(id)),
       lowestFps,
       overlaps: [...overlaps.values()],
       promised: [...promised.values()],
       sceneShots,
+      ...(feel ? { feel } : {}),
+      ...(motion.file
+        ? {
+            motionShot: {
+              name: '8-motion.png',
+              label: '动态',
+              says: playing
+                ? 'four moments of the self-play a sixth of a second apart, while it played, left to right then top to bottom: what moves between them'
+                : 'four moments a sixth of a second apart on the screen the self-play ended on, left to right then top to bottom',
+              file: motion.file
+            }
+          }
+        : {}),
       ...(models ? { models } : {}),
       shot: {
         name: '4-autoplay.png',
@@ -598,6 +823,96 @@ async function selfPlay(browser, { url, width, height, outDir, seconds, timeoutM
   } finally {
     await page.close().catch(() => {});
   }
+}
+
+/** How far into a self-play its four moments of play are taken, at most: before most self-plays reach an end. */
+const MOTION_AFTER_MS = 8000;
+
+/** Four pictures of the page a sixth of a second apart. */
+async function fourMoments(page) {
+  const moments = [];
+  for (let at = 0; at < 4; at++) {
+    if (at) await page.waitForTimeout(160);
+    moments.push(await page.screenshot());
+  }
+  return moments;
+}
+
+/**
+ * Four pictures of a stage, side by side two by two at half their size, written to `file`; with how much of the
+ * stage changed from the first to the last, as the share of its pixels that moved. `file` is null when the pictures
+ * could not be read.
+ */
+export function motionSheet(buffers, file) {
+  try {
+    const frames = buffers.map(buffer => decodePngToRgba(buffer));
+    const { width, height } = frames[0];
+    const half = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
+    const out = Buffer.alloc(half.width * 2 * half.height * 2 * 4);
+    frames.forEach((frame, at) => {
+      const left = (at % 2) * half.width;
+      const top = Math.floor(at / 2) * half.height;
+      for (let y = 0; y < half.height; y++) {
+        for (let x = 0; x < half.width; x++) {
+          const from = (y * 2 * frame.width + x * 2) * 4;
+          const to = ((top + y) * half.width * 2 + left + x) * 4;
+          out.set(frame.rgba.subarray(from, from + 4), to);
+        }
+      }
+    });
+    fs.writeFileSync(file, encodeRgbaToPng(half.width * 2, half.height * 2, out));
+    // Every fourth pixel of each moment against the one before: the most that changed between two of them. A thing that
+    // swings back and forth may stand where it stood a half second earlier.
+    let moved = 0;
+    for (let at = 1; at < frames.length; at++) {
+      const [before, after] = [frames[at - 1], frames[at]];
+      let changed = 0;
+      let counted = 0;
+      for (let pixel = 0; pixel < before.rgba.length && pixel < after.rgba.length; pixel += 16) {
+        counted++;
+        const difference =
+          Math.abs(before.rgba[pixel] - after.rgba[pixel]) +
+          Math.abs(before.rgba[pixel + 1] - after.rgba[pixel + 1]) +
+          Math.abs(before.rgba[pixel + 2] - after.rgba[pixel + 2]);
+        if (difference > 48) changed++;
+      }
+      if (counted) moved = Math.max(moved, changed / counted);
+    }
+    return { file, moved: Math.round(moved * 1000) / 1000 };
+  } catch {
+    return { file: null, moved: 0 };
+  }
+}
+
+/**
+ * What a game did to answer its player while it played itself, per minute of its own time: its feedback (tweens,
+ * bursts, shakes, flashes, hit stops, Wing's juice and actors' actions) and its sounds, with the counts, the actors
+ * Wing animates against the pictures drawn bare, and the share of the stage that moved.
+ */
+export function feelOf(report, moved = 0) {
+  const minutes = Math.max(1 / 60, (Number(report.seconds) || 0) / 60);
+  const feedback =
+    report.tweens + report.bursts + report.shakes + report.flashes + report.hitStops + report.juice + report.acts;
+  return {
+    seconds: Math.round(Number(report.seconds) || 0),
+    counts: Object.fromEntries(
+      [
+        'tweens',
+        'bursts',
+        'shakes',
+        'flashes',
+        'hitStops',
+        'juice',
+        'acts',
+        'sounds',
+        'music',
+        'slotActors',
+        'images'
+      ].map(key => [key, Number(report[key]) || 0])
+    ),
+    perMinute: { feedback: Math.round(feedback / minutes), sounds: Math.round(report.sounds / minutes) },
+    moved
+  };
 }
 
 /**
@@ -708,7 +1023,117 @@ function seenLines(report, { width, height, names }) {
     if (report.events?.length) lines.push(`Its latest events: ${report.events.join('; ')}`);
   }
   lines.push(...selfPlayLines(report.autoplay, report.systems));
+  lines.push(...journeyLines(report.journey));
   return lines;
+}
+
+/**
+ * What a player's walk through the game found, as the agent is told it: the front a returning player sees, the screens
+ * and their errors, Escape, the other language, and the words the strings table lacks. Empty without a walk.
+ */
+export function journeyLines(journey) {
+  if (!journey || journey.skipped)
+    return journey?.skipped ? [`Wing could not walk through the game: ${journey.skipped}.`] : [];
+  const lines = [];
+  const { front, screens = [], pause = {}, language = {}, shell } = journey;
+  lines.push(
+    `Then Wing walked through the game as a returning player on the same page. ${
+      front?.slots?.length
+        ? `The self-play had saved (${front.slots.join(', ')}), and the front offered: ${front.items?.length ? front.items.join(', ') : "none of Wing's buttons"}.`
+        : 'The self-play saved nothing with wing.progress.'
+    }`
+  );
+  if (screens.length) {
+    const failing = screens.filter(screen => screen.errors?.length);
+    lines.push(
+      `It opened each screen the game registers: ${screens.map(screen => screen.id).join(', ')}.${
+        failing.length
+          ? ` Errors on ${failing.map(screen => `\`${screen.id}\` (${screen.errors[0].slice(0, 120)})`).join('; ')}: a screen must open from any other.`
+          : ''
+      }`
+    );
+  }
+  const silent = screens.filter(screen => screen.reach && !screen.reach.controls).map(screen => screen.id);
+  const unnamed = screens.reduce((sum, screen) => sum + (screen.reach?.unnamed ?? 0), 0);
+  if (silent.length || unnamed) {
+    lines.push(
+      `${silent.length ? `A screen reader finds nothing to press on ${silent.map(id => `\`${id}\``).join(', ')}.` : ''}${
+        unnamed ? ` ${unnamed} controls have no name it can read.` : ''
+      } Every button of game.button and every part of a game.show view reaches it; give a tapped sprite a name, game.onTap(sprite, tap, { name: wing.text('…') }).`.trim()
+    );
+  }
+  lines.push(...uiLines(screens.map(screen => ({ scene: screen.id, findings: screen.ui ?? [] }))));
+  if (pause.tried && !pause.opened) lines.push('Escape on a screen of play did not open the pause menu.');
+  else if (pause.opened && !pause.held) lines.push('The pause menu opened, but the game went on underneath it.');
+  if (language.left?.length) {
+    lines.push(
+      `With the game set to English, these words on \`${language.on}\` were still Chinese: ${language.left
+        .map(words => `「${String(words).slice(0, 30)}」`)
+        .join(', ')}. Every word a player reads comes from the strings table (see The foundation).`
+    );
+  }
+  if (shell?.missingText?.length) {
+    lines.push(
+      `The game asked wing.text for keys the strings table lacks: ${shell.missingText.slice(0, 12).join(', ')}.`
+    );
+  }
+  if (shell?.untranslated?.length) {
+    lines.push(`Rows of strings without the other language: ${shell.untranslated.slice(0, 12).join(', ')}.`);
+  }
+  const phone = journey.phone;
+  if (phone?.file) {
+    lines.push(
+      `On a phone held ${phone.held === 'landscape' ? 'across' : 'upright'} (${phone.size.width}×${phone.size.height}), \`${phone.on}\` looks as ${phone.name} shows: words must stay readable and buttons large enough for a thumb.${
+        phone.fps !== null
+          ? ` With the processor ${phone.slowdown} times slower, as a low-end phone's, it drew ${phone.fps} frames a second${
+              phone.fps < LOW_END_FPS
+                ? ': it would stutter there. Draw less of what is far or hidden, reuse pictures and nodes, and keep work out of update that need not run every frame'
+                : ''
+            }.`
+          : ''
+      }`
+    );
+  }
+  return lines;
+}
+
+/** The frames a second a game should keep on a low-end phone. */
+export const LOW_END_FPS = 30;
+
+/** How little a game may answer its player before Wing says so: feedback and sounds a minute, and the stage moving. */
+export const FEEL_FLOOR = { feedback: 20, sounds: 15, moved: 0.005 };
+
+/**
+ * Whether what a game did to answer its player while it played itself is too little for a game a player feels. How
+ * much moved counts only when it was measured during play (`moved` is null for moments of an end screen).
+ */
+export function feelIsThin(feel) {
+  return Boolean(
+    feel &&
+      (feel.perMinute.feedback < FEEL_FLOOR.feedback ||
+        feel.perMinute.sounds < FEEL_FLOOR.sounds ||
+        (typeof feel.moved === 'number' && feel.moved < FEEL_FLOOR.moved))
+  );
+}
+
+/** How much of the stage moved between the four moments, as the agent reads it. */
+function movedText(feel) {
+  if (typeof feel?.moved !== 'number') return 'nothing was measured, as the self-play had ended before them';
+  return `${Math.round(feel.moved * 1000) / 10}% of the stage changed`;
+}
+
+/** What a playtest says of a game's feel: what it did to answer its player, and what moved. */
+function feelLines(feel) {
+  if (!feel) return [];
+  const c = feel.counts;
+  return [
+    `To answer its player while it played itself (${feel.seconds} seconds of its time), the game made ${c.tweens} tweens, ${c.bursts} bursts, ${c.shakes} shakes, ${c.flashes} flashes, ${c.hitStops} hit stops, ${c.juice} of Wing's juice and ${c.acts} actions of its actors: ${feel.perMinute.feedback} a minute. It played ${c.sounds} sounds (${feel.perMinute.sounds} a minute). It placed ${c.slotActors} things as slot actors, which Wing brings to life, and drew ${c.images} pictures bare. Between the four moments of 8-motion.png, ${movedText(feel)}.`,
+    ...(feelIsThin(feel)
+      ? [
+          'That is too little for a game a player feels: every action, hit, gain and loss shows and sounds (see Feel in AGENTS.md), what is alive moves, and a character is a slot actor (wing.slot2d, wing.act) rather than a picture that never moves.'
+        ]
+      : [])
+  ];
 }
 
 /** What a playtest saw while the game played itself, and which systems of the plan it saw at work. */
@@ -745,6 +1170,7 @@ function selfPlayLines(autoplay, systems = []) {
     ...(autoplay.errors?.length
       ? [`Errors while playing itself:\n${autoplay.errors.map(error => '- ' + error).join('\n')}`]
       : []),
+    ...feelLines(autoplay.feel),
     ...modelLines(autoplay.models),
     ...(systems.some(system => !system.later)
       ? [

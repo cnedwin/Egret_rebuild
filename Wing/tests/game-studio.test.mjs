@@ -46,7 +46,14 @@ import {
   thumbnailOf
 } from '../server/playtest.mjs';
 import { glbClipNames, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
-import { designProblems, undrawnArt, undrawnArtPrompt } from '../server/game-design.mjs';
+import {
+  DESIGN_CHINESE_FILE,
+  designedArt,
+  designProblems,
+  designSummary,
+  undrawnArt,
+  undrawnArtPrompt
+} from '../server/game-design.mjs';
 import {
   artLine,
   designLine,
@@ -589,6 +596,11 @@ test('a game is of the kind its description names, however often a passing word 
     '做一款卡牌对战加三消的游戏，竖屏。上半屏是回合制卡牌对战，下半屏是 8×8 的消除盘：消掉什么颜色就攒什么能量，每张卡按五行元素收费，消除还会掉新卡。';
   assert.equal(classifyGenres(elective)[0], 'romance');
   assert.equal(classifyGenres(phases)[0], 'cards');
+  // A merge game of a night market is run as a business, though its stalls 升级 and its players have 每日任务.
+  const market =
+    '做一款竖屏的合成放置经营游戏。玩家经营一条夜市小吃街：把两个相同的物品拖到一起合成更高一级的物品；顾客会来下订单，摊位升级后外观跟着变；还有每日任务和七天签到，任务和签到的奖励都放在数据表里。';
+  assert.equal(classifyGenres(market)[0], 'management');
+  assert.equal(skeletonFor({ genres: classifyGenres(market) }), 'management');
   // A word that recurs counts each time; one character, part of many words, once.
   assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
   assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
@@ -690,11 +702,15 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   const steps = agent.calls().slice(1);
   assert.deepEqual(
     steps.map(call => /^MILESTONE (\d) of (\d): (.+)\./.exec(call.specification)?.slice(1)),
-    [['1', '2', '海湾与拾贝'], undefined]
+    [['1', '2', '海湾与拾贝'], undefined, undefined]
   );
   // Then it is told once of the slots its code shows that it did not declare.
   assert.match(steps[1].specification, /^Wing could not match the game's art slots to its code/);
   assert.match(steps[1].specification, /shows the slot `seal-hero`, which wing\.game\.json does not declare/);
+  // And, its core built, once of the foundation it lacks: the items of the first milestone, not the whole game's.
+  assert.match(steps[2].specification, /^Wing checked the game against what a game ready for players has/);
+  assert.match(steps[2].specification, /- 中英双语: /);
+  assert.doesNotMatch(steps[2].specification, /- 存档与继续: |- 制作人员表: /);
   assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
   assert.match(steps[0].specification, /on the skeleton of the whole game/);
   assert.match(steps[0].specification, /This is the version the creator plays first/);
@@ -702,7 +718,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   const worksWith = call => call.args.filter(arg => /^model(_reasoning_effort)?=/.test(arg));
   assert.deepEqual(worksWith(first), ['model="model-best"', 'model_reasoning_effort="xhigh"']);
   assert.deepEqual(worksWith(steps[0]), ['model="model-best"', 'model_reasoning_effort="high"']);
-  assert.deepEqual(worksWith(steps[1]), ['model_reasoning_effort="medium"']);
+  assert.deepEqual(worksWith(steps[1]), ['model="model-best"', 'model_reasoning_effort="medium"']);
 
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
@@ -731,10 +747,10 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
   assert.match(
     told,
-    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 默认模型 · medium/
+    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 model-best · medium/
   );
   // The design the game is built to, and its rule tests as Wing ran them.
-  assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 6 节，美术 4 项、声音 3 项、验收 2 条/);
+  assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 7 节，美术 4 项、声音 3 项、验收 2 条/);
   assert.match(told, /- \*\*规则测试\*\*：1 个全部通过（1 个文件）/);
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'tests', 'shells.test.ts')), 'the tests stay with the game');
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'design.md')), 'the design stays with the game');
@@ -772,9 +788,10 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     milestone: card.milestone
   });
   assert.equal(grown.status, 200, grown.error);
-  const asked = agent.calls().at(-1);
-  assert.match(asked.specification, /# Change this game in Egret Wing/);
+  const asked = agent.calls().findLast(call => /# Change this game in Egret Wing/.test(call.specification));
   assert.match(asked.specification, /Build milestone 2 of 2 of plan\.json: 潮汐与结局\./);
+  // The last milestone made the game whole, and it was asked once for all a game ready for players has.
+  assert.match(agent.calls().at(-1).specification, /^Wing checked the game against what a game ready for players has/);
   assert.match(asked.specification, /This is the last milestone/);
   assert.match(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /milestone 2: the tide/);
   assert.deepEqual(
@@ -847,8 +864,10 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   );
   assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
   assert.ok(!first.args.includes('Bash'));
-  // One turn writes the game; the next is told of the slots its code shows that it did not declare.
-  assert.equal(claude.calls().length, 2);
+  // One turn writes the game; the next is told of the slots its code shows that it did not declare, and the last of
+  // the foundation it lacks.
+  assert.equal(claude.calls().length, 3);
+  assert.match(claude.calls()[2].specification, /^Wing checked the game against what a game ready for players has/);
   assert.match(claude.calls()[1].specification, /^Wing could not match the game's art slots to its code/);
   assert.equal(created.project.plan, undefined);
   assert.equal(created.project.title, '海湾拾贝');
@@ -919,9 +938,13 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   // The agent moved the pinned speed; the pin keeps it.
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8')).parameters[0].value, 3);
   assert.deepEqual(edited.protectedKeys, ['speed']);
+  // The lantern the agent declared is in the game's own wing.game.json, which its code and tests read.
   assert.deepEqual(
     edited.patchedFiles.map(file => file.file),
-    ['src/main.ts', 'assets/lantern.svg', 'tuning.json']
+    ['src/main.ts', 'assets/lantern.svg', 'tuning.json', 'wing.game.json']
+  );
+  assert.ok(
+    JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8')).slots.some(slot => slot.id === 'lantern')
   );
   assert.ok(edited.patchedFiles[0].addedLines >= 1);
   assert.equal(edited.project.revision, 2);
@@ -929,7 +952,7 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   const reply = edited.assistantMessage.text;
   assert.match(
     reply,
-    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 3 个文件/
+    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 4 个文件/
   );
   assert.doesNotMatch(reply, /尚未应用|补丁/);
 
@@ -955,7 +978,11 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   // 「继续搭建」, in the creator's words, builds the next milestone.
   const next = await wing.call(`/api/projects/${id}/iterate`, { prompt: '继续搭建' });
   assert.equal(next.status, 200, next.error);
-  assert.match(agent.calls().at(-1).specification, /Build milestone 2 of 2 of plan\.json/);
+  const building = agent.calls().findLast(call => /# Change this game in Egret Wing/.test(call.specification));
+  assert.match(building.specification, /Build milestone 2 of 2 of plan\.json/);
+  // The last milestone makes the game whole: it is asked once for all a game ready for players has, saves included.
+  assert.match(agent.calls().at(-1).specification, /^Wing checked the game against what a game ready for players has/);
+  assert.match(agent.calls().at(-1).specification, /- 存档与继续: /);
   assert.deepEqual(
     next.project.plan.milestones.map(milestone => milestone.done),
     [true, true]
@@ -1819,6 +1846,26 @@ test('what an agent wrote is read with or without a byte order mark, and picture
     optional.map(slot => slot.id),
     ['old-qin', 'relay-scroll']
   );
+  // A card game drew through its own helper with names it built, and lost the slots of its cards, tiles and icons.
+  const built = reconcileSlots(
+    [
+      { id: 'card-flare', kind: 'sprite2d' },
+      { id: 'tile-fire', kind: 'sprite2d' },
+      { id: 'icon-shield', kind: 'sprite2d' },
+      { id: 'banner-old', kind: 'sprite2d' }
+    ],
+    [
+      'const art = { picture: (parent, id) => wing.asset(id) };',
+      "art.picture(ui, 'card-' + card.id);",
+      "art.picture(ui, 'tile-' + elementIds[i]);",
+      'art.picture(badge, `icon-${key}`);'
+    ].join('\n'),
+    '2d'
+  );
+  assert.deepEqual(
+    built.map(slot => slot.id),
+    ['card-flare', 'tile-fire', 'icon-shield']
+  );
   assert.deepEqual(
     slotCalls("w.asset?.('old-qin'); wing.say?.('voice-qin-greet')").map(call => `${call.call}:${call.id}`),
     ['asset:old-qin', 'say:voice-qin-greet']
@@ -2136,7 +2183,9 @@ test('a plan gives its scale in counts of table rows, and a built game short of 
   assert.equal(outcome.ok, true, outcome.error);
   assert.match(asked[1], /^MILESTONE 1 of 1: 天下\./);
   assert.match(asked[2], /^The game is smaller than plan\.json's scale:\n- `cities` holds 6 rows of the 40/);
-  assert.equal(asked.length, 3);
+  // Then, whole, once for what a game ready for players has.
+  assert.match(asked[3], /^Wing checked the game against what a game ready for players has/);
+  assert.equal(asked.length, 4);
 
   // An edit is held to the scale only when it builds the last milestone: a later change is not asked to refill it.
   const edit = completing =>
@@ -2189,6 +2238,15 @@ function writeDesign(dir, { systems = [], tables = [] } = {}) {
     '- 地图：全国城池、行军路线和回合信息，点击城池打开内政面板。',
     '- 战斗：两军对阵、指令和战果，结束后回到地图。',
     '- 结局：胜利或失败的总结。',
+    '',
+    '## 界面',
+    '',
+    '令牌：主色朱红 0xc0392b，主色上的字 0xfff4e0；次要色墨青 0x23404a；底色宣纸 0xf1e6cf；标题 30，正文 22，注释 16；圆角 8。',
+    '',
+    '- 标题：主操作 开始；次要 读档、设置；先看 游戏名和水墨山河。',
+    '- 地图：主操作 结束回合；次要 内政、外交；先看 本势力的城池和金钱。',
+    '- 战斗：主操作 下达指令；次要 撤退；先看 两军兵力，再看士气。',
+    '- 结局：主操作 再来一局；次要 回到标题；先看 胜负，再看统一的年份。',
     '',
     '## 美术',
     '',
@@ -2272,10 +2330,10 @@ test('a design document is read against the plan once, and the reply says what i
   assert.match(asked[2], /holds every picture, sound and screen of design\.md/);
   // A whole design is not asked again, and the reply says what it holds.
   assert.deepEqual(designProblems(dir, readStudioPlan(dir)), []);
-  assert.deepEqual(outcome.design, { sections: 6, art: 5, sounds: 3, checks: 3 });
+  assert.deepEqual(outcome.design, { sections: 7, art: 5, sounds: 3, checks: 3 });
   assert.equal(
     designLine(outcome.design),
-    '- **设计文档**：`design.md` 写了 6 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
+    '- **设计文档**：`design.md` 写了 7 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
   );
   // A design that leaves a system of the plan without its check, or a counted table out of its content, is not whole.
   writeDesign(dir, { systems: ['外交'], tables: [] });
@@ -2283,6 +2341,15 @@ test('a design document is read against the plan once, and the reply says what i
     'Its `## 验收` does not say how to know these systems work: 内政.',
     'Its `## 内容` does not describe the rows of `cities`, which plan.json counts.'
   ]);
+  // A template's English edition is read by the same sections, its original kept as design.zh-CN.md.
+  fs.renameSync(path.join(dir, 'design.md'), path.join(dir, DESIGN_CHINESE_FILE));
+  fs.writeFileSync(
+    path.join(dir, 'design.md'),
+    '## Play\n\nWar.\n\n## Art\n\n- `map`: the map\n- hero: the hero\n\n## Sound — music and effects\n\n- drum: a battle\n'
+  );
+  assert.deepEqual(designSummary(dir), { sections: 3, art: 2, sounds: 1, checks: 0 });
+  assert.deepEqual(designedArt(dir), ['map', 'hero']);
+  assert.equal(designSummary(dir, DESIGN_CHINESE_FILE).sections, 7);
 });
 
 test('a plan whose checks count feedback is asked once for checks on the game itself', async t => {
@@ -2979,6 +3046,47 @@ test('a playtest tells which slots the game showed only as stand-ins', { skip },
   );
   assert.equal(artLine(seen), '- **美术**：试玩中出现的 2 个美术槽位里，1 个还是占位方块（rock）');
   assert.equal(artLine({ art: { shown: 3, standIns: [] } }), '- **美术**：试玩中出现的 3 个美术槽位都显示了图片或模型');
+
+  // In 3D, a model the game builds itself is its art; only Wing's plain box of a slot's size stands in. A tower
+  // defence, told its built models were stand-ins, had exported each into a .glb for its slot.
+  const solid = 'stand-ins-3d';
+  const dir3d = path.join(wing.gamesRoot, solid);
+  fs.mkdirSync(dir3d, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir3d, 'wing.project.json'),
+    JSON.stringify({ id: solid, title: solid, mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir3d, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        { id: 'tower', kind: 'model3d' },
+        { id: 'crate', kind: 'model3d' }
+      ]
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir3d, 'game.mjs'),
+    [
+      "import { wingPlay3d } from '/runtime/wing-sdk.mjs';",
+      'await wingPlay3d({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      "    wing.slot3d('tower', { width: 1, height: 2, depth: 1, fallback: () => game.cylinder(0.5, 2, 0x8d9099) });",
+      "    wing.slot3d('crate', { width: 1, height: 1, depth: 1, x: 3 });",
+      '    wing.state({ ready: true });',
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const seen3d = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${solid}`,
+    outDir: tempDir(t, 'stand-ins-3d')
+  });
+  assert.equal(seen3d.bootError, '');
+  assert.deepEqual(seen3d.art, { shown: 2, standIns: ['crate'] });
 });
 
 test('a whole game is asked for the pictures its design lists and declares no slot for', t => {
@@ -3020,9 +3128,12 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
   // Between the two milestones Wing looked at the game, and the second milestone came with the pictures.
   const second = agent.calls().find(call => call.specification.startsWith('MILESTONE 2 of 2'));
   assert.match(second.specification, /HOW THE GAME LOOKS NOW\. Wing ran your game in a browser/);
-  // Three pictures of it played as a new player would, and one of it playing itself.
-  assert.equal(second.pictures.length, 4);
-  assert.equal(path.basename(second.pictures.at(-1).file), '4-autoplay.png');
+  // Three pictures of it played as a new player would, one of it playing itself, and from the walk after the
+  // self-play one of it in English and one on a phone.
+  assert.deepEqual(
+    second.pictures.map(picture => path.basename(picture.file)),
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
+  );
   for (const picture of second.pictures) assert.ok(picture.bytes > 5000, picture.file);
   const reviews = agent.calls().filter(call => call.specification.includes('PLAYTEST'));
   // The first review brings a change, so the game is played again; the second is answered DONE.
@@ -3031,7 +3142,18 @@ test('Wing plays the game an agent wrote, sends it the pictures, and the agent f
     assert.match(review.specification, new RegExp(`PLAYTEST, round ${index + 1}`));
     assert.match(review.specification, /Frames per second/);
     assert.ok(review.args.includes('resume') && review.args.includes('thread-studio-1'));
-    assert.equal(review.pictures.length, 4);
+    assert.equal(review.pictures.length, 7);
+    assert.equal(path.basename(review.pictures.at(-1).file), '9-phone.png');
+  });
+  // Then a session that did not build the game reviews it: it only reads, keeps no session, and gets its pictures
+  // before the `-` that gives it the prompt. Its one minor issue asks for no polish.
+  const reviewer = agent.calls().find(call => call.specification.startsWith('You are the lead designer'));
+  assert.ok(reviewer.args.includes('read-only') && reviewer.args.includes('--ephemeral'));
+  assert.ok(!reviewer.args.includes('resume'));
+  assert.ok(reviewer.args.includes('--image') && reviewer.args.lastIndexOf('--image') < reviewer.args.indexOf('-'));
+  assert.ok(reviewer.pictures.some(picture => path.basename(picture.file) === '4-autoplay.png'));
+  assert.ok(!agent.calls().some(call => call.specification.startsWith('An independent reviewer')));
+  reviews.forEach(review => {
     for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   });
   const dir = path.join(wing.gamesRoot, created.project.id);
@@ -3061,8 +3183,40 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   const review = agent.calls().at(-1);
   assert.match(review.specification, /PLAYTEST, round 1/);
   assert.match(review.specification, /compare it with what the creator asked in AGENTS\.md/);
-  assert.equal(review.pictures.length, 4);
+  assert.deepEqual(
+    review.pictures.map(picture => path.basename(picture.file)),
+    ['1-opening.png', '2-playing.png', '3-later.png', '4-autoplay.png', '8-motion.png', '7-language.png', '9-phone.png']
+  );
   for (const picture of review.pictures) assert.ok(picture.bytes > 5000, picture.file);
   assert.match(edited.assistantMessage.text, /- \*\*试玩\*\*：Wing 在浏览器里试玩并截图 1 轮，最后一轮/);
   assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
+});
+
+test('a new game reads the official template grown from its skeleton, without its art', t => {
+  const templates = tempDir(t, 'templates');
+  const template = path.join(templates, 'ember-horde');
+  fs.mkdirSync(path.join(template, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(template, 'assets'), { recursive: true });
+  fs.writeFileSync(
+    path.join(template, 'wing.project.json'),
+    JSON.stringify({ id: 'ember-horde', title: '余烬潮', exampleOf: 'survivors' })
+  );
+  fs.writeFileSync(path.join(template, 'src', 'main.ts'), '// the template\n');
+  fs.writeFileSync(path.join(template, 'GUIDE.md'), '# Guide\n');
+  fs.writeFileSync(path.join(template, 'assets', 'hero.png'), 'png');
+  const dir = tempDir(t, 'reads-template');
+  prepareStudioWorkspace({ dir, mode: '2d', brief: '割草', skeleton: 'survivors', templates });
+  const copy = path.join(dir, '.wing', 'studio', 'engine', 'template', 'ember-horde');
+  assert.ok(fs.existsSync(path.join(copy, 'src', 'main.ts')));
+  assert.ok(fs.existsSync(path.join(copy, 'GUIDE.md')));
+  assert.ok(!fs.existsSync(path.join(copy, 'assets')));
+  assert.match(
+    fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'),
+    /A whole game of this kind is in `\.wing\/studio\/engine\/template\/ember-horde\/`: Wing's official template\n余烬潮/
+  );
+  // A skeleton no template grew from adds nothing.
+  const other = tempDir(t, 'no-template');
+  prepareStudioWorkspace({ dir: other, mode: '2d', brief: '桌游', skeleton: 'tabletop', templates });
+  assert.ok(!fs.existsSync(path.join(other, '.wing', 'studio', 'engine', 'template')));
+  assert.doesNotMatch(fs.readFileSync(path.join(other, 'AGENTS.md'), 'utf8'), /A whole game of this kind/);
 });

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing measures how a game answers its player, and shows four moments of it",
+    "body": "Still pictures hid whether a game lives: a survivors game whose foes stood in a line and whose hero never moved passed every check. Egret Wing's runtime now counts what a game does to answer its player while it plays itself. That covers tweens, bursts, shakes, flashes, sounds, juice and its actors' actions. A playtest puts four moments a sixth of a second apart into one picture and measures how much of the screen moved. A game with too little is told so. The reviewer sees the four moments first, the reply reports the feel, and readiness counts it. Each sound is now wrapped once rather than again at every change of screen."
+  },
+  "zh": {
+    "title": "Egret Wing 会量出游戏怎样回应玩家，并展示其中的四个瞬间",
+    "body": "静态截图看不出游戏是不是活的：一款割草游戏的敌人排成一列、主角一动不动，却通过了所有检查。现在 Egret Wing 的运行时会统计游戏在自动试玩时为回应玩家做了什么：补间、爆散、震屏、闪屏、音效、动效和角色的动作。试玩会把相隔六分之一秒的四个瞬间拼成一张图，并量出画面有多少在动。做得太少的游戏会被告知。评审最先看到这四个瞬间，回复会报告手感，上线准备也会把它算进去。每个音效现在只包装一次，不再每切换一次画面就多包一层。"
+  }
+}

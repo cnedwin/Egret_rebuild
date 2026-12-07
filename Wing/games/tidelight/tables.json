@@ -1,0 +1,6418 @@
+{
+  "chapters": {
+    "label": "海港章节",
+    "rows": [
+      {
+        "id": "harbor",
+        "order": 1,
+        "zh": "镜港",
+        "en": "Mirror Harbor",
+        "paintingZh": "月下引灯",
+        "paintingEn": "The Moonlit Beacon",
+        "verseZh": "潮水退去，旧灯仍记得回港的路。",
+        "verseEn": "The tide has gone out. The old beacon still knows the way home.",
+        "art": "plate-moon",
+        "backdrop": "harbor-night",
+        "music": "harbor",
+        "cols": 3,
+        "rows": 5,
+        "returnZh": "光沿来路回流",
+        "returnEn": "Light retraces its path",
+        "developZh": "盐玻璃正在显影",
+        "developEn": "An image forms in the glass",
+        "headerZh": "第一章 · 镜港",
+        "headerEn": "Chapter I · Mirror Harbor",
+        "paintEffect": "beacon"
+      },
+      {
+        "id": "dock",
+        "order": 2,
+        "zh": "风帆坞",
+        "en": "Sailmakers’ Dock",
+        "paintingZh": "张帆出坞",
+        "paintingEn": "Canvas at First Light",
+        "verseZh": "风从帆布下面鼓起，桅影松开了岸。",
+        "verseEn": "Wind lifts the canvas. The mast’s shadow slips away from shore.",
+        "art": "plate-sail",
+        "backdrop": "sail-dock",
+        "music": "rigging",
+        "cols": 3,
+        "rows": 5,
+        "headerZh": "第二章 · 风帆坞",
+        "headerEn": "Chapter II · Sailmakers’ Dock",
+        "returnZh": "光沿来路回流",
+        "returnEn": "Light retraces its path",
+        "developZh": "盐玻璃正在显影",
+        "developEn": "An image forms in the glass",
+        "paintEffect": "sails"
+      },
+      {
+        "id": "garden",
+        "order": 3,
+        "zh": "盐花圃",
+        "en": "Saltglass Gardens",
+        "paintingZh": "玻璃花房",
+        "paintingEn": "The Glasshouse",
+        "verseZh": "玻璃上结了一夜的盐花，每一瓣都留着一束光。",
+        "verseEn": "Salt flowers grew on the glass overnight, each petal holding a little light.",
+        "art": "plate-bloom",
+        "backdrop": "salt-garden",
+        "music": "glasshouse",
+        "cols": 3,
+        "rows": 5,
+        "headerZh": "第三章 · 盐花圃",
+        "headerEn": "Chapter III · Saltglass Gardens",
+        "returnZh": "光循花脉回流",
+        "returnEn": "Light returns along the veins",
+        "developZh": "花房正在显影",
+        "developEn": "The glasshouse comes to light",
+        "paintEffect": "petals"
+      },
+      {
+        "id": "station",
+        "order": 4,
+        "zh": "潮门台",
+        "en": "The Tide Gates",
+        "paintingZh": "晨船归港",
+        "paintingEn": "The Morning Ferry",
+        "verseZh": "拱门一明一暗。晨船穿过水线，终于到了家。",
+        "verseEn": "Light passes from arch to arch. The morning ferry crosses the tide line and comes home.",
+        "art": "plate-return",
+        "backdrop": "tide-station",
+        "music": "crossings",
+        "cols": 3,
+        "rows": 5,
+        "headerZh": "第四章 · 潮门台",
+        "headerEn": "Chapter IV · The Tide Gates",
+        "returnZh": "回光穿过贝门",
+        "returnEn": "Light echoes through the gates",
+        "developZh": "潮门台的晨雾正在散开",
+        "developEn": "The mist lifts at the tide gates",
+        "galleryTitleZh": "潮光四联画",
+        "galleryTitleEn": "The Tidelight Polyptych",
+        "galleryCaptionZh": "月下第一盏灯，终于照见了归港的晨船。",
+        "galleryCaptionEn": "The first beacon beneath the moon now lights the morning ferry home.",
+        "galleryOpenZh": "展开四联画",
+        "galleryOpenEn": "Four paintings",
+        "paintEffect": "ferry"
+      }
+    ]
+  },
+  "levels": {
+    "label": "光路棋盘",
+    "rows": [
+      {
+        "id": "01",
+        "chapter": "harbor",
+        "order": 1,
+        "zh": "第一折",
+        "en": "First Reflection",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 7,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 17,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [],
+        "par": 1,
+        "panel": "plate-01",
+        "tutorial": "teachTurn",
+        "demo": "first",
+        "teaches": "rotate"
+      },
+      {
+        "id": "02",
+        "chapter": "harbor",
+        "order": 2,
+        "zh": "第二折",
+        "en": "Around the Pier",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 10,
+            "dir": 2,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 9,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 22,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 20,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-02",
+        "tutorial": "teachDouble",
+        "demo": "undo",
+        "teaches": "double"
+      },
+      {
+        "id": "03",
+        "chapter": "harbor",
+        "order": 3,
+        "zh": "空镜托",
+        "en": "The Empty Socket",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 10,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 2,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          12,
+          13
+        ],
+        "walls": [],
+        "par": 1,
+        "panel": "plate-03",
+        "tutorial": "teachSeat",
+        "demo": "hint",
+        "teaches": "place"
+      },
+      {
+        "id": "04",
+        "chapter": "harbor",
+        "order": 4,
+        "zh": "旧铆钉",
+        "en": "The Old Rivet",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 20,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 6,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 23,
+            "slash": true,
+            "portable": false,
+            "fixed": true
+          },
+          {
+            "cell": 8,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          10,
+          15
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 1,
+        "panel": "plate-04",
+        "tutorial": "teachDouble",
+        "tutorialZh": "带黑钉的镜子固定。顺着光，转下一面银镜。",
+        "tutorialEn": "The riveted mirror stays put. Turn the next mirror."
+      },
+      {
+        "id": "05",
+        "chapter": "harbor",
+        "order": 5,
+        "zh": "换泊位",
+        "en": "A Change of Berth",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 19,
+            "dir": 3,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 2,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 7,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          7,
+          17
+        ],
+        "walls": [
+          5,
+          10
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "panel": "plate-05",
+        "tutorial": "teachSeat",
+        "tutorialZh": "选「移位」，把装好的镜子换到光路上。",
+        "tutorialEn": "Choose Move to shift the mirror into the beam."
+      },
+      {
+        "id": "06",
+        "chapter": "harbor",
+        "order": 6,
+        "zh": "让潮",
+        "en": "Make Way for the Tide",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 11,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 14,
+            "color": 3
+          }
+        ],
+        "mirrors": [],
+        "sockets": [],
+        "walls": [
+          0,
+          5
+        ],
+        "stones": [
+          12
+        ],
+        "rails": [
+          [
+            12,
+            17
+          ]
+        ],
+        "par": 1,
+        "panel": "plate-06",
+        "tutorial": "teachDouble",
+        "tutorialZh": "点盐石，再点铜槽另一端；也可以沿槽滑动。",
+        "tutorialEn": "Tap the stone, then its next stop, or swipe along the rail.",
+        "teaches": "push"
+      },
+      {
+        "id": "07",
+        "chapter": "harbor",
+        "order": 7,
+        "zh": "岸线",
+        "en": "The Crooked Quay",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 3,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 18,
+            "slash": true,
+            "portable": false,
+            "fixed": true
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          5,
+          6,
+          24
+        ],
+        "stones": [
+          16
+        ],
+        "rails": [
+          [
+            16,
+            17
+          ],
+          [
+            17,
+            12
+          ]
+        ],
+        "par": 2,
+        "panel": "plate-07",
+        "tutorial": "teachDouble",
+        "tutorialZh": "盐石每次走一格。沿铜槽拐弯，把整段光路让开。",
+        "tutorialEn": "Push one notch at a time. Follow the bend to clear the beam.",
+        "demo": "stone"
+      },
+      {
+        "id": "08",
+        "chapter": "harbor",
+        "order": 8,
+        "zh": "灯脚",
+        "en": "Below the Beacon",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 29,
+            "dir": 3,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 10,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 25,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          0,
+          33,
+          34
+        ],
+        "stones": [
+          13
+        ],
+        "rails": [
+          [
+            13,
+            14
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-08",
+        "tutorial": "teachDouble",
+        "tutorialZh": "从灯座往回看，两面镜子之间还有一处遮挡。",
+        "tutorialEn": "Trace the light between the mirrors and clear the obstruction."
+      },
+      {
+        "id": "09",
+        "chapter": "harbor",
+        "order": 9,
+        "zh": "两盏守灯",
+        "en": "The Twin Watchlights",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 12,
+            "dir": 1,
+            "color": 3
+          },
+          {
+            "cell": 4,
+            "dir": 2,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 17,
+            "color": 3
+          },
+          {
+            "cell": 24,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 22,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 18,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          1,
+          2,
+          35
+        ],
+        "stones": [
+          20
+        ],
+        "rails": [
+          [
+            20,
+            14
+          ],
+          [
+            20,
+            26
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-09",
+        "tutorial": "teachDouble",
+        "tutorialZh": "第一颗晶体已经亮了。给第二盏灯让路时，留住第一束光。",
+        "tutorialEn": "One crystal is lit. Keep its beam clear as you light the other."
+      },
+      {
+        "id": "10",
+        "chapter": "harbor",
+        "order": 10,
+        "zh": "岩耳",
+        "en": "The Reef Hook",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 1,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 28,
+            "slash": true,
+            "portable": false,
+            "fixed": true
+          },
+          {
+            "cell": 10,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          7,
+          15
+        ],
+        "walls": [
+          12,
+          20,
+          32,
+          35
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-10",
+        "tutorial": "teachDouble",
+        "tutorialZh": "铆钉镜绕过礁墙。沿着折回的光，给最后一面镜子找个位置。",
+        "tutorialEn": "Follow the riveted bend past the reef. Seat the last mirror."
+      },
+      {
+        "id": "11",
+        "chapter": "harbor",
+        "order": 11,
+        "zh": "双榫",
+        "en": "The Paired Sockets",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 12,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 25,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          },
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          15,
+          27,
+          22
+        ],
+        "walls": [
+          0,
+          1,
+          29,
+          35
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-11",
+        "tutorial": "teachSeat",
+        "tutorialZh": "镜盘里有两面银镜。让一面接光，另一面接住转角。",
+        "tutorialEn": "Two mirrors share the tray. Seat one to catch the other’s beam."
+      },
+      {
+        "id": "12",
+        "chapter": "harbor",
+        "order": 12,
+        "zh": "低桥",
+        "en": "Under the Low Bridge",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 18,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 7,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 22,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 10,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          0,
+          1,
+          34,
+          35
+        ],
+        "stones": [
+          20
+        ],
+        "rails": [
+          [
+            20,
+            19
+          ],
+          [
+            20,
+            21
+          ],
+          [
+            21,
+            15
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-12",
+        "tutorial": "teachDouble",
+        "tutorialZh": "石槽两头都能停，只有一头能让整道灯光过桥。",
+        "tutorialEn": "Both ends hold the stone. Only one clears the bridge."
+      },
+      {
+        "id": "13",
+        "chapter": "harbor",
+        "order": 13,
+        "zh": "月牙湾",
+        "en": "Crescent Inlet",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 13,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 40,
+            "slash": true,
+            "portable": true
+          },
+          {
+            "cell": 10,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          40,
+          38
+        ],
+        "walls": [
+          0,
+          1,
+          8,
+          48,
+          14
+        ],
+        "stones": [
+          38
+        ],
+        "rails": [
+          [
+            38,
+            31
+          ],
+          [
+            31,
+            32
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-13",
+        "tutorial": "teachDouble",
+        "tutorialZh": "先腾出镜位，再看折过去的光会不会被盐石挡住。",
+        "tutorialEn": "Clear the socket, then check the route beyond the mirror."
+      },
+      {
+        "id": "14",
+        "chapter": "harbor",
+        "order": 14,
+        "zh": "岸灯成对",
+        "en": "Lights on Both Shores",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 3
+          },
+          {
+            "cell": 48,
+            "dir": 0,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 9,
+            "color": 3
+          },
+          {
+            "cell": 22,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 39,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 11,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 32,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          32,
+          27
+        ],
+        "walls": [
+          0,
+          1,
+          5,
+          42
+        ],
+        "stones": [
+          23
+        ],
+        "rails": [
+          [
+            23,
+            30
+          ]
+        ],
+        "par": 5,
+        "panel": "plate-14",
+        "tutorial": "teachDouble",
+        "tutorialZh": "远岸也要一面镜子。移镜过岸后，看看两束光各自还缺哪一折。",
+        "tutorialEn": "The far shore needs a mirror. Trace both beams after moving it."
+      },
+      {
+        "id": "15",
+        "chapter": "harbor",
+        "order": 15,
+        "zh": "满月引航",
+        "en": "The Full-Moon Passage",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 3
+          },
+          {
+            "cell": 45,
+            "dir": 0,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 9,
+            "color": 3
+          },
+          {
+            "cell": 20,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 33,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 12,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 17,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "walls": [
+          8,
+          15,
+          41,
+          42
+        ],
+        "stones": [
+          31
+        ],
+        "rails": [
+          [
+            31,
+            32
+          ],
+          [
+            32,
+            25
+          ]
+        ],
+        "par": 5,
+        "panel": "plate-15",
+        "tutorial": "teachDouble",
+        "tutorialZh": "两岸灯光穿过同一片水面。让两颗晶体同时亮起，接回最后一片月色。",
+        "tutorialEn": "Cross both beams over the water to restore the final moonlit plate."
+      },
+      {
+        "id": "16",
+        "chapter": "dock",
+        "order": 1,
+        "zh": "双桅",
+        "en": "The Twin Masts",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 10,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 14,
+            "color": 3
+          },
+          {
+            "cell": 2,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 12,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          20,
+          21,
+          4
+        ],
+        "par": 1,
+        "panel": "plate-16",
+        "tutorial": "teachTurn",
+        "tutorialZh": "转动棱镜：一束光直走，另一束折向第二颗晶体。",
+        "tutorialEn": "Turn the prism. One beam goes straight; the other turns.",
+        "teaches": "split"
+      },
+      {
+        "id": "17",
+        "chapter": "dock",
+        "order": 2,
+        "zh": "长短索",
+        "en": "The Long and Short Lines",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 18,
+            "dir": 2,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 27,
+            "color": 3
+          },
+          {
+            "cell": 11,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 8,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 24,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          1,
+          0,
+          15,
+          16,
+          35
+        ],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-17",
+        "tutorial": "teachTurn",
+        "tutorialZh": "近处的晶体接直光，远处的要让银镜再折一程。",
+        "tutorialEn": "Send one beam close. Use the mirror to reach the far crystal."
+      },
+      {
+        "id": "18",
+        "chapter": "dock",
+        "order": 3,
+        "zh": "空桅",
+        "en": "The Empty Mast",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 19,
+            "color": 4
+          },
+          {
+            "cell": 2,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          17,
+          18
+        ],
+        "walls": [
+          4,
+          9,
+          20
+        ],
+        "par": 1,
+        "panel": "plate-18",
+        "tutorial": "teachSeat",
+        "tutorialZh": "从盘中取棱镜，装入光路上的三角凹口。",
+        "tutorialEn": "Take the prism from the tray and fit it into a triangular socket."
+      },
+      {
+        "id": "19",
+        "chapter": "dock",
+        "order": 4,
+        "zh": "并线",
+        "en": "Lines Spliced Together",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 6,
+            "dir": 2,
+            "color": 1
+          },
+          {
+            "cell": 31,
+            "dir": 1,
+            "color": 2
+          }
+        ],
+        "targets": [
+          {
+            "cell": 23,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 21,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 18,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 33,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          1,
+          9,
+          35
+        ],
+        "par": 2,
+        "previousPars": [
+          1
+        ],
+        "panel": "plate-19",
+        "tutorial": "teachTurn",
+        "tutorialZh": "让红与绿从同一切面向右行。合成的金光能点亮晶体。",
+        "tutorialEn": "Send red and green out to the right together. Gold lights the crystal.",
+        "demo": "mix",
+        "teaches": "mix"
+      },
+      {
+        "id": "20",
+        "chapter": "dock",
+        "order": 5,
+        "zh": "双舷",
+        "en": "Port and Starboard",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 1,
+            "dir": 2,
+            "color": 1
+          },
+          {
+            "cell": 23,
+            "dir": 2,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 21,
+            "color": 5
+          },
+          {
+            "cell": 30,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 19,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 33,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 35,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          3,
+          4,
+          18
+        ],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-20",
+        "tutorial": "teachTurn",
+        "tutorialZh": "把红光与蓝光送进晶体的两侧，留下另一支蓝光。",
+        "tutorialEn": "Feed red and blue into two sides of the crystal. Keep the blue branch lit."
+      },
+      {
+        "id": "21",
+        "chapter": "dock",
+        "order": 6,
+        "zh": "十字索",
+        "en": "Crossed Sheets",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 30,
+            "dir": 0,
+            "color": 1
+          },
+          {
+            "cell": 35,
+            "dir": 0,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 28,
+            "color": 1
+          },
+          {
+            "cell": 2,
+            "color": 1
+          },
+          {
+            "cell": 6,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 24,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 11,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          15,
+          21,
+          4
+        ],
+        "par": 2,
+        "previousPars": [
+          3
+        ],
+        "panel": "plate-21",
+        "tutorial": "teachTurn",
+        "tutorialZh": "红蓝两束在空格里交叉。沿各自的方向找到同色晶体。",
+        "tutorialEn": "Cross the two beams in open water. Each keeps its own color."
+      },
+      {
+        "id": "22",
+        "chapter": "dock",
+        "order": 7,
+        "zh": "双帆耳",
+        "en": "The Double Blocks",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 6
+          }
+        ],
+        "targets": [
+          {
+            "cell": 41,
+            "color": 6
+          },
+          {
+            "cell": 2,
+            "color": 6
+          },
+          {
+            "cell": 33,
+            "color": 6
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 37,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 16,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 19,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          7,
+          24,
+          25,
+          6,
+          13
+        ],
+        "par": 2,
+        "previousPars": [
+          3
+        ],
+        "panel": "plate-22",
+        "tutorial": "teachTurn",
+        "tutorialZh": "把第一道折光送入第二枚棱镜，让海青光照到三处。",
+        "tutorialEn": "Feed one branch into the second prism. Carry cyan to all three crystals."
+      },
+      {
+        "id": "23",
+        "chapter": "dock",
+        "order": 8,
+        "zh": "桅脚",
+        "en": "At the Mast Foot",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 18,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 23,
+            "color": 3
+          },
+          {
+            "cell": 11,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 20,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 8,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          1,
+          32,
+          29
+        ],
+        "stones": [
+          9
+        ],
+        "rails": [
+          [
+            9,
+            10
+          ],
+          [
+            10,
+            16
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-23",
+        "tutorial": "teachDouble",
+        "tutorialZh": "直支已经照亮近晶。沿槽挪开桅脚的石块，让折支绕过横梁。",
+        "tutorialEn": "Keep the near light. Push the stone clear of the upper branch."
+      },
+      {
+        "id": "24",
+        "chapter": "dock",
+        "order": 9,
+        "zh": "剪影",
+        "en": "Twin Shadows",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 41,
+            "dir": 3,
+            "color": 1
+          }
+        ],
+        "targets": [
+          {
+            "cell": 1,
+            "color": 1
+          },
+          {
+            "cell": 33,
+            "color": 1
+          },
+          {
+            "cell": 20,
+            "color": 1
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 38,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 15,
+            "slash": true,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          },
+          {
+            "cell": 31,
+            "slash": true,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          },
+          {
+            "cell": 17,
+            "slash": true,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          7,
+          47,
+          48
+        ],
+        "stones": [
+          32
+        ],
+        "rails": [
+          [
+            32,
+            25
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-24",
+        "tutorial": "teachDouble",
+        "tutorialZh": "先把红光分别送上两根桅杆。中间的棱镜会把两束红光叠成一束。",
+        "tutorialEn": "Light both masts. Where the red beams overlap, the light stays red."
+      },
+      {
+        "id": "25",
+        "chapter": "dock",
+        "order": 10,
+        "zh": "船影",
+        "en": "Around the Hull",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 21,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 2
+          }
+        ],
+        "targets": [
+          {
+            "cell": 34,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 22,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 8,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 11,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 32,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          23,
+          24,
+          16,
+          17,
+          47,
+          48
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "previousPars": [
+          4
+        ],
+        "panel": "plate-25",
+        "tutorial": "teachDouble",
+        "tutorialZh": "礁石截住了红光。绕过礁顶，把红与绿接到同一条出边。",
+        "tutorialEn": "Guide red around the reef, then join it to green on one outward path."
+      },
+      {
+        "id": "26",
+        "chapter": "dock",
+        "order": 11,
+        "zh": "船肋",
+        "en": "Between the Ribs",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 2
+          }
+        ],
+        "targets": [
+          {
+            "cell": 34,
+            "color": 2
+          },
+          {
+            "cell": 11,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 26,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 28,
+            "slash": false,
+            "portable": false,
+            "fixed": true
+          },
+          {
+            "cell": -1,
+            "slash": false,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          8,
+          25
+        ],
+        "prismSockets": [],
+        "walls": [
+          12,
+          13,
+          35
+        ],
+        "stones": [
+          9
+        ],
+        "rails": [
+          [
+            9,
+            3
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-26",
+        "tutorial": "teachSeat",
+        "tutorialZh": "补上一面银镜。留住照亮船底的那束，再让上支绕进船肋。",
+        "tutorialEn": "Set the spare mirror on the upper branch. Keep the lower crystal lit."
+      },
+      {
+        "id": "27",
+        "chapter": "dock",
+        "order": 12,
+        "zh": "帆角",
+        "en": "The Fold of the Sail",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 43,
+            "dir": 0,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 1,
+            "color": 4
+          },
+          {
+            "cell": 14,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 15,
+            "slash": true,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          },
+          {
+            "cell": 33,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 19,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          24,
+          25,
+          13,
+          35
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          3
+        ],
+        "panel": "plate-27",
+        "tutorial": "teachDouble",
+        "tutorialZh": "一支沿桅杆直上，一支沿帆角折回。让回来的蓝光从侧面再入桅杆。",
+        "tutorialEn": "Send one branch up the mast. Fold the other back into its side."
+      },
+      {
+        "id": "28",
+        "chapter": "dock",
+        "order": 13,
+        "zh": "三股索",
+        "en": "Three-Strand Rope",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 21,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 42,
+            "dir": 1,
+            "color": 2
+          },
+          {
+            "cell": 6,
+            "dir": 3,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 27,
+            "color": 7
+          },
+          {
+            "cell": 39,
+            "color": 7
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 44,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 4,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 23,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 25,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "walls": [
+          0,
+          1,
+          19,
+          12,
+          48
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "previousPars": [
+          4
+        ],
+        "panel": "plate-28",
+        "tutorial": "teachDouble",
+        "tutorialZh": "第一枚棱镜把红绿拧成金线，再接入蓝光，使两面白帆一起亮起。",
+        "tutorialEn": "Splice red and green into gold. Add blue to light both white sails."
+      },
+      {
+        "id": "29",
+        "chapter": "dock",
+        "order": 14,
+        "zh": "逆风",
+        "en": "Against the Wind",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 21,
+            "dir": 1,
+            "color": 6
+          }
+        ],
+        "targets": [
+          {
+            "cell": 27,
+            "color": 6
+          },
+          {
+            "cell": 44,
+            "color": 6
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 22,
+            "slash": true,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 39,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 37,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          22,
+          23,
+          25
+        ],
+        "walls": [
+          0,
+          1,
+          33,
+          42,
+          40
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 4,
+        "panel": "plate-29",
+        "tutorial": "teachDouble",
+        "tutorialZh": "换一个棱镜座，让支路落在两面银镜之间。直行的海青光仍要照住远晶。",
+        "tutorialEn": "Move the fork downwind. Keep its straight cyan beam on the far crystal."
+      },
+      {
+        "id": "30",
+        "chapter": "dock",
+        "order": 15,
+        "zh": "开帆",
+        "en": "Unfurl the Sails",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 3,
+            "dir": 2,
+            "color": 2
+          },
+          {
+            "cell": 48,
+            "dir": 3,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 9,
+            "color": 1
+          },
+          {
+            "cell": 21,
+            "color": 3
+          },
+          {
+            "cell": 42,
+            "color": 7
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 37,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 32,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 26,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 24,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 45,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [
+          32,
+          39,
+          40
+        ],
+        "prismSockets": [],
+        "walls": [
+          0,
+          1,
+          18,
+          15,
+          13
+        ],
+        "stones": [
+          33
+        ],
+        "rails": [
+          [
+            33,
+            34
+          ]
+        ],
+        "par": 7,
+        "panel": "plate-30",
+        "tutorial": "teachDouble",
+        "tutorialZh": "让红光分绕两舷，再接绿索、蓝索。红、金、白三盏齐亮，主帆就能张开。",
+        "tutorialEn": "Split red around the hull, join green, then blue. Light red, gold and white to set sail."
+      },
+      {
+        "id": "31",
+        "chapter": "garden",
+        "order": 1,
+        "zh": "红瓣",
+        "en": "A Red Petal",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 2,
+            "color": 1
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 17,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 12,
+            "color": 1
+          }
+        ],
+        "walls": [
+          0,
+          24
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 1,
+        "panel": "plate-31",
+        "tutorial": "teachDouble",
+        "tutorialZh": "把白光折进红窗。窗后的光只剩红色。",
+        "tutorialEn": "Turn white light into the red filter. Only red comes out.",
+        "teaches": "filter"
+      },
+      {
+        "id": "32",
+        "chapter": "garden",
+        "order": 2,
+        "zh": "留青",
+        "en": "Keep the Cyan",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 3,
+            "color": 6
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 16,
+            "slash": true,
+            "portable": true
+          },
+          {
+            "cell": 1,
+            "slash": true,
+            "portable": false,
+            "fixed": true
+          }
+        ],
+        "sockets": [
+          16,
+          18
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 11,
+            "color": 1
+          },
+          {
+            "cell": 13,
+            "color": 6
+          }
+        ],
+        "walls": [
+          0,
+          24
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 1,
+        "panel": "plate-32",
+        "tutorial": "teachDouble",
+        "tutorialZh": "晶体要留绿和蓝。换到双纹青窗，让两色一同通过。",
+        "tutorialEn": "The crystal needs green and blue. Choose the color filter with both marks."
+      },
+      {
+        "id": "33",
+        "chapter": "garden",
+        "order": 3,
+        "zh": "空窗",
+        "en": "The Dark Filter",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 12,
+            "dir": 1,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 17,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          },
+          {
+            "cell": 1,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 4,
+            "slash": false,
+            "portable": false,
+            "fixed": true
+          },
+          {
+            "cell": 16,
+            "slash": false,
+            "portable": false,
+            "fixed": true
+          }
+        ],
+        "sockets": [
+          13,
+          15
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 14,
+            "color": 1
+          }
+        ],
+        "walls": [
+          8,
+          9,
+          24,
+          25
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "panel": "plate-33",
+        "tutorial": "teachSeat",
+        "tutorialZh": "蓝光进不了红窗。用镜盘里的银镜把它领上窗框，绕过去。",
+        "tutorialEn": "Red glass blocks blue. Place the spare mirror to take the upper route."
+      },
+      {
+        "id": "34",
+        "chapter": "garden",
+        "order": 4,
+        "zh": "枝剪",
+        "en": "Pruned Branches",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 30,
+            "dir": 0,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 29,
+            "color": 1
+          },
+          {
+            "cell": 6,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 27,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 9,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 24,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 28,
+            "color": 1
+          },
+          {
+            "cell": 15,
+            "color": 4
+          }
+        ],
+        "walls": [
+          1,
+          13,
+          34
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-34",
+        "tutorial": "teachDouble",
+        "tutorialZh": "先分出两束白光，再让两枝各自穿过一扇色窗。",
+        "tutorialEn": "Split white in two. Send each branch through its own color filter."
+      },
+      {
+        "id": "35",
+        "chapter": "garden",
+        "order": 5,
+        "zh": "次序",
+        "en": "Order of the Filters",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 7
+          },
+          {
+            "cell": 34,
+            "dir": 0,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 17,
+            "color": 5
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 25,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 13,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 16,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 19,
+            "color": 1
+          }
+        ],
+        "walls": [
+          0,
+          1,
+          29
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          3
+        ],
+        "panel": "plate-35",
+        "tutorial": "teachDouble",
+        "tutorialZh": "白光先过红窗，再与蓝灯会合。留一个空口给合成的玫紫光。",
+        "tutorialEn": "Filter white down to red before it meets blue at the prism."
+      },
+      {
+        "id": "36",
+        "chapter": "garden",
+        "order": 6,
+        "zh": "回廊",
+        "en": "The Glass Arcade",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 6,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 28,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": -1,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          10,
+          15
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 22,
+            "color": 6
+          },
+          {
+            "cell": 8,
+            "color": 3
+          }
+        ],
+        "walls": [
+          13,
+          14,
+          30,
+          35
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-36",
+        "tutorial": "teachDouble",
+        "tutorialZh": "连续两扇色窗，只留下两窗共有的刻纹。沿回廊把这束光折回来。",
+        "tutorialEn": "Two filters in a row keep only their common mark. Fold the beam back."
+      },
+      {
+        "id": "37",
+        "chapter": "garden",
+        "order": 7,
+        "zh": "黄花",
+        "en": "The Golden Bloom",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 11,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 8,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 20,
+            "color": 1
+          },
+          {
+            "cell": 27,
+            "color": 2
+          }
+        ],
+        "walls": [
+          6,
+          1,
+          16
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          3
+        ],
+        "panel": "plate-37",
+        "tutorial": "teachDouble",
+        "tutorialZh": "白光分走两边，分别取红、取绿，从两面照亮金色花心。",
+        "tutorialEn": "Draw red and green from the two branches. Meet at the golden heart."
+      },
+      {
+        "id": "38",
+        "chapter": "garden",
+        "order": 8,
+        "zh": "紫花",
+        "en": "The Violet Bloom",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 18,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 23,
+            "color": 5
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 10,
+            "slash": false,
+            "portable": false,
+            "fixed": true
+          },
+          {
+            "cell": 22,
+            "slash": false,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          }
+        ],
+        "sockets": [
+          19,
+          15
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 9,
+            "color": 5
+          }
+        ],
+        "walls": [
+          0,
+          14,
+          31
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-38",
+        "tutorial": "teachSeat",
+        "tutorialZh": "花心收进了多余的绿光。改走玫紫窗，让红蓝留下。",
+        "tutorialEn": "The heart has too much green. Route white through the rose filter."
+      },
+      {
+        "id": "39",
+        "chapter": "garden",
+        "order": 9,
+        "zh": "透叶",
+        "en": "Through a Leaf",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 11,
+            "dir": 3,
+            "color": 6
+          }
+        ],
+        "targets": [
+          {
+            "cell": 6,
+            "color": 6
+          },
+          {
+            "cell": 29,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 10,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 27,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          10,
+          9
+        ],
+        "filters": [
+          {
+            "cell": 21,
+            "color": 2
+          }
+        ],
+        "walls": [
+          0,
+          19,
+          25
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-39",
+        "tutorial": "teachDouble",
+        "tutorialZh": "移开棱镜，留一支海青直光。另一支穿过绿叶，只带绿色入晶。",
+        "tutorialEn": "Move the prism. Keep cyan on one arm, and pass the other through green."
+      },
+      {
+        "id": "40",
+        "chapter": "garden",
+        "order": 10,
+        "zh": "水道",
+        "en": "The Blue Channel",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 23,
+            "dir": 3,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 10,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 19,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 22,
+            "color": 4
+          }
+        ],
+        "walls": [
+          0,
+          15,
+          27,
+          35
+        ],
+        "stones": [
+          21
+        ],
+        "rails": [
+          [
+            21,
+            20
+          ],
+          [
+            20,
+            14
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-40",
+        "tutorial": "teachDouble",
+        "tutorialZh": "蓝窗后有块盐石。沿槽推离水道，再用两折光照进远晶。",
+        "tutorialEn": "A stone blocks the blue outlet. Clear the channel, then turn both corners."
+      },
+      {
+        "id": "41",
+        "chapter": "garden",
+        "order": 11,
+        "zh": "背光",
+        "en": "The Shaded Bloom",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 7
+          },
+          {
+            "cell": 5,
+            "dir": 2,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 29,
+            "color": 2
+          },
+          {
+            "cell": 11,
+            "color": 5
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 8,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 28,
+            "color": 2
+          },
+          {
+            "cell": 20,
+            "color": 1
+          }
+        ],
+        "walls": [
+          0,
+          6,
+          16
+        ],
+        "stones": [
+          9
+        ],
+        "rails": [
+          [
+            9,
+            15
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-41",
+        "tutorial": "teachDouble",
+        "tutorialZh": "绿晶已经亮了。给另一颗补上缺的红光，它会与原来的蓝光会合。",
+        "tutorialEn": "One green crystal is lit. Bring red to the other to meet its blue."
+      },
+      {
+        "id": "42",
+        "chapter": "garden",
+        "order": 12,
+        "zh": "盐晶簇",
+        "en": "A Cluster of Salt",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 45,
+            "dir": 0,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 26,
+            "color": 1
+          },
+          {
+            "cell": 3,
+            "color": 5
+          },
+          {
+            "cell": 13,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 22,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 24,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 10,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 25,
+            "color": 1
+          },
+          {
+            "cell": 12,
+            "color": 4
+          }
+        ],
+        "walls": [
+          0,
+          1,
+          40,
+          41
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "previousPars": [
+          4
+        ],
+        "panel": "plate-42",
+        "tutorial": "teachDouble",
+        "tutorialZh": "先把红蓝合成玫紫。三支光中，留一路原色，其余各取花窗所需。",
+        "tutorialEn": "Blend red and blue. Keep violet on one arm and filter its two companions."
+      },
+      {
+        "id": "43",
+        "chapter": "garden",
+        "order": 13,
+        "zh": "花影",
+        "en": "Crossed Flower Shadows",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 7
+          },
+          {
+            "cell": 48,
+            "dir": 0,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 13,
+            "color": 4
+          },
+          {
+            "cell": 14,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 38,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 20,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 11,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          38,
+          39
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 36,
+            "color": 4
+          },
+          {
+            "cell": 19,
+            "color": 2
+          }
+        ],
+        "walls": [
+          0,
+          28,
+          44,
+          33
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 4,
+        "panel": "plate-43",
+        "tutorial": "teachDouble",
+        "tutorialZh": "两窗各取一色，蓝绿在空格相交。沿各自的方向把光送到花影。",
+        "tutorialEn": "Blue and green cross beyond their filters. Follow each into its own crystal."
+      },
+      {
+        "id": "44",
+        "chapter": "garden",
+        "order": 14,
+        "zh": "切面",
+        "en": "Three Facets",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 34,
+            "color": 1
+          },
+          {
+            "cell": 2,
+            "color": 2
+          },
+          {
+            "cell": 26,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 16,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 19,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          29,
+          30,
+          32
+        ],
+        "filters": [
+          {
+            "cell": 31,
+            "color": 1
+          },
+          {
+            "cell": 9,
+            "color": 2
+          },
+          {
+            "cell": 18,
+            "color": 4
+          }
+        ],
+        "walls": [
+          0,
+          1,
+          39,
+          48
+        ],
+        "stones": [
+          33
+        ],
+        "rails": [
+          [
+            33,
+            40
+          ]
+        ],
+        "par": 5,
+        "panel": "plate-44",
+        "tutorial": "teachDouble",
+        "tutorialZh": "把一盏白灯拆成三条支路，每路只留一种原色，让三个切面齐亮。",
+        "tutorialEn": "Split the light from one white beacon into three routes. Keep one primary on each."
+      },
+      {
+        "id": "45",
+        "chapter": "garden",
+        "order": 15,
+        "zh": "花房亮窗",
+        "en": "Every Glasshouse Filter",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 7
+          },
+          {
+            "cell": 48,
+            "dir": 3,
+            "color": 1
+          }
+        ],
+        "targets": [
+          {
+            "cell": 41,
+            "color": 2
+          },
+          {
+            "cell": 2,
+            "color": 1
+          },
+          {
+            "cell": 20,
+            "color": 5
+          },
+          {
+            "cell": 5,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 36,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 16,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 19,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 47,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          36,
+          37,
+          39
+        ],
+        "filters": [
+          {
+            "cell": 38,
+            "color": 2
+          },
+          {
+            "cell": 9,
+            "color": 1
+          },
+          {
+            "cell": 17,
+            "color": 4
+          },
+          {
+            "cell": 12,
+            "color": 4
+          }
+        ],
+        "walls": [
+          0,
+          1,
+          24,
+          31,
+          13
+        ],
+        "stones": [
+          26
+        ],
+        "rails": [
+          [
+            26,
+            33
+          ],
+          [
+            33,
+            32
+          ]
+        ],
+        "par": 7,
+        "panel": "plate-45",
+        "tutorial": "teachDouble",
+        "tutorialZh": "三枚棱镜分出花脉，四扇颜色滤镜各取所需。让最后一道红光接进蓝枝。",
+        "tutorialEn": "Align the three prisms and four filters. Join the red beacon’s light to the blue branch."
+      },
+      {
+        "id": "46",
+        "chapter": "station",
+        "order": 1,
+        "zh": "隔堤",
+        "en": "Across the Breakwater",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 15,
+            "dir": 1,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 4,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 17,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            12,
+            14
+          ]
+        ],
+        "walls": [
+          8,
+          13,
+          18
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 1,
+        "panel": "plate-46",
+        "tutorial": "teachDouble",
+        "tutorialZh": "把金光折进贝门。它会从另一端沿原来的方向继续。",
+        "tutorialEn": "Turn gold into the gate. At its twin, light keeps its direction.",
+        "demo": "portal",
+        "teaches": "portal"
+      },
+      {
+        "id": "47",
+        "chapter": "station",
+        "order": 2,
+        "zh": "门后折",
+        "en": "A Turn Beyond the Gate",
+        "size": 5,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 3,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 22,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 6,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 16,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 17,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            23,
+            9
+          ]
+        ],
+        "walls": [
+          0,
+          12,
+          13
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-47",
+        "tutorial": "teachDouble",
+        "tutorialZh": "先看出门的光向哪边走，再接两面银镜，把光引回矮堤。",
+        "tutorialEn": "Read the direction at the exit, then turn the two mirrors on the far quay."
+      },
+      {
+        "id": "48",
+        "chapter": "station",
+        "order": 3,
+        "zh": "贝号",
+        "en": "Shell Numbers",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 0,
+            "dir": 2,
+            "color": 1
+          },
+          {
+            "cell": 11,
+            "dir": 3,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 16,
+            "color": 1
+          },
+          {
+            "cell": 31,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 8,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 9,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 6,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            2,
+            28
+          ],
+          [
+            15,
+            19
+          ]
+        ],
+        "walls": [
+          18,
+          20,
+          35
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-48",
+        "tutorial": "teachDouble",
+        "tutorialZh": "一圈配一圈，双圈配双圈。让两盏灯各自照进同纹的贝门。",
+        "tutorialEn": "Match single rings and double rings. Send light from each beacon through its own pair."
+      },
+      {
+        "id": "49",
+        "chapter": "station",
+        "order": 4,
+        "zh": "隔海窗",
+        "en": "A Filter Across the Sea",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 30,
+            "dir": 0,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 7,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 10,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 24,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 22,
+            "color": 3
+          }
+        ],
+        "portals": [
+          [
+            20,
+            28
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          15,
+          21
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 2,
+        "previousPars": [
+          2
+        ],
+        "panel": "plate-49",
+        "tutorial": "teachDouble",
+        "tutorialZh": "让白光跨过海堤，再穿对岸的金窗。留意门前和窗后的颜色。",
+        "tutorialEn": "Carry white across the sea. The gold filter on the far bank changes its color."
+      },
+      {
+        "id": "50",
+        "chapter": "station",
+        "order": 5,
+        "zh": "无形弯",
+        "en": "The Hidden Elbow",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 0,
+            "color": 6
+          }
+        ],
+        "targets": [
+          {
+            "cell": 4,
+            "color": 6
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": -1,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 16,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          13,
+          20
+        ],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            29,
+            19
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          27,
+          28
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-50",
+        "tutorial": "teachSeat",
+        "tutorialZh": "先找出门后的第一格。在那一格补镜，接住跨海而来的海青光。",
+        "tutorialEn": "Find the first tile beyond the exit. Seat a mirror there to catch cyan."
+      },
+      {
+        "id": "51",
+        "chapter": "station",
+        "order": 6,
+        "zh": "跨礁索",
+        "en": "Over the Reef",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 2,
+            "color": 1
+          },
+          {
+            "cell": 26,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 12,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          29,
+          30,
+          31
+        ],
+        "filters": [
+          {
+            "cell": 23,
+            "color": 1
+          },
+          {
+            "cell": 11,
+            "color": 4
+          }
+        ],
+        "portals": [
+          [
+            32,
+            10
+          ]
+        ],
+        "walls": [
+          0,
+          17,
+          18,
+          34
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-51",
+        "tutorial": "teachDouble",
+        "tutorialZh": "棱镜直支穿门过礁，折支留在岸上。让红、蓝两窗各照亮一颗晶体。",
+        "tutorialEn": "Send the straight branch through the gate. Keep the turned branch ashore."
+      },
+      {
+        "id": "52",
+        "chapter": "station",
+        "order": 7,
+        "zh": "石闸口",
+        "en": "The Stone Sluice",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 29,
+            "dir": 3,
+            "color": 2
+          }
+        ],
+        "targets": [
+          {
+            "cell": 25,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            27,
+            10
+          ]
+        ],
+        "walls": [
+          0,
+          15,
+          22,
+          30
+        ],
+        "stones": [
+          9
+        ],
+        "rails": [
+          [
+            9,
+            8
+          ],
+          [
+            8,
+            14
+          ]
+        ],
+        "par": 3,
+        "panel": "plate-52",
+        "tutorial": "teachDouble",
+        "tutorialZh": "对岸的绿光刚出门就被盐石挡住了。沿槽让出闸口，再转镜。",
+        "tutorialEn": "The stone blocks the first tile beyond the exit. Clear the sluice, then turn the mirror."
+      },
+      {
+        "id": "53",
+        "chapter": "station",
+        "order": 8,
+        "zh": "双埠",
+        "en": "The Two Landings",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 48,
+            "dir": 0,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 10,
+            "color": 1
+          },
+          {
+            "cell": 14,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 37,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 12,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 46,
+            "slash": true,
+            "portable": true
+          }
+        ],
+        "sockets": [
+          46,
+          34,
+          39
+        ],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            16,
+            33
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          24,
+          25,
+          42
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 4,
+        "panel": "plate-53",
+        "tutorial": "teachDouble",
+        "tutorialZh": "两岸可从两头同时入门。红光到东埠，蓝光到西埠，各守自己的行向。",
+        "tutorialEn": "Use both ends of the pair. Carry red east and blue west, each on its own bearing."
+      },
+      {
+        "id": "54",
+        "chapter": "station",
+        "order": 9,
+        "zh": "回声",
+        "en": "The Returning Echo",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 33,
+            "dir": 0,
+            "color": 3
+          }
+        ],
+        "targets": [
+          {
+            "cell": 11,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 21,
+            "slash": true,
+            "portable": false,
+            "kind": "prism",
+            "fixed": true
+          },
+          {
+            "cell": -1,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          19,
+          22
+        ],
+        "filters": [],
+        "portals": [
+          [
+            23,
+            18
+          ]
+        ],
+        "walls": [
+          15,
+          0,
+          1,
+          28
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 3,
+        "panel": "plate-54",
+        "tutorial": "teachSeat",
+        "tutorialZh": "光从门里出来，又回到同一扇门。把棱镜装在回程上，借一支回声照晶。",
+        "tutorialEn": "Find where the light returns to the gate. Seat a prism on the loop to draw a branch off it."
+      },
+      {
+        "id": "55",
+        "chapter": "station",
+        "order": 10,
+        "zh": "同泊",
+        "en": "At the Same Mooring",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 0,
+            "color": 2
+          },
+          {
+            "cell": 6,
+            "dir": 3,
+            "color": 1
+          }
+        ],
+        "targets": [
+          {
+            "cell": 34,
+            "color": 3
+          },
+          {
+            "cell": 47,
+            "color": 3
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 14,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 5,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": 33,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            16,
+            31
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          17,
+          18,
+          42
+        ],
+        "stones": [
+          19
+        ],
+        "rails": [
+          [
+            19,
+            20
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-55",
+        "tutorial": "teachDouble",
+        "tutorialZh": "让跨门的绿光与岸上的红光在棱镜同泊，两处金晶要一起亮。",
+        "tutorialEn": "Bring the green gate-light together with red from shore. Feed both gold crystals."
+      },
+      {
+        "id": "56",
+        "chapter": "station",
+        "order": 11,
+        "zh": "借门",
+        "en": "The Borrowed Berth",
+        "size": 6,
+        "sources": [
+          {
+            "cell": 24,
+            "dir": 1,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 19,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 13,
+            "slash": true,
+            "portable": true
+          },
+          {
+            "cell": 26,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 7,
+            "slash": false,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          13,
+          26,
+          10
+        ],
+        "prismSockets": [],
+        "filters": [],
+        "portals": [
+          [
+            20,
+            28
+          ]
+        ],
+        "walls": [
+          0,
+          2,
+          15,
+          32
+        ],
+        "stones": [
+          22
+        ],
+        "rails": [
+          [
+            22,
+            23
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-56",
+        "tutorial": "teachSeat",
+        "tutorialZh": "把入口的镜子借给出口，再把另一面镜子落入空出的镜位。留意两镜原有的斜面。",
+        "tutorialEn": "Lend the entrance mirror to the exit, then fill its empty berth. Keep both mirror angles."
+      },
+      {
+        "id": "57",
+        "chapter": "station",
+        "order": 12,
+        "zh": "连跳",
+        "en": "One Gate into Another",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 26,
+            "color": 4
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 37,
+            "slash": false,
+            "portable": false
+          },
+          {
+            "cell": -1,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 12,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          8,
+          9
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 10,
+            "color": 4
+          }
+        ],
+        "portals": [
+          [
+            30,
+            39
+          ],
+          [
+            32,
+            22
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          24,
+          40,
+          48
+        ],
+        "stones": [],
+        "rails": [],
+        "par": 4,
+        "panel": "plate-57",
+        "tutorial": "teachSeat",
+        "tutorialZh": "单圈门的出口紧挨双圈门。接住第二次出门的光，再让它穿过蓝窗。",
+        "tutorialEn": "The first exit faces the next gate. Catch the second landing, then pass through blue glass."
+      },
+      {
+        "id": "58",
+        "chapter": "station",
+        "order": 13,
+        "zh": "留灯",
+        "en": "Keep the Near Light",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 28,
+            "dir": 1,
+            "color": 7
+          },
+          {
+            "cell": 15,
+            "dir": 0,
+            "color": 1
+          }
+        ],
+        "targets": [
+          {
+            "cell": 33,
+            "color": 1
+          },
+          {
+            "cell": 1,
+            "color": 5
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 29,
+            "slash": false,
+            "portable": true,
+            "kind": "prism"
+          },
+          {
+            "cell": 4,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [],
+        "prismSockets": [
+          29,
+          30,
+          31
+        ],
+        "filters": [
+          {
+            "cell": 32,
+            "color": 1
+          },
+          {
+            "cell": 11,
+            "color": 4
+          }
+        ],
+        "portals": [
+          [
+            9,
+            18
+          ]
+        ],
+        "walls": [
+          0,
+          6,
+          34,
+          42
+        ],
+        "stones": [
+          23
+        ],
+        "rails": [
+          [
+            23,
+            30
+          ],
+          [
+            23,
+            24
+          ]
+        ],
+        "par": 4,
+        "panel": "plate-58",
+        "tutorial": "teachDouble",
+        "tutorialZh": "近埠的红晶必须留亮。把盐石推离主光路，再借门给远埠补一束蓝光。",
+        "tutorialEn": "Keep the red shore crystal lit. Clear the main line and send blue through the gate."
+      },
+      {
+        "id": "59",
+        "chapter": "station",
+        "order": 14,
+        "zh": "双岸对照",
+        "en": "Filters on Both Banks",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 35,
+            "dir": 1,
+            "color": 7
+          }
+        ],
+        "targets": [
+          {
+            "cell": 10,
+            "color": 2
+          },
+          {
+            "cell": 20,
+            "color": 2
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 36,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 19,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 12,
+            "slash": true,
+            "portable": false
+          }
+        ],
+        "sockets": [
+          36,
+          37,
+          38
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 30,
+            "color": 6
+          },
+          {
+            "cell": 33,
+            "color": 3
+          }
+        ],
+        "portals": [
+          [
+            23,
+            40
+          ]
+        ],
+        "walls": [
+          0,
+          1,
+          41,
+          16
+        ],
+        "stones": [
+          26
+        ],
+        "rails": [
+          [
+            26,
+            27
+          ]
+        ],
+        "par": 5,
+        "panel": "plate-59",
+        "tutorial": "teachDouble",
+        "tutorialZh": "一岸青窗，一岸金窗。找出两窗共有的刻纹，让过海后的两枝都点亮绿晶。",
+        "tutorialEn": "Pass cyan glass before the gate and gold after it. Carry their shared green to both crystals."
+      },
+      {
+        "id": "60",
+        "chapter": "station",
+        "order": 15,
+        "zh": "第一班潮船",
+        "en": "The First Morning Ferry",
+        "size": 7,
+        "sources": [
+          {
+            "cell": 21,
+            "dir": 1,
+            "color": 1
+          },
+          {
+            "cell": 42,
+            "dir": 1,
+            "color": 2
+          },
+          {
+            "cell": 7,
+            "dir": 1,
+            "color": 4
+          }
+        ],
+        "targets": [
+          {
+            "cell": 2,
+            "color": 3
+          },
+          {
+            "cell": 34,
+            "color": 6
+          },
+          {
+            "cell": 45,
+            "color": 5
+          },
+          {
+            "cell": 46,
+            "color": 7
+          }
+        ],
+        "mirrors": [
+          {
+            "cell": 23,
+            "slash": false,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 36,
+            "slash": false,
+            "portable": true
+          },
+          {
+            "cell": 8,
+            "slash": true,
+            "portable": false
+          },
+          {
+            "cell": 25,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          },
+          {
+            "cell": 31,
+            "slash": true,
+            "portable": false,
+            "kind": "prism"
+          }
+        ],
+        "sockets": [
+          36,
+          43,
+          44
+        ],
+        "prismSockets": [],
+        "filters": [
+          {
+            "cell": 9,
+            "color": 3
+          },
+          {
+            "cell": 33,
+            "color": 6
+          },
+          {
+            "cell": 38,
+            "color": 5
+          }
+        ],
+        "portals": [
+          [
+            15,
+            4
+          ],
+          [
+            26,
+            29
+          ]
+        ],
+        "walls": [
+          0,
+          6,
+          20,
+          47
+        ],
+        "stones": [
+          11
+        ],
+        "rails": [
+          [
+            11,
+            18
+          ],
+          [
+            18,
+            19
+          ]
+        ],
+        "par": 8,
+        "panel": "plate-60",
+        "tutorial": "teachDouble",
+        "tutorialZh": "三盏灯，两岸四盏航标。先分出金光，再让三色合白过门，给余下三晶精确配色。",
+        "tutorialEn": "Set four harbor lights from three beacons. Draw off gold, then send white through the gate and color its branches.",
+        "demo": "final"
+      }
+    ]
+  },
+  "panels": {
+    "label": "盐玻璃画片",
+    "rows": [
+      {
+        "id": "plate-01",
+        "level": "01",
+        "chapter": "harbor",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "plate-02",
+        "level": "02",
+        "chapter": "harbor",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "plate-03",
+        "level": "03",
+        "chapter": "harbor",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "plate-04",
+        "level": "04",
+        "chapter": "harbor",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "plate-05",
+        "level": "05",
+        "chapter": "harbor",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "plate-06",
+        "level": "06",
+        "chapter": "harbor",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "plate-07",
+        "level": "07",
+        "chapter": "harbor",
+        "col": 0,
+        "row": 2
+      },
+      {
+        "id": "plate-08",
+        "level": "08",
+        "chapter": "harbor",
+        "col": 1,
+        "row": 2
+      },
+      {
+        "id": "plate-09",
+        "level": "09",
+        "chapter": "harbor",
+        "col": 2,
+        "row": 2
+      },
+      {
+        "id": "plate-10",
+        "level": "10",
+        "chapter": "harbor",
+        "col": 0,
+        "row": 3
+      },
+      {
+        "id": "plate-11",
+        "level": "11",
+        "chapter": "harbor",
+        "col": 1,
+        "row": 3
+      },
+      {
+        "id": "plate-12",
+        "level": "12",
+        "chapter": "harbor",
+        "col": 2,
+        "row": 3
+      },
+      {
+        "id": "plate-13",
+        "level": "13",
+        "chapter": "harbor",
+        "col": 0,
+        "row": 4
+      },
+      {
+        "id": "plate-14",
+        "level": "14",
+        "chapter": "harbor",
+        "col": 1,
+        "row": 4
+      },
+      {
+        "id": "plate-15",
+        "level": "15",
+        "chapter": "harbor",
+        "col": 2,
+        "row": 4
+      },
+      {
+        "id": "plate-16",
+        "level": "16",
+        "chapter": "dock",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "plate-17",
+        "level": "17",
+        "chapter": "dock",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "plate-18",
+        "level": "18",
+        "chapter": "dock",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "plate-19",
+        "level": "19",
+        "chapter": "dock",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "plate-20",
+        "level": "20",
+        "chapter": "dock",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "plate-21",
+        "level": "21",
+        "chapter": "dock",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "plate-22",
+        "level": "22",
+        "chapter": "dock",
+        "col": 0,
+        "row": 2
+      },
+      {
+        "id": "plate-23",
+        "level": "23",
+        "chapter": "dock",
+        "col": 1,
+        "row": 2
+      },
+      {
+        "id": "plate-24",
+        "level": "24",
+        "chapter": "dock",
+        "col": 2,
+        "row": 2
+      },
+      {
+        "id": "plate-25",
+        "level": "25",
+        "chapter": "dock",
+        "col": 0,
+        "row": 3
+      },
+      {
+        "id": "plate-26",
+        "level": "26",
+        "chapter": "dock",
+        "col": 1,
+        "row": 3
+      },
+      {
+        "id": "plate-27",
+        "level": "27",
+        "chapter": "dock",
+        "col": 2,
+        "row": 3
+      },
+      {
+        "id": "plate-28",
+        "level": "28",
+        "chapter": "dock",
+        "col": 0,
+        "row": 4
+      },
+      {
+        "id": "plate-29",
+        "level": "29",
+        "chapter": "dock",
+        "col": 1,
+        "row": 4
+      },
+      {
+        "id": "plate-30",
+        "level": "30",
+        "chapter": "dock",
+        "col": 2,
+        "row": 4
+      },
+      {
+        "id": "plate-31",
+        "level": "31",
+        "chapter": "garden",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "plate-32",
+        "level": "32",
+        "chapter": "garden",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "plate-33",
+        "level": "33",
+        "chapter": "garden",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "plate-34",
+        "level": "34",
+        "chapter": "garden",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "plate-35",
+        "level": "35",
+        "chapter": "garden",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "plate-36",
+        "level": "36",
+        "chapter": "garden",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "plate-37",
+        "level": "37",
+        "chapter": "garden",
+        "col": 0,
+        "row": 2
+      },
+      {
+        "id": "plate-38",
+        "level": "38",
+        "chapter": "garden",
+        "col": 1,
+        "row": 2
+      },
+      {
+        "id": "plate-39",
+        "level": "39",
+        "chapter": "garden",
+        "col": 2,
+        "row": 2
+      },
+      {
+        "id": "plate-40",
+        "level": "40",
+        "chapter": "garden",
+        "col": 0,
+        "row": 3
+      },
+      {
+        "id": "plate-41",
+        "level": "41",
+        "chapter": "garden",
+        "col": 1,
+        "row": 3
+      },
+      {
+        "id": "plate-42",
+        "level": "42",
+        "chapter": "garden",
+        "col": 2,
+        "row": 3
+      },
+      {
+        "id": "plate-43",
+        "level": "43",
+        "chapter": "garden",
+        "col": 0,
+        "row": 4
+      },
+      {
+        "id": "plate-44",
+        "level": "44",
+        "chapter": "garden",
+        "col": 1,
+        "row": 4
+      },
+      {
+        "id": "plate-45",
+        "level": "45",
+        "chapter": "garden",
+        "col": 2,
+        "row": 4
+      },
+      {
+        "id": "plate-46",
+        "level": "46",
+        "chapter": "station",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "plate-47",
+        "level": "47",
+        "chapter": "station",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "plate-48",
+        "level": "48",
+        "chapter": "station",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "plate-49",
+        "level": "49",
+        "chapter": "station",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "plate-50",
+        "level": "50",
+        "chapter": "station",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "plate-51",
+        "level": "51",
+        "chapter": "station",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "plate-52",
+        "level": "52",
+        "chapter": "station",
+        "col": 0,
+        "row": 2
+      },
+      {
+        "id": "plate-53",
+        "level": "53",
+        "chapter": "station",
+        "col": 1,
+        "row": 2
+      },
+      {
+        "id": "plate-54",
+        "level": "54",
+        "chapter": "station",
+        "col": 2,
+        "row": 2
+      },
+      {
+        "id": "plate-55",
+        "level": "55",
+        "chapter": "station",
+        "col": 0,
+        "row": 3
+      },
+      {
+        "id": "plate-56",
+        "level": "56",
+        "chapter": "station",
+        "col": 1,
+        "row": 3
+      },
+      {
+        "id": "plate-57",
+        "level": "57",
+        "chapter": "station",
+        "col": 2,
+        "row": 3
+      },
+      {
+        "id": "plate-58",
+        "level": "58",
+        "chapter": "station",
+        "col": 0,
+        "row": 4
+      },
+      {
+        "id": "plate-59",
+        "level": "59",
+        "chapter": "station",
+        "col": 1,
+        "row": 4
+      },
+      {
+        "id": "plate-60",
+        "level": "60",
+        "chapter": "station",
+        "col": 2,
+        "row": 4
+      }
+    ]
+  },
+  "optics": {
+    "label": "棋具",
+    "rows": [
+      {
+        "id": "source",
+        "zh": "灯座",
+        "en": "Beacon",
+        "slot": "light-source"
+      },
+      {
+        "id": "crystal",
+        "zh": "目标晶体",
+        "en": "Goal crystal",
+        "slot": "crystal",
+        "darkZh": "未收到光",
+        "darkEn": "No incoming light",
+        "missingZh": "缺",
+        "missingEn": "Missing",
+        "excessZh": "多",
+        "excessEn": "Extra"
+      },
+      {
+        "id": "mirror",
+        "zh": "银镜",
+        "en": "Silver mirror",
+        "slot": "mirror",
+        "fixedZh": "铆钉镜",
+        "fixedEn": "Riveted mirror"
+      },
+      {
+        "id": "prism",
+        "zh": "分光棱镜",
+        "en": "Splitting prism",
+        "slot": "prism",
+        "fixedZh": "铆钉棱镜",
+        "fixedEn": "Riveted prism",
+        "socketSlot": "socket-prism",
+        "socketZh": "空棱镜座",
+        "socketEn": "Vacant prism socket",
+        "risingZh": "棱镜切面，朝右上倾斜",
+        "risingEn": "Prism facet, rising to the right",
+        "fallingZh": "棱镜切面，朝右下倾斜",
+        "fallingEn": "Prism facet, falling to the right"
+      },
+      {
+        "id": "filter",
+        "zh": "颜色滤镜",
+        "en": "Color filter",
+        "slot": "filter",
+        "passZh": "通色",
+        "passEn": "Passes",
+        "inputZh": "入色",
+        "inputEn": "In",
+        "outputZh": "出色",
+        "outputEn": "Out",
+        "darkZh": "无光",
+        "darkEn": "Dark"
+      },
+      {
+        "id": "portal",
+        "zh": "双生潮门",
+        "en": "Tide gate",
+        "slot": "portal",
+        "pairZh": "门对",
+        "pairEn": "Pair",
+        "exitZh": "另一端",
+        "exitEn": "Other end",
+        "darkZh": "未通光",
+        "darkEn": "Dark",
+        "shellSlots": [
+          "shell-single",
+          "shell-double"
+        ]
+      },
+      {
+        "id": "stone",
+        "zh": "盐石",
+        "en": "Salt stone",
+        "slot": "stone",
+        "railZh": "石槽",
+        "railEn": "Stone rail",
+        "pushZh": "推石",
+        "pushEn": "Push stone"
+      },
+      {
+        "id": "reef",
+        "zh": "礁墙",
+        "en": "Reef wall",
+        "slot": "reef"
+      }
+    ]
+  },
+  "spectra": {
+    "label": "光谱",
+    "rows": [
+      {
+        "mask": 1,
+        "zh": "灯红",
+        "en": "Beacon red",
+        "hex": "#ff654c",
+        "marks": [
+          "mark-red"
+        ],
+        "hz": 587.33
+      },
+      {
+        "mask": 2,
+        "zh": "苔绿",
+        "en": "Moss green",
+        "hex": "#64ed91",
+        "marks": [
+          "mark-green"
+        ],
+        "hz": 659.25
+      },
+      {
+        "mask": 3,
+        "zh": "金黄",
+        "en": "Gold",
+        "hex": "#ffc15e",
+        "marks": [
+          "mark-red",
+          "mark-green"
+        ],
+        "hz": 783.99
+      },
+      {
+        "mask": 4,
+        "zh": "靛蓝",
+        "en": "Tide blue",
+        "hex": "#659eff",
+        "marks": [
+          "mark-blue"
+        ],
+        "hz": 880
+      },
+      {
+        "mask": 5,
+        "zh": "玫紫",
+        "en": "Rose violet",
+        "hex": "#f18af6",
+        "marks": [
+          "mark-red",
+          "mark-blue"
+        ],
+        "hz": 987.77
+      },
+      {
+        "mask": 6,
+        "zh": "海青",
+        "en": "Sea cyan",
+        "hex": "#66e7e1",
+        "marks": [
+          "mark-green",
+          "mark-blue"
+        ],
+        "hz": 1046.5
+      },
+      {
+        "mask": 7,
+        "zh": "盐白",
+        "en": "Salt white",
+        "hex": "#fff6e4",
+        "marks": [
+          "mark-red",
+          "mark-green",
+          "mark-blue"
+        ],
+        "hz": 1174.66
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语文案",
+    "rows": [
+      {
+        "id": "selectCell",
+        "zh": "先选中棋具或镜位。",
+        "en": "Select a piece or socket first."
+      },
+      {
+        "id": "openPlate",
+        "zh": "进入第 {n} 关",
+        "en": "Play plate {n}"
+      },
+      {
+        "id": "needPlate",
+        "zh": "先修复第 {n} 关",
+        "en": "Restore plate {n} first"
+      },
+      {
+        "id": "needPainting",
+        "zh": "再修复 {n} 块画片即可观全画",
+        "en": "Restore {n} more plates to view the painting"
+      },
+      {
+        "id": "noUndo",
+        "zh": "还没有可以撤销的步骤",
+        "en": "Make a move before undoing"
+      },
+      {
+        "id": "developing",
+        "zh": "正在显影，请等画片归册",
+        "en": "Wait for the plate to develop"
+      },
+      {
+        "id": "inspect",
+        "zh": "查看棋格",
+        "en": "Inspect cell"
+      },
+      {
+        "id": "passChapter",
+        "zh": "本章尚未解锁",
+        "en": "This chapter is locked"
+      },
+      {
+        "id": "title",
+        "zh": "潮光显影",
+        "en": "Tidelight"
+      },
+      {
+        "id": "continue",
+        "zh": "继续修灯",
+        "en": "Continue"
+      },
+      {
+        "id": "map",
+        "zh": "航图",
+        "en": "Sea chart"
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Back"
+      },
+      {
+        "id": "chapterLevel",
+        "zh": "{chapter} · 第 {n} 关",
+        "en": "{chapter} · Plate {n}"
+      },
+      {
+        "id": "steps",
+        "zh": "{n} 步",
+        "en": "Moves · {n}"
+      },
+      {
+        "id": "par",
+        "zh": "三星 {n} 步",
+        "en": "Par · {n}"
+      },
+      {
+        "id": "lit",
+        "zh": "已亮 {n}/{total}",
+        "en": "Lit {n}/{total}"
+      },
+      {
+        "id": "received",
+        "zh": "收到{color}光",
+        "en": "Receiving {color}"
+      },
+      {
+        "id": "required",
+        "zh": "需要{color}光",
+        "en": "Needs {color}"
+      },
+      {
+        "id": "tray",
+        "zh": "镜盘",
+        "en": "Mirror tray"
+      },
+      {
+        "id": "rotate",
+        "zh": "转镜",
+        "en": "Turn"
+      },
+      {
+        "id": "place",
+        "zh": "装镜",
+        "en": "Place"
+      },
+      {
+        "id": "move",
+        "zh": "移位",
+        "en": "Move"
+      },
+      {
+        "id": "undo",
+        "zh": "撤销",
+        "en": "Undo"
+      },
+      {
+        "id": "reset",
+        "zh": "重来",
+        "en": "Restart"
+      },
+      {
+        "id": "hint",
+        "zh": "提示",
+        "en": "Hint"
+      },
+      {
+        "id": "teachTurn",
+        "zh": "点一下镜子，让金光照进晶体。",
+        "en": "Tap the mirror to bend gold light into the crystal."
+      },
+      {
+        "id": "teachDouble",
+        "zh": "从灯座出发，接好两个转角。",
+        "en": "Follow the beam and turn both corners."
+      },
+      {
+        "id": "teachSeat",
+        "zh": "先选镜盘里的银镜，再点光路上的空镜位。",
+        "en": "Select the tray mirror, then tap a socket in the beam."
+      },
+      {
+        "id": "chapterProgress",
+        "zh": "画片 {n}/{total}",
+        "en": "Plates {n}/{total}"
+      },
+      {
+        "id": "chapterStars",
+        "zh": "航星 {n}/{total}",
+        "en": "Stars {n}/{total}"
+      },
+      {
+        "id": "totalStars",
+        "zh": "航星总数 {n}",
+        "en": "Total stars {n}"
+      },
+      {
+        "id": "completed",
+        "zh": "已显影",
+        "en": "Developed"
+      },
+      {
+        "id": "locked",
+        "zh": "待修复",
+        "en": "Unrestored"
+      },
+      {
+        "id": "prevChapter",
+        "zh": "上一章",
+        "en": "Previous chapter"
+      },
+      {
+        "id": "nextChapter",
+        "zh": "下一章",
+        "en": "Next chapter"
+      },
+      {
+        "id": "viewPlate",
+        "zh": "观全画",
+        "en": "View painting"
+      },
+      {
+        "id": "adOffer",
+        "zh": "看完视频，高亮当前棋盘的下一步。",
+        "en": "Watch a video to highlight the next move on this board."
+      },
+      {
+        "id": "cancel",
+        "zh": "取消",
+        "en": "Cancel"
+      },
+      {
+        "id": "adUnavailable",
+        "zh": "暂时没有可播放的视频。",
+        "en": "No video is available right now."
+      },
+      {
+        "id": "invalid",
+        "zh": "这件棋具不能移到这里。",
+        "en": "This piece cannot move there."
+      },
+      {
+        "id": "cell",
+        "zh": "第 {row} 行，第 {col} 列，{item}",
+        "en": "Row {row}, column {col}, {item}"
+      },
+      {
+        "id": "cleared",
+        "zh": "画片已显影",
+        "en": "Plate developed"
+      },
+      {
+        "id": "earnedStars",
+        "zh": "本次航星 {n}",
+        "en": "Stars earned {n}"
+      },
+      {
+        "id": "best",
+        "zh": "最佳 {n} 步",
+        "en": "Best · {n}"
+      },
+      {
+        "id": "starGain",
+        "zh": "新添 {n} 颗航星",
+        "en": "New stars · {n}"
+      },
+      {
+        "id": "tileFiled",
+        "zh": "画片已归入航图",
+        "en": "Plate added to the sea chart"
+      },
+      {
+        "id": "next",
+        "zh": "下一关",
+        "en": "Next plate"
+      },
+      {
+        "id": "replay",
+        "zh": "再试一次",
+        "en": "Play again"
+      },
+      {
+        "id": "saveMap",
+        "zh": "保存并回航图",
+        "en": "Save & open sea chart"
+      },
+      {
+        "id": "resetConfirm",
+        "zh": "重来本关？棋具将回到起点。",
+        "en": "Restart this plate from its original layout?"
+      },
+      {
+        "id": "resume",
+        "zh": "继续解谜",
+        "en": "Resume"
+      },
+      {
+        "id": "folioTitle",
+        "zh": "潮光航图",
+        "en": "The Tidelight Sea Chart"
+      },
+      {
+        "id": "backFolio",
+        "zh": "回到航图",
+        "en": "Back to sea chart"
+      },
+      {
+        "id": "saveError",
+        "zh": "未能保存，本局仍可继续。",
+        "en": "Could not save. You can keep playing."
+      },
+      {
+        "id": "hintCoord",
+        "zh": "第{row}行{col}列",
+        "en": "R{row} C{col}"
+      },
+      {
+        "id": "mirrorSlash",
+        "zh": "银镜，朝右上倾斜",
+        "en": "Silver mirror, rising to the right"
+      },
+      {
+        "id": "mirrorBack",
+        "zh": "银镜，朝右下倾斜",
+        "en": "Silver mirror, falling to the right"
+      },
+      {
+        "id": "socketName",
+        "zh": "可安装银镜的空位",
+        "en": "Vacant mirror socket"
+      },
+      {
+        "id": "hintMove",
+        "zh": "将器件从{from}移到{to}。",
+        "en": "Move the piece from {from} to {to}."
+      },
+      {
+        "id": "hintPush",
+        "zh": "把盐石从{from}推到{to}。",
+        "en": "Push the stone from {from} to {to}."
+      },
+      {
+        "id": "watch",
+        "zh": "观看视频",
+        "en": "Watch video"
+      },
+      {
+        "id": "hintTurn",
+        "zh": "转动{where}高亮的镜面。",
+        "en": "Turn the highlighted optic at {where}."
+      },
+      {
+        "id": "introChapter",
+        "zh": "第一章 · 镜港",
+        "en": "Chapter I · Mirror Harbor"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作名单",
+    "rows": [
+      {
+        "role": "策划",
+        "roleEn": "Game design",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "role": "编写",
+        "roleEn": "Programming",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "role": "绘制",
+        "roleEn": "Artwork",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "role": "作曲与音效",
+        "roleEn": "Music and sound",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      }
+    ]
+  },
+  "sounds": {
+    "label": "灯桌音效",
+    "rows": [
+      {
+        "id": "tap",
+        "recipe": {
+          "wave": "triangle",
+          "from": 740,
+          "to": 425,
+          "seconds": 0.055,
+          "volume": 0.35,
+          "decay": 7
+        }
+      },
+      {
+        "id": "rotate",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 480,
+            "to": 310,
+            "seconds": 0.04,
+            "volume": 0.48,
+            "noise": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 1320,
+            "to": 1190,
+            "seconds": 0.12,
+            "volume": 0.42,
+            "decay": 6
+          }
+        ]
+      },
+      {
+        "id": "seat",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 680,
+            "to": 190,
+            "seconds": 0.04,
+            "volume": 0.19
+          },
+          {
+            "wave": "sine",
+            "from": 990,
+            "to": 970,
+            "seconds": 0.21,
+            "volume": 0.4
+          }
+        ]
+      },
+      {
+        "id": "scrape",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 520,
+            "to": 180,
+            "seconds": 0.16,
+            "volume": 0.32,
+            "decay": 3
+          },
+          {
+            "wave": "triangle",
+            "from": 138,
+            "to": 88,
+            "seconds": 0.075,
+            "volume": 0.44,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "split",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 523.25,
+            "to": 521,
+            "seconds": 0.07,
+            "volume": 0.27,
+            "decay": 3
+          },
+          {
+            "wave": "triangle",
+            "from": 392,
+            "to": 396,
+            "seconds": 0.09,
+            "volume": 0.18,
+            "decay": 5
+          },
+          {
+            "wave": "sine",
+            "from": 783,
+            "to": 788,
+            "seconds": 0.22,
+            "volume": 0.23,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "blend",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 644,
+            "to": 784,
+            "seconds": 0.14,
+            "volume": 0.3
+          },
+          {
+            "wave": "sine",
+            "from": 921,
+            "to": 1175,
+            "seconds": 0.2,
+            "volume": 0.32,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 880,
+            "to": 988,
+            "seconds": 0.105,
+            "volume": 0.29,
+            "decay": 4
+          },
+          {
+            "wave": "sine",
+            "from": 1480,
+            "to": 1568,
+            "seconds": 0.18,
+            "volume": 0.22,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "sieve",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1854,
+            "to": 934,
+            "seconds": 0.13,
+            "volume": 0.18,
+            "decay": 5
+          },
+          {
+            "wave": "noise",
+            "from": 2460,
+            "to": 430,
+            "seconds": 0.09,
+            "volume": 0.105,
+            "decay": 7
+          },
+          {
+            "wave": "triangle",
+            "from": 986,
+            "to": 882,
+            "seconds": 0.17,
+            "volume": 0.22,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "ferry",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 740,
+            "to": 741,
+            "seconds": 0.11,
+            "volume": 0.34,
+            "decay": 6
+          },
+          {
+            "wave": "sine",
+            "from": 740,
+            "seconds": 0.08,
+            "volume": 0
+          },
+          {
+            "wave": "sine",
+            "from": 740,
+            "to": 742,
+            "seconds": 0.23,
+            "volume": 0.36,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "blocked",
+        "recipe": {
+          "wave": "triangle",
+          "from": 178,
+          "to": 122,
+          "seconds": 0.12,
+          "volume": 0.42
+        }
+      },
+      {
+        "id": "kindle",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 784,
+            "seconds": 0.09,
+            "volume": 0.52,
+            "decay": 2
+          },
+          {
+            "wave": "sine",
+            "from": 1176,
+            "seconds": 0.35,
+            "volume": 0.36,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "dim",
+        "recipe": {
+          "wave": "sine",
+          "from": 590,
+          "to": 369,
+          "seconds": 0.15,
+          "volume": 0.27
+        }
+      },
+      {
+        "id": "undo",
+        "recipe": {
+          "wave": "sine",
+          "from": 440,
+          "to": 660,
+          "seconds": 0.13,
+          "volume": 0.4
+        }
+      },
+      {
+        "id": "reset",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 330,
+            "to": 260,
+            "seconds": 0.08,
+            "volume": 0.35
+          },
+          {
+            "wave": "triangle",
+            "from": 240,
+            "to": 183,
+            "seconds": 0.1,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "return-wave",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1319,
+            "to": 1175,
+            "seconds": 0.15,
+            "volume": 0.33
+          },
+          {
+            "wave": "sine",
+            "from": 988,
+            "to": 880,
+            "seconds": 0.19,
+            "volume": 0.29
+          },
+          {
+            "wave": "sine",
+            "from": 784,
+            "to": 659,
+            "seconds": 0.33,
+            "volume": 0.3
+          }
+        ]
+      },
+      {
+        "id": "develop",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 3800,
+            "to": 520,
+            "seconds": 0.13,
+            "volume": 0.12
+          },
+          {
+            "wave": "sine",
+            "from": 523.25,
+            "seconds": 0.4,
+            "volume": 0.4,
+            "decay": 2
+          }
+        ]
+      },
+      {
+        "id": "star",
+        "recipe": {
+          "wave": "sine",
+          "from": 1174.66,
+          "seconds": 0.23,
+          "volume": 0.3,
+          "decay": 5
+        }
+      },
+      {
+        "id": "bind",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 312,
+            "to": 202,
+            "seconds": 0.06,
+            "volume": 0.42
+          },
+          {
+            "wave": "sine",
+            "from": 784,
+            "seconds": 0.41,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "landfall",
+        "recipe": {
+          "wave": "sine",
+          "from": 392,
+          "seconds": 1.45,
+          "volume": 0.19,
+          "decay": 2.4
+        }
+      }
+    ]
+  },
+  "music": {
+    "label": "港景乐谱",
+    "rows": [
+      {
+        "id": "harbor",
+        "play": {
+          "mood": "mystery",
+          "seed": "tidelight-moon-glass",
+          "tempo": 64,
+          "bars": 8
+        },
+        "intensity": 0.38,
+        "notes": [
+          {
+            "beat": 0,
+            "length": 1.7,
+            "midi": 43,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.3
+          },
+          {
+            "beat": 4.5,
+            "length": 1.2,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.3
+          },
+          {
+            "beat": 8,
+            "length": 2,
+            "midi": 48,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.3
+          },
+          {
+            "beat": 12.5,
+            "length": 1.4,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.3
+          },
+          {
+            "beat": 0.4,
+            "length": 3.1,
+            "midi": 55,
+            "voice": "bow",
+            "strength": 0.09,
+            "pan": 0.2
+          },
+          {
+            "beat": 5.1,
+            "length": 2,
+            "midi": 59,
+            "voice": "bow",
+            "strength": 0.09,
+            "pan": 0.2
+          },
+          {
+            "beat": 8.4,
+            "length": 3.2,
+            "midi": 55,
+            "voice": "bow",
+            "strength": 0.09,
+            "pan": 0.2
+          },
+          {
+            "beat": 12.6,
+            "length": 2.4,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.09,
+            "pan": 0.2
+          },
+          {
+            "beat": 1.5,
+            "length": 1.7,
+            "midi": 74,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.34
+          },
+          {
+            "beat": 3.5,
+            "length": 0.75,
+            "midi": 71,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.34
+          },
+          {
+            "beat": 7,
+            "length": 1.2,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.34
+          },
+          {
+            "beat": 10.5,
+            "length": 1.4,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.34
+          },
+          {
+            "beat": 14,
+            "length": 1.6,
+            "midi": 62,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.34
+          }
+        ]
+      },
+      {
+        "id": "rigging",
+        "play": {
+          "mood": "calm",
+          "seed": "salt-strung-twin-masts",
+          "tempo": 84,
+          "bars": 8
+        },
+        "intensity": 0.78,
+        "notes": [
+          {
+            "beat": 0,
+            "length": 0.65,
+            "midi": 57,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 0.75,
+            "length": 0.65,
+            "midi": 64,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 1.75,
+            "length": 1.2,
+            "midi": 69,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 4,
+            "length": 0.65,
+            "midi": 55,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 4.75,
+            "length": 0.65,
+            "midi": 62,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 5.75,
+            "length": 1.1,
+            "midi": 67,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 8,
+            "length": 0.65,
+            "midi": 60,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 8.75,
+            "length": 0.65,
+            "midi": 67,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 9.75,
+            "length": 1.2,
+            "midi": 72,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 12,
+            "length": 0.65,
+            "midi": 57,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 12.75,
+            "length": 0.65,
+            "midi": 64,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 13.75,
+            "length": 1.3,
+            "midi": 69,
+            "voice": "string",
+            "strength": 0.22,
+            "pan": -0.45
+          },
+          {
+            "beat": 2.25,
+            "length": 0.7,
+            "midi": 64,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 3,
+            "length": 1,
+            "midi": 62,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 6.25,
+            "length": 0.75,
+            "midi": 62,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 7,
+            "length": 1,
+            "midi": 59,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 10.25,
+            "length": 0.75,
+            "midi": 67,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 11,
+            "length": 1,
+            "midi": 64,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 14.25,
+            "length": 0.75,
+            "midi": 64,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 15,
+            "length": 0.85,
+            "midi": 62,
+            "voice": "string",
+            "strength": 0.15,
+            "pan": 0.49
+          },
+          {
+            "beat": 0,
+            "length": 1.7,
+            "midi": 45,
+            "voice": "wood",
+            "strength": 0.12,
+            "pan": -0.08
+          },
+          {
+            "beat": 4,
+            "length": 1.4,
+            "midi": 43,
+            "voice": "wood",
+            "strength": 0.12,
+            "pan": -0.08
+          },
+          {
+            "beat": 8,
+            "length": 1.4,
+            "midi": 48,
+            "voice": "wood",
+            "strength": 0.12,
+            "pan": -0.08
+          },
+          {
+            "beat": 12,
+            "length": 1.2,
+            "midi": 45,
+            "voice": "wood",
+            "strength": 0.12,
+            "pan": -0.08
+          }
+        ],
+        "fittings": {
+          "rotate": [
+            {
+              "wave": "triangle",
+              "from": 344,
+              "to": 245,
+              "seconds": 0.045,
+              "volume": 0.37,
+              "noise": 0.08
+            },
+            {
+              "wave": "triangle",
+              "from": 493,
+              "to": 487,
+              "seconds": 0.19,
+              "volume": 0.34,
+              "decay": 5
+            }
+          ],
+          "seat": [
+            {
+              "wave": "noise",
+              "from": 810,
+              "to": 224,
+              "seconds": 0.025,
+              "volume": 0.16
+            },
+            {
+              "wave": "triangle",
+              "from": 368,
+              "to": 362,
+              "seconds": 0.2,
+              "volume": 0.34,
+              "decay": 4
+            }
+          ]
+        }
+      },
+      {
+        "id": "glasshouse",
+        "play": {
+          "mood": "mystery",
+          "seed": "salt-flowers-three-bowed-glasses",
+          "tempo": 73,
+          "bars": 8
+        },
+        "intensity": 0.46,
+        "notes": [
+          {
+            "beat": 0,
+            "length": 3.85,
+            "midi": 53,
+            "voice": "bow",
+            "strength": 0.16,
+            "pan": -0.36
+          },
+          {
+            "beat": 4,
+            "length": 3.85,
+            "midi": 50,
+            "voice": "bow",
+            "strength": 0.16,
+            "pan": -0.36
+          },
+          {
+            "beat": 8,
+            "length": 3.85,
+            "midi": 48,
+            "voice": "bow",
+            "strength": 0.16,
+            "pan": -0.36
+          },
+          {
+            "beat": 12,
+            "length": 3.85,
+            "midi": 53,
+            "voice": "bow",
+            "strength": 0.16,
+            "pan": -0.36
+          },
+          {
+            "beat": 0.3,
+            "length": 3.55,
+            "midi": 60,
+            "voice": "bow",
+            "strength": 0.13,
+            "pan": 0.38
+          },
+          {
+            "beat": 4.3,
+            "length": 3.55,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.13,
+            "pan": 0.38
+          },
+          {
+            "beat": 8.3,
+            "length": 3.55,
+            "midi": 55,
+            "voice": "bow",
+            "strength": 0.13,
+            "pan": 0.38
+          },
+          {
+            "beat": 12.3,
+            "length": 3.55,
+            "midi": 60,
+            "voice": "bow",
+            "strength": 0.13,
+            "pan": 0.38
+          },
+          {
+            "beat": 0.6,
+            "length": 3.25,
+            "midi": 69,
+            "voice": "bow",
+            "strength": 0.12,
+            "pan": 0.04
+          },
+          {
+            "beat": 4.6,
+            "length": 3.25,
+            "midi": 65,
+            "voice": "bow",
+            "strength": 0.12,
+            "pan": 0.04
+          },
+          {
+            "beat": 8.6,
+            "length": 3.25,
+            "midi": 64,
+            "voice": "bow",
+            "strength": 0.12,
+            "pan": 0.04
+          },
+          {
+            "beat": 12.6,
+            "length": 3.25,
+            "midi": 67,
+            "voice": "bow",
+            "strength": 0.12,
+            "pan": 0.04
+          },
+          {
+            "beat": 3,
+            "length": 0.85,
+            "midi": 72,
+            "voice": "glass",
+            "strength": 0.11,
+            "pan": 0.23
+          },
+          {
+            "beat": 7,
+            "length": 0.85,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.11,
+            "pan": 0.23
+          },
+          {
+            "beat": 11,
+            "length": 0.85,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.11,
+            "pan": 0.23
+          },
+          {
+            "beat": 15,
+            "length": 0.85,
+            "midi": 72,
+            "voice": "glass",
+            "strength": 0.11,
+            "pan": 0.23
+          }
+        ],
+        "fittings": {
+          "rotate": [
+            {
+              "wave": "triangle",
+              "from": 564,
+              "to": 284,
+              "seconds": 0.033,
+              "volume": 0.27
+            },
+            {
+              "wave": "sine",
+              "from": 879,
+              "to": 886,
+              "seconds": 0.24,
+              "volume": 0.25,
+              "decay": 3
+            }
+          ],
+          "seat": [
+            {
+              "wave": "sine",
+              "from": 587,
+              "to": 583,
+              "seconds": 0.14,
+              "volume": 0.25
+            },
+            {
+              "wave": "sine",
+              "from": 880,
+              "to": 876,
+              "seconds": 0.19,
+              "volume": 0.2,
+              "decay": 3
+            }
+          ]
+        }
+      },
+      {
+        "id": "crossings",
+        "play": {
+          "mood": "calm",
+          "seed": "two-shells-at-first-light",
+          "tempo": 78,
+          "bars": 8
+        },
+        "intensity": 0.68,
+        "notes": [
+          {
+            "beat": 0,
+            "length": 0.82,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 3,
+            "length": 0.8,
+            "midi": 57,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 5.5,
+            "length": 0.86,
+            "midi": 53,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 8,
+            "length": 0.82,
+            "midi": 48,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 11,
+            "length": 0.8,
+            "midi": 55,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 13.5,
+            "length": 0.86,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.24,
+            "pan": -0.53
+          },
+          {
+            "beat": 1,
+            "length": 1.25,
+            "midi": 62,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 4,
+            "length": 1.15,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 6.5,
+            "length": 1.15,
+            "midi": 65,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 9,
+            "length": 1.25,
+            "midi": 60,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 12,
+            "length": 1.15,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 14.5,
+            "length": 1.25,
+            "midi": 62,
+            "voice": "glass",
+            "strength": 0.16,
+            "pan": 0.53
+          },
+          {
+            "beat": 0,
+            "length": 3.4,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.075,
+            "pan": -0.1
+          },
+          {
+            "beat": 4,
+            "length": 3.4,
+            "midi": 60,
+            "voice": "bow",
+            "strength": 0.075,
+            "pan": -0.1
+          },
+          {
+            "beat": 8,
+            "length": 3.4,
+            "midi": 55,
+            "voice": "bow",
+            "strength": 0.075,
+            "pan": -0.1
+          },
+          {
+            "beat": 12,
+            "length": 3.4,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.075,
+            "pan": -0.1
+          }
+        ],
+        "fittings": {
+          "rotate": [
+            {
+              "wave": "triangle",
+              "from": 232,
+              "to": 140,
+              "seconds": 0.06,
+              "volume": 0.34,
+              "noise": 0.07
+            },
+            {
+              "wave": "sine",
+              "from": 493,
+              "to": 482,
+              "seconds": 0.12,
+              "volume": 0.25
+            }
+          ],
+          "seat": [
+            {
+              "wave": "triangle",
+              "from": 151,
+              "to": 125,
+              "seconds": 0.075,
+              "volume": 0.37
+            },
+            {
+              "wave": "sine",
+              "from": 441,
+              "to": 437,
+              "seconds": 0.2,
+              "volume": 0.26,
+              "decay": 4
+            }
+          ]
+        }
+      },
+      {
+        "id": "folio",
+        "play": {
+          "mood": "calm",
+          "seed": "tidelight-copper-folio",
+          "tempo": 57,
+          "bars": 4
+        },
+        "intensity": 0.18,
+        "notes": [
+          {
+            "beat": 1,
+            "length": 1.6,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.15,
+            "pan": 0.27
+          },
+          {
+            "beat": 3,
+            "length": 2,
+            "midi": 62,
+            "voice": "glass",
+            "strength": 0.15,
+            "pan": 0.27
+          },
+          {
+            "beat": 9,
+            "length": 1.6,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.15,
+            "pan": 0.27
+          },
+          {
+            "beat": 11,
+            "length": 2,
+            "midi": 64,
+            "voice": "glass",
+            "strength": 0.15,
+            "pan": 0.27
+          },
+          {
+            "beat": 0,
+            "length": 2.4,
+            "midi": 43,
+            "voice": "wood",
+            "strength": 0.105,
+            "pan": -0.27
+          },
+          {
+            "beat": 4.5,
+            "length": 2.2,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.105,
+            "pan": -0.27
+          },
+          {
+            "beat": 8,
+            "length": 2.4,
+            "midi": 48,
+            "voice": "wood",
+            "strength": 0.105,
+            "pan": -0.27
+          },
+          {
+            "beat": 12.5,
+            "length": 2.2,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.105,
+            "pan": -0.27
+          }
+        ]
+      },
+      {
+        "id": "daybreak",
+        "play": {
+          "mood": "triumph",
+          "seed": "tidelight-amber-morning",
+          "tempo": 76,
+          "bars": 4
+        },
+        "intensity": 0.82,
+        "notes": [
+          {
+            "beat": 0,
+            "length": 1.4,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 1.5,
+            "length": 0.65,
+            "midi": 74,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 2.25,
+            "length": 1.25,
+            "midi": 71,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 4,
+            "length": 1.2,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 5.5,
+            "length": 0.65,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 6.25,
+            "length": 1.35,
+            "midi": 64,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 8,
+            "length": 1.35,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 9.5,
+            "length": 0.65,
+            "midi": 74,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 10.25,
+            "length": 1.15,
+            "midi": 76,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 12,
+            "length": 0.7,
+            "midi": 74,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 12.75,
+            "length": 0.7,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 13.5,
+            "length": 0.48,
+            "midi": 66,
+            "voice": "glass",
+            "strength": 0.24,
+            "pan": -0.17
+          },
+          {
+            "beat": 0,
+            "length": 1.8,
+            "midi": 43,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.38
+          },
+          {
+            "beat": 4,
+            "length": 1.8,
+            "midi": 48,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.38
+          },
+          {
+            "beat": 8,
+            "length": 1.8,
+            "midi": 47,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.38
+          },
+          {
+            "beat": 12,
+            "length": 1.8,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.17,
+            "pan": -0.38
+          },
+          {
+            "beat": 0.52,
+            "length": 2.3,
+            "midi": 62,
+            "voice": "bow",
+            "strength": 0.1,
+            "pan": 0.37
+          },
+          {
+            "beat": 4.52,
+            "length": 2.3,
+            "midi": 64,
+            "voice": "bow",
+            "strength": 0.1,
+            "pan": 0.37
+          },
+          {
+            "beat": 8.52,
+            "length": 2.3,
+            "midi": 62,
+            "voice": "bow",
+            "strength": 0.1,
+            "pan": 0.37
+          },
+          {
+            "beat": 12.3,
+            "length": 2.3,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.1,
+            "pan": 0.37
+          }
+        ],
+        "ending": [
+          {
+            "beat": 14,
+            "length": 1.75,
+            "midi": 69,
+            "voice": "glass",
+            "strength": 0.26,
+            "pan": -0.12
+          },
+          {
+            "beat": 14,
+            "length": 1.85,
+            "midi": 50,
+            "voice": "wood",
+            "strength": 0.2,
+            "pan": -0.32
+          },
+          {
+            "beat": 14,
+            "length": 1.85,
+            "midi": 57,
+            "voice": "bow",
+            "strength": 0.15,
+            "pan": 0.3
+          }
+        ],
+        "finale": [
+          {
+            "beat": 14,
+            "length": 1.75,
+            "midi": 67,
+            "voice": "glass",
+            "strength": 0.26,
+            "pan": -0.12
+          },
+          {
+            "beat": 14,
+            "length": 1.85,
+            "midi": 43,
+            "voice": "wood",
+            "strength": 0.2,
+            "pan": -0.32
+          },
+          {
+            "beat": 14,
+            "length": 1.85,
+            "midi": 59,
+            "voice": "bow",
+            "strength": 0.15,
+            "pan": 0.3
+          },
+          {
+            "beat": 14,
+            "length": 1.72,
+            "midi": 62,
+            "voice": "bow",
+            "strength": 0.12,
+            "pan": 0.12
+          }
+        ]
+      }
+    ]
+  }
+}

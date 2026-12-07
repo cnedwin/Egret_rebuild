@@ -6,6 +6,7 @@
  * before. No gene is offered to every game alike.
  */
 import { GENES, classifyGenres, rankGenes } from './gameplay-genes.mjs';
+import { liveCard } from './live-insights.mjs';
 
 /** How many gene suggestions the co-director shows at once. */
 const GENE_CARDS = 2;
@@ -64,11 +65,23 @@ export function milestoneCard(project) {
   };
 }
 
-export function evaluateCoDirectorCards({ project, code = '', tuning, pins, sparks, lastAudit, tasteProfile }) {
+export function evaluateCoDirectorCards({
+  project,
+  code = '',
+  tuning,
+  pins,
+  sparks,
+  lastAudit,
+  tasteProfile,
+  live = null
+}) {
   const cards = [];
   // The game's own next step comes first, whatever the co-director's mode: it is the creator's plan, not advice.
   const next = milestoneCard(project);
   if (next) cards.push(next);
+  // What players did with the game once it was out comes next: it is evidence, not advice.
+  const played = liveCard(live);
+  if (played) cards.push(played);
   const mode = tasteProfile?.proactivityMode || 'timely';
   if (mode === 'quiet') return cards;
 

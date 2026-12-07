@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing plays every game on a phone's screen and a slow processor",
+    "body": "A playtest in Egret Wing now ends with the game at the size of a phone, held the way the game is built for, and keeps a picture of that screen for the agent and the reviewer. It then slows the processor four times, as on a low-end phone, and counts the frames the game draws. A game under 30 frames a second is sent back with what to draw less of, the reply says the measured rate, and readiness for players counts it."
+  },
+  "zh": {
+    "title": "Egret Wing 在手机屏幕和慢速处理器上试玩每个游戏",
+    "body": "现在 Egret Wing 的试玩最后会把游戏换成按设计方向握持的手机尺寸，截下画面交给 Agent 和评审。随后把处理器放慢四倍，模拟低端手机，数出游戏每秒画多少帧。低于 30 帧的游戏会被退回，并说明应该少画些什么；回复会写明测到的帧率，上线准备也会把它算进去。"
+  }
+}

@@ -7,16 +7,58 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
+import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
 import { upgradeProjectToModularTs } from './ts-modular.mjs';
 
-export const OFFICIAL_TEMPLATE_IDS = [
+/**
+ * Wing's official templates: whole games built in its studio and polished to its template standard, each the
+ * example of one of its skeletons, with a reading guide (`GUIDE.md`, `GUIDE.zh-CN.md`) and a picture of play.
+ */
+export const FEATURED_TEMPLATE_IDS = [
+  'five-lanterns',
+  'lantern-bay-market',
+  'fogharbor-lamplighter',
+  'tidelight',
+  'cloudlight-watch'
+];
+
+/** The first templates Wing shipped: small examples of a single scene, kept beside the official templates. */
+export const STARTER_TEMPLATE_IDS = [
   'starforge-saga',
   'catch-the-moon',
   'mist-ferry',
   'snow-shrine-3d',
   'astral-orbit'
 ];
+
+export const OFFICIAL_TEMPLATE_IDS = [...FEATURED_TEMPLATE_IDS, ...STARTER_TEMPLATE_IDS];
+
+/** The picture of a template's play shown on its card: the first of the pictures its last playtest kept. */
+export function templateCover(dir) {
+  const shots = path.join(dir, '.wing', 'shots');
+  try {
+    const first = fs
+      .readdirSync(shots)
+      .filter(name => /\.png$/i.test(name))
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))[0];
+    return first ? path.join(shots, first) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A template's reading guide in each language, as Markdown; empty strings for a language it lacks. */
+export function templateGuide(dir) {
+  const read = name => {
+    try {
+      return fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  return { zh: read('GUIDE.zh-CN.md'), en: read('GUIDE.md') };
+}
 
 function readJsonSafe(filePath, fallback) {
   try {
@@ -219,6 +261,7 @@ export class WorkspaceManager {
     if (fs.existsSync(backupsDir)) {
       backupCount = fs.readdirSync(backupsDir).filter(f => f.endsWith('.zip')).length;
     }
+    const official = storageSource === 'template' && OFFICIAL_TEMPLATE_IDS.includes(meta.id);
     return {
       ...meta,
       isTemplate: Boolean(isTemplate),
@@ -226,7 +269,15 @@ export class WorkspaceManager {
       storageSource,
       diskPath: dir,
       isModularTs: hasModularTs,
-      backupCount
+      backupCount,
+      // A copy of a template keeps its fields, but only the template itself is shown as one.
+      ...(official
+        ? {
+            starter: STARTER_TEMPLATE_IDS.includes(meta.id),
+            hasGuide: Boolean(templateGuide(dir).zh || templateGuide(dir).en),
+            hasCover: Boolean(templateCover(dir))
+          }
+        : {})
     };
   }
 
@@ -313,6 +364,10 @@ export class WorkspaceManager {
     const newId = slugifyId(sourceId);
     const destDir = path.join(parentRoot, newId);
     copyDirRecursiveSync(srcInfo.dir, destDir);
+    // A template carries its design in English for the repository's readers and the original in Chinese; the copy
+    // works on the original, which Wing's studio reads and keeps.
+    const chineseDesign = path.join(destDir, DESIGN_CHINESE_FILE);
+    if (fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, path.join(destDir, DESIGN_FILE));
 
     const now = new Date().toISOString();
     const cleanBaseTitle = String(srcMeta.title || sourceId).replace(/\s*·\s*副本.*$/, '');

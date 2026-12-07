@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { c, fresh } from './fixture.ts';
+import { build, type Fact } from '../src/rules.ts';
+import { report } from '../src/state.ts';
+import { fireTowers } from '../src/weapons.ts';
+import { travelTime } from '../src/fields.ts';
+
+test('冰针可对空、无视护甲；25% 霜层持续 1.6 秒，较强霜层到期后退回较弱值', () => {
+    const run = fresh(), facts: Fact[] = [];
+    const plot = c.plots[0];
+    build(run, c, plot.id, 'ice');
+    run.foes = [{ id: 91, type: 'flier', route: 'A', travel: 2, x: plot.x, z: plot.z, yaw: 0, hp: 28, maxHp: 28 }];
+    fireTowers(run, c, 0, facts);
+    const foe = run.foes[0];
+    assert.equal(foe.hp, 22);
+    assert.equal(facts.find(f => f.kind === 'frost')?.id, foe.id);
+    assert.equal(report(run).strongestSlow, .25);
+    assert.equal(foe.slows[0].remaining, 1.6);
+    assert.ok(Math.abs(travelTime(foe, .5) * c.enemies.runner.speed - .7875) < 1e-8);
+    foe.slows.push({ strength: .38, remaining: .2 });
+    assert.equal(report(run).strongestSlow, .38);
+    assert.ok(Math.abs(travelTime(foe, .4) - (.2 * .62 + .2 * .75)) < 1e-8);
+    assert.equal(report(run).strongestSlow, .25);
+    travelTime(foe, .7);
+    assert.equal(report(run).strongestSlow, 0);
+    foe.type = 'armor';
+    run.towers[0].cooldown = 0;
+    fireTowers(run, c, 0, []);
+    assert.equal(foe.hp, 16);
+});

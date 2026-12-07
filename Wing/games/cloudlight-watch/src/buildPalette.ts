@@ -1,0 +1,145 @@
+import type {Game,Wing} from './data.ts';
+import {effectiveRank, topRank, type Content, type Rank} from './content.ts';
+import {rankPrice} from './research.ts';
+import type {Run} from './state.ts';
+import {action,availability,arenaArt,bundled,panel,label,amber,muted,ivory} from './interface.ts';
+import {crownPalette} from './crownPalette.ts';
+
+const numerals=['','Ⅰ','Ⅱ','Ⅲ'];
+const tierName=(n:number)=>numerals[n] ?? String(n);
+const value=(n:number)=>String(Number(n.toFixed(2)));
+
+export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>void,refit:(level:number)=>void,crown:(id:string)=>void,close:()=>void) {
+    const back=panel(g,12,265,936,263);
+    const heading=label(g,'',27,275,22,ivory,true);
+    const detail=label(g,'',932,276,18,muted,false,'right');
+    const comparison=label(g,'',230,340,24,ivory,true);
+    const trait=label(g,'',230,379,18,muted);
+    const footer=label(g,'',175,450,17,muted);
+    const dismiss=action(g,w,w.text('close'),92,477,130,close,'text');
+    const crowns=crownPalette(g,w,c,run,show);
+    const pageSize=5;
+    let index=0;
+    const towerAtSite=()=>run.towers.find(t=>t.plot===run.selected);
+    function confirm() {
+        if (!run.selected) return;
+        if (commit.disabled) {w.ui.toast(commit.why);return;}
+        const tower=towerAtSite();
+        if(!tower) buy(c.towers[index].id);
+        else if(tower.level<topRank(c,tower.type)) refit(tower.level);
+        else if(!tower.branch && crowns.current()) crown(crowns.current()!.id);
+        else close();
+    }
+    const commit=action(g,w,w.text('build',{name:c.towers[0][w.language]}),728,477,414,confirm,'primary');
+    const page=c.towers.length>pageSize ? action(g,w,w.text('nextTowerPage'),274,477,200,()=>{
+        index=(Math.floor(index/pageSize)+1)*pageSize;
+        if(index>=c.towers.length)index=0;
+        show();
+    }):null;
+    const views=c.towers.map((type,i)=>{
+        const x=22+(i%pageSize)*184;
+        const select=()=>{if(!towerAtSite()){index=i;g.sfx.play('focus');show();}};
+        const tile=g.button(type[w.language],{x:x+89,y:369,width:178,height:94,size:21,color:0x213e4b,textColor:ivory},()=>{g.sfx.play('button');select();});
+        tile.label.x=25;
+        tile.label.y=-21;
+        const stripe=panel(g,x,322,178,4,type.accent);
+        const cost=label(g,'',x+57,373,17,muted);
+        for(const n of [cost,stripe])n.touchEnabled=false;
+        const v={type,x,tile,stripe,cost,icon:null as Awaited<ReturnType<typeof arenaArt>>};
+        void arenaArt(g,back,w.asset('card-'+type.kit)??bundled('card-'+type.kit),x+28,370,49).then(icon=>{
+            if(!icon || back.isDisposed)return;
+            v.icon=icon;
+            w.tag(icon,{id:'card-'+type.kit,label:type[w.language],role:'build-card'});
+            show();
+        });
+        return v;
+    });
+    let cardBack:Awaited<ReturnType<typeof arenaArt>>=null;
+    void arenaArt(g,back,w.asset('card-back')??bundled('card-back'),111,369,178,94).then(img=>{
+        if(!img || back.isDisposed)return;
+        cardBack=img;
+        show();
+    });
+    function show() {
+        const open=!!run.selected, tower=towerAtSite();
+        const max=!!tower && tower.level===topRank(c,tower.type);
+        const crownMode=max && c.branches.some(b=>b.tower===tower!.type);
+        const chose=crowns.show(crownMode?tower:undefined);
+        back.visible=heading.visible=detail.visible=commit.sprite.visible=open;
+        dismiss.sprite.visible=open && !tower?.branch && !(max&&!crownMode);
+        if(page)page.sprite.visible=open && !tower;
+        comparison.visible=trait.visible=open && !!tower && !crownMode;
+        footer.visible=open && (!page || !!tower);
+        if(cardBack)cardBack.visible=false;
+        views.forEach((v,i)=>{
+            const visible=open && !crownMode && (tower?v.type.id===tower.type:Math.floor(i/pageSize)===Math.floor(index/pageSize));
+            for(const n of [v.tile,v.stripe,v.cost,v.icon])if(n)n.visible=visible;
+            if(!visible)return;
+            const x=tower?22:v.x;
+            v.tile.x=v.stripe.x=x+89;
+            v.tile.touchEnabled=!tower;
+            v.cost.x=x+57;
+            if(v.icon)v.icon.x=x+28;
+            const rank=effectiveRank(c,{type:v.type.id,level:1},run.research);
+            v.cost.text=tower?w.text('levelOf',{n:tierName(tower.level)}):w.text('cost',{n:rank.price});
+            v.stripe.alpha=tower || i===index?1:.35;
+            if(cardBack && (tower||i===index)){
+                cardBack.x=x+89;
+                cardBack.visible=true;
+                const layer=v.tile.parent;
+                if(layer && cardBack.parent===layer) {
+                    const base=layer.getChildIndex(v.tile);
+                    layer.setChildIndex(cardBack,base+(layer.getChildIndex(cardBack)>base?1:0));
+                    // Show the chosen copper frame without covering the card's own label.
+                    cardBack.alpha=.27;
+                }
+            }
+        });
+        if(!open)return;
+        const type=tower?c.towers.find(t=>t.id===tower.type)!:c.towers[index];
+        const rank=effectiveRank(c,tower??{type:type.id,level:1},run.research);
+        heading.text=w.text('plotName',{n:c.plots.findIndex(p=>p.id===run.selected)+1})+' · '+(tower?type[w.language]+' '+tierName(tower.level):w.text('previewTower',{name:type[w.language]}));
+        let price=0;
+        if(!tower) {
+            price=rank.price;
+            const power=type.attack==='aura'?w.text('hintSupport',{n:Math.round(100*(rank.boost??0))}):w.text('damage',{n:value(rank.damage)});
+            const targets=type.attack==='aura'?w.text('supportAura'):type.attack==='shell'?w.text('targetGround'):w.text('targetGround')+' / '+w.text('targetAir');
+            detail.text=targets+'  ·  '+w.text('range',{n:value(rank.range)})+'  ·  '+power;
+            footer.text=type[w.language==='zh'?'traitZh':'traitEn']+(type.attack==='aura'?'':'  ·  '+w.text('reload',{n:value(rank.reload)}));
+            commit.text=w.text('build',{name:type[w.language]})+' · '+w.text('cost',{n:price});
+        } else if(crownMode && chose) {
+            detail.text=w.text(tower.branch?'lockedCrown':'chooseCrown');
+            footer.text=chose.branch[w.language]+' · '+w.text('range',{n:value(effectiveRank(c,{...tower,branch:chose.branch.id},run.research).range)});
+            price=tower.branch?0:chose.price;
+            commit.text=tower.branch?w.text('close'):w.text('chooseCrown')+' · '+w.text('cost',{n:price});
+        } else {
+            const next=max?undefined:effectiveRank(c,{type:tower.type,level:tower.level+1},run.research);
+            const compare=(n:number,m?:number)=>value(n)+(m===undefined?'':' → '+value(m));
+            const effect=(r:Rank)=>Math.round(100*(r.boost??r.slow??0));
+            comparison.text=type.attack==='aura'?w.text('hintSupport',{n:compare(effect(rank),next&&effect(next))}):
+                w.text('damage',{n:compare(rank.damage,next?.damage)});
+            trait.text=w.text('range',{n:compare(rank.range,next?.range)})+' · '+type[w.language==='zh'?'traitZh':'traitEn']
+                +(type.attack==='frost'?' '+compare(effect(rank),next&&effect(next))+'%':'');
+            detail.text=next?w.text('upgrade',{n:tierName(next.level)}):w.text('maxed');
+            price=next?rankPrice(next,run.research):0;
+            commit.text=next?detail.text+' · '+w.text('cost',{n:price}):w.text('close');
+            footer.text=w.text('sand')+' · '+run.sand;
+        }
+        availability(commit,price>run.sand?w.text('missingSand',{n:price-run.sand}):'');
+    }
+    show();
+    let lastX=NaN,lastY=NaN;
+    return {show,type:()=>c.towers[index].id,confirm,
+        focusCrown:(id:string)=>{show();crowns.focus(id);show();},
+        cycle:(d:number)=>{if(towerAtSite())crowns.cycle(d);else index=(index+d+views.length)%views.length;show();},
+        preview:()=>{
+            const {x,y}=g.pointer;
+            if(x===lastX && y===lastY)return;
+            lastX=x;lastY=y;
+            if(!run.selected || y<322 || y>416 || x<22 || x>936)return;
+            const tower=towerAtSite();
+            if(tower){if(crowns.hover(x))show();return;}
+            const i=Math.floor(index/pageSize)*pageSize+Math.floor((x-22)/184);
+            if(i<views.length && i!==index){index=i;show();}
+        }};
+}

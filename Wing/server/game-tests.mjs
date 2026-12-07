@@ -116,9 +116,19 @@ function yamlText(value) {
 export function readTap(text, { root = '', names = new Map() } = {}) {
   const lines = String(text || '').split(/\r?\n/);
   const failed = [];
+  // What a balance test measured, as it printed with `t.diagnostic('balance ' + JSON.stringify({ ... }))`.
+  const balance = [];
   let passed = 0;
   let failures = 0;
   for (let i = 0; i < lines.length; i++) {
+    const measured = /^\s*# balance (\{.*\})\s*$/.exec(lines[i]);
+    if (measured && balance.length < 8) {
+      try {
+        const value = JSON.parse(measured[1]);
+        if (value && typeof value === 'object' && !Array.isArray(value)) balance.push(value);
+      } catch {}
+      continue;
+    }
     const summary = /^# (pass|fail) (\d+)$/.exec(lines[i]);
     if (summary) {
       if (summary[1] === 'pass') passed = Number(summary[2]);
@@ -160,7 +170,7 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
     }
     failed.push({ name: result[2].trim().replace(/\\\\/g, '/'), detail: detail.filter(Boolean).join('; ') });
   }
-  return { passed, failed: failures || failed.length ? failed : [] };
+  return { passed, failed: failures || failed.length ? failed : [], ...(balance.length ? { balance } : {}) };
 }
 
 /**
@@ -245,6 +255,11 @@ design.md with its numbers: a battle's outcome, a price, a score, a level's goal
 back. They import the game's rules and state from \`src/\` by relative paths ending in \`.ts\`, and nothing of the engine,
 the view or Wing's hooks: keep the rules in modules that import no \`@egret/*\` value, as the recipes split them. Wing
 runs the tests after each milestone, with the game's files to read and nothing else, and sends you what failed.
+
+One of them is a balance test, once the game can be played to an end: it plays whole runs with the game's own AI or
+autoplay policy over a dozen seeds, through the pure rules, and asserts the targets design.md's 验收 sets (how long a
+run lasts, how often each side wins, how a resource grows). It prints what it measured, which Wing shows the creator:
+\`t.diagnostic('balance ' + JSON.stringify({ runs: 12, wins: 0.58, minutes: 4.2 }))\`.
 `;
 
 /** What the agent is told of a game's tests: none written, or the ones that failed with what they expected. */
@@ -275,6 +290,23 @@ export function testsPrompt(result, { final = false } = {}) {
 /** Whether a test run asks anything of the agent: tests that failed, none written, or none that could run. */
 export function testsWanted(result) {
   return Boolean(result && (result.error || !result.files.length || result.failed.length));
+}
+
+/** What the balance tests measured, as the creator reads it: `runs 12 · wins 0.58 · minutes 4.2`; empty without any. */
+export function balanceLine(result) {
+  const measured = result?.balance;
+  if (!measured?.length) return '';
+  const parts = measured.slice(0, 3).map(entry =>
+    Object.entries(entry)
+      .filter(([, value]) => ['number', 'string', 'boolean'].includes(typeof value))
+      .slice(0, 6)
+      .map(
+        ([key, value]) =>
+          `${key} ${typeof value === 'number' ? Math.round(value * 100) / 100 : String(value).slice(0, 20)}`
+      )
+      .join(' · ')
+  );
+  return `- **数值平衡**：${parts.join('；')}`;
 }
 
 /** What a test run reads as to the creator: `12 个全部通过`, or what failed or why none ran. */

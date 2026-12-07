@@ -6,8 +6,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { applyStudioEdit, runStudio } from '../server/game-studio.mjs';
-import { gameTestFiles, runGameTests, testsLine, testsPrompt, testsWanted } from '../server/game-tests.mjs';
+import { applyStudioEdit, prepareStudioEdit, runStudio } from '../server/game-studio.mjs';
+import {
+  balanceLine,
+  gameTestFiles,
+  runGameTests,
+  testsLine,
+  testsPrompt,
+  testsWanted
+} from '../server/game-tests.mjs';
 
 function game(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-case-'));
@@ -101,6 +108,31 @@ test('the tests read the copy of the game and nothing else, and start no process
   assert.equal(fs.existsSync(outside), false);
 });
 
+test('a balance test plays whole runs and what it measured reaches the creator', async t => {
+  const dir = game(t, {
+    'src/rules.ts': RULES,
+    'tests/balance.test.ts': [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { Army, Side, clash } from '../src/rules.ts';",
+      "test('the larger army wins about half the time over twelve seeds', t => {",
+      '  let wins = 0;',
+      '  for (let seed = 1; seed <= 12; seed++) if (clash(new Army(Side.Red, seed), new Army(Side.Blue, 6)) === Side.Red) wins++;',
+      "  t.diagnostic('balance ' + JSON.stringify({ runs: 12, redWins: wins / 12, note: 'red attacks' }));",
+      '  assert.ok(wins / 12 > 0.4 && wins / 12 < 0.7);',
+      '});',
+      "test('a second table', t => t.diagnostic('balance ' + JSON.stringify({ minutes: 4.25 })));",
+      "test('a word that is not a measurement', t => t.diagnostic('balance is good'));",
+      ''
+    ].join('\n')
+  });
+  const result = await runGameTests(dir);
+  assert.equal(result.passed, 3);
+  assert.deepEqual(result.balance, [{ runs: 12, redWins: 7 / 12, note: 'red attacks' }, { minutes: 4.25 }]);
+  assert.equal(balanceLine(result), '- **数值平衡**：runs 12 · redWins 0.58 · note red attacks；minutes 4.25');
+  assert.equal(balanceLine({ files: ['x'], passed: 1, failed: [] }), '');
+});
+
 test('a game without tests is asked for them, and one whose tests cannot load says why', async t => {
   const none = game(t, { 'src/main.ts': 'export const x = 1;\n' });
   const empty = await runGameTests(none);
@@ -126,23 +158,91 @@ test('a game without tests is asked for them, and one whose tests cannot load sa
 test("an edit's tests and design come back to the game with its modules", t => {
   const target = game(t, {
     'src/main.ts': 'export const a = 1;\n',
-    'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n"
+    'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n",
+    'checks/phone.mjs': 'console.log("old");\n',
+    'tools/stale.mjs': 'console.log("stale");\n',
+    'types/egret/engine.d.ts': 'export {};\n'
   });
+  // The game's own scripts come back with its modules; the engine's declarations Wing writes into types/ do not.
   const copy = game(t, {
     'src/main.ts': 'export const a = 2;\n',
     'tests/rules.test.ts': "import test from 'node:test';\ntest('a rule', () => {});\n",
-    'design.md': '## 玩法\n\n新的规则。\n'
+    'design.md': '## 玩法\n\n新的规则。\n',
+    'checks/phone.mjs': 'console.log("fixed");\n',
+    'tools/prepare.mjs': 'console.log("new");\n',
+    'types/egret/engine.d.ts': 'export declare const changed: 1;\n'
   });
   const { changed } = applyStudioEdit({ dir: copy, target, previewId: 'p', projectId: 'q' });
   assert.deepEqual(changed.map(entry => entry.file).sort(), [
+    'checks/phone.mjs',
     'design.md',
     'src/main.ts',
     'tests/old.test.ts',
-    'tests/rules.test.ts'
+    'tests/rules.test.ts',
+    'tools/prepare.mjs',
+    'tools/stale.mjs'
   ]);
+  assert.equal(fs.readFileSync(path.join(target, 'checks', 'phone.mjs'), 'utf8'), 'console.log("fixed");\n');
+  assert.ok(!fs.existsSync(path.join(target, 'tools', 'stale.mjs')));
+  assert.equal(fs.readFileSync(path.join(target, 'types', 'egret', 'engine.d.ts'), 'utf8'), 'export {};\n');
   assert.equal(changed.find(entry => entry.file === 'tests/old.test.ts').deltaSummary, '已删除');
   assert.deepEqual(gameTestFiles(target), ['tests/rules.test.ts']);
   assert.equal(fs.readFileSync(path.join(target, 'design.md'), 'utf8'), '## 玩法\n\n新的规则。\n');
+});
+
+test("an edit's slots come back to the game's own wing.game.json, and a picture it removed leaves the game", async t => {
+  const declared = [
+    { id: 'lamp-lit', kind: 'sprite2d', label: '亮灯', file: 'assets/lamp-lit.png' },
+    { id: 'lamp-unlit', kind: 'sprite2d', label: '暗灯', file: 'assets/lamp-unlit.png' }
+  ];
+  const target = game(t, {
+    'src/main.ts': "wing.slot2d('lamp-lit');\n",
+    'assets/lamp-lit.png': 'lit',
+    'assets/lamp-unlit.png': 'unlit',
+    'wing.game.json': JSON.stringify({ title: '灯湾', summary: '一条夜市街', genes: ['g'], slots: declared }, null, 2)
+  });
+  const live = declared.map(({ file, ...slot }) => ({ ...slot, url: `/games-live/q/${file}` }));
+  const edit = async (change = () => {}) => {
+    const work = game(t, {});
+    await prepareStudioEdit({
+      dir: work,
+      source: target,
+      previewId: 'p',
+      projectId: 'q',
+      slots: live,
+      title: '灯湾',
+      request: '整理'
+    });
+    change(work);
+    return applyStudioEdit({ dir: work, target, previewId: 'p', projectId: 'q' });
+  };
+  // An edit that leaves the slots and the pictures alone leaves the game's own file as it was.
+  const before = fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8');
+  await edit();
+  assert.equal(fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8'), before);
+  // The agent drops the picture no screen shows, with its slot, and declares a sound; the creator puts a picture
+  // into the game while it works.
+  const { changed } = await edit(work => {
+    fs.rmSync(path.join(work, 'assets', 'lamp-unlit.png'));
+    const shown = JSON.parse(fs.readFileSync(path.join(work, 'wing.game.json'), 'utf8'));
+    shown.slots = [
+      ...shown.slots.filter(slot => slot.id !== 'lamp-unlit'),
+      { id: 'sfx-water', kind: 'audio_sfx', label: '水声' }
+    ];
+    fs.writeFileSync(path.join(work, 'wing.game.json'), JSON.stringify(shown));
+    fs.writeFileSync(path.join(target, 'assets', 'banner.png'), 'banner');
+  });
+  assert.deepEqual(fs.readdirSync(path.join(target, 'assets')).sort(), ['banner.png', 'lamp-lit.png']);
+  const own = JSON.parse(fs.readFileSync(path.join(target, 'wing.game.json'), 'utf8'));
+  assert.equal(own.summary, '一条夜市街');
+  assert.deepEqual(own.genes, ['g']);
+  assert.deepEqual(own.slots, [
+    { id: 'lamp-lit', kind: 'sprite2d', label: '亮灯', file: 'assets/lamp-lit.png' },
+    { id: 'sfx-water', kind: 'audio_sfx', label: '水声' }
+  ]);
+  assert.equal(changed.find(entry => entry.file === 'assets/lamp-unlit.png')?.deltaSummary, '已删除');
+  assert.ok(changed.some(entry => entry.file === 'wing.game.json' && entry.addedLines > 0));
+  assert.ok(!changed.some(entry => entry.file === 'assets/banner.png'));
 });
 
 test('a studio game is asked to test its rules after a milestone, and to fix the rules its tests find wrong', async t => {
@@ -210,10 +310,22 @@ test('a studio game is asked to test its rules after a milestone, and to fix the
         ? 'no tests'
         : /^Wing ran the game's tests/.test(prompt)
           ? 'tests failed'
-          : 'plan');
-  // The core is asked for its tests, which then find its tie rule wrong; the last milestone's checks send that back.
-  assert.deepEqual(asked.map(kind), ['plan', 'design', 'MILESTONE 1', 'no tests', 'MILESTONE 2', 'tests failed']);
-  assert.match(asked.at(-1), /once more: 2 passed, 1 failed\.\n- a tie goes to the defender/);
+          : /^Wing checked the game against what a game ready for players has/.test(prompt)
+            ? 'ready'
+            : 'plan');
+  // The core is asked for its tests, which then find its tie rule wrong; the last milestone's checks send that back,
+  // and the whole game is then asked for what a game ready for players has.
+  assert.deepEqual(asked.map(kind), [
+    'plan',
+    'design',
+    'MILESTONE 1',
+    'no tests',
+    'MILESTONE 2',
+    'tests failed',
+    'ready'
+  ]);
+  assert.match(asked.at(-2), /once more: 2 passed, 1 failed\.\n- a tie goes to the defender/);
+  assert.match(asked.at(-1), /- 数值平衡测试: no test prints a balance measurement/);
   assert.equal(outcome.tests.passed, 3);
   assert.deepEqual(outcome.tests.failed, []);
   assert.equal(testsLine(outcome.tests), '- **规则测试**：3 个全部通过（1 个文件）');

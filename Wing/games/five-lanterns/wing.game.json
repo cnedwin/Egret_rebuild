@@ -1,0 +1,564 @@
+{
+  "title": "五行照夜",
+  "subtitle": "借炉桥一盏火，照亮渡口的水路。",
+  "controls": "拖动或点两颗相邻珠，点手牌后再点一次施放。方向键和回车可换珠，1–6 选牌，空格收手。",
+  "summary": "沿炉桥、叠瓦关、无月渡连战三位守关人。前两关各取一张传承并续上灯火，在无月渡拼出最后一手，三盏灯照船靠岸。",
+  "genre": "match-cards",
+  "genes": [
+    {
+      "id": "pick-of-three",
+      "why": "炉桥与叠瓦关各留三张传承，选中的牌随阿照走到无月渡。"
+    },
+    {
+      "id": "telegraphs",
+      "why": "看见守关人的出招意图后，可以抢色或留盾。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "bg-furnace",
+      "label": "炉桥夜景",
+      "prompt": "夜色中的砖拱炉桥与河心火光。",
+      "kind": "sprite2d",
+      "file": "assets/bg-furnace.png"
+    },
+    {
+      "id": "actor-keeper",
+      "label": "守灯人阿照",
+      "kind": "spine2d",
+      "prompt": "朱衣绾髻的守灯人，手挑铜灯，可替换骨骼槽。",
+      "file": "assets/actor-keeper.png"
+    },
+    {
+      "id": "actor-smith",
+      "label": "退火匠",
+      "kind": "spine2d",
+      "prompt": "后束白发的老铁匠，灰眉黑围裙，手持铁钳。",
+      "file": "assets/actor-smith.png"
+    },
+    {
+      "id": "tile-fire",
+      "label": "朱砂焰",
+      "prompt": "朱砂焰，火系木刻漆珠。",
+      "kind": "sprite2d",
+      "file": "assets/tile-fire.png"
+    },
+    {
+      "id": "tile-earth",
+      "label": "方玺",
+      "prompt": "方玺，土系木刻漆珠。",
+      "kind": "sprite2d",
+      "file": "assets/tile-earth.png"
+    },
+    {
+      "id": "tile-metal",
+      "label": "菱刃",
+      "prompt": "菱刃，金系木刻漆珠。",
+      "kind": "sprite2d",
+      "file": "assets/tile-metal.png"
+    },
+    {
+      "id": "tile-water",
+      "label": "水滴",
+      "prompt": "水滴，水系木刻漆珠。",
+      "kind": "sprite2d",
+      "file": "assets/tile-water.png"
+    },
+    {
+      "id": "tile-wood",
+      "label": "双叶",
+      "prompt": "双叶，木系木刻漆珠。",
+      "kind": "sprite2d",
+      "file": "assets/tile-wood.png"
+    },
+    {
+      "id": "card-spark",
+      "label": "灯花",
+      "prompt": "灯花的金线套色木刻牌面。",
+      "kind": "sprite2d",
+      "file": "assets/card-spark.png"
+    },
+    {
+      "id": "card-rampart",
+      "label": "垒石",
+      "prompt": "垒石的金线套色木刻牌面。",
+      "kind": "sprite2d",
+      "file": "assets/card-rampart.png"
+    },
+    {
+      "id": "card-shear",
+      "label": "剪铁",
+      "prompt": "剪铁的金线套色木刻牌面。",
+      "kind": "sprite2d",
+      "file": "assets/card-shear.png"
+    },
+    {
+      "id": "card-spring",
+      "label": "引泉",
+      "prompt": "引泉的金线套色木刻牌面。",
+      "kind": "sprite2d",
+      "file": "assets/card-spring.png"
+    },
+    {
+      "id": "card-shoot",
+      "label": "新梢",
+      "prompt": "新梢的金线套色木刻牌面。",
+      "kind": "sprite2d",
+      "file": "assets/card-shoot.png"
+    },
+    {
+      "id": "board-tray",
+      "label": "榆木棋匣",
+      "prompt": "铜钉黑木棋匣。",
+      "kind": "sprite2d",
+      "file": "assets/board-tray.png"
+    },
+    {
+      "id": "card-back",
+      "label": "灯纹牌背",
+      "prompt": "水纹铜灯深蓝牌背。",
+      "kind": "sprite2d",
+      "file": "assets/card-back.png"
+    },
+    {
+      "id": "icon-lamp",
+      "label": "炉桥灯记",
+      "prompt": "灯火通明的小航灯。",
+      "kind": "sprite2d",
+      "file": "assets/icon-lamp.png"
+    },
+    {
+      "id": "icon-shield",
+      "label": "叠瓦盾",
+      "prompt": "铜边护盾。",
+      "kind": "sprite2d",
+      "file": "assets/icon-shield.png"
+    },
+    {
+      "id": "sfx-select",
+      "label": "取牌与点珠",
+      "kind": "audio_sfx",
+      "sounds": [
+        "select"
+      ]
+    },
+    {
+      "id": "sfx-return",
+      "label": "退回与缺能",
+      "kind": "audio_sfx",
+      "sounds": [
+        "return"
+      ]
+    },
+    {
+      "id": "sfx-swap",
+      "label": "漆珠换位",
+      "kind": "audio_sfx",
+      "sounds": [
+        "swap"
+      ]
+    },
+    {
+      "id": "sfx-match",
+      "label": "三珠合鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "match"
+      ]
+    },
+    {
+      "id": "sfx-energy",
+      "label": "同色入印",
+      "kind": "audio_sfx",
+      "sounds": [
+        "energy"
+      ]
+    },
+    {
+      "id": "sfx-shuffle",
+      "label": "重排盘面",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shuffle"
+      ]
+    },
+    {
+      "id": "sfx-card",
+      "label": "发牌翻纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "card"
+      ]
+    },
+    {
+      "id": "sfx-cast",
+      "label": "挥牌",
+      "kind": "audio_sfx",
+      "sounds": [
+        "cast"
+      ]
+    },
+    {
+      "id": "sfx-guard",
+      "label": "叠盾",
+      "kind": "audio_sfx",
+      "sounds": [
+        "guard"
+      ]
+    },
+    {
+      "id": "sfx-hit",
+      "label": "击中",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit"
+      ]
+    },
+    {
+      "id": "sfx-turn",
+      "label": "交权",
+      "kind": "audio_sfx",
+      "sounds": [
+        "turn",
+        "turn-back"
+      ]
+    },
+    {
+      "id": "sfx-win",
+      "label": "灯亮",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ]
+    },
+    {
+      "id": "sfx-loss",
+      "label": "熄灯",
+      "kind": "audio_sfx",
+      "sounds": [
+        "loss"
+      ]
+    },
+    {
+      "id": "theme-bgm",
+      "label": "全程配乐替换",
+      "kind": "audio_bgm"
+    },
+    {
+      "id": "theme-hearth",
+      "label": "炉桥 · 灯下拨弦",
+      "kind": "audio_bgm",
+      "file": "assets/theme-hearth.wav"
+    },
+    {
+      "id": "theme-stone",
+      "label": "叠瓦关 · 瓦鼓",
+      "kind": "audio_bgm",
+      "file": "assets/theme-stone.wav"
+    },
+    {
+      "id": "theme-tide",
+      "label": "无月渡 · 箫与水鼓",
+      "kind": "audio_bgm",
+      "file": "assets/theme-tide.wav"
+    },
+    {
+      "id": "theme-choice",
+      "label": "灯下择牌 · 三声泛音",
+      "kind": "audio_bgm",
+      "file": "assets/theme-choice.wav"
+    },
+    {
+      "id": "theme-home",
+      "label": "渡船靠岸 · 归航",
+      "kind": "audio_bgm",
+      "file": "assets/theme-home.wav"
+    },
+    {
+      "id": "theme-ash",
+      "label": "灯火熄灭 · 落水",
+      "kind": "audio_bgm",
+      "file": "assets/theme-ash.wav"
+    },
+    {
+      "id": "voice-keeper-start",
+      "label": "阿照 · 起行",
+      "kind": "audio_voice",
+      "line": "借一点火。",
+      "prompt": "年轻女声，沉稳而亲切。"
+    },
+    {
+      "id": "voice-smith-start",
+      "label": "退火匠 · 迎战",
+      "kind": "audio_voice",
+      "line": "火色正好。",
+      "prompt": "年长男子，粗哑，带笑。"
+    },
+    {
+      "id": "card-embers",
+      "label": "双烬",
+      "kind": "sprite2d",
+      "file": "assets/card-embers.png",
+      "prompt": "双烬，两颗炭火前后弹出。"
+    },
+    {
+      "id": "card-flare",
+      "label": "烈照",
+      "kind": "sprite2d",
+      "file": "assets/card-flare.png",
+      "prompt": "烈照，一束贯穿桥洞的炉焰。"
+    },
+    {
+      "id": "card-echo",
+      "label": "回山",
+      "kind": "sprite2d",
+      "file": "assets/card-echo.png",
+      "prompt": "回山，瓦盾弹回一道敲击波。"
+    },
+    {
+      "id": "card-mountain",
+      "label": "负岳",
+      "kind": "sprite2d",
+      "file": "assets/card-mountain.png",
+      "prompt": "负岳，肩扛整片飞檐的石影。"
+    },
+    {
+      "id": "card-edge",
+      "label": "听锷",
+      "kind": "sprite2d",
+      "file": "assets/card-edge.png",
+      "prompt": "听锷，缺口上的剑锷响出三道白纹。"
+    },
+    {
+      "id": "card-cleave",
+      "label": "断铸",
+      "kind": "sprite2d",
+      "file": "assets/card-cleave.png",
+      "prompt": "断铸，裂成两半的厚铁范。"
+    },
+    {
+      "id": "card-shoal",
+      "label": "寒汀",
+      "kind": "sprite2d",
+      "file": "assets/card-shoal.png",
+      "prompt": "寒汀，低滩青石凝了一道霜边。"
+    },
+    {
+      "id": "card-sluice",
+      "label": "封渡",
+      "kind": "sprite2d",
+      "file": "assets/card-sluice.png",
+      "prompt": "封渡，两颗水珠被同一道闸门锁在一起。"
+    },
+    {
+      "id": "card-rings",
+      "label": "年轮",
+      "kind": "sprite2d",
+      "file": "assets/card-rings.png",
+      "prompt": "年轮，半圈木纹里浮出新叶。"
+    },
+    {
+      "id": "card-return",
+      "label": "春还",
+      "kind": "sprite2d",
+      "file": "assets/card-return.png",
+      "prompt": "春还，枯枝在灯火边返青。"
+    },
+    {
+      "id": "icon-drop",
+      "kind": "sprite2d",
+      "file": "assets/icon-drop.png",
+      "label": "六刻落印",
+      "prompt": "六刻铜环与纸角，标记临牌及掉牌进度。"
+    },
+    {
+      "id": "icon-counter",
+      "kind": "sprite2d",
+      "file": "assets/icon-counter.png",
+      "label": "反击",
+      "prompt": "沿瓦沿返回的铜箭，标出反击数值。"
+    },
+    {
+      "id": "icon-chill",
+      "kind": "sprite2d",
+      "file": "assets/icon-chill.png",
+      "label": "寒意",
+      "prompt": "白纹包围蓝水珠，标出下击减伤。"
+    },
+    {
+      "id": "icon-growth",
+      "kind": "sprite2d",
+      "file": "assets/icon-growth.png",
+      "label": "成长",
+      "prompt": "三节新绿枝条，配成长层数。"
+    },
+    {
+      "id": "sfx-drop",
+      "label": "临牌落入",
+      "kind": "audio_sfx",
+      "sounds": [
+        "drop"
+      ]
+    },
+    {
+      "id": "sfx-grow",
+      "label": "生长与回复",
+      "kind": "audio_sfx",
+      "sounds": [
+        "grow"
+      ]
+    },
+    {
+      "id": "sfx-shift",
+      "label": "水珠改色",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shift"
+      ]
+    },
+    {
+      "id": "sfx-break",
+      "label": "破盾暴击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "break"
+      ]
+    },
+    {
+      "id": "sfx-counter",
+      "label": "瓦盾回响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "counter"
+      ]
+    },
+    {
+      "id": "actor-joints",
+      "label": "四人骨骼附件",
+      "kind": "sprite2d",
+      "file": "assets/actor-joints.png",
+      "prompt": "阿照、退火匠、砌关婆、听潮客分别装配的脸、袖、手、灯穗、铁钳、瓦盾和船桨。"
+    },
+    {
+      "id": "icon-origin",
+      "label": "剑盾同源",
+      "prompt": "铜盾与象牙色菱剑的双牌印记。",
+      "kind": "sprite2d",
+      "file": "assets/icon-origin.png"
+    },
+    {
+      "id": "icon-chain",
+      "label": "潮焰连锁",
+      "prompt": "靛蓝水浪与朱砂火焰相扣的双牌印记。",
+      "kind": "sprite2d",
+      "file": "assets/icon-chain.png"
+    },
+    {
+      "id": "icon-intent",
+      "label": "守关铜签",
+      "prompt": "半开的铜签夹夹着一枚已亮出的招式签。",
+      "kind": "sprite2d",
+      "file": "assets/icon-intent.png"
+    },
+    {
+      "id": "sfx-link",
+      "label": "生克与羁绊",
+      "kind": "audio_sfx",
+      "sounds": [
+        "link"
+      ]
+    },
+    {
+      "id": "bg-tilegate",
+      "label": "叠瓦关",
+      "prompt": "灰紫夜色间的弧形瓦墙与石闸。",
+      "kind": "sprite2d",
+      "file": "assets/bg-tilegate.png"
+    },
+    {
+      "id": "bg-ferry",
+      "label": "无月渡",
+      "prompt": "墨蓝夜水、系缆木桩与候渡乌篷船。",
+      "kind": "sprite2d",
+      "file": "assets/bg-ferry.png"
+    },
+    {
+      "id": "bg-arrival",
+      "label": "三灯靠岸",
+      "prompt": "三盏引航灯沿岸排列，照亮回航的渡舟。",
+      "kind": "sprite2d",
+      "file": "assets/bg-arrival.png"
+    },
+    {
+      "id": "actor-mason",
+      "label": "砌关婆",
+      "prompt": "灰髻赭衣，瓦盾随前臂抬起，可替换骨骼槽。",
+      "kind": "spine2d",
+      "file": "assets/actor-mason.png"
+    },
+    {
+      "id": "actor-boatman",
+      "label": "听潮客",
+      "prompt": "低笠蓑肩，持蓝绳船桨，可替换骨骼槽。",
+      "kind": "spine2d",
+      "file": "assets/actor-boatman.png"
+    },
+    {
+      "id": "voice-keeper-win",
+      "kind": "audio_voice",
+      "label": "阿照 · 三灯靠岸",
+      "line": "看得见岸了。",
+      "prompt": "年轻女声，轻缓释然。"
+    },
+    {
+      "id": "voice-smith-hit",
+      "kind": "audio_voice",
+      "label": "退火匠 · 首次被克制",
+      "line": "好一朵灯花！",
+      "prompt": "老铁匠沙哑含笑。"
+    },
+    {
+      "id": "voice-mason-start",
+      "kind": "audio_voice",
+      "label": "砌关婆 · 入场",
+      "line": "看仔细这一层。",
+      "prompt": "沉稳厚实的老年女声。"
+    },
+    {
+      "id": "voice-mason-shield",
+      "kind": "audio_voice",
+      "label": "砌关婆 · 首次架盾",
+      "line": "瓦要咬住瓦。",
+      "prompt": "老年女声短促有力。"
+    },
+    {
+      "id": "voice-boat-start",
+      "kind": "audio_voice",
+      "label": "听潮客 · 入场",
+      "line": "听水走。",
+      "prompt": "渡船人低沉缓慢的声音。"
+    },
+    {
+      "id": "voice-boat-shift",
+      "kind": "audio_voice",
+      "label": "听潮客 · 首次改盘",
+      "line": "水路换了。",
+      "prompt": "渡船人压低尾音。"
+    },
+    {
+      "id": "actor",
+      "label": "角色立绘",
+      "kind": "spine2d",
+      "prompt": "夜航木版套色风格的半身角色，脸、袖、手与持物分层，供呼吸和出招动作使用。"
+    },
+    {
+      "id": "sfx-generation",
+      "label": "五行相生铃",
+      "kind": "audio_sfx",
+      "sounds": [
+        "generation"
+      ],
+      "prompt": "五声依次拨响，末音如铜铃留韵。"
+    }
+  ]
+}

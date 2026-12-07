@@ -12,31 +12,52 @@ import path from 'node:path';
 /** The file of a game's design, beside its `plan.json`. */
 export const DESIGN_FILE = 'design.md';
 
-/** The sections a design holds, in order, each with what it says. */
+/**
+ * The Chinese edition of a design whose `design.md` is in English. Wing's studio writes a game's design in Chinese;
+ * an official template, held to the repository's two languages, carries that original here and an English edition
+ * as its `design.md`, and a creator's copy of the template takes the original back as its own design.
+ */
+export const DESIGN_CHINESE_FILE = 'design.zh-CN.md';
+
+/**
+ * The sections a design holds, in order, each with what it says. A heading names its section in Chinese, as Wing's
+ * studio writes it, or in English (`english`), as a template's English edition does.
+ */
 export const DESIGN_SECTIONS = [
   {
     heading: '玩法',
+    english: 'Play',
     what: 'the core loop, every rule with its numbers, the controls, how the player wins and loses, and how the other side plays'
   },
   {
     heading: '内容',
+    english: 'Content',
     what: 'every kind of content the game holds when it is done, by the table of tables.json that holds it: its rows to come, how many, and what makes each different'
   },
   {
     heading: '画面',
+    english: 'Screens',
     what: 'every screen and the way between them, from the title to the end: what each shows, what the player does there'
   },
   {
+    heading: '界面',
+    english: 'Interface',
+    what: "the interface: first the tokens of the game's look, drawn from the style of its art (the palette by role, primary, secondary, danger and surface with the colour of the words on each; the sizes of display, title, body and caption words; the corner radius; the heights of primary and secondary buttons), which the game gives `wing.ui.theme`; then for every screen of `## 画面` a line `- <screen>：主操作 <the one action to take next>；次要 <the other actions>；先看 <what the eye meets first, then second>`, as `.wing/studio/engine/ui-patterns.md` shows"
+  },
+  {
     heading: '美术',
+    english: 'Art',
     what: 'the style in a sentence, then every picture or model the game shows as a line `- <slot id>：<what it shows>`: each person, creature, item, place, icon and backdrop of the content, not a sample of them'
   },
   {
     heading: '声音',
+    english: 'Sound',
     what: 'the music of each mood and every sound as a line `- <name>：<when it plays>`'
   },
   {
     heading: '验收',
-    what: 'for each system of plan.json, by its name: what the player does and sees when it works, and the value of the state that shows it'
+    english: 'Acceptance',
+    what: "for each system of plan.json, by its name: what the player does and sees when it works, and the value of the state that shows it; then the balance targets a balance test holds the game to: how long a run lasts, how often each side wins, how the game's resources grow"
   }
 ];
 
@@ -50,11 +71,14 @@ export function designTaskSection() {
   ].join('\n');
 }
 
-/** The sections of a design as `{ heading: body }`, with the headings it holds; null when there is no design. */
-export function readDesign(dir) {
+/**
+ * The sections of a design as `{ heading: body }`, keyed by their Chinese headings, with the headings it holds; null
+ * when there is no design. `file` reads a template's Chinese edition.
+ */
+export function readDesign(dir, file = DESIGN_FILE) {
   let text;
   try {
-    text = fs.readFileSync(path.join(dir, DESIGN_FILE), 'utf8');
+    text = fs.readFileSync(path.join(dir, file), 'utf8');
   } catch {
     return null;
   }
@@ -63,7 +87,11 @@ export function readDesign(dir) {
   for (const line of text.split(/\r?\n/)) {
     const heading = /^##\s+(.+?)\s*#*\s*$/.exec(line);
     if (heading) {
-      current = DESIGN_SECTIONS.find(section => heading[1].includes(section.heading))?.heading || null;
+      current =
+        DESIGN_SECTIONS.find(
+          section =>
+            heading[1].includes(section.heading) || new RegExp(`^${section.english}\\b`, 'i').test(heading[1].trim())
+        )?.heading || null;
       if (current && !(current in sections)) sections[current] = '';
       continue;
     }
@@ -74,7 +102,30 @@ export function readDesign(dir) {
 
 /** The lines of a section that list one thing each: `- ` or `* ` or `1. ` items. */
 function items(body = '') {
-  return body.split('\n').filter(line => /^\s*(?:[-*]|\d+[.)])\s+\S/.test(line));
+  const found = [];
+  let header = true;
+  for (const line of body.split('\n')) {
+    if (/^\s*(?:[-*]|\d+[.)])\s+\S/.test(line)) {
+      found.push(line);
+      continue;
+    }
+    // A table lists one thing a row, after its header: `| map-china | 地图 |` reads as `- map-china：地图`.
+    if (!/^\s*\|/.test(line)) {
+      header = true;
+      continue;
+    }
+    if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line)) continue;
+    if (header) {
+      header = false;
+      continue;
+    }
+    const cells = line
+      .split('|')
+      .map(cell => cell.trim())
+      .filter(Boolean);
+    if (cells.length) found.push(`- ${cells[0]}：${cells.slice(1).join('，')}`);
+  }
+  return found;
 }
 
 /** How much a section says, in characters that are not space or markup. */
@@ -83,7 +134,7 @@ function substance(body = '') {
 }
 
 /** The least a section says before Wing calls it thin. */
-const LEAST = { 玩法: 120, 内容: 60, 画面: 60, 美术: 40, 声音: 20, 验收: 40 };
+const LEAST = { 玩法: 120, 内容: 60, 画面: 60, 界面: 60, 美术: 40, 声音: 20, 验收: 40 };
 
 /** The least pictures and sounds a design lists before Wing asks for the rest. */
 const LEAST_ART = 4;
@@ -175,8 +226,8 @@ export function undrawnArtPrompt(ids) {
 }
 
 /** What a design holds, for the reply: its sections, pictures, sounds and checks. Null when there is none. */
-export function designSummary(dir) {
-  const design = readDesign(dir);
+export function designSummary(dir, file = DESIGN_FILE) {
+  const design = readDesign(dir, file);
   if (!design) return null;
   return {
     sections: DESIGN_SECTIONS.filter(section => section.heading in design).length,

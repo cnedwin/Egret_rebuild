@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
+import { ICON_SLOT } from './release-kit.mjs';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -341,15 +342,30 @@ function joinedKinds(text) {
   return kinds;
 }
 
+/** Every word the cells of a game's tables hold, at any depth; empty without tables. */
+function tableWords(tables) {
+  const words = new Set();
+  const visit = value => {
+    if (typeof value === 'string') words.add(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(tables);
+  return words;
+}
+
 /**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
  * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
  * `wing.asset`, by its id or through a helper that names it, keeps its kind. A slot is used by its own name, as the
  * slot of a kind whose things the code names (`city` for `'city-' + city.id`), or as one of the things of a kind the
- * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code names, and a slot
- * the code uses without declaring it is added, a kind's under the kind's name.
+ * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code or the game's
+ * `tables` name, and a slot the code uses without declaring it is added, a kind's under the kind's name.
  */
-export function reconcileSlots(slots, code, mode) {
+export function reconcileSlots(slots, code, mode, tables = null) {
+  // A sound a row of the tables names is played by that row: a night market's three preparers each had their own
+  // sound, played from the preparer's row, and the slot that replaced all three had been dropped.
+  const tabled = tableWords(tables);
   // What a comment says is no use of a slot or a sound.
   const text = withoutComments(String(code ?? ''));
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
@@ -369,8 +385,9 @@ export function reconcileSlots(slots, code, mode) {
     if (unread('slot3d') && kind === 'model3d' && named(id)) return 'model3d';
     if (unread('slot2d') && kind !== 'model3d' && named(id)) return kind === 'spine2d' ? 'spine2d' : 'sprite2d';
     // Code that reaches its pictures through a helper, as `picture('city', …)` calling `wing.asset(id)`, names the
-    // slot as a word of its own.
-    return /\.asset(?:\?\.)?\(/.test(text) && quoted(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
+    // slot as a word of its own, or builds its name: a card game drew `art.picture(ui, 'card-' + card.id, …)`, and
+    // its fifteen cards, five tiles and four icons had lost their slots.
+    return /\.asset(?:\?\.)?\(/.test(text) && named(id) ? (kind === 'model3d' ? 'model3d' : 'sprite2d') : null;
   };
   const kept = [];
   for (const slot of normalizeSlots(slots, mode)) {
@@ -380,7 +397,11 @@ export function reconcileSlots(slots, code, mode) {
       if (quoted(slot.id) || said.some(call => slotReached(slot.id, call))) kept.push(slot);
     } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
-      if (sounds.some(quoted)) kept.push(slot);
+      if (sounds.some(sound => quoted(sound) || tabled.has(sound))) kept.push(slot);
+    } else if (ICON_SLOT.test(slot.id) && slot.kind !== 'model3d') {
+      // The store icon is the export's and the store page's, not the game's: a puzzle drew its icon and named it in
+      // no code, and the slot that let the creator replace it had been dropped.
+      kept.push({ ...slot, kind: 'sprite2d' });
     } else {
       const used = usedAs(slot.id, slot.kind);
       if (used) kept.push({ ...slot, kind: used === 'sprite2d' && slot.kind === 'spine2d' ? 'spine2d' : used });
@@ -447,6 +468,38 @@ function readRevision(dir, rev) {
   return revisions.find(r => r.revision === Number(rev));
 }
 
+/**
+ * What a game's own screens need of its folder beyond its tables: its title, the language it is written in first
+ * (`language` of wing.game.json, Chinese unless it says English) and who made its art, for the credits.
+ */
+export function bootMeta(dir, slots = []) {
+  const read = name => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  const meta = read('wing.project.json');
+  const game = read('wing.game.json');
+  const artBy = [
+    ...new Set(
+      (Array.isArray(slots) ? slots : [])
+        .map(slot =>
+          String(slot?.lastProvider ?? '')
+            .trim()
+            .slice(0, 40)
+        )
+        .filter(Boolean)
+    )
+  ].slice(0, 3);
+  return {
+    title: String(meta.title || game.title || ''),
+    language: game.language === 'en' || meta.language === 'en' ? 'en' : 'zh',
+    artBy
+  };
+}
+
 export function projectBoot(dir, projectId, revision) {
   function read(name, fallback) {
     const file = projectFile(dir, name);
@@ -465,7 +518,8 @@ export function projectBoot(dir, projectId, revision) {
     sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
-    seed: 'wing-' + projectId
+    seed: 'wing-' + projectId,
+    ...bootMeta(dir, slots.slots)
   };
 }
 

@@ -1,0 +1,1131 @@
+{
+  "title": "雾港借火人",
+  "subtitle": "为末班渡船守一盏灯。",
+  "controls": "用方向键、WASD、手柄或拖动屏幕左半侧走位，兵器自动攻击。升级时轻点牌面、按 1～3 或用方向键和确认键选择。营地可强化工位、雇用角色和购入海图。",
+  "summary": "背起雾港最后的活火，在十分钟内打通精英封锁、击退无声钟鲸，为渡船引路。八件武器与八种被动可配成八种超武。三名借火人可在两座港区出航，带回的港币用于八项永久强化。",
+  "genre": "survivors",
+  "genes": [
+    {
+      "id": "pick-of-three",
+      "why": "回收盐星后在三张灯具图纸中取一张。"
+    },
+    {
+      "id": "telegraphs",
+      "why": "盐蛾展翅先示警，来敌方向可以预读。"
+    },
+    {
+      "id": "boss-finale",
+      "why": "最后一分钟与无声钟鲸交锋，读懂扫线、呼吸环与侧翻，赶在渡船靠岸前击退它。"
+    },
+    {
+      "id": "upgrade-shop",
+      "why": "用结算所得购买八种五级永久强化。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "front-pier",
+      "label": "雾港灯棚外的候船栈桥",
+      "kind": "sprite2d",
+      "file": "assets/front-pier.png",
+      "prompt": "雾港套色木刻，雾港灯棚外的候船栈桥，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "bank-floor",
+      "label": "折尺雾堤内圈的潮泥与舟痕",
+      "kind": "sprite2d",
+      "file": "assets/bank-floor.png",
+      "prompt": "雾港套色木刻，折尺雾堤内圈的潮泥与舟痕，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "hero-cen",
+      "label": "背分线盘的黄斗篷校灯师岑灯",
+      "kind": "sprite2d",
+      "file": "assets/hero-cen.png",
+      "prompt": "雾港套色木刻，背分线盘的黄斗篷校灯师岑灯，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "foe-moth",
+      "label": "双翼如碎盐的飞蛾",
+      "kind": "sprite2d",
+      "file": "assets/foe-moth.png",
+      "prompt": "雾港套色木刻，双翼如碎盐的飞蛾，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "gem-salt",
+      "label": "内透冷光的单尖盐星",
+      "kind": "sprite2d",
+      "file": "assets/gem-salt.png",
+      "prompt": "雾港套色木刻，内透冷光的单尖盐星，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "mark-station",
+      "label": "嵌在海床的铜制校灯台",
+      "kind": "sprite2d",
+      "file": "assets/mark-station.png",
+      "prompt": "雾港套色木刻，嵌在海床的铜制校灯台，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "mark-post",
+      "label": "盘着断缆的潮湿木桩",
+      "kind": "sprite2d",
+      "file": "assets/mark-post.png",
+      "prompt": "雾港套色木刻，盘着断缆的潮湿木桩，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "coin-port",
+      "label": "方灯孔的旧港币",
+      "kind": "sprite2d",
+      "file": "assets/coin-port.png",
+      "prompt": "雾港套色木刻，方灯孔的旧港币，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "camp-shed",
+      "label": "灯下的修灯工作台",
+      "kind": "sprite2d",
+      "file": "assets/camp-shed.png",
+      "prompt": "雾港套色木刻，灯下的修灯工作台，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "chart-bank",
+      "label": "折尺雾堤航海图",
+      "kind": "sprite2d",
+      "file": "assets/chart-bank.png",
+      "prompt": "雾港套色木刻，折尺雾堤航海图，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "end-berth",
+      "label": "黄灯渡船靠岸",
+      "kind": "sprite2d",
+      "file": "assets/end-berth.png",
+      "prompt": "雾港套色木刻，黄灯渡船靠岸，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "end-fog",
+      "label": "雾中熄灭的灯芯",
+      "kind": "sprite2d",
+      "file": "assets/end-fog.png",
+      "prompt": "雾港套色木刻，雾中熄灭的灯芯，靛蓝、盐灰与琥珀金。"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "label": "借火人的航次配乐",
+      "prompt": "借火人的航次配乐"
+    },
+    {
+      "id": "voice-cen-out",
+      "kind": "audio_voice",
+      "label": "岑灯出航（中文）",
+      "line": "灯亮了，跟紧。",
+      "prompt": "校灯师沉着的中音，句尾放轻。",
+      "file": "assets/voice-cen-out.wav"
+    },
+    {
+      "id": "gear-knife",
+      "label": "归航刀",
+      "kind": "sprite2d",
+      "file": "assets/gear-knife.png",
+      "prompt": "雾港套色木刻，归航刀，弯刃内缘有一道回程缺口。"
+    },
+    {
+      "id": "gear-wick",
+      "label": "漂芯灯",
+      "kind": "sprite2d",
+      "file": "assets/gear-wick.png",
+      "prompt": "雾港套色木刻，漂芯灯，黑瓷盏托一簇火舌。"
+    },
+    {
+      "id": "gear-plumb",
+      "label": "测深铅",
+      "kind": "sprite2d",
+      "file": "assets/gear-plumb.png",
+      "prompt": "雾港套色木刻，测深铅，粗绳垂下沉甸甸的锥头。"
+    },
+    {
+      "id": "bank-sky",
+      "label": "雾堤潮外远景",
+      "kind": "sprite2d",
+      "file": "assets/bank-sky.png",
+      "prompt": "折尺雾堤的远景，靛蓝雾里露出几根断掉的灯塔烟管。"
+    },
+    {
+      "id": "mark-ruler",
+      "label": "折尺碑",
+      "kind": "sprite2d",
+      "file": "assets/mark-ruler.png",
+      "prompt": "伸向海中的折尺碑，铜铰链刻着水位。"
+    },
+    {
+      "id": "mark-rack",
+      "label": "晒网架",
+      "kind": "sprite2d",
+      "file": "assets/mark-rack.png",
+      "prompt": "晾着破网的矮架，架脚有潮退刻痕。"
+    },
+    {
+      "id": "mark-ferry",
+      "label": "旧渡牌",
+      "kind": "sprite2d",
+      "file": "assets/mark-ferry.png",
+      "prompt": "旧渡牌与卷边的时刻纸，字迹用抽象刻痕。"
+    },
+    {
+      "id": "foe-crab",
+      "label": "缆足蟹",
+      "kind": "sprite2d",
+      "file": "assets/foe-crab.png",
+      "prompt": "缆足蟹扁平，麻绳般的长足托住一只白钳。"
+    },
+    {
+      "id": "foe-gull",
+      "label": "针嘴鸥",
+      "kind": "sprite2d",
+      "file": "assets/foe-gull.png",
+      "prompt": "针嘴鸥将尖喙和翼尖压成一支可辨方向的箭。"
+    },
+    {
+      "id": "foe-snail",
+      "label": "罐螺",
+      "kind": "sprite2d",
+      "file": "assets/foe-snail.png",
+      "prompt": "罐螺背着带凹痕的铁罐，出壳时才露黄眼。"
+    },
+    {
+      "id": "foe-fish",
+      "label": "碎帆鱼",
+      "kind": "sprite2d",
+      "file": "assets/foe-fish.png",
+      "prompt": "碎帆鱼尾如撕裂的三角帆，左右轮廓不对称。"
+    },
+    {
+      "id": "foe-jelly",
+      "label": "哑铃水母",
+      "kind": "sprite2d",
+      "file": "assets/foe-jelly.png",
+      "prompt": "哑铃水母的两颗铃囊之间夹着发射音波的窄颈。"
+    },
+    {
+      "id": "elite-barge",
+      "label": "驳灯巨蟹",
+      "kind": "sprite2d",
+      "file": "assets/elite-barge.png",
+      "prompt": "驳灯巨蟹以驳船残灯作甲，双钳比身体宽。"
+    },
+    {
+      "id": "elite-prow",
+      "label": "断缆船首",
+      "kind": "sprite2d",
+      "file": "assets/elite-prow.png",
+      "prompt": "断缆船首披一截龙骨，冲锋端露出断铜楔。"
+    },
+    {
+      "id": "elite-helm",
+      "label": "听潮盔螺",
+      "kind": "sprite2d",
+      "file": "assets/elite-helm.png",
+      "prompt": "听潮盔螺背一圈套一圈的旧盔，壳口泛白。"
+    },
+    {
+      "id": "elite-ray",
+      "label": "缝雾长鳐",
+      "kind": "sprite2d",
+      "file": "assets/elite-ray.png",
+      "prompt": "缝雾长鳐的翼膜缝着双线，尾针折向内侧。"
+    },
+    {
+      "id": "boss-whale",
+      "label": "无声钟鲸",
+      "kind": "sprite2d",
+      "file": "assets/boss-whale.png",
+      "prompt": "无声钟鲸的背是一排沉钟，翻身才看到腹下的黄灯裂隙。"
+    },
+    {
+      "id": "boss-whale-belly",
+      "label": "钟鲸露腹",
+      "kind": "sprite2d",
+      "file": "assets/boss-whale-belly.png",
+      "prompt": "侧翻后横卧的无声钟鲸，沉钟下露出金色灯腹。"
+    },
+    {
+      "id": "purse-elite",
+      "label": "精英钱袋",
+      "kind": "sprite2d",
+      "file": "assets/purse-elite.png",
+      "prompt": "精英钱袋，布袋口系一枚单铃。"
+    },
+    {
+      "id": "purse-whale",
+      "label": "鲸铃钱袋",
+      "kind": "sprite2d",
+      "file": "assets/purse-whale.png",
+      "prompt": "鲸铃钱袋，硕大封扣上烙有鲸尾。"
+    },
+    {
+      "id": "end-lostcourse",
+      "label": "渡船迷航",
+      "kind": "sprite2d",
+      "file": "assets/end-lostcourse.png",
+      "prompt": "船头灯依然明亮，渡船驶过被浓雾淹没的岸标。"
+    },
+    {
+      "id": "evolve-print",
+      "label": "合印潮图",
+      "kind": "sprite2d",
+      "file": "assets/evolve-print.png",
+      "prompt": "全屏压暗用的水纹套印底稿，中心空出给两件器具叠印。"
+    },
+    {
+      "id": "super-sail",
+      "label": "双向归帆",
+      "kind": "sprite2d",
+      "file": "assets/super-sail.png",
+      "prompt": "双向归帆，两片回刀拼出首尾反向的帆。"
+    },
+    {
+      "id": "super-lantern",
+      "label": "九孔天灯",
+      "kind": "sprite2d",
+      "file": "assets/super-lantern.png",
+      "prompt": "九孔天灯，双层灯环的透孔射出细光。"
+    },
+    {
+      "id": "super-star",
+      "label": "落星坞",
+      "kind": "sprite2d",
+      "file": "assets/super-star.png",
+      "prompt": "落星坞，三枚星形铅坠共悬一环。"
+    },
+    {
+      "id": "super-net",
+      "label": "银潮围网",
+      "kind": "sprite2d",
+      "file": "assets/super-net.png",
+      "prompt": "银潮围网，网眼如立起的银色波峰。"
+    },
+    {
+      "id": "voice-cen-fuse",
+      "label": "岑灯 · 铜印合拢（中文）",
+      "kind": "audio_voice",
+      "line": "把整片海接起来。",
+      "prompt": "年轻灯线师，语气笃定，吸一口气后将重音落在接字。",
+      "file": "assets/voice-cen-fuse.wav"
+    },
+    {
+      "id": "hero-qi",
+      "kind": "sprite2d",
+      "label": "戚槌",
+      "file": "assets/hero-qi.png",
+      "prompt": "戚槌矮壮，红革围裙下露出厚靴，腰挂青铜钟舌。"
+    },
+    {
+      "id": "hero-lu",
+      "kind": "sprite2d",
+      "label": "小芦",
+      "file": "assets/hero-lu.png",
+      "prompt": "小芦的斜帆头巾与成对的窄刀，站姿前倾。"
+    },
+    {
+      "id": "mark-track",
+      "kind": "sprite2d",
+      "label": "落钟轨",
+      "file": "assets/mark-track.png",
+      "prompt": "落钟轨中央一段发亮的空座。"
+    },
+    {
+      "id": "mark-furnace",
+      "kind": "sprite2d",
+      "label": "铸钟炉",
+      "file": "assets/mark-furnace.png",
+      "prompt": "炉口已经变黑的铸钟炉，留一道暖色余烬。"
+    },
+    {
+      "id": "mark-inverted",
+      "kind": "sprite2d",
+      "label": "反吊钟",
+      "file": "assets/mark-inverted.png",
+      "prompt": "一口反吊的钟，钟舌在地面投椭圆阴影。"
+    },
+    {
+      "id": "mark-keel",
+      "kind": "sprite2d",
+      "label": "翻船龙骨",
+      "file": "assets/mark-keel.png",
+      "prompt": "侧翻的龙骨截面，几根肋条如琴梳。"
+    },
+    {
+      "id": "mark-winch",
+      "kind": "sprite2d",
+      "label": "出坞绞盘",
+      "file": "assets/mark-winch.png",
+      "prompt": "出坞绞盘，辐条磨成盐白，缆线朝画外伸去。"
+    },
+    {
+      "id": "voice-qi-out",
+      "kind": "audio_voice",
+      "label": "戚槌出航（中文）",
+      "line": "听这口钟。",
+      "prompt": "戚槌出发时说「听这口钟。」厚实的低声，像在试音。",
+      "file": "assets/voice-qi-out.wav"
+    },
+    {
+      "id": "voice-qi-fuse",
+      "kind": "audio_voice",
+      "label": "戚槌合印（中文）",
+      "line": "这下，船上听得见。",
+      "prompt": "戚槌进化时说「这下，船上听得见。」压住笑声。",
+      "file": "assets/voice-qi-fuse.wav"
+    },
+    {
+      "id": "voice-lu-out",
+      "kind": "audio_voice",
+      "label": "小芦出航（中文）",
+      "line": "我认得潮路。",
+      "prompt": "小芦出发时说「我认得潮路。」清亮、语速快。",
+      "file": "assets/voice-lu-out.wav"
+    },
+    {
+      "id": "voice-lu-fuse",
+      "kind": "audio_voice",
+      "label": "小芦合印（中文）",
+      "line": "看，雾也让路了。",
+      "prompt": "小芦进化时说「看，雾也让路了。」声音跟着刀的回程收住。",
+      "file": "assets/voice-lu-fuse.wav"
+    },
+    {
+      "id": "rescue-ember",
+      "kind": "sprite2d",
+      "label": "将熄的借火灯",
+      "file": "assets/rescue-ember.png",
+      "prompt": "磨旧的铜包玻璃手提灯，灯芯残留一点暗红余烬与一缕细烟，雾港套色木刻。"
+    },
+    {
+      "id": "bgm-bank",
+      "kind": "audio_bgm",
+      "label": "折尺雾堤巡灯",
+      "file": "assets/bgm-bank.ogg",
+      "prompt": "折尺雾堤巡灯"
+    },
+    {
+      "id": "bgm-dock",
+      "kind": "audio_bgm",
+      "label": "倒钟船坞巡灯",
+      "file": "assets/bgm-dock.ogg",
+      "prompt": "倒钟船坞巡灯"
+    },
+    {
+      "id": "bgm-surge",
+      "kind": "audio_bgm",
+      "label": "环潮与精英",
+      "file": "assets/bgm-surge.ogg",
+      "prompt": "环潮与精英"
+    },
+    {
+      "id": "bgm-whale",
+      "kind": "audio_bgm",
+      "label": "无声钟鲸",
+      "file": "assets/bgm-whale.ogg",
+      "prompt": "无声钟鲸"
+    },
+    {
+      "id": "bgm-berth",
+      "kind": "audio_bgm",
+      "label": "渡船靠岸",
+      "file": "assets/bgm-berth.ogg",
+      "prompt": "渡船靠岸"
+    },
+    {
+      "id": "bgm-fog",
+      "kind": "audio_bgm",
+      "label": "倒地与迷航",
+      "file": "assets/bgm-fog.ogg",
+      "prompt": "倒地与迷航"
+    },
+    {
+      "id": "voice-cen-out-en",
+      "kind": "audio_voice",
+      "label": "Cen Deng sets out（英语）",
+      "file": "assets/voice-cen-out-en.wav",
+      "line": "The lamp is lit. Stay close.",
+      "prompt": "A steady young lamp keeper who softens the last two words."
+    },
+    {
+      "id": "voice-cen-fuse-en",
+      "kind": "audio_voice",
+      "label": "Cen Deng connects the seal（英语）",
+      "file": "assets/voice-cen-fuse-en.wav",
+      "line": "Connect the whole sea.",
+      "prompt": "The lamp keeper takes a small breath, then speaks with confidence."
+    },
+    {
+      "id": "voice-qi-out-en",
+      "kind": "audio_voice",
+      "label": "Qi Chui sets out（英语）",
+      "file": "assets/voice-qi-out-en.wav",
+      "line": "Listen to this bell.",
+      "prompt": "A bellfounder with a deep, even voice testing a note."
+    },
+    {
+      "id": "voice-qi-fuse-en",
+      "kind": "audio_voice",
+      "label": "Qi Chui connects the seal（英语）",
+      "file": "assets/voice-qi-fuse-en.wav",
+      "line": "Now they can hear us aboard.",
+      "prompt": "A resonant middle-aged bellfounder holding back a laugh."
+    },
+    {
+      "id": "voice-lu-out-en",
+      "kind": "audio_voice",
+      "label": "Xiao Lu sets out（英语）",
+      "file": "assets/voice-lu-out-en.wav",
+      "line": "I know the tidal lanes.",
+      "prompt": "A young ferry pilot with a clear, quick voice."
+    },
+    {
+      "id": "voice-lu-fuse-en",
+      "kind": "audio_voice",
+      "label": "Xiao Lu connects the seal（英语）",
+      "file": "assets/voice-lu-fuse-en.wav",
+      "line": "Look, even the fog gives way.",
+      "prompt": "A nimble ferry pilot, slowing on the final word."
+    },
+    {
+      "id": "bench-anvil",
+      "label": "包舷砧",
+      "kind": "sprite2d",
+      "file": "assets/bench-anvil.png",
+      "prompt": "包舷砧，包铁板扣在弯曲砧面。"
+    },
+    {
+      "id": "bench-clock",
+      "label": "擒纵轮",
+      "kind": "sprite2d",
+      "file": "assets/bench-clock.png",
+      "prompt": "擒纵轮，一对互咬的铜齿轮。"
+    },
+    {
+      "id": "bench-glass",
+      "label": "厚壁灯罩",
+      "kind": "sprite2d",
+      "file": "assets/bench-glass.png",
+      "prompt": "厚壁灯罩，剖面显示加厚的两层玻璃。"
+    },
+    {
+      "id": "bench-magnet",
+      "label": "引砂盘",
+      "kind": "sprite2d",
+      "file": "assets/bench-magnet.png",
+      "prompt": "引砂盘，盘内黑砂排成放射线。"
+    },
+    {
+      "id": "bench-oil",
+      "label": "油罐架",
+      "kind": "sprite2d",
+      "file": "assets/bench-oil.png",
+      "prompt": "油罐架，两只搪瓷罐伸出加油嘴。"
+    },
+    {
+      "id": "bench-sail",
+      "label": "缝帆台",
+      "kind": "sprite2d",
+      "file": "assets/bench-sail.png",
+      "prompt": "缝帆台，弯针压住三角帆角。"
+    },
+    {
+      "id": "bench-scale",
+      "label": "验星秤",
+      "kind": "sprite2d",
+      "file": "assets/bench-scale.png",
+      "prompt": "验星秤，一端盛盐星，一端压小铜砝码。"
+    },
+    {
+      "id": "bench-stone",
+      "label": "磨刃石",
+      "kind": "sprite2d",
+      "file": "assets/bench-stone.png",
+      "prompt": "磨刃石，沟槽里有一道铜粉。"
+    },
+    {
+      "id": "chart-dock",
+      "kind": "sprite2d",
+      "label": "船坞俯视纸图",
+      "file": "assets/chart-dock.png",
+      "prompt": "船坞俯视纸图，两道弯轨围住倒扣的钟形坞池。"
+    },
+    {
+      "id": "dock-floor",
+      "kind": "sprite2d",
+      "label": "干坞双弧轨、排水纹和露铜钢板",
+      "file": "assets/dock-floor.png",
+      "prompt": "干坞双弧轨、排水纹和露铜钢板，留宽中央通路。"
+    },
+    {
+      "id": "dock-sky",
+      "kind": "sprite2d",
+      "label": "倒钟船坞的远景",
+      "file": "assets/dock-sky.png",
+      "prompt": "倒钟船坞的远景，炉塔、悬索与倒挂钟壳剪影。"
+    },
+    {
+      "id": "gear-bell",
+      "label": "雾钟锤",
+      "kind": "sprite2d",
+      "file": "assets/gear-bell.png",
+      "prompt": "雾钟锤，锤面刻一道厚同心环。"
+    },
+    {
+      "id": "gear-fan",
+      "label": "盐花扇",
+      "kind": "sprite2d",
+      "file": "assets/gear-fan.png",
+      "prompt": "盐花扇，折扇边缘析出白色盐叶。"
+    },
+    {
+      "id": "gear-nail",
+      "label": "潮钉筒",
+      "kind": "sprite2d",
+      "file": "assets/gear-nail.png",
+      "prompt": "潮钉筒，双束长钉咬在筒口。"
+    },
+    {
+      "id": "gear-reel",
+      "label": "拖网轮",
+      "kind": "sprite2d",
+      "file": "assets/gear-reel.png",
+      "prompt": "拖网轮，半展开的网坠缠在轮边。"
+    },
+    {
+      "id": "gear-wire",
+      "label": "引雷梭",
+      "kind": "sprite2d",
+      "file": "assets/gear-wire.png",
+      "prompt": "引雷梭，铜芯露出，分岔梭尖可辨跳向。"
+    },
+    {
+      "id": "gem-heart",
+      "label": "灯心石",
+      "kind": "sprite2d",
+      "file": "assets/gem-heart.png",
+      "prompt": "灯心石，暖核被深青六棱包起。"
+    },
+    {
+      "id": "gem-prism",
+      "label": "棱星",
+      "kind": "sprite2d",
+      "file": "assets/gem-prism.png",
+      "prompt": "棱星，三棱并生的蓝青晶体。"
+    },
+    {
+      "id": "icon",
+      "label": "方形无字徽记",
+      "kind": "sprite2d",
+      "file": "assets/icon.png",
+      "prompt": "方形无字徽记，黑海里一枚帆形灯芯用铜丝接住一粒盐星。"
+    },
+    {
+      "id": "part-boot",
+      "label": "绳结靴",
+      "kind": "sprite2d",
+      "file": "assets/part-boot.png",
+      "prompt": "绳结靴，后跟系有回环水手结。"
+    },
+    {
+      "id": "part-braid",
+      "label": "铜辫",
+      "kind": "sprite2d",
+      "file": "assets/part-braid.png",
+      "prompt": "铜辫，三股导线绞成分枝。"
+    },
+    {
+      "id": "part-dial",
+      "label": "星刻盘",
+      "kind": "sprite2d",
+      "file": "assets/part-dial.png",
+      "prompt": "星刻盘，盘缘切出不等距的星刻。"
+    },
+    {
+      "id": "part-lens",
+      "label": "白盐镜",
+      "kind": "sprite2d",
+      "file": "assets/part-lens.png",
+      "prompt": "白盐镜，盐斑围出梨形透光区。"
+    },
+    {
+      "id": "part-oil",
+      "label": "长明油",
+      "kind": "sprite2d",
+      "file": "assets/part-oil.png",
+      "prompt": "长明油，透明窄瓶里浮一条短灯芯。"
+    },
+    {
+      "id": "part-plate",
+      "label": "铁舷片",
+      "kind": "sprite2d",
+      "file": "assets/part-plate.png",
+      "prompt": "铁舷片，带两枚宽扁铆钉。"
+    },
+    {
+      "id": "part-sand",
+      "label": "磁砂囊",
+      "kind": "sprite2d",
+      "file": "assets/part-sand.png",
+      "prompt": "磁砂囊，砂粒沿一个方向贴向袋口。"
+    },
+    {
+      "id": "part-shell",
+      "label": "空腔贝",
+      "kind": "sprite2d",
+      "file": "assets/part-shell.png",
+      "prompt": "空腔贝，剖开后见一圈共鸣腔。"
+    },
+    {
+      "id": "super-echo",
+      "label": "满港回声",
+      "kind": "sprite2d",
+      "file": "assets/super-echo.png",
+      "prompt": "满港回声，翻开的钟锤像两圈向外推开的潮。"
+    },
+    {
+      "id": "super-grid",
+      "label": "万灯通电",
+      "kind": "sprite2d",
+      "file": "assets/super-grid.png",
+      "prompt": "万灯通电，八叉梭头隔着海雾以金线相连。"
+    },
+    {
+      "id": "super-leaves",
+      "label": "百叶盐霜",
+      "kind": "sprite2d",
+      "file": "assets/super-leaves.png",
+      "prompt": "百叶盐霜，展开的扇骨层层挂霜。"
+    },
+    {
+      "id": "super-spike",
+      "label": "龙骨贯钉",
+      "kind": "sprite2d",
+      "file": "assets/super-spike.png",
+      "prompt": "龙骨贯钉，白铜龙骨中穿过两排黑钉。"
+    },
+    {
+      "id": "supply-patch",
+      "label": "修灯补给",
+      "kind": "sprite2d",
+      "file": "assets/supply-patch.png",
+      "prompt": "修灯补给，油纸包着锉刀和一小片补漏铜皮；另两张补给复用港币和油瓶。"
+    },
+    {
+      "id": "sfx-wire",
+      "label": "引雷梭跳接",
+      "kind": "audio_sfx",
+      "sounds": [
+        "chain"
+      ],
+      "prompt": "引雷梭跳接，铜丝由低到高弹响。"
+    },
+    {
+      "id": "sfx-bell",
+      "label": "雾钟锤打出圆环",
+      "kind": "audio_sfx",
+      "sounds": [
+        "ring"
+      ],
+      "prompt": "雾钟锤打出圆环，钝铜先响、高音随后。"
+    },
+    {
+      "id": "sfx-knife",
+      "label": "归航刀去程破风、回程一声短啸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "return"
+      ],
+      "prompt": "归航刀去程破风、回程一声短啸。"
+    },
+    {
+      "id": "sfx-knife-return",
+      "label": "归航刀回程的短啸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "knife-return"
+      ],
+      "prompt": "归航刀回程的短啸。"
+    },
+    {
+      "id": "sfx-wick",
+      "label": "漂芯灯擦敌",
+      "kind": "audio_sfx",
+      "sounds": [
+        "orbit"
+      ],
+      "prompt": "漂芯灯擦敌，灯芯轻爆。"
+    },
+    {
+      "id": "sfx-nail",
+      "label": "潮钉筒出钉",
+      "kind": "audio_sfx",
+      "sounds": [
+        "pierce"
+      ],
+      "prompt": "潮钉筒出钉，先咬簧再弹开。"
+    },
+    {
+      "id": "sfx-fan",
+      "label": "盐花扇展开的干裂脆声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fan"
+      ],
+      "prompt": "盐花扇展开的干裂脆声。"
+    },
+    {
+      "id": "sfx-plumb",
+      "label": "测深铅落点的沉闷双击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "mark"
+      ],
+      "prompt": "测深铅落点的沉闷双击。"
+    },
+    {
+      "id": "sfx-reel",
+      "label": "拖网轮放线",
+      "kind": "audio_sfx",
+      "sounds": [
+        "net"
+      ],
+      "prompt": "拖网轮放线，短促棘轮声。"
+    },
+    {
+      "id": "sfx-hit",
+      "label": "普通命中伴随受击闪白",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit"
+      ],
+      "prompt": "普通命中伴随受击闪白，批量命中只保留近处几声。"
+    },
+    {
+      "id": "sfx-break",
+      "label": "敌人倒地",
+      "kind": "audio_sfx",
+      "sounds": [
+        "break"
+      ],
+      "prompt": "敌人倒地，与爆散的盐壳同时裂开。"
+    },
+    {
+      "id": "sfx-hurt",
+      "label": "玩家受伤",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ],
+      "prompt": "玩家受伤，灯罩闷响，应能盖过普通命中。"
+    },
+    {
+      "id": "sfx-down",
+      "kind": "audio_sfx",
+      "label": "体力归零",
+      "sounds": [
+        "down"
+      ],
+      "prompt": "体力归零，风吹熄灯芯。"
+    },
+    {
+      "id": "sfx-relight",
+      "kind": "audio_sfx",
+      "label": "获得视频奖励复活时",
+      "sounds": [
+        "relight"
+      ],
+      "prompt": "获得视频奖励复活时，擦火与一口吸气重合。"
+    },
+    {
+      "id": "sfx-gem",
+      "label": "盐星入灯",
+      "kind": "audio_sfx",
+      "sounds": [
+        "gem"
+      ],
+      "prompt": "盐星入灯，快速连续入账时合成一串上行音。"
+    },
+    {
+      "id": "sfx-level",
+      "label": "经验线填满",
+      "kind": "audio_sfx",
+      "sounds": [
+        "level"
+      ],
+      "prompt": "经验线填满，三张卡摊开时木片轻拍桌面。"
+    },
+    {
+      "id": "sfx-card",
+      "label": "升一级或补给生效",
+      "kind": "audio_sfx",
+      "sounds": [
+        "card"
+      ],
+      "prompt": "升一级或补给生效，图纸被铜章盖住。"
+    },
+    {
+      "id": "sfx-confirm",
+      "label": "点击、确定、开始或继续时压下铜扣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "confirm"
+      ],
+      "prompt": "点击、确定、开始或继续时压下铜扣。"
+    },
+    {
+      "id": "sfx-departure",
+      "label": "借火人出航时响起三声船铃",
+      "kind": "audio_sfx",
+      "sounds": [
+        "departure"
+      ],
+      "prompt": "借火人出航时响起三声船铃。"
+    },
+    {
+      "id": "sfx-deny",
+      "kind": "audio_sfx",
+      "label": "余额不足或不可用时碰出一声哑响",
+      "sounds": [
+        "deny"
+      ],
+      "prompt": "余额不足或不可用时碰出一声哑响。"
+    },
+    {
+      "id": "sfx-pause",
+      "kind": "audio_sfx",
+      "label": "暂停或恢复时铜轮分别止转或起转",
+      "sounds": [
+        "pause"
+      ],
+      "prompt": "暂停或恢复时铜轮分别止转或起转。"
+    },
+    {
+      "id": "sfx-resume",
+      "label": "继续巡灯时",
+      "kind": "audio_sfx",
+      "sounds": [
+        "resume"
+      ],
+      "prompt": "继续巡灯时，停住的铜轮重新转动。"
+    },
+    {
+      "id": "sfx-unlock",
+      "kind": "audio_sfx",
+      "label": "解锁人物或港图时木抽屉打开",
+      "sounds": [
+        "unlock"
+      ],
+      "prompt": "解锁人物或港图时木抽屉打开，远处添一声铃。"
+    },
+    {
+      "id": "sfx-back",
+      "label": "返回、取消或跳过时轻收帆绳",
+      "kind": "audio_sfx",
+      "sounds": [
+        "back"
+      ],
+      "prompt": "返回、取消或跳过时轻收帆绳。"
+    },
+    {
+      "id": "sfx-save",
+      "label": "保存成功时铅笔划下短线",
+      "kind": "audio_sfx",
+      "sounds": [
+        "save"
+      ],
+      "prompt": "保存成功时铅笔划下短线，失败用哑响。"
+    },
+    {
+      "id": "sfx-step",
+      "label": "每三步由盐地脆响或钢轨轻响给出步感",
+      "kind": "audio_sfx",
+      "sounds": [
+        "bank"
+      ],
+      "prompt": "每三步由盐地脆响或钢轨轻响给出步感。"
+    },
+    {
+      "id": "sfx-dock-step",
+      "label": "船坞钢轨上的脚步声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "dock"
+      ],
+      "prompt": "船坞钢轨上的脚步声。"
+    },
+    {
+      "id": "sfx-surge",
+      "kind": "audio_sfx",
+      "label": "环潮阵位出现时的三声警铃",
+      "sounds": [
+        "surge"
+      ],
+      "prompt": "环潮阵位出现时的三声警铃。"
+    },
+    {
+      "id": "sfx-windup",
+      "kind": "audio_sfx",
+      "label": "敌人蓄势时的短吸气",
+      "sounds": [
+        "windup"
+      ],
+      "prompt": "敌人蓄势时的短吸气，在危险区启用前结束。"
+    },
+    {
+      "id": "sfx-tide",
+      "label": "每次边界扩张和精英入场",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tide"
+      ],
+      "prompt": "每次边界扩张和精英入场，发出两次间隔分明的潮钟。"
+    },
+    {
+      "id": "sfx-fuse",
+      "kind": "audio_sfx",
+      "label": "配件咬合到超武首击前的一次静默",
+      "sounds": [
+        "fuse"
+      ],
+      "prompt": "配件咬合到超武首击前的一次静默，随后铜簧绷紧。"
+    },
+    {
+      "id": "sfx-discharge",
+      "kind": "audio_sfx",
+      "label": "全屏放电或潮压",
+      "sounds": [
+        "discharge"
+      ],
+      "prompt": "全屏放电或潮压，首声劈裂后向两侧传开。"
+    },
+    {
+      "id": "sfx-stars",
+      "kind": "audio_sfx",
+      "label": "大规模吸附时的长滑音",
+      "sounds": [
+        "stars"
+      ],
+      "prompt": "大规模吸附时的长滑音，最后一颗入灯即收尾。"
+    },
+    {
+      "id": "sfx-star-land",
+      "kind": "audio_sfx",
+      "label": "最后一颗回流的盐星入灯时",
+      "sounds": [
+        "star-land"
+      ],
+      "prompt": "最后一颗回流的盐星入灯时，长滑音落到清脆的收音。"
+    },
+    {
+      "id": "sfx-whale",
+      "kind": "audio_sfx",
+      "label": "鲸将出现时",
+      "sounds": [
+        "whale"
+      ],
+      "prompt": "鲸将出现时，水下低鸣先降后升；低于半血时鲸鸣回应，伴奏加重。"
+    },
+    {
+      "id": "sfx-brass-ready",
+      "kind": "audio_sfx",
+      "label": "强敌锁定打击方向时",
+      "sounds": [
+        "brass-ready"
+      ],
+      "prompt": "强敌锁定打击方向时，铜片起音上扬。"
+    },
+    {
+      "id": "sfx-deep-strike",
+      "kind": "audio_sfx",
+      "label": "危险边缘由赤铜变为亮金时",
+      "sounds": [
+        "deep-strike"
+      ],
+      "prompt": "危险边缘由赤铜变为亮金时，低沉的水声落下。"
+    },
+    {
+      "id": "sfx-belly",
+      "kind": "audio_sfx",
+      "label": "腹灯露出的一秒",
+      "sounds": [
+        "belly"
+      ],
+      "prompt": "腹灯露出的一秒，三个向上的泛音提示回身追击。"
+    },
+    {
+      "id": "sfx-whale-fall",
+      "kind": "audio_sfx",
+      "label": "钟鲸沉入海床",
+      "sounds": [
+        "whale-fall"
+      ],
+      "prompt": "钟鲸沉入海床，三声铜响由高至低。"
+    },
+    {
+      "id": "sfx-bronze-break",
+      "kind": "audio_sfx",
+      "label": "精英败退时",
+      "sounds": [
+        "bronze-break"
+      ],
+      "prompt": "精英败退时，金属外壳裂开。"
+    },
+    {
+      "id": "sfx-buy",
+      "label": "营地确认消费时过三枚铜片",
+      "kind": "audio_sfx",
+      "sounds": [
+        "buy"
+      ],
+      "prompt": "营地确认消费时过三枚铜片，余款滚动时逐渐放轻。"
+    },
+    {
+      "id": "sfx-coin",
+      "kind": "audio_sfx",
+      "label": "旧港币或钱袋落进钱包",
+      "sounds": [
+        "coin"
+      ],
+      "prompt": "旧港币或钱袋落进钱包，袋子多一声磕碰。"
+    },
+    {
+      "id": "sfx-lost-course",
+      "kind": "audio_sfx",
+      "label": "船错过岸灯后",
+      "sounds": [
+        "lost-course"
+      ],
+      "prompt": "船错过岸灯后，雾中传来两记渐弱的短哨。"
+    },
+    {
+      "id": "sfx-focus",
+      "label": "方向键或手柄移到另一选项时碰木",
+      "kind": "audio_sfx",
+      "sounds": [
+        "focus"
+      ],
+      "prompt": "方向键或手柄移到另一选项时碰木。"
+    },
+    {
+      "id": "sfx-win",
+      "label": "船票入账时听到靠岸的第三声回应",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ],
+      "prompt": "船票入账时听到靠岸的第三声回应。"
+    },
+    {
+      "id": "sfx-loss",
+      "label": "失败结算时钟舌轻碰钟壁",
+      "kind": "audio_sfx",
+      "sounds": [
+        "loss"
+      ],
+      "prompt": "失败结算时钟舌轻碰钟壁，余音止住。"
+    }
+  ]
+}

@@ -1,0 +1,4996 @@
+{
+  "runRules": {
+    "label": "末班渡船",
+    "rows": [
+      {
+        "id": "ferry",
+        "duration": 600,
+        "hp": 100,
+        "accelSeconds": 0.12,
+        "brakeSeconds": 0.09,
+        "heroRadius": 10,
+        "contactGrace": 0.65,
+        "hitFlash": 0.07,
+        "knockback": 9,
+        "absorbRadius": 10,
+        "gemStartSpeed": 180,
+        "gemTopSpeed": 720,
+        "gemAcceleration": 680,
+        "gemCap": 320,
+        "levelBase": 6,
+        "levelStep": 4,
+        "slowSeconds": 0.18,
+        "slowFactor": 0.25,
+        "winBonus": 30,
+        "weaponSlots": 4,
+        "openingX": 62,
+        "openingY": 0,
+        "spawnMargin": 18,
+        "passiveSlots": 4,
+        "maxWalkSpeed": 255,
+        "minCooldownFactor": 0.55,
+        "foeCap": 320,
+        "formationReserveSeconds": 10,
+        "formationTelegraph": 1.1,
+        "formationSafeRadius": 48,
+        "strongCap": 5,
+        "eliteKnockback": 3,
+        "bossKnockback": 0,
+        "evolutionZoomAt": 0.32,
+        "evolutionZoom": 1.28,
+        "evolutionSlow": 0.18,
+        "evolutionReleaseAt": 0.7,
+        "evolutionEnd": 1.45,
+        "chargeThreshold": 200,
+        "chargeStrongRange": 100,
+        "chargeWindup": 0.3,
+        "chargeSweep": 0.35,
+        "pressureRadius": 600,
+        "galaxySeconds": 1.4,
+        "coinChance": 0.1,
+        "dropCellSize": 64,
+        "reviveHpFraction": 0.5,
+        "reviveProtection": 3,
+        "reviveRadius": 90,
+        "lateLevelStart": 22,
+        "lateLevelStep": 6,
+        "openingEnemy": "moth",
+        "tutorialDistance": 12,
+        "formationLaneHalfWidth": 55,
+        "formationSpacing": 8,
+        "netSpacing": 1.6,
+        "bossEnrageFraction": 0.5,
+        "tourSeed": 40,
+        "returnSeed": 15
+      }
+    ]
+  },
+  "maps": {
+    "label": "海床",
+    "rows": [
+      {
+        "id": "bank",
+        "zh": "折尺雾堤",
+        "en": "Survey Bank",
+        "width": 1120,
+        "height": 700,
+        "sky": "bank-sky",
+        "floor": "bank-floor",
+        "expandEvery": 120,
+        "expandWidth": 320,
+        "expandHeight": 200,
+        "rings": 5,
+        "price": 0,
+        "chart": "chart-bank",
+        "music": "bank",
+        "spawnRotation": 0,
+        "routeZh": "斜堤宽道穿过木桩，适合拉长雷链。",
+        "routeEn": "A long lane threads the salt-worn piles.",
+        "leadingSides": [
+          "west",
+          "east",
+          "east"
+        ],
+        "stepSound": "bank",
+        "washColor": 664107,
+        "washAlpha": 0.68
+      },
+      {
+        "id": "dock",
+        "zh": "倒钟船坞",
+        "en": "Inverted Bell Dock",
+        "width": 1120,
+        "height": 700,
+        "sky": "dock-sky",
+        "floor": "dock-floor",
+        "expandEvery": 120,
+        "expandWidth": 320,
+        "expandHeight": 200,
+        "rings": 5,
+        "price": 120,
+        "chart": "chart-dock",
+        "music": "dock",
+        "spawnRotation": 90,
+        "routeZh": "双轨绕炉转弯，来敌方向顺转九十度。",
+        "routeEn": "Twin rails bend around the furnace. Tides turn 90°.",
+        "leadingSides": [
+          "west",
+          "east",
+          "east"
+        ],
+        "stepSound": "dock",
+        "washColor": 1384746,
+        "washAlpha": 0.53,
+        "atTicketDesk": true,
+        "tourReturn": true
+      }
+    ]
+  },
+  "landmarks": {
+    "label": "海港地标",
+    "rows": [
+      {
+        "id": "station",
+        "zh": "校灯台",
+        "en": "Calibration Plate",
+        "map": "bank",
+        "x": 0,
+        "y": 0,
+        "radius": 0,
+        "slot": "mark-station",
+        "ring": 1,
+        "chartPin": [
+          164,
+          100
+        ],
+        "artWidth": 92,
+        "artOffsetY": 0
+      },
+      {
+        "id": "post",
+        "zh": "断桩",
+        "en": "Broken Pile",
+        "map": "bank",
+        "x": -255,
+        "y": 100,
+        "radius": 28,
+        "slot": "mark-post",
+        "ring": 1,
+        "chartPin": [
+          377,
+          445
+        ],
+        "artWidth": 61,
+        "artOffsetY": -13
+      },
+      {
+        "id": "ruler",
+        "zh": "折尺碑",
+        "en": "Foldrule Marker",
+        "map": "bank",
+        "x": 605,
+        "y": -160,
+        "ring": 2,
+        "radius": 32,
+        "slot": "mark-ruler",
+        "chartPin": [
+          541,
+          238
+        ],
+        "artWidth": 72,
+        "artOffsetY": -24
+      },
+      {
+        "id": "rack",
+        "zh": "晒网架",
+        "en": "Net Rack",
+        "map": "bank",
+        "x": -805,
+        "y": -250,
+        "ring": 3,
+        "radius": 30,
+        "slot": "mark-rack",
+        "chartPin": [
+          450,
+          103
+        ],
+        "artWidth": 112,
+        "artOffsetY": -20
+      },
+      {
+        "id": "ferry",
+        "zh": "旧渡牌",
+        "en": "Old Ferry Sign",
+        "map": "bank",
+        "x": 1000,
+        "y": 370,
+        "ring": 4,
+        "radius": 0,
+        "slot": "mark-ferry",
+        "chartPin": [
+          142,
+          304
+        ],
+        "artWidth": 76,
+        "artOffsetY": -23
+      },
+      {
+        "id": "track",
+        "zh": "落钟轨",
+        "en": "Bell Track",
+        "map": "dock",
+        "x": 0,
+        "y": 0,
+        "ring": 1,
+        "radius": 0,
+        "slot": "mark-track",
+        "chartPin": [
+          185,
+          237
+        ],
+        "artWidth": 130,
+        "artOffsetY": -1
+      },
+      {
+        "id": "furnace",
+        "zh": "铸钟炉",
+        "en": "Bell Furnace",
+        "map": "dock",
+        "x": 225,
+        "y": -95,
+        "ring": 1,
+        "radius": 36,
+        "slot": "mark-furnace",
+        "chartPin": [
+          284,
+          150
+        ],
+        "artWidth": 95,
+        "artOffsetY": -16
+      },
+      {
+        "id": "inverted",
+        "zh": "反吊钟",
+        "en": "Inverted Bell",
+        "map": "dock",
+        "x": -625,
+        "y": 170,
+        "ring": 2,
+        "radius": 40,
+        "slot": "mark-inverted",
+        "chartPin": [
+          468,
+          108
+        ],
+        "artWidth": 104,
+        "artOffsetY": -23
+      },
+      {
+        "id": "keel",
+        "zh": "翻船龙骨",
+        "en": "Capsized Keel",
+        "map": "dock",
+        "x": 830,
+        "y": 270,
+        "ring": 3,
+        "radius": 42,
+        "slot": "mark-keel",
+        "chartPin": [
+          728,
+          225
+        ],
+        "artWidth": 157,
+        "artOffsetY": -18
+      },
+      {
+        "id": "winch",
+        "zh": "出坞绞盘",
+        "en": "Dock Winch",
+        "map": "dock",
+        "x": -1100,
+        "y": -465,
+        "ring": 5,
+        "radius": 33,
+        "slot": "mark-winch",
+        "chartPin": [
+          210,
+          429
+        ],
+        "artWidth": 98,
+        "artOffsetY": -16
+      }
+    ]
+  },
+  "enemies": {
+    "label": "雾群",
+    "rows": [
+      {
+        "id": "moth",
+        "zh": "盐蛾",
+        "en": "Salt Moth",
+        "hp": 12,
+        "speed": 48,
+        "damage": 7,
+        "xp": 1,
+        "radius": 9,
+        "telegraph": 0.4,
+        "slot": "foe-moth",
+        "behaviorId": "moth",
+        "rank": "ordinary",
+        "artWidth": 35
+      },
+      {
+        "id": "crab",
+        "zh": "缆足蟹",
+        "en": "Cable Crab",
+        "hp": 28,
+        "speed": 58,
+        "damage": 9,
+        "xp": 2,
+        "radius": 12,
+        "telegraph": 0.4,
+        "slot": "foe-crab",
+        "behaviorId": "crab",
+        "flankDegrees": 35,
+        "closeRange": 75,
+        "rank": "ordinary",
+        "artWidth": 41
+      },
+      {
+        "id": "gull",
+        "zh": "针嘴鸥",
+        "en": "Needle Gull",
+        "hp": 20,
+        "speed": 70,
+        "damage": 8,
+        "xp": 2,
+        "radius": 10,
+        "telegraph": 0.4,
+        "slot": "foe-gull",
+        "behaviorId": "gull",
+        "interval": 4,
+        "windup": 0.55,
+        "dashSpeed": 205,
+        "dashDuration": 0.6,
+        "rank": "ordinary",
+        "artWidth": 38
+      },
+      {
+        "id": "snail",
+        "zh": "罐螺",
+        "en": "Tin Snail",
+        "hp": 62,
+        "speed": 36,
+        "damage": 12,
+        "xp": 3,
+        "radius": 13,
+        "telegraph": 0.4,
+        "slot": "foe-snail",
+        "behaviorId": "snail",
+        "shellSeconds": 0.15,
+        "rank": "ordinary",
+        "artWidth": 38
+      },
+      {
+        "id": "fish",
+        "zh": "碎帆鱼",
+        "en": "Tornsail Fish",
+        "hp": 34,
+        "speed": 77,
+        "damage": 10,
+        "xp": 2,
+        "radius": 11,
+        "telegraph": 0.4,
+        "slot": "foe-fish",
+        "behaviorId": "fish",
+        "amplitude": 28,
+        "period": 1.3,
+        "rank": "ordinary",
+        "artWidth": 38
+      },
+      {
+        "id": "jelly",
+        "zh": "哑铃水母",
+        "en": "Bell Jelly",
+        "hp": 42,
+        "speed": 43,
+        "damage": 11,
+        "xp": 3,
+        "radius": 11,
+        "telegraph": 0.4,
+        "slot": "foe-jelly",
+        "behaviorId": "jelly",
+        "closeRange": 160,
+        "interval": 4,
+        "windup": 0.7,
+        "shotSpeed": 130,
+        "shotRange": 260,
+        "shotRadius": 5,
+        "rank": "ordinary",
+        "artWidth": 34
+      },
+      {
+        "id": "barge",
+        "zh": "驳灯巨蟹",
+        "en": "Barge-Lantern Crab",
+        "rank": "elite",
+        "slot": "elite-barge",
+        "hp": 420,
+        "speed": 52,
+        "damage": 17,
+        "xp": 24,
+        "radius": 22,
+        "telegraph": 0.65,
+        "artWidth": 80
+      },
+      {
+        "id": "prow",
+        "zh": "断缆船首",
+        "en": "Unmoored Prow",
+        "rank": "elite",
+        "slot": "elite-prow",
+        "hp": 720,
+        "speed": 55,
+        "damage": 19,
+        "xp": 30,
+        "radius": 23,
+        "telegraph": 0.65,
+        "artWidth": 86
+      },
+      {
+        "id": "helm",
+        "zh": "听潮盔螺",
+        "en": "Tide-Listening Helm",
+        "rank": "elite",
+        "slot": "elite-helm",
+        "hp": 980,
+        "speed": 39,
+        "damage": 21,
+        "xp": 36,
+        "radius": 24,
+        "telegraph": 0.65,
+        "artWidth": 71
+      },
+      {
+        "id": "ray",
+        "zh": "缝雾长鳐",
+        "en": "Miststitch Ray",
+        "rank": "elite",
+        "slot": "elite-ray",
+        "hp": 1250,
+        "speed": 68,
+        "damage": 22,
+        "xp": 42,
+        "radius": 23,
+        "telegraph": 0.65,
+        "artWidth": 94
+      },
+      {
+        "id": "whale",
+        "zh": "无声钟鲸",
+        "en": "Silent Bellwhale",
+        "rank": "boss",
+        "slot": "boss-whale",
+        "hp": 2400,
+        "speed": 42,
+        "damage": 26,
+        "xp": 90,
+        "radius": 34,
+        "telegraph": 0.65,
+        "artWidth": 180
+      }
+    ]
+  },
+  "characters": {
+    "label": "借火人",
+    "rows": [
+      {
+        "id": "cen",
+        "zh": "岑灯",
+        "en": "Cen Deng",
+        "starter": "wire",
+        "bonusJump": 24,
+        "slot": "hero-cen",
+        "talentZh": "传导跳距增加 24",
+        "talentEn": "Arc jumps travel 24 farther.",
+        "price": 0,
+        "bonusArea": 0,
+        "movingBonus": 0,
+        "movingDelay": 0,
+        "roleZh": "灯线师",
+        "roleEn": "Lampwright"
+      },
+      {
+        "id": "qi",
+        "zh": "戚槌",
+        "en": "Qi Chui",
+        "slot": "hero-qi",
+        "starter": "bell",
+        "price": 90,
+        "bonusJump": 0,
+        "bonusArea": 0.18,
+        "movingBonus": 0,
+        "movingDelay": 0,
+        "roleZh": "铸钟匠",
+        "roleEn": "Bellfounder",
+        "talentZh": "面积攻击半径增加 18%",
+        "talentEn": "Area attacks reach 18% farther.",
+        "atTicketDesk": true
+      },
+      {
+        "id": "lu",
+        "zh": "小芦",
+        "en": "Xiao Lu",
+        "slot": "hero-lu",
+        "starter": "knife",
+        "price": 160,
+        "bonusJump": 0,
+        "bonusArea": 0,
+        "movingBonus": 0.12,
+        "movingDelay": 1,
+        "roleZh": "夜渡领航员",
+        "roleEn": "Night pilot",
+        "talentZh": "连续移动 1 秒后移速增加 12%，停步解除",
+        "talentEn": "Move for 1s to gain 12% speed until you stop.",
+        "atTicketDesk": true,
+        "tourReturn": true
+      }
+    ]
+  },
+  "weapons": {
+    "label": "灯站兵器",
+    "rows": [
+      {
+        "id": "wire",
+        "zh": "引雷梭",
+        "en": "Storm Shuttle",
+        "kind": "chain",
+        "range": 240,
+        "jumpRange": 85,
+        "slot": "gear-wire",
+        "behaviorZh": "击中最近的敌人，再跳向附近的新目标。",
+        "behaviorEn": "Strikes the nearest foe and arcs to fresh targets.",
+        "countZh": "连锁目标",
+        "countEn": "Chain targets",
+        "draftPriority": 2,
+        "sound": "chain"
+      },
+      {
+        "id": "bell",
+        "zh": "雾钟锤",
+        "en": "Fog Bell",
+        "kind": "ring",
+        "range": 86,
+        "jumpRange": 0,
+        "slot": "gear-bell",
+        "behaviorZh": "敲响雾钟，同时击中周身的敌人。",
+        "behaviorEn": "Rings once, hitting every foe around the keeper.",
+        "countZh": "震环半径",
+        "countEn": "Ring radius",
+        "draftPriority": 6,
+        "sound": "ring"
+      },
+      {
+        "id": "knife",
+        "zh": "归航刀",
+        "en": "Homebound Blade",
+        "kind": "return",
+        "range": 200,
+        "jumpRange": 0,
+        "speed": 340,
+        "radius": 7,
+        "slot": "gear-knife",
+        "behaviorZh": "向面朝的方向投刀，回程可再次命中。",
+        "behaviorEn": "Flies straight ahead, then hits again on its return.",
+        "countZh": "每程穿透",
+        "countEn": "Pierce per pass",
+        "draftPriority": 3,
+        "sound": "return"
+      },
+      {
+        "id": "wick",
+        "zh": "漂芯灯",
+        "en": "Drifting Wick",
+        "kind": "orbit",
+        "range": 64,
+        "jumpRange": 0,
+        "turnsPerSecond": 0.45,
+        "radius": 12,
+        "slot": "gear-wick",
+        "behaviorZh": "灯芯绕身公转，每个敌人单独计时受击。",
+        "behaviorEn": "Orbits the keeper. Each foe has its own hit timer.",
+        "countZh": "环灯数",
+        "countEn": "Orbiting lamps",
+        "draftPriority": 4,
+        "sound": "orbit"
+      },
+      {
+        "id": "nail",
+        "zh": "潮钉筒",
+        "en": "Tide Nailgun",
+        "kind": "pierce",
+        "range": 280,
+        "jumpRange": 0,
+        "speed": 450,
+        "radius": 5,
+        "slot": "gear-nail",
+        "behaviorZh": "对准最近敌人射钉，贯穿一条直线。",
+        "behaviorEn": "Fires through the nearest foe and others behind it.",
+        "countZh": "穿透数",
+        "countEn": "Pierce",
+        "draftPriority": 8,
+        "sound": "pierce"
+      },
+      {
+        "id": "fan",
+        "zh": "盐花扇",
+        "en": "Saltbloom Fan",
+        "kind": "fan",
+        "range": 180,
+        "jumpRange": 0,
+        "speed": 300,
+        "radius": 6,
+        "spreadDegrees": 60,
+        "slot": "gear-fan",
+        "behaviorZh": "朝最近的敌人洒出六十度扇面的盐叶。",
+        "behaviorEn": "Fires a sixty-degree spread of shards at the nearest foe.",
+        "countZh": "扇叶数",
+        "countEn": "Shards",
+        "draftPriority": 7,
+        "sound": "fan"
+      },
+      {
+        "id": "plumb",
+        "zh": "测深铅",
+        "en": "Sounding Lead",
+        "kind": "mark",
+        "range": 250,
+        "jumpRange": 0,
+        "delay": 0.3,
+        "cellSize": 64,
+        "slot": "gear-plumb",
+        "behaviorZh": "测出敌人最密的一格，稍后砸下铅锤。",
+        "behaviorEn": "Marks the densest patch, then drops the lead.",
+        "countZh": "落锤半径",
+        "countEn": "Impact radius",
+        "draftPriority": 5,
+        "sound": "mark"
+      },
+      {
+        "id": "reel",
+        "zh": "拖网轮",
+        "en": "Trawl Reel",
+        "kind": "net",
+        "range": 130,
+        "jumpRange": 0,
+        "duration": 2,
+        "interval": 0.5,
+        "radius": 32,
+        "slot": "gear-reel",
+        "behaviorZh": "身后展开盐网，敌人留在网内会持续受伤。",
+        "behaviorEn": "Lays nets behind the keeper that repeatedly hurt trapped foes.",
+        "countZh": "盐网数",
+        "countEn": "Salt nets",
+        "draftPriority": 9,
+        "sound": "net"
+      }
+    ]
+  },
+  "weaponLevels": {
+    "label": "兵器等级",
+    "rows": [
+      {
+        "id": "wire-1",
+        "weapon": "wire",
+        "level": 1,
+        "damage": 12,
+        "cooldown": 0.8,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "wire-2",
+        "weapon": "wire",
+        "level": 2,
+        "damage": 16,
+        "cooldown": 0.76,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "wire-3",
+        "weapon": "wire",
+        "level": 3,
+        "damage": 21,
+        "cooldown": 0.72,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "wire-4",
+        "weapon": "wire",
+        "level": 4,
+        "damage": 28,
+        "cooldown": 0.68,
+        "targets": 4,
+        "extraRadius": 0
+      },
+      {
+        "id": "wire-5",
+        "weapon": "wire",
+        "level": 5,
+        "damage": 36,
+        "cooldown": 0.64,
+        "targets": 5,
+        "extraRadius": 0
+      },
+      {
+        "id": "bell-1",
+        "weapon": "bell",
+        "level": 1,
+        "damage": 18,
+        "cooldown": 2,
+        "targets": 0,
+        "extraRadius": 0
+      },
+      {
+        "id": "bell-2",
+        "weapon": "bell",
+        "level": 2,
+        "damage": 25,
+        "cooldown": 1.9,
+        "targets": 0,
+        "extraRadius": 8
+      },
+      {
+        "id": "bell-3",
+        "weapon": "bell",
+        "level": 3,
+        "damage": 33,
+        "cooldown": 1.8,
+        "targets": 0,
+        "extraRadius": 16
+      },
+      {
+        "id": "bell-4",
+        "weapon": "bell",
+        "level": 4,
+        "damage": 42,
+        "cooldown": 1.7,
+        "targets": 0,
+        "extraRadius": 24
+      },
+      {
+        "id": "bell-5",
+        "weapon": "bell",
+        "level": 5,
+        "damage": 54,
+        "cooldown": 1.6,
+        "targets": 0,
+        "extraRadius": 32
+      },
+      {
+        "id": "knife-1",
+        "weapon": "knife",
+        "level": 1,
+        "damage": 10,
+        "cooldown": 0.9,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "knife-2",
+        "weapon": "knife",
+        "level": 2,
+        "damage": 14,
+        "cooldown": 0.855,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "knife-3",
+        "weapon": "knife",
+        "level": 3,
+        "damage": 18,
+        "cooldown": 0.81,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "knife-4",
+        "weapon": "knife",
+        "level": 4,
+        "damage": 24,
+        "cooldown": 0.765,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "knife-5",
+        "weapon": "knife",
+        "level": 5,
+        "damage": 30,
+        "cooldown": 0.72,
+        "targets": 4,
+        "extraRadius": 0
+      },
+      {
+        "id": "wick-1",
+        "weapon": "wick",
+        "level": 1,
+        "damage": 8,
+        "cooldown": 0.65,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "wick-2",
+        "weapon": "wick",
+        "level": 2,
+        "damage": 11,
+        "cooldown": 0.6175,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "wick-3",
+        "weapon": "wick",
+        "level": 3,
+        "damage": 15,
+        "cooldown": 0.585,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "wick-4",
+        "weapon": "wick",
+        "level": 4,
+        "damage": 19,
+        "cooldown": 0.5525,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "wick-5",
+        "weapon": "wick",
+        "level": 5,
+        "damage": 24,
+        "cooldown": 0.52,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "nail-1",
+        "weapon": "nail",
+        "level": 1,
+        "damage": 15,
+        "cooldown": 1.1,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "nail-2",
+        "weapon": "nail",
+        "level": 2,
+        "damage": 19,
+        "cooldown": 1.045,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "nail-3",
+        "weapon": "nail",
+        "level": 3,
+        "damage": 24,
+        "cooldown": 0.99,
+        "targets": 4,
+        "extraRadius": 0
+      },
+      {
+        "id": "nail-4",
+        "weapon": "nail",
+        "level": 4,
+        "damage": 30,
+        "cooldown": 0.935,
+        "targets": 5,
+        "extraRadius": 0
+      },
+      {
+        "id": "nail-5",
+        "weapon": "nail",
+        "level": 5,
+        "damage": 38,
+        "cooldown": 0.88,
+        "targets": 6,
+        "extraRadius": 0
+      },
+      {
+        "id": "fan-1",
+        "weapon": "fan",
+        "level": 1,
+        "damage": 7,
+        "cooldown": 1.25,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "fan-2",
+        "weapon": "fan",
+        "level": 2,
+        "damage": 10,
+        "cooldown": 1.1875,
+        "targets": 3,
+        "extraRadius": 0
+      },
+      {
+        "id": "fan-3",
+        "weapon": "fan",
+        "level": 3,
+        "damage": 14,
+        "cooldown": 1.125,
+        "targets": 5,
+        "extraRadius": 0
+      },
+      {
+        "id": "fan-4",
+        "weapon": "fan",
+        "level": 4,
+        "damage": 18,
+        "cooldown": 1.0625,
+        "targets": 5,
+        "extraRadius": 0
+      },
+      {
+        "id": "fan-5",
+        "weapon": "fan",
+        "level": 5,
+        "damage": 23,
+        "cooldown": 1,
+        "targets": 7,
+        "extraRadius": 0
+      },
+      {
+        "id": "plumb-1",
+        "weapon": "plumb",
+        "level": 1,
+        "damage": 20,
+        "cooldown": 1.7,
+        "targets": 1,
+        "extraRadius": 38
+      },
+      {
+        "id": "plumb-2",
+        "weapon": "plumb",
+        "level": 2,
+        "damage": 26,
+        "cooldown": 1.615,
+        "targets": 1,
+        "extraRadius": 43
+      },
+      {
+        "id": "plumb-3",
+        "weapon": "plumb",
+        "level": 3,
+        "damage": 34,
+        "cooldown": 1.53,
+        "targets": 1,
+        "extraRadius": 48
+      },
+      {
+        "id": "plumb-4",
+        "weapon": "plumb",
+        "level": 4,
+        "damage": 44,
+        "cooldown": 1.445,
+        "targets": 1,
+        "extraRadius": 53
+      },
+      {
+        "id": "plumb-5",
+        "weapon": "plumb",
+        "level": 5,
+        "damage": 56,
+        "cooldown": 1.36,
+        "targets": 1,
+        "extraRadius": 58
+      },
+      {
+        "id": "reel-1",
+        "weapon": "reel",
+        "level": 1,
+        "damage": 8,
+        "cooldown": 1.6,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "reel-2",
+        "weapon": "reel",
+        "level": 2,
+        "damage": 11,
+        "cooldown": 1.52,
+        "targets": 1,
+        "extraRadius": 0
+      },
+      {
+        "id": "reel-3",
+        "weapon": "reel",
+        "level": 3,
+        "damage": 14,
+        "cooldown": 1.44,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "reel-4",
+        "weapon": "reel",
+        "level": 4,
+        "damage": 18,
+        "cooldown": 1.36,
+        "targets": 2,
+        "extraRadius": 0
+      },
+      {
+        "id": "reel-5",
+        "weapon": "reel",
+        "level": 5,
+        "damage": 22,
+        "cooldown": 1.28,
+        "targets": 3,
+        "extraRadius": 0
+      }
+    ]
+  },
+  "upgrades": {
+    "label": "补给图纸",
+    "rows": [
+      {
+        "id": "patch",
+        "zh": "修灯",
+        "en": "Lamp Patch",
+        "kind": "heal",
+        "amount": 15,
+        "slot": "supply-patch",
+        "effectZh": "修复 {n} 点体力",
+        "effectEn": "Recover {n} health"
+      },
+      {
+        "id": "coins",
+        "zh": "收钱",
+        "en": "Port Wages",
+        "kind": "coins",
+        "amount": 6,
+        "slot": "coin-port",
+        "effectZh": "收入 {n} 枚港币",
+        "effectEn": "Collect {n} port coins"
+      },
+      {
+        "id": "oil",
+        "zh": "补灯油",
+        "en": "Refill Oil",
+        "kind": "regen",
+        "amount": 4,
+        "seconds": 5,
+        "slot": "part-oil",
+        "effectZh": "持续 {s} 秒，每秒回复 {n}",
+        "effectEn": "Heal {n}/s for {s}s"
+      }
+    ]
+  },
+  "waves": {
+    "label": "十段潮谱",
+    "rows": [
+      {
+        "id": "w1",
+        "zh": "点芯",
+        "en": "Ignition",
+        "start": 0,
+        "rate": 1.5,
+        "cap": 36,
+        "pattern": [
+          "moth",
+          "moth",
+          "crab"
+        ]
+      },
+      {
+        "id": "w2",
+        "zh": "浅痕",
+        "en": "Shallows",
+        "start": 60,
+        "rate": 2.5,
+        "cap": 64,
+        "pattern": [
+          "moth",
+          "crab",
+          "gull"
+        ]
+      },
+      {
+        "id": "w3",
+        "zh": "敲钳",
+        "en": "Clawbeat",
+        "start": 120,
+        "rate": 4,
+        "cap": 96,
+        "pattern": [
+          "crab",
+          "moth",
+          "snail"
+        ]
+      },
+      {
+        "id": "w4",
+        "zh": "白沫",
+        "en": "Whitecaps",
+        "start": 180,
+        "rate": 5,
+        "cap": 320,
+        "pattern": [
+          "moth",
+          "gull",
+          "fish"
+        ],
+        "formationAt": 198
+      },
+      {
+        "id": "w5",
+        "zh": "断索",
+        "en": "Cut Line",
+        "start": 240,
+        "rate": 6,
+        "cap": 320,
+        "pattern": [
+          "fish",
+          "snail",
+          "crab"
+        ],
+        "formationAt": 258
+      },
+      {
+        "id": "w6",
+        "zh": "闷雷",
+        "en": "Low Thunder",
+        "start": 300,
+        "rate": 7,
+        "cap": 320,
+        "pattern": [
+          "jelly",
+          "moth",
+          "fish"
+        ],
+        "formationAt": 318
+      },
+      {
+        "id": "w7",
+        "zh": "空壳",
+        "en": "Empty Husks",
+        "start": 360,
+        "rate": 8,
+        "cap": 320,
+        "pattern": [
+          "snail",
+          "crab",
+          "fish"
+        ],
+        "formationAt": 378
+      },
+      {
+        "id": "w8",
+        "zh": "回涌",
+        "en": "Backwash",
+        "start": 420,
+        "rate": 9,
+        "cap": 320,
+        "pattern": [
+          "gull",
+          "jelly",
+          "moth"
+        ],
+        "formationAt": 438
+      },
+      {
+        "id": "w9",
+        "zh": "缝潮",
+        "en": "Seam Tide",
+        "start": 480,
+        "rate": 10,
+        "cap": 320,
+        "pattern": [
+          "moth",
+          "crab",
+          "gull",
+          "snail",
+          "fish",
+          "jelly"
+        ],
+        "formationAt": 498
+      },
+      {
+        "id": "w10",
+        "zh": "候船",
+        "en": "Last Ferry",
+        "start": 540,
+        "rate": 8,
+        "cap": 320,
+        "pattern": [
+          "fish",
+          "moth",
+          "crab",
+          "jelly"
+        ],
+        "formationAt": 558
+      }
+    ]
+  },
+  "pickups": {
+    "label": "拾取物",
+    "rows": [
+      {
+        "id": "salt",
+        "zh": "盐星",
+        "en": "Salt Star",
+        "value": 1,
+        "slot": "gem-salt",
+        "kind": "xp",
+        "size": 11
+      },
+      {
+        "id": "prism",
+        "zh": "棱星",
+        "en": "Prism Star",
+        "slot": "gem-prism",
+        "kind": "xp",
+        "value": 6,
+        "size": 17
+      },
+      {
+        "id": "heart",
+        "zh": "灯心石",
+        "en": "Lampheart",
+        "slot": "gem-heart",
+        "kind": "xp",
+        "value": 30,
+        "size": 21
+      },
+      {
+        "id": "coin",
+        "zh": "旧港币",
+        "en": "Old Port Coin",
+        "slot": "coin-port",
+        "kind": "coins",
+        "value": 1,
+        "size": 18
+      },
+      {
+        "id": "purse-elite",
+        "zh": "精英钱袋",
+        "en": "Elite Purse",
+        "kind": "coins",
+        "value": 12,
+        "slot": "purse-elite",
+        "size": 23
+      },
+      {
+        "id": "purse-whale",
+        "zh": "鲸铃钱袋",
+        "en": "Whalebell Purse",
+        "kind": "coins",
+        "value": 40,
+        "slot": "purse-whale",
+        "size": 30
+      }
+    ]
+  },
+  "strings": {
+    "label": "界面文字",
+    "rows": [
+      {
+        "id": "title",
+        "zh": "雾港借火人",
+        "en": "Fogharbor Lamplighter"
+      },
+      {
+        "id": "voyage.berthHint",
+        "zh": "岸灯三响，船上也回了三响。",
+        "en": "Three notes ashore. Three in reply."
+      },
+      {
+        "id": "voyage.extinguishedHint",
+        "zh": "灯芯冷了，拾来的港币还在。",
+        "en": "The wick is cold. Your coins came home."
+      },
+      {
+        "id": "subtitle",
+        "zh": "末班船看不见岸，守住这盏灯。",
+        "en": "Keep a light for the last ferry."
+      },
+      {
+        "id": "openingHint",
+        "zh": "方向键或拖动左半屏走位 · {weapon}自动迎敌\n守灯十分钟，击退钟鲸，接渡船靠岸。",
+        "en": "Move with arrows or drag left. {weapon} auto-attacks.\nHold for 10 minutes and defeat the Silent Bellwhale."
+      },
+      {
+        "id": "start",
+        "zh": "出航",
+        "en": "Set sail"
+      },
+      {
+        "id": "resume",
+        "zh": "继续航次",
+        "en": "Continue"
+      },
+      {
+        "id": "camp",
+        "zh": "修灯营地",
+        "en": "Lamp shed"
+      },
+      {
+        "id": "map",
+        "zh": "港区海图",
+        "en": "Harbor chart"
+      },
+      {
+        "id": "newVoyage",
+        "zh": "另开航次",
+        "en": "New voyage"
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Back"
+      },
+      {
+        "id": "save",
+        "zh": "保存航次",
+        "en": "Save voyage"
+      },
+      {
+        "id": "saved",
+        "zh": "航次已保存",
+        "en": "Voyage saved"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "保存失败，请重试",
+        "en": "Save failed. Please retry."
+      },
+      {
+        "id": "replaceTitle",
+        "zh": "另起一盏灯？",
+        "en": "Start a new voyage?"
+      },
+      {
+        "id": "replaceBody",
+        "zh": "另开航次会放弃当前航程，营地记录保留。",
+        "en": "A new voyage replaces this one. Your career record stays."
+      },
+      {
+        "id": "rescueOnce",
+        "zh": "本航次可借火一次",
+        "en": "One relight this voyage"
+      },
+      {
+        "id": "rescueEffect",
+        "zh": "恢复 {hp} 点体力，护灯 {seconds} 秒",
+        "en": "Recover {hp} HP with {seconds}s of protection."
+      },
+      {
+        "id": "rescueWatch",
+        "zh": "观看视频复活",
+        "en": "Watch to relight"
+      },
+      {
+        "id": "rescueSettle",
+        "zh": "直接结算",
+        "en": "Settle voyage"
+      },
+      {
+        "id": "chartGoal",
+        "zh": "靠岸条件 · 击退钟鲸，守灯满十分钟。",
+        "en": "To dock · Defeat the whale and survive 10 minutes."
+      },
+      {
+        "id": "rescueWaiting",
+        "zh": "等待视频奖励…",
+        "en": "Waiting for the reward…"
+      },
+      {
+        "id": "draftTitle",
+        "zh": "灯具案板",
+        "en": "Lamplighter’s bench"
+      },
+      {
+        "id": "draftCaption",
+        "zh": "灯阶 {n} · 选一张图纸，本航立即生效",
+        "en": "Lamp level {n} · Choose one blueprint"
+      },
+      {
+        "id": "takeBlueprint",
+        "zh": "领取图纸",
+        "en": "Take blueprint"
+      },
+      {
+        "id": "draftInput",
+        "zh": "点图纸预选 · 数字 1 / 2 / 3 快选",
+        "en": "Select a card · 1 / 2 / 3 to take it"
+      },
+      {
+        "id": "enhance",
+        "zh": "兵器强化",
+        "en": "Refit"
+      },
+      {
+        "id": "newWeapon",
+        "zh": "新兵器",
+        "en": "New weapon"
+      },
+      {
+        "id": "supply",
+        "zh": "航次补给",
+        "en": "Supplies"
+      },
+      {
+        "id": "damageChange",
+        "zh": "伤害 {a} → {b}",
+        "en": "Damage {a} → {b}"
+      },
+      {
+        "id": "rankChange",
+        "zh": "等级 {a} → {b}",
+        "en": "Rank {a} → {b}"
+      },
+      {
+        "id": "pair",
+        "zh": "配对 · {item}",
+        "en": "Pairs with {item}"
+      },
+      {
+        "id": "thisVoyage",
+        "zh": "本航次立即生效",
+        "en": "Applies this voyage"
+      },
+      {
+        "id": "receipt",
+        "zh": "雾港 · 航次收据",
+        "en": "Fogharbor · Passage receipt"
+      },
+      {
+        "id": "berth",
+        "zh": "渡船靠岸",
+        "en": "Ferry alongside"
+      },
+      {
+        "id": "extinguished",
+        "zh": "灯火熄灭",
+        "en": "The lamp went out"
+      },
+      {
+        "id": "runTime",
+        "zh": "守灯时长",
+        "en": "Time alight"
+      },
+      {
+        "id": "repelled",
+        "zh": "击退雾群",
+        "en": "Foes repelled"
+      },
+      {
+        "id": "hold",
+        "zh": "到达灯阶",
+        "en": "Lamp level"
+      },
+      {
+        "id": "rescueIncomplete",
+        "zh": "视频未完成，可以重试或结算。",
+        "en": "Video unfinished. Retry or settle the voyage."
+      },
+      {
+        "id": "record",
+        "zh": "最佳航次 · 击退 {n} 只",
+        "en": "Best voyage · {n} repelled"
+      },
+      {
+        "id": "again",
+        "zh": "再守一航",
+        "en": "Sail again"
+      },
+      {
+        "id": "field.scene",
+        "zh": "海床",
+        "en": "Sea floor"
+      },
+      {
+        "id": "rescueUnavailable",
+        "zh": "当前没有可用视频，可直接结算。",
+        "en": "No video is available. You can settle this voyage."
+      },
+      {
+        "id": "rescueRetrySave",
+        "zh": "奖励已获得，保存后即可复活。",
+        "en": "Reward received. Save to relight."
+      },
+      {
+        "id": "field.time",
+        "zh": "{m}:{s}",
+        "en": "{m}:{s}"
+      },
+      {
+        "id": "field.wave",
+        "zh": "第 {n} 波 · {name}",
+        "en": "Wave {n} · {name}"
+      },
+      {
+        "id": "field.hp",
+        "zh": "{hp} / {max}",
+        "en": "{hp} / {max}"
+      },
+      {
+        "id": "field.kills",
+        "zh": "击退 {n}",
+        "en": "Repelled {n}"
+      },
+      {
+        "id": "field.level",
+        "zh": "灯阶 {n}",
+        "en": "Lamp Lv. {n}"
+      },
+      {
+        "id": "field.xp",
+        "zh": "盐星 {n} / {max}",
+        "en": "Salt stars {n} / {max}"
+      },
+      {
+        "id": "field.move",
+        "zh": "走位",
+        "en": "Move"
+      },
+      {
+        "id": "field.keys",
+        "zh": "WASD／方向键",
+        "en": "WASD / Arrows"
+      },
+      {
+        "id": "field.pad",
+        "zh": "左摇杆／十字键",
+        "en": "Stick / D-pad"
+      },
+      {
+        "id": "field.touch",
+        "zh": "左半屏拖动",
+        "en": "Drag on left"
+      },
+      {
+        "id": "rescueRelit",
+        "zh": "灯火复明 · 体力 {hp}",
+        "en": "Lamp relit · {hp} HP"
+      },
+      {
+        "id": "field.pickup",
+        "zh": "靠近盐星，拾取经验",
+        "en": "Approach salt stars to gain experience"
+      },
+      {
+        "id": "field.auto",
+        "zh": "{name}会自动迎敌",
+        "en": "Your {name} attacks automatically"
+      },
+      {
+        "id": "field.number",
+        "zh": "{n}",
+        "en": "{n}"
+      },
+      {
+        "id": "field.coins",
+        "zh": "港币 {n}",
+        "en": "Coins {n}"
+      },
+      {
+        "id": "passive",
+        "zh": "被动配件",
+        "en": "Passive fitting"
+      },
+      {
+        "id": "partCap",
+        "zh": "最高 {n} 级",
+        "en": "Maximum rank {n}"
+      },
+      {
+        "id": "statChange",
+        "zh": "{stat} {a} → {b}",
+        "en": "{stat} {a} → {b}"
+      },
+      {
+        "id": "cardTempo",
+        "zh": "间隔 {a} → {b} 秒",
+        "en": "Interval {a} → {b} s"
+      },
+      {
+        "id": "tide.reveal",
+        "zh": "潮退 · 第 {n} 圈",
+        "en": "Tide out · Ring {n}"
+      },
+      {
+        "id": "tide.form",
+        "zh": "环潮将至 · 沿十字缺口穿行",
+        "en": "Surge rising · Follow the open lanes"
+      },
+      {
+        "id": "voyage.misguided",
+        "zh": "渡船迷航",
+        "en": "Ferry lost in fog"
+      },
+      {
+        "id": "voyage.misguidedHint",
+        "zh": "鲸钟未歇，渡船错过了岸灯。",
+        "en": "The whale still tolls. The ferry missed the light."
+      },
+      {
+        "id": "whale.warning",
+        "zh": "雾下钟鸣 · 钟鲸将至",
+        "en": "Bells below · Whale approaching"
+      },
+      {
+        "id": "whale.exposed",
+        "zh": "腹灯暴露 · 伤害 ×1.5",
+        "en": "Belly lamp exposed · ×1.5 damage"
+      },
+      {
+        "id": "elite.kills",
+        "zh": "击退精英 {n} / {total}",
+        "en": "Elites repelled {n} / {total}"
+      },
+      {
+        "id": "rescueShield",
+        "zh": "借火保护 {seconds} 秒",
+        "en": "Relight shield · {seconds}s"
+      },
+      {
+        "id": "camp.draftUnsaved",
+        "zh": "图纸已装配，请保存后继续守灯。",
+        "en": "Blueprint fitted. Save to resume the voyage."
+      },
+      {
+        "id": "camp.retrySave",
+        "zh": "重试保存",
+        "en": "Retry save"
+      },
+      {
+        "id": "camp.wallet",
+        "zh": "营地存款",
+        "en": "Camp funds"
+      },
+      {
+        "id": "camp.rank",
+        "zh": "等级 {n}",
+        "en": "Rank {n}"
+      },
+      {
+        "id": "camp.price",
+        "zh": "升级价",
+        "en": "Upgrade cost"
+      },
+      {
+        "id": "camp.buy",
+        "zh": "升级",
+        "en": "Upgrade"
+      },
+      {
+        "id": "camp.short",
+        "zh": "还差 {n} 金",
+        "en": "Need {n} more"
+      },
+      {
+        "id": "camp.full",
+        "zh": "已满级",
+        "en": "Fully upgraded"
+      },
+      {
+        "id": "camp.nextVoyage",
+        "zh": "下次出航生效",
+        "en": "Applies next voyage"
+      },
+      {
+        "id": "camp.purchased",
+        "zh": "{name}升级已保存",
+        "en": "{name} upgrade saved"
+      },
+      {
+        "id": "camp.earned",
+        "zh": "本航次收入",
+        "en": "Voyage income"
+      },
+      {
+        "id": "camp.portCoins",
+        "zh": "旧港币",
+        "en": "Port coins"
+      },
+      {
+        "id": "camp.purses",
+        "zh": "精英与鲸袋",
+        "en": "Elite & whale purses"
+      },
+      {
+        "id": "camp.wages",
+        "zh": "选牌赠金",
+        "en": "Card wages"
+      },
+      {
+        "id": "camp.bonus",
+        "zh": "靠岸酬金",
+        "en": "Docking bonus"
+      },
+      {
+        "id": "camp.banked",
+        "zh": "本次入账",
+        "en": "Banked this voyage"
+      },
+      {
+        "id": "camp.unbanked",
+        "zh": "本航待入库",
+        "en": "Awaiting deposit"
+      },
+      {
+        "id": "camp.receiptUnsaved",
+        "zh": "船票未保存，重试后金币入库。",
+        "en": "Receipt unsaved. Retry to bank your coins."
+      },
+      {
+        "id": "camp.balance",
+        "zh": "营地余额",
+        "en": "Camp balance"
+      },
+      {
+        "id": "camp.roster",
+        "zh": "借火人名册",
+        "en": "Keepers"
+      },
+      {
+        "id": "camp.hire",
+        "zh": "雇用",
+        "en": "Hire"
+      },
+      {
+        "id": "camp.unlockChart",
+        "zh": "购图",
+        "en": "Buy chart"
+      },
+      {
+        "id": "camp.assigned",
+        "zh": "下航已选",
+        "en": "Selected"
+      },
+      {
+        "id": "camp.select",
+        "zh": "编入下航",
+        "en": "Select"
+      },
+      {
+        "id": "camp.available",
+        "zh": "已开放",
+        "en": "Available"
+      },
+      {
+        "id": "camp.nextKit",
+        "zh": "下航整备",
+        "en": "Outfit next voyage"
+      },
+      {
+        "id": "camp.openRoster",
+        "zh": "借火人",
+        "en": "Keepers"
+      },
+      {
+        "id": "camp.goldUnit",
+        "zh": "金",
+        "en": "coins"
+      },
+      {
+        "id": "camp.nextPage",
+        "zh": "下一页",
+        "en": "Next page"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作署名",
+    "rows": [
+      {
+        "id": "design-code",
+        "role": "策划与编写 / Design & Code",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "art-music",
+        "role": "绘制与作曲 / Art & Music",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "engine",
+        "role": "引擎 / Engine",
+        "name": "Egret Engine 7 · Wing"
+      },
+      {
+        "id": "editable",
+        "role": "创作者署名 / Creator credit",
+        "name": "创作者可将上述署名改为自己的名字。 / Replace the credits above with your own name."
+      }
+    ]
+  },
+  "voiceLines": {
+    "label": "守灯人的话",
+    "rows": [
+      {
+        "id": "cen-out",
+        "zh": "灯亮了，跟紧。",
+        "en": "The lamp is lit. Stay close.",
+        "slot": "voice-cen-out"
+      },
+      {
+        "id": "cen-fuse",
+        "zh": "把整片海接起来。",
+        "en": "Connect the whole sea.",
+        "slot": "voice-cen-fuse"
+      },
+      {
+        "id": "qi-out",
+        "zh": "听这口钟。",
+        "en": "Listen to this bell.",
+        "slot": "voice-qi-out"
+      },
+      {
+        "id": "qi-fuse",
+        "zh": "这下，船上听得见。",
+        "en": "Now they can hear us aboard.",
+        "slot": "voice-qi-fuse"
+      },
+      {
+        "id": "lu-out",
+        "zh": "我认得潮路。",
+        "en": "I know the tidal lanes.",
+        "slot": "voice-lu-out"
+      },
+      {
+        "id": "lu-fuse",
+        "zh": "看，雾也让路了。",
+        "en": "Look, even the fog gives way.",
+        "slot": "voice-lu-fuse"
+      }
+    ]
+  },
+  "passives": {
+    "label": "被动饰件",
+    "rows": [
+      {
+        "id": "braid",
+        "zh": "铜辫",
+        "en": "Copper Braid",
+        "slot": "part-braid",
+        "stat": "range",
+        "amount": 0.08,
+        "maxRank": 3,
+        "unit": "percent",
+        "attributeZh": "射程",
+        "attributeEn": "Reach",
+        "draftPriority": 1
+      },
+      {
+        "id": "shell",
+        "zh": "空腔贝",
+        "en": "Hollow Shell",
+        "slot": "part-shell",
+        "stat": "area",
+        "amount": 0.1,
+        "maxRank": 3,
+        "unit": "percent",
+        "attributeZh": "作用半径",
+        "attributeEn": "Area radius",
+        "draftPriority": 11
+      },
+      {
+        "id": "boot",
+        "zh": "绳结靴",
+        "en": "Knotted Boots",
+        "slot": "part-boot",
+        "stat": "speed",
+        "amount": 0.07,
+        "maxRank": 3,
+        "unit": "percent",
+        "attributeZh": "移速",
+        "attributeEn": "Move speed",
+        "draftPriority": 13
+      },
+      {
+        "id": "longOil",
+        "zh": "长明油",
+        "en": "Everbright Oil",
+        "slot": "part-oil",
+        "stat": "regen",
+        "amount": 0.45,
+        "maxRank": 3,
+        "unit": "perSecond",
+        "attributeZh": "每秒恢复体力",
+        "attributeEn": "HP per second",
+        "draftPriority": 16
+      },
+      {
+        "id": "plate",
+        "zh": "铁舷片",
+        "en": "Iron Hull Plate",
+        "slot": "part-plate",
+        "stat": "armor",
+        "amount": 1,
+        "maxRank": 3,
+        "unit": "flat",
+        "attributeZh": "护甲",
+        "attributeEn": "Armor",
+        "draftPriority": 15
+      },
+      {
+        "id": "lens",
+        "zh": "白盐镜",
+        "en": "Saltglass Lens",
+        "slot": "part-lens",
+        "stat": "damage",
+        "amount": 0.08,
+        "maxRank": 3,
+        "unit": "percent",
+        "attributeZh": "武器伤害",
+        "attributeEn": "Damage",
+        "draftPriority": 10
+      },
+      {
+        "id": "dial",
+        "zh": "星刻盘",
+        "en": "Sidereal Dial",
+        "slot": "part-dial",
+        "stat": "cooldown",
+        "amount": -0.05,
+        "maxRank": 3,
+        "unit": "percent",
+        "attributeZh": "攻击间隔",
+        "attributeEn": "Cooldown",
+        "draftPriority": 14
+      },
+      {
+        "id": "sand",
+        "zh": "磁砂囊",
+        "en": "Magnetic Sand",
+        "slot": "part-sand",
+        "stat": "pickup",
+        "amount": 18,
+        "maxRank": 3,
+        "unit": "flat",
+        "attributeZh": "宝石吸附半径",
+        "attributeEn": "Pickup radius",
+        "draftPriority": 12
+      }
+    ]
+  },
+  "formationSlots": {
+    "label": "四象限环潮阵位",
+    "rows": [
+      {
+        "id": "nw-0-0",
+        "x": -74,
+        "y": -46,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-1",
+        "x": -102,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-2",
+        "x": -130,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-3",
+        "x": -158,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-4",
+        "x": -186,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-5",
+        "x": -214,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-6",
+        "x": -242,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-7",
+        "x": -270,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-8",
+        "x": -298,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-9",
+        "x": -326,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-10",
+        "x": -354,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-0-11",
+        "x": -382,
+        "y": -46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-0",
+        "x": -74,
+        "y": -81,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-1",
+        "x": -102,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-2",
+        "x": -130,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-3",
+        "x": -158,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-4",
+        "x": -186,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-5",
+        "x": -214,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-6",
+        "x": -242,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-7",
+        "x": -270,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-8",
+        "x": -298,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-9",
+        "x": -326,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-10",
+        "x": -354,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-1-11",
+        "x": -382,
+        "y": -81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-0",
+        "x": -74,
+        "y": -116,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-1",
+        "x": -102,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-2",
+        "x": -130,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-3",
+        "x": -158,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-4",
+        "x": -186,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-5",
+        "x": -214,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-6",
+        "x": -242,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-7",
+        "x": -270,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-8",
+        "x": -298,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-9",
+        "x": -326,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-10",
+        "x": -354,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-2-11",
+        "x": -382,
+        "y": -116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-0",
+        "x": -74,
+        "y": -151,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-1",
+        "x": -102,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-2",
+        "x": -130,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-3",
+        "x": -158,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-4",
+        "x": -186,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-5",
+        "x": -214,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-6",
+        "x": -242,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-7",
+        "x": -270,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-8",
+        "x": -298,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-9",
+        "x": -326,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-10",
+        "x": -354,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-3-11",
+        "x": -382,
+        "y": -151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-0",
+        "x": -74,
+        "y": -186,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-1",
+        "x": -102,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-2",
+        "x": -130,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-3",
+        "x": -158,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-4",
+        "x": -186,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-5",
+        "x": -214,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-6",
+        "x": -242,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-7",
+        "x": -270,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-8",
+        "x": -298,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-9",
+        "x": -326,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-10",
+        "x": -354,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "nw-4-11",
+        "x": -382,
+        "y": -186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "ne-0-0",
+        "x": 74,
+        "y": -46,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-1",
+        "x": 102,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-2",
+        "x": 130,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-3",
+        "x": 158,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-4",
+        "x": 186,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-5",
+        "x": 214,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-6",
+        "x": 242,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-7",
+        "x": 270,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-8",
+        "x": 298,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-9",
+        "x": 326,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-10",
+        "x": 354,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-0-11",
+        "x": 382,
+        "y": -46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-0",
+        "x": 74,
+        "y": -81,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-1",
+        "x": 102,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-2",
+        "x": 130,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-3",
+        "x": 158,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-4",
+        "x": 186,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-5",
+        "x": 214,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-6",
+        "x": 242,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-7",
+        "x": 270,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-8",
+        "x": 298,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-9",
+        "x": 326,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-10",
+        "x": 354,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-1-11",
+        "x": 382,
+        "y": -81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-0",
+        "x": 74,
+        "y": -116,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-1",
+        "x": 102,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-2",
+        "x": 130,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-3",
+        "x": 158,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-4",
+        "x": 186,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-5",
+        "x": 214,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-6",
+        "x": 242,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-7",
+        "x": 270,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-8",
+        "x": 298,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-9",
+        "x": 326,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-10",
+        "x": 354,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-2-11",
+        "x": 382,
+        "y": -116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-0",
+        "x": 74,
+        "y": -151,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-1",
+        "x": 102,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-2",
+        "x": 130,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-3",
+        "x": 158,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-4",
+        "x": 186,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-5",
+        "x": 214,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-6",
+        "x": 242,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-7",
+        "x": 270,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-8",
+        "x": 298,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-9",
+        "x": 326,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-10",
+        "x": 354,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-3-11",
+        "x": 382,
+        "y": -151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-0",
+        "x": 74,
+        "y": -186,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-1",
+        "x": 102,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-2",
+        "x": 130,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-3",
+        "x": 158,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-4",
+        "x": 186,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-5",
+        "x": 214,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-6",
+        "x": 242,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-7",
+        "x": 270,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-8",
+        "x": 298,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-9",
+        "x": 326,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-10",
+        "x": 354,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "ne-4-11",
+        "x": 382,
+        "y": -186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "sw-0-0",
+        "x": -74,
+        "y": 46,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-1",
+        "x": -102,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-2",
+        "x": -130,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-3",
+        "x": -158,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-4",
+        "x": -186,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-5",
+        "x": -214,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-6",
+        "x": -242,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-7",
+        "x": -270,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-8",
+        "x": -298,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-9",
+        "x": -326,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-10",
+        "x": -354,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-0-11",
+        "x": -382,
+        "y": 46,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-0",
+        "x": -74,
+        "y": 81,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-1",
+        "x": -102,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-2",
+        "x": -130,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-3",
+        "x": -158,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-4",
+        "x": -186,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-5",
+        "x": -214,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-6",
+        "x": -242,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-7",
+        "x": -270,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-8",
+        "x": -298,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-9",
+        "x": -326,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-10",
+        "x": -354,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-1-11",
+        "x": -382,
+        "y": 81,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-0",
+        "x": -74,
+        "y": 116,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-1",
+        "x": -102,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-2",
+        "x": -130,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-3",
+        "x": -158,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-4",
+        "x": -186,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-5",
+        "x": -214,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-6",
+        "x": -242,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-7",
+        "x": -270,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-8",
+        "x": -298,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-9",
+        "x": -326,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-10",
+        "x": -354,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-2-11",
+        "x": -382,
+        "y": 116,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-0",
+        "x": -74,
+        "y": 151,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-1",
+        "x": -102,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-2",
+        "x": -130,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-3",
+        "x": -158,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-4",
+        "x": -186,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-5",
+        "x": -214,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-6",
+        "x": -242,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-7",
+        "x": -270,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-8",
+        "x": -298,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-9",
+        "x": -326,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-10",
+        "x": -354,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-3-11",
+        "x": -382,
+        "y": 151,
+        "enemy": "fish",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-0",
+        "x": -74,
+        "y": 186,
+        "enemy": "crab",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-1",
+        "x": -102,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-2",
+        "x": -130,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-3",
+        "x": -158,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-4",
+        "x": -186,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-5",
+        "x": -214,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-6",
+        "x": -242,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-7",
+        "x": -270,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-8",
+        "x": -298,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-9",
+        "x": -326,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-10",
+        "x": -354,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "sw-4-11",
+        "x": -382,
+        "y": 186,
+        "enemy": "moth",
+        "facing": 1
+      },
+      {
+        "id": "se-0-0",
+        "x": 74,
+        "y": 46,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "se-0-1",
+        "x": 102,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-2",
+        "x": 130,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-3",
+        "x": 158,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-4",
+        "x": 186,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-5",
+        "x": 214,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-6",
+        "x": 242,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-7",
+        "x": 270,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-8",
+        "x": 298,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-9",
+        "x": 326,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-10",
+        "x": 354,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-0-11",
+        "x": 382,
+        "y": 46,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-1-0",
+        "x": 74,
+        "y": 81,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "se-1-1",
+        "x": 102,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-2",
+        "x": 130,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-3",
+        "x": 158,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-4",
+        "x": 186,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-5",
+        "x": 214,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-6",
+        "x": 242,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-7",
+        "x": 270,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-8",
+        "x": 298,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-9",
+        "x": 326,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-10",
+        "x": 354,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-1-11",
+        "x": 382,
+        "y": 81,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-2-0",
+        "x": 74,
+        "y": 116,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "se-2-1",
+        "x": 102,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-2",
+        "x": 130,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-3",
+        "x": 158,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-4",
+        "x": 186,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-5",
+        "x": 214,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-6",
+        "x": 242,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-7",
+        "x": 270,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-8",
+        "x": 298,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-9",
+        "x": 326,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-10",
+        "x": 354,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-2-11",
+        "x": 382,
+        "y": 116,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-3-0",
+        "x": 74,
+        "y": 151,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "se-3-1",
+        "x": 102,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-2",
+        "x": 130,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-3",
+        "x": 158,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-4",
+        "x": 186,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-5",
+        "x": 214,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-6",
+        "x": 242,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-7",
+        "x": 270,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-8",
+        "x": 298,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-9",
+        "x": 326,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-10",
+        "x": 354,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-3-11",
+        "x": 382,
+        "y": 151,
+        "enemy": "fish",
+        "facing": -1
+      },
+      {
+        "id": "se-4-0",
+        "x": 74,
+        "y": 186,
+        "enemy": "crab",
+        "facing": -1
+      },
+      {
+        "id": "se-4-1",
+        "x": 102,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-2",
+        "x": 130,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-3",
+        "x": 158,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-4",
+        "x": 186,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-5",
+        "x": 214,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-6",
+        "x": 242,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-7",
+        "x": 270,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-8",
+        "x": 298,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-9",
+        "x": 326,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-10",
+        "x": 354,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      },
+      {
+        "id": "se-4-11",
+        "x": 382,
+        "y": 186,
+        "enemy": "moth",
+        "facing": -1
+      }
+    ]
+  },
+  "encounters": {
+    "label": "强敌潮钟",
+    "rows": [
+      {
+        "id": "barge",
+        "enemy": "barge",
+        "rank": "elite",
+        "zh": "驳灯巨蟹",
+        "en": "Barge-Lantern Crab",
+        "at": 120,
+        "warningAt": 120,
+        "spawnAngle": 25,
+        "spawnDistance": 170,
+        "appearance": 0.65,
+        "bagId": "purse-elite",
+        "interval": 5,
+        "enragedInterval": 5,
+        "weakMultiplier": 1,
+        "hintZh": "灯甲出雾，留意巨钳",
+        "hintEn": "Watch the pincers under its lantern shell",
+        "fallZh": "巨钳折断",
+        "fallEn": "Its pincers break",
+        "moves": [
+          {
+            "id": "claw",
+            "kind": "claw",
+            "zh": "合钳",
+            "en": "Closing Claw",
+            "hintZh": "绕到钳背",
+            "hintEn": "Get behind the claw",
+            "windup": 0.8,
+            "active": 0.16,
+            "distance": 0,
+            "width": 0,
+            "gap": 0,
+            "angle": 80,
+            "radius": 85,
+            "startRadius": 0,
+            "recover": 0
+          }
+        ]
+      },
+      {
+        "id": "prow",
+        "enemy": "prow",
+        "rank": "elite",
+        "zh": "断缆船首",
+        "en": "Unmoored Prow",
+        "at": 240,
+        "warningAt": 240,
+        "spawnAngle": 155,
+        "spawnDistance": 180,
+        "appearance": 0.65,
+        "bagId": "purse-elite",
+        "interval": 5,
+        "enragedInterval": 5,
+        "weakMultiplier": 1,
+        "hintZh": "船首已对准航迹",
+        "hintEn": "The prow has lined up its run",
+        "fallZh": "龙骨沉下",
+        "fallEn": "The keel sinks",
+        "moves": [
+          {
+            "id": "ram",
+            "kind": "ram",
+            "zh": "船首破浪",
+            "en": "Prow Charge",
+            "hintZh": "横移避开船首",
+            "hintEn": "Sidestep the prow",
+            "windup": 0.9,
+            "active": 0.64,
+            "distance": 220,
+            "width": 36,
+            "gap": 0,
+            "angle": 0,
+            "radius": 0,
+            "startRadius": 0,
+            "recover": 0.7
+          }
+        ]
+      },
+      {
+        "id": "helm",
+        "enemy": "helm",
+        "rank": "elite",
+        "zh": "听潮盔螺",
+        "en": "Tide-Listening Helm",
+        "at": 360,
+        "warningAt": 360,
+        "spawnAngle": -55,
+        "spawnDistance": 175,
+        "appearance": 0.65,
+        "bagId": "purse-elite",
+        "interval": 6,
+        "enragedInterval": 6,
+        "weakMultiplier": 1,
+        "hintZh": "空心震环将起",
+        "hintEn": "A hollow ring is forming",
+        "fallZh": "空壳归潮",
+        "fallEn": "The empty helm sinks",
+        "moves": [
+          {
+            "id": "hollow",
+            "kind": "hollow",
+            "zh": "空壳震环",
+            "en": "Hollow Ring",
+            "hintZh": "贴近壳口或退出环线",
+            "hintEn": "Move inside or beyond the ring",
+            "windup": 1,
+            "active": 0.16,
+            "distance": 0,
+            "width": 22,
+            "gap": 0,
+            "angle": 0,
+            "radius": 110,
+            "startRadius": 0,
+            "recover": 0
+          }
+        ]
+      },
+      {
+        "id": "ray",
+        "enemy": "ray",
+        "rank": "elite",
+        "zh": "缝雾长鳐",
+        "en": "Miststitch Ray",
+        "at": 480,
+        "warningAt": 480,
+        "spawnAngle": -145,
+        "spawnDistance": 180,
+        "appearance": 0.65,
+        "bagId": "purse-elite",
+        "interval": 6,
+        "enragedInterval": 6,
+        "weakMultiplier": 1,
+        "hintZh": "留意两道缝线",
+        "hintEn": "Watch for two parallel seams",
+        "fallZh": "双线尽散",
+        "fallEn": "The twin seams unravel",
+        "moves": [
+          {
+            "id": "lanes",
+            "kind": "lanes",
+            "zh": "双线缝潮",
+            "en": "Twin Seams",
+            "hintZh": "穿过双线间隙",
+            "hintEn": "Move between the seams",
+            "windup": 0.85,
+            "active": 0.36,
+            "distance": 240,
+            "width": 28,
+            "gap": 48,
+            "angle": 0,
+            "radius": 0,
+            "startRadius": 0,
+            "recover": 0
+          }
+        ]
+      },
+      {
+        "id": "whale",
+        "enemy": "whale",
+        "rank": "boss",
+        "zh": "无声钟鲸",
+        "en": "Silent Bellwhale",
+        "at": 540,
+        "warningAt": 537,
+        "spawnAngle": -68,
+        "spawnDistance": 185,
+        "appearance": 0.65,
+        "bagId": "purse-whale",
+        "interval": 3,
+        "enragedInterval": 2.2,
+        "weakMultiplier": 1.5,
+        "hintZh": "钟鲸出雾，留意腹灯",
+        "hintEn": "Watch the lamp on the whale’s belly",
+        "fallZh": "鲸已退，守灯候船",
+        "fallEn": "Whale defeated. Keep the lamp lit.",
+        "moves": [
+          {
+            "id": "sweep",
+            "kind": "sweep",
+            "zh": "钟摆扫线",
+            "en": "Pendulum Sweep",
+            "hintZh": "移到扫线另一侧",
+            "hintEn": "Cross to the clear side",
+            "windup": 1,
+            "active": 0.24,
+            "distance": 380,
+            "width": 48,
+            "gap": 0,
+            "angle": 0,
+            "radius": 0,
+            "startRadius": 0,
+            "recover": 0
+          },
+          {
+            "id": "breath",
+            "kind": "breath",
+            "zh": "呼吸环",
+            "en": "Breath Ring",
+            "hintZh": "避开向外扩张的环边",
+            "hintEn": "Keep clear of the expanding rim",
+            "windup": 1.1,
+            "active": 0.78,
+            "distance": 0,
+            "width": 18,
+            "gap": 0,
+            "angle": 0,
+            "radius": 185,
+            "startRadius": 50,
+            "recover": 0
+          },
+          {
+            "id": "roll",
+            "kind": "roll",
+            "zh": "侧翻冲锋",
+            "en": "Rolling Charge",
+            "hintZh": "横移避冲，回身打腹灯",
+            "hintEn": "Sidestep, then strike the belly lamp",
+            "windup": 1.2,
+            "active": 0.76,
+            "distance": 250,
+            "width": 52,
+            "gap": 0,
+            "angle": 0,
+            "radius": 0,
+            "startRadius": 0,
+            "recover": 1
+          }
+        ]
+      }
+    ]
+  },
+  "evolutions": {
+    "label": "超武与首次通电",
+    "rows": [
+      {
+        "id": "grid",
+        "weapon": "wire",
+        "passive": "braid",
+        "zh": "万灯通电",
+        "en": "Harbor Grid",
+        "slot": "super-grid",
+        "damage": 45,
+        "cooldown": 0.62,
+        "range": 240,
+        "targets": 12,
+        "pierce": 0,
+        "radius": 0,
+        "secondRadius": 0,
+        "interval": 0,
+        "duration": 0,
+        "lanes": 1,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 18
+      },
+      {
+        "id": "echo",
+        "weapon": "bell",
+        "passive": "shell",
+        "zh": "满港回声",
+        "en": "Harbor Echo",
+        "slot": "super-echo",
+        "damage": 48,
+        "cooldown": 1.55,
+        "range": 175,
+        "targets": 2,
+        "pierce": 0,
+        "radius": 175,
+        "secondRadius": 0,
+        "interval": 0.16,
+        "duration": 0,
+        "lanes": 1,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 18
+      },
+      {
+        "id": "sail",
+        "weapon": "knife",
+        "passive": "boot",
+        "zh": "双向归帆",
+        "en": "Twin Returning Sails",
+        "slot": "super-sail",
+        "damage": 38,
+        "cooldown": 0.72,
+        "range": 260,
+        "targets": 2,
+        "pierce": 8,
+        "radius": 0,
+        "secondRadius": 0,
+        "interval": 0,
+        "duration": 0,
+        "lanes": 2,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      },
+      {
+        "id": "lantern",
+        "weapon": "wick",
+        "passive": "longOil",
+        "zh": "九孔天灯",
+        "en": "Ninefold Lantern",
+        "slot": "super-lantern",
+        "damage": 32,
+        "cooldown": 0.45,
+        "range": 70,
+        "targets": 4,
+        "pierce": 0,
+        "radius": 70,
+        "secondRadius": 105,
+        "interval": 0.45,
+        "duration": 0,
+        "lanes": 1,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      },
+      {
+        "id": "spike",
+        "weapon": "nail",
+        "passive": "plate",
+        "zh": "龙骨贯钉",
+        "en": "Keel Spikes",
+        "slot": "super-spike",
+        "damage": 52,
+        "cooldown": 0.85,
+        "range": 360,
+        "targets": 2,
+        "pierce": 12,
+        "radius": 0,
+        "secondRadius": 0,
+        "interval": 0,
+        "duration": 0,
+        "lanes": 2,
+        "laneSpacing": 16,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      },
+      {
+        "id": "leaves",
+        "weapon": "fan",
+        "passive": "lens",
+        "zh": "百叶盐霜",
+        "en": "Frostleaf Fan",
+        "slot": "super-leaves",
+        "damage": 30,
+        "cooldown": 0.92,
+        "range": 220,
+        "targets": 9,
+        "pierce": 3,
+        "radius": 0,
+        "secondRadius": 0,
+        "interval": 0,
+        "duration": 0,
+        "lanes": 1,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      },
+      {
+        "id": "star",
+        "weapon": "plumb",
+        "passive": "dial",
+        "zh": "落星坞",
+        "en": "Starfall Dock",
+        "slot": "super-star",
+        "damage": 65,
+        "cooldown": 1.25,
+        "range": 250,
+        "targets": 3,
+        "pierce": 0,
+        "radius": 64,
+        "secondRadius": 0,
+        "interval": 0,
+        "duration": 0,
+        "lanes": 1,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      },
+      {
+        "id": "net",
+        "weapon": "reel",
+        "passive": "sand",
+        "zh": "银潮围网",
+        "en": "Silver Tide Nets",
+        "slot": "super-net",
+        "damage": 28,
+        "cooldown": 1.1,
+        "range": 130,
+        "targets": 2,
+        "pierce": 0,
+        "radius": 76,
+        "secondRadius": 0,
+        "interval": 0.45,
+        "duration": 3,
+        "lanes": 2,
+        "laneSpacing": 0,
+        "firstDamage": 220,
+        "strongDamage": 90,
+        "chargeSeconds": 0
+      }
+    ]
+  },
+  "metaUpgrades": {
+    "label": "灯棚永久工位",
+    "rows": [
+      {
+        "id": "glass",
+        "zh": "厚壁灯罩",
+        "en": "Thick Lamp Glass",
+        "slot": "bench-glass",
+        "stat": "hp",
+        "amount": 8,
+        "basePrice": 24,
+        "maxRank": 5,
+        "unit": "flat",
+        "statZh": "体力上限",
+        "statEn": "Max health",
+        "atTicketDesk": true
+      },
+      {
+        "id": "sail",
+        "zh": "缝帆台",
+        "en": "Sailmaker’s Bench",
+        "slot": "bench-sail",
+        "stat": "speed",
+        "amount": 0.03,
+        "basePrice": 28,
+        "maxRank": 5,
+        "unit": "percent",
+        "statZh": "移动速度",
+        "statEn": "Move speed"
+      },
+      {
+        "id": "stone",
+        "zh": "磨刃石",
+        "en": "Grinding Stone",
+        "slot": "bench-stone",
+        "stat": "damage",
+        "amount": 0.04,
+        "basePrice": 32,
+        "maxRank": 5,
+        "unit": "percent",
+        "statZh": "武器伤害",
+        "statEn": "Weapon damage"
+      },
+      {
+        "id": "clock",
+        "zh": "擒纵轮",
+        "en": "Escapement Wheel",
+        "slot": "bench-clock",
+        "stat": "cooldown",
+        "amount": 0.02,
+        "basePrice": 36,
+        "maxRank": 5,
+        "unit": "percent",
+        "statZh": "攻击冷却",
+        "statEn": "Attack cooldown"
+      },
+      {
+        "id": "anvil",
+        "zh": "包舷砧",
+        "en": "Gunwale Anvil",
+        "slot": "bench-anvil",
+        "stat": "armor",
+        "amount": 1,
+        "basePrice": 40,
+        "maxRank": 5,
+        "unit": "flat",
+        "statZh": "护甲",
+        "statEn": "Armor"
+      },
+      {
+        "id": "magnet",
+        "zh": "引砂盘",
+        "en": "Magnetic Tray",
+        "slot": "bench-magnet",
+        "stat": "pickup",
+        "amount": 6,
+        "basePrice": 24,
+        "maxRank": 5,
+        "unit": "flat",
+        "statZh": "拾取半径",
+        "statEn": "Pickup radius"
+      },
+      {
+        "id": "scale",
+        "zh": "验星秤",
+        "en": "Star Scales",
+        "slot": "bench-scale",
+        "stat": "xp",
+        "amount": 0.05,
+        "basePrice": 32,
+        "maxRank": 5,
+        "unit": "percent",
+        "statZh": "经验获取",
+        "statEn": "Experience gain"
+      },
+      {
+        "id": "oil",
+        "zh": "油罐架",
+        "en": "Oil Can Rack",
+        "slot": "bench-oil",
+        "stat": "regen",
+        "amount": 0.15,
+        "basePrice": 36,
+        "maxRank": 5,
+        "unit": "perSecond",
+        "statZh": "每秒回血",
+        "statEn": "Health per second"
+      }
+    ]
+  },
+  "soundEffects": {
+    "label": "音效",
+    "rows": [
+      {
+        "id": "chain",
+        "recipe": {
+          "wave": "triangle",
+          "from": 940,
+          "to": 186,
+          "seconds": 0.11,
+          "decay": 5,
+          "noise": 0.09
+        }
+      },
+      {
+        "id": "ring",
+        "recipe": {
+          "wave": "sine",
+          "from": 180,
+          "to": 98,
+          "seconds": 0.34,
+          "decay": 3
+        }
+      },
+      {
+        "id": "return",
+        "recipe": {
+          "wave": "triangle",
+          "from": 680,
+          "to": 218,
+          "seconds": 0.14,
+          "noise": 0.2,
+          "decay": 5
+        }
+      },
+      {
+        "id": "knife-return",
+        "recipe": {
+          "wave": "sine",
+          "from": 460,
+          "to": 890,
+          "seconds": 0.1,
+          "decay": 5
+        }
+      },
+      {
+        "id": "orbit",
+        "recipe": {
+          "wave": "sine",
+          "from": 920,
+          "to": 1110,
+          "seconds": 0.13,
+          "decay": 5
+        }
+      },
+      {
+        "id": "pierce",
+        "recipe": {
+          "wave": "square",
+          "from": 313,
+          "to": 85,
+          "seconds": 0.07,
+          "volume": 0.35,
+          "decay": 8
+        }
+      },
+      {
+        "id": "fan",
+        "recipe": {
+          "wave": "noise",
+          "from": 960,
+          "to": 520,
+          "seconds": 0.17,
+          "volume": 0.46,
+          "decay": 4
+        }
+      },
+      {
+        "id": "mark",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 156,
+            "to": 45,
+            "seconds": 0.09,
+            "noise": 0.17,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 83,
+            "to": 45,
+            "seconds": 0.09,
+            "noise": 0.17,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "net",
+        "recipe": {
+          "wave": "triangle",
+          "from": 427,
+          "to": 190,
+          "seconds": 0.17,
+          "noise": 0.21,
+          "decay": 4
+        }
+      },
+      {
+        "id": "hit",
+        "recipe": {
+          "wave": "noise",
+          "from": 470,
+          "to": 180,
+          "seconds": 0.055,
+          "decay": 8
+        }
+      },
+      {
+        "id": "break",
+        "recipe": {
+          "wave": "noise",
+          "from": 850,
+          "to": 122,
+          "seconds": 0.13,
+          "decay": 5
+        }
+      },
+      {
+        "id": "hurt",
+        "recipe": {
+          "wave": "triangle",
+          "from": 165,
+          "to": 67,
+          "seconds": 0.22,
+          "decay": 4
+        }
+      },
+      {
+        "id": "down",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 710,
+            "to": 128,
+            "seconds": 0.28,
+            "volume": 0.42,
+            "decay": 2.2
+          },
+          {
+            "wave": "sine",
+            "from": 138,
+            "to": 49,
+            "seconds": 0.33,
+            "volume": 0.3,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "relight",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 630,
+            "to": 1280,
+            "seconds": 0.09,
+            "volume": 0.4,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 196,
+            "to": 392,
+            "seconds": 0.22,
+            "noise": 0.12,
+            "volume": 0.48,
+            "decay": 2.5
+          },
+          {
+            "wave": "sine",
+            "from": 494,
+            "to": 660,
+            "seconds": 0.27,
+            "volume": 0.4,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "gem",
+        "recipe": {
+          "wave": "sine",
+          "from": 830,
+          "to": 1230,
+          "seconds": 0.09,
+          "decay": 5
+        }
+      },
+      {
+        "id": "level",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 440,
+            "seconds": 0.095,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 554,
+            "seconds": 0.095,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 740,
+            "seconds": 0.095,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "recipe": {
+          "wave": "triangle",
+          "from": 370,
+          "to": 740,
+          "seconds": 0.14,
+          "decay": 4
+        }
+      },
+      {
+        "id": "confirm",
+        "recipe": {
+          "wave": "triangle",
+          "from": 310,
+          "to": 486,
+          "seconds": 0.09,
+          "decay": 5
+        }
+      },
+      {
+        "id": "departure",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1178,
+            "to": 1158,
+            "seconds": 0.085,
+            "volume": 0.24,
+            "decay": 5
+          },
+          {
+            "wave": "sine",
+            "from": 1178,
+            "to": 1158,
+            "seconds": 0.1,
+            "volume": 0.23,
+            "decay": 5
+          },
+          {
+            "wave": "sine",
+            "from": 1574,
+            "to": 1546,
+            "seconds": 0.32,
+            "volume": 0.27,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "deny",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 132,
+            "to": 96,
+            "seconds": 0.065,
+            "volume": 0.3,
+            "decay": 6
+          },
+          {
+            "wave": "noise",
+            "from": 235,
+            "to": 65,
+            "seconds": 0.09,
+            "volume": 0.16,
+            "decay": 7
+          }
+        ]
+      },
+      {
+        "id": "pause",
+        "recipe": {
+          "wave": "triangle",
+          "from": 270,
+          "to": 108,
+          "seconds": 0.15,
+          "noise": 0.09,
+          "volume": 0.35,
+          "decay": 5
+        }
+      },
+      {
+        "id": "resume",
+        "recipe": {
+          "wave": "triangle",
+          "from": 108,
+          "to": 270,
+          "seconds": 0.15,
+          "noise": 0.07,
+          "volume": 0.35,
+          "decay": 4
+        }
+      },
+      {
+        "id": "unlock",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 166,
+            "to": 73,
+            "seconds": 0.16,
+            "volume": 0.28,
+            "decay": 4
+          },
+          {
+            "wave": "sine",
+            "from": 659,
+            "to": 658,
+            "seconds": 0.34,
+            "volume": 0.4,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "back",
+        "recipe": {
+          "wave": "triangle",
+          "from": 440,
+          "to": 294,
+          "seconds": 0.08,
+          "decay": 5
+        }
+      },
+      {
+        "id": "save",
+        "recipe": {
+          "wave": "sine",
+          "from": 630,
+          "to": 840,
+          "seconds": 0.12,
+          "decay": 5
+        }
+      },
+      {
+        "id": "bank",
+        "recipe": {
+          "wave": "noise",
+          "from": 100,
+          "to": 42,
+          "seconds": 0.045,
+          "volume": 0.14,
+          "decay": 9
+        }
+      },
+      {
+        "id": "dock",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 760,
+            "to": 188,
+            "seconds": 0.067,
+            "volume": 0.16,
+            "decay": 7
+          },
+          {
+            "wave": "triangle",
+            "from": 188,
+            "to": 126,
+            "seconds": 0.085,
+            "volume": 0.13,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "surge",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 174,
+            "to": 125.28,
+            "seconds": 0.17,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 233,
+            "to": 167.76,
+            "seconds": 0.17,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 174,
+            "to": 125.28,
+            "seconds": 0.17,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "windup",
+        "recipe": {
+          "wave": "sine",
+          "from": 420,
+          "to": 890,
+          "seconds": 0.2,
+          "volume": 0.31,
+          "decay": 3
+        }
+      },
+      {
+        "id": "tide",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 294,
+            "seconds": 0.24,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 220,
+            "seconds": 0.24,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "fuse",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 164,
+            "to": 329,
+            "seconds": 0.18,
+            "volume": 0.58
+          },
+          {
+            "wave": "triangle",
+            "from": 493,
+            "to": 740,
+            "seconds": 0.14,
+            "decay": 2
+          }
+        ]
+      },
+      {
+        "id": "discharge",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1420,
+            "to": 165,
+            "seconds": 0.11,
+            "volume": 0.7,
+            "decay": 3
+          },
+          {
+            "wave": "triangle",
+            "from": 176,
+            "to": 58,
+            "seconds": 0.38,
+            "volume": 0.61,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "stars",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 330,
+            "to": 740,
+            "seconds": 0.28,
+            "volume": 0.46
+          },
+          {
+            "wave": "sine",
+            "from": 659,
+            "to": 1318,
+            "seconds": 0.32,
+            "volume": 0.39,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "star-land",
+        "recipe": {
+          "wave": "sine",
+          "from": 1320,
+          "to": 880,
+          "seconds": 0.15,
+          "volume": 0.38,
+          "decay": 4
+        }
+      },
+      {
+        "id": "whale",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 118,
+            "to": 55,
+            "seconds": 0.63,
+            "volume": 0.75,
+            "decay": 1.7
+          },
+          {
+            "wave": "triangle",
+            "from": 77,
+            "to": 108,
+            "seconds": 0.51,
+            "volume": 0.49,
+            "decay": 2.4
+          }
+        ]
+      },
+      {
+        "id": "brass-ready",
+        "recipe": {
+          "wave": "triangle",
+          "from": 284,
+          "to": 492,
+          "seconds": 0.27,
+          "volume": 0.45,
+          "decay": 3
+        }
+      },
+      {
+        "id": "deep-strike",
+        "recipe": {
+          "wave": "noise",
+          "from": 135,
+          "to": 52,
+          "seconds": 0.22,
+          "volume": 0.55,
+          "decay": 4
+        }
+      },
+      {
+        "id": "belly",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 392,
+            "seconds": 0.11,
+            "volume": 0.6,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 587,
+            "seconds": 0.11,
+            "volume": 0.6,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 784,
+            "seconds": 0.11,
+            "volume": 0.6,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "whale-fall",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 196,
+            "to": 137.2,
+            "seconds": 0.31,
+            "volume": 0.62,
+            "decay": 3
+          },
+          {
+            "wave": "triangle",
+            "from": 164,
+            "to": 114.8,
+            "seconds": 0.31,
+            "volume": 0.62,
+            "decay": 3
+          },
+          {
+            "wave": "triangle",
+            "from": 98,
+            "to": 68.6,
+            "seconds": 0.31,
+            "volume": 0.62,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "bronze-break",
+        "recipe": {
+          "wave": "triangle",
+          "from": 575,
+          "to": 116,
+          "seconds": 0.28,
+          "noise": 0.18,
+          "decay": 5
+        }
+      },
+      {
+        "id": "buy",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 659,
+            "to": 586.51,
+            "seconds": 0.095,
+            "volume": 0.7,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 831,
+            "to": 739.59,
+            "seconds": 0.095,
+            "volume": 0.57,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 988,
+            "to": 879.32,
+            "seconds": 0.095,
+            "volume": 0.43999999999999995,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "coin",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 806,
+            "seconds": 0.09,
+            "decay": 5
+          },
+          {
+            "wave": "sine",
+            "from": 1076,
+            "seconds": 0.09,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "lost-course",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 311,
+            "to": 289.23,
+            "seconds": 0.42,
+            "decay": 2.5
+          },
+          {
+            "wave": "sine",
+            "from": 207,
+            "to": 192.51000000000002,
+            "seconds": 0.42,
+            "decay": 2.5
+          }
+        ]
+      },
+      {
+        "id": "focus",
+        "recipe": {
+          "wave": "sine",
+          "from": 400,
+          "to": 380,
+          "seconds": 0.04,
+          "decay": 6
+        }
+      },
+      {
+        "id": "win",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 440,
+            "seconds": 0.11,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 440,
+            "seconds": 0.11,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 660,
+            "seconds": 0.36,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "loss",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 311,
+            "seconds": 0.27,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 233,
+            "seconds": 0.27,
+            "decay": 4
+          }
+        ]
+      }
+    ]
+  },
+  "scores": {
+    "label": "配乐",
+    "rows": [
+      {
+        "id": "front",
+        "mood": "mystery",
+        "tempo": 72,
+        "seed": 274,
+        "intensity": 0.38
+      },
+      {
+        "id": "camp",
+        "mood": "calm",
+        "tempo": 72,
+        "seed": 274,
+        "intensity": 0.32
+      },
+      {
+        "id": "bank",
+        "mood": "mystery",
+        "tempo": 96,
+        "seed": 274,
+        "intensity": 0.55,
+        "slot": "bgm-bank"
+      },
+      {
+        "id": "dock",
+        "mood": "tense",
+        "tempo": 96,
+        "seed": 571,
+        "intensity": 0.48,
+        "slot": "bgm-dock"
+      },
+      {
+        "id": "surge",
+        "mood": "battle",
+        "tempo": 120,
+        "seed": 219,
+        "intensity": 0.68,
+        "slot": "bgm-surge"
+      },
+      {
+        "id": "whale",
+        "mood": "tense",
+        "tempo": 60,
+        "seed": 148,
+        "intensity": 0.76,
+        "slot": "bgm-whale"
+      },
+      {
+        "id": "won",
+        "mood": "triumph",
+        "tempo": 80,
+        "seed": 274,
+        "intensity": 0.32,
+        "slot": "bgm-berth"
+      },
+      {
+        "id": "lost",
+        "mood": "mystery",
+        "tempo": 60,
+        "seed": 196,
+        "intensity": 0.32,
+        "slot": "bgm-fog"
+      },
+      {
+        "id": "missing",
+        "mood": "mystery",
+        "tempo": 60,
+        "seed": 207,
+        "intensity": 0.32,
+        "slot": "bgm-fog"
+      }
+    ]
+  }
+}

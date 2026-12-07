@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Egret Wing designs the interface of its games",
+    "body": "A screen of a game Wing made could look finished and still leave its player to guess which button to press. Wing now designs the interface with the game: design.md names the game's tokens and each screen's one primary action, the agent reads Wing's own guide to the screens most games have, and wing.ui draws buttons by their role, the primary one largest and brightest with a breathing glow, each pressing with a squash and a click, a disabled one saying why. Wing's pause, settings and credits take the game's look. As a playtest walks through the game, Wing measures each screen on a phone: no clear action to take, competing primaries, an action out of a thumb's reach, words or controls too small, controls laid over each other. The agent is told, the reply counts the screens that lead, and readiness and the reviewer judge it."
+  },
+  "zh": {
+    "title": "Egret Wing 会设计游戏的界面",
+    "body": "Wing 做出的游戏画面可能看起来完成了，却仍让玩家去猜该按哪个按钮。现在 Wing 会和游戏一起设计界面：design.md 写明游戏的令牌和每个画面唯一的主操作；Agent 会先读 Wing 自己写的常见画面指南；wing.ui 按角色画按钮，主按钮最大最亮、光晕会呼吸，每个按钮按下都会回弹并发出点击声，禁用的按钮会说明原因。Wing 的暂停、设置和制作人员画面也跟随游戏的外观。试玩走完全流程时，Wing 在手机尺寸上实测每个画面：有没有明确该做的事、主按钮是否互相争抢、按钮是否在拇指够不着的地方、文字或控件是否太小、控件是否重叠。这些都会告诉 Agent，回复会说明有几个画面层次清楚，上线准备和评审也会据此评判。"
+  }
+}

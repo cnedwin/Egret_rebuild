@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Games exported from Egret Wing carry their own name, icon and store kit",
+    "body": "A game's release.json now holds its name, summary and store page in both languages and its version, written by the agent as it finishes the game; the creator fills the WeChat and Douyin app ids, the rewarded-video units and the store link in the publish panel. Every export uses the game's own name and icon instead of the engine's, a mini-game carries its platform's app id and ad unit, and the playable ad's button goes to the game's store. The source package now holds the game's art, sound, slots, tests and design, installs on a phone's home screen, no longer covers the game with the engine's name, and carries a store kit: the page and a privacy note in both languages, the icon and the screenshots of the last playtest."
+  },
+  "zh": {
+    "title": "Egret Wing 导出的游戏带上自己的名字、图标和上架素材",
+    "body": "现在游戏的 release.json 保存它的中英文名字、简介、商店详细介绍和版本号，由 Agent 在做完游戏时写好；微信和抖音的 AppID、激励视频广告单元和商店链接由创作者在发布面板里填写。所有导出都使用游戏自己的名字和图标，不再用引擎的；小游戏带上对应平台的 AppID 和广告单元，试玩广告的按钮跳到游戏的商店页。源码包现在包含游戏的美术、音效、槽位、测试和设计文档，可以添加到手机主屏幕，画面上不再盖着引擎的署名，并附带上架素材：中英文商店介绍和隐私说明、图标，以及最后一轮试玩的截图。"
+  }
+}

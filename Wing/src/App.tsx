@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ReleasePanel } from './ReleasePanel';
+import { TemplateGallery } from './TemplateGallery';
 
 interface TuningParam {
   key: string;
@@ -37,6 +39,13 @@ interface ProjectMeta {
   diskPath?: string;
   isModularTs?: boolean;
   backupCount?: number;
+  /** Of an official template: one of the first, small examples; with a reading guide; with a picture of its play. */
+  starter?: boolean;
+  hasGuide?: boolean;
+  hasCover?: boolean;
+  /** Of an official template: its wow moment, and the skeleton it is the example of. */
+  wow?: { zh?: string; en?: string };
+  exampleOf?: string;
 }
 
 interface PinEntry {
@@ -977,7 +986,7 @@ function RoadmapEditor({
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
-  const [activeId, setActiveId] = useState<string>('starforge-saga');
+  const [activeId, setActiveId] = useState<string>('five-lanterns');
   const [bundle, setBundle] = useState<any>(null);
   const [tasteProfile, setTasteProfile] = useState<any>(null);
   const [byokStatus, setByokStatus] = useState<any>(null);
@@ -2398,7 +2407,9 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'JSVM 沙箱预检失败');
       setWeappVerifyState({ loading: false, report: data.report });
-      if (data.report?.ok) {
+      if (data.report?.ok && data.report?.gameErrors?.length) {
+        notify(`⚠️ 沙箱里能启动，但游戏在模拟环境中停下了：${data.report.gameErrors[0]}`, 9000);
+      } else if (data.report?.ok) {
         notify('✅ 微信真机 JSVM 沙箱预检零报错通过！主屏 WebGL2 画布与安全区挂载正常');
       } else {
         notify(`⚠️ 沙箱发现潜在兼容性问题：${(data.report?.errors || []).join('；')}`);
@@ -3098,9 +3109,7 @@ export default function App() {
                 >
                   {egretTheme === 'dark' ? '☀️ 切换浅色外观' : '🌙 切换深色外观'}
                 </button>
-                {!['starforge-saga', 'catch-the-moon', 'mist-ferry', 'snow-shrine-3d', 'astral-orbit'].includes(
-                  activeId
-                ) && (
+                {!workspaceCatalog.templates.some(tpl => tpl.id === activeId) && (
                   <button
                     type="button"
                     className="popover-item"
@@ -6060,7 +6069,7 @@ export default function App() {
                           return (
                             <div key={kind} className="studio-agent-models" data-testid={`studio-models-${kind}`}>
                               <span>{own} 的模型与思考强度</span>
-                              {(['plan', 'build', 'fix'] as const).map(phase => {
+                              {(['plan', 'build', 'fix', 'review'] as const).map(phase => {
                                 const choice = byokDraft.studioAgents?.[kind]?.[phase] ?? agent.choices?.[phase] ?? {};
                                 const choose = (patch: { model?: string; effort?: string }) =>
                                   setByokDraft({
@@ -6076,7 +6085,7 @@ export default function App() {
                                   });
                                 return (
                                   <label key={phase}>
-                                    {{ plan: '规划', build: '搭建', fix: '修改' }[phase]}
+                                    {{ plan: '规划', build: '搭建', fix: '修改', review: '评审' }[phase]}
                                     <select
                                       data-testid={`studio-model-${kind}-${phase}`}
                                       value={choice.model ?? ''}
@@ -6700,6 +6709,8 @@ export default function App() {
               当前舞台上的拖拽关卡机关、九宫格游戏 UI 与安全区锚点（<code>layout.json</code>）、数值配表（
               <code>tables.json</code>）及锁定手感均会自动编译进发布包：
             </div>
+
+            <ReleasePanel projectId={activeId} notify={notify} onSaved={syncAutoFork} />
 
             <div className="publish-cards">
               <div
@@ -7426,49 +7437,15 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="hub-grid">
-                {workspaceCatalog.templates.map(tpl => (
-                  <div
-                    key={tpl.id}
-                    data-testid={`tpl-card-${tpl.id}`}
-                    className={`hub-card ${tpl.id === activeId ? 'active-proj' : ''}`}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: 13 }}>{tpl.title}</strong>
-                        <span className="cap-badge">
-                          {tpl.mode === '3d' ? '3D 舞台' : tpl.aspect === '9:16' ? '竖屏 9:16' : '横屏 16:9'}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                        {tpl.subtitle || tpl.brief}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        data-testid={`btn-fork-${tpl.id}`}
-                        className="btn-primary"
-                        style={{ flex: 1, justifyContent: 'center', padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => void handleForkProject(tpl.id)}
-                      >
-                        🚀 克隆为我的项目
-                      </button>
-                      <button
-                        type="button"
-                        style={{ padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => {
-                          setActiveId(tpl.id);
-                          setProjectHubOpen(false);
-                        }}
-                      >
-                        👀 试玩母版
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <TemplateGallery
+                templates={workspaceCatalog.templates}
+                activeId={activeId}
+                onFork={id => void handleForkProject(id)}
+                onPlay={id => {
+                  setActiveId(id);
+                  setProjectHubOpen(false);
+                }}
+              />
             </div>
           </div>
         </div>

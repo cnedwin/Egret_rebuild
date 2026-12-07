@@ -1,0 +1,937 @@
+{
+  "slots": [
+    {
+      "id": "map-cape",
+      "label": "折帆岬航图",
+      "kind": "sprite2d",
+      "prompt": "折帆岬航图，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/map-cape.png",
+      "file": "assets/map-cape.png"
+    },
+    {
+      "id": "card-arrow",
+      "label": "铜弩箭塔",
+      "kind": "sprite2d",
+      "prompt": "铜弩箭塔，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/card-arrow.png",
+      "file": "assets/card-arrow.png"
+    },
+    {
+      "id": "portrait-runner",
+      "label": "掠风兽",
+      "kind": "sprite2d",
+      "prompt": "掠风兽，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-runner.png",
+      "file": "assets/portrait-runner.png"
+    },
+    {
+      "id": "portrait-armor",
+      "label": "铁背犀",
+      "kind": "sprite2d",
+      "prompt": "铁背犀，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-armor.png",
+      "file": "assets/portrait-armor.png"
+    },
+    {
+      "id": "hud-life",
+      "label": "水晶生命",
+      "kind": "sprite2d",
+      "prompt": "水晶生命，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/hud-life.png",
+      "file": "assets/hud-life.png"
+    },
+    {
+      "id": "hud-sand",
+      "label": "晶砂",
+      "kind": "sprite2d",
+      "prompt": "晶砂，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/hud-sand.png",
+      "file": "assets/hud-sand.png"
+    },
+    {
+      "id": "hud-star",
+      "label": "航行星",
+      "kind": "sprite2d",
+      "prompt": "航行星，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/hud-star.png",
+      "file": "assets/hud-star.png"
+    },
+    {
+      "id": "chart-back",
+      "label": "航海星图",
+      "kind": "sprite2d",
+      "prompt": "航海星图，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/chart-back.png",
+      "file": "assets/chart-back.png"
+    },
+    {
+      "id": "workshop-back",
+      "label": "灯芯工坊",
+      "kind": "sprite2d",
+      "prompt": "灯芯工坊，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/workshop-back.png",
+      "file": "assets/workshop-back.png"
+    },
+    {
+      "id": "front-plate",
+      "label": "罗盘铜牌",
+      "kind": "sprite2d",
+      "prompt": "罗盘铜牌，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/front-plate.png",
+      "file": "assets/front-plate.png"
+    },
+    {
+      "id": "card-back",
+      "label": "塔基衬板",
+      "kind": "sprite2d",
+      "prompt": "塔基衬板，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/card-back.png",
+      "file": "assets/card-back.png"
+    },
+    {
+      "id": "voyage-dawn",
+      "label": "三岛破晓",
+      "kind": "sprite2d",
+      "prompt": "横幅云海远景，折帆岬、断潮环与长夜灯冠在黎明连成航线，三座深青色切面岩岛上的暖金岸灯同时点亮，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/voyage-dawn.png",
+      "file": "assets/voyage-dawn.png"
+    },
+    {
+      "id": "result-dawn",
+      "label": "守住海岬",
+      "kind": "sprite2d",
+      "prompt": "守住海岬，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/result-dawn.png",
+      "file": "assets/result-dawn.png"
+    },
+    {
+      "id": "result-dark",
+      "label": "熄灭航灯",
+      "kind": "sprite2d",
+      "prompt": "熄灭航灯，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/result-dark.png",
+      "file": "assets/result-dark.png"
+    },
+    {
+      "id": "map-ring",
+      "label": "断潮环航图",
+      "kind": "sprite2d",
+      "prompt": "断潮环航图，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/map-ring.png",
+      "file": "assets/map-ring.png"
+    },
+    {
+      "id": "map-crown",
+      "label": "长夜灯冠航图",
+      "kind": "sprite2d",
+      "prompt": "长夜灯冠航图，午夜海蓝与铜金的低多边形航灯美术，无文字。",
+      "url": "/games-live/cloudlight-watch/assets/map-crown.png",
+      "file": "assets/map-crown.png"
+    },
+    {
+      "id": "island-cape",
+      "label": "悬空的折帆状石岛",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "悬空的折帆状石岛，青苔岩面、赤铜灯柱与两条浅金石路汇入中心，深蓝切面岩脊下垂。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "crystal",
+      "label": "六棱琥珀晶核悬在三只铜爪之间",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "六棱琥珀晶核悬在三只铜爪之间，光照出切面和两层深色石台。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "plot",
+      "label": "八边灰石地基外圈镶铜",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "八边灰石地基外圈镶铜，中央内嵌深色面板，板上有浅色十字标记。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "gate",
+      "label": "内倾玄武岩双桩门柱",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "内倾玄武岩双桩门柱，顶部赤橙晶灯预告来路。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "beacon",
+      "label": "六面铜柱风灯",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "六面铜柱风灯，烟色玻璃和尖顶遮雨帽。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "tower-arrow",
+      "label": "灰青石砌高塔",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "灰青石砌高塔，石柱两侧设支架，后侧悬旗，顶部黄铜重弩弯弓张弦。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "enemy-runner",
+      "label": "四肢张开的赤耳掠风兽面向观者",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "四肢张开的赤耳掠风兽面向观者，暗红切面躯干、长折尾、浅色箭状吻部和头上的黄眼。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "enemy-armor",
+      "label": "铁背犀直面观者",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "铁背犀直面观者，四条短粗腿分开，前甲有叠层蓝钢板和象牙色独角。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "shot-arrow",
+      "label": "浅金箭杆的亮刃弩矢",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "浅金箭杆的亮刃弩矢，暗天中清楚可见的金色细长箭杆。 参照风格页，低多边形硬切面和冷暖光。",
+      "url": null
+    },
+    {
+      "id": "sfx-focus",
+      "kind": "audio_sfx",
+      "sounds": [
+        "focus"
+      ],
+      "url": null,
+      "prompt": "sfx-focus"
+    },
+    {
+      "id": "sfx-deny",
+      "kind": "audio_sfx",
+      "sounds": [
+        "deny"
+      ],
+      "url": null,
+      "prompt": "sfx-deny"
+    },
+    {
+      "id": "sfx-build",
+      "kind": "audio_sfx",
+      "sounds": [
+        "build"
+      ],
+      "url": null,
+      "prompt": "sfx-build"
+    },
+    {
+      "id": "sfx-wave",
+      "kind": "audio_sfx",
+      "sounds": [
+        "wave"
+      ],
+      "url": null,
+      "prompt": "sfx-wave"
+    },
+    {
+      "id": "sfx-arrow",
+      "kind": "audio_sfx",
+      "sounds": [
+        "arrow"
+      ],
+      "url": null,
+      "prompt": "sfx-arrow"
+    },
+    {
+      "id": "sfx-hit",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit"
+      ],
+      "url": null,
+      "prompt": "sfx-hit"
+    },
+    {
+      "id": "sfx-death",
+      "kind": "audio_sfx",
+      "sounds": [
+        "death"
+      ],
+      "url": null,
+      "prompt": "sfx-death"
+    },
+    {
+      "id": "sfx-gain",
+      "kind": "audio_sfx",
+      "sounds": [
+        "gain"
+      ],
+      "url": null,
+      "prompt": "sfx-gain"
+    },
+    {
+      "id": "sfx-leak",
+      "kind": "audio_sfx",
+      "sounds": [
+        "leak"
+      ],
+      "url": null,
+      "prompt": "sfx-leak"
+    },
+    {
+      "id": "sfx-win",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ],
+      "url": null,
+      "prompt": "sfx-win"
+    },
+    {
+      "id": "sfx-fail",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fail"
+      ],
+      "url": null,
+      "prompt": "sfx-fail"
+    },
+    {
+      "id": "sfx-save",
+      "kind": "audio_sfx",
+      "sounds": [
+        "save"
+      ],
+      "url": null,
+      "prompt": "sfx-save"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "theme-bgm"
+    },
+    {
+      "id": "battle-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "battle-bgm"
+    },
+    {
+      "id": "boss-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "boss-bgm"
+    },
+    {
+      "id": "dawn-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "dawn-bgm"
+    },
+    {
+      "id": "dusk-bgm",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "dusk-bgm"
+    },
+    {
+      "id": "cloud-sea",
+      "label": "岛下云海",
+      "kind": "sprite2d",
+      "prompt": "俯视靛蓝云海，微青的夜光描出低多边形云层的边缘。",
+      "url": "/games-live/cloudlight-watch/assets/cloud-sea.png",
+      "file": "assets/cloud-sea.png"
+    },
+    {
+      "id": "tower-cannon",
+      "label": "短身铜座炮塔",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "短身铜座炮塔；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": null
+    },
+    {
+      "id": "tower-tesla",
+      "label": "双叉雷塔",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "双叉雷塔；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": null
+    },
+    {
+      "id": "shot-shell",
+      "label": "橙环铁弹",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "橙环铁弹；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": null
+    },
+    {
+      "id": "crystal-broken",
+      "label": "熄灭的晶核",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "熄灭的晶核；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": null
+    },
+    {
+      "id": "card-cannon",
+      "label": "仰口炮塔图卡",
+      "kind": "sprite2d",
+      "prompt": "仰口炮塔图卡；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": "/games-live/cloudlight-watch/assets/card-cannon.png",
+      "file": "assets/card-cannon.png"
+    },
+    {
+      "id": "card-tesla",
+      "label": "跃弧电极图卡",
+      "kind": "sprite2d",
+      "prompt": "跃弧电极图卡；海蓝切面石、黄铜边缘、夜航灯光。",
+      "url": "/games-live/cloudlight-watch/assets/card-tesla.png",
+      "file": "assets/card-tesla.png"
+    },
+    {
+      "id": "sfx-cannon",
+      "kind": "audio_sfx",
+      "sounds": [
+        "cannon"
+      ],
+      "url": null,
+      "prompt": "sfx-cannon"
+    },
+    {
+      "id": "sfx-impact",
+      "kind": "audio_sfx",
+      "sounds": [
+        "impact"
+      ],
+      "url": null,
+      "prompt": "sfx-impact"
+    },
+    {
+      "id": "sfx-tesla",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tesla"
+      ],
+      "url": null,
+      "prompt": "sfx-tesla"
+    },
+    {
+      "id": "sfx-link",
+      "kind": "audio_sfx",
+      "sounds": [
+        "link"
+      ],
+      "url": null,
+      "prompt": "sfx-link"
+    },
+    {
+      "id": "tower-ice",
+      "label": "冰针塔",
+      "kind": "model3d",
+      "prompt": "冰针塔 · 三叶冷青石爪之间悬着一根白脊冰针，底部为海蓝石、铜箍与冷银铆钉。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "tower-support",
+      "label": "支援灯",
+      "kind": "model3d",
+      "prompt": "支援灯 · 三脚黄铜灯台托起可转动的黄绿透镜与镂空扇窗。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "enemy-flier",
+      "label": "剪翼鳐",
+      "kind": "model3d",
+      "prompt": "剪翼鳐 · 扁平夜蓝双翼，暗红翼尖和细长鞭尾，朝向前方，双翼展开。",
+      "rig": true,
+      "url": null
+    },
+    {
+      "id": "enemy-splitter",
+      "label": "裂壳蛛",
+      "kind": "model3d",
+      "prompt": "裂壳蛛 · 四对短腿张开，双瓣紫壳之间透出琥珀裂光。",
+      "rig": true,
+      "url": null
+    },
+    {
+      "id": "shot-ice",
+      "label": "冰针",
+      "kind": "model3d",
+      "prompt": "冰针 · 青至白的切面，短而锋利，出膛时留下冰蓝光芒。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "tower-band",
+      "label": "升阶铜箍",
+      "kind": "model3d",
+      "prompt": "升阶铜箍 · 带铆钉的低多边形铜合金环，绕塔基随升阶逐层增高。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "card-ice",
+      "label": "冰针塔卡",
+      "kind": "sprite2d",
+      "prompt": "冰针塔卡 · 夜蓝底上的青晶冰针与三叶铜座。",
+      "url": "/games-live/cloudlight-watch/assets/card-ice.png",
+      "file": "assets/card-ice.png"
+    },
+    {
+      "id": "card-support",
+      "label": "支援灯卡",
+      "kind": "sprite2d",
+      "prompt": "支援灯卡 · 黄绿镜光落在三脚黄铜台上。",
+      "url": "/games-live/cloudlight-watch/assets/card-support.png",
+      "file": "assets/card-support.png"
+    },
+    {
+      "id": "portrait-flier",
+      "label": "剪翼鳐图鉴",
+      "kind": "sprite2d",
+      "prompt": "剪翼鳐图鉴 · 展开的青蓝翼膜、朱红翼尖和剪形轮廓。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-flier.png",
+      "file": "assets/portrait-flier.png"
+    },
+    {
+      "id": "portrait-splitter",
+      "label": "裂壳蛛图鉴",
+      "kind": "sprite2d",
+      "prompt": "裂壳蛛图鉴 · 外张的紫色背壳中央裂出橙金光线。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-splitter.png",
+      "file": "assets/portrait-splitter.png"
+    },
+    {
+      "id": "sfx-ice",
+      "kind": "audio_sfx",
+      "sounds": [
+        "ice"
+      ],
+      "url": null,
+      "prompt": "sfx-ice"
+    },
+    {
+      "id": "sfx-aura",
+      "kind": "audio_sfx",
+      "sounds": [
+        "aura"
+      ],
+      "url": null,
+      "prompt": "sfx-aura"
+    },
+    {
+      "id": "sfx-slow",
+      "kind": "audio_sfx",
+      "sounds": [
+        "slow"
+      ],
+      "url": null,
+      "prompt": "sfx-slow"
+    },
+    {
+      "id": "sfx-upgrade",
+      "kind": "audio_sfx",
+      "sounds": [
+        "upgrade"
+      ],
+      "url": null,
+      "prompt": "sfx-upgrade"
+    },
+    {
+      "id": "sfx-split",
+      "kind": "audio_sfx",
+      "sounds": [
+        "split"
+      ],
+      "url": null,
+      "prompt": "sfx-split"
+    },
+    {
+      "id": "badge-piercer",
+      "label": "穿甲弩徽章",
+      "kind": "sprite2d",
+      "prompt": "穿甲轨和单枚白箭穿透折甲的截面。",
+      "url": "/games-live/cloudlight-watch/assets/badge-piercer.png",
+      "file": "assets/badge-piercer.png"
+    },
+    {
+      "id": "crown-piercer",
+      "label": "穿甲弩",
+      "kind": "model3d",
+      "prompt": "穿甲弩换成长单轨重弩，弩臂厚直，箭槽泛白。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-twin",
+      "label": "双弦弓徽章",
+      "kind": "sprite2d",
+      "prompt": "两副窄弓交错，双箭指向不同位置。",
+      "url": "/games-live/cloudlight-watch/assets/badge-twin.png",
+      "file": "assets/badge-twin.png"
+    },
+    {
+      "id": "crown-twin",
+      "label": "双弦弓",
+      "kind": "model3d",
+      "prompt": "双弦弓把两副窄弓分列黄铜塔顶，左右箭匣错开。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-meteor",
+      "label": "陨星炮徽章",
+      "kind": "sprite2d",
+      "prompt": "粗重炮弹下方一道集中的白亮落点。",
+      "url": "/games-live/cloudlight-watch/assets/badge-meteor.png",
+      "file": "assets/badge-meteor.png"
+    },
+    {
+      "id": "crown-meteor",
+      "label": "陨星炮",
+      "kind": "model3d",
+      "prompt": "陨星炮装单根短粗重管，外套带棱配重环。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-bloom",
+      "label": "花火炮徽章",
+      "kind": "sprite2d",
+      "prompt": "瓣状炮口与散开的橙色爆环。",
+      "url": "/games-live/cloudlight-watch/assets/badge-bloom.png",
+      "file": "assets/badge-bloom.png"
+    },
+    {
+      "id": "crown-bloom",
+      "label": "花火炮",
+      "kind": "model3d",
+      "prompt": "花火炮以瓣状外张炮口和开缝炉膛区别于重炮。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-deep",
+      "label": "深霜针徽章",
+      "kind": "sprite2d",
+      "prompt": "深蓝长针贯入六边形霜纹中心。",
+      "url": "/games-live/cloudlight-watch/assets/badge-deep.png",
+      "file": "assets/badge-deep.png"
+    },
+    {
+      "id": "crown-deep",
+      "label": "深霜针",
+      "kind": "model3d",
+      "prompt": "深霜针为一枚垂直长冰锥，三片深蓝护鳍贴合其下端。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-mist",
+      "label": "雾环灯徽章",
+      "kind": "sprite2d",
+      "prompt": "平卧环鳍与三层浅青雾带。",
+      "url": "/games-live/cloudlight-watch/assets/badge-mist.png",
+      "file": "assets/badge-mist.png"
+    },
+    {
+      "id": "crown-mist",
+      "label": "雾环灯",
+      "kind": "model3d",
+      "prompt": "雾环灯在矮冰芯周围装一圈水平透光鳍，开火时向外翻转。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-prism",
+      "label": "折光链徽章",
+      "kind": "sprite2d",
+      "prompt": "三棱分光帽上连续转折的细雷。",
+      "url": "/games-live/cloudlight-watch/assets/badge-prism.png",
+      "file": "assets/badge-prism.png"
+    },
+    {
+      "id": "crown-prism",
+      "label": "折光链",
+      "kind": "model3d",
+      "prompt": "折光链给电极上方加三面分光棱，外轮廓向天空张开。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-short",
+      "label": "短路针徽章",
+      "kind": "sprite2d",
+      "prompt": "两根粗齿夹住一块正在裂开的盾片。",
+      "url": "/games-live/cloudlight-watch/assets/badge-short.png",
+      "file": "assets/badge-short.png"
+    },
+    {
+      "id": "crown-short",
+      "label": "短路针",
+      "kind": "model3d",
+      "prompt": "短路针用两支相向的粗接地齿围住小电弧，顶部紧凑。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-scope",
+      "label": "望远镜徽章",
+      "kind": "sprite2d",
+      "prompt": "伸出的长镜筒及一道细窄黄绿光束。",
+      "url": "/games-live/cloudlight-watch/assets/badge-scope.png",
+      "file": "assets/badge-scope.png"
+    },
+    {
+      "id": "crown-scope",
+      "label": "望远镜",
+      "kind": "model3d",
+      "prompt": "望远镜的长筒探灯突出塔身，长遮光罩指向显形区。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "badge-bell",
+      "label": "疾鸣钟徽章",
+      "kind": "sprite2d",
+      "prompt": "摆锤击中钟口，钟缘有两道金色余振。",
+      "url": "/games-live/cloudlight-watch/assets/badge-bell.png",
+      "file": "assets/badge-bell.png"
+    },
+    {
+      "id": "crown-bell",
+      "label": "疾鸣钟",
+      "kind": "model3d",
+      "prompt": "疾鸣钟是悬在双架之间的铜钟和外置小锤，增益脉冲从钟口送出。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "portrait-healer",
+      "label": "缝灯蛾头像",
+      "kind": "sprite2d",
+      "prompt": "翠灯须围住蛾面，翅缘留下柔亮切面。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-healer.png",
+      "file": "assets/portrait-healer.png"
+    },
+    {
+      "id": "enemy-healer",
+      "label": "缝灯蛾",
+      "kind": "model3d",
+      "prompt": "缝灯蛾合着薄翼行走，额前一对翠色长灯须在治疗前竖起。",
+      "rig": true,
+      "url": null
+    },
+    {
+      "id": "portrait-shield",
+      "label": "镜盾龟头像",
+      "kind": "sprite2d",
+      "prompt": "龟头从六角镜盾下探出，铜扣作比例参照。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-shield.png",
+      "file": "assets/portrait-shield.png"
+    },
+    {
+      "id": "enemy-shield",
+      "label": "镜盾龟",
+      "kind": "model3d",
+      "prompt": "镜盾龟背负分片镜面拱壳，边沿铜扣与外层六角盾相呼应。",
+      "rig": true,
+      "url": null
+    },
+    {
+      "id": "portrait-cloak",
+      "label": "折影狐头像",
+      "kind": "sprite2d",
+      "prompt": "折影狐的半幅暗脸与一只白眼。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-cloak.png",
+      "file": "assets/portrait-cloak.png"
+    },
+    {
+      "id": "enemy-cloak",
+      "label": "折影狐",
+      "kind": "model3d",
+      "prompt": "折影狐有两条折线尾，隐身时半透明暗紫剪影与白色眼灯交替。",
+      "rig": true,
+      "url": null
+    },
+    {
+      "id": "sfx-crown",
+      "kind": "audio_sfx",
+      "sounds": [
+        "crown"
+      ],
+      "url": null,
+      "prompt": "sfx-crown"
+    },
+    {
+      "id": "sfx-heal",
+      "kind": "audio_sfx",
+      "sounds": [
+        "heal"
+      ],
+      "url": null,
+      "prompt": "sfx-heal"
+    },
+    {
+      "id": "sfx-shield",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shield"
+      ],
+      "url": null,
+      "prompt": "sfx-shield"
+    },
+    {
+      "id": "sfx-reveal",
+      "kind": "audio_sfx",
+      "sounds": [
+        "reveal"
+      ],
+      "url": null,
+      "prompt": "sfx-reveal"
+    },
+    {
+      "id": "portrait-boss",
+      "label": "负山鲸头像",
+      "kind": "sprite2d",
+      "prompt": "正面负山鲸背负三座玄武岩甲，颌下腹灯透出一线暖金。",
+      "url": "/games-live/cloudlight-watch/assets/portrait-boss.png",
+      "file": "assets/portrait-boss.png"
+    },
+    {
+      "id": "enemy-boss",
+      "label": "负山鲸",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "贴地悬游的巨鲸，胸鳍外展，三块玄武岩甲、青蓝鲸腹与琥珀灯孔。低多边形冷暖切面。",
+      "url": null
+    },
+    {
+      "id": "sfx-boss",
+      "kind": "audio_sfx",
+      "sounds": [
+        "boss"
+      ],
+      "url": null,
+      "prompt": "sfx-boss"
+    },
+    {
+      "id": "sfx-rupture",
+      "kind": "audio_sfx",
+      "sounds": [
+        "rupture"
+      ],
+      "url": null,
+      "prompt": "sfx-rupture"
+    },
+    {
+      "id": "sfx-lights",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lights"
+      ],
+      "url": null,
+      "prompt": "sfx-lights"
+    },
+    {
+      "id": "whale-ridge",
+      "label": "翻合岩甲",
+      "prompt": "雪纹玄武岩背山，侧边安有黄铜铰接，受击向外翻开。",
+      "kind": "model3d",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "whale-fin",
+      "label": "负山鲸胸鳍",
+      "prompt": "蓝紫色宽胸鳍，边沿细铜纹，悬游时摆动。",
+      "kind": "model3d",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "hud-wick",
+      "label": "灯芯",
+      "kind": "sprite2d",
+      "prompt": "铜金色编织灯芯绕成一圈，端头燃着一小簇琥珀色暖光。",
+      "url": "/games-live/cloudlight-watch/assets/hud-wick.png",
+      "file": "assets/hud-wick.png"
+    },
+    {
+      "id": "island-ring",
+      "label": "断潮环双孔岩岛",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "带缺口的苍青岩环有两扇可看穿云雾的海蚀窗。三条浅灰铺石道路在中心交会，旧铜护栏、针叶小林与悬垂青晶分隔海岬。沿用灯港风格页的硬切面与冷暖光。",
+      "url": null
+    },
+    {
+      "id": "island-crown",
+      "label": "长夜灯冠四瓣台地",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "四瓣指向东西南北的悬岩台地，南北两端矗立错层玄岩残柱，岩脊向下收成四支石根。中央暖铜码头、矮针林、冷灰山面和铜色岩冠，沿用灯港风格页的低多边形硬切面。",
+      "url": null
+    },
+    {
+      "id": "research-forge",
+      "label": "工匠钳",
+      "kind": "sprite2d",
+      "prompt": "铜钉连接两柄工匠钳，钳头由深色切面锻钢打造。",
+      "url": "/games-live/cloudlight-watch/assets/research-forge.png",
+      "file": "assets/research-forge.png"
+    },
+    {
+      "id": "research-watch",
+      "label": "望楼准星",
+      "kind": "sprite2d",
+      "prompt": "黄铜校准环内横穿一枚青羽箭，指向哨所来路。",
+      "url": "/games-live/cloudlight-watch/assets/research-watch.png",
+      "file": "assets/research-watch.png"
+    },
+    {
+      "id": "research-light",
+      "label": "聚光灯镜",
+      "kind": "sprite2d",
+      "prompt": "青色切面镜片围绕中央暖焰，外圈伸出黄铜叶片。",
+      "url": "/games-live/cloudlight-watch/assets/research-light.png",
+      "file": "assets/research-light.png"
+    },
+    {
+      "id": "sfx-research",
+      "kind": "audio_sfx",
+      "sounds": [
+        "research"
+      ],
+      "url": null,
+      "prompt": "sfx-research"
+    },
+    {
+      "id": "icon",
+      "label": "云灯守望徽记",
+      "kind": "sprite2d",
+      "prompt": "方形无字游戏徽记。深蓝夜空中，三只切面铜爪托起一颗琥珀晶核，顶部亮起一盏航灯。",
+      "url": "/games-live/cloudlight-watch/assets/icon.png",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "sfx-button",
+      "kind": "audio_sfx",
+      "label": "按键",
+      "sounds": [
+        "button"
+      ],
+      "prompt": "轻点按键时短促的木质咔嗒声，带一点铜铃余音。",
+      "url": null
+    }
+  ]
+}

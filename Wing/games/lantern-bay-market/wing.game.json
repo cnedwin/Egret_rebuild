@@ -1,0 +1,767 @@
+{
+  "title": "灯湾夜市",
+  "subtitle": "沿着八盏湾灯，把竹蒸、琥珀糖与汀茶端上渡口。",
+  "controls": "拖动或依次点选两件同级同类点心合成。点备料按钮旁的箭头换食谱，点摊门摆招牌或查看账页。方向键移动，回车确认，空格备料，G 选食谱。",
+  "summary": "在七列九行的案板上合出三十道小吃，给六位街坊备餐、翻新三摊、收回隔夜摊账。在八级灯湾摆上十级镇街招牌，挂齐街饰，与阿箬和街坊一起留下灯宴合影。",
+  "genre": "management",
+  "genes": [
+    {
+      "id": "collection-book",
+      "why": "三条手绘食谱适合日后做成图鉴。"
+    },
+    {
+      "id": "day-weather",
+      "why": "沿岸水色和人流适合以后加入天气变化。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "icon",
+      "label": "方形应用徽记",
+      "kind": "sprite2d",
+      "file": "assets/icon.png",
+      "prompt": "方形应用徽记。掀开的竹笼里升起一盏像月亮的米糕，无字。"
+    },
+    {
+      "id": "bay-skyline",
+      "label": "湿靛色河湾、矮檐、细月与远桥",
+      "kind": "sprite2d",
+      "file": "assets/bay-skyline.png",
+      "prompt": "湿靛色河湾、矮檐、细月与远桥，灯位留空。"
+    },
+    {
+      "id": "prep-board",
+      "label": "磨亮的浅榉木备料案与竹编收边",
+      "kind": "sprite2d",
+      "file": "assets/prep-board.png",
+      "prompt": "磨亮的浅榉木备料案与竹编收边，暗榫界定格线，兼作门面案板。"
+    },
+    {
+      "id": "receipt-paper",
+      "label": "折痕、票钉和留白的纤维小票",
+      "kind": "sprite2d",
+      "file": "assets/receipt-paper.png",
+      "prompt": "折痕、票钉和留白的纤维小票，可伸缩作订单、开张票及回店账单。"
+    },
+    {
+      "id": "pier-lamp-lit",
+      "label": "与暗灯同轮廓",
+      "kind": "sprite2d",
+      "file": "assets/pier-lamp-lit.png",
+      "prompt": "与暗灯同轮廓，橘芯、暖金边、透亮绢纹，与暗灯原位交叠。"
+    },
+    {
+      "id": "keeper-ruo",
+      "label": "摊主阿箬",
+      "kind": "sprite2d",
+      "file": "assets/keeper-ruo.png",
+      "prompt": "摊主阿箬，竹青围裙、挽起的袖子和米色头巾，掀盖时抬一边眉。"
+    },
+    {
+      "id": "guest-zhou",
+      "label": "舟伯",
+      "kind": "sprite2d",
+      "file": "assets/guest-zhou.png",
+      "prompt": "舟伯，赭色短褂、撩起的裤脚，臂下夹着船绳。"
+    },
+    {
+      "id": "gen-steamer",
+      "label": "备米用的扁竹筲",
+      "kind": "sprite2d",
+      "file": "assets/gen-steamer.png",
+      "prompt": "备米用的扁竹筲，筲沿系两段青叶。"
+    },
+    {
+      "id": "stall-a1",
+      "label": "笼边木推车",
+      "kind": "sprite2d",
+      "file": "assets/stall-a1.png",
+      "prompt": "笼边木推车，小火口、裸竹篓和单层木柜。"
+    },
+    {
+      "id": "food-a01",
+      "label": "一枚粗磨米团",
+      "kind": "sprite2d",
+      "file": "assets/food-a01.png",
+      "prompt": "一枚粗磨米团，米粒在缺口露白。"
+    },
+    {
+      "id": "food-a02",
+      "label": "青叶团",
+      "kind": "sprite2d",
+      "file": "assets/food-a02.png",
+      "prompt": "青叶团，绿叶对角裹住三角饭团。"
+    },
+    {
+      "id": "food-a03",
+      "label": "竹笼双糕",
+      "kind": "sprite2d",
+      "file": "assets/food-a03.png",
+      "prompt": "竹笼双糕，两块圆糕同在一只浅竹笼。"
+    },
+    {
+      "id": "food-a04",
+      "label": "桂香方糕",
+      "kind": "sprite2d",
+      "file": "assets/food-a04.png",
+      "prompt": "桂香方糕，四方切口顶着碎金桂。"
+    },
+    {
+      "id": "food-a05",
+      "label": "荷瓣小笼",
+      "kind": "sprite2d",
+      "file": "assets/food-a05.png",
+      "prompt": "荷瓣小笼，一圈白色折褶衬粉色荷瓣。"
+    },
+    {
+      "id": "food-a06",
+      "label": "杏花蒸盏",
+      "kind": "sprite2d",
+      "file": "assets/food-a06.png",
+      "prompt": "杏花蒸盏，米白点心从杏花小盅探出。"
+    },
+    {
+      "id": "food-a07",
+      "label": "双层花笼",
+      "kind": "sprite2d",
+      "file": "assets/food-a07.png",
+      "prompt": "双层花笼，上下两屉各露半朵粉白蒸花。"
+    },
+    {
+      "id": "food-a08",
+      "label": "白鹭蒸舟",
+      "kind": "sprite2d",
+      "file": "assets/food-a08.png",
+      "prompt": "白鹭蒸舟，长叶舟前端是白鹭形米糕。"
+    },
+    {
+      "id": "food-a09",
+      "label": "月桥笼宴",
+      "kind": "sprite2d",
+      "file": "assets/food-a09.png",
+      "prompt": "月桥笼宴，三笼之间横跨一弯月桥饼。"
+    },
+    {
+      "id": "food-a10",
+      "label": "满湾蒸席",
+      "kind": "sprite2d",
+      "file": "assets/food-a10.png",
+      "prompt": "满湾蒸席，扇形竹席铺开，中心是高高的荷冠。"
+    },
+    {
+      "id": "ui-coin",
+      "label": "带波纹方孔的黄铜钱",
+      "kind": "sprite2d",
+      "file": "assets/ui-coin.png",
+      "prompt": "带波纹方孔的黄铜钱，资源栏与飞币共用。"
+    },
+    {
+      "id": "ui-energy",
+      "label": "竹叶裹住的小火苗",
+      "kind": "sprite2d",
+      "file": "assets/ui-energy.png",
+      "prompt": "竹叶裹住的小火苗，表示备料体力。"
+    },
+    {
+      "id": "ui-xp",
+      "label": "灯焰形搪瓷街牌",
+      "kind": "sprite2d",
+      "file": "assets/ui-xp.png",
+      "prompt": "灯焰形搪瓷街牌，表示等级和经验进度。"
+    },
+    {
+      "id": "ui-orders",
+      "label": "两张用木夹夹起的小票",
+      "kind": "sprite2d",
+      "file": "assets/ui-orders.png",
+      "prompt": "两张用木夹夹起的小票。"
+    },
+    {
+      "id": "ui-stalls",
+      "label": "压着布帘的小屋檐",
+      "kind": "sprite2d",
+      "file": "assets/ui-stalls.png",
+      "prompt": "压着布帘的小屋檐，作底栏摊位入口。"
+    },
+    {
+      "id": "ui-calendar",
+      "label": "蓝绳系在小历本一角",
+      "kind": "sprite2d",
+      "file": "assets/ui-calendar.png",
+      "prompt": "蓝绳系在小历本一角，作日历入口。"
+    },
+    {
+      "id": "ui-seal",
+      "label": "朱红渡口印",
+      "kind": "sprite2d",
+      "file": "assets/ui-seal.png",
+      "prompt": "朱红渡口印，盖在签到页与已交的票上。"
+    },
+    {
+      "id": "ui-parcel",
+      "label": "客人带走的荷叶纸包",
+      "kind": "sprite2d",
+      "file": "assets/ui-parcel.png",
+      "prompt": "客人带走的荷叶纸包，提手留空。"
+    },
+    {
+      "id": "sfx-tap",
+      "kind": "audio_sfx",
+      "label": "按键",
+      "sounds": [
+        "tap"
+      ],
+      "prompt": "按键"
+    },
+    {
+      "id": "sfx-lift",
+      "kind": "audio_sfx",
+      "label": "提起菜样",
+      "sounds": [
+        "lift"
+      ],
+      "prompt": "提起菜样"
+    },
+    {
+      "id": "sfx-place",
+      "kind": "audio_sfx",
+      "label": "放回案板",
+      "sounds": [
+        "place"
+      ],
+      "prompt": "放回案板"
+    },
+    {
+      "id": "sfx-merge",
+      "kind": "audio_sfx",
+      "label": "合成",
+      "sounds": [
+        "merge"
+      ],
+      "prompt": "合成"
+    },
+    {
+      "id": "sfx-refuse",
+      "kind": "audio_sfx",
+      "label": "回位",
+      "sounds": [
+        "refuse"
+      ],
+      "prompt": "回位"
+    },
+    {
+      "id": "sfx-display",
+      "kind": "audio_sfx",
+      "label": "上柜",
+      "sounds": [
+        "display"
+      ],
+      "prompt": "上柜"
+    },
+    {
+      "id": "sfx-coin",
+      "kind": "audio_sfx",
+      "label": "收铜钱",
+      "sounds": [
+        "coin"
+      ],
+      "prompt": "收铜钱"
+    },
+    {
+      "id": "sfx-order",
+      "kind": "audio_sfx",
+      "label": "点菜",
+      "sounds": [
+        "order"
+      ],
+      "prompt": "点菜"
+    },
+    {
+      "id": "sfx-serve",
+      "kind": "audio_sfx",
+      "label": "递纸包",
+      "sounds": [
+        "serve"
+      ],
+      "prompt": "递纸包"
+    },
+    {
+      "id": "sfx-lamp",
+      "kind": "audio_sfx",
+      "label": "点灯",
+      "sounds": [
+        "lamp"
+      ],
+      "prompt": "点灯"
+    },
+    {
+      "id": "sfx-rocket",
+      "kind": "audio_sfx",
+      "label": "金星升空",
+      "sounds": [
+        "rocket"
+      ],
+      "prompt": "金星升空"
+    },
+    {
+      "id": "sfx-bloom",
+      "kind": "audio_sfx",
+      "label": "烟花散开",
+      "sounds": [
+        "bloom"
+      ],
+      "prompt": "烟花散开"
+    },
+    {
+      "id": "sfx-ledger",
+      "kind": "audio_sfx",
+      "label": "翻账页",
+      "sounds": [
+        "ledger"
+      ],
+      "prompt": "翻账页"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "全局背景音乐",
+      "kind": "audio_bgm",
+      "prompt": "替换整局合成配乐，从开张、营业一直到灯宴。留空时按场景播放默认合成音乐。"
+    },
+    {
+      "id": "voice-ruo-open",
+      "label": "阿箬 · 开摊教学",
+      "kind": "audio_voice",
+      "line": "两枚青叶团，叠在一块儿。",
+      "prompt": "年轻摊主，清脆亲切，有一点笑意。",
+      "file": "assets/voice-ruo-open.wav"
+    },
+    {
+      "id": "voice-zhou-serve",
+      "label": "舟伯 · 开张收餐",
+      "kind": "audio_voice",
+      "line": "赶上这班船喽。",
+      "prompt": "年长的摆渡人，和气低缓，尾字拉长。",
+      "file": "assets/voice-zhou-serve.wav"
+    },
+    {
+      "id": "food-b01",
+      "label": "糖珠",
+      "kind": "sprite2d",
+      "file": "assets/food-b01.png",
+      "prompt": "一粒琥珀糖珠，逆光中心微红。"
+    },
+    {
+      "id": "food-b02",
+      "label": "琥珀双珠",
+      "kind": "sprite2d",
+      "file": "assets/food-b02.png",
+      "prompt": "琥珀双珠，小签穿起两枚圆糖。"
+    },
+    {
+      "id": "food-b03",
+      "label": "梅花糖签",
+      "kind": "sprite2d",
+      "file": "assets/food-b03.png",
+      "prompt": "梅花糖签，五瓣莓红糖片围着金色花心。"
+    },
+    {
+      "id": "food-b04",
+      "label": "糖衣橘瓣",
+      "kind": "sprite2d",
+      "file": "assets/food-b04.png",
+      "prompt": "糖衣橘瓣，薄脆糖壳包着卷起的橘皮。"
+    },
+    {
+      "id": "food-b05",
+      "label": "糖花风车",
+      "kind": "sprite2d",
+      "file": "assets/food-b05.png",
+      "prompt": "糖花风车，四片半透明糖叶舒展开。"
+    },
+    {
+      "id": "food-b06",
+      "label": "金丝糖梨",
+      "kind": "sprite2d",
+      "file": "assets/food-b06.png",
+      "prompt": "金丝糖梨，梨身缠绕细细金丝。"
+    },
+    {
+      "id": "food-b07",
+      "label": "燕尾糖灯",
+      "kind": "sprite2d",
+      "file": "assets/food-b07.png",
+      "prompt": "燕尾糖灯，燕尾形糖片从灯角垂下。"
+    },
+    {
+      "id": "food-b08",
+      "label": "琥珀帆船",
+      "kind": "sprite2d",
+      "file": "assets/food-b08.png",
+      "prompt": "琥珀帆船，两面琥珀帆支在糖壳船身上。"
+    },
+    {
+      "id": "food-b09",
+      "label": "糖雕月桥",
+      "kind": "sprite2d",
+      "file": "assets/food-b09.png",
+      "prompt": "糖雕月桥，桥拱透亮，栏杆泛蜜色。"
+    },
+    {
+      "id": "food-b10",
+      "label": "琉光糖楼",
+      "kind": "sprite2d",
+      "file": "assets/food-b10.png",
+      "prompt": "琉光糖楼，三层小楼错落挑檐，每层糖色深浅不同。"
+    },
+    {
+      "id": "food-c01",
+      "label": "嫩茶芽",
+      "kind": "sprite2d",
+      "file": "assets/food-c01.png",
+      "prompt": "一对嫩茶芽，叶茎带着白毫。"
+    },
+    {
+      "id": "food-c02",
+      "label": "炒青茶撮",
+      "kind": "sprite2d",
+      "file": "assets/food-c02.png",
+      "prompt": "炒青茶撮，一卷墨绿干茶落在小竹箬上。"
+    },
+    {
+      "id": "food-c03",
+      "label": "青瓷浅盏",
+      "kind": "sprite2d",
+      "file": "assets/food-c03.png",
+      "prompt": "青瓷浅盏，一线白釉勾出淡茶的边。"
+    },
+    {
+      "id": "food-c04",
+      "label": "陈皮暖茶",
+      "kind": "sprite2d",
+      "file": "assets/food-c04.png",
+      "prompt": "陈皮暖茶，橙皮浮在略深的琥珀茶汤上。"
+    },
+    {
+      "id": "food-c05",
+      "label": "栀子浮盏",
+      "kind": "sprite2d",
+      "file": "assets/food-c05.png",
+      "prompt": "栀子浮盏，一朵白栀子压在宽口盏的碧水面。"
+    },
+    {
+      "id": "food-c06",
+      "label": "竹柄煎壶",
+      "kind": "sprite2d",
+      "file": "assets/food-c06.png",
+      "prompt": "竹柄煎壶，细短壶嘴、斜出的竹柄。"
+    },
+    {
+      "id": "food-c07",
+      "label": "双盏桂酿茶",
+      "kind": "sprite2d",
+      "file": "assets/food-c07.png",
+      "prompt": "双盏桂酿茶，成对小杯之间有一枝黄桂。"
+    },
+    {
+      "id": "food-c08",
+      "label": "莲座茶盘",
+      "kind": "sprite2d",
+      "file": "assets/food-c08.png",
+      "prompt": "莲座茶盘，盘底瓷瓣托着一壶和一盏。"
+    },
+    {
+      "id": "food-c09",
+      "label": "水纹提梁壶",
+      "kind": "sprite2d",
+      "file": "assets/food-c09.png",
+      "prompt": "水纹提梁壶，高梁勾出拱桥轮廓，壶腹绕蓝纹。"
+    },
+    {
+      "id": "food-c10",
+      "label": "一湾星茶席",
+      "kind": "sprite2d",
+      "file": "assets/food-c10.png",
+      "prompt": "一湾星茶席，半月形茶盘上排着星斑杯与高提梁壶。"
+    },
+    {
+      "id": "gen-candy",
+      "label": "铜锅",
+      "kind": "sprite2d",
+      "file": "assets/gen-candy.png",
+      "prompt": "一柄铜糖锅，锅沿凝着一滴蜜色糖浆。"
+    },
+    {
+      "id": "gen-tea",
+      "label": "青瓷瓮",
+      "kind": "sprite2d",
+      "file": "assets/gen-tea.png",
+      "prompt": "青瓷茶瓮，木盖下压着一片新茶叶。"
+    },
+    {
+      "id": "guest-di",
+      "label": "闻笛",
+      "kind": "sprite2d",
+      "file": "assets/guest-di.png",
+      "prompt": "闻笛，深紫对襟衣、白布鞋，笛穗垂在袖外。"
+    },
+    {
+      "id": "guest-li",
+      "label": "梨婆",
+      "kind": "sprite2d",
+      "file": "assets/guest-li.png",
+      "prompt": "梨婆，银发髻、石绿袄，篮口露出红纸弯角。"
+    },
+    {
+      "id": "guest-man",
+      "label": "小满",
+      "kind": "sprite2d",
+      "file": "assets/guest-man.png",
+      "prompt": "小满，鹅黄雨披、红鞋，手里提一枚燕子线拐。"
+    },
+    {
+      "id": "guest-mumian",
+      "label": "木棉",
+      "kind": "sprite2d",
+      "file": "assets/guest-mumian.png",
+      "prompt": "木棉，绛橙短马甲，背着斜挎的小格布包。"
+    },
+    {
+      "id": "guest-yan",
+      "label": "砚青",
+      "kind": "sprite2d",
+      "file": "assets/guest-yan.png",
+      "prompt": "砚青，窄方眼镜、月白长衫，胸前护着线装书。"
+    },
+    {
+      "id": "stall-b1",
+      "label": "糖汊",
+      "kind": "sprite2d",
+      "file": "assets/stall-b1.png",
+      "prompt": "糖汊窄车，铜锅和插糖签的草束撑起轮廓。"
+    },
+    {
+      "id": "stall-c1",
+      "label": "汀盏",
+      "kind": "sprite2d",
+      "file": "assets/stall-c1.png",
+      "prompt": "汀盏茶车，素瓷壶配柳木矮柜。"
+    },
+    {
+      "id": "stall-a2",
+      "label": "笼边 · 布棚铺",
+      "kind": "sprite2d",
+      "file": "assets/stall-a2.png",
+      "prompt": "笼边彩棚，朱砂布帘举高，同一轮轴旁添了叠笼架。"
+    },
+    {
+      "id": "stall-a3",
+      "label": "笼边 · 灯楼",
+      "kind": "sprite2d",
+      "file": "assets/stall-a3.png",
+      "prompt": "笼边灯楼，瓦檐挑出两角，透光的竹编灯包住蒸汽。"
+    },
+    {
+      "id": "stall-b2",
+      "label": "糖汊 · 布棚铺",
+      "kind": "sprite2d",
+      "file": "assets/stall-b2.png",
+      "prompt": "糖汊赭黄棚，前沿挂透光薄糖片，横梁仍露出铜钉。"
+    },
+    {
+      "id": "stall-b3",
+      "label": "糖汊 · 灯楼",
+      "kind": "sprite2d",
+      "file": "assets/stall-b3.png",
+      "prompt": "糖汊琥珀灯楼，燕尾檐和糖片风屏向中街挑出。"
+    },
+    {
+      "id": "stall-c2",
+      "label": "汀盏 · 布棚铺",
+      "kind": "sprite2d",
+      "file": "assets/stall-c2.png",
+      "prompt": "汀盏蓝布茶棚，月形壶架旁有半卷竹帘。"
+    },
+    {
+      "id": "stall-c3",
+      "label": "汀盏 · 灯楼",
+      "kind": "sprite2d",
+      "file": "assets/stall-c3.png",
+      "prompt": "汀盏青瓷灯楼，窗格里叠出一排暖亮小杯。"
+    },
+    {
+      "id": "sfx-build",
+      "kind": "audio_sfx",
+      "label": "木榫落定",
+      "sounds": [
+        "build"
+      ],
+      "prompt": "木榫落定"
+    },
+    {
+      "id": "decor-shell",
+      "label": "贝壳风铃",
+      "kind": "sprite2d",
+      "file": "assets/decor-shell.png",
+      "prompt": "三枚贝壳与红棉线编成的风铃。"
+    },
+    {
+      "id": "decor-fishflag",
+      "label": "靛布鱼幡",
+      "kind": "sprite2d",
+      "file": "assets/decor-fishflag.png",
+      "prompt": "跨街靛布鱼幡，燕尾下摆露出反面的针脚。"
+    },
+    {
+      "id": "decor-window",
+      "label": "剪纸花窗",
+      "kind": "sprite2d",
+      "file": "assets/decor-window.png",
+      "prompt": "东岸六瓣剪纸花窗，一点屋里的橙光透出来。"
+    },
+    {
+      "id": "voice-yan-order",
+      "label": "砚青的街头招呼",
+      "kind": "audio_voice",
+      "line": "书装好了，来吃口热的。",
+      "prompt": "砚青第一次递单时说「书装好了，来吃口热的。」轻声，发字清楚。",
+      "file": "assets/voice-yan-order.wav"
+    },
+    {
+      "id": "voice-mumian-order",
+      "label": "木棉的街头招呼",
+      "kind": "audio_voice",
+      "line": "这一趟，刚好赶上。",
+      "prompt": "木棉第一次入队说「这一趟，刚好赶上。」明快，略带喘息。",
+      "file": "assets/voice-mumian-order.wav"
+    },
+    {
+      "id": "voice-li-order",
+      "label": "梨婆的街头招呼",
+      "kind": "audio_voice",
+      "line": "给我挑朵甜的。",
+      "prompt": "梨婆第一次到柜前说「给我挑朵甜的。」软声，停顿短。",
+      "file": "assets/voice-li-order.wav"
+    },
+    {
+      "id": "voice-man-order",
+      "label": "小满的街头招呼",
+      "kind": "audio_voice",
+      "line": "我的风筝也闻见香啦！",
+      "prompt": "小满第一次递单时说「我的风筝也闻见香啦！」声音明亮。",
+      "file": "assets/voice-man-order.wav"
+    },
+    {
+      "id": "voice-di-order",
+      "label": "闻笛的街头招呼",
+      "kind": "audio_voice",
+      "line": "散了戏，正好开饭。",
+      "prompt": "闻笛第一次到柜前说「散了戏，正好开饭。」带一点戏台余韵。",
+      "file": "assets/voice-di-order.wav"
+    },
+    {
+      "id": "sfx-step",
+      "label": "街坊的脚步",
+      "kind": "audio_sfx",
+      "sounds": [
+        "step"
+      ],
+      "prompt": "街坊的脚步"
+    },
+    {
+      "id": "sfx-hang",
+      "label": "绳结收紧",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hang"
+      ],
+      "prompt": "绳结收紧"
+    },
+    {
+      "id": "ui-gift",
+      "label": "街坊奖礼包",
+      "kind": "sprite2d",
+      "file": "assets/ui-gift.png",
+      "prompt": "暖赭色纸包，麻绳系着活结，朱红梅印封口。"
+    },
+    {
+      "id": "sfx-stamp",
+      "kind": "audio_sfx",
+      "label": "厚纸落印",
+      "sounds": [
+        "stamp"
+      ],
+      "prompt": "厚纸落印"
+    },
+    {
+      "id": "bay-quay",
+      "label": "湾口石阶",
+      "prompt": "临水的青石铺岸和舟码头，衔接原湾景。",
+      "kind": "sprite2d",
+      "file": "assets/bay-quay.png"
+    },
+    {
+      "id": "calendar-paper",
+      "label": "蓝布营业历",
+      "prompt": "绣花蓝布装订的米色营业历。",
+      "kind": "sprite2d",
+      "file": "assets/calendar-paper.png"
+    },
+    {
+      "id": "finale-frame",
+      "label": "灯宴花窗相框",
+      "prompt": "镂空的朱漆窗框与细金梅枝，透出七人留影。",
+      "kind": "sprite2d",
+      "file": "assets/finale-frame.png"
+    },
+    {
+      "id": "ui-ad",
+      "label": "视频胶片",
+      "prompt": "短片胶片与奶油色播放三角。",
+      "kind": "sprite2d",
+      "file": "assets/ui-ad.png"
+    },
+    {
+      "id": "ui-hint-hand",
+      "label": "阿箬的指引",
+      "prompt": "青布围裙袖口，指尖指向另一枚青叶团。",
+      "kind": "sprite2d",
+      "file": "assets/ui-hint-hand.png"
+    },
+    {
+      "id": "sfx-finale",
+      "kind": "audio_sfx",
+      "sounds": [
+        "finale"
+      ],
+      "label": "开宴木鱼与合奏尾音",
+      "prompt": "开宴木鱼与合奏尾音"
+    },
+    {
+      "id": "sfx-prep",
+      "kind": "audio_sfx",
+      "label": "备料",
+      "sounds": [
+        "prep",
+        "prep-candy",
+        "prep-tea"
+      ]
+    },
+    {
+      "id": "sfx-ripples",
+      "kind": "audio_sfx",
+      "label": "灯宴尾声的河湾水声",
+      "sounds": [
+        "ripples"
+      ],
+      "prompt": "灯宴尾声的河湾水声"
+    },
+    {
+      "id": "voice-ruo-feast",
+      "kind": "audio_voice",
+      "label": "阿箬 · 灯宴报喜",
+      "line": "瞧，整条湾都亮了。",
+      "prompt": "年轻摊主轻声笑着说完，让出最后一个乐句。",
+      "file": "assets/voice-ruo-feast.wav"
+    }
+  ]
+}

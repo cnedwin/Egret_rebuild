@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Games exported from Egret Wing report to their maker, and recover when an error stops them",
+    "body": "An exported game had frozen on its last picture when an error stopped it, and its maker never learned where players stopped. A game whose release.json gives a report address now sends it, anonymously, the screens players reach, the moments the game notes with wing.commercial.track and the errors that stop it, with the game's version and a random session id; Wing's own stage sends nothing. When an error stops an exported game, the player sees that their saves are safe and a button to start again. The privacy note says what is sent and where, and a finished game is asked to note its key moments, such as a level begun, won and lost."
+  },
+  "zh": {
+    "title": "Egret Wing 导出的游戏会向制作者上报数据，出错时能让玩家重新开始",
+    "body": "导出的游戏此前遇到让它停下的错误时，会停在最后一帧不动，制作者也无从得知玩家停在了哪里。现在 release.json 给出上报地址时，游戏会匿名发送玩家到达的画面、用 wing.commercial.track 记下的时刻，以及让游戏停下的错误，并带上版本号和随机的会话编号；Wing 自己的舞台不会发送任何数据。导出的游戏因错误停下时，玩家会看到存档还在的说明和重新开始的按钮。隐私说明会写明发送了什么、发到哪里；做完整的游戏会被要求记下关键时刻，例如一关的开始、胜利和失败。"
+  }
+}

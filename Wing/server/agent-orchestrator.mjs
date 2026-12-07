@@ -43,7 +43,11 @@ import {
   skeletonFor,
   runStudio
 } from './game-studio.mjs';
-import { runGameTests, testsLine } from './game-tests.mjs';
+import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
+import { readinessLine } from './commercial-readiness.mjs';
+import { releaseLine } from './release-kit.mjs';
+import { insightPrompt, liveInsights } from './live-insights.mjs';
+import { reviewLine } from './game-review.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
@@ -811,6 +815,21 @@ export class AgentOrchestrator {
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
+      review: (prompt, { images = [] } = {}) => {
+        // A model reached by its API has no tools to read the folder with: it is not asked to review.
+        if (cli.kind === 'model')
+          return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
+        const choice = agentChoice(raw, cli.id, 'review');
+        const worksWith = choiceLabel(choice);
+        tell('review', `🧐 正在由${writerName(cli)}作为独立评审试玩这一版${worksWith ? `（${worksWith}）` : ''}…`);
+        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, dir, {
+          write: false,
+          images,
+          ...choice,
+          timeoutMs: turnTimeoutMs('review', choice.effort),
+          onActivity: activity => tell('cli-activity', '', activity)
+        });
+      },
       runTests: folder => runGameTests(folder),
       checkEngine: async folder => {
         const checked = await checkProjectEngineUse(folder);
@@ -889,7 +908,10 @@ export class AgentOrchestrator {
         width,
         height,
         brief: project.brief,
-        request,
+        // A change asked of the players' data carries the data itself.
+        request: /玩家数据|players' data/i.test(request)
+          ? [request, insightPrompt(liveInsights(dir))].filter(Boolean).join('\n\n')
+          : request,
         memoryBrief,
         references: images,
         pinned
@@ -940,7 +962,9 @@ export class AgentOrchestrator {
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
-      return { ...outcome, ...applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId }), engineUsed };
+      const applied = applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId });
+      // An edit that finishes the game tells the creator what the stores still need of them.
+      return { ...outcome, ...applied, engineUsed, releaseNote: outcome.complete ? releaseLine(dir) : '' };
     } catch (error) {
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
@@ -1109,7 +1133,7 @@ export class AgentOrchestrator {
     const declared = studio
       ? studioSlots(dir, studio.studioId, projectId)
       : await drawnSlots(spec.slots, dir, projectId);
-    const slots = reconcileSlots(declared, code, mode);
+    const slots = reconcileSlots(declared, code, mode, spec.tables);
     // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
     const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
     if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
@@ -1304,6 +1328,10 @@ export class AgentOrchestrator {
             ...planned,
             designLine(studio?.design),
             testsLine(studio?.tests),
+            balanceLine(studio?.tests),
+            readinessLine(studio?.readiness),
+            studio?.complete ? releaseLine(dir) : '',
+            reviewLine(studio?.review),
             studio
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
@@ -1460,7 +1488,11 @@ export class AgentOrchestrator {
     if (studioEdit) {
       const code = bundleModularTsProject(dir);
       if (!studioEdit.unchanged) {
-        const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d');
+        let tables = null;
+        try {
+          tables = JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'));
+        } catch {}
+        const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d', tables);
         fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
       }
       let tuning = currentTuning;
@@ -1983,7 +2015,7 @@ export class AgentOrchestrator {
     }
     const code = studio ? spec.code : spec.gameMjs;
     const mode = String(code).includes('wingPlay3d') ? '3d' : '2d';
-    const slots = reconcileSlots(declared, code, mode);
+    const slots = reconcileSlots(declared, code, mode, spec.tables);
     const tables = spec.tables && typeof spec.tables === 'object' && !Array.isArray(spec.tables) ? spec.tables : {};
     const { tuningDoc, protectedKeys } = this.memory.enforcePinsOnTuning(
       projectId,

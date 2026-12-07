@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "潮光显影",
+    "en": "Tidelight"
+  },
+  "summary": {
+    "zh": "转动一面银镜，点亮六十块盐玻璃，为晨船照出归港的航线。",
+    "en": "Turn a silver mirror. Light sixty salt-glass plates and guide the morning ferry home."
+  },
+  "description": {
+    "zh": "镜港入夜，灯桌上只剩一线金光。轻点银镜，让光照进第一颗晶体。最后一颗晶体亮起时，光会沿着你铺好的路径回流，玻璃深处的港景也随之浮现。\n\n四章各有十五道谜题。在镜港挪镜推石，去风帆坞把一道光分成两路，在盐花圃用颜色滤镜留下需要的颜色，再借潮门将光送往棋盘彼端。让每颗晶体收到恰好的光色，就能把这一块玻璃收入航图。十五块拼成一幅画，四幅连起晨船的归途。\n\n可以慢慢试，也可以逐手撤销。每关用最少步数完成可得三星，总共可收集一百八十颗航星。遇到难题时，可观看激励视频查看下一手的位置。支持竖屏触控、键盘操作、中英文切换与存档续玩。",
+    "en": "Night has fallen on Mirror Harbor. One gold beam rests on your worktable. Tap a silver mirror to catch the first crystal. When the last crystal lights, the glow runs back along the route you built and a harbor scene develops inside the glass.\n\nEach of the four chapters holds fifteen puzzles. Shift mirrors and push salt stones at the harbor, split a beam at Sailmakers’ Dock, use color filters in Saltglass Gardens to select the colors you need, then send light across the board through paired tide gates. Give every crystal its exact color to add the plate to your sea chart. Fifteen plates make a painting. Together, the four paintings trace the ferry’s way home.\n\nTake your time, undo a move, or return for a shorter solution. Finish in the fewest moves to earn three stars on a plate, with 180 stars to collect. An optional rewarded video highlights one next move. Play in portrait with touch or keyboard, switch between Chinese and English, and continue from your save."
+  },
+  "keywords": {
+    "zh": [
+      "光路解谜",
+      "镜面反射",
+      "棱镜分光",
+      "光色混合",
+      "海港",
+      "玻璃拼画"
+    ],
+    "en": [
+      "light puzzles",
+      "mirror reflection",
+      "prisms",
+      "color mixing",
+      "harbor",
+      "glass mosaics"
+    ]
+  }
+}

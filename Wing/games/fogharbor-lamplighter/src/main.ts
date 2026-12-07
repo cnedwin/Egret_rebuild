@@ -1,0 +1,107 @@
+import { wingPlay, type WingContext } from '@egret/wing/runtime';
+import { projectCatalog } from './catalog.ts';
+import { W, H } from './stage.ts';
+import { report, state } from './state.ts';
+import { data, loadData } from './data.ts';
+import { goto, loadSession, pendingDraftSave, saveGame } from './session.ts';
+import { bindStick, configureInput, resetStick } from './input.ts';
+import { prepareAudio, sfx } from './audio.ts';
+import { bindMusic } from './music.ts';
+import { harborTheme, warmHarbor } from './scenes/paper.ts';
+import { fitShellViews } from './scenes/shellViews.ts';
+import { registerScreens } from './scenes/screens.ts';
+import { registerField } from './scenes/field.ts';
+
+let sizePauseButton=false;
+let pauseControl:import('@egret/2d').PlayButton | undefined;
+let coveredPhase=false;
+let loaded = false;
+let currentWing: WingContext;
+let sceneLanguage: 'zh' | 'en';
+function suspend(): void {
+  resetStick();
+  if (currentWing && ['field', 'draft'].includes(currentWing.scenes.current ?? '')) saveGame(currentWing);
+}
+
+await wingPlay({
+  width: W, height: H, background: 0x101e24, uiScale: {min:1}, pauseButton: {x:912,y:43},
+  async setup(game, wing) {
+    sizePauseButton=true;pauseControl=undefined;coveredPhase=false;
+    currentWing = wing;
+    sceneLanguage = wing.language;
+    if (!loaded) {
+      loadData(wing,await projectCatalog());
+      const emblem=wing.asset('icon');
+      if(emblem && typeof document!=='undefined'){
+        const icon=document.createElement('link');
+        icon.rel='icon';icon.href=emblem;document.head.appendChild(icon);
+        game.browser.scope.use({dispose:()=>icon.remove()});
+      }
+      loadSession(wing);
+      loaded = true;
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+        if (document.hidden) suspend();
+      });
+      if (typeof window !== 'undefined') window.addEventListener('pagehide', suspend);
+    }
+    configureInput(data.input.stickRadius,data.input.stickDeadZone);
+    bindStick(game,()=>!wing.pause.paused && (wing.scenes.current==='title' ||
+      wing.scenes.current==='field' && state.run?.phase==='field'));
+    wing.ui.theme(harborTheme);
+    fitShellViews(game);
+    prepareAudio(game);
+    bindMusic(wing);
+    warmHarbor(game,wing);
+    // The shell stops simulation updates while its pause panel owns input.
+    let paused=wing.pause.paused;
+    const shellSound=setInterval(()=>{
+      if(paused===wing.pause.paused)return;
+      paused=wing.pause.paused;
+      sfx(game,paused?'pause':'resume');
+      if(paused && wing.scenes.current==='field')saveGame(wing);
+    },100);
+    game.browser.scope.use({dispose:()=>clearInterval(shellSound)});
+    const pauseItems=()=>wing.pause.items([{ text: wing.text('save'), tap: () => {
+      const ok = saveGame(wing);
+      sfx(game, ok ? 'save' : 'deny');
+      game.toast(wing.text(ok ? 'saved' : 'saveFailed'));
+    }}]);
+    pauseItems();
+    game.browser.scope.use({dispose:wing.settings.onChange((_values,change)=>{
+      if(change.languageChanged)pauseItems();
+    })});
+    registerScreens(wing);
+    registerField(wing);
+    await wing.scenes.start('title', game);
+  },
+  update(seconds, game, wing) {
+    if(sizePauseButton){
+      // The shell installs the pause control after scene setup.
+      for(let i=game.ui.numChildren-1;i>=0;i--){
+        const node=game.ui.getChildAt(i) as import('@egret/2d').PlayButton;
+        if(node.x===912 && node.y===43 && node.label){
+          pauseControl=node;
+          node.scaleX=node.scaleY=76/48;
+          break;
+        }
+      }
+      sizePauseButton=false;
+    }
+    if (wing.scenes.current && sceneLanguage !== wing.language) {
+      // Returning from settings via the pause menu keeps the live run, including a pending draft.
+      sceneLanguage = wing.language;
+      void goto(game, wing, wing.scenes.current);
+      return;
+    }
+    wing.scenes.step(seconds, game);
+    const phase = state.run && pendingDraftSave(state.run) ? 'draft' : state.run?.phase;
+    const scene = wing.scenes.current === 'field' && (phase === 'draft' || phase === 'rescue') ? phase : wing.scenes.current;
+    const covered=scene==='draft' || scene==='rescue';
+    if(covered && !coveredPhase && pauseControl?.parent===game.ui){
+      game.ui.setChildIndex(pauseControl,game.ui.numChildren-1);
+    }
+    coveredPhase=covered;
+    const cut=scene==='field' && !!state.run?.evolutionScene;
+    wing.state({ ...report(), scene:cut?'evolution':scene });
+  }
+});

@@ -12837,6 +12837,276 @@ export interface BitmapButton {
 }
 export {};
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/web/kit.d.ts' {
+/** Browser parts a game builds on: pictures as textures, input from the page and touch controls, browser storage for saves (local storage and IndexedDB), and asset bundles over HTTP with a cache. Importing the entry performs no browser work. */
+export { createBrowserImageTextureProvider, decodeBrowserImage, fitBrowserImageSize, sniffBrowserImageFormat, textureFromCanvas } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts';
+export type { BrowserDecodedImage, BrowserImageCanvas, BrowserImageContext, BrowserImageFormat, BrowserImageOptions, BrowserImagePorts, BrowserImageSource, BrowserImageTextureProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts';
+export { bindBrowserInputActions, browserSaveStorage, createTouchButton, createTouchStick } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserInputActions.d.ts';
+export type { BrowserInputActions, BrowserInputActionsOptions, TouchControl, TouchStickOptions } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserInputActions.d.ts';
+export { openBrowserAssetBundle } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserAssetBundle.d.ts';
+export type { BrowserAssetBundle, BrowserAssetBundleOptions } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserAssetBundle.d.ts';
+export { openBrowserBundleCache, openIndexedDBSaveStorage } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserStorage.d.ts';
+export type { BundleCache, IndexedDBSaveStorage, IndexedDBSaveStorageOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserStorage.d.ts';
+export { browserLanguages, prefersReducedMotion, watchReducedMotion } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserPreferences.d.ts';
+export { pickBrowserTextFile, downloadBrowserTextFile } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
+export type { BrowserTextFile, BrowserTextFileOptions, BrowserTextDownloadOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts' {
+import type { AssetLoadContext, AssetProvider, AssetRef, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+/** What `textureFromCanvas` and `decodeBrowserImage` can read pixels from. */
+export type BrowserImageSource = HTMLCanvasElement | OffscreenCanvas | HTMLImageElement | ImageBitmap | {
+    readonly width: number;
+    readonly height: number;
+};
+/** The picture formats the browser route recognises by their first bytes. */
+export type BrowserImageFormat = 'png' | 'jpeg' | 'webp' | 'gif' | 'avif';
+/** How the browser makes a canvas and decodes an image, for image textures. */
+export interface BrowserImagePorts {
+    /** A fresh canvas of the given size with a 2D context that can be read back. */
+    readonly createCanvas: (width: number, height: number) => BrowserImageCanvas;
+    /** Decodes encoded bytes into something a 2D context can draw. */
+    readonly decode: (bytes: Uint8Array<ArrayBuffer>, type: string) => Promise<BrowserDecodedImage>;
+}
+/** A canvas to draw a decoded image into. */
+export interface BrowserImageCanvas {
+    width: number;
+    height: number;
+    getContext(kind: '2d', options?: {
+        willReadFrequently?: boolean;
+    }): BrowserImageContext | null;
+}
+/** The drawing context of such a canvas: draw an image and read its pixels. */
+export interface BrowserImageContext {
+    drawImage(source: unknown, x: number, y: number, width: number, height: number): void;
+    getImageData(x: number, y: number, width: number, height: number): {
+        readonly data: Uint8ClampedArray;
+    };
+}
+/** A decoded image: its source, size, and a call that releases it. */
+export interface BrowserDecodedImage {
+    readonly source: unknown;
+    readonly width: number;
+    readonly height: number;
+    /** Frees what decoding held; called once the pixels are read. */
+    readonly release?: () => void;
+}
+/** How images are decoded: the largest size accepted, and the ports used. */
+export interface BrowserImageOptions {
+    /** Largest area kept, in pixels; larger pictures are scaled down. At most the 2D image limit. */
+    readonly maxPixels?: number;
+    /** Longest edge kept, in pixels. At most the 2D image limit. */
+    readonly maxEdge?: number;
+    /** Replaces the browser operations, for tests or other hosts. */
+    readonly ports?: BrowserImagePorts;
+}
+/** Where an image texture provider reads the bytes of each image from. */
+export interface BrowserImageTextureProviderOptions extends BrowserImageOptions {
+    /** Reads the encoded bytes a reference names. */
+    readonly readBytes: (ref: AssetRef<Texture>, context: AssetLoadContext) => Promise<Uint8Array<ArrayBuffer>>;
+}
+/** The picture format the bytes start with, or undefined when they start like none of them. */
+export function sniffBrowserImageFormat(bytes: Uint8Array): BrowserImageFormat | undefined;
+/** The size a picture is read at: its own, or scaled down evenly to fit both limits. */
+export function fitBrowserImageSize(width: number, height: number, options?: Pick<BrowserImageOptions, 'maxPixels' | 'maxEdge'>): {
+    width: number;
+    height: number;
+};
+/**
+ * Reads a canvas, image or bitmap as a texture of straight RGBA bytes, scaled down when it is larger than
+ * the limits. The source is not changed.
+ */
+export function textureFromCanvas(source: BrowserImageSource, options?: BrowserImageOptions): Texture;
+/** Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. */
+export function decodeBrowserImage(bytes: Uint8Array<ArrayBuffer>, options?: BrowserImageOptions): Promise<Texture>;
+/**
+ * An asset provider that reads bytes with `readBytes` and decodes them with the browser. Register it for a
+ * texture asset type; disposing a texture releases it.
+ */
+export function createBrowserImageTextureProvider(options: BrowserImageTextureProviderOptions): AssetProvider<Texture>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserInputActions.d.ts' {
+import type { InputActions } from '__egret_types_egret2d__/packages/engine/dist/kit.d.ts';
+/** Where input actions read the browser: which element takes keys and pointers, whether gamepads count, and which keys pass through. */
+export interface BrowserInputActionsOptions {
+    /** Where keys are listened for; the window by default. */
+    readonly keyTarget?: EventTarget;
+    /** Where mouse buttons are listened for, such as the canvas; none by default. */
+    readonly pointerTarget?: EventTarget;
+    /** Read connected gamepads on each `poll()`. On by default. */
+    readonly gamepads?: boolean;
+    /** Keep the page from acting on bound keys (scrolling on Space and the arrows). On by default. */
+    readonly preventDefault?: boolean;
+    /** Keys that are passed on even when bound, such as F5 or F12. */
+    readonly passKeys?: readonly string[];
+    /**
+     * Leave alone a key something before has already acted on, which says so by `preventDefault`. The game's keyboard input
+     * does this for a key a focused control took — Space on a focused button, the arrows on a focused slider — so with
+     * `true` that key does not also press an action. Off by default.
+     */
+    readonly skipPrevented?: boolean;
+}
+/** Input actions driven by the browser's keys, pointers and gamepads: poll them each frame. */
+export interface BrowserInputActions {
+    /** Reads the gamepads; call once a frame before the game reads its actions. */
+    poll(): void;
+    dispose(): void;
+}
+/** Listens to the page for the controls of `actions`. */
+export function bindBrowserInputActions(actions: InputActions, options?: BrowserInputActionsOptions): BrowserInputActions;
+/** A touch stick to put on the page: its binding, radius, the zone it appears in and its class. */
+export interface TouchStickOptions {
+    /** The binding the stick drives; `Touch:stick` by default. Put it in a vector action's `sticks`. */
+    readonly binding?: string;
+    /** Pixels from the centre to full tilt. Defaults to 56. */
+    readonly radius?: number;
+    /** Where a touch may start the stick: the left half of the element by default, or the whole of it. */
+    readonly zone?: 'left' | 'right' | 'all';
+    /** Class names of the base and the knob, which the stick creates inside the element. */
+    readonly className?: string;
+}
+/** Touch controls on the page: their elements; dispose of them to take them off. */
+export interface TouchControl {
+    /** The elements the control made, to style. */
+    readonly elements: readonly HTMLElement[];
+    dispose(): void;
+}
+/**
+ * A stick that appears where a finger lands in its zone of `element` and follows it. The element should cover
+ * the screen area the stick works in, with `touch-action: none`.
+ */
+export function createTouchStick(element: HTMLElement, actions: InputActions, options?: TouchStickOptions): TouchControl;
+/** Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. */
+export function createTouchButton(element: HTMLElement, actions: InputActions, binding: string): TouchControl;
+/**
+ * The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a
+ * blocked site): every call is guarded, so a save never throws for want of storage.
+ */
+export function browserSaveStorage(): {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+    readonly persistent: boolean;
+};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserAssetBundle.d.ts' {
+import type { AssetBundleEntry, AssetBundleIndex } from '__egret_types_egret2d__/packages/engine/dist/kit.d.ts';
+/** An asset bundle to open: how it is fetched and from where, whether it is read whole, and the cache it is kept in. */
+export interface BrowserAssetBundleOptions {
+    /** `fetch` by default; tests and service workers give their own. */
+    readonly fetch?: (url: string, init?: {
+        headers?: Record<string, string>;
+        signal?: AbortSignal;
+    }) => Promise<Response>;
+    readonly signal?: AbortSignal;
+    /** Fetch the whole file at once instead of by ranges. */
+    readonly whole?: boolean;
+    /**
+     * Keeps the index and every entry read, so the bundle opens and reads again without the network. Entries are
+     * kept by the bundle's address and their checksums, so a rebuilt bundle never serves an old one.
+     * `openBrowserBundleCache` makes one.
+     */
+    readonly cache?: {
+        match(key: string): Promise<Uint8Array | undefined>;
+        put(key: string, bytes: Uint8Array): Promise<void>;
+    };
+}
+/** An asset bundle opened in the browser: its index and entries, and calls that read an entry's bytes. */
+export interface BrowserAssetBundle {
+    readonly url: string;
+    readonly index: AssetBundleIndex;
+    /** True when the host answered byte ranges; false when the whole file was fetched. */
+    readonly ranged: boolean;
+    /** Entries whose tags include every tag given. */
+    entries(...tags: string[]): readonly AssetBundleEntry[];
+    /** The bytes of each named entry, fetched in as few requests as their places allow. */
+    read(names: readonly string[]): Promise<Map<string, Uint8Array>>;
+    /** The bytes of one entry. */
+    get(name: string): Promise<Uint8Array>;
+    /** Bytes fetched so far. */
+    readonly transferred: number;
+    /** True when the index came from the cache because the bundle could not be fetched. */
+    readonly offline: boolean;
+}
+/** Opens the bundle at `url`, reading its index. */
+export function openBrowserAssetBundle(url: string, options?: BrowserAssetBundleOptions): Promise<BrowserAssetBundle>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserStorage.d.ts' {
+import type { SaveStorage } from '__egret_types_egret2d__/packages/engine/dist/kit.d.ts';
+/** Save storage kept in IndexedDB: flush pending writes, and close it. */
+export interface IndexedDBSaveStorage extends SaveStorage {
+    /** Resolves when every write so far has reached the database; rejects with the first that failed. */
+    flush(): Promise<void>;
+    /** Closes the database; later writes are refused. */
+    close(): void;
+}
+/** IndexedDB save storage to open: its database name, the IndexedDB to use, and what is called on an error. */
+export interface IndexedDBSaveStorageOptions {
+    /** The database name; one per game. */
+    readonly database: string;
+    /** The IndexedDB factory; the page's by default. */
+    readonly indexedDB?: IDBFactory;
+    /** Told of a write that failed after it was accepted, as when the disk is full. */
+    readonly onError?: (cause: unknown) => void;
+}
+/**
+ * A save storage over IndexedDB. Opening reads every saved string into memory, so `createSaveStore` reads it
+ * synchronously as it does local storage; each write goes to memory at once and to the database after.
+ */
+export function openIndexedDBSaveStorage(options: IndexedDBSaveStorageOptions): Promise<IndexedDBSaveStorage>;
+/** Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. */
+export interface BundleCache {
+    match(key: string): Promise<Uint8Array | undefined>;
+    put(key: string, bytes: Uint8Array): Promise<void>;
+    /** Forgets every entry whose key does not start with one of `keep`, as after a new build. */
+    prune(keep: readonly string[]): Promise<number>;
+}
+/**
+ * A bundle cache in the Cache API under `name`. Entries are kept by the bundle's address and each entry's
+ * checksum, so a rebuilt bundle never serves an old entry. Where the Cache API is missing, every lookup misses.
+ */
+export function openBrowserBundleCache(name: string, cacheStorage?: CacheStorage): Promise<BundleCache>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserPreferences.d.ts' {
+/**
+ * Whether the player has asked the system for less motion (`prefers-reduced-motion: reduce`): then leave out shakes,
+ * flashes, parallax and large moves that are only for show. False where the page cannot tell.
+ */
+export function prefersReducedMotion(): boolean;
+/** Calls `listener` with the new answer whenever the player changes it. The function returned stops it. */
+export function watchReducedMotion(listener: (reduced: boolean) => void): () => void;
+/** The languages the player's browser asks for, most wanted first, such as `['zh-CN', 'en']`; empty where unknown. */
+export function browserLanguages(): readonly string[];
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts' {
+/** A text file explicitly chosen by the player. The name is metadata, not a filesystem path. */
+export interface BrowserTextFile {
+    readonly name: string;
+    readonly text: string;
+    readonly size: number;
+    readonly type: string;
+}
+export interface BrowserTextFileOptions {
+    /** A chooser filter, not validation of the selected bytes. */
+    readonly accept?: string;
+    /** Maximum number of bytes read into memory. Defaults to 16 MiB. */
+    readonly maxBytes?: number;
+    /** Cancel a pending chooser or read. */
+    readonly signal?: AbortSignal;
+}
+export interface BrowserTextDownloadOptions {
+    readonly mimeType?: string;
+}
+/**
+ * Show the platform's single-file chooser from a fresh user activation. Cancellation resolves undefined.
+ * The browser supplies the file; this call cannot name or read arbitrary paths. The caller validates its content.
+ */
+export function pickBrowserTextFile(options?: BrowserTextFileOptions): Promise<BrowserTextFile | undefined>;
+/**
+ * Offer the caller's text as a local download from a fresh user activation.
+ * Returning means the request was issued, not that the browser saved a file.
+ */
+export function downloadBrowserTextFile(name: string, text: string, options?: BrowserTextDownloadOptions): void;
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph.d.ts' {
 /** Explicit host-injected CPU paragraph adapter; importing performs no I/O. */
 export { createCanvasKitParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';

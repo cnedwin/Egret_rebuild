@@ -7,6 +7,7 @@ import { H, W } from '../stage.ts';
 
 export function registerEnd(wing: WingContext): void {
   wing.scenes.register('end', {
+    pause: false,
     label: '结局',
     icon: '🏁',
     setup(game: PlayGame, w: WingContext) {

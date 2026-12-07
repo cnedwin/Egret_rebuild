@@ -286,6 +286,16 @@ for (const [name, bytes] of [
   );
 }
 
+test('compressed audio is binary, as a game carries its music', { concurrency: false }, async () =>
+  fixture('false', async root => {
+    const gate = await loadGate();
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+    put(root, 'games/harbor/assets/theme.ogg', binaryBytes);
+    put(root, 'games/harbor/assets/line.mp3', binaryBytes);
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+  })
+);
+
 test('known source extensions cannot disguise NUL or malformed UTF8 as binary', { concurrency: false }, async () => {
   for (const bytes of [Buffer.from([101, 0, 10]), Buffer.from([255, 10])]) {
     await fixture('false', async root => {

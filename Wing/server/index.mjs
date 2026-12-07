@@ -26,9 +26,11 @@ import { geneById } from './gameplay-genes.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
+import { releaseState, writeRelease } from './release-kit.mjs';
+import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
-import { WorkspaceManager } from './workspace-manager.mjs';
+import { templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
 import {
   refreshTsToolingFiles,
   upgradeProjectToModularTs,
@@ -294,7 +296,8 @@ export async function createWingServer(options = {}) {
       pins,
       sparks,
       lastAudit,
-      tasteProfile
+      tasteProfile,
+      live: liveInsights(dir)
     });
 
     return {
@@ -1253,6 +1256,101 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      // A template's reading guide in both languages, and the picture of its play shown on its card.
+      const templateMatch = /^\/api\/projects\/([^/]+)\/(guide|cover)$/.exec(pathname);
+      if (templateMatch && req.method === 'GET') {
+        const resolved = workspace.resolveProject(templateMatch[1]);
+        if (!resolved) {
+          sendJson(res, 404, { error: '没有这个游戏' });
+          return;
+        }
+        if (templateMatch[2] === 'guide') {
+          sendJson(res, 200, templateGuide(resolved.dir));
+          return;
+        }
+        const cover = templateCover(resolved.dir);
+        if (!cover) {
+          sendJson(res, 404, { error: '这个游戏还没有试玩截图' });
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=300' });
+        res.end(fs.readFileSync(cover));
+        return;
+      }
+
+      // The game's release: its store page, version and icon, the ids its platforms gave the creator, and what still
+      // keeps it from a store.
+      const releaseMatch = /^\/api\/projects\/([^/]+)\/release$/.exec(pathname);
+      if (releaseMatch && req.method === 'GET') {
+        sendJson(res, 200, releaseState(resolveProjectDir(releaseMatch[1])));
+        return;
+      }
+      if (releaseMatch && req.method === 'PUT') {
+        const target = ensureWritableTarget(releaseMatch[1]);
+        const body = await readBodyJson(req);
+        let release;
+        try {
+          release = writeRelease(target.dir, body.release && typeof body.release === 'object' ? body.release : {});
+        } catch (error) {
+          sendJson(res, 400, { error: error.message });
+          return;
+        }
+        sendJson(res, 200, {
+          projectId: target.id,
+          autoForked: target.autoForked,
+          projects: target.autoForked ? listAllProjects() : undefined,
+          ...releaseState(target.dir, release)
+        });
+        return;
+      }
+
+      // The reports of a game's players: collected here when a game sends them to Wing (to try it on this machine),
+      // imported from the creator's own server, read as insights, or forgotten. A template keeps none.
+      const liveMatch = /^\/api\/projects\/([^/]+)\/live(\/import)?$/.exec(pathname);
+      if (liveMatch) {
+        const resolved = workspace.resolveProject(liveMatch[1]);
+        const collect = !liveMatch[2];
+        if (collect && req.method === 'OPTIONS') {
+          res.writeHead(204, {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'POST',
+            'Access-Control-Allow-Headers': 'content-type'
+          });
+          res.end();
+          return;
+        }
+        if (!resolved || resolved.isTemplate) {
+          sendJson(res, resolved ? 409 : 404, {
+            error: resolved ? '模板只读：先克隆一份再收集玩家数据' : '没有这个游戏'
+          });
+          return;
+        }
+        if (collect && req.method === 'POST') {
+          const kept = recordLiveBatch(resolved.dir, await readBodyJson(req, 256 * 1024).catch(() => null));
+          res.writeHead(kept ? 204 : 400, { 'Access-Control-Allow-Origin': '*' });
+          res.end();
+          if (kept) broadcast('live-data', { projectId: liveMatch[1] });
+          return;
+        }
+        if (!collect && req.method === 'POST') {
+          const body = await readBodyJson(req);
+          const imported = importLiveData(resolved.dir, body.text);
+          const insights = liveInsights(resolved.dir);
+          sendJson(res, 200, { ...imported, insights, lines: insightLines(insights) });
+          return;
+        }
+        if (collect && req.method === 'GET') {
+          const insights = liveInsights(resolved.dir);
+          sendJson(res, 200, { insights, lines: insightLines(insights) });
+          return;
+        }
+        if (collect && req.method === 'DELETE') {
+          clearLiveData(resolved.dir);
+          sendJson(res, 200, { insights: null, lines: [] });
+          return;
+        }
+      }
+
       const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
       if (verifyWeappMatch && req.method === 'POST') {
         const projectId = verifyWeappMatch[1];
@@ -1279,7 +1377,8 @@ export async function createWingServer(options = {}) {
         const zipBuf = exportWechatMiniGameZip({
           projectDir: resolveProjectDir(projectId),
           vendorDir,
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
+          platform
         });
         const launchRes = await buildAndLaunchMiniGameDevTools({
           projectId,

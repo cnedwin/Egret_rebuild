@@ -26,10 +26,23 @@ import {
   undrawnArtPrompt
 } from './game-design.mjs';
 import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
+import { readiness, readinessPrompt, readinessWanted } from './commercial-readiness.mjs';
+import {
+  polishPrompt,
+  readRecheck,
+  readReview,
+  recheckPrompt,
+  REVIEW_POLISHES,
+  reviewPictures,
+  reviewPrompt,
+  seriousIssues
+} from './game-review.mjs';
+import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
+import { UI_PATTERNS } from './ui-design.mjs';
 import { geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { writeModelKit } from './model-kit.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
-import { checkSystems, describeLook, describePlaytest, thumbnailOf } from './playtest.mjs';
+import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 
 /** The local agents that can work in a folder of their own. */
@@ -109,12 +122,72 @@ export function copySkeleton(dir, name, { width = 960, height = 540 } = {}) {
   return description;
 }
 
-/** What the task says of the skeleton a game starts from. */
-function skeletonSection(skeleton) {
+/**
+ * Wing's official templates: whole games built in its studio and polished to its template standard, each one the
+ * example of a skeleton, which its `wing.project.json` names as `exampleOf`.
+ */
+const TEMPLATES = path.resolve(import.meta.dirname, '..', 'games');
+
+/** What of a template an agent reads as an example: its code, tests, design and data, not its art. */
+const TEMPLATE_PARTS = ['src', 'tests'];
+const TEMPLATE_FILES = [
+  'GUIDE.md',
+  'GUIDE.zh-CN.md',
+  'design.md',
+  'design.zh-CN.md',
+  'plan.json',
+  'tables.json',
+  'release.json'
+];
+
+/**
+ * Copies the official template that is the example of the skeleton `name` into `dir`, under a folder of its id, and
+ * returns `{ id, title }`; null when no template is the example of that skeleton.
+ */
+export function copyTemplateExample(dir, name, root = TEMPLATES) {
+  if (!name) return null;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory()) continue;
+    const from = path.join(root, entry.name);
+    const meta = readJson(path.join(from, 'wing.project.json'));
+    if (meta?.exampleOf !== name) continue;
+    const to = path.join(dir, entry.name);
+    for (const part of TEMPLATE_PARTS) {
+      if (fs.existsSync(path.join(from, part))) {
+        fs.cpSync(path.join(from, part), path.join(to, part), { recursive: true });
+      }
+    }
+    for (const file of TEMPLATE_FILES) {
+      if (!fs.existsSync(path.join(from, file))) continue;
+      fs.mkdirSync(to, { recursive: true });
+      fs.copyFileSync(path.join(from, file), path.join(to, file));
+    }
+    return { id: entry.name, title: String(meta.title || entry.name) };
+  }
+  return null;
+}
+
+/** What the task says of the skeleton a game starts from, and of the official template that grew from it. */
+function skeletonSection(skeleton, example = null) {
   if (!skeleton) return '';
   const files = Object.entries(skeleton.files || {})
     .map(([file, what]) => `- \`${file}\`: ${what}`)
     .join('\n');
+  const template = example
+    ? `
+A whole game of this kind is in \`.wing/studio/engine/template/${example.id}/\`: Wing's official template
+${example.title}, grown from this skeleton and polished to Wing's template standard (its design, rules and tests, its
+foundation, feel and store page). Read its \`GUIDE.md\` first, then the modules it points to, for how a finished game of
+this kind is put together: how the skeleton grew, where each system lives, how content stays in tables and is tested.
+Write the creator's game, not the template: take none of its names, content, numbers or art.
+`
+    : '';
   return `## The skeleton
 
 Wing started this folder with its skeleton of ${skeleton.title.replace(/^A /, 'a ')}. It runs as it is. Its flow:
@@ -126,7 +199,7 @@ Build the game on it. Keep its structure: the state in one module, the screens a
 rules apart from the view, the state reported to Wing every frame. Replace its stand-ins, names, numbers and shapes
 with the game's own; rename, remove or add scenes and modules as your plan needs. It is a start, not the game: a game
 that still looks like the skeleton is not done.
-`;
+${template}`;
 }
 
 /** The first `src/main.ts` of a workspace without a skeleton: a stage and a line of words, for the agent to replace. */
@@ -188,7 +261,10 @@ ${
   (\`.on\`, \`.beside\`, \`.sink\`) and mirrored or repeated rather than put at guessed coordinates, and every thing of
   the kind shares its one mesh; the fallback returns \`kind.add(game, { x, z })\`. After each playtest Wing checks every
   model, names the part that floats loose, leaves a crack or hides inside another, and shows you a sheet of the models
-  from four sides: fix what it names, and what the sheet shows. The model stands in until a 3D generation service the
+  from four sides: fix what it names, and what the sheet shows. Your model is the slot's model: never export it into a
+  \`.glb\` in \`assets/\` for its slot. A file in a \`model3d\` slot is for a model made elsewhere, and it freezes yours
+  and hides it from Wing's check: a tower defence had exported every model it built, and its changes and its check
+  then reached none of them. The model stands in until a 3D generation service the
   creator set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`,
   but not the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
   \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
@@ -221,6 +297,47 @@ ${
 }
 
 /** The calls through which the game speaks to Wing. */
+/** What a game ready for players has beyond its systems, and the pieces Wing gives every game for it. */
+const FOUNDATION_SECTION = `## The foundation
+
+A game ready for players has more than its systems, and Wing gives every game the pieces. Use them from the first
+milestone; Wing checks for each and asks for what is missing (see Checks).
+
+- **Two languages.** Every word the player reads is a row of tables.json's \`strings\` table,
+  \`{ "id": "start", "zh": "开始游戏", "en": "Start" }\`, shown with \`wing.text('start')\`; \`{n}\` in a word is filled by
+  \`wing.text('wave', { n: 3 })\`. Write the Chinese and the English of each. Names and lines of content may stay in data
+  tables, with a column per language, chosen by \`wing.language\`.
+- **The front.** Register the title with \`{ pause: false, front: { resume } }\`. Wing adds Settings (volumes, language,
+  less shaking), Credits and, when a save exists, Continue, which calls \`resume(game, wing)\`. Fill tables.json's
+  \`credits\` table, rows \`{ role, name }\`. \`wing.ui.theme\` (see Interface) gives Wing's screens the game's look.
+- **Interface.** Every screen leads its player: one primary action, the largest and brightest, within a thumb's reach;
+  the others secondary; words and controls large enough for a phone. Read \`.wing/studio/engine/ui-patterns.md\` before
+  you build a screen. Give \`wing.ui.theme\` the game's tokens in setup, drawn from its art, and use
+  \`wing.ui.button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, tap)\`,
+  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. design.md's
+  \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
+- **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
+  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`
+  \`pauseButton: true\` so a phone can pause.
+- **Saves.** A game longer than one sitting saves with \`wing.progress.save('auto', state)\` at the moments a player
+  expects (a turn, a level, a day), and continues with \`wing.progress.load('auto')\`. When its state changes shape,
+  \`wing.progress.configure({ version, migrations })\` brings older saves forward. A short game keeps its record so.
+- **Phones.** Every action is reachable by a finger as well as by keys.
+- **A new player.** The first screens of play teach the controls and the goal while the player plays:
+  \`game.hints([{ action, key, pad, touch }])\`, and a first level or turn that asks one thing at a time.
+- **Music and sound.** Music for each mood (\`game.music.play\`), and a sound for every action, hit, gain, loss and button.
+- **Every player.** Wing gives every game the engine's semantic tree, which a screen reader reads: each \`game.button\` and
+  each part of a \`game.show\` view is reached by its words. Give a sprite the player taps a name,
+  \`game.onTap(sprite, tap, { name: wing.text('…') })\`, so that it is reached too.
+- **The stores.** A whole game has an image slot \`icon\` (its emblem, square, without words) and \`release.json\`: its
+  name, a one-line summary and a store page in both languages, and its version. Wing exports the game with that name
+  and icon, and writes the store kit from them; a rewarded ad is \`wing.commercial.rewardedAd({ placement, onReward })\`.
+- **After release.** Note the moments a publisher reads with \`wing.commercial.track(name, { … })\`: a level, run or
+  battle begun, won and lost (\`level_start\`, \`level_win\`, \`level_lose\` with its number, seconds and score), a
+  tutorial step finished, an upgrade or purchase. Wing adds the screens reached and the errors that stop the game, and
+  an exported game sends them to the address its creator gives; an error shows the player a screen to start again.
+`;
+
 const HOOKS_SECTION = `## Wing's hooks
 
 \`wing.tune\`, \`wing.table\`, \`wing.asset\`, \`wing.slot2d\` / \`wing.slot3d\`, \`wing.act(thing, move)\` when a slot's
@@ -290,7 +407,8 @@ export function studioTask({
   memoryBrief = '',
   references = [],
   build = 'core',
-  skeleton = null
+  skeleton = null,
+  example = null
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
@@ -327,6 +445,9 @@ to a result.
    \`game.tween(thing).to({ ... }, seconds, 'quadOut')\` rather than jump, a hit throws \`game.burst\` and shakes the
    view (\`game.shake\`, and \`game.hitStop\` for a hard one), a win or a loss flashes (\`game.flash\`), each plays a
    \`game.sfx\` sound, and the interface counts its numbers up${mode === '3d' ? '' : ' (`wing.juice.popup` shows a number where it was won)'}.
+   Characters and creatures are slot actors (\`${mode === '3d' ? 'wing.slot3d' : 'wing.slot2d'}\`, with \`wing.act(thing, 'attack')\` as
+   they act), which Wing brings to life. Wing counts what the game does to answer its player while it plays itself, and
+   looks at four moments of it a sixth of a second apart: a game of still pictures reads as unfinished.
 5. **Life.** The other side acts on its own, by the same rules as the player: rivals, enemies and the world have
    behaviours or an AI of their own.
 ${
@@ -345,6 +466,8 @@ ${
    pick-of-three cards, a combo system or a score rank, stay out unless the description names them: list the ones that
    fit as genes (see Genes), and the creator adds them later. This is about mechanics: the motion, effects and sound
    that answer the player (see Feel) belong to every game.
+10. **Ready for players.** Everything of The foundation, from the first milestone: two languages, a front with
+   settings and credits, pause, saves that continue, play by finger, a way in for a new player, music and sounds.
 
 ## A game named in the description
 
@@ -400,7 +523,7 @@ ${designTaskSection()}
 
 If the game is too small for milestones, give one.
 
-${skeletonSection(skeleton)}
+${skeletonSection(skeleton, example)}
 ${ENGINE_SECTION}
 The recipes and documents describe games built as engine projects of their own. In Wing, build with \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\`
 and the files below: their structure (data and rules apart from the view, an AI that uses the same rules as the
@@ -429,8 +552,11 @@ player) applies; their commands, test runs and project layout do not.
 - \`design.md\`: the game's design. It stays with the game: a milestone that takes the game another way changes it.
 - \`tests/\`: the game's rule tests (see Tests).
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
+- \`release.json\`, written as the game is finished: its page for the stores in both languages and its version (see
+  The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 
+${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -824,16 +950,20 @@ export function prepareStudioWorkspace({
   memoryBrief,
   references = [],
   build = 'core',
-  skeleton = null
+  skeleton = null,
+  templates = TEMPLATES
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief });
+  fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
   const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
   if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
+  // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
+  const example = started ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates) : null;
   writeModelKit(dir, { mode });
   const task = studioTask({
     mode,
@@ -845,7 +975,8 @@ export function prepareStudioWorkspace({
     memoryBrief,
     references: copied,
     build,
-    skeleton: started
+    skeleton: started,
+    example
   });
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
@@ -926,8 +1057,11 @@ ${ENGINE_SECTION}
   test, and a new rule gets one.
 - \`plan.json\`, when there is one: the game's systems and the milestones it was built in. A change that adds a system
   adds it there too.
+- \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
+  too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 
+${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
@@ -944,6 +1078,15 @@ Reply with one line in Chinese that says what changed, as the player will see it
 
 /** What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files. */
 const EDIT_LEFT_OUT = new Set(['.wing', 'design', 'node_modules', 'AGENTS.md', 'CLAUDE.md', 'wing.project.json']);
+
+/** Where a copy records, in its studio folder, the slots it showed the agent and the files of its `assets/`. */
+const EDIT_START_FILE = 'edit-start.json';
+
+/**
+ * The folders of a copy that are not the game's own code: Wing's records, the engine's declarations Wing writes into
+ * `types/`, and `assets/`, whose files come back by their own rule.
+ */
+const NOT_OWN_FOLDERS = new Set([...EDIT_LEFT_OUT, '.wing', 'types', 'assets', 'node_modules']);
 
 /**
  * Prepares `dir` for an agent to change the game in `source`: a copy of the game's files, the task, the engine's
@@ -977,6 +1120,7 @@ export async function prepareStudioEdit({
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   const studio = path.join(dir, STUDIO_DIR);
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief: [brief, request].join('\n') });
+  fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
 
@@ -991,9 +1135,12 @@ export async function prepareStudioEdit({
     }
     return url ? rest : slot;
   });
+  const shown = { title, subtitle, controls, genre, slots: listed };
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify(shown, null, 2) + '\n');
+  // What the copy held when the agent began, for `applyStudioEdit` to tell what it removed and whether it declared.
   fs.writeFileSync(
-    path.join(dir, 'wing.game.json'),
-    JSON.stringify({ title, subtitle, controls, genre, slots: listed }, null, 2) + '\n'
+    path.join(studio, EDIT_START_FILE),
+    JSON.stringify({ game: shown, assets: filesUnder(dir, 'assets') }, null, 2)
   );
   // The pictures already cut out are not cut again.
   const cut = {};
@@ -1064,9 +1211,11 @@ function lineDelta(before, after) {
 const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
 
 /**
- * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/` and the rule
- * tests under `tests/` (added, changed and removed), the files of `assets/` (added and changed), `tuning.json`,
- * `tables.json`, `plan.json` and `design.md`. Returns each
+ * Brings what an agent changed in its copy `dir` back to the game in `target`: the modules under `src/`, the rule
+ * tests under `tests/` and the files of the game's other folders, as `tools/` and `checks/` (added, changed and
+ * removed), the files of `assets/` (added and changed, and removed when the
+ * copy began with them), `tuning.json`, `tables.json`, `plan.json`, `design.md` and the slots of `wing.game.json` when
+ * the agent changed them. Returns each
  * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
  * `projectId`.
  */
@@ -1101,8 +1250,14 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
           : '新增'
     });
   };
-  // The modules and the rule tests come back as the copy holds them, a file removed there removed here.
-  for (const sub of ['src', 'tests']) {
+  // The modules, the rule tests and every other folder of the game's own, as the scripts a template keeps under
+  // `tools/` and `checks/`, come back as the copy holds them, a file removed there removed here. A template's agent had
+  // repaired the browser checks of its `checks/` folder in the copy, and the game kept the broken ones.
+  const ownFolders = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && !NOT_OWN_FOLDERS.has(entry.name))
+    .map(entry => entry.name);
+  for (const sub of ['src', 'tests', ...ownFolders.filter(name => name !== 'src' && name !== 'tests').sort()]) {
     const kept = filesUnder(dir, sub);
     for (const name of kept) take(name);
     for (const name of filesUnder(target, sub)) {
@@ -1112,10 +1267,46 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
       changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
     }
   }
-  for (const name of filesUnder(dir, 'assets')) take(name);
+  const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
+  const assets = filesUnder(dir, 'assets');
+  for (const name of assets) take(name);
+  // A picture or sound the agent removed from its copy is removed from the game; one the creator added while the
+  // agent worked was never in the copy, and stays. A template's agent had dropped a picture no screen showed, with its
+  // slot, and the picture left behind failed the game's own test that every picture has a slot.
+  for (const name of Array.isArray(start?.assets) ? start.assets : []) {
+    if (assets.includes(name) || !fs.existsSync(path.join(target, name))) continue;
+    fs.rmSync(path.join(target, name), { force: true });
+    changed.push({ file: name, addedLines: 0, removedLines: 0, deltaSummary: '已删除' });
+  }
   for (const name of ['tuning.json', 'tables.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
   }
+  // The slots the agent declared, changed or dropped come back to the game's own `wing.game.json`, which its code and
+  // tests read; the game's other fields stay as they are, and a slot keeps no address of the copy.
+  const declared = readJson(path.join(dir, 'wing.game.json'));
+  if (start?.game && Array.isArray(declared?.slots) && JSON.stringify(declared) !== JSON.stringify(start.game)) {
+    const own = readJson(path.join(target, 'wing.game.json')) || {};
+    const { slots: _shown, ...fields } = declared;
+    const slots = declared.slots.map(slot => {
+      if (!slot || typeof slot !== 'object') return slot;
+      const { url: _url, lastProvider: _provider, previewUrl: _preview, ...kept } = slot;
+      return kept;
+    });
+    fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ ...fields, ...own, slots }, null, 2) + '\n');
+    take('wing.game.json');
+  }
+  // The store page comes back as the agent wrote it; the ids and the link only the creator gives stay as they were.
+  if (fs.existsSync(path.join(dir, RELEASE_FILE))) {
+    const kept = path.join(target, RELEASE_FILE);
+    const merged = mergeAgentRelease(
+      fs.readFileSync(path.join(dir, RELEASE_FILE), 'utf8'),
+      fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : null
+    );
+    fs.writeFileSync(path.join(dir, RELEASE_FILE), merged);
+    take(RELEASE_FILE);
+  }
+  // The pictures of the copy's last playtest become the game's screenshots for a store.
+  keepShots(dir, target);
 
   let slots = [];
   try {
@@ -1480,14 +1671,18 @@ function workFingerprint(dir) {
   visit('src');
   visit('assets');
   visit('tests');
-  for (const file of ['wing.game.json', 'tuning.json', 'tables.json', 'design.md']) {
+  for (const file of ['wing.game.json', 'tuning.json', 'tables.json', 'design.md', RELEASE_FILE]) {
     if (fs.existsSync(path.join(dir, file))) hash.update(file).update(fs.readFileSync(path.join(dir, file)));
   }
   return hash.digest('hex');
 }
 
-/** Removes what only the agent needed: the task files and the studio folder. */
+/**
+ * Removes what only the agent needed: the task files and the studio folder, whose last playtest's pictures the game
+ * keeps as its screenshots for a store.
+ */
 export function finishStudioWorkspace(dir) {
+  keepShots(dir, dir);
   for (const file of ['AGENTS.md', 'CLAUDE.md']) fs.rmSync(path.join(dir, file), { force: true });
   fs.rmSync(path.join(dir, STUDIO_DIR), { recursive: true, force: true });
 }
@@ -1569,7 +1764,10 @@ export async function runStudio({
   // Runs the game's rule tests (`runGameTests`); null runs none. A new game, or an edit that builds a milestone, is
   // asked to write them when it has none (`writeTests`); another edit only keeps those it has passing.
   runTests = null,
-  writeTests = !edit
+  writeTests = !edit,
+  // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
+  // no review.
+  review = null
 }) {
   const drawn = [];
   let session = '';
@@ -1772,6 +1970,25 @@ export async function runStudio({
   let engine = await repairEngine();
   if (runTests) report('check', '🧪 正在运行游戏的规则测试…');
   await repairTests(2, { final: true });
+  // What a game ready for players has, asked for once: the foundation of a game built in part, everything of a whole
+  // one. An edit that builds no milestone is not asked: the creator asked for something else.
+  if (!edit || writeTests) {
+    const missing = readinessWanted(
+      readiness(dir, { tests, plan: readStudioPlan(dir), undrawn: complete ? undrawnArt(dir) : [] }),
+      { complete }
+    );
+    if (missing.length) {
+      report(
+        'check',
+        `🚀 离可以上线还差 ${missing.length} 项（${missing.map(item => item.label).join('、')}），正在请 AI 补上…`
+      );
+      const asked = await turn(readinessPrompt(missing));
+      if (asked.ok) {
+        engine = await repairEngine(1);
+        await repairTests(1, { final: true });
+      }
+    }
+  }
 
   const playtests = [];
   for (let round = 1; round <= rounds; round++) {
@@ -1803,18 +2020,78 @@ export async function runStudio({
     if (/^\s*DONE\b/i.test(answer.text)) break;
   }
   // The agent changed the game after the last playtest it was shown: Wing plays it once more, asking nothing of the
-  // agent, so that the creator is told of the game as it is. The reply of three games had said their self-play never
-  // reached an end, of the version before the agent's last fix.
-  if (playtests.at(-1)?.fixed) {
-    report('playtest', '🔁 AI 按截图改过了，正在再试玩一次，确认改后的结果…');
+  // agent, so that the reviewer judges, and the creator is told of, the game as it is. The reply of three games had
+  // said their self-play never reached an end, of the version before the agent's last fix.
+  const replay = async (doing, done) => {
+    report('playtest', doing);
     const seen = judge(await playtest(playtests.length + 1), plan ? now : built);
-    if (!seen.skipped) {
-      playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
-      report('playtest', '✅ 改后的版本已再试玩一次', { shots: shownShots(seen) });
+    if (seen.skipped) return null;
+    playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
+    report('playtest', done, { shots: shownShots(seen) });
+    return seen;
+  };
+  if (playtests.at(-1)?.fixed)
+    await replay('🔁 AI 按截图改过了，正在再试玩一次，确认改后的结果…', '✅ 改后的版本已再试玩一次');
+  // Someone who did not build the game plays the build: the agent judged its own pictures and found them done. Its
+  // serious issues are polished by the builder; Wing plays the polished build and the reviewer checks it again, which
+  // of its issues a player still meets and what the polish brought, and what is still open is polished once more.
+  let reviewed = null;
+  const lastSeen = playtests.filter(round => !round.skipped).at(-1);
+  if (review && lastSeen && (!edit || writeTests)) {
+    report('review', '🧐 正在请一位没有参与制作的独立评审试玩这一版并挑问题…');
+    const shown = seen => {
+      const pictures = reviewPictures(seen);
+      return {
+        names: pictures.map(shot => path.relative(dir, shot.file).split(path.sep).join('/')),
+        images: SEEING_AGENTS.includes(kind) ? pictures.map(shot => shot.file) : []
+      };
+    };
+    const first = shown(lastSeen);
+    const findings = [
+      ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
+        item => `Not yet ready for players: ${item.label} (${item.saw}).`
+      ),
+      ...journeyLines(lastSeen.journey).slice(1)
+    ];
+    const asked = await review(reviewPrompt({ seen: lastSeen, findings, names: first.names }), {
+      images: first.images
+    });
+    reviewed = asked?.ok ? (readReview(asked.text) ?? { verdict: '', issues: [], unread: true }) : null;
+    let serious = seriousIssues(reviewed);
+    for (let pass = 0; serious.length && pass < REVIEW_POLISHES; pass++) {
+      report(
+        'review',
+        pass
+          ? `🛠️ 复核后还有 ${serious.length} 个问题没解决，正在请 AI 再打磨一轮…`
+          : `🛠️ 评审提出 ${serious.length} 个重要问题，正在请 AI 按评审打磨…`
+      );
+      const before = workFingerprint(dir);
+      const polished = await turn(polishPrompt(serious, { again: pass > 0 }), { phase: 'build' });
+      if (!polished.ok || workFingerprint(dir) === before) break;
+      reviewed.polished = pass + 1;
+      const said = answerLine(polished.text);
+      if (said) answers.push(said);
+      engine = await repairEngine(1);
+      await repairTests(1, { final: true });
+      const seen = await replay('🔁 正在试玩按评审打磨后的版本…', '✅ 打磨后的版本已再试玩一次');
+      if (!seen) break;
+      report('review', '🔎 正在请评审复核打磨后的版本…');
+      const again = shown(seen);
+      const checked = await review(recheckPrompt({ issues: serious, seen, names: again.names, said }), {
+        images: again.images
+      });
+      const recheck = checked?.ok ? readRecheck(checked.text, serious) : null;
+      if (!recheck) break;
+      // What the re-checks found, together: every issue fixed so far, and what the last one left.
+      reviewed.recheck = {
+        ...recheck,
+        fixed: [...(reviewed.recheck?.fixed ?? []), ...recheck.fixed]
+      };
+      serious = [...recheck.open, ...recheck.fresh];
     }
   }
   // What the playtest fixes left of the tests, told as it is.
-  if (runTests && playtests.some(round => round.fixed)) tests = await runTests(dir);
+  if (runTests && (playtests.some(round => round.fixed) || reviewed?.polished)) tests = await runTests(dir);
   result = readStudioResult(dir, { starter });
   if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
   return {
@@ -1827,8 +2104,36 @@ export async function runStudio({
     answers,
     worked: workedSummary(worked),
     design: designSummary(dir),
+    ...(reviewed ? { review: reviewed } : {}),
+    ...(!edit || writeTests
+      ? {
+          readiness: readiness(dir, {
+            tests,
+            plan: readStudioPlan(dir),
+            undrawn: complete ? undrawnArt(dir) : [],
+            shell: stageReport(playtests.filter(round => !round.skipped).at(-1))
+          })
+        }
+      : {}),
     tests,
+    complete: Boolean(complete),
     ...(plan ? { plan, milestones } : {})
+  };
+}
+
+/**
+ * What the last playtest's stage reported of the foundation, with the stand-ins it showed and the words it still showed
+ * in Chinese once the game was in English, as readiness reads them; undefined without a walk.
+ */
+function stageReport(seen) {
+  if (!seen?.shell) return undefined;
+  return {
+    ...seen.shell,
+    standIns: seen.art?.standIns ?? [],
+    hanLeft: seen.journey?.language?.left ?? [],
+    feel: seen.autoplay?.feel,
+    phone: seen.journey?.phone,
+    ui: seen.journey?.screens?.filter(screen => screen.ui).map(screen => ({ scene: screen.id, findings: screen.ui }))
   };
 }
 

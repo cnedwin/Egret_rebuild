@@ -145,7 +145,984 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
   };
 }
 
-function createWingController(mode, initialConfig) {
+// =============================================================================
+// THE FOUNDATION: what every commercial game has and no game should write again.
+// Settings saved and applied, the game's words in its two languages, saves kept
+// by version in slots, a pause menu and the credits. Built from the engine's own
+// pieces (`createSaveStore`, `game.show`, `game.pause`), so it works wherever the
+// engine does, a mini-game included.
+// =============================================================================
+
+/** The words of Wing's own screens, in the two languages a game is played in. */
+const SHELL_WORDS = {
+  zh: {
+    paused: '暂停',
+    resume: '继续游戏',
+    settings: '设置',
+    title: '回到标题',
+    leave: '回到标题？没有保存的进度会丢失。',
+    yes: '确定',
+    no: '取消',
+    credits: '制作人员',
+    close: '关闭',
+    music: '音乐',
+    sfx: '音效',
+    voice: '语音',
+    language: '语言',
+    calm: '减少晃动和闪光',
+    madeWith: '使用 Egret Engine 7 与 Egret Wing 制作',
+    continue: '继续',
+    art: '美术'
+  },
+  en: {
+    paused: 'Paused',
+    resume: 'Resume',
+    settings: 'Settings',
+    title: 'Title screen',
+    leave: 'Back to the title? Progress not saved will be lost.',
+    yes: 'Leave',
+    no: 'Stay',
+    credits: 'Credits',
+    close: 'Close',
+    music: 'Music',
+    sfx: 'Sound effects',
+    voice: 'Voice',
+    language: 'Language',
+    calm: 'Reduce shaking and flashes',
+    madeWith: 'Made with Egret Engine 7 and Egret Wing',
+    continue: 'Continue',
+    art: 'Art'
+  }
+};
+
+/** The languages a game is played in, by the column a `strings` row gives each. */
+const SHELL_LANGUAGES = ['zh', 'en'];
+
+/** Storage for saves: the browser's, or one in memory where the page has none. */
+function shellStorage(kit) {
+  try {
+    if (typeof kit?.browserSaveStorage === 'function') return kit.browserSaveStorage();
+  } catch {}
+  try {
+    if (typeof kit?.createMemorySaveStorage === 'function') return kit.createMemorySaveStorage();
+  } catch {}
+  const memory = new Map();
+  return {
+    getItem: key => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => void memory.set(key, String(value)),
+    removeItem: key => void memory.delete(key)
+  };
+}
+
+/**
+ * A versioned save, as the engine's `createSaveStore` keeps it: older saves brought forward by `migrations`, one it
+ * cannot read kept aside rather than lost, a refused write answered with false. A bundle without the kit keeps the
+ * same shape without migrations.
+ */
+function openShellStore(kit, storage, options, problems) {
+  const onProblem = problem => {
+    problems.push(`${problem.kind} ${problem.key}`);
+    if (problems.length > 20) problems.shift();
+  };
+  if (typeof kit?.createSaveStore === 'function') {
+    try {
+      return kit.createSaveStore({ ...options, storage, onProblem });
+    } catch (error) {
+      onProblem({ kind: 'unreadable', key: options.key, cause: error });
+    }
+  }
+  let data = options.defaults();
+  try {
+    const raw = storage.getItem(options.key);
+    if (raw) data = JSON.parse(raw).data ?? data;
+  } catch {}
+  const write = () => {
+    try {
+      storage.setItem(options.key, JSON.stringify({ version: options.version, savedAt: Date.now(), data }));
+      return true;
+    } catch {
+      onProblem({ kind: 'write-failed', key: options.key });
+      return false;
+    }
+  };
+  return {
+    get data() {
+      return data;
+    },
+    loadedVersion: undefined,
+    save(next = data) {
+      data = next;
+      return write();
+    },
+    update(change) {
+      const copy = JSON.parse(JSON.stringify(data));
+      const result = change(copy);
+      data = result === undefined ? copy : result;
+      return write();
+    },
+    reset() {
+      data = options.defaults();
+      return write();
+    },
+    remove() {
+      try {
+        storage.removeItem(options.key);
+      } catch {}
+    }
+  };
+}
+
+/**
+ * The foundation of a game: its settings, its words, its saves, its pause menu and its credits. `deps` gives what it
+ * stands on: the engine's kit, the project, the game once it plays, the game's tables and screens, whether Wing is
+ * playing it by itself, and how Wing's own sounds take the volumes.
+ */
+function createWingShell(deps) {
+  const { kit, projectId, runtime, tables, boot } = deps;
+  const storage = shellStorage(kit);
+  const problems = [];
+  // The language the game is written in first: the one it starts in, and the one a word without a translation shows.
+  const primary = SHELL_LANGUAGES.includes(boot.language) ? boot.language : 'zh';
+  // A page may ask for a language (`?lang=en`), as a playtest does. A mini-game has a window but no URLSearchParams.
+  let asked = null;
+  try {
+    if (typeof window !== 'undefined' && typeof URLSearchParams !== 'undefined') {
+      asked = new URLSearchParams(window.location?.search || '').get('lang');
+    }
+  } catch {}
+  const defaults = () => ({ music: 0.8, sfx: 0.9, voice: 1, language: primary, calm: false });
+  const settingsStore = openShellStore(
+    kit,
+    storage,
+    { key: `wing-settings:${projectId}`, version: 1, defaults },
+    problems
+  );
+  const values = { ...defaults(), ...(settingsStore.data || {}) };
+  if (SHELL_LANGUAGES.includes(asked)) values.language = asked;
+  if (!SHELL_LANGUAGES.includes(values.language)) values.language = primary;
+  const listeners = new Set();
+  // What a playtest is told of the foundation: what was opened, which words were asked for and not found.
+  const report = {
+    settingsOpened: 0,
+    pauseOpened: 0,
+    creditsOpened: 0,
+    languageChanges: 0,
+    textCalls: 0,
+    missingText: new Set(),
+    untranslated: new Set(),
+    saves: 0,
+    loads: 0,
+    frontItems: []
+  };
+  // The colours of Wing's own screens, and of the words on them, which `wing.ui.theme` sets from the game's tokens.
+  let theme = { panel: 0x172033, accent: 0x2f7dd1, onAccent: 0xffffff, onPanel: 0xffffff };
+  let systemCalm = null;
+  let pauseView = null;
+  let settingsView = null;
+  let creditsView = null;
+  let pauseItems = [];
+
+  const game = () => runtime.rawGame;
+  const words = key => SHELL_WORDS[values.language]?.[key] ?? SHELL_WORDS.zh[key] ?? key;
+
+  /** The volumes and the calm on the game: its effects, its music, and Wing's own sounds. */
+  function apply() {
+    const g = game();
+    if (g) {
+      try {
+        g.sfx.volume = values.sfx;
+      } catch {}
+      try {
+        if (g.music) g.music.volume = 0.6 * values.music;
+      } catch {}
+      try {
+        if (systemCalm === null) systemCalm = Boolean(g.reducedMotion);
+        g.reducedMotion = values.calm ? true : systemCalm;
+      } catch {}
+    }
+    deps.onVolumes?.(values);
+  }
+
+  function setSettings(patch = {}) {
+    const before = values.language;
+    for (const key of ['music', 'sfx', 'voice']) {
+      if (patch[key] !== undefined) {
+        values[key] = Math.max(0, Math.min(1, Math.round(Number(patch[key]) * 10) / 10 || 0));
+      }
+    }
+    if (SHELL_LANGUAGES.includes(patch.language)) values.language = patch.language;
+    if (patch.calm !== undefined) values.calm = Boolean(patch.calm);
+    settingsStore.save({ ...values });
+    apply();
+    const languageChanged = values.language !== before;
+    if (languageChanged) report.languageChanges += 1;
+    for (const listener of [...listeners]) {
+      try {
+        listener({ ...values }, { languageChanged });
+      } catch (error) {
+        runtime.errors?.push(String(error?.message || error));
+      }
+    }
+    return { ...values };
+  }
+
+  // The game's words: a `strings` table of rows `{ id, zh, en }`, read again whenever the table is replaced.
+  let indexed = null;
+  let index = new Map();
+  function stringsIndex() {
+    const table = tables.strings;
+    if (table !== indexed) {
+      indexed = table;
+      index = new Map();
+      const rows = Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [];
+      for (const row of rows) if (row && row.id !== undefined) index.set(String(row.id), row);
+    }
+    return index;
+  }
+
+  function text(key, params) {
+    report.textCalls += 1;
+    const id = String(key);
+    const row = stringsIndex().get(id);
+    let word;
+    if (!row) {
+      report.missingText.add(id);
+      word = id;
+    } else {
+      word = row[values.language];
+      if (word === undefined || word === null || word === '') {
+        report.untranslated.add(id);
+        word = row[primary] ?? SHELL_LANGUAGES.map(language => row[language]).find(Boolean) ?? id;
+      }
+    }
+    return String(word).replace(/\{(\w+)\}/g, (whole, name) =>
+      params && params[name] !== undefined ? String(params[name]) : whole
+    );
+  }
+
+  // Saves in slots, each its own versioned store; an index says which slots hold a save and when it was made.
+  let progressOptions = { version: 1, defaults: () => ({}), migrations: undefined };
+  const stores = new Map();
+  const indexStore = openShellStore(
+    kit,
+    storage,
+    { key: `wing-progress:${projectId}`, version: 1, defaults: () => ({ slots: {} }) },
+    problems
+  );
+  const slotName = slot => String(slot ?? 'auto');
+  function storeFor(slot) {
+    const name = slotName(slot);
+    if (!stores.has(name)) {
+      stores.set(
+        name,
+        openShellStore(kit, storage, { key: `wing-progress:${projectId}:${name}`, ...progressOptions }, problems)
+      );
+    }
+    return stores.get(name);
+  }
+  const progress = {
+    configure(options = {}) {
+      progressOptions = {
+        version: Number.isInteger(options.version) && options.version > 0 ? options.version : 1,
+        defaults: typeof options.defaults === 'function' ? options.defaults : () => ({}),
+        migrations: options.migrations
+      };
+      stores.clear();
+    },
+    save(slot, data) {
+      if (data === null || typeof data !== 'object') return false;
+      const saved = storeFor(slot).save(JSON.parse(JSON.stringify(data)));
+      if (saved) {
+        indexStore.update(index => {
+          index.slots = index.slots || {};
+          index.slots[slotName(slot)] = { savedAt: Date.now(), version: progressOptions.version };
+        });
+        report.saves += 1;
+      }
+      return saved;
+    },
+    load(slot) {
+      if (!progress.has(slot)) return null;
+      report.loads += 1;
+      return JSON.parse(JSON.stringify(storeFor(slot).data));
+    },
+    has(slot) {
+      return Boolean(indexStore.data?.slots?.[slotName(slot)]);
+    },
+    list() {
+      return Object.entries(indexStore.data?.slots || {})
+        .map(([slot, meta]) => ({ slot, savedAt: Number(meta?.savedAt) || 0 }))
+        .sort((a, b) => b.savedAt - a.savedAt);
+    },
+    latest() {
+      return progress.list()[0] ?? null;
+    },
+    erase(slot) {
+      storeFor(slot).remove();
+      stores.delete(slotName(slot));
+      indexStore.update(index => {
+        if (index.slots) delete index.slots[slotName(slot)];
+      });
+    }
+  };
+
+  function firstScene() {
+    const listed = deps.scenes?.()?.list?.() || [];
+    return listed[0]?.id ?? null;
+  }
+
+  function closeView(view) {
+    try {
+      view?.close();
+    } catch {}
+  }
+
+  /** Holds the game while one of Wing's screens is open; says whether it was paused already. */
+  function holdGame() {
+    const g = game();
+    if (!g) return false;
+    const already = Boolean(g.paused);
+    try {
+      if (!already) g.pause();
+    } catch {}
+    runtime.shellPaused = true;
+    return already;
+  }
+
+  function releaseGame(wasPaused) {
+    runtime.shellPaused = Boolean(pauseView || settingsView || creditsView);
+    const g = game();
+    if (!runtime.shellPaused && g && !wasPaused) {
+      try {
+        g.resume();
+      } catch {}
+    }
+  }
+
+  // A card in the middle of a veil over the whole screen, so that the game behind it recedes.
+  const panel = (width, height, children) => ({
+    type: 'panel',
+    name: 'veil',
+    width: '100%',
+    height: '100%',
+    color: 0x05080f,
+    alpha: 0.62,
+    layout: 'free',
+    children: [
+      {
+        type: 'panel',
+        name: 'card',
+        card: true,
+        color: theme.panel,
+        anchor: 'center',
+        width,
+        height,
+        padding: 18,
+        layout: 'column',
+        gap: 10,
+        children
+      }
+    ]
+  });
+
+  const pause = {
+    enabled: true,
+    get paused() {
+      return Boolean(pauseView);
+    },
+    items(list = []) {
+      pauseItems = (Array.isArray(list) ? list : [])
+        .filter(item => item && typeof item.tap === 'function' && item.text)
+        .slice(0, 4)
+        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap }));
+    },
+    open() {
+      const g = game();
+      if (!g || pauseView || settingsView || deps.autoplay || typeof g.show !== 'function') return false;
+      holdGame();
+      report.pauseOpened += 1;
+      const close = () => pause.close();
+      const leave = firstScene();
+      const current = deps.scenes?.()?.current;
+      const showLeave = Boolean(leave && current && current !== leave);
+      const buttons = [
+        {
+          type: 'button',
+          name: 'resume',
+          text: words('resume'),
+          color: theme.accent,
+          textColor: theme.onAccent,
+          height: 48
+        },
+        { type: 'button', name: 'settings', text: words('settings'), height: 44 },
+        ...pauseItems.map(item => ({ type: 'button', name: item.id, text: item.text, height: 44 })),
+        ...(showLeave ? [{ type: 'button', name: 'title', text: words('title'), height: 44 }] : [])
+      ];
+      const bind = {
+        resume: { tap: close },
+        settings: {
+          tap: () => {
+            closeView(pauseView);
+            pauseView = null;
+            openSettings({ back: () => pause.open() });
+          }
+        }
+      };
+      for (const item of pauseItems) {
+        bind[item.id] = {
+          tap: () => {
+            pause.close();
+            item.tap();
+          }
+        };
+      }
+      if (showLeave) {
+        bind.title = {
+          tap: async () => {
+            const sure =
+              typeof g.confirm === 'function'
+                ? await g.confirm(words('leave'), { yes: words('yes'), no: words('no') })
+                : true;
+            if (!sure) return;
+            pause.close();
+            void deps.scenes?.()?.goto(leave);
+          }
+        };
+      }
+      pauseView = g.show(
+        {
+          label: words('paused'),
+          modal: true,
+          area: 'screen',
+          root: panel(320, 70 + buttons.length * 54, [
+            { type: 'text', name: 'heading', text: words('paused'), size: 26, bold: true, align: 'center', height: 36 },
+            ...buttons
+          ])
+        },
+        { initialFocus: 'resume', dismiss: close, resume: close, bind }
+      );
+      return true;
+    },
+    close() {
+      if (!pauseView) return;
+      closeView(pauseView);
+      pauseView = null;
+      releaseGame(false);
+    }
+  };
+
+  /** The settings over the game, which waits until they close. `back` is shown again after, as the pause menu is. */
+  function openSettings({ back = null } = {}) {
+    const g = game();
+    if (!g || settingsView || typeof g.show !== 'function') return false;
+    const wasPaused = back ? false : holdGame();
+    runtime.shellPaused = true;
+    report.settingsOpened += 1;
+    const before = values.language;
+    const view = { ...values };
+    const finish = () => {
+      closeView(settingsView);
+      settingsView = null;
+      const languageChanged = values.language !== before;
+      if (back) back();
+      else releaseGame(wasPaused);
+      // The game's words are drawn again in the language chosen: its screen is set up anew from its state.
+      if (languageChanged && !back) {
+        const scenes = deps.scenes?.();
+        if (scenes?.current) void scenes.goto(scenes.current);
+      }
+    };
+    const change = patch => Object.assign(view, setSettings(patch));
+    const volumeRow = key => ({
+      type: 'panel',
+      layout: 'row',
+      gap: 8,
+      height: 40,
+      children: [
+        { type: 'text', name: `${key}Label`, text: words(key), width: 110, align: 'left' },
+        { type: 'button', name: `${key}Down`, text: '−', width: 44 },
+        { type: 'bar', name: key, value: values[key], color: theme.accent, width: 'fill' },
+        { type: 'button', name: `${key}Up`, text: '+', width: 44 }
+      ]
+    });
+    const bind = { close: { tap: finish } };
+    for (const key of ['music', 'sfx', 'voice']) {
+      bind[key] = { value: state => state[key] };
+      bind[`${key}Down`] = { tap: state => change({ [key]: state[key] - 0.1 }) };
+      bind[`${key}Up`] = { tap: state => change({ [key]: state[key] + 0.1 }) };
+    }
+    for (const language of SHELL_LANGUAGES) {
+      bind[`lang_${language}`] = { checked: state => state.language === language, tap: () => change({ language }) };
+    }
+    bind.calm = { checked: state => state.calm, tap: state => change({ calm: !state.calm }) };
+    settingsView = g.show(
+      {
+        label: words('settings'),
+        modal: true,
+        area: 'screen',
+        root: panel(440, 440, [
+          { type: 'text', name: 'heading', text: words('settings'), size: 26, bold: true, align: 'center', height: 36 },
+          volumeRow('music'),
+          volumeRow('sfx'),
+          volumeRow('voice'),
+          {
+            type: 'panel',
+            layout: 'row',
+            gap: 8,
+            height: 40,
+            children: [
+              { type: 'text', name: 'languageLabel', text: words('language'), width: 110, align: 'left' },
+              { type: 'toggle', name: 'lang_zh', text: '中文', width: 'fill' },
+              { type: 'toggle', name: 'lang_en', text: 'English', width: 'fill' }
+            ]
+          },
+          { type: 'toggle', name: 'calm', text: words('calm'), height: 40 },
+          { type: 'space', height: 'fill' },
+          {
+            type: 'button',
+            name: 'close',
+            text: words('close'),
+            color: theme.accent,
+            textColor: theme.onAccent,
+            height: 46
+          }
+        ])
+      },
+      { state: view, initialFocus: 'close', dismiss: finish, bind }
+    );
+    return true;
+  }
+
+  /** The people and tools that made the game: the `credits` table's rows, the art's makers, the engine. */
+  function openCredits() {
+    const g = game();
+    if (!g || creditsView || typeof g.show !== 'function') return false;
+    const wasPaused = holdGame();
+    report.creditsOpened += 1;
+    const table = tables.credits;
+    const rows = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
+      .filter(row => row && (row.name || row.role))
+      .slice(0, 10)
+      .map(row => `${row.role ? `${row.role}　` : ''}${row.name ?? ''}`);
+    const art = Array.isArray(boot.artBy) && boot.artBy.length ? [`${words('art')}　${boot.artBy.join('、')}`] : [];
+    const lines = [...rows, ...art, words('madeWith')];
+    const finish = () => {
+      closeView(creditsView);
+      creditsView = null;
+      releaseGame(wasPaused);
+    };
+    creditsView = g.show(
+      {
+        label: words('credits'),
+        modal: true,
+        area: 'screen',
+        root: panel(460, 150 + lines.length * 34, [
+          {
+            type: 'text',
+            name: 'heading',
+            text: boot.title ? String(boot.title) : words('credits'),
+            size: 26,
+            bold: true,
+            align: 'center',
+            height: 38
+          },
+          ...lines.map((line, at) => ({
+            type: 'text',
+            name: `line${at}`,
+            text: line,
+            size: 17,
+            align: 'center',
+            height: 28
+          })),
+          { type: 'space', height: 'fill' },
+          {
+            type: 'button',
+            name: 'close',
+            text: words('close'),
+            color: theme.accent,
+            textColor: theme.onAccent,
+            height: 44
+          }
+        ])
+      },
+      { initialFocus: 'close', dismiss: finish, bind: { close: { tap: finish } } }
+    );
+    return true;
+  }
+
+  /**
+   * On the game's front (a screen registered with `front`), a row of Wing's buttons along its foot: Continue when a
+   * save exists and the screen says how to resume it, then Settings and Credits.
+   */
+  function front(g) {
+    const current = deps.scenes?.()?.current;
+    const declared = current ? deps.sceneFront?.(current) : null;
+    if (!declared || typeof g?.button !== 'function') return;
+    const resume = typeof declared === 'object' && typeof declared.resume === 'function' ? declared.resume : null;
+    const items = [
+      ...(resume && progress.latest() ? [{ text: words('continue'), tap: () => resume(g, deps.wing?.()) }] : []),
+      { text: words('settings'), tap: () => openSettings() },
+      { text: words('credits'), tap: () => openCredits() }
+    ];
+    report.frontItems = items.map(item => item.text);
+    const width = runtime.designWidth || 960;
+    const height = runtime.designHeight || 540;
+    const y = typeof declared === 'object' && Number.isFinite(declared.y) ? declared.y : height - 40;
+    const each = Math.min(150, (width - 40) / items.length - 12);
+    items.forEach((item, at) => {
+      const x = width / 2 + (at - (items.length - 1) / 2) * (each + 12);
+      const tap = () => {
+        try {
+          g.sfx?.play?.('click');
+        } catch {}
+        item.tap();
+      };
+      const button = g.button(
+        item.text,
+        {
+          x,
+          y,
+          width: each,
+          height: 44,
+          color: at === 0 && resume ? theme.accent : theme.panel,
+          textColor: at === 0 && resume ? theme.onAccent : theme.onPanel
+        },
+        tap
+      );
+      deps.describeButton?.(button, item.text, tap);
+    });
+  }
+
+  /** Whether the screen shown now may be paused: one registered with `pause: false`, such as a title, may not. */
+  function pausable() {
+    const current = deps.scenes?.()?.current;
+    if (current && deps.sceneAllows && !deps.sceneAllows(current)) return false;
+    return pause.enabled !== false;
+  }
+
+  // An exported game pauses itself when the page is hidden or loses focus; the stage inside Wing does not, as the
+  // creator clicks the workbench around it all the time.
+  if (typeof window !== 'undefined' && window.parent === window && typeof document !== 'undefined') {
+    const away = () => {
+      if (!deps.autoplay && runtime.rawGame && !pauseView && !settingsView && !creditsView && pausable()) pause.open();
+    };
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') away();
+    });
+    window.addEventListener?.('blur', away);
+  }
+
+  return {
+    settings: {
+      get values() {
+        return { ...values };
+      },
+      set: setSettings,
+      open: () => openSettings(),
+      onChange(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }
+    },
+    text,
+    get language() {
+      return values.language;
+    },
+    progress,
+    pause,
+    credits: openCredits,
+    theme(next = {}) {
+      for (const key of ['panel', 'accent', 'onAccent', 'onPanel'])
+        if (Number.isFinite(next[key])) theme[key] = next[key];
+      return { ...theme };
+    },
+    /** After each setup of the game: the settings on it again, and the pause button where the game asked for one. */
+    afterSetup(g, options = {}) {
+      apply();
+      if (options.pauseButton && typeof g?.button === 'function' && !deps.autoplay && pausable()) {
+        const at = typeof options.pauseButton === 'object' ? options.pauseButton : {};
+        const width = runtime.designWidth || 960;
+        const paused = () => pause.open();
+        const button = g.button(
+          'II',
+          { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel, textColor: theme.onPanel },
+          paused
+        );
+        deps.describeButton?.(button, words('paused'), paused);
+      }
+      front(g);
+    },
+    /** Each frame, before the game's update: Escape or a pad's Start opens the pause menu. */
+    watch(g) {
+      if (deps.autoplay || !g?.keys || pauseView || settingsView || creditsView || g.asking) return;
+      try {
+        if (g.keys.pressed('escape', 'pad:start') && pausable()) pause.open();
+      } catch {}
+    },
+    get blocking() {
+      return Boolean(pauseView || settingsView || creditsView);
+    },
+    report() {
+      return {
+        settings: { ...values },
+        settingsOpened: report.settingsOpened,
+        pauseOpened: report.pauseOpened,
+        creditsOpened: report.creditsOpened,
+        languageChanges: report.languageChanges,
+        textCalls: report.textCalls,
+        missingText: [...report.missingText].slice(0, 40),
+        untranslated: [...report.untranslated].slice(0, 40),
+        saves: report.saves,
+        loads: report.loads,
+        slots: progress.list().map(entry => entry.slot),
+        frontItems: [...report.frontItems],
+        language: values.language,
+        problems: [...problems]
+      };
+    }
+  };
+}
+
+/** A semantic tree from the engine, or null where the bundle has none. */
+function wingSemanticsTree(kit) {
+  try {
+    return typeof kit?.createUiSemantics === 'function' ? kit.createUiSemantics({ maxNodes: 1024 }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lays the tree over the canvas as elements assistive technology reads, in a browser page; null in a mini-game, which
+ * has no page, or where the canvas cannot be projected. It follows the stage as the screen changes.
+ */
+function projectSemantics(kit, game, semantics, label, runtime) {
+  if (!semantics || typeof kit?.createBrowserSemantics !== 'function' || typeof document === 'undefined') return null;
+  try {
+    const frame = game.browser?.frame;
+    const projection = kit.createBrowserSemantics({
+      semantics,
+      canvas: game.canvas,
+      width: frame?.width || runtime.designWidth || 960,
+      height: frame?.height || runtime.designHeight || 540,
+      ...(label ? { label: String(label) } : {}),
+      onError: error => runtime.warnings?.push(`semantics: ${error?.message || error}`)
+    });
+    game.browser?.onScreenChange?.(() => {
+      try {
+        projection.sync(game.browser.frame);
+      } catch {}
+    });
+    return projection;
+  } catch (error) {
+    runtime.warnings?.push(`semantics: ${error?.message || error}`);
+    return null;
+  }
+}
+
+/** The host of a mini-game, WeChat's or Douyin's, or null in a page. */
+function miniGameHost() {
+  if (typeof wx !== 'undefined' && wx) return wx;
+  if (typeof tt !== 'undefined' && tt) return tt;
+  return null;
+}
+
+/** Whether the game runs as exported, with its boot in its page or package, rather than on Wing's stage. */
+function exportedGame() {
+  const scopes = [
+    typeof globalThis !== 'undefined' ? globalThis : null,
+    typeof window !== 'undefined' ? window : null,
+    // A mini-game's own global, where its game.js puts the boot.
+    typeof GameGlobal !== 'undefined' ? GameGlobal : null
+  ];
+  return scopes.some(scope => Boolean(scope?.__WING_INLINE_BOOT__));
+}
+
+/** A tracked moment's details as a report carries them: a few plain values, strings cut short. */
+function plainProps(props) {
+  const out = {};
+  if (!props || typeof props !== 'object') return out;
+  for (const [key, value] of Object.entries(props).slice(0, 20)) {
+    if (typeof value === 'number' && Number.isFinite(value)) out[key.slice(0, 40)] = value;
+    else if (typeof value === 'boolean') out[key.slice(0, 40)] = value;
+    else if (typeof value === 'string') out[key.slice(0, 40)] = value.slice(0, 200);
+  }
+  return out;
+}
+
+const LIVE_BATCH = 20;
+const LIVE_EVERY_MS = 15000;
+const LIVE_KEPT = 200;
+
+/**
+ * What an exported game tells its maker once players play it, when its release gives an address (`boot.analytics`):
+ * the moments the game tracks with `wing.commercial.track`, the screens players reach and the errors that stop the
+ * game, each with an anonymous id of the session and the game's version. Sent in batches as text, by `sendBeacon` in a
+ * page and by `request` in a mini-game. Wing's own stage has no address and sends nothing.
+ */
+function createLiveReport(boot) {
+  const url =
+    typeof boot?.analytics?.url === 'string' && /^https?:\/\//.test(boot.analytics.url) ? boot.analytics.url : '';
+  const sent = [];
+  if (!url) return { on: false, url: '', track() {}, flush() {}, sent };
+  const host = miniGameHost();
+  const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const queue = [];
+  let timer = null;
+  const flush = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!queue.length) return;
+    const body = JSON.stringify({
+      game: String(boot.projectId || ''),
+      version: String(boot.version || ''),
+      session,
+      events: queue.splice(0, queue.length)
+    });
+    sent.push(body.length);
+    try {
+      if (host && typeof host.request === 'function') {
+        host.request({ url, method: 'POST', data: body, header: { 'content-type': 'text/plain' } });
+      } else if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        navigator.sendBeacon(url, body);
+      } else if (typeof fetch === 'function') {
+        fetch(url, { method: 'POST', body, keepalive: true, mode: 'no-cors' }).catch(() => {});
+      }
+    } catch {}
+  };
+  const track = (event, props) => {
+    queue.push({ event: String(event || '').slice(0, 64), props: plainProps(props), at: Date.now() });
+    if (queue.length > LIVE_KEPT) queue.splice(0, queue.length - LIVE_KEPT);
+    if (queue.length >= LIVE_BATCH) flush();
+    else if (!timer) timer = setTimeout(flush, LIVE_EVERY_MS);
+  };
+  const leave = () => {
+    track('session_end', {});
+    flush();
+  };
+  try {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', leave);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flush();
+        });
+      }
+    }
+    if (host && typeof host.onHide === 'function') host.onHide(leave);
+  } catch {}
+  return { on: true, url, track, flush, sent };
+}
+
+const CRASH_WORDS = {
+  zh: { title: '游戏出了点问题', body: '你的存档和设置都还在。重新开始就能接着玩。', retry: '重新开始' },
+  en: {
+    title: 'Something went wrong',
+    body: 'Your saves and settings are safe. Start again to play on.',
+    retry: 'Start again'
+  }
+};
+
+/**
+ * What a player of an exported game sees when an error stops it, instead of a picture that no longer moves: that
+ * their saves are safe, and a way to start again. A page reloads; a mini-game shows its host's dialog and asks the
+ * host to restart it. A mini-game's adapter only imitates a page, so a mini-game never draws one. Shown once, and
+ * nothing it does throws: a screen that throws would be a second error.
+ */
+function showCrashScreen(language) {
+  const words = CRASH_WORDS[language === 'en' ? 'en' : 'zh'];
+  const host = miniGameHost();
+  if (host) {
+    if (typeof host.showModal !== 'function') return null;
+    try {
+      host.showModal({
+        title: words.title,
+        content: words.body,
+        showCancel: false,
+        confirmText: words.retry,
+        success() {
+          try {
+            if (typeof host.restartMiniProgram === 'function') host.restartMiniProgram({});
+          } catch {}
+        }
+      });
+    } catch {}
+    return 'modal';
+  }
+  try {
+    return crashPage(words);
+  } catch {
+    return null;
+  }
+}
+
+/** The crash screen of a page, laid over the game. */
+function crashPage(words) {
+  if (typeof document === 'undefined' || !document.body) return null;
+  if (document.getElementById('wing-crash-screen')) return 'page';
+  const veil = document.createElement('div');
+  veil.id = 'wing-crash-screen';
+  veil.setAttribute('role', 'alertdialog');
+  veil.setAttribute('aria-labelledby', 'wing-crash-title');
+  veil.style.cssText = [
+    'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px',
+    'background:rgba(5,8,15,0.86);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
+  ].join(';');
+  const card = document.createElement('div');
+  card.style.cssText = [
+    'max-width:420px;width:100%;padding:22px 24px;border-radius:16px;text-align:center;color:#f8fafc',
+    'background:#111827;border:1px solid rgba(148,163,184,0.35);display:flex;flex-direction:column;gap:12px'
+  ].join(';');
+  const title = document.createElement('div');
+  title.id = 'wing-crash-title';
+  title.textContent = words.title;
+  title.style.cssText = 'font-size:18px;font-weight:700';
+  const body = document.createElement('div');
+  body.textContent = words.body;
+  body.style.cssText = 'font-size:14px;line-height:1.5;color:#cbd5e1';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = words.retry;
+  retry.style.cssText =
+    'margin-top:4px;padding:12px 16px;border-radius:12px;border:0;background:#f59e0b;color:#111827;font-size:16px;font-weight:700;cursor:pointer';
+  retry.onclick = () => {
+    try {
+      window.location.reload();
+    } catch {}
+  };
+  card.appendChild(title);
+  card.appendChild(body);
+  card.appendChild(retry);
+  veil.appendChild(card);
+  document.body.appendChild(veil);
+  try {
+    retry.focus();
+  } catch {}
+  return 'page';
+}
+
+/**
+ * What an exported game does when an error stops it: the report is told and sent at once, and the player sees the
+ * crash screen. On Wing's stage the error goes to the workbench alone.
+ */
+function gameStopped(ctrl, error) {
+  if (!exportedGame()) return;
+  const message = String(error?.message || error).slice(0, 300);
+  const stack = String(error?.stack || '')
+    .split('\n')
+    .slice(0, 6)
+    .join('\n')
+    .slice(0, 800);
+  try {
+    ctrl.live.track('error', { message, stack, screen: ctrl.wing.scenes?.current || '' });
+    ctrl.live.flush();
+    ctrl.runtime.crashShown = showCrashScreen(ctrl.wing.language);
+  } catch {}
+}
+
+function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
     (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '') ||
@@ -226,6 +1203,33 @@ function createWingController(mode, initialConfig) {
     return source ? slots[source] : null;
   }
   let bgmAudioEl = null;
+  /**
+   * What the game does to answer its player, counted since the page opened: tweens, bursts, shakes, flashes and hit
+   * stops, sounds and music, Wing's juice, actions of its actors, and the pictures it drew as slot actors or as bare
+   * images. A playtest reads them per minute of self-play (`getFeelReport`).
+   */
+  const feel = {
+    tweens: 0,
+    bursts: 0,
+    shakes: 0,
+    flashes: 0,
+    hitStops: 0,
+    sounds: 0,
+    music: 0,
+    juice: 0,
+    acts: 0,
+    slotActors: 0,
+    images: 0
+  };
+  /**
+   * The game's own seconds since the page opened, summed frame by frame: the counts above are read per minute of them.
+   * The game's clock begins again when a scene restarts it, and a card game's twenty seconds of self-play had read as
+   * two, at eighty thousand effects a minute.
+   */
+  let feelSeconds = 0;
+  const FEEL_CALLS = { tween: 'tweens', burst: 'bursts', shake: 'shakes', flash: 'flashes', hitStop: 'hitStops' };
+  /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
+  const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
   /** The music slot whose file plays as `bgmAudioEl`. */
   let bgmSlotId = null;
   /** Music files that could not be played, not tried again as the game's scenes set it up anew. */
@@ -270,7 +1274,7 @@ function createWingController(mode, initialConfig) {
       if (bgmAudioEl) bgmAudioEl.pause();
       const music = new Audio(url);
       music.loop = true;
-      music.volume = 0.42;
+      music.volume = 0.42 * shellVolumes.music;
       bgmAudioEl = music;
       bgmSlotId = slotId;
       music.addEventListener?.('error', () => {
@@ -304,6 +1308,16 @@ function createWingController(mode, initialConfig) {
   let sceneSetups = 0;
   let sceneRetried = false;
   const funnelEvents = [];
+  // What an exported game reports to its maker, when its release gives an address; nothing on Wing's stage.
+  const live = createLiveReport(initialConfig);
+  live.track('session_start', { mode, language: initialConfig.language || 'zh' });
+  // A screen is reported when the player reaches it, once, however often a restart sets it up again.
+  let reportedScreen = null;
+  const noteScreen = id => {
+    if (id === reportedScreen) return;
+    reportedScreen = id;
+    live.track('screen', { id });
+  };
   const activeTelegraphs = [];
   let activeDraftOverlay = null;
   let activeDraftKeyHandler = null;
@@ -715,7 +1729,9 @@ function createWingController(mode, initialConfig) {
         const ph = holder.placeholder;
         if (!ph || ph.removed || ph.isDisposed || holder.shown === false) continue;
         shown.add(slotId);
-        if (holder.model && !holder.model.removed) pictured.add(slotId);
+        // A model the game builds itself is its art, as one made elsewhere is; only Wing's plain box stands in. The
+        // agent of a tower defence, told its built models were stand-ins, had exported each into a .glb for its slot.
+        if (holder.built || (holder.model && !holder.model.removed)) pictured.add(slotId);
       }
     }
     return {
@@ -1603,9 +2619,412 @@ function createWingController(mode, initialConfig) {
     return standIns().some(([id]) => id === slotId || belongsTo(id, slotId));
   }
 
+  let readerSeq = 0;
+  /**
+   * A button the game drew with `game.button`, made a button of the semantic tree: named by its words, where it is
+   * drawn, left out while it is not shown, activated as a tap, and taken out once the button is gone. `play` names only
+   * the parts of its views and the taps given a name, so a game's own buttons had been silent to a screen reader.
+   */
+  function describeForReaders(button, words, onTap) {
+    const tree = runtime.semantics;
+    if (!tree || typeof tree.add !== 'function' || !button) return null;
+    let node = null;
+    const id = `wing-button-${++readerSeq}`;
+    try {
+      node = tree.add({
+        id,
+        role: 'button',
+        describe: () => {
+          if (button.isDisposed || button.removed) {
+            queueMicrotask(() => {
+              if (node?.attached) node.remove();
+            });
+            return { bounds: { x: 0, y: 0, width: 1, height: 1 }, hidden: true };
+          }
+          let bounds = { x: 0, y: 0, width: 1, height: 1 };
+          try {
+            const own = button.getBounds();
+            const from = button.localToGlobal(own.x, own.y);
+            const to = button.localToGlobal(own.x + own.width, own.y + own.height);
+            bounds = {
+              x: Math.min(from.x, to.x),
+              y: Math.min(from.y, to.y),
+              width: Math.max(1, Math.abs(to.x - from.x)),
+              height: Math.max(1, Math.abs(to.y - from.y))
+            };
+          } catch {}
+          return { bounds, name: String(button.label?.text ?? words ?? '').trim(), hidden: !shownOnStage(button) };
+        },
+        ...(typeof onTap === 'function' ? { onActivate: () => onTap() } : {})
+      });
+    } catch {}
+    return node ? id : null;
+  }
+
+  /**
+   * The interface kit, `wing.ui`: the game's design tokens, and controls that carry their place in a screen's
+   * hierarchy. A screen of a game Wing made looked finished and still left the player to guess: the button to press
+   * next no brighter than the one that goes back, words a phone showed at nine pixels. A `primary` button is the one
+   * action to take next, the largest and brightest, its glow breathing; a `secondary` one is outlined; a `text` one is
+   * words alone; a `danger` one warns. Each is a button of the semantic tree, presses with a squash and a click, and a
+   * disabled one says why when pressed. The roles and the words shown are what a playtest measures (`getUiReport`).
+   */
+  const uiTokens = {
+    palette: {
+      primary: 0xf2a93b,
+      onPrimary: 0x2a1600,
+      secondary: 0x2a3550,
+      onSecondary: 0xeef2f8,
+      danger: 0xd8443c,
+      onDanger: 0xffffff,
+      surface: 0x172033,
+      onSurface: 0xeef2f8,
+      muted: 0x8a94a6
+    },
+    font: { display: 44, title: 30, body: 22, caption: 16 },
+    radius: 14,
+    height: { primary: 64, secondary: 52, text: 44 }
+  };
+  const UI_ROLES = ['primary', 'secondary', 'text', 'danger'];
+  /** The role of each control the kit made, by the id of its node in the semantic tree; and Wing's own controls. */
+  const uiRoleOf = new Map();
+  const uiOwnIds = new Set();
+  /** The words the game shows, with their size, for a playtest to read on a phone's screen. */
+  const uiTexts = new Set();
+  const UI_TEXTS_KEPT = 600;
+  const noteText = (sprite, words, size) => {
+    if (!sprite) return;
+    if (uiTexts.size >= UI_TEXTS_KEPT) {
+      for (const entry of uiTexts) {
+        if (entry.sprite.isDisposed || entry.sprite.removed || !entry.sprite.stage) uiTexts.delete(entry);
+      }
+      if (uiTexts.size >= UI_TEXTS_KEPT) uiTexts.delete(uiTexts.values().next().value);
+    }
+    uiTexts.add({ sprite, words: String(words ?? ''), size: Number(size) || 24 });
+  };
+  /**
+   * The least a control and a word of the kit measure in the stage's units, to be 44 and 13 CSS pixels on a phone
+   * (390 by 844) held the way the stage is: a stage 450 wide shows a unit at 0.87 pixels, one 960 wide held across at
+   * 0.72, and a text button 44 units high had come out at 38 pixels.
+   */
+  const uiFloor = () => {
+    const width = runtime.designWidth || 960;
+    const height = runtime.designHeight || 540;
+    const scale = height > width ? Math.min(390 / width, 844 / height) : Math.min(844 / width, 390 / height);
+    return { touch: Math.ceil(44 / scale), text: Math.ceil(13 / scale) };
+  };
+  /** A colour made lighter (`by` > 0) or darker (`by` < 0) by that share. */
+  const shade = (color, by) => {
+    const part = shift => {
+      const value = (color >> shift) & 0xff;
+      return Math.round(by >= 0 ? value + (255 - value) * by : value * (1 + by)) & 0xff;
+    };
+    return (part(16) << 16) | (part(8) << 8) | part(0);
+  };
+
+  function uiToast(words, { seconds = 1.8 } = {}) {
+    const g = runtime.rawGame;
+    if (!g || typeof g.sprite !== 'function') return null;
+    const size = uiTokens.font.body;
+    const width = Math.min(runtime.designWidth - 40, String(words).length * size * 0.9 + 48);
+    const height = size + 26;
+    const pill = g.sprite(gr => {
+      gr.beginFill(uiTokens.palette.surface, 0.94)
+        .lineStyle(2, uiTokens.palette.primary, 0.6)
+        .drawRoundRect(-width / 2, -height / 2, width, height, height)
+        .endFill();
+    });
+    pill.x = runtime.designWidth / 2;
+    pill.y = runtime.designHeight * 0.72;
+    g.ui.addChild(pill);
+    const label = g.text(String(words), {
+      x: 0,
+      y: 0,
+      size,
+      color: uiTokens.palette.onSurface,
+      align: 'center',
+      baseline: 'middle',
+      layer: pill
+    });
+    noteText(label, words, size);
+    pill.alpha = 0;
+    g.tween(pill)
+      .to({ alpha: 1 }, 0.14)
+      .wait(seconds)
+      .to({ alpha: 0 }, 0.24)
+      .call(() => g.remove?.(pill));
+    return pill;
+  }
+
+  function uiButton(words, opts = {}, onTap) {
+    const g = runtime.rawGame;
+    if (!g) throw new Error('wing.ui.button is called once the game is set up: in setup, a scene or later');
+    const role = UI_ROLES.includes(opts.role) ? opts.role : 'secondary';
+    const p = uiTokens.palette;
+    const floor = uiFloor();
+    const size =
+      Number(opts.size) ||
+      Math.max(floor.text, role === 'primary' ? Math.round(uiTokens.font.title * 0.9) : uiTokens.font.body);
+    const height =
+      Number(opts.height) ||
+      Math.max(
+        role === 'primary' ? Math.ceil(floor.touch * 1.2) : floor.touch,
+        uiTokens.height[role === 'danger' ? 'secondary' : role] || 52
+      );
+    const chars = [...String(words)].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.58), 0);
+    const width = Number(opts.width) || Math.max(height * 2.4, chars * size + height);
+    const [face, ink] =
+      role === 'primary'
+        ? [p.primary, p.onPrimary]
+        : role === 'danger'
+          ? [p.danger, p.onDanger]
+          : role === 'secondary'
+            ? [p.secondary, p.onSecondary]
+            : [null, p.onSurface];
+    const corner = Math.min(uiTokens.radius, height / 2) * 2;
+    const layer = opts.layer ?? g.ui;
+    let holder;
+    let glow = null;
+    if (typeof g.sprite !== 'function') {
+      // A stage without drawn sprites gets the engine's own button, in the colours of its role.
+      holder = g.button(
+        String(words),
+        { x: opts.x, y: opts.y, width, height, color: face ?? p.surface, textColor: ink, size, layer },
+        () => press()
+      );
+    } else {
+      holder = g.sprite(gr => {
+        if (!face) {
+          gr.beginFill(p.surface, 0.001)
+            .drawRect(-width / 2, -height / 2, width, height)
+            .endFill();
+          gr.lineStyle(2, ink, 0.55)
+            .moveTo(-width / 2 + 16, height / 2 - 8)
+            .lineTo(width / 2 - 16, height / 2 - 8);
+          return;
+        }
+        gr.beginFill(shade(face, -0.42))
+          .drawRoundRect(-width / 2, -height / 2 + 4, width, height, corner)
+          .endFill();
+        gr.beginLinearGradientFill(0, -height / 2, 0, height / 2, [
+          { offset: 0, color: shade(face, 0.22) },
+          { offset: 1, color: face }
+        ])
+          .drawRoundRect(-width / 2, -height / 2, width, height - 2, corner)
+          .endFill();
+        if (role === 'secondary') {
+          gr.lineStyle(2, p.primary, 0.85).drawRoundRect(
+            -width / 2 + 1,
+            -height / 2 + 1,
+            width - 2,
+            height - 4,
+            corner
+          );
+        }
+        gr.lineStyle(2, 0xffffff, 0.28)
+          .moveTo(-width / 2 + corner / 2, -height / 2 + 3)
+          .lineTo(width / 2 - corner / 2, -height / 2 + 3);
+      });
+      holder.x = opts.x;
+      holder.y = opts.y;
+      if (role === 'primary') {
+        glow = g.sprite(gr => {
+          gr.beginFill(face, 0.35)
+            .drawRoundRect(-width / 2 - 8, -height / 2 - 8, width + 16, height + 20, corner + 16)
+            .endFill();
+        });
+        holder.addChildAt?.(glow, 0);
+        glow.alpha = 0.35;
+        if (!g.reducedMotion) {
+          g.tween(glow).to({ alpha: 0.85 }, 0.9, 'quadInOut').to({ alpha: 0.3 }, 0.9, 'quadInOut').loop(100000);
+        }
+      }
+      layer.addChild(holder);
+      holder.label = g.text(String(words), {
+        x: 0,
+        y: face ? -1 : -4,
+        size,
+        color: ink,
+        align: 'center',
+        baseline: 'middle',
+        bold: role !== 'text',
+        layer: holder
+      });
+      g.onTap(holder, () => press());
+    }
+    noteText(holder.label ?? holder, words, size);
+    const control = {
+      role,
+      sprite: holder,
+      disabled: Boolean(opts.disabled),
+      why: String(opts.why || ''),
+      get text() {
+        return String(holder.label?.text ?? words);
+      },
+      set text(next) {
+        if (holder.label) holder.label.text = String(next);
+      },
+      disable(why = '') {
+        control.disabled = true;
+        control.why = String(why);
+        holder.alpha = 0.5;
+      },
+      enable() {
+        control.disabled = false;
+        holder.alpha = 1;
+      },
+      remove() {
+        g.remove?.(holder);
+      }
+    };
+    if (control.disabled) control.disable(control.why);
+    function press() {
+      if (control.disabled) {
+        try {
+          g.sfx.play('click', { pitch: 0.7, volume: 0.6 });
+        } catch {}
+        if (control.why) uiToast(control.why);
+        return;
+      }
+      if (!g.reducedMotion && typeof g.sprite === 'function') {
+        g.tween(holder).to({ scaleX: 0.93, scaleY: 0.93 }, 0.06).to({ scaleX: 1, scaleY: 1 }, 0.16, 'backOut');
+      }
+      try {
+        g.sfx.play('click', role === 'primary' ? { pitch: 1.15 } : {});
+      } catch {}
+      if (typeof onTap === 'function') onTap();
+    }
+    const nodeId = typeof g.sprite === 'function' ? describeForReaders(holder, words, () => press()) : null;
+    if (nodeId) uiRoleOf.set(nodeId, role);
+    return control;
+  }
+
+  function uiPanel({ x, y, width = 320, height = 200, tone = 'surface', layer } = {}) {
+    const g = runtime.rawGame;
+    if (!g || typeof g.sprite !== 'function') return null;
+    const p = uiTokens.palette;
+    const face = tone === 'raised' ? shade(p.surface, 0.12) : p.surface;
+    const corner = uiTokens.radius * 2;
+    const panel = g.sprite(gr => {
+      gr.beginFill(0x000000, 0.28)
+        .drawRoundRect(-width / 2 + 4, -height / 2 + 8, width, height, corner)
+        .endFill();
+      gr.beginFill(face, 0.96)
+        .lineStyle(2, shade(face, 0.25), 0.9)
+        .drawRoundRect(-width / 2, -height / 2, width, height, corner)
+        .endFill();
+    });
+    panel.x = x ?? runtime.designWidth / 2;
+    panel.y = y ?? runtime.designHeight / 2;
+    (layer ?? g.ui).addChild(panel);
+    return panel;
+  }
+
+  /** What the screen offers now, as a playtest measures it: its controls with their roles, and its words. */
+  function uiReport() {
+    const nodes = runtime.semantics?.snapshot?.nodes;
+    const controls = Array.isArray(nodes)
+      ? nodes
+          .filter(node => node?.actions?.includes?.('activate') && !node.inert && node.bounds)
+          .map(node => ({
+            name: String(node.name ?? ''),
+            role: uiRoleOf.get(node.id) ?? null,
+            own: uiOwnIds.has(node.id),
+            x: node.bounds.x,
+            y: node.bounds.y,
+            width: node.bounds.width,
+            height: node.bounds.height
+          }))
+      : [];
+    const texts = [];
+    for (const entry of uiTexts) {
+      const sprite = entry.sprite;
+      if (sprite.isDisposed || sprite.removed) {
+        uiTexts.delete(entry);
+        continue;
+      }
+      if (!shownOnStage(sprite)) continue;
+      const words = String(sprite.text ?? entry.words).trim();
+      if (words) texts.push({ text: words.slice(0, 40), size: entry.size });
+      if (texts.length >= 200) break;
+    }
+    return { stage: { width: runtime.designWidth, height: runtime.designHeight }, controls, texts };
+  }
+
+  const shell = createWingShell({
+    describeButton: (button, words, onTap) => {
+      const id = describeForReaders(button, words, onTap);
+      if (id) uiOwnIds.add(id);
+      return id;
+    },
+    kit,
+    projectId,
+    runtime,
+    tables,
+    boot: initialConfig,
+    autoplay: AUTOPLAY,
+    scenes: () => wing.scenes,
+    sceneAllows: id => sceneDefs.get(id)?.pause !== false,
+    sceneFront: id => sceneDefs.get(id)?.front || null,
+    wing: () => wing,
+    onVolumes(values) {
+      shellVolumes.music = values.music;
+      shellVolumes.sfx = values.sfx;
+      shellVolumes.voice = values.voice;
+      try {
+        if (bgmAudioEl) bgmAudioEl.volume = 0.42 * values.music;
+      } catch {}
+    }
+  });
+
   const wing = {
     get mode() {
       return runtime.mode;
+    },
+    /** The player's settings: volumes, language and calm, saved and applied; `open()` shows them over the game. */
+    settings: shell.settings,
+    /** A word of the game in the language chosen, from its `strings` table: `wing.text('start')`. */
+    text: shell.text,
+    /** The language the game is shown in now: 'zh' or 'en'. */
+    get language() {
+      return shell.language;
+    },
+    /** Saves in slots, by version, with migrations: `wing.progress.save('auto', state)`, `load`, `latest`. */
+    progress: shell.progress,
+    /** The pause menu: Escape or a pad's Start opens it, `items` adds the game's own choices. */
+    pause: shell.pause,
+    /** Shows the credits: the `credits` table, the makers of the art and the engine. */
+    credits: shell.credits,
+    /** The colours of Wing's own screens: `{ panel, accent }`. */
+    theme: shell.theme,
+    /**
+     * The interface kit: the game's design tokens (`theme`), and controls that carry their place in a screen's
+     * hierarchy: `button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, onTap)`,
+     * `panel({ x, y, width, height, tone })` and `toast(words)`. Wing's own screens take the palette.
+     */
+    ui: {
+      theme(next = {}) {
+        for (const group of ['palette', 'font', 'height']) {
+          if (!next[group] || typeof next[group] !== 'object') continue;
+          for (const [key, value] of Object.entries(next[group])) {
+            if (Number.isFinite(value)) uiTokens[group][key] = value;
+          }
+        }
+        if (Number.isFinite(next.radius)) uiTokens.radius = next.radius;
+        shell.theme({
+          panel: uiTokens.palette.surface,
+          accent: uiTokens.palette.primary,
+          onAccent: uiTokens.palette.onPrimary,
+          onPanel: uiTokens.palette.onSurface
+        });
+        return JSON.parse(JSON.stringify(uiTokens));
+      },
+      get tokens() {
+        return JSON.parse(JSON.stringify(uiTokens));
+      },
+      button: uiButton,
+      panel: uiPanel,
+      toast: uiToast
     },
     /** Whether Wing is playing the game by itself to check it: the stage was opened with `autoplay=1`. */
     get autoplay() {
@@ -1634,6 +3053,7 @@ function createWingController(mode, initialConfig) {
       return registerEntity(node, { ...meta, source: parseCallerLine() });
     },
     slot2d(slotId, opts = {}) {
+      feel.slotActors += 1;
       const g = runtime.rawGame;
       const x = opts.x ?? 0;
       const y = opts.y ?? 0;
@@ -1689,6 +3109,7 @@ function createWingController(mode, initialConfig) {
      * (`city`) until their own slot holds one.
      */
     slot3d(slotId, opts = {}) {
+      feel.slotActors += 1;
       const g = runtime.rawGame;
       const x = opts.x ?? 0;
       const y = opts.y ?? 0;
@@ -1707,6 +3128,8 @@ function createWingController(mode, initialConfig) {
       });
       const holder = {
         placeholder,
+        // The game's own model, built in code, rather than Wing's plain box of the slot's size.
+        built: Boolean(opts.fallback),
         model: null,
         asset: null,
         fit: 1,
@@ -1745,7 +3168,7 @@ function createWingController(mode, initialConfig) {
       try {
         if (voiceLine) voiceLine.pause();
         voiceLine = new Audio(url);
-        voiceLine.volume = 0.9 * volume;
+        voiceLine.volume = 0.9 * volume * shellVolumes.voice;
         voiceLine.play().catch(() => {});
         return true;
       } catch {
@@ -1759,6 +3182,7 @@ function createWingController(mode, initialConfig) {
      * standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
      */
     act(thing, action) {
+      feel.acts += 1;
       const name = String(action || '');
       const standIn = thing && typeof thing === 'object' ? standInHolders.get(thing) : null;
       if (standIn) {
@@ -1804,6 +3228,7 @@ function createWingController(mode, initialConfig) {
     },
     juice: {
       popup(x, y, text, opts = {}) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || runtime.replaying) return;
         try {
@@ -1836,6 +3261,7 @@ function createWingController(mode, initialConfig) {
         } catch {}
       },
       squash(node, sx = 1.28, sy = 0.74, seconds = 0.16) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || !node) return;
         try {
@@ -1850,6 +3276,7 @@ function createWingController(mode, initialConfig) {
         } catch {}
       },
       trail(x, y, opts = {}) {
+        feel.juice += 1;
         const g = runtime.rawGame;
         if (!g || runtime.mode !== '2d' || runtime.replaying) return;
         try {
@@ -1914,6 +3341,7 @@ function createWingController(mode, initialConfig) {
         });
       },
       banner(title, subtitle = '', accentColor = 0xfde047, holdSeconds = 1.6) {
+        feel.juice += 1;
         // A colour is a number, 0xRRGGBB, as everywhere in the engine; a CSS colour string is still read.
         const accentCss = typeof accentColor === 'number' ? cssColor(accentColor) : String(accentColor);
         if (typeof document === 'undefined' || runtime.replaying) return;
@@ -2068,7 +3496,10 @@ function createWingController(mode, initialConfig) {
           label: def.label || id,
           icon: def.icon || '🎬',
           setup: def.setup,
-          update: def.update
+          update: def.update,
+          pause: def.pause !== false,
+          // The game's front: Wing adds Settings and Credits to it, and Continue when the game saved and says how.
+          front: def.front || null
         });
         postToWorkbench('scenes-updated', {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
@@ -2085,6 +3516,7 @@ function createWingController(mode, initialConfig) {
           currentScene: activeSceneId
         });
         const id = activeSceneId;
+        noteScreen(id);
         if (cur?.setup) {
           await cur.setup(wrappedGame || runtime.wrappedGame, wing);
         }
@@ -2094,6 +3526,7 @@ function createWingController(mode, initialConfig) {
       async goto(nextSceneId) {
         if (!sceneDefs.has(nextSceneId)) return;
         activeSceneId = nextSceneId;
+        noteScreen(nextSceneId);
         cleanupJuiceOverlays();
         postToWorkbench('scenes-updated', {
           scenes: Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon })),
@@ -2173,6 +3606,7 @@ function createWingController(mode, initialConfig) {
       track(eventName, props = {}) {
         const item = { event: eventName, props, at: Number((runtime.rawGame?.time || 0).toFixed(2)) };
         funnelEvents.push(item);
+        live.track(eventName, props);
         if (funnelEvents.length > 60) funnelEvents.shift();
         postToWorkbench('funnel-event', item);
       },
@@ -2183,6 +3617,17 @@ function createWingController(mode, initialConfig) {
         // Real WeChat / Douyin Mini-Game runtime bridge when deployed
         if (typeof window !== 'undefined' && window.__WING_WEAPP_REWARDED_AD__) {
           window.__WING_WEAPP_REWARDED_AD__({ placement, onReward, onSkip });
+          return;
+        }
+        // An exported page never shows the stage's sandbox: a page that defines `__WING_REWARDED_AD__` plays its
+        // own network's ad by it, with the same arguments; a page without an ad network gives the reward.
+        if (typeof window !== 'undefined' && window.__WING_INLINE_BOOT__) {
+          if (typeof window.__WING_REWARDED_AD__ === 'function') {
+            window.__WING_REWARDED_AD__({ placement, onReward, onSkip });
+            return;
+          }
+          wing.commercial.track('ad_unavailable', { placement });
+          if (onReward) onReward();
           return;
         }
         cleanupJuiceOverlays();
@@ -2606,6 +4051,7 @@ function createWingController(mode, initialConfig) {
       const origMusicStop = typeof music.stop === 'function' ? music.stop.bind(music) : () => {};
       let asked = null;
       music.play = mood => {
+        feel.music += 1;
         asked = { mood };
         return bgmAudioEl ? Promise.resolve() : origMusicPlay(mood);
       };
@@ -2626,24 +4072,36 @@ function createWingController(mode, initialConfig) {
         if (initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) playBgm(initUrl, initSlotId);
       }
     }
-    rawGame.sfx.play = (name, opts) => {
-      try {
-        const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
-        if (replacement) {
-          // The slot's file plays in place of the game's own sound, at the volume the game asked for.
-          const clip = new Audio(replacement);
-          clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1)));
-          clip.play().catch(() => {});
+    // The game's sounds are wrapped once, however often a scene sets the game up again: wrapped again, each sound went
+    // through every wrapper.
+    if (!rawGame.sfx.play.__wingSfx) {
+      rawGame.sfx.play = (name, opts) => {
+        feel.sounds += 1;
+        try {
+          const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
+          if (replacement) {
+            // The slot's file plays in place of the game's own sound, at the volume the game asked for.
+            const clip = new Audio(replacement);
+            clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
+            clip.play().catch(() => {});
+            return undefined;
+          }
+          return origSfxPlay(name, opts);
+        } catch {
           return undefined;
         }
-        return origSfxPlay(name, opts);
-      } catch {
-        return undefined;
-      }
-    };
+      };
+      rawGame.sfx.play.__wingSfx = true;
+    }
 
     const wrapped = new Proxy(rawGame, {
       get(target, prop) {
+        if (Object.hasOwn(FEEL_CALLS, prop) && typeof target[prop] === 'function') {
+          return (...args) => {
+            feel[FEEL_CALLS[prop]] += 1;
+            return target[prop](...args);
+          };
+        }
         if (prop === 'keys') return interceptor.keysProxy;
         if (prop === 'pointer') return interceptor.pointerProxy;
         if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
@@ -2653,6 +4111,7 @@ function createWingController(mode, initialConfig) {
           // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
           // that cannot be read stands as a plain box and is reported, rather than stopping the whole game.
           return async (url, options = {}) => {
+            feel.images += 1;
             const address =
               typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
                 ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
@@ -2730,6 +4189,7 @@ function createWingController(mode, initialConfig) {
         if (prop === 'text') {
           return (words, opts) => {
             const t = target.text(words, opts);
+            noteText(t, words, opts?.size ?? 24);
             registerEntity(t, {
               kind: 'text',
               label: String(words).slice(0, 18) || '文本',
@@ -2745,6 +4205,7 @@ function createWingController(mode, initialConfig) {
         if (prop === 'button') {
           return (words, opts, onTap) => {
             const b = target.button(words, opts, onTap);
+            describeForReaders(b, words, onTap);
             registerEntity(b, {
               kind: 'button',
               label: `按钮: ${words}`,
@@ -2832,6 +4293,7 @@ function createWingController(mode, initialConfig) {
   }
 
   function stepInstrumentation(dt) {
+    if (Number.isFinite(dt) && dt > 0) feelSeconds += dt;
     if (!runtime.inFrame) {
       runtime.inFrame = true;
       queueMicrotask(() => {
@@ -3198,6 +4660,41 @@ function createWingController(mode, initialConfig) {
 
   // Expose live controller API to stage.html & Playwright/Headless harness
   const api = {
+    shell,
+    kit,
+    live,
+    /** Whether the game reports to its maker, where, and how many batches it has sent. */
+    getLiveReport: () => ({ on: live.on, url: live.url, batches: live.sent.length }),
+    getShellReport: () => shell.report(),
+    /** What the screen offers now: its controls with the roles `wing.ui` gave them, and the words it shows. */
+    getUiReport: () => uiReport(),
+    /**
+     * What assistive technology reaches of the screen now: the nodes of its semantic tree, by role, and the controls
+     * without a name. Null without a tree.
+     */
+    getSemanticsReport() {
+      const nodes = runtime.semantics?.snapshot?.nodes;
+      if (!Array.isArray(nodes)) return null;
+      const roles = {};
+      for (const node of nodes) roles[node.role] = (roles[node.role] || 0) + 1;
+      const controls = nodes.filter(node => node.actions?.includes('activate'));
+      return {
+        nodes: nodes.length,
+        roles,
+        controls: controls.length,
+        unnamed: controls.filter(node => !String(node.name || '').trim()).length,
+        projected: Boolean(runtime.semanticsProjection)
+      };
+    },
+    /** What the game did to answer its player since the page opened, and over how many seconds of its own time. */
+    getFeelReport: () => ({ seconds: feelSeconds || Number(runtime.rawGame?.time) || 0, ...feel }),
+    /** The screens the game registers, with whether each may be paused and is the front, for a playtest's journey. */
+    sceneMeta: () =>
+      Array.from(sceneDefs.values()).map(scene => ({
+        id: scene.id,
+        pause: scene.pause !== false,
+        front: Boolean(scene.front)
+      })),
     runtime,
     wing,
     cleanupJuiceOverlays,
@@ -3607,7 +5104,20 @@ export async function wingPlay(options) {
     typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play
       ? { play: globalThis.Egret.play }
       : await import('/vendor/egret/egret2d.mjs');
-  const ctrl = createWingController('2d', boot);
+  const ctrl = createWingController(
+    '2d',
+    boot,
+    typeof globalThis !== 'undefined' && globalThis.__WING_STANDALONE_EGRET__ && globalThis.Egret?.play
+      ? globalThis.Egret
+      : egret2d
+  );
+  // Wing's own options, which the engine does not take.
+  const { pauseButton, ...playOptions } = options;
+  // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
+  if (playOptions.semantics === undefined) {
+    const tree = wingSemanticsTree(ctrl.kit);
+    if (tree) playOptions.semantics = tree;
+  }
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
 
@@ -3625,13 +5135,14 @@ export async function wingPlay(options) {
   const weappCanvas = typeof globalThis !== 'undefined' ? globalThis.__WING_WEAPP_MAIN_CANVAS__ : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
   const rawGame = await egret2d.play({
-    ...options,
+    ...playOptions,
     ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
     ...(weappInsets && !options.insets ? { insets: weappInsets } : {}),
     seed: options.seed ?? boot.seed ?? 'egret-wing-7',
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);
+      gameStopped(ctrl, err);
       if (typeof window !== 'undefined' && window.parent !== window) {
         window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
       }
@@ -3649,9 +5160,12 @@ export async function wingPlay(options) {
       ctrl.runtime.wrappedGame = wrappedGame;
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
       ctrl.spawnSavedLevelProps();
+      ctrl.shell.afterSetup(g, { pauseButton });
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
+      ctrl.shell.watch(ctrl.runtime.rawGame);
       if (ctrl.runtime.lowEndSim && !ctrl.runtime.replaying) {
         lowEndOdd = !lowEndOdd;
         if (lowEndOdd) return;
@@ -3663,6 +5177,14 @@ export async function wingPlay(options) {
   });
 
   ctrl.runtime.stepOne = stepOne;
+  ctrl.runtime.semantics = playOptions.semantics ?? null;
+  ctrl.runtime.semanticsProjection = projectSemantics(
+    ctrl.kit,
+    rawGame,
+    playOptions.semantics,
+    boot.title,
+    ctrl.runtime
+  );
   if (typeof window !== 'undefined' && window.parent !== window) {
     window.parent.postMessage(
       {
@@ -3692,7 +5214,17 @@ export async function wingPlay3d(options) {
           Skeleton3D: window.Egret.Skeleton3D
         }
       : await import('/vendor/egret/egret3d.mjs');
-  const ctrl = createWingController('3d', boot);
+  const ctrl = createWingController(
+    '3d',
+    boot,
+    typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
+  );
+  const { pauseButton, ...playOptions } = options;
+  // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
+  if (playOptions.semantics === undefined) {
+    const tree = wingSemanticsTree(ctrl.kit);
+    if (tree) playOptions.semantics = tree;
+  }
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;
@@ -3711,11 +5243,12 @@ export async function wingPlay3d(options) {
   };
 
   const rawGame = await egret3d.play3d({
-    ...options,
+    ...playOptions,
     seed: options.seed ?? boot.seed ?? 'egret-wing-7-3d',
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);
+      gameStopped(ctrl, err);
       if (typeof window !== 'undefined' && window.parent !== window) {
         window.parent.postMessage({ source: 'egret-wing-stage', type: 'runtime-error', message: msg }, '*');
       }
@@ -3728,14 +5261,25 @@ export async function wingPlay3d(options) {
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      ctrl.shell.afterSetup(g, { pauseButton });
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
+      ctrl.shell.watch(ctrl.runtime.rawGame);
       stepOne(dt);
     }
   });
 
   ctrl.runtime.stepOne = stepOne;
+  ctrl.runtime.semantics = playOptions.semantics ?? null;
+  ctrl.runtime.semanticsProjection = projectSemantics(
+    ctrl.kit,
+    rawGame,
+    playOptions.semantics,
+    boot.title,
+    ctrl.runtime
+  );
   if (typeof window !== 'undefined' && window.parent !== window) {
     window.parent.postMessage(
       {

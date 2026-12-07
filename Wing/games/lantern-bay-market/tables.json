@@ -1,0 +1,2591 @@
+{
+  "boardLayouts": {
+    "label": "备料案",
+    "rows": [
+      {
+        "id": "pier",
+        "columns": 7,
+        "rows": 9,
+        "x": 22,
+        "y": 228,
+        "cellWidth": 58,
+        "cellHeight": 51
+      }
+    ]
+  },
+  "openingStock": {
+    "label": "开局食材",
+    "rows": [
+      {
+        "id": "left",
+        "col": 3,
+        "row": 5,
+        "item": "A2"
+      },
+      {
+        "id": "right",
+        "col": 4,
+        "row": 5,
+        "item": "A2"
+      },
+      {
+        "id": "ticketExtra",
+        "col": 6,
+        "row": 7,
+        "item": "A2"
+      }
+    ]
+  },
+  "economy": {
+    "label": "营业规程",
+    "rows": [
+      {
+        "id": "bay",
+        "initialEnergy": 40,
+        "initialGold": 0,
+        "initialXp": 0,
+        "energyCap": 60,
+        "recoveryMs": 120000,
+        "salesDenominator": 60000,
+        "offlineCapMs": 28800000,
+        "autosaveMs": 10000,
+        "firstOrder": "west01",
+        "firstCustomer": "boatman",
+        "chain": "A",
+        "guestIntervalMs": 3000,
+        "walkSpeed": 36,
+        "queueCapacity": 3
+      }
+    ]
+  },
+  "chains": {
+    "label": "食谱",
+    "rows": [
+      {
+        "id": "A",
+        "zh": "竹蒸",
+        "en": "Bamboo Steamer",
+        "minLevel": 1,
+        "generator": "steamer",
+        "stall": "west"
+      },
+      {
+        "id": "B",
+        "zh": "琥珀糖",
+        "en": "Amber Candy",
+        "minLevel": 3,
+        "generator": "candy",
+        "stall": "middle"
+      },
+      {
+        "id": "C",
+        "zh": "汀茶",
+        "en": "River Tea",
+        "minLevel": 5,
+        "generator": "tea",
+        "stall": "east"
+      }
+    ]
+  },
+  "tiers": {
+    "label": "菜品级序",
+    "rows": [
+      {
+        "id": "tier1",
+        "tier": 1,
+        "displayable": false,
+        "fireworks": 0
+      },
+      {
+        "id": "tier2",
+        "tier": 2,
+        "displayable": false,
+        "fireworks": 0
+      },
+      {
+        "id": "tier3",
+        "tier": 3,
+        "displayable": true,
+        "fireworks": 0
+      },
+      {
+        "id": "tier4",
+        "tier": 4,
+        "displayable": true,
+        "fireworks": 0
+      },
+      {
+        "id": "tier5",
+        "tier": 5,
+        "displayable": true,
+        "fireworks": 2
+      },
+      {
+        "id": "tier6",
+        "tier": 6,
+        "displayable": true,
+        "fireworks": 2
+      },
+      {
+        "id": "tier7",
+        "tier": 7,
+        "displayable": true,
+        "fireworks": 3
+      },
+      {
+        "id": "tier8",
+        "tier": 8,
+        "displayable": true,
+        "fireworks": 3
+      },
+      {
+        "id": "tier9",
+        "tier": 9,
+        "displayable": true,
+        "fireworks": 4
+      },
+      {
+        "id": "tier10",
+        "tier": 10,
+        "displayable": true,
+        "fireworks": 4
+      }
+    ]
+  },
+  "items": {
+    "label": "竹蒸菜单",
+    "rows": [
+      {
+        "id": "A1",
+        "chain": "A",
+        "tier": 1,
+        "zh": "米团",
+        "en": "Rice Ball",
+        "slot": "food-a01",
+        "next": "A2"
+      },
+      {
+        "id": "A2",
+        "chain": "A",
+        "tier": 2,
+        "zh": "青叶团",
+        "en": "Leaf Parcel",
+        "slot": "food-a02",
+        "next": "A3"
+      },
+      {
+        "id": "A3",
+        "chain": "A",
+        "tier": 3,
+        "zh": "竹笼双糕",
+        "en": "Bamboo Twin Cakes",
+        "slot": "food-a03",
+        "next": "A4"
+      },
+      {
+        "id": "A4",
+        "chain": "A",
+        "tier": 4,
+        "zh": "桂香方糕",
+        "en": "Osmanthus Square",
+        "slot": "food-a04",
+        "next": "A5"
+      },
+      {
+        "id": "A5",
+        "chain": "A",
+        "tier": 5,
+        "zh": "荷瓣小笼",
+        "en": "Lotus Dumplings",
+        "slot": "food-a05",
+        "next": "A6"
+      },
+      {
+        "id": "A6",
+        "chain": "A",
+        "tier": 6,
+        "zh": "杏花蒸盏",
+        "en": "Apricot Blossom Cup",
+        "slot": "food-a06",
+        "next": "A7"
+      },
+      {
+        "id": "A7",
+        "chain": "A",
+        "tier": 7,
+        "zh": "双层花笼",
+        "en": "Double Flower Steamer",
+        "slot": "food-a07",
+        "next": "A8"
+      },
+      {
+        "id": "A8",
+        "chain": "A",
+        "tier": 8,
+        "zh": "白鹭蒸舟",
+        "en": "Egret Rice Boat",
+        "slot": "food-a08",
+        "next": "A9"
+      },
+      {
+        "id": "A9",
+        "chain": "A",
+        "tier": 9,
+        "zh": "月桥笼宴",
+        "en": "Moon Bridge Feast",
+        "slot": "food-a09",
+        "next": "A10"
+      },
+      {
+        "id": "A10",
+        "chain": "A",
+        "tier": 10,
+        "zh": "满湾蒸席",
+        "en": "Lantern Bay Banquet",
+        "slot": "food-a10",
+        "next": null
+      },
+      {
+        "id": "B1",
+        "zh": "糖珠",
+        "en": "Candy Pearl",
+        "chain": "B",
+        "tier": 1,
+        "slot": "food-b01",
+        "next": "B2"
+      },
+      {
+        "id": "B2",
+        "zh": "琥珀双珠",
+        "en": "Twin Amber Pearls",
+        "chain": "B",
+        "tier": 2,
+        "slot": "food-b02",
+        "next": "B3"
+      },
+      {
+        "id": "B3",
+        "zh": "梅花糖签",
+        "en": "Plum Blossom Pop",
+        "chain": "B",
+        "tier": 3,
+        "slot": "food-b03",
+        "next": "B4"
+      },
+      {
+        "id": "B4",
+        "zh": "糖衣橘瓣",
+        "en": "Candied Tangerine",
+        "chain": "B",
+        "tier": 4,
+        "slot": "food-b04",
+        "next": "B5"
+      },
+      {
+        "id": "B5",
+        "zh": "糖花风车",
+        "en": "Sugar Pinwheel",
+        "chain": "B",
+        "tier": 5,
+        "slot": "food-b05",
+        "next": "B6"
+      },
+      {
+        "id": "B6",
+        "zh": "金丝糖梨",
+        "en": "Gilded Sugar Pear",
+        "chain": "B",
+        "tier": 6,
+        "slot": "food-b06",
+        "next": "B7"
+      },
+      {
+        "id": "B7",
+        "zh": "燕尾糖灯",
+        "en": "Swallowtail Lantern",
+        "chain": "B",
+        "tier": 7,
+        "slot": "food-b07",
+        "next": "B8"
+      },
+      {
+        "id": "B8",
+        "zh": "琥珀帆船",
+        "en": "Amber Sailboat",
+        "chain": "B",
+        "tier": 8,
+        "slot": "food-b08",
+        "next": "B9"
+      },
+      {
+        "id": "B9",
+        "zh": "糖雕月桥",
+        "en": "Sugar Moon Bridge",
+        "chain": "B",
+        "tier": 9,
+        "slot": "food-b09",
+        "next": "B10"
+      },
+      {
+        "id": "B10",
+        "zh": "琉光糖楼",
+        "en": "Amber Crystal Tower",
+        "chain": "B",
+        "tier": 10,
+        "slot": "food-b10",
+        "next": null
+      },
+      {
+        "id": "C1",
+        "zh": "嫩茶芽",
+        "en": "Tender Tea Bud",
+        "chain": "C",
+        "tier": 1,
+        "slot": "food-c01",
+        "next": "C2"
+      },
+      {
+        "id": "C2",
+        "zh": "炒青茶撮",
+        "en": "Rolled Green Tea",
+        "chain": "C",
+        "tier": 2,
+        "slot": "food-c02",
+        "next": "C3"
+      },
+      {
+        "id": "C3",
+        "zh": "青瓷浅盏",
+        "en": "Celadon Tea Cup",
+        "chain": "C",
+        "tier": 3,
+        "slot": "food-c03",
+        "next": "C4"
+      },
+      {
+        "id": "C4",
+        "zh": "陈皮暖茶",
+        "en": "Tangerine Peel Tea",
+        "chain": "C",
+        "tier": 4,
+        "slot": "food-c04",
+        "next": "C5"
+      },
+      {
+        "id": "C5",
+        "zh": "栀子浮盏",
+        "en": "Gardenia Tea Bowl",
+        "chain": "C",
+        "tier": 5,
+        "slot": "food-c05",
+        "next": "C6"
+      },
+      {
+        "id": "C6",
+        "zh": "竹柄煎壶",
+        "en": "Bamboo Tea Pot",
+        "chain": "C",
+        "tier": 6,
+        "slot": "food-c06",
+        "next": "C7"
+      },
+      {
+        "id": "C7",
+        "zh": "双盏桂酿茶",
+        "en": "Twin Osmanthus Cups",
+        "chain": "C",
+        "tier": 7,
+        "slot": "food-c07",
+        "next": "C8"
+      },
+      {
+        "id": "C8",
+        "zh": "莲座茶盘",
+        "en": "Lotus Tea Tray",
+        "chain": "C",
+        "tier": 8,
+        "slot": "food-c08",
+        "next": "C9"
+      },
+      {
+        "id": "C9",
+        "zh": "水纹提梁壶",
+        "en": "Ripple Handle Pot",
+        "chain": "C",
+        "tier": 9,
+        "slot": "food-c09",
+        "next": "C10"
+      },
+      {
+        "id": "C10",
+        "zh": "一湾星茶席",
+        "en": "Starlit Tea Service",
+        "chain": "C",
+        "tier": 10,
+        "slot": "food-c10",
+        "next": null
+      }
+    ]
+  },
+  "generators": {
+    "label": "备料器",
+    "rows": [
+      {
+        "id": "steamer",
+        "zh": "竹筲",
+        "en": "Rice Basket",
+        "item": "A1",
+        "cost": 1,
+        "slot": "gen-steamer",
+        "sound": "prep"
+      },
+      {
+        "id": "candy",
+        "zh": "铜锅",
+        "en": "Copper Pan",
+        "item": "B1",
+        "cost": 1,
+        "slot": "gen-candy",
+        "sound": "prep-candy"
+      },
+      {
+        "id": "tea",
+        "zh": "青瓷瓮",
+        "en": "Celadon Jar",
+        "item": "C1",
+        "cost": 1,
+        "slot": "gen-tea",
+        "sound": "prep-tea"
+      }
+    ]
+  },
+  "stalls": {
+    "label": "摊门",
+    "rows": [
+      {
+        "id": "west",
+        "zh": "笼边",
+        "en": "Bamboo Hearth",
+        "chain": "A",
+        "minLevel": 1,
+        "facades": [
+          "stall-a1",
+          "stall-a2",
+          "stall-a3"
+        ],
+        "renovationPrices": [
+          48,
+          15000
+        ]
+      },
+      {
+        "id": "middle",
+        "zh": "糖汊",
+        "en": "Amber Bend",
+        "chain": "B",
+        "minLevel": 3,
+        "facades": [
+          "stall-b1",
+          "stall-b2",
+          "stall-b3"
+        ],
+        "renovationPrices": [
+          7000,
+          30000
+        ]
+      },
+      {
+        "id": "east",
+        "zh": "汀盏",
+        "en": "River Teahouse",
+        "chain": "C",
+        "minLevel": 5,
+        "facades": [
+          "stall-c1",
+          "stall-c2",
+          "stall-c3"
+        ],
+        "renovationPrices": [
+          18000,
+          48000
+        ]
+      }
+    ]
+  },
+  "stallGrades": {
+    "label": "铺面等级",
+    "rows": [
+      {
+        "id": "wood",
+        "zh": "木推车",
+        "en": "Wooden Cart",
+        "grade": 1,
+        "minLevel": 1,
+        "multiplier": 1
+      },
+      {
+        "id": "awning",
+        "zh": "布棚铺",
+        "en": "Canopy Stall",
+        "grade": 2,
+        "minLevel": 2,
+        "multiplier": 2
+      },
+      {
+        "id": "lantern",
+        "zh": "灯楼",
+        "en": "Lantern House",
+        "grade": 3,
+        "minLevel": 5,
+        "multiplier": 3
+      }
+    ]
+  },
+  "stallRates": {
+    "label": "招牌底价",
+    "rows": [
+      {
+        "id": "rate3",
+        "tier": 3,
+        "perMinute": 6
+      },
+      {
+        "id": "rate4",
+        "tier": 4,
+        "perMinute": 9
+      },
+      {
+        "id": "rate5",
+        "tier": 5,
+        "perMinute": 14
+      },
+      {
+        "id": "rate6",
+        "tier": 6,
+        "perMinute": 21
+      },
+      {
+        "id": "rate7",
+        "tier": 7,
+        "perMinute": 30
+      },
+      {
+        "id": "rate8",
+        "tier": 8,
+        "perMinute": 42
+      },
+      {
+        "id": "rate9",
+        "tier": 9,
+        "perMinute": 58
+      },
+      {
+        "id": "rate10",
+        "tier": 10,
+        "perMinute": 80
+      }
+    ]
+  },
+  "levels": {
+    "label": "街牌",
+    "rows": [
+      {
+        "id": "level1",
+        "level": 1,
+        "xp": 0,
+        "lamps": 1,
+        "guestCap": 1,
+        "music": "opening",
+        "intensity": 0.38
+      },
+      {
+        "id": "level2",
+        "level": 2,
+        "xp": 8,
+        "lamps": 2,
+        "guestCap": 2,
+        "music": "opening",
+        "intensity": 0.38
+      },
+      {
+        "id": "level3",
+        "level": 3,
+        "xp": 24,
+        "lamps": 3,
+        "guestCap": 3,
+        "music": "market",
+        "intensity": 0.59
+      },
+      {
+        "id": "level4",
+        "level": 4,
+        "xp": 48,
+        "lamps": 4,
+        "guestCap": 4,
+        "music": "market",
+        "intensity": 0.59
+      },
+      {
+        "id": "level5",
+        "level": 5,
+        "xp": 80,
+        "lamps": 5,
+        "guestCap": 5,
+        "music": "market",
+        "intensity": 0.8
+      },
+      {
+        "id": "level6",
+        "level": 6,
+        "xp": 120,
+        "lamps": 6,
+        "guestCap": 6,
+        "music": "market",
+        "intensity": 0.8
+      },
+      {
+        "id": "level7",
+        "level": 7,
+        "xp": 176,
+        "lamps": 7,
+        "guestCap": 6,
+        "music": "market",
+        "intensity": 0.8
+      },
+      {
+        "id": "level8",
+        "level": 8,
+        "xp": 240,
+        "lamps": 8,
+        "guestCap": 6,
+        "music": "market",
+        "intensity": 0.8
+      }
+    ]
+  },
+  "orders": {
+    "label": "街坊票单",
+    "rows": [
+      {
+        "id": "west01",
+        "zh": "船头早饭",
+        "en": "Breakfast on the Ferry",
+        "stall": "west",
+        "minLevel": 1,
+        "needs": [
+          {
+            "item": "A1",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          }
+        ],
+        "gold": 48,
+        "xp": 8
+      },
+      {
+        "id": "west02",
+        "zh": "船家便当",
+        "en": "Boatman's Packed Lunch",
+        "stall": "west",
+        "minLevel": 1,
+        "needs": [
+          {
+            "item": "A1",
+            "qty": 2
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          }
+        ],
+        "gold": 22,
+        "xp": 6
+      },
+      {
+        "id": "west03",
+        "zh": "装书人的夜宵",
+        "en": "Bookbinder's Supper",
+        "stall": "west",
+        "minLevel": 2,
+        "needs": [
+          {
+            "item": "A2",
+            "qty": 1
+          },
+          {
+            "item": "A3",
+            "qty": 1
+          }
+        ],
+        "gold": 36,
+        "xp": 10
+      },
+      {
+        "id": "west04",
+        "zh": "送往渡口",
+        "en": "Delivery to the Pier",
+        "stall": "west",
+        "minLevel": 3,
+        "needs": [
+          {
+            "item": "A3",
+            "qty": 1
+          },
+          {
+            "item": "B2",
+            "qty": 1
+          }
+        ],
+        "gold": 42,
+        "xp": 12
+      },
+      {
+        "id": "west05",
+        "zh": "晚场笼点",
+        "en": "Late Show Steamer",
+        "stall": "west",
+        "minLevel": 7,
+        "needs": [
+          {
+            "item": "A4",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          },
+          {
+            "item": "C2",
+            "qty": 1
+          }
+        ],
+        "gold": 72,
+        "xp": 18
+      },
+      {
+        "id": "west06",
+        "zh": "蒸笼待客",
+        "en": "Steamer Welcome",
+        "stall": "west",
+        "minLevel": 8,
+        "needs": [
+          {
+            "item": "A5",
+            "qty": 1
+          },
+          {
+            "item": "A3",
+            "qty": 1
+          },
+          {
+            "item": "B3",
+            "qty": 1
+          }
+        ],
+        "gold": 145,
+        "xp": 30
+      },
+      {
+        "id": "middle01",
+        "zh": "口袋里的糖",
+        "en": "Pocket Candy",
+        "stall": "middle",
+        "minLevel": 3,
+        "needs": [
+          {
+            "item": "B1",
+            "qty": 1
+          },
+          {
+            "item": "B2",
+            "qty": 1
+          }
+        ],
+        "gold": 23,
+        "xp": 7
+      },
+      {
+        "id": "middle02",
+        "zh": "甜签一束",
+        "en": "Bouquet of Sweet Sticks",
+        "stall": "middle",
+        "minLevel": 3,
+        "needs": [
+          {
+            "item": "B2",
+            "qty": 2
+          },
+          {
+            "item": "B3",
+            "qty": 1
+          }
+        ],
+        "gold": 50,
+        "xp": 13
+      },
+      {
+        "id": "middle03",
+        "zh": "剪花配甜",
+        "en": "Papercut Sweets",
+        "stall": "middle",
+        "minLevel": 4,
+        "needs": [
+          {
+            "item": "B3",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          }
+        ],
+        "gold": 44,
+        "xp": 11
+      },
+      {
+        "id": "middle04",
+        "zh": "茶边糖盘",
+        "en": "Candy with Tea",
+        "stall": "middle",
+        "minLevel": 5,
+        "needs": [
+          {
+            "item": "B3",
+            "qty": 1
+          },
+          {
+            "item": "C2",
+            "qty": 1
+          },
+          {
+            "item": "B1",
+            "qty": 1
+          }
+        ],
+        "gold": 48,
+        "xp": 14
+      },
+      {
+        "id": "middle05",
+        "zh": "戏台分糖",
+        "en": "Sweets at the Show",
+        "stall": "middle",
+        "minLevel": 7,
+        "needs": [
+          {
+            "item": "B4",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          },
+          {
+            "item": "B1",
+            "qty": 2
+          }
+        ],
+        "gold": 78,
+        "xp": 19
+      },
+      {
+        "id": "middle06",
+        "zh": "风车宴客",
+        "en": "Pinwheel Party",
+        "stall": "middle",
+        "minLevel": 8,
+        "needs": [
+          {
+            "item": "B5",
+            "qty": 1
+          },
+          {
+            "item": "C3",
+            "qty": 1
+          },
+          {
+            "item": "B2",
+            "qty": 1
+          }
+        ],
+        "gold": 132,
+        "xp": 28
+      },
+      {
+        "id": "east01",
+        "zh": "过桥茶",
+        "en": "Bridge Crossing Tea",
+        "stall": "east",
+        "minLevel": 5,
+        "needs": [
+          {
+            "item": "C1",
+            "qty": 1
+          },
+          {
+            "item": "C2",
+            "qty": 1
+          }
+        ],
+        "gold": 25,
+        "xp": 7
+      },
+      {
+        "id": "east02",
+        "zh": "暖手盏",
+        "en": "Hand Warmer Tea",
+        "stall": "east",
+        "minLevel": 5,
+        "needs": [
+          {
+            "item": "C2",
+            "qty": 1
+          },
+          {
+            "item": "C3",
+            "qty": 1
+          }
+        ],
+        "gold": 42,
+        "xp": 11
+      },
+      {
+        "id": "east03",
+        "zh": "青瓷配叶糕",
+        "en": "Celadon and Leaf Cake",
+        "stall": "east",
+        "minLevel": 5,
+        "needs": [
+          {
+            "item": "C3",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          }
+        ],
+        "gold": 46,
+        "xp": 12
+      },
+      {
+        "id": "east04",
+        "zh": "茶点装船",
+        "en": "Ferry Tea Basket",
+        "stall": "east",
+        "minLevel": 6,
+        "needs": [
+          {
+            "item": "C3",
+            "qty": 1
+          },
+          {
+            "item": "A3",
+            "qty": 1
+          },
+          {
+            "item": "B2",
+            "qty": 1
+          }
+        ],
+        "gold": 64,
+        "xp": 16
+      },
+      {
+        "id": "east05",
+        "zh": "散场热茶",
+        "en": "Aftershow Hot Tea",
+        "stall": "east",
+        "minLevel": 7,
+        "needs": [
+          {
+            "item": "C4",
+            "qty": 1
+          },
+          {
+            "item": "C2",
+            "qty": 2
+          }
+        ],
+        "gold": 77,
+        "xp": 19
+      },
+      {
+        "id": "east06",
+        "zh": "星茶迎客",
+        "en": "Starlight Tea Welcome",
+        "stall": "east",
+        "minLevel": 8,
+        "needs": [
+          {
+            "item": "C5",
+            "qty": 1
+          },
+          {
+            "item": "B3",
+            "qty": 1
+          },
+          {
+            "item": "A2",
+            "qty": 1
+          }
+        ],
+        "gold": 136,
+        "xp": 28
+      }
+    ]
+  },
+  "residents": {
+    "label": "湾口街坊",
+    "rows": [
+      {
+        "id": "keeper",
+        "zh": "阿箬",
+        "en": "Ruo",
+        "slot": "keeper-ruo",
+        "minLevel": 1,
+        "preferredStall": "west",
+        "customer": false,
+        "entry": "west",
+        "voice": {
+          "id": "voice-ruo-open",
+          "event": "open",
+          "zh": "两枚青叶团，叠在一块儿。",
+          "en": "Slide those two leaf parcels together.",
+          "pitch": 1.07,
+          "rate": 0.98
+        }
+      },
+      {
+        "id": "boatman",
+        "zh": "舟伯",
+        "en": "Uncle Zhou",
+        "slot": "guest-zhou",
+        "minLevel": 1,
+        "preferredStall": "west",
+        "customer": true,
+        "entry": "east",
+        "voice": {
+          "id": "voice-zhou-serve",
+          "event": "serve",
+          "zh": "赶上这班船喽。",
+          "en": "Just in time for my ferry.",
+          "pitch": 0.76,
+          "rate": 0.86
+        }
+      },
+      {
+        "id": "bookbinder",
+        "zh": "砚青",
+        "en": "Yanqing",
+        "slot": "guest-yan",
+        "minLevel": 2,
+        "preferredStall": "middle",
+        "customer": true,
+        "entry": "west",
+        "voice": {
+          "id": "voice-yan-order",
+          "event": "order",
+          "zh": "书装好了，来吃口热的。",
+          "en": "Books bound. Time for a hot bite.",
+          "pitch": 1,
+          "rate": 0.98
+        }
+      },
+      {
+        "id": "courier",
+        "zh": "木棉",
+        "en": "Mumian",
+        "slot": "guest-mumian",
+        "minLevel": 3,
+        "preferredStall": "east",
+        "customer": true,
+        "entry": "east",
+        "voice": {
+          "id": "voice-mumian-order",
+          "event": "arrival",
+          "zh": "这一趟，刚好赶上。",
+          "en": "Made it on this delivery round.",
+          "pitch": 1,
+          "rate": 1.09
+        }
+      },
+      {
+        "id": "papercutter",
+        "zh": "梨婆",
+        "en": "Granny Li",
+        "slot": "guest-li",
+        "minLevel": 4,
+        "preferredStall": "middle",
+        "customer": true,
+        "entry": "west",
+        "voice": {
+          "id": "voice-li-order",
+          "event": "order",
+          "zh": "给我挑朵甜的。",
+          "en": "Pick me a sweet little blossom.",
+          "pitch": 0.91,
+          "rate": 0.89
+        }
+      },
+      {
+        "id": "kiteflyer",
+        "zh": "小满",
+        "en": "Xiaoman",
+        "slot": "guest-man",
+        "minLevel": 5,
+        "preferredStall": "west",
+        "customer": true,
+        "entry": "east",
+        "voice": {
+          "id": "voice-man-order",
+          "event": "order",
+          "zh": "我的风筝也闻见香啦！",
+          "en": "Even my kite can smell your cooking!",
+          "pitch": 1.25,
+          "rate": 1.06
+        }
+      },
+      {
+        "id": "musician",
+        "zh": "闻笛",
+        "en": "Wendi",
+        "slot": "guest-di",
+        "minLevel": 6,
+        "preferredStall": "east",
+        "customer": true,
+        "entry": "west",
+        "voice": {
+          "id": "voice-di-order",
+          "event": "order",
+          "zh": "散了戏，正好开饭。",
+          "en": "Curtain down, just in time for supper.",
+          "pitch": 0.86,
+          "rate": 0.98
+        }
+      }
+    ]
+  },
+  "streetLayouts": {
+    "label": "湾口石埠",
+    "rows": [
+      {
+        "id": "pier",
+        "width": 450,
+        "height": 124,
+        "stalls": [
+          {
+            "id": "west",
+            "x": 88,
+            "y": 81,
+            "width": 101,
+            "height": 86
+          },
+          {
+            "id": "middle",
+            "x": 225,
+            "y": 81,
+            "width": 102,
+            "height": 80
+          },
+          {
+            "id": "east",
+            "x": 361,
+            "y": 81,
+            "width": 102,
+            "height": 80
+          }
+        ],
+        "route": [
+          [
+            -16,
+            106
+          ],
+          [
+            45,
+            104
+          ],
+          [
+            170,
+            110
+          ],
+          [
+            304,
+            106
+          ],
+          [
+            466,
+            104
+          ]
+        ],
+        "lamps": [
+          [
+            27,
+            31
+          ],
+          [
+            76,
+            22
+          ],
+          [
+            127,
+            30
+          ],
+          [
+            178,
+            24
+          ],
+          [
+            231,
+            17
+          ],
+          [
+            285,
+            25
+          ],
+          [
+            343,
+            21
+          ],
+          [
+            411,
+            31
+          ]
+        ],
+        "queue": [
+          [
+            0,
+            13
+          ],
+          [
+            33,
+            21
+          ],
+          [
+            66,
+            30
+          ]
+        ],
+        "fireworks": [
+          [
+            88,
+            60
+          ],
+          [
+            225,
+            27
+          ],
+          [
+            361,
+            16
+          ]
+        ],
+        "reflection": [
+          294,
+          80
+        ],
+        "zh": "湾口石埠",
+        "en": "Ferry Quay"
+      }
+    ]
+  },
+  "tutorial": {
+    "label": "开张引导",
+    "rows": [
+      {
+        "id": "merge",
+        "action": "merge",
+        "item": "A3",
+        "zh": "依次点两枚青叶团，或拖到一起",
+        "en": "Tap both leaf parcels, or drag to merge"
+      },
+      {
+        "id": "stock",
+        "action": "stock",
+        "item": "A3",
+        "zh": "把竹笼双糕摆到西摊当招牌",
+        "en": "Put the twin cakes on the west stall"
+      },
+      {
+        "id": "generate",
+        "action": "generate",
+        "item": "A1",
+        "zh": "点竹筲，添一枚米团",
+        "en": "Tap the rice basket to make a rice ball"
+      },
+      {
+        "id": "deliver",
+        "action": "deliver",
+        "item": "west01",
+        "zh": "菜齐了，给舟伯递上早饭",
+        "en": "Pack Uncle Zhou’s breakfast"
+      }
+    ]
+  },
+  "goals": {
+    "label": "开张账页",
+    "rows": [
+      {
+        "id": "opening",
+        "zh": "开张小票",
+        "en": "First Sale Receipt"
+      },
+      {
+        "id": "feast",
+        "zh": "满街灯宴",
+        "en": "Lantern Street Feast",
+        "goalLevel": 8,
+        "stallIds": [
+          "west",
+          "middle",
+          "east"
+        ],
+        "minGrade": 2,
+        "signatureTier": 10,
+        "decorIds": [
+          "shell",
+          "fishflag",
+          "window"
+        ],
+        "copy": {
+          "photo": {
+            "zh": "灯宴合影",
+            "en": "Feast portrait"
+          },
+          "revisit": {
+            "zh": "翻看灯宴合影",
+            "en": "Open feast portrait"
+          },
+          "signature": {
+            "zh": "镇街招牌",
+            "en": "Dish of honour"
+          },
+          "sales": {
+            "zh": "三摊合计",
+            "en": "All three stalls"
+          },
+          "return": {
+            "zh": "回街经营",
+            "en": "Return to market"
+          },
+          "level": {
+            "zh": "街市等级",
+            "en": "Market level"
+          },
+          "stalls": {
+            "zh": "摆上招牌",
+            "en": "Display a dish"
+          },
+          "renovate": {
+            "zh": "翻新铺面",
+            "en": "Renovate stalls"
+          },
+          "tier": {
+            "zh": "在售招牌品级",
+            "en": "Signature dish tier"
+          },
+          "decorations": {
+            "zh": "挂好街饰",
+            "en": "Hang decorations"
+          },
+          "done": {
+            "zh": "已齐备",
+            "en": "Ready"
+          },
+          "archived": {
+            "zh": "灯宴留影",
+            "en": "Feast archive"
+          },
+          "voice": {
+            "zh": "瞧，整条湾都亮了。",
+            "en": "Look, the whole bay is glowing."
+          }
+        },
+        "voiceSlot": "voice-ruo-feast",
+        "music": "feast",
+        "intensity": 0.95
+      }
+    ]
+  },
+  "strings": {
+    "label": "界面文字",
+    "rows": [
+      {
+        "id": "err_empty",
+        "zh": "这里没有食物",
+        "en": "This square is empty"
+      },
+      {
+        "id": "err_bounds",
+        "zh": "请放到案板格内",
+        "en": "Choose a board square"
+      },
+      {
+        "id": "err_same",
+        "zh": "请选另一个格子",
+        "en": "Choose another square"
+      },
+      {
+        "id": "err_mismatch",
+        "zh": "两件需要同种同级",
+        "en": "Match the same dish and tier"
+      },
+      {
+        "id": "err_max",
+        "zh": "这道菜已到最高级",
+        "en": "This dish is at its highest tier"
+      },
+      {
+        "id": "err_locked",
+        "zh": "这张食谱尚未开放",
+        "en": "This recipe is still locked"
+      },
+      {
+        "id": "err_full",
+        "zh": "案板已满，先腾出一格",
+        "en": "Make room on the board"
+      },
+      {
+        "id": "err_energy",
+        "zh": "体力不足，稍后再来备料",
+        "en": "Let your energy recover first"
+      },
+      {
+        "id": "err_grade",
+        "zh": "三级起可做招牌",
+        "en": "Display a dish of tier three or higher"
+      },
+      {
+        "id": "err_stall",
+        "zh": "这道菜要摆在同食谱的摊位",
+        "en": "Choose a stall serving this recipe"
+      },
+      {
+        "id": "err_missing",
+        "zh": "票上的菜还没备齐",
+        "en": "Prepare the remaining dishes"
+      },
+      {
+        "id": "err_ticket",
+        "zh": "这张票已交付",
+        "en": "This ticket has already been served"
+      },
+      {
+        "id": "err_stale",
+        "zh": "这一页已更新，请重新选择",
+        "en": "Things have changed. Choose again."
+      },
+      {
+        "id": "counter.title",
+        "zh": "灯湾夜市",
+        "en": "Lantern Bay"
+      },
+      {
+        "id": "calStamp",
+        "zh": "盖今日戳",
+        "en": "Stamp today"
+      },
+      {
+        "id": "counter.marketLevel",
+        "zh": "街市 {n} 级",
+        "en": "Market Lv. {n}"
+      },
+      {
+        "id": "counter.experience",
+        "zh": "经验 {n}",
+        "en": "XP {n}"
+      },
+      {
+        "id": "counter.board",
+        "zh": "备料案板",
+        "en": "Prep board"
+      },
+      {
+        "id": "counter.cell",
+        "zh": "案板第 {r} 行 {c} 列",
+        "en": "Board, row {r}, column {c}"
+      },
+      {
+        "id": "counter.orders",
+        "zh": "订单",
+        "en": "Orders"
+      },
+      {
+        "id": "counter.stalls",
+        "zh": "摊位",
+        "en": "Stalls"
+      },
+      {
+        "id": "counter.calendar",
+        "zh": "历页",
+        "en": "Journal"
+      },
+      {
+        "id": "counter.serve",
+        "zh": "交单",
+        "en": "Serve"
+      },
+      {
+        "id": "counter.stock",
+        "zh": "摆招牌",
+        "en": "Display dish"
+      },
+      {
+        "id": "counter.open",
+        "zh": "开 摊",
+        "en": "Open stall"
+      },
+      {
+        "id": "counter.resume",
+        "zh": "继续营业",
+        "en": "Reopen"
+      },
+      {
+        "id": "counter.rate",
+        "zh": "{n} 币／分",
+        "en": "{n} coins/min"
+      },
+      {
+        "id": "counter.chain",
+        "zh": "选择备料器",
+        "en": "Choose a generator"
+      },
+      {
+        "id": "counter.emptyTicket",
+        "zh": "街坊正在路上",
+        "en": "Waiting for a guest"
+      },
+      {
+        "id": "dishTier",
+        "zh": "{n} 级",
+        "en": "Tier {n}"
+      },
+      {
+        "id": "backMarket",
+        "zh": "回到案板",
+        "en": "Back to counter"
+      },
+      {
+        "id": "openOrders",
+        "zh": "街坊票夹",
+        "en": "Order tickets"
+      },
+      {
+        "id": "openStalls",
+        "zh": "摊位账页",
+        "en": "Stall ledger"
+      },
+      {
+        "id": "openCalendar",
+        "zh": "街坊日历",
+        "en": "Market calendar"
+      },
+      {
+        "id": "calLater",
+        "zh": "待盖",
+        "en": "Upcoming"
+      },
+      {
+        "id": "calStamped",
+        "zh": "已盖",
+        "en": "Stamped"
+      },
+      {
+        "id": "openFood",
+        "zh": "看菜谱",
+        "en": "Recipe"
+      },
+      {
+        "id": "askReceipt",
+        "zh": "首张早饭票交付后，在这里收好。",
+        "en": "Your first breakfast receipt will be kept here."
+      },
+      {
+        "id": "ownedNeed",
+        "zh": "现有 {n} / {qty}",
+        "en": "Ready {n} / {qty}"
+      },
+      {
+        "id": "displayEmpty",
+        "zh": "未摆招牌",
+        "en": "No dish on display"
+      },
+      {
+        "id": "takeDish",
+        "zh": "取回招牌",
+        "en": "Take dish back"
+      },
+      {
+        "id": "showGuide",
+        "zh": "重看开张短签",
+        "en": "Show opening guide"
+      },
+      {
+        "id": "hideGuide",
+        "zh": "收起开张短签",
+        "en": "Fold opening guide"
+      },
+      {
+        "id": "dayJobs",
+        "zh": "今日差事",
+        "en": "Daily errands"
+      },
+      {
+        "id": "sevenStamps",
+        "zh": "七日签到",
+        "en": "Stamp book"
+      },
+      {
+        "id": "calInProgress",
+        "zh": "进行中",
+        "en": "In progress"
+      },
+      {
+        "id": "calendarRule",
+        "zh": "每到街一天盖一戳，隔天仍能接着盖。",
+        "en": "One stamp per visit day. Missed days keep your place."
+      },
+      {
+        "id": "dishNext",
+        "zh": "下一道　{dish}",
+        "en": "Next dish · {dish}"
+      },
+      {
+        "id": "discardAction",
+        "zh": "清掉这份",
+        "en": "Clear sample"
+      },
+      {
+        "id": "clearQuestion",
+        "zh": "清掉这份{dish}？",
+        "en": "Clear this {dish}?"
+      },
+      {
+        "id": "cancelAction",
+        "zh": "取消",
+        "en": "Cancel"
+      },
+      {
+        "id": "saveMarket",
+        "zh": "保存营业进度",
+        "en": "Save market"
+      },
+      {
+        "id": "savedMarket",
+        "zh": "已保存营业进度",
+        "en": "Market saved"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "保存未成功，营业进度仍在本次街市中",
+        "en": "Save unavailable. This visit is still open."
+      },
+      {
+        "id": "countGold",
+        "zh": "铜钱 {n}",
+        "en": "Coins {n}"
+      },
+      {
+        "id": "openSerial",
+        "zh": "渡口手记 · 第 {n} 号",
+        "en": "Quay ledger · No. {n}"
+      },
+      {
+        "id": "counter.prepItem",
+        "zh": "备{item}",
+        "en": "Prep {item}"
+      },
+      {
+        "id": "counter.empty",
+        "zh": "空格",
+        "en": "Empty"
+      },
+      {
+        "id": "counter.pick",
+        "zh": "点选",
+        "en": "Select"
+      },
+      {
+        "id": "counter.deselect",
+        "zh": "已选中 · 取消选择",
+        "en": "Selected · Deselect"
+      },
+      {
+        "id": "counter.moveHere",
+        "zh": "移到此格",
+        "en": "Move here"
+      },
+      {
+        "id": "counter.mergeHere",
+        "zh": "合成到此格",
+        "en": "Merge here"
+      },
+      {
+        "id": "counter.incompatible",
+        "zh": "无法合成",
+        "en": "Cannot merge"
+      },
+      {
+        "id": "counter.guidePair",
+        "zh": "点选或拖合两份{dish}",
+        "en": "Tap or drag a pair · {dish}"
+      },
+      {
+        "id": "counter.guidePick",
+        "zh": "选中{dish}准备摆摊",
+        "en": "Select {dish} to display"
+      },
+      {
+        "id": "counter.guideDisplay",
+        "zh": "点下方「摆招牌」",
+        "en": "Tap Display dish below"
+      },
+      {
+        "id": "counter.swapQuote",
+        "zh": "当前：{old}（{current}）\n换为：{dish}（{proposed}）",
+        "en": "Current: {old} ({current})\nReplace with: {dish} ({proposed})"
+      },
+      {
+        "id": "energyNext",
+        "zh": "回力 +1 · {time}",
+        "en": "Energy +1 · {time}"
+      },
+      {
+        "id": "counter.confirmSwap",
+        "zh": "确认换菜",
+        "en": "Replace dish"
+      },
+      {
+        "id": "calEnergy",
+        "zh": "体力 {n}",
+        "en": "Energy {n}"
+      },
+      {
+        "id": "marketLights",
+        "zh": "湾灯已亮 {n} 盏",
+        "en": "{n} quay lanterns lit"
+      },
+      {
+        "id": "opensAt",
+        "zh": "街市 {n} 级解锁",
+        "en": "Unlocks at market Lv. {n}"
+      },
+      {
+        "id": "renCurrent",
+        "zh": "当前铺面",
+        "en": "Current front"
+      },
+      {
+        "id": "renNext",
+        "zh": "翻新后",
+        "en": "Next front"
+      },
+      {
+        "id": "renBuild",
+        "zh": "翻新 · {n} 币",
+        "en": "Renovate · {n} coins"
+      },
+      {
+        "id": "renFunds",
+        "zh": "还差 {n} 币",
+        "en": "Need {n} more coins"
+      },
+      {
+        "id": "renSignature",
+        "zh": "在售招牌",
+        "en": "On display"
+      },
+      {
+        "id": "renInventory",
+        "zh": "可摆招牌 · {n}/{total}",
+        "en": "Board dishes · {n}/{total}"
+      },
+      {
+        "id": "renNoDish",
+        "zh": "案板上暂无同链三级及以上的菜",
+        "en": "No eligible dish on the board"
+      },
+      {
+        "id": "calClaim",
+        "zh": "领取",
+        "en": "Collect"
+      },
+      {
+        "id": "calClaimed",
+        "zh": "已领取",
+        "en": "Collected"
+      },
+      {
+        "id": "renQuote",
+        "zh": "钱包 {wallet} 币 · 工钱 {price} 币",
+        "en": "Wallet {wallet} · Cost {price}"
+      },
+      {
+        "id": "renChanged",
+        "zh": "{grade}级 · {rate} 币/分",
+        "en": "Grade {grade} · {rate}/min"
+      },
+      {
+        "id": "err_gold",
+        "zh": "铜钱还不够翻新",
+        "en": "More coins needed"
+      },
+      {
+        "id": "err_level",
+        "zh": "街级尚未达到翻新要求",
+        "en": "Market level too low"
+      },
+      {
+        "id": "err_max_grade",
+        "zh": "这座铺面已升到最高级",
+        "en": "This shop is fully renovated"
+      },
+      {
+        "id": "decorPage",
+        "zh": "街饰手册",
+        "en": "Quay decorations"
+      },
+      {
+        "id": "decorInstall",
+        "zh": "挂上街饰",
+        "en": "Hang decoration"
+      },
+      {
+        "id": "queueWaiting",
+        "zh": "{n} 人候餐",
+        "en": "{n} waiting"
+      },
+      {
+        "id": "err_installed",
+        "zh": "这件街饰已挂好",
+        "en": "Already on the quay"
+      },
+      {
+        "id": "billTitle",
+        "zh": "隔夜摊账",
+        "en": "Overnight takings"
+      },
+      {
+        "id": "billEntry",
+        "zh": "待收账 · {n}",
+        "en": "Unpaid · {n}"
+      },
+      {
+        "id": "billAway",
+        "zh": "离店时长",
+        "en": "Time away"
+      },
+      {
+        "id": "billCredited",
+        "zh": "计收时长",
+        "en": "Time credited"
+      },
+      {
+        "id": "billTariffs",
+        "zh": "离店时的摊价",
+        "en": "Rates at closing"
+      },
+      {
+        "id": "billTotal",
+        "zh": "应收铜钱",
+        "en": "Total earned"
+      },
+      {
+        "id": "billCash",
+        "zh": "领取原额 · {n} 币",
+        "en": "Collect {n} coins"
+      },
+      {
+        "id": "billDouble",
+        "zh": "看视频领双份 · {n} 币",
+        "en": "Watch video · Collect {n} coins"
+      },
+      {
+        "id": "billFold",
+        "zh": "收起账单，回摊位",
+        "en": "Fold receipt · Back to stalls"
+      },
+      {
+        "id": "billVideoWait",
+        "zh": "等候影片结果，仍可领原额",
+        "en": "Waiting for video · Base payout available"
+      },
+      {
+        "id": "billVideoFailed",
+        "zh": "影片未结算，仍可领取原额",
+        "en": "Video unpaid · Base payout available"
+      },
+      {
+        "id": "billCloseShop",
+        "zh": "收摊离店",
+        "en": "Close for the night"
+      },
+      {
+        "id": "err_offline_bill",
+        "zh": "银货两清",
+        "en": "Paid in full"
+      },
+      {
+        "id": "calendarTurn",
+        "zh": "翻页　{page} / {total}　›",
+        "en": "Turn page　{page} / {total}　›"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作署名",
+    "rows": [
+      {
+        "id": "design",
+        "role": "玩法策划 / Game design",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "code",
+        "role": "程序编写 / Programming",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "illustration",
+        "role": "美术绘制 / Illustration",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "sound",
+        "role": "音乐作曲 / Composition",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      }
+    ]
+  },
+  "decorations": {
+    "label": "街饰",
+    "rows": [
+      {
+        "id": "shell",
+        "zh": "贝壳风铃",
+        "en": "Shell Wind Chime",
+        "minLevel": 2,
+        "slot": "decor-shell",
+        "pictureWidth": 170,
+        "pictureHeight": 338,
+        "x": 46,
+        "y": 50,
+        "streetWidth": 36,
+        "streetHeight": 38,
+        "swaySpeed": 2.15,
+        "swayAngle": 5
+      },
+      {
+        "id": "fishflag",
+        "zh": "靛布鱼幡",
+        "en": "Indigo Fish Pennant",
+        "minLevel": 4,
+        "slot": "decor-fishflag",
+        "pictureWidth": 310,
+        "pictureHeight": 102,
+        "x": 220,
+        "y": 38,
+        "streetWidth": 71,
+        "streetHeight": 38,
+        "swaySpeed": 1.35,
+        "swayAngle": 3
+      },
+      {
+        "id": "window",
+        "zh": "剪纸花窗",
+        "en": "Papercut Window",
+        "minLevel": 6,
+        "slot": "decor-window",
+        "pictureWidth": 200,
+        "pictureHeight": 216,
+        "x": 399,
+        "y": 57,
+        "streetWidth": 36,
+        "streetHeight": 34,
+        "swaySpeed": 1.35,
+        "swayAngle": 0.5
+      }
+    ]
+  },
+  "dailyTasks": {
+    "label": "街坊差事",
+    "rows": [
+      {
+        "id": "washBasket",
+        "group": 0,
+        "zh": "洗筲",
+        "en": "Rinse the basket",
+        "zhDetail": "备料",
+        "enDetail": "Prep ingredients",
+        "event": "generate",
+        "target": 6,
+        "gold": 12,
+        "energy": 0,
+        "slot": "gen-steamer"
+      },
+      {
+        "id": "fillSteamer",
+        "group": 0,
+        "zh": "包一屉",
+        "en": "Fill a steamer",
+        "zhDetail": "合成小吃",
+        "enDetail": "Merge dishes",
+        "event": "merge",
+        "target": 3,
+        "gold": 16,
+        "energy": 0,
+        "slot": "food-a03"
+      },
+      {
+        "id": "passParcel",
+        "group": 0,
+        "zh": "递纸包",
+        "en": "Pass the parcel",
+        "zhDetail": "完成订单",
+        "enDetail": "Serve orders",
+        "event": "deliver",
+        "target": 1,
+        "gold": 24,
+        "energy": 0,
+        "slot": "ui-parcel"
+      },
+      {
+        "id": "earlyStove",
+        "group": 1,
+        "zh": "开早炉",
+        "en": "Light the stove",
+        "zhDetail": "备料",
+        "enDetail": "Prep ingredients",
+        "event": "generate",
+        "target": 10,
+        "gold": 16,
+        "energy": 0,
+        "slot": "gen-steamer"
+      },
+      {
+        "id": "tendFire",
+        "group": 1,
+        "zh": "续笼火",
+        "en": "Tend the fire",
+        "zhDetail": "合成小吃",
+        "enDetail": "Merge dishes",
+        "event": "merge",
+        "target": 5,
+        "gold": 20,
+        "energy": 0,
+        "slot": "food-a03"
+      },
+      {
+        "id": "countCoins",
+        "group": 1,
+        "zh": "数铜钱",
+        "en": "Count the coins",
+        "zhDetail": "摊位流水",
+        "enDetail": "Earn stall coins",
+        "event": "sales",
+        "target": 12,
+        "gold": 24,
+        "energy": 2,
+        "slot": "ui-coin"
+      },
+      {
+        "id": "eveningPrep",
+        "group": 2,
+        "zh": "备晚市",
+        "en": "Evening prep",
+        "zhDetail": "备料",
+        "enDetail": "Prep ingredients",
+        "event": "generate",
+        "target": 12,
+        "gold": 20,
+        "energy": 0,
+        "slot": "gen-steamer"
+      },
+      {
+        "id": "stackBaskets",
+        "group": 2,
+        "zh": "叠高笼",
+        "en": "Stack the baskets",
+        "zhDetail": "合成小吃",
+        "enDetail": "Merge dishes",
+        "event": "merge",
+        "target": 8,
+        "gold": 24,
+        "energy": 0,
+        "slot": "food-a03"
+      },
+      {
+        "id": "twoTables",
+        "group": 2,
+        "zh": "两桌客",
+        "en": "Serve two tables",
+        "zhDetail": "完成订单",
+        "enDetail": "Serve orders",
+        "event": "deliver",
+        "target": 2,
+        "gold": 32,
+        "energy": 3,
+        "slot": "ui-parcel"
+      }
+    ]
+  },
+  "checkInRewards": {
+    "label": "七页签到奖礼",
+    "rows": [
+      {
+        "id": "stamp1",
+        "page": 1,
+        "gold": 12,
+        "energy": 4,
+        "zh": "第 1 页",
+        "en": "Page 1"
+      },
+      {
+        "id": "stamp2",
+        "page": 2,
+        "gold": 24,
+        "energy": 0,
+        "zh": "第 2 页",
+        "en": "Page 2"
+      },
+      {
+        "id": "stamp3",
+        "page": 3,
+        "gold": 0,
+        "energy": 6,
+        "zh": "第 3 页",
+        "en": "Page 3"
+      },
+      {
+        "id": "stamp4",
+        "page": 4,
+        "gold": 48,
+        "energy": 0,
+        "zh": "第 4 页",
+        "en": "Page 4"
+      },
+      {
+        "id": "stamp5",
+        "page": 5,
+        "gold": 0,
+        "energy": 8,
+        "zh": "第 5 页",
+        "en": "Page 5"
+      },
+      {
+        "id": "stamp6",
+        "page": 6,
+        "gold": 72,
+        "energy": 0,
+        "zh": "第 6 页",
+        "en": "Page 6"
+      },
+      {
+        "id": "stamp7",
+        "page": 7,
+        "gold": 120,
+        "energy": 12,
+        "zh": "第 7 页",
+        "en": "Page 7"
+      }
+    ]
+  },
+  "sounds": {
+    "label": "营业音效配方",
+    "rows": [
+      {
+        "id": "tap",
+        "recipe": {
+          "wave": "triangle",
+          "from": 460,
+          "to": 400,
+          "seconds": 0.055,
+          "volume": 0.22
+        }
+      },
+      {
+        "id": "lift",
+        "recipe": {
+          "wave": "sine",
+          "from": 290,
+          "to": 448,
+          "seconds": 0.075,
+          "volume": 0.19
+        }
+      },
+      {
+        "id": "place",
+        "recipe": {
+          "wave": "triangle",
+          "from": 420,
+          "to": 290,
+          "seconds": 0.08,
+          "volume": 0.2
+        }
+      },
+      {
+        "id": "prep",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 280,
+            "to": 540,
+            "seconds": 0.075,
+            "volume": 0.23
+          },
+          {
+            "wave": "sine",
+            "from": 730,
+            "seconds": 0.07,
+            "volume": 0.15
+          }
+        ]
+      },
+      {
+        "id": "prep-candy",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 590,
+            "to": 530,
+            "seconds": 0.047,
+            "volume": 0.24
+          },
+          {
+            "wave": "sine",
+            "from": 883,
+            "to": 810,
+            "seconds": 0.13,
+            "volume": 0.17
+          }
+        ]
+      },
+      {
+        "id": "prep-tea",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1260,
+            "to": 1080,
+            "seconds": 0.068,
+            "volume": 0.19
+          },
+          {
+            "wave": "sine",
+            "from": 813,
+            "to": 795,
+            "seconds": 0.15,
+            "volume": 0.17
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 395,
+            "to": 525,
+            "seconds": 0.085,
+            "volume": 0.38
+          },
+          {
+            "wave": "triangle",
+            "from": 660,
+            "to": 792,
+            "seconds": 0.15,
+            "volume": 0.24
+          }
+        ]
+      },
+      {
+        "id": "refuse",
+        "recipe": {
+          "wave": "triangle",
+          "from": 181,
+          "to": 131,
+          "seconds": 0.12,
+          "volume": 0.25
+        }
+      },
+      {
+        "id": "display",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 440,
+            "seconds": 0.07,
+            "volume": 0.28
+          },
+          {
+            "wave": "triangle",
+            "from": 660,
+            "seconds": 0.16,
+            "volume": 0.21
+          }
+        ]
+      },
+      {
+        "id": "coin",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1046,
+            "to": 1175,
+            "seconds": 0.06,
+            "volume": 0.26
+          },
+          {
+            "wave": "sine",
+            "from": 1568,
+            "seconds": 0.13,
+            "volume": 0.14
+          }
+        ]
+      },
+      {
+        "id": "order",
+        "recipe": {
+          "wave": "triangle",
+          "from": 575,
+          "to": 510,
+          "seconds": 0.09,
+          "volume": 0.2
+        }
+      },
+      {
+        "id": "serve",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 392,
+            "seconds": 0.09,
+            "volume": 0.27
+          },
+          {
+            "wave": "sine",
+            "from": 587,
+            "seconds": 0.08,
+            "volume": 0.27
+          },
+          {
+            "wave": "sine",
+            "from": 784,
+            "seconds": 0.24,
+            "volume": 0.24
+          }
+        ]
+      },
+      {
+        "id": "lamp",
+        "recipe": {
+          "wave": "sine",
+          "from": 1175,
+          "to": 1320,
+          "seconds": 0.22,
+          "volume": 0.16
+        }
+      },
+      {
+        "id": "build",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 275,
+            "to": 115,
+            "seconds": 0.085,
+            "volume": 0.31
+          },
+          {
+            "wave": "sine",
+            "from": 392,
+            "to": 330,
+            "seconds": 0.09,
+            "volume": 0.26
+          },
+          {
+            "wave": "triangle",
+            "from": 635,
+            "to": 830,
+            "seconds": 0.19,
+            "volume": 0.2
+          }
+        ]
+      },
+      {
+        "id": "step",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 175,
+            "to": 101,
+            "seconds": 0.045,
+            "volume": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 110,
+            "to": 83,
+            "seconds": 0.035,
+            "volume": 0.08
+          }
+        ]
+      },
+      {
+        "id": "stamp",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 215,
+            "to": 78,
+            "seconds": 0.08,
+            "volume": 0.36,
+            "noise": 0.19
+          },
+          {
+            "wave": "sine",
+            "from": 152,
+            "to": 85,
+            "seconds": 0.11,
+            "volume": 0.17
+          }
+        ]
+      },
+      {
+        "id": "finale",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 252,
+            "to": 136,
+            "seconds": 0.12,
+            "volume": 0.32
+          },
+          {
+            "wave": "sine",
+            "from": 784,
+            "to": 782,
+            "seconds": 0.16,
+            "volume": 0.23
+          },
+          {
+            "wave": "sine",
+            "from": 1046,
+            "to": 1038,
+            "seconds": 0.32,
+            "volume": 0.16
+          }
+        ]
+      },
+      {
+        "id": "ripples",
+        "recipe": {
+          "wave": "sine",
+          "from": 146,
+          "to": 126,
+          "seconds": 0.46,
+          "volume": 0.09,
+          "noise": 0.45
+        }
+      },
+      {
+        "id": "hang",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 360,
+            "to": 520,
+            "seconds": 0.055,
+            "volume": 0.21
+          },
+          {
+            "wave": "sine",
+            "from": 1180,
+            "to": 1075,
+            "seconds": 0.26,
+            "volume": 0.22
+          }
+        ]
+      },
+      {
+        "id": "rocket",
+        "recipe": {
+          "wave": "triangle",
+          "from": 330,
+          "to": 1380,
+          "seconds": 0.16,
+          "volume": 0.17
+        }
+      },
+      {
+        "id": "bloom",
+        "recipe": {
+          "wave": "triangle",
+          "from": 280,
+          "to": 80,
+          "seconds": 0.22,
+          "volume": 0.25,
+          "noise": 0.34
+        }
+      },
+      {
+        "id": "ledger",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 685,
+            "to": 310,
+            "seconds": 0.04,
+            "volume": 0.24
+          },
+          {
+            "wave": "sine",
+            "from": 390,
+            "to": 215,
+            "seconds": 0.065,
+            "volume": 0.13
+          },
+          {
+            "wave": "triangle",
+            "from": 795,
+            "to": 360,
+            "seconds": 0.055,
+            "volume": 0.23
+          }
+        ]
+      }
+    ]
+  },
+  "music": {
+    "label": "湾口配乐",
+    "rows": [
+      {
+        "id": "opening",
+        "mood": "calm",
+        "seed": "lantern-quay",
+        "tempo": 72,
+        "bars": 4,
+        "volume": 0.6
+      },
+      {
+        "id": "market",
+        "mood": "calm",
+        "seed": "lantern-quay",
+        "tempo": 88,
+        "bars": 4,
+        "volume": 0.6
+      },
+      {
+        "id": "feast",
+        "mood": "triumph",
+        "seed": "lantern-quay",
+        "tempo": 88,
+        "bars": 4,
+        "volume": 0.65
+      }
+    ]
+  }
+}

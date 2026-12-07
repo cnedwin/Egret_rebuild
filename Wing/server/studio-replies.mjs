@@ -3,7 +3,11 @@
  * What the creator is told of what the AI did: which AI wrote the game and why an earlier one did not, what Wing saw
  * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
  */
-import { testsLine } from './game-tests.mjs';
+import { balanceLine, testsLine } from './game-tests.mjs';
+import { readinessLine } from './commercial-readiness.mjs';
+import { reviewLine } from './game-review.mjs';
+import { feelIsThin } from './playtest.mjs';
+import { uiPart } from './ui-design.mjs';
 import { readStudioPlan } from './game-studio.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
@@ -43,7 +47,68 @@ export function playtestLine(playtests = []) {
   const line = last.checkOnly
     ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
     : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
-  return [line, selfPlayLine(last), artLine(last)].filter(Boolean).join('\n');
+  return [line, selfPlayLine(last), feelLine(last), artLine(last), journeyLine(last)].filter(Boolean).join('\n');
+}
+
+/**
+ * How the game answered its player while it played itself, as the creator reads it: feedback effects and sounds a
+ * minute and how much of the screen moved, marked when that is little; empty without a self-play.
+ */
+export function feelLine(playtest) {
+  const feel = playtest?.autoplay?.feel;
+  if (!feel) return '';
+  const moved =
+    typeof feel.moved === 'number'
+      ? `半秒内画面有 ${Math.round(feel.moved * 1000) / 10}% 在动`
+      : '画面变化未测（自动试玩已经结束）';
+  return `- **手感**：自动试玩时每分钟 ${feel.perMinute.feedback} 次动效、${feel.perMinute.sounds} 个音效，${moved}${
+    feelIsThin(feel) ? '（偏少，已告诉 AI）' : ''
+  }`;
+}
+
+/**
+ * What a player's walk through the game found, as the creator reads it: the screens and those with errors, whether
+ * Escape pauses, words left in Chinese once the game is in English, and Continue after a save. Empty without a walk.
+ */
+export function journeyLine(playtest) {
+  const journey = playtest?.journey;
+  if (!journey || journey.skipped) return '';
+  const screens = journey.screens || [];
+  const failing = screens.filter(screen => screen.errors?.length).length;
+  const parts = [
+    screens.length ? `走过 ${screens.length} 个画面${failing ? `（${failing} 个打开时报错）` : ''}` : '',
+    journey.pause?.tried
+      ? journey.pause.opened
+        ? journey.pause.held
+          ? 'Esc 能暂停'
+          : '暂停时游戏没有停下'
+        : 'Esc 不能暂停'
+      : '',
+    journey.language?.to === 'en'
+      ? journey.language.left?.length
+        ? `切到英文后还有 ${journey.language.left.length} 处中文`
+        : '切到英文后没有残留中文'
+      : '',
+    journey.front?.slots?.length
+      ? journey.front.items?.includes('继续') || journey.front.items?.includes('Continue')
+        ? '有存档时标题页能“继续”'
+        : '有存档但标题页没有“继续”'
+      : '自动试玩没有存档',
+    screens.some(screen => screen.reach)
+      ? (() => {
+          const silent = screens.filter(screen => screen.reach && !screen.reach.controls).length;
+          const reached = screens.reduce((sum, screen) => sum + (screen.reach?.controls ?? 0), 0);
+          return `读屏软件能按到 ${reached} 个控件${silent ? `（${silent} 个画面一个也按不到）` : ''}`;
+        })()
+      : '',
+    screens.some(screen => screen.ui)
+      ? uiPart(screens.map(screen => ({ scene: screen.id, findings: screen.ui ?? [] })))
+      : '',
+    journey.phone?.fps !== null && journey.phone?.fps !== undefined
+      ? `手机尺寸已截图，处理器慢 ${journey.phone.slowdown} 倍时每秒 ${journey.phone.fps} 帧${journey.phone.fps < 30 ? '（会卡顿）' : ''}`
+      : ''
+  ].filter(Boolean);
+  return parts.length ? `- **全流程**：${parts.join('，')}` : '';
 }
 
 /**
@@ -82,7 +147,7 @@ export function selfPlayLine(playtest) {
     .join('\n');
 }
 
-const PHASE_NAMES = { plan: '规划', build: '搭建', fix: '修改' };
+const PHASE_NAMES = { plan: '规划', build: '搭建', fix: '修改', review: '评审' };
 
 /**
  * What the reply says the agent worked with, phase by phase, as the agent's own records say (`worked`, from
@@ -314,6 +379,10 @@ export function studioEditReply(edit) {
     `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
     engine,
     testsLine(edit.tests),
+    balanceLine(edit.tests),
+    readinessLine(edit.readiness),
+    edit.releaseNote || '',
+    reviewLine(edit.review),
     playtestLine(edit.playtests)
   ]
     .filter(Boolean)

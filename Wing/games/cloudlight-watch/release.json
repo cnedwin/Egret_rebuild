@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "云灯守望",
+    "en": "Cloudlight Watch"
+  },
+  "summary": {
+    "zh": "在三座浮空岛架炮、引雷，挡住负山鲸，点亮回家的航路。",
+    "en": "Circle three floating isles, arc mortar fire and chain lightning across their paths, and light the shore when the mountainback whale falls."
+  },
+  "description": {
+    "zh": "折帆岬的两条栈道在晶核前交会。你手里的晶砂，够把炮塔架在弯道上，也够先造一座雷塔，等两路敌群相遇时让电弧跳过路口。拖动战场，从另一侧看看哪段路还缺一道防线。\n\n从折帆岬到断潮环，再到长夜灯冠，三座岛共有五十三波来敌。炮弹划过岛沿，炸开地面的密阵；剪翼鳐却能从弹坑上方掠过。用箭塔补上空防，用冰塔拖住前排，让支援塔照出藏在队伍里的折影狐。每座塔都能升到三级，再从两顶塔冠里选定一顶。\n\n终波的护航队散去后，负山鲸的背鳍会越过岛沿。看准它翻甲的时刻，把最后一轮火力留在它前进的路上。鲸沉入云海，全岛岸灯一齐亮起。保住的晶核生命决定一到三星；带着灯芯回工坊，在十二项永久研究中挑一项，再启程守下一座岛。",
+    "en": "At the Cape of Sails, two paths meet just short of the crystal. Set a mortar on the bend and lob shells into the crowd, or build an arc coil where the paths cross and let lightning leap from one column to the next. Drag to circle the island and check the blind side of your defences.\n\nFifty-three waves cross three islands, from the Cape of Sails through Broken Tide to the Night Crown. Shearwing rays glide straight over a mortar barrage. Give the ballista a clear shot, slow the front line with frost, and use a signal tower to expose the veil fox slipping through the ranks. Each of the five tower types has three ranks and a final choice of two crowns.\n\nWhen the last escort falls, a mountainback whale crests the island's edge. Its armour splits at half health. Bring it down short of the crystal and watch the shore lamps flare together as it sinks into the clouds. The crystal's remaining health earns up to three stars. Take your wicks back to the workshop, choose from twelve permanent upgrades, and set out for the next island."
+  },
+  "keywords": {
+    "zh": [
+      "塔防",
+      "浮空岛",
+      "低多边形",
+      "连锁闪电",
+      "防御塔升级",
+      "策略"
+    ],
+    "en": [
+      "tower defence",
+      "floating islands",
+      "low poly",
+      "chain lightning",
+      "tower upgrades",
+      "strategy"
+    ]
+  }
+}

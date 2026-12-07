@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-06",
+  "en": {
+    "title": "Every game made in Egret Wing can be read by a screen reader",
+    "body": "Egret Wing now gives every game the engine's semantic tree, and in a browser page lays it over the canvas for assistive technology. A game's own buttons had been silent to a screen reader, because the engine names only the parts of its views. Wing now makes every button of a game, and its own pause and title buttons, a named control in the tree, placed where it is drawn. A playtest reads the tree on every screen, tells the agent of screens with nothing to press, and the reply says how many controls are reached."
+  },
+  "zh": {
+    "title": "Egret Wing 做的每个游戏都能被读屏软件读到",
+    "body": "现在 Egret Wing 为每个游戏提供引擎的语义树，并在浏览器页面里把它铺在画布上，供辅助技术读取。此前游戏自己的按钮对读屏软件是无声的，因为引擎只为界面视图的部件命名。现在 Wing 把游戏里的每个按钮，以及它自己的暂停和首页按钮，都登记为语义树里有名字的控件，位置与画出的一致。试玩会在每个画面读取语义树，告诉 Agent 哪些画面没有可按的东西，回复也会说明能按到多少个控件。"
+  }
+}

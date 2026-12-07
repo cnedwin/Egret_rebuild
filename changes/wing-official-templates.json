@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "Egret Wing ships five official templates built in its studio",
+    "body": "The templates Egret Wing shipped were small single-scene examples. Wing's official templates are five whole games built in its studio and polished to a template standard: content read from tables, rule and balance tests passing, two languages, a store page and icon, one primary action on each screen, a wow moment, a design in English and Chinese, and a guide in both languages that maps every module and says how to add content. They are Lanterns of the Five, a card battle on a shared match-3 board; Lantern Bay Market, a merge and idle night market; Fogharbor Lamplighter, a survivors-like against hundreds of foes; Tidelight, a sixty-level light-path puzzle with a solver test; and Cloudlight Watch, a 3D tower defence whose every model is built with Wing's modeling kit. The project hub shows them first, with a picture of play, the wow moment and the guide, and a new game of a template's kind reads it as a worked example."
+  },
+  "zh": {
+    "title": "Egret Wing 推出五个由工作室制作的官方模板",
+    "body": "Egret Wing 原先自带的模板只是小型的单场景示例。现在 Wing 的官方模板是工作室完整做出、再打磨到模板标准的五款游戏：内容从数据表读取，规则测试和平衡测试全部通过，中英双语，有商店介绍和图标，每个画面只有一个主操作，有一个惊艳点，设计文档有中英文两个版本，并附中英文导读，说明每个模块以及怎样扩充内容。五个模板是：双方共用一块三消珠盘的卡牌对战《五行照夜》，合成放置经营的夜市《灯湾夜市》，对抗数百敌人的割草幸存者《雾港借火人》，六十关并由求解器测试证明有解的光路解谜《潮光显影》，以及所有模型都用 Wing 建模工具搭成的 3D 塔防《云灯守望》。项目主页把它们排在最前面，显示试玩画面、惊艳点和导读；同类的新游戏会把对应的模板当作范例来读。"
+  }
+}

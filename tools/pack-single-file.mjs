@@ -64,6 +64,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/web/image',
   '@egret/engine/web/input',
   '@egret/engine/web/keyboard',
+  '@egret/engine/web/kit',
   '@egret/engine/web/loop',
   '@egret/engine/web/paragraph',
   '@egret/engine/web/pointer',
