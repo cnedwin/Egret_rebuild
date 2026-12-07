@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-model-look-rebuild",
+  "date": "2026-12-07",
+  "subject": "Cloudlight Watch, Wing/games/cloudlight-watch as shipped on main at 04684d65, with its own extended kit replaced by Wing's modeling kit of PR #706 before the edit.",
+  "question": "Whether Codex, asked through Wing's edit route with the kit and the comparison with the style picture, builds models nearer the style picture than the shipped ones.",
+  "agent": {
+    "name": "OpenAI Codex CLI, through Wing's workbench edit route (/api/projects/<id>/iterate)",
+    "reviewRounds": 1
+  },
+  "request": "按风格图 assets/style.jpg 重做这个游戏里所有在代码里建的 3D 模型 … 玩法、数值、界面、文字和其他文件保持不变。 (the creator's words also named the kit's new calls and that the game's own m.facet and m.instance were gone)",
+  "edit": {
+    "status": 200,
+    "seconds": 2169,
+    "filesChanged": [
+      "src/carving.ts",
+      "src/crownModels.ts",
+      "src/models.ts",
+      "src/specialists.ts",
+      "src/whaleModels.ts",
+      "src/world.ts"
+    ],
+    "ruleTests": "81 passed in 29 files",
+    "selfPlay": "reached the end of the three islands"
+  },
+  "kitUse": {
+    "materialCalls": 64,
+    "rockAndHullCalls": 60,
+    "worldLook": "bloom 0.36, occlusion 0.57, vignette 0.14, saturation 1.04, contrast 1.085"
+  },
+  "measure": {
+    "environment": "Microsoft Edge, headless, Wing's own stage, WebGL2, high quality set after the game started, the same three moments of each self-play",
+    "before": {
+      "models": 18,
+      "kit": 18,
+      "meanParts": 52.389,
+      "meanMeshes": 1.556,
+      "meanTriangles": 366.333,
+      "draws": 74,
+      "withProblems": 0,
+      "problems": {}
+    },
+    "after": {
+      "models": 18,
+      "kit": 18,
+      "meanParts": 35.944,
+      "meanMeshes": 2.778,
+      "meanTriangles": 597.556,
+      "draws": 138,
+      "withProblems": 0,
+      "problems": {}
+    }
+  },
+  "styleComparison": {
+    "before": {
+      "offStyleColours": 6,
+      "see": "verification/wing-model-look-20261207.json"
+    },
+    "after": {
+      "offStyleColours": 2,
+      "offStyle": [
+        {
+          "color": "0xaeebf0",
+          "nearest": "0x2a6b81",
+          "distance": 25.893,
+          "parts": [
+            "ice-needle"
+          ],
+          "models": [
+            "shot-ice"
+          ]
+        },
+        {
+          "color": "0xf5d28e",
+          "nearest": "0xb49a82",
+          "distance": 24.422,
+          "parts": [
+            "菱形箭镞"
+          ],
+          "models": [
+            "tower-arrow"
+          ]
+        }
+      ]
+    }
+  },
+  "observed": [
+    "The island became dark faceted cliffs under moss with a raised stone road, the gate a stone arch, the runner a faceted fox and the armoured enemy a rhino under a red saddle cloth, and the crystals teal facets in bronze holders, nearer the style picture.",
+    "The models are still coarser than the style picture's terraced cliffs and dense detail, and drawn small at the game's distance.",
+    "These are the author's readings of the screenshots and sheets, not measurements."
+  ],
+  "notMeasured": [
+    "A game built from a description, rather than an edit of one.",
+    "Draws and frame rate on a phone."
+  ]
+}
