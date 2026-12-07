@@ -5899,7 +5899,7 @@ export default function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <strong style={{ fontSize: 13.5 }}>
-                            {spec.icon} {spec.name}
+                            {spec.name}
                           </strong>
                           {(spec.categories || []).map((c: string) => (
                             <span key={c} className="cap-badge">
@@ -5968,7 +5968,7 @@ export default function App() {
 
                       {ping?.message ? (
                         <div className={`ping-banner ${ping.ok ? 'ok' : 'err'}`} data-testid={`ping-msg-${spec.id}`}>
-                          {ping.message}
+                          {plainText(ping.message)}
                         </div>
                       ) : (
                         pStatus.checked &&
@@ -6214,7 +6214,7 @@ export default function App() {
                                 }}
                               >
                                 <strong style={{ fontSize: 13.5 }}>
-                                  {cli.icon} {cli.name}
+                                  {cli.name}
                                 </strong>
                                 <span
                                   style={{ fontSize: 11, color: isReady ? '#34d399' : '#94a3b8', whiteSpace: 'nowrap' }}
@@ -6324,7 +6324,7 @@ export default function App() {
                                   className={`ping-banner ${act.ok ? 'ok' : act.installing || act.pinging ? 'ok' : 'err'}`}
                                   data-testid={`cli-msg-${cli.id}`}
                                 >
-                                  {act.message}
+                                  {plainText(act.message)}
                                 </div>
                               )}
                             </div>
@@ -6470,7 +6470,7 @@ export default function App() {
                             <option value="auto">本机 CLI：自动顺位选用已安装项</option>
                             {(byokStatus?.cliCatalog || []).map((c: any) => (
                               <option key={c.id} value={c.id}>
-                                固定指定：{c.icon} {c.name} {c.ready ? '(已安装)' : '(未安装)'}
+                                固定指定：{c.name} {c.ready ? '(已安装)' : '(未安装)'}
                               </option>
                             ))}
                           </select>
