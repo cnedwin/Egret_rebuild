@@ -162,28 +162,5 @@ export function evaluateCoDirectorCards({
     });
   }
 
-  // 5. Genre-specific signature climax suggestions
-  if (mode === 'co-create' || cards.length < 4) {
-    if (project.id === 'catch-the-moon') {
-      pushCard({
-        id: 'cd-moon-evolution',
-        kind: 'co-create',
-        badge: '🎭 玩法升维',
-        title: '加入「双子流星珠」二阶段变速与满月飞鱼谢幕',
-        reason: '在单球预判基础上引入疾速双倍星珠，拉满马戏高潮张力',
-        actionPrompt: '在连顶 2 球后加入更刺激的金色快速星珠，接住触发街机飘字与满月银河飞鱼群跃出谢幕！'
-      });
-    } else if (project.id === 'mist-ferry') {
-      pushCard({
-        id: 'cd-ferry-evolution',
-        kind: 'co-create',
-        badge: '🌊 博弈深化',
-        title: '在航道中央加入可敛息隐身的「青芦苇隐蔽湾」',
-        reason: '赋予玩家“鸣钟引怪 → 驶入芦苇甩脱追踪”的高阶战术博弈',
-        actionPrompt: '在河道中央增加青色芦苇隐蔽湾，渡船驶入时半透明隐身并快速甩脱河灵追踪'
-      });
-    }
-  }
-
   return cards.slice(0, 4);
 }

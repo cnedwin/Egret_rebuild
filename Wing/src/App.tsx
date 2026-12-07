@@ -46,8 +46,7 @@ interface ProjectMeta {
   diskPath?: string;
   isModularTs?: boolean;
   backupCount?: number;
-  /** Of an official template: one of the first, small examples; with a reading guide; with a picture of its play. */
-  starter?: boolean;
+  /** Of an official template: with a reading guide; with a picture of its play. */
   hasGuide?: boolean;
   hasCover?: boolean;
   /** Of an official template: its wow moment, and the skeleton it is the example of. */
@@ -1340,10 +1339,10 @@ export default function App() {
     if (data.builds) setBuilds(data.builds);
     const listed: ProjectMeta[] = data.projects || [];
     if (listed.length && !listed.some(p => p.id === activeIdRef.current)) {
-      // The project the creator opened last, else their latest, else the featured template.
+      // The project the creator opened last, else their latest, else the first template.
       const mine: ProjectMeta[] = data.workspace?.userProjects || [];
       const last = listed.some(p => p.id === data.lastProjectId) ? data.lastProjectId : '';
-      setActiveId(last || mine[0]?.id || listed.find(p => p.isTemplate && !p.starter)?.id || listed[0].id);
+      setActiveId(last || mine[0]?.id || listed.find(p => p.isTemplate)?.id || listed[0].id);
     }
     // The first time Wing opens, the hub shows what Wing found to make games with and how to begin.
     if (!bootedRef.current) {
@@ -1450,7 +1449,7 @@ export default function App() {
         if (project.id === activeId) {
           const next =
             (data.workspace?.userProjects || [])[0]?.id ||
-            (data.projects || []).find((p: ProjectMeta) => p.isTemplate && !p.starter)?.id ||
+            (data.projects || []).find((p: ProjectMeta) => p.isTemplate)?.id ||
             '';
           if (next) setActiveId(next);
         }
@@ -4250,37 +4249,6 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="quick-prompts">
-                  {activeId === 'catch-the-moon' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleSendIterate('满月升空时让发光的银河飞鱼群跃出舞台谢幕！')}
-                      >
-                        满月飞鱼谢幕
-                      </button>
-                      <button type="button" onClick={() => handleSendIterate('把接球容错调宽一点，节奏更惬意')}>
-                        放宽接球判定
-                      </button>
-                    </>
-                  )}
-                  {activeId === 'mist-ferry' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleSendIterate('在河道中央增加青芦苇隐蔽湾，驶入可隐身躲开河灵')}
-                      >
-                        加芦苇隐身湾
-                      </button>
-                      <button type="button" onClick={() => handleSendIterate('水纹预警提前半秒，留出变向反应时间')}>
-                        预警提前半秒
-                      </button>
-                    </>
-                  )}
-                  {/* The same mechanics are not offered to every game: the co-director's desk offers the genes that
-                      fit this one. */}
-                </div>
-
                 <div className="composer-input-row">
                   <textarea
                     data-testid="chat-input"
@@ -4437,8 +4405,7 @@ export default function App() {
 
                     {Object.keys(bundle?.tables || {}).length === 0 ? (
                       <div className="section-card" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        当前单局作品暂未挂载独立配表。可切换至<strong>《星穹铁匠铺 · 商业多场景版》</strong>
-                        体验完整怪物与锻造双配表，或在导播台说“把怪物数值抽成独立配表”。
+                        当前作品暂未挂载独立配表。官方模板都带有完整配表，可以克隆一个来看，或在导播台说“把怪物数值抽成独立配表”。
                       </div>
                     ) : (
                       Object.entries<any>(bundle?.tables || {}).map(([tKey, tVal]) => {

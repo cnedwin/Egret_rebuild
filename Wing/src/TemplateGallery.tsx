@@ -10,7 +10,6 @@ export type TemplateCard = {
   brief?: string;
   mode?: '2d' | '3d';
   aspect?: '16:9' | '9:16';
-  starter?: boolean;
   hasGuide?: boolean;
   hasCover?: boolean;
   wow?: { zh?: string; en?: string };
@@ -89,8 +88,8 @@ function GuideText({ markdown }: { markdown: string }) {
 }
 
 /**
- * The templates of the project hub: Wing's official templates first, each with a picture of its play, its wow
- * moment and its reading guide; then the first, smaller examples Wing shipped.
+ * The templates of the project hub: Wing's official templates, each with a picture of its play, its wow moment
+ * and its reading guide.
  */
 export function TemplateGallery({
   templates,
@@ -104,8 +103,6 @@ export function TemplateGallery({
   onPlay: (id: string) => void;
 }) {
   const [guide, setGuide] = useState<{ title: string; zh: string; en: string; lang: 'zh' | 'en' } | null>(null);
-  const featured = templates.filter(tpl => !tpl.starter);
-  const starters = templates.filter(tpl => tpl.starter);
 
   async function openGuide(tpl: TemplateCard) {
     try {
@@ -143,9 +140,9 @@ export function TemplateGallery({
 
   return (
     <>
-      {featured.length > 0 && (
+      {templates.length > 0 && (
         <div className="hub-grid" data-testid="featured-templates">
-          {featured.map(tpl => (
+          {templates.map(tpl => (
             <div
               key={tpl.id}
               data-testid={`tpl-card-${tpl.id}`}
@@ -182,34 +179,6 @@ export function TemplateGallery({
             </div>
           ))}
         </div>
-      )}
-
-      {starters.length > 0 && (
-        <>
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
-            入门示例：单个场景的小例子，适合看清一种写法
-          </span>
-          <div className="hub-grid">
-            {starters.map(tpl => (
-              <div
-                key={tpl.id}
-                data-testid={`tpl-card-${tpl.id}`}
-                className={`hub-card ${tpl.id === activeId ? 'active-proj' : ''}`}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <strong style={{ fontSize: 13 }}>{tpl.title}</strong>
-                    <span className="cap-badge">{badge(tpl)}</span>
-                  </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    {tpl.subtitle || tpl.brief}
-                  </span>
-                </div>
-                {buttons(tpl)}
-              </div>
-            ))}
-          </div>
-        </>
       )}
 
       {guide && (

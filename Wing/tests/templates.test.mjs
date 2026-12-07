@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Wing's official templates: whole games built in its studio and polished to its template standard, each the example
-// of one of its skeletons. The first templates Wing shipped were small single-scene examples, far from a game a
-// creator would start a commercial one from; they are kept as starter examples after the official templates.
+// of one of its skeletons.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,12 +13,7 @@ import { runGameTests } from '../server/game-tests.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots } from '../server/play-preview.mjs';
 import { gameIcon, readRelease } from '../server/release-kit.mjs';
-import {
-  FEATURED_TEMPLATE_IDS,
-  STARTER_TEMPLATE_IDS,
-  templateCover,
-  templateGuide
-} from '../server/workspace-manager.mjs';
+import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide } from '../server/workspace-manager.mjs';
 
 const games = fileURLToPath(new URL('../games/', import.meta.url));
 const skeletons = fs.readdirSync(fileURLToPath(new URL('../server/skeletons/', import.meta.url)));
@@ -113,7 +107,7 @@ for (const id of FEATURED_TEMPLATE_IDS) {
   });
 }
 
-test('the hub lists the official templates first, with a guide and a cover, then the starter examples', async t => {
+test('the hub lists the official templates, each with a guide and a cover', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-templates-'));
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = home;
@@ -127,13 +121,10 @@ test('the hub lists the official templates first, with a guide and a cover, then
   const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
   assert.deepEqual(
     catalog.templates.map(template => template.id),
-    [...FEATURED_TEMPLATE_IDS, ...STARTER_TEMPLATE_IDS]
+    FEATURED_TEMPLATE_IDS
   );
   for (const template of catalog.templates) {
-    const featured = FEATURED_TEMPLATE_IDS.includes(template.id);
-    assert.equal(template.starter, !featured, template.id);
     assert.equal(template.isTemplate, true, template.id);
-    if (!featured) continue;
     assert.equal(template.hasGuide, true, template.id);
     assert.equal(template.hasCover, true, template.id);
     const cover = await fetch(`${app.url}/api/projects/${template.id}/cover`);
@@ -143,7 +134,11 @@ test('the hub lists the official templates first, with a guide and a cover, then
     assert.match(guide.zh, /^# /);
     assert.match(guide.en, /^# /);
   }
-  assert.equal((await fetch(`${app.url}/api/projects/starforge-saga/cover`)).status, 404);
+  // A game with no picture of its play has no cover.
+  const plain = path.join(home, 'projects', 'plain-game');
+  fs.mkdirSync(plain, { recursive: true });
+  fs.writeFileSync(path.join(plain, 'wing.project.json'), JSON.stringify({ id: 'plain-game', title: 'Plain' }));
+  assert.equal((await fetch(`${app.url}/api/projects/plain-game/cover`)).status, 404);
   // A creator's copy of a template works on the design Wing's studio wrote, in Chinese, as its own design.md.
   const [first] = FEATURED_TEMPLATE_IDS;
   const forked = await (await fetch(`${app.url}/api/projects/${first}/fork`, { method: 'POST', body: '{}' })).json();
