@@ -67,7 +67,8 @@ export function testsSummary(tests) {
     passed: Number(tests.passed) || 0,
     failed: (tests.failed || []).map(failure => ({ name: String(failure?.name ?? failure ?? '') })).slice(0, 20),
     error: tests.error ? String(tests.error) : '',
-    balance: (tests.balance || []).slice(0, 5)
+    balance: (tests.balance || []).slice(0, 5),
+    slices: (tests.slices || []).slice(0, 5)
   };
 }
 
@@ -186,8 +187,8 @@ function readinessOf(dir, record) {
       label: entry.label,
       foundation: Boolean(entry.foundation),
       ok: Boolean(item?.ok),
-      // An item only a playtest judges waits for the next build's playtest.
-      pending: !item && NEEDS_PLAY.has(entry.id),
+      // An item only a playtest judges, or one whose names only a playtest sees, waits for the next build's playtest.
+      pending: Boolean(item?.pending) || (!item && NEEDS_PLAY.has(entry.id)),
       hint: READINESS_HINTS[entry.id] || ''
     };
   });

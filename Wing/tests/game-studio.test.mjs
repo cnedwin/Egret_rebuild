@@ -273,7 +273,10 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   assert.match(task, /every\s+`city-…` takes the model of the slot `city`/);
   assert.match(task, /A name written out in quotes, `wing\.slot3d\('arrow', …\)`, is a slot of\s+its own/);
   assert.match(task, /many times with one name for things that\s+look alike/);
-  assert.match(task, /cannot read one passed in a variable/);
+  assert.match(
+    task,
+    /or take it from a row\s+of tables\.json \(`wing\.slot3d\(unit\.model, …\)`\); Wing reads the name there/
+  );
   assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
   assert.doesNotMatch(task, /The main character, which the creator may replace/);
 });
@@ -3090,13 +3093,13 @@ test("a start the browser's graphics refused is tried once more; a game that fai
     /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
   );
 
-  // A start refused each time is told as it is, with every cause down the chain.
+  // A start refused each time is told as it is, with every cause down the chain and what the browser's graphics are.
   const never = await play(game('graphics-never', 'true'));
   assert.match(
     never.bootError,
-    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
+    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context \| Graphics: Browser \d[\d.]*.*; WebGL2 .+; WebGL .+; WebGPU .+$/
   );
-  assert.equal(never.graphicsRetried, never.bootError, 'tried once more, and no more');
+  assert.ok(never.bootError.startsWith(`${never.graphicsRetried} | Graphics: `), 'tried once more, and no more');
 
   // A game whose own code fails is not tried again.
   const id = game('fails-by-itself', 'false');

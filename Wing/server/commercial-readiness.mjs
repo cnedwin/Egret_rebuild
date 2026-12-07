@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
 import { adviceItems } from './game-quality.mjs';
+import { balanceAdvice } from './game-tests.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
 import { ICON_SLOT, iconFile, readRelease } from './release-kit.mjs';
 
@@ -75,6 +76,68 @@ function hardCodedWords(modules) {
   return { count, seen };
 }
 
+/** A column of a table that names a sound: `sound`, `sfx`, `hitSound`, `hit_sfx`, `cue`, but not `rescue`. */
+const SOUND_COLUMN = /^(?:sounds?|sfx|cues?)$|[-_](?:sounds?|sfx|cues?)$|(?:Sounds?|Sfx|SFX|Cues?)$/;
+
+/**
+ * The names of sounds the rows of a game's tables hold: a word in a column that names a sound (`SOUND_COLUMN`), or a
+ * word anywhere that is one of `defined` (the sounds the game defines or its sound slots replace).
+ */
+function tableSounds(tables, defined) {
+  const found = new Set();
+  const visit = (value, column) => {
+    if (typeof value === 'string') {
+      if (SOUND_COLUMN.test(column) || defined.has(value)) found.add(value);
+    } else if (Array.isArray(value)) value.forEach(inner => visit(inner, column));
+    else if (value && typeof value === 'object') {
+      for (const [key, inner] of Object.entries(value)) visit(inner, key);
+    }
+  };
+  visit(tables, '');
+  return found;
+}
+
+/**
+ * The names the code gives a call (`call`, as `/commercial\.track\(/g`), read from each call's first argument: a name
+ * in quotes, or the names in quotes a condition chooses between (`won ? 'level_win' : 'level_lose'`), are `written`;
+ * a name in a variable, as one read from a table, or built in a template is one of `passed`, the calls whose name only
+ * the tables or a playtest can tell.
+ */
+function calledNames(code, call) {
+  const written = new Set();
+  let passed = 0;
+  for (const match of code.matchAll(call)) {
+    // The first argument: up to its first comma or its end, outside brackets and quotes.
+    let depth = 0;
+    let end = match.index + match[0].length;
+    for (; end < code.length && end < match.index + 400; end++) {
+      const char = code[end];
+      if (`'"\``.includes(char)) {
+        const close = code.indexOf(char, end + 1);
+        if (close < 0) break;
+        end = close;
+      } else if ('([{'.includes(char)) depth++;
+      else if (')]}'.includes(char)) {
+        if (!depth) break;
+        depth--;
+      } else if (char === ',' && !depth) break;
+    }
+    const argument = code.slice(match.index + match[0].length, end).trim();
+    if (!argument) continue;
+    const quoted = /^(['"`])([\w.:-]+)\1$/.exec(argument);
+    const chosen = argument.includes('?')
+      ? [...argument.slice(argument.indexOf('?')).matchAll(/(['"`])([\w.:-]+)\1/g)].map(found => found[2])
+      : [];
+    if (quoted) written.add(quoted[2]);
+    else if (chosen.length) chosen.forEach(name => written.add(name));
+    else passed++;
+  }
+  return { written, passed };
+}
+
+/** A screen that teaches a new player, by its id. */
+const TUTORIAL_SCREEN = /^(?:tutorial|guide|howto|intro|lesson)/i;
+
 /** The items, in the order the creator reads them. */
 export const READINESS_ITEMS = [
   { id: 'languages', label: '中英双语', foundation: true },
@@ -97,9 +160,13 @@ export const READINESS_ITEMS = [
 ];
 
 /**
- * How ready the game in `dir` is, item by item: `{ items: [{ id, label, ok, foundation, saw, fix }], passed, total }`.
- * `known` gives what Wing found elsewhere: `tests` (a run of the rule tests), `designProblems` and `undrawn` (pictures
- * the design lists without a slot), and `shell` (what a playtest's stage reported of the foundation).
+ * How ready the game in `dir` is, item by item: `{ items: [{ id, label, ok, foundation, saw, fix, pending }], passed,
+ * total }`. `known` gives what Wing found elsewhere: `tests` (a run of the rule tests), `designProblems` and `undrawn`
+ * (pictures the design lists without a slot), `shell` (what a playtest's stage reported of the foundation) and
+ * `names` (the names the game used while a playtest played it, `getUsedNames` of the runtime; also read from `shell`).
+ * A game may write a name in quotes or read it from its tables into a variable, as Wing's template standard asks: a
+ * name it used while Wing played it counts as one written in quotes. An item that waits for a playtest to see such
+ * names is `pending`, and not asked for before it.
  */
 export function readiness(dir, known = {}) {
   const modules = sources(dir);
@@ -113,14 +180,34 @@ export function readiness(dir, known = {}) {
     ...rowsOf(readJson(path.join(dir, 'slots.json'), {}).slots)
   ];
   const kinds = kind => slots.filter(slot => slot?.kind === kind || slot?.type === kind).length;
-  const sfxNames = new Set([...code.matchAll(/sfx\.play\(\s*['"`]([\w-]+)['"`]/g)].map(match => match[1]));
+  const shown = known.shell;
+  const names = known.names ?? shown?.names ?? null;
+  // The sounds played by a name in quotes; by a name from the tables when the code plays one from a variable (a
+  // sound the game defines or a slot replaces, or one in a sound column); and those a playtest heard.
+  const played = calledNames(code, /sfx\.play\(/g);
+  const sfxNames = new Set(played.written);
+  if (played.passed) {
+    const defined = new Set([
+      ...[...code.matchAll(/sfx\.define\(\s*['"`]([\w-]+)['"`]/g)].map(match => match[1]),
+      ...slots.flatMap(slot => (Array.isArray(slot?.sounds) ? slot.sounds.map(String) : []))
+    ]);
+    for (const sound of tableSounds(tables, defined)) sfxNames.add(sound);
+  }
+  for (const sound of names?.sounds ?? []) sfxNames.add(String(sound));
   const items = [];
-  const add = (id, ok, saw, fix) => {
+  const add = (id, ok, saw, fix, { pending = false } = {}) => {
     const item = READINESS_ITEMS.find(entry => entry.id === id);
-    items.push({ id, label: item.label, foundation: Boolean(item.foundation), ok: Boolean(ok), saw, fix });
+    items.push({
+      id,
+      label: item.label,
+      foundation: Boolean(item.foundation),
+      ok: Boolean(ok),
+      saw,
+      fix,
+      ...(pending && !ok ? { pending: true } : {})
+    });
   };
 
-  const shown = known.shell;
   const missing = shown?.missingText?.length ?? 0;
   const left = shown?.hanLeft?.length ?? 0;
   add(
@@ -135,11 +222,13 @@ export function readiness(dir, known = {}) {
     }`,
     "Put every word the player reads in tables.json's `strings` table, rows `{ id, zh, en }`, and show it with `wing.text('id', { n })`; keep words out of the view's code. Names and lines of content may stay in data tables, with a column per language."
   );
+  // A front written as `front: { resume }`, or given in a variable (`{ front }`) and seen registered on the stage.
+  const front = /\bfront\s*:\s*(?:true\b|\{)/.test(code) || Boolean(names?.fronts?.length);
   add(
     'front',
-    /\bfront\s*:\s*(?:true\b|\{)/.test(code) || (/\.settings\.open\(/.test(code) && /\.credits\(/.test(code)),
-    /\bfront\s*:\s*(?:true\b|\{)/.test(code)
-      ? 'a screen is registered as the front'
+    front || (/\.settings\.open\(/.test(code) && /\.credits\(/.test(code)),
+    front
+      ? `a screen is registered as the front${names?.fronts?.length ? ` (${names.fronts.slice(0, 2).join(', ')})` : ''}`
       : 'no screen is registered with `front`',
     'Register the title with `{ pause: false, front: { resume } }`: Wing adds Settings and Credits along its foot, and Continue when there is a save. Or put buttons calling `wing.settings.open()` and `wing.credits()` on it.'
   );
@@ -165,10 +254,18 @@ export function readiness(dir, known = {}) {
     `credits has ${rowsOf(tables.credits).length} rows`,
     "Fill tables.json's `credits` table, rows `{ role, name }` (策划、程序、美术、音乐: the creator and the AI that made each), which `wing.credits()` shows."
   );
+  // A tutorial screen registered by a name in quotes, or by a name from a variable that the stage then held.
+  const tutorial =
+    /register\(\s*['"`](?:tutorial|guide|howto|intro|lesson)/i.test(code) ||
+    (names?.scenes ?? []).some(id => TUTORIAL_SCREEN.test(String(id)));
   add(
     'onboarding',
-    /\.hints\(/.test(code) || /register\(\s*['"`](?:tutorial|guide|howto|intro|lesson)/i.test(code),
-    /\.hints\(/.test(code) ? 'shows hints' : 'no hints and no tutorial screen',
+    /\.hints\(/.test(code) || tutorial,
+    /\.hints\(/.test(code)
+      ? 'shows hints'
+      : tutorial
+        ? 'registers a tutorial screen'
+        : 'no hints and no tutorial screen',
     'Teach a new player the controls and the goal as they play: `game.hints([{ action, key, pad, touch }])` on the first screens of play, and a first level or turn that asks one thing at a time.'
   );
   add(
@@ -180,7 +277,7 @@ export function readiness(dir, known = {}) {
   add(
     'sounds',
     sfxNames.size >= 5 || kinds('audio_sfx') >= 3,
-    `${sfxNames.size} distinct sounds played, ${kinds('audio_sfx')} sound slots`,
+    `${sfxNames.size} distinct sounds played${names?.sounds ? ` (${names.sounds.length} heard while Wing played it)` : ''}, ${kinds('audio_sfx')} sound slots`,
     'Give every action, hit, gain, loss and button its sound with `game.sfx.play(name)`, defining new ones with `game.sfx.define` where the built-in names do not fit.'
   );
   // How the game answered its player while it played itself, judged once a playtest has seen it.
@@ -230,11 +327,20 @@ export function readiness(dir, known = {}) {
     tests ? `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing` : 'not run',
     'Write `tests/<system>.test.ts` for the rules of each system and keep them passing (see Tests).'
   );
+  // A measurement of the whole game (`balance`) or of part of it (`slice`); what they leave unmeasured is advice.
+  const whole = tests?.balance ?? [];
+  const slices = tests?.slices ?? [];
+  const policies = [
+    ...new Set(whole.map(entry => entry?.policy).filter(policy => typeof policy === 'string' && policy))
+  ];
+  const balanceTip = balanceAdvice(tests, 'en');
   add(
     'balance',
-    Boolean(tests?.balance?.length),
-    tests?.balance?.length ? `${tests.balance.length} balance measurements` : 'no test prints a balance measurement',
-    "Write a balance test that plays whole runs with the game's own AI over a dozen seeds and asserts design.md's targets, printing what it measured with `t.diagnostic('balance ' + JSON.stringify({ ... }))` (see Tests)."
+    Boolean(whole.length || slices.length),
+    whole.length || slices.length
+      ? `${whole.length} balance measurement${whole.length === 1 ? '' : 's'} of the whole game${policies.length ? ` (policies: ${policies.slice(0, 4).join(', ')})` : ''}, ${slices.length} of slices${balanceTip ? `; advice: ${balanceTip}` : ''}`
+      : 'no test prints a balance measurement',
+    "Write a balance test of the whole game (see Tests): it plays the full content, every stage, level or encounter rather than the first few, over a dozen seeds with two policies of the game's own AI, a strong one and a casual one, and asserts design.md's targets and that the strong policy wins more. It prints a line for each policy with `t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, ... }))`; a test of part of the game prints `slice` in place of `balance`."
   );
   const unwritten = Array.isArray(known.designProblems)
     ? known.designProblems
@@ -267,13 +373,36 @@ export function readiness(dir, known = {}) {
     }; ${icon ? 'an icon' : 'no `icon` slot and no drawn icon'}`,
     'Write release.json for the stores, true to the game as built: `{ "version": "1.0.0", "name": { "zh", "en" }, "summary": { "zh", "en" }, "description": { "zh", "en" }, "keywords": { "zh": [], "en": [] } }`. A summary is one line under 80 characters; a description is a store page of a few short paragraphs: what the player does, what makes the game its own, how much there is to play. Declare an image slot `icon`: the emblem of the game, square, without words, readable at the size of a thumb. Leave the ids of WeChat and Douyin and the link of the store to the creator.'
   );
-  // What the game notes for its maker once players play it: where they begin, win, lose and stop.
-  const noted = new Set([...code.matchAll(/commercial\.track\(\s*['"`]([\w.:-]+)['"`]/g)].map(match => match[1]));
+  // What the game notes for its maker once players play it: where they begin, win, lose and stop. A name may be in
+  // quotes, or in a variable, as one read from a table: a firecracker game noted all ten of its moments through
+  // `wing.commercial.track(event, …)` and read as noting none, until its agent wrote every name out. The moments a
+  // playtest saw the game send count as names in quotes do; before one, a call given its name in a variable waits.
+  const { written, passed } = calledNames(code, /commercial\.track\(/g);
+  const sent = names?.moments && typeof names.moments === 'object' ? Object.keys(names.moments) : null;
+  const noted = new Set([...written, ...(sent ?? [])]);
+  const list = values => values.slice(0, 6).join(', ');
+  const calls =
+    passed === 1 ? '1 call of `wing.commercial.track` gives' : `${passed} calls of \`wing.commercial.track\` give`;
   add(
     'data',
     noted.size >= 3,
-    `${noted.size} moments noted with wing.commercial.track${noted.size ? ` (${[...noted].slice(0, 6).join(', ')})` : ''}`,
-    'Note the moments a publisher reads with `wing.commercial.track(name, { ... })`: a level, run or battle begun, won and lost (`level_start`, `level_win`, `level_lose` with its number, seconds and score), a tutorial step finished, an upgrade or a purchase.'
+    [
+      `${written.size} moments named in quotes in wing.commercial.track${written.size ? ` (${list([...written])})` : ''}`,
+      ...(passed ? [`${calls} the name in a variable`] : []),
+      sent
+        ? sent.length
+          ? `${sent.length} moments sent while Wing played the game (${list(sent)})`
+          : 'no moment sent while Wing played the game'
+        : passed
+          ? 'the moments they send are counted once Wing has played the game'
+          : ''
+    ]
+      .filter(Boolean)
+      .join('; '),
+    passed && sent && sent.length < 3
+      ? `${calls} the moment's name in a variable, and while Wing played the game and the game played itself, it saw ${sent.length ? `only ${list(sent)}` : 'none of them'} sent: Wing counts a name in a variable once it sees it sent. Make the self-play (wing.autoplay) reach the moments a publisher reads, a level, run or battle begun, won and lost, a tutorial step, an upgrade or a purchase, and make sure the calls run there; the names may stay in the tables.`
+      : 'Note the moments a publisher reads with `wing.commercial.track(name, { ... })`: a level, run or battle begun, won and lost (`level_start`, `level_win`, `level_lose` with its number, seconds and score), a tutorial step finished, an upgrade or a purchase. The name may be in quotes or read from a table; Wing counts a name in a variable once it sees the moment sent while it plays the game.',
+    { pending: passed > 0 && !sent }
   );
   // Advice of Wing's quality checks (`game-quality.mjs`): originality and development leftovers, listed after the
   // items and counted in neither `passed` nor `total`.
@@ -283,10 +412,11 @@ export function readiness(dir, known = {}) {
 
 /**
  * The items a run asks for: all of them for a whole game, those of the foundation for a game built in part. Advice is
- * left to the consistency review.
+ * left to the consistency review, and an item that waits for a playtest (`pending`) is not asked for: the agent would
+ * rewrite what Wing has not yet seen work.
  */
 export function readinessWanted(result, { complete = true } = {}) {
-  return result.items.filter(item => !item.ok && !item.advice && (complete || item.foundation));
+  return result.items.filter(item => !item.ok && !item.advice && !item.pending && (complete || item.foundation));
 }
 
 /** What the agent is asked for the items its game lacks. */
@@ -298,10 +428,12 @@ export function readinessPrompt(missing) {
   ].join('\n');
 }
 
-/** The creator's line: how many items the game meets, those it misses, and the advice it has. */
+/** The creator's line: how many items the game meets, those it misses or that wait for a playtest, and its advice. */
 export function readinessLine(result) {
   if (!result) return '';
-  const missing = result.items.filter(item => !item.ok && !item.advice).map(item => item.label);
+  const missing = result.items
+    .filter(item => !item.ok && !item.advice)
+    .map(item => (item.pending ? `${item.label}（待试玩）` : item.label));
   const advice = result.items.filter(item => !item.ok && item.advice).map(item => item.label);
   return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}${
     advice.length ? `；建议检查：${advice.join('、')}` : ''
