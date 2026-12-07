@@ -2710,6 +2710,80 @@ test('a self-play that wins while nothing goes against it is told it may play be
   assert.doesNotMatch(describePlaytest(seen), /It won while/);
 });
 
+// On a Windows runner without a GPU, the first page of a fresh headless Edge to start WebGL2 failed with
+// WEBGL2_START_FAILED in some runs, while the same game started on the next try: a start the browser's graphics refused
+// is tried once more, and the agent is not told its game failed to start. A game that throws its own error is not.
+test("a start the browser's graphics refused is tried once more; a game that fails by itself is not", {
+  skip
+}, async t => {
+  const wing = await startWing(t);
+  const { previewOrigin } = await wing.call('/api/bootstrap');
+  const game = (id, first) => {
+    const dir = path.join(wing.gamesRoot, id);
+    prepareStudioWorkspace({ dir, mode: '2d', brief: id });
+    fs.writeFileSync(
+      path.join(dir, 'wing.project.json'),
+      JSON.stringify({ id, title: id, mode: '2d', width: 960, height: 540, revision: 1 })
+    );
+    fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+    fs.writeFileSync(
+      path.join(dir, 'src', 'main.ts'),
+      [
+        "import { wingPlay } from '@egret/wing/runtime';",
+        // Each start of the page counts itself; the count outlives a reload of the page.
+        "const starts = Number(sessionStorage.getItem('starts') || 0) + 1;",
+        "sessionStorage.setItem('starts', String(starts));",
+        `if (${first}) {`,
+        "  const host = Object.assign(new Error('WEBGL2_START_FAILED: The start of the WebGL2 Host failed.'), {",
+        "    cause: new Error('the browser could not make a WebGL2 context')",
+        '  });',
+        "  throw new Error('ENGINE_START_FAILED: The start of the Engine failed.', { cause: host });",
+        '}',
+        'await wingPlay({',
+        '  width: 960,',
+        '  height: 540,',
+        '  setup(game, wing) {',
+        "    game.text('started', { x: 20, y: 20 });",
+        '    wing.state({ starts });',
+        '  }',
+        '});',
+        ''
+      ].join('\n')
+    );
+    return id;
+  };
+  const play = id =>
+    playtestGame({ url: `${previewOrigin}/stage.html?project=${id}`, outDir: tempDir(t, id), autoplaySeconds: 0 });
+
+  // Its first start refused, its second starts: the playtest goes on, and keeps what refused for the record.
+  const flaky = await play(game('graphics-once', 'starts === 1'));
+  assert.equal(flaky.bootError, '');
+  assert.deepEqual(flaky.errors, [], 'the refused start says nothing of the game');
+  assert.equal(flaky.state.starts, 2);
+  assert.match(
+    flaky.graphicsRetried,
+    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
+  );
+
+  // A start refused each time is told as it is, with every cause down the chain.
+  const never = await play(game('graphics-never', 'true'));
+  assert.match(
+    never.bootError,
+    /^ENGINE_START_FAILED.* \| Cause: WEBGL2_START_FAILED.* \| Cause: the browser could not make a WebGL2 context$/
+  );
+  assert.equal(never.graphicsRetried, never.bootError, 'tried once more, and no more');
+
+  // A game whose own code fails is not tried again.
+  const id = game('fails-by-itself', 'false');
+  fs.writeFileSync(
+    path.join(wing.gamesRoot, id, 'src', 'main.ts'),
+    "throw new Error('the game read a table that is not there');\n"
+  );
+  const broken = await play(id);
+  assert.match(broken.bootError, /the game read a table that is not there/);
+  assert.equal(broken.graphicsRetried, undefined);
+});
+
 // The value each skeleton's own system moves while it plays itself. Each skeleton is a test of its own, so that the
 // parts of the tests that CI runs at once (`scripts/test-shard.mjs`) share them out.
 const SKELETON_MOVES = {

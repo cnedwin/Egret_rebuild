@@ -886,7 +886,15 @@
       if (params.has('rev')) query.set('rev', params.get('rev'));
       await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
     } catch (err) {
-      window.__stageBootError = (err?.message || String(err)) + (err?.cause ? ' | Cause: ' + (err.cause?.message || err.cause) : '');
+      // Every cause down the chain, as an engine error says only that its cause is in `cause`: the innermost names
+      // what refused, as a browser's graphics that did not start.
+      const causes = [];
+      for (let cause = err?.cause, depth = 0; cause && depth < 6; cause = cause?.cause, depth++) {
+        const message = cause?.message || String(cause);
+        const code = cause?.code && !message.includes(cause.code) ? cause.code + ': ' : '';
+        causes.push(' | Cause: ' + code + message);
+      }
+      window.__stageBootError = (err?.message || String(err)) + causes.join('');
       console.error('STAGE_BOOT_ERR:', window.__stageBootError);
       window.parent.postMessage({
         source: 'egret-wing-stage',
