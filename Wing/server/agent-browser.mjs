@@ -55,8 +55,10 @@ export function agentBrowserArgs(profile, platform = process.platform) {
     '--disable-extensions',
     '--disable-background-networking',
     '--disable-sync',
-    // A game's music may start before a player's first press, as it does in Wing's playtests.
+    // A game's music may start before a player's first press, as it does in Wing's playtests, and is not heard: the
+    // creator works at the same machine, and a game the agent plays must not sound from their speakers.
     '--autoplay-policy=no-user-gesture-required',
+    '--mute-audio',
     // WebGL in software where the machine has no graphics card for it.
     '--enable-unsafe-swiftshader',
     'about:blank'

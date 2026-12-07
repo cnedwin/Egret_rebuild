@@ -42,6 +42,8 @@ test('a lent browser answers on this machine only, on a port it chooses, with a 
   assert.ok(args.includes('--user-data-dir=PROFILE'));
   // It reaches this machine only, and keeps Chrome's own sandbox where that can start.
   assert.ok(args.includes('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'));
+  // The creator at the same machine hears nothing of the games it plays.
+  assert.ok(args.includes('--mute-audio'));
   assert.equal(args.includes('--no-sandbox'), false);
   assert.ok(agentBrowserArgs('PROFILE', 'linux').includes('--no-sandbox'));
 });
