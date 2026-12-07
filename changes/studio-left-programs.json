@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "en": {
+    "title": "A made game is kept when a program holds its working folder",
+    "body": "Wing Studio no longer fails a game it has finished when a program the agent left running holds the game's working folder on Windows: the copied folder becomes the game and the folder left behind is cleared later. The agent is now told to stop every program it starts before it replies."
+  },
+  "zh": {
+    "title": "工作文件夹被占用时，做好的游戏不再丢失",
+    "body": "在 Windows 上，如果 AI 留下的程序还占着游戏的工作文件夹，Wing 工作室不再把已经做完的游戏判为失败：复制出的文件夹就是游戏，留下的旧文件夹稍后清理。同时要求 AI 在回复前关掉自己启动的所有程序。"
+  }
+}
