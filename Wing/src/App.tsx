@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
+import { BuildNotices, BuildQueueView, useBuildQueue } from './BuildQueue';
 import type { BuildList, BuildSnapshot } from './BuildPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { ConfirmRequest } from './ConfirmDialog';
@@ -1060,6 +1061,10 @@ export default function App() {
   const [pendingBuilds, setPendingBuilds] = useState<Partial<Record<BuildContext, PendingBuild>>>({});
   const pendingRef = useRef<Partial<Record<BuildContext, PendingBuild>>>({});
   const [buildsOpen, setBuildsOpen] = useState(false);
+  // Every build of this home, across projects, and the notices of those that ended or stopped making progress.
+  const [queueOpen, setQueueOpen] = useState(false);
+  const buildQueue = useBuildQueue(builds);
+  const queueActive = buildQueue.queue?.builds.filter(entry => entry.active).length ?? builds.running.length;
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const closeConfirm = useCallback(() => setConfirmRequest(null), []);
   const [clockNow, setClockNow] = useState(() => Date.now());
@@ -2957,6 +2962,18 @@ export default function App() {
             项目主页
           </button>
 
+          <button
+            type="button"
+            className="tb-button tb-optional"
+            data-testid="open-build-queue"
+            aria-pressed={queueOpen}
+            onClick={() => setQueueOpen(true)}
+            title="这个 Wing 的全部构建：状态、步骤、用时和最新动态"
+          >
+            构建队列
+            {queueActive > 0 && <span className="tb-count">{queueActive}</span>}
+          </button>
+
           <select
             aria-label="切换项目"
             data-testid="project-select"
@@ -3100,6 +3117,17 @@ export default function App() {
                   }}
                 >
                   AI 模型中心
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="popover-item menu-narrow"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setQueueOpen(true);
+                  }}
+                >
+                  构建队列
                 </button>
                 <button
                   type="button"
@@ -7196,6 +7224,7 @@ export default function App() {
           }}
           confirm={setConfirmRequest}
           notify={notify}
+          onOpenQueue={() => setQueueOpen(true)}
           refreshKey={healthKey}
         />
       )}
@@ -7480,6 +7509,33 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {queueOpen && (
+        <BuildQueueView
+          queue={buildQueue.queue}
+          now={clockNow}
+          onClose={() => setQueueOpen(false)}
+          onOpenProject={id => {
+            setActiveId(id);
+            setQueueOpen(false);
+            setProjectHubOpen(false);
+          }}
+          onShowDetails={() => {
+            setQueueOpen(false);
+            setBuildsOpen(true);
+          }}
+        />
+      )}
+
+      <BuildNotices
+        notices={buildQueue.notices}
+        onDismiss={buildQueue.dismiss}
+        onOpenProject={id => {
+          setActiveId(id);
+          setProjectHubOpen(false);
+        }}
+        onOpenQueue={() => setQueueOpen(true)}
+      />
 
       <ConfirmDialog request={confirmRequest} onClose={closeConfirm} />
 

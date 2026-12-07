@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
+import { graphicsInfo, graphicsLine } from './graphics-info.mjs';
 import { collectModels, inspectModels, modelLines } from './model-check.mjs';
 import { uiFindings, uiLines } from './ui-design.mjs';
 
@@ -864,7 +865,13 @@ async function openStage(page, url, { timeoutMs, errors, mark = errors?.length ?
   if (!GRAPHICS_START_FAILED.test(first.bootError)) return first;
   await page.waitForTimeout(1000);
   if (errors) errors.splice(mark);
-  return { ...(await open()), retried: first.bootError };
+  const second = await open();
+  // Refused twice, the start is told with the browser's version, its WebGL renderer and whether WebGPU is there: a
+  // log then tells a machine without graphics, as a CI runner, from a fault of the game.
+  if (GRAPHICS_START_FAILED.test(second.bootError)) {
+    second.bootError += ` | Graphics: ${graphicsLine(await graphicsInfo(page))}`;
+  }
+  return { ...second, retried: first.bootError };
 }
 
 /** How many things of the game's 3D models stand on its stage now: 0 for a 2D game. */

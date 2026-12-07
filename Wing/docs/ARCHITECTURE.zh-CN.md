@@ -27,6 +27,7 @@ Wing/
 │   └── egret-wing-mcp.mjs        # Stdio MCP 入口（供 Cursor / Claude / Codex 接入）
 ├── server/
 │   ├── index.mjs                 # 核心 HTTP + WebSocket + MCP 服务与路由总线
+│   ├── build-queue.mjs           # 这个主目录的全部构建：游戏、状态、步骤、用时和最新动态
 │   ├── workspace-manager.mjs     # 项目主页、母版只读保护与 Copy-on-Write 克隆、快照备份
 │   ├── ts-modular.mjs            # 多文件 TS 脚手架、实时 ES Module 转译、语法门禁与局部 Diff 补丁
 │   ├── asset-pipeline.mjs        # 本地文件拖拽导入（PNG/MP3/Spine 4.x）与 Agent 骨骼合成
@@ -55,6 +56,7 @@ Wing/
 │   ├── engine-knowledge.mjs      # 交给 AI 阅读的引擎文档、指南卡片和示例游戏
 │   ├── gameplay-genes.mjs        # 玩法基因：按适合的游戏类型分类的机制，作为建议提供给创作者
 │   ├── playtest.mjs              # 在无界面的 Edge 或 Chrome 中试玩游戏并截图
+│   ├── graphics-info.mjs         # 浏览器的版本、WebGL 渲染器和 WebGPU，在图形层拒绝启动游戏时报告
 │   ├── kits/model3d.ts           # 每个 3D 游戏带的建模工具，即 src/kit/model3d.ts
 │   ├── model-kit.mjs             # 把建模工具写进 3D 游戏
 │   ├── model-check.mjs           # 检查游戏在代码里建的模型，画成一张设定图，并把游戏和风格图并排放
@@ -68,6 +70,7 @@ Wing/
 ├── src/
 │   ├── App.tsx                   # React 剧场主界面（舞台、副导演台、导播台、项目主页、桌面中心）
 │   ├── ReleasePanel.tsx          # 发布面板里的商店介绍、版本号、图标和平台编号
+│   ├── BuildQueue.tsx            # 跨项目的构建队列，以及构建结束或停滞时的提醒
 │   ├── main.tsx                  # 前端挂载入口
 │   └── styles.css                # 遵循《白鹭引擎 7 视觉规范 v1.0》的深/浅双主题样式表
 ├── public/
@@ -83,7 +86,9 @@ Wing/
 │   └── electron/                 # Electron + electron-builder 双端配置
 ├── scripts/
 │   ├── build-desktop.mjs         # 免 Node 环境单文件 Setup.exe 一键编译打包管线
-│   └── studio-benchmark.mjs      # 用真实 Agent 测量工作区；会消耗它的额度，所以不属于测试
+│   ├── browser-info.mjs          # 输出浏览器的版本、WebGL 渲染器和 WebGPU，供每台 CI 执行机打印
+│   ├── studio-benchmark.mjs      # 用真实 Agent 测量工作区；会消耗它的额度，所以不属于测试
+│   └── templates/                # 官方模板制作流程：打磨、缩小美术、检查和导入（见 README）
 ├── .github/workflows/
 │   └── desktop-release.yml       # GitHub Actions Windows .exe + macOS .dmg 双端发版流水线
 └── tests/
@@ -113,7 +118,7 @@ Wing/
 | | `POST /api/projects/:id/fork` / `open-external` / `rename` | 克隆母版副本、挂载本地磁盘工程、重命名 |
 | | `POST /api/workspace/opened` | 记住最后打开的项目 |
 | 回收站 | `POST /api/projects/:id/delete`、`GET /api/trash`、`POST /api/trash/:entry/restore`、`purge` | 把项目移入回收站、恢复或彻底删除 |
-| 构建 | `GET /api/builds`、`POST /api/builds/:id/stop` | 进行中和已结束的构建；停止一次构建 |
+| 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；这个主目录的全部构建列表 |
 | 体检 | `GET /api/projects/:id/health`、`POST /api/projects/:id/health/check`、`GET /api/health-summary` | 游戏的上线准备、搭建步骤、最近的试玩与评审、商店与玩家数据；项目主页的摘要 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
@@ -411,6 +416,8 @@ Wing 最初自带的模板是几十 KB 的单场景示例，没有测试、美�
 
 每个模板都由 OpenAI Codex CLI 在 Wing 工作室里按第一方书面需求完整做出，每个约三小时，用的是 AI 中心默认的思考强度；之后各做了一轮整理、一轮界面整理，以及按导读核对结果的最后一轮修正。导读和英文版设计文档由 Claude Code 根据模板文件写成。模板暴露出的 Wing 问题都在 Wing 里修好了：修改会带回 Agent 改过的文件夹和槽位，以及删掉的图片；数据表里某一行播放的音效会保留槽位；商店图标保留槽位；需求里写了“经营”的游戏从 `management` 骨架起步；3D 游戏自己搭的模型算作它的美术，不再导出成 `.glb` 放进槽位。
 
+这条流程的脚本放在 `scripts/templates/`，它的 [README](../scripts/templates/README.zh-CN.md) 列出了十个步骤：构建；整理轮和界面轮（`curate-requests.json`，由 `template-polish.mjs` 执行）；独立评审和最终一致性检查；在暂存副本上缩小美术；按标准检查；连同英文设计文档和导读导入游戏（可以先试运行）；加入 `FEATURED_TEMPLATE_IDS`；以及提交拉取请求。
+
 ### 在代码里建的模型
 
 没有 3D 生成服务时，3D 游戏的世界就是 Agent 在代码里建的模型。此前 Codex 把引擎的方块、球、圆柱和圆锥按猜出来的坐标堆在一起，每块都有自己的网格和材质。用 Wing 的检查去看 Codex 在 2026 年 12 月 5 日和 6 日工作室基准测试里做的四款 3D 游戏，51 类模型里有 16 类存在部件悬空、留缝、整个藏在别的部件里或超出三角形预算的问题；一类模型平均有 9.4 个网格，舞台上这些模型合计 1,346 次绘制（[`verification/wing-model-kit-baseline-20261207.json`](../../verification/wing-model-kit-baseline-20261207.json)）。
@@ -426,7 +433,7 @@ Wing 最初自带的模板是几十 KB 的单场景示例，没有测试、美�
 
   几个槽位各用自己的名字显示同一个模型时，只检查一次。Agent 会听到每个问题连同它的部件和改法；模型都没问题时，只听到这一句。
 - **设定图。** Wing 把模型画在一张图里，`6-models.png`：有问题的排在前面，最多十二个，每个从四个方向看，放在它自己 y = 0 的地面上。这张图和试玩的其他图片一起交给 Agent。Wing 还把每个模型的正面和背面各存一张 512 像素见方的图，放在试玩的 `views/` 里，供 3D 服务的命令行工具照着做成正式模型。
-- **浏览器图形层拒绝的启动。** 在没有 GPU 的 Windows 执行机上，全新启动的无头 Edge 里，第一个启动 WebGL2 的页面有时会以 `WEBGL2_START_FAILED` 失败，而同一个游戏再试一次就能启动。试玩遇到这种启动时，会等一秒再试一次，并略去那次失败的消息（`openStage`），第一次的错误记在 `graphicsRetried` 里。游戏自己的错误不会重试；两次都被拒的启动会连同错误链里的每一层原因一起报告，舞台现在会记下这些原因。
+- **浏览器图形层拒绝的启动。** 在没有 GPU 的 Windows 执行机上，全新启动的无头 Edge 里，第一个启动 WebGL2 的页面有时会以 `WEBGL2_START_FAILED` 失败，而同一个游戏再试一次就能启动。试玩遇到这种启动时，会等一秒再试一次，并略去那次失败的消息（`openStage`），第一次的错误记在 `graphicsRetried` 里。游戏自己的错误不会重试；两次都被拒的启动会连同错误链里的每一层原因一起报告，舞台现在会记下这些原因；之后还附上浏览器图形层的情况（`server/graphics-info.mjs`）：浏览器版本，WebGL2 和 WebGL 的渲染器与厂商（浏览器提供 `WEBGL_debug_renderer_info` 时读取未遮蔽的名称），以及 WebGPU 能否拿到适配器。试玩报告和失败的测试显示的就是这条错误。每台 CI 执行机在运行测试之前，也会打印自己浏览器的这些信息（`scripts/browser-info.mjs`）。
 - **风格。** 游戏有风格图时，Wing 在自动试玩中场上模型最多的那一刻截一张图，和风格图并排放进 `5-style.png`，两张图下面各有自己的色板：用 CIELAB 空间里的 k-means 聚出的颜色，按每种颜色在图里所占的比例排开。模型里与风格图每种颜色的距离都超过 24 的颜色（CIELAB，明度按一半计），会画在风格图里离它最近的颜色旁边；Agent 会听到这些颜色以及用到它们的部件和模型，所占面积大的排在前面。Wing 要求 Agent 说出与风格图最要紧的三处差别，涉及颜色、材质、造型、光照和画面里东西的大小，并改掉它们。
 
 方法来自对 Forma 的研究，它是用 Rust 写的面向 AI Agent 的建模引擎（[wrong-nebula/forma](https://github.com/wrong-nebula/forma)，提交 `e2c79480`，版本 0.4.5，GPL-3.0-or-later）：部件互相贴着摆放而不是按数字放，用一张部件接触图做确定性的检查、模型没问题时什么都不说，再把模型的视图交给能看图的 Agent。Wing 是 Apache-2.0，没有使用它的代码；建模工具、检查和设定图都是为 Wing 独立编写的。用同样的需求带着工具再做一遍，把模型的数字和设定图与这里对比，才是这次改动的衡量；这一轮要花 Agent 的额度，还没有做。
@@ -571,6 +578,8 @@ Wing 的玩法基因（`server/gameplay-genes.mjs`）是能加深游戏的机制
 
 - **构建**（`server/build-jobs.mjs`）。每个调用 AI 的请求都是一次构建：新游戏（`create`）、修改（`edit`）、分步创作的一步（`guided`）和修复舞台报错（`heal`）。工作台给请求一个 `buildId`；构建进行时服务器一直记着它，所以刷新后、另一个窗口里或项目主页上都能看到。构建的工作在各次等待之间带着它（`AsyncLocalStorage`）：每条进度都记到它自己的构建上，按阶段归入准备、规划、搭建、检查与测试、试玩、评审与打磨、完成（`stageOf`）：规划的一轮属于规划，搭建步骤属于搭建，评审属于评审与打磨，修改属于要求修改的那个阶段。工作室的步骤进度带着这是第几步、所有步骤的标题，以及这次要搭建几步（`through`）。构建按已完成步骤的速度估计剩下的时间（`remainingMinutes`）；第二步开始之前，给出这台电脑上同类构建最近五次的平均用时。每一轮都写明是哪个 Agent、用的模型和思考强度，并保留 Agent 自己的说明和计划（最近八条）。构建的变化以 `build-updated` 告诉每个打开的工作台（阶段、步骤或状态变化时立即发送；Agent 只在写字时最多每秒两次），并连同最近结束的三十次存进 `<home>/builds.json`；Wing 关闭时还在进行的构建，下次打开时标为中断。同一个项目同时只有一个构建（`BuildBusy`，409 `BUILD_RUNNING`），正在构建的项目不能删除。
 - **停止。** `POST /api/builds/:id/stop` 中止构建：它运行的 Agent 连同 Agent 启动的进程一起结束（Windows 上结束它的进程树和作业，其他系统上结束它的进程组，见 [Agent 启动的进程](#agent-启动的进程)），工作在下一步停下（`throwIfStopped`：在每一轮、每次试玩和评审的前后，以及任何替代方案之前）。不再尝试其他 Agent，也不会用离线模板代替；新游戏不会创建，它的工作文件夹被删除；修改则保持游戏开始前的样子。请求以 409 `BUILD_STOPPED` 作答。通过 API 调用的模型会把进行中的请求做完，但它的回答不会被使用。
+- **构建队列**（`server/build-queue.mjs`、`src/BuildQueue.tsx`）。2026-12-07 同时构建了六款游戏，每款两到四个小时，创作者只能不断询问进度，手动翻看 `builds.json` 和日志。构建队列在一个视图里列出这个 Wing 主目录的全部构建，从顶栏的「构建队列」和项目主页都能打开：游戏名，还没有项目时显示需求的标题；状态；阶段和第 `x/y` 步及这一步的标题；已用时间，以及按已完成步骤的速度（没有时按这台电脑上同类构建的用时）估计的剩余时间；Agent 最新的说明；以及打开游戏的按钮。数据来自 `GET /api/build-queue`，进行中的构建排在前面。正在进行、但二十分钟没有任何进度的构建显示为没有进展（`STALL_MINUTES`）；队列不认识的状态（例如以后的 Wing 加入的暂停）按原名显示。事件流报告构建有变化时，视图会重新读取队列，最多每两秒一次；有构建进行时，每十五秒也读一次。
+- **提醒。** 工作台看到正在进行的构建完成、失败、没有进展、暂停、中断，或进入它不认识的状态时，会在角落里显示一条提醒，可以直接打开游戏或构建队列；创作者自己停止的构建不提醒。工作台不在前台时，提醒还会作为系统通知发出：在 Electron 桌面版里经由主进程（`desktop/electron/preload.cjs`），在 Tauri 桌面版里经由通知插件（`desktop/tauri/capabilities/default.json` 允许工作台页面使用它），在浏览器里经由 Notification API；浏览器的通知权限只询问一次，在第一个构建开始时，或由创作者在构建队列里点按钮询问。同一个浏览器的多个页面，对同一个构建状态只发一次系统通知。
 - **游戏体检**（`server/game-health.mjs`）。工作室构建把发现的情况存进游戏的 `.wing/health.json`：各阶段用的 Agent、模型和思考强度，规则测试，最近一次试玩（系统、手机帧率、每个画面的界面问题、手感）以及供上线准备读取的舞台报告，还有评审的结论、问题和复核。没有评审或试玩的修改，保留上一次构建的这些结果。评审给每个问题写一行英文给搭建的 Agent，再写一行简短的中文给创作者（`zh`）。`GET /api/projects/:id/health` 用保存的结果，从游戏文件重新读出上线准备，逐项给出要求；只有试玩能判断的三项等待下一次试玩。`POST …/health/check` 重新运行规则测试；模板的结果只显示、不保存。体检还包括计划里的搭建步骤、各个商店还缺什么以及玩家数据。`GET /api/health-summary` 给项目主页提供每个游戏的搭建步骤、上线准备、待解决的评审问题和上次构建时间。
 - **回收站。** 删除会把工作区里的项目连同快照移到 `<home>/trash/<entry>/project`；从磁盘其他位置打开的项目只从列表里移除。每一项保留 30 天（`TRASH_DAYS`），可以恢复到原来的位置（那里已经有同名项目时拒绝），也可以彻底删除。删除和彻底删除之前，工作台都会先确认。
 - **找到的 AI 和服务**（`server/ai-services.mjs`）。「AI 模型中心」的状态带有 `services`：写游戏的 AI、作为备用的主模型，以及图片、3D 模型、配音和音乐服务，每一项是 `ok`、`warn`、`optional` 或 `missing`，写明用的是什么，缺少时游戏会怎样。「3D 模型」一行按「AI 模型中心」选的方式说明：游戏做好后自动生成模型的云端服务、创作者在美术面板逐个槽位调用的服务命令行工具，或 Agent 在代码里建的模型；没有服务生成模型时，3D 游戏保留的也是这些代码里的模型。有本机 Agent 写游戏时，主模型是可选的；只有在没有任何 AI 能写游戏，或主模型测试没有通过时，副导演台才会提醒。
