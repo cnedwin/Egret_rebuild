@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "一响千门",
+    "en": "A Thousand Doors"
+  },
+  "summary": {
+    "zh": "除夕守在庙会门前，借一道牌坊弹足三十二响，让一排纸年兽翻上天。",
+    "en": "Hold the New Year's Eve gate. Bank a firecracker through thirty-two chimes and send a row of paper beasts flying."
+  },
+  "description": {
+    "zh": "除夕夜，缀禾手里的第一支竹已经点好。拖出一道金线，松手把爆竹送进缝灯巷的木牌坊。梆声随每次回弹升高，第三十二响一落，礼花便沿整排妖阵炸开。\n\n一夜十五波，每过一波从三张花签里留下一张。十种基础竹各有脾性，能追敌、分瓣、穿阵。凑齐一对满级搭档，看两道引火在空中合成新竹。六种合花各有花式，第一次发射会同时点亮街边十二盏灯。每五波有一头披甲年兽压门，误放一只，也要拿门火来还。\n\n守到天明，把最后一签放成谢幕花。门火若熄，本局挣下的赏钱也能带回花坊。请闻梆或绒灯婆婆来守下一夜，学四门各有两级的手艺，再到翻花埠试试从右边起响。支持竖屏触控、键盘、手柄、中英切换和存档续局。开启「减少动态效果」后，纸兽留在原位淡出，合花以静止双纹显形，新竹首发仍会点亮全街。",
+    "en": "On New Year's Eve, Zhuihe stands at the gate with a lit firecracker. Drag out a golden aim line and release into the wooden arch of Lantern Stitch Lane. Each rebound sounds a higher note. At the thirty-second chime, fireworks sweep across a whole row of paper beasts.\n\nHold the gate for fifteen waves. After each one, keep one of three illustrated slips. Ten base firecrackers can chase, split or pierce. Raise two matching partners to full strength and watch their fuses twist into one of six new firecrackers. Its first shot lights all twelve lanterns at once. An armored beast arrives every fifth wave. Anything that crosses the threshold costs you gate fire.\n\nAt dawn, set off your final slip as a curtain call. Even if the gate goes dark, you keep the coins you earned. Spend them in the workshop to invite another of the three keepers, learn two ranks in each of four crafts, or open Blossom Quay and take the thirty-two-chime shot from the right. Play in portrait with touch, keyboard or gamepad, switch between Chinese and English, and continue from a save. With reduced motion on, paper beasts fade in place and two still fuse patterns reveal your creation. Its first shot still lights the whole street."
+  },
+  "keywords": {
+    "zh": [
+      "物理弹射",
+      "除夕庙会",
+      "年画剪纸",
+      "花签构筑",
+      "爆竹合成",
+      "竖屏游戏"
+    ],
+    "en": [
+      "physics ricochet",
+      "Lunar New Year",
+      "paper-cut art",
+      "roguelite",
+      "firecracker fusion",
+      "portrait arcade"
+    ]
+  }
+}

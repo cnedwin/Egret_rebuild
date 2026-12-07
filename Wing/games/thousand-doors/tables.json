@@ -1,0 +1,2471 @@
+{
+  "runRules": {
+    "label": "守夜规矩",
+    "rows": [
+      {
+        "id": "eve",
+        "originX": 225,
+        "originY": 690,
+        "speed": 680,
+        "maxSpeed": 840,
+        "radius": 6,
+        "maxAngle": 68,
+        "shotSeconds": 5,
+        "ammo": 3,
+        "gateHp": 6,
+        "gateRow": 9,
+        "columnX": [
+          105,
+          153,
+          201,
+          249,
+          297,
+          345
+        ],
+        "rowY": 152,
+        "rowPitch": 54,
+        "enemyRadius": 19,
+        "openingPurse": 30,
+        "waveReward": 3,
+        "victoryReward": 15,
+        "step": 0.008333333333333333,
+        "dragThreshold": 12,
+        "keyAngle": 2,
+        "heldAnglePerSecond": 70,
+        "previewReflections": 2,
+        "maxBounces": 32,
+        "defaultHero": "he",
+        "defaultArena": "lane",
+        "corridorSlope": 0.19,
+        "corridorCooldown": 3,
+        "salvoBonus": 12,
+        "limitTubes": 4,
+        "maxTubeLevel": 3,
+        "levelDamage": 1,
+        "draftSize": 3,
+        "aimLength": 360,
+        "thumbAnchor": 64,
+        "thumbStart": 4,
+        "thumbLearnAngle": 0.5,
+        "bouncePitchSteps": 24,
+        "signature": {
+          "sweep": 0.3,
+          "rise": 0.23,
+          "apexUntil": 0.82,
+          "fall": 0.34,
+          "firstCrown": 0.84,
+          "saluteEnd": 1.8,
+          "fullWicks": 1.12,
+          "weave": 1.2,
+          "reveal": 0.4,
+          "display": 0.76
+        },
+        "aimErrorPeriod": 4,
+        "aimErrorDegrees": 6,
+        "noviceTargets": 3
+      }
+    ]
+  },
+  "arenas": {
+    "label": "灯市",
+    "rows": [
+      {
+        "id": "lane",
+        "zh": "缝灯巷",
+        "en": "Lantern Stitch Lane",
+        "slot": "bg-alley",
+        "price": 4,
+        "left": 17,
+        "right": 433,
+        "top": 121,
+        "drain": 725,
+        "lights": [
+          {
+            "x": 53,
+            "y": 225
+          },
+          {
+            "x": 110,
+            "y": 241
+          },
+          {
+            "x": 163,
+            "y": 221
+          },
+          {
+            "x": 291,
+            "y": 225
+          },
+          {
+            "x": 342,
+            "y": 242
+          },
+          {
+            "x": 400,
+            "y": 223
+          },
+          {
+            "x": 32,
+            "y": 248
+          },
+          {
+            "x": 419,
+            "y": 260
+          },
+          {
+            "x": 47,
+            "y": 477
+          },
+          {
+            "x": 403,
+            "y": 468
+          },
+          {
+            "x": 131,
+            "y": 366
+          },
+          {
+            "x": 325,
+            "y": 322
+          }
+        ],
+        "rotor": {
+          "x": 226,
+          "y": 444,
+          "width": 76,
+          "height": 16,
+          "baseDegPerSecond": 48,
+          "initialAngle": 0
+        },
+        "arch": {
+          "x": 335,
+          "y": 224,
+          "width": 64,
+          "height": 16,
+          "angle": 22
+        },
+        "corridor": {
+          "left": 18,
+          "right": 74,
+          "top": 280,
+          "bottom": 580,
+          "entryX": 46,
+          "entryY": 582,
+          "entryWidth": 32,
+          "direction": 1,
+          "wallThickness": 16
+        },
+        "obstacles": [
+          {
+            "id": "west-lamp",
+            "kind": "lantern",
+            "x": 131,
+            "y": 366
+          },
+          {
+            "id": "east-lamp",
+            "kind": "lantern",
+            "x": 325,
+            "y": 322
+          },
+          {
+            "id": "post",
+            "kind": "post",
+            "x": 280,
+            "y": 535
+          }
+        ],
+        "descriptionZh": "左坊口入廊，灯间一桩。",
+        "descriptionEn": "Left-hand entry, one post between the lanterns."
+      },
+      {
+        "id": "quay",
+        "zh": "翻花埠",
+        "en": "Blossom Quay",
+        "slot": "bg-quay",
+        "price": 48,
+        "left": 17,
+        "right": 433,
+        "top": 121,
+        "drain": 725,
+        "lights": [
+          {
+            "x": 50,
+            "y": 226
+          },
+          {
+            "x": 106,
+            "y": 245
+          },
+          {
+            "x": 164,
+            "y": 223
+          },
+          {
+            "x": 285,
+            "y": 223
+          },
+          {
+            "x": 349,
+            "y": 242
+          },
+          {
+            "x": 402,
+            "y": 227
+          },
+          {
+            "x": 32,
+            "y": 267
+          },
+          {
+            "x": 418,
+            "y": 243
+          },
+          {
+            "x": 50,
+            "y": 455
+          },
+          {
+            "x": 403,
+            "y": 468
+          },
+          {
+            "x": 112,
+            "y": 310
+          },
+          {
+            "x": 315,
+            "y": 390
+          }
+        ],
+        "rotor": {
+          "x": 223,
+          "y": 363,
+          "width": 76,
+          "height": 16,
+          "baseDegPerSecond": -60,
+          "initialAngle": 0
+        },
+        "arch": {
+          "x": 120,
+          "y": 225,
+          "width": 64,
+          "height": 16,
+          "angle": -22
+        },
+        "corridor": {
+          "left": 376,
+          "right": 432,
+          "top": 280,
+          "bottom": 580,
+          "entryX": 404,
+          "entryY": 582,
+          "entryWidth": 32,
+          "direction": -1,
+          "wallThickness": 16
+        },
+        "obstacles": [
+          {
+            "id": "west-lamp",
+            "kind": "lantern",
+            "x": 112,
+            "y": 310
+          },
+          {
+            "id": "east-lamp",
+            "kind": "lantern",
+            "x": 315,
+            "y": 390
+          },
+          {
+            "id": "west-post",
+            "kind": "post",
+            "x": 115,
+            "y": 490
+          },
+          {
+            "id": "east-post",
+            "kind": "post",
+            "x": 335,
+            "y": 536
+          }
+        ],
+        "descriptionZh": "右坊口入廊，双桩分守两岸。",
+        "descriptionEn": "Right-hand entry, two posts guard the wharf."
+      }
+    ]
+  },
+  "mechanisms": {
+    "label": "坊间机关",
+    "rows": [
+      {
+        "id": "lantern",
+        "zh": "福灯",
+        "en": "Wish lantern",
+        "speedScale": 1.06,
+        "radius": 19
+      },
+      {
+        "id": "post",
+        "zh": "木桩",
+        "en": "Wood post",
+        "speedScale": 1,
+        "radius": 16
+      },
+      {
+        "id": "rotor",
+        "zh": "销花风车",
+        "en": "Pinned pinwheel",
+        "speedScale": 1,
+        "boostDegPerSecond": 18,
+        "decaySeconds": 0.8
+      },
+      {
+        "id": "arch",
+        "zh": "响坊",
+        "en": "Resonant arch",
+        "speedScale": 1
+      }
+    ]
+  },
+  "heroes": {
+    "label": "守灯人",
+    "rows": [
+      {
+        "id": "he",
+        "zh": "缀禾",
+        "en": "Zhuihe",
+        "price": 8,
+        "tube": "twin",
+        "slot": "hero-he"
+      },
+      {
+        "id": "bang",
+        "zh": "闻梆",
+        "en": "Wenbang",
+        "price": 38,
+        "tube": "whistle",
+        "slot": "hero-bang"
+      },
+      {
+        "id": "rong",
+        "zh": "绒灯婆婆",
+        "en": "Granny Rong",
+        "price": 65,
+        "tube": "bloom",
+        "slot": "hero-rong"
+      }
+    ]
+  },
+  "firecrackers": {
+    "label": "爆竹谱",
+    "rows": [
+      {
+        "id": "twin",
+        "zh": "双节跳",
+        "en": "Twin Skip",
+        "slot": "tube-twin",
+        "damage": 3,
+        "children": 2,
+        "childAngle": 22,
+        "childDamageScale": 0.6,
+        "inkPattern": "twin"
+      },
+      {
+        "id": "whistle",
+        "zh": "寻檐哨",
+        "en": "Eaves Whistle",
+        "slot": "tube-whistle",
+        "damage": 3,
+        "children": 0,
+        "seekRadius": 140,
+        "turnDegrees": 65,
+        "inkPattern": "whistle"
+      },
+      {
+        "id": "bloom",
+        "zh": "团锦花",
+        "en": "Brocade Bloom",
+        "slot": "tube-bloom",
+        "damage": 3,
+        "children": 0,
+        "blastRadius": 62,
+        "inkPattern": "bloom"
+      },
+      {
+        "id": "snap",
+        "zh": "石榴摔",
+        "en": "Garnet Snap",
+        "slot": "tube-snap",
+        "damage": 3,
+        "children": 0,
+        "pierceTargets": 3,
+        "inkPattern": "snap"
+      },
+      {
+        "id": "bead",
+        "zh": "算珠串",
+        "en": "Abacus Strand",
+        "slot": "tube-bead",
+        "damage": 2,
+        "children": 0,
+        "bouncesPerBead": 4,
+        "maxBeads": 4,
+        "inkPattern": "bead"
+      },
+      {
+        "id": "spool",
+        "zh": "回梭子",
+        "en": "Shuttle Spool",
+        "slot": "tube-spool",
+        "damage": 4,
+        "children": 0,
+        "returns": 1,
+        "inkPattern": "spool"
+      },
+      {
+        "id": "rattle",
+        "zh": "空鼓芯",
+        "en": "Hollow Drum",
+        "slot": "tube-rattle",
+        "damage": 3,
+        "children": 0,
+        "echoDelay": 0.22,
+        "echoDamage": 2,
+        "echoColumns": 1,
+        "inkPattern": "rattle"
+      },
+      {
+        "id": "seal",
+        "zh": "朱砂印",
+        "en": "Cinnabar Seal",
+        "slot": "tube-seal",
+        "damage": 3,
+        "children": 0,
+        "stripArmor": 3,
+        "bareBonus": 1,
+        "inkPattern": "seal"
+      },
+      {
+        "id": "tassel",
+        "zh": "垂穗星",
+        "en": "Tassel Star",
+        "slot": "tube-tassel",
+        "damage": 4,
+        "children": 0,
+        "falls": 2,
+        "fallScale": 0.5,
+        "inkPattern": "tassel"
+      },
+      {
+        "id": "wick",
+        "zh": "走马捻",
+        "en": "Lantern Wick",
+        "slot": "tube-wick",
+        "damage": 3,
+        "children": 0,
+        "chainRadius": 75,
+        "chainScale": 0.75,
+        "chainJumps": 2,
+        "inkPattern": "wick"
+      }
+    ]
+  },
+  "evolvedFirecrackers": {
+    "label": "进化爆竹",
+    "rows": [
+      {
+        "id": "canopy",
+        "zh": "百瓣天棚",
+        "en": "Hundred-Petal Canopy",
+        "slot": "evo-canopy",
+        "damage": 7,
+        "children": 4,
+        "childAngle": 48,
+        "childDamage": 4,
+        "childBlastRadius": 45,
+        "lampColor": 16757318,
+        "descriptionZh": "中心伤 7，四瓣各在半径 45 炸 4。",
+        "descriptionEn": "Hit for 7. Four petals each burst for 4 within 45.",
+        "inkPattern": "canopy"
+      },
+      {
+        "id": "needle",
+        "zh": "穿檐金线",
+        "en": "Golden Eave Thread",
+        "slot": "evo-needle",
+        "damage": 6,
+        "children": 0,
+        "turnDegrees": 100,
+        "seekRadius": 900,
+        "pierceTargets": 4,
+        "lampColor": 16772805,
+        "descriptionZh": "每秒转向 100°，贯穿四只不同纸妖，各伤 6。",
+        "descriptionEn": "Turn up to 100°/s. Pierce four different foes for 6 each.",
+        "inkPattern": "needle"
+      },
+      {
+        "id": "tally",
+        "zh": "满盘响玉",
+        "en": "Counting Jade",
+        "slot": "evo-tally",
+        "damage": 6,
+        "children": 0,
+        "bouncesPerBead": 2,
+        "maxBeads": 6,
+        "returns": 1,
+        "lampColor": 16761431,
+        "descriptionZh": "每两弹蓄一珠，最多加 6，去回各打一个目标。",
+        "descriptionEn": "Gain 1 per two bounces, up to 6. Hit once in each direction.",
+        "inkPattern": "tally"
+      },
+      {
+        "id": "bell",
+        "zh": "开岁铜钟",
+        "en": "New Year Bell",
+        "slot": "evo-bell",
+        "damage": 7,
+        "children": 0,
+        "stripArmor": 8,
+        "bareBonus": 0,
+        "blastRadius": 82,
+        "echoDelay": 0.22,
+        "echoRadius": 82,
+        "echoDamage": 3,
+        "lampColor": 16091742,
+        "descriptionZh": "先剥中心 8 甲，半径 82 伤 7，0.22 秒后同圈再伤 3。",
+        "descriptionEn": "Strip 8 armor at center. Ring for 7 within 82, then 3 after 0.22 s.",
+        "inkPattern": "bell"
+      },
+      {
+        "id": "curtain",
+        "zh": "千丝灯瀑",
+        "en": "Thousand-Strand Falls",
+        "slot": "evo-curtain",
+        "damage": 6,
+        "children": 0,
+        "fallColumns": 3,
+        "fallTargetsPerColumn": 2,
+        "fallDamage": 6,
+        "lampColor": 16750437,
+        "descriptionZh": "三列垂穗，每列最靠门的两只各伤 6。",
+        "descriptionEn": "Rain across three columns. Hit the two closest to the gate in each for 6.",
+        "inkPattern": "curtain"
+      },
+      {
+        "id": "braid",
+        "zh": "并蒂流星",
+        "en": "Braided Stars",
+        "slot": "evo-braid",
+        "damage": 7,
+        "children": 2,
+        "childAngle": 32,
+        "turnDegrees": 240,
+        "forkRadius": 160,
+        "forkDamage": 5,
+        "lampColor": 16763530,
+        "descriptionZh": "中心伤 7，两枚火梭各追 160 内的不同邻敌，各伤 5。",
+        "descriptionEn": "Hit for 7. Two shuttles seek different foes within 160 for 5 each.",
+        "inkPattern": "braid"
+      }
+    ]
+  },
+  "recipes": {
+    "label": "合花配方",
+    "rows": [
+      {
+        "id": "r1",
+        "a": "twin",
+        "b": "bloom",
+        "result": "canopy",
+        "zh": "百瓣天棚",
+        "en": "Hundred-Petal Canopy"
+      },
+      {
+        "id": "r2",
+        "a": "whistle",
+        "b": "snap",
+        "result": "needle",
+        "zh": "穿檐金线",
+        "en": "Golden Eave Thread"
+      },
+      {
+        "id": "r3",
+        "a": "bead",
+        "b": "spool",
+        "result": "tally",
+        "zh": "满盘响玉",
+        "en": "Counting Jade"
+      },
+      {
+        "id": "r4",
+        "a": "rattle",
+        "b": "seal",
+        "result": "bell",
+        "zh": "开岁铜钟",
+        "en": "New Year Bell"
+      },
+      {
+        "id": "r5",
+        "a": "tassel",
+        "b": "wick",
+        "result": "curtain",
+        "zh": "千丝灯瀑",
+        "en": "Thousand-Strand Falls"
+      },
+      {
+        "id": "r6",
+        "a": "twin",
+        "b": "whistle",
+        "result": "braid",
+        "zh": "并蒂流星",
+        "en": "Braided Stars"
+      }
+    ]
+  },
+  "enemies": {
+    "label": "纸兽谱",
+    "rows": [
+      {
+        "id": "J",
+        "zh": "角签仔",
+        "en": "Corner Imp",
+        "slot": "imp-j",
+        "hp": 2,
+        "armor": 0,
+        "breach": 1,
+        "bounty": 1,
+        "hideFullHealth": true
+      },
+      {
+        "id": "X",
+        "zh": "折脚巡",
+        "en": "Crooked Scout",
+        "slot": "imp-x",
+        "hp": 3,
+        "armor": 0,
+        "breach": 1,
+        "bounty": 1,
+        "action": "step",
+        "period": 2
+      },
+      {
+        "id": "S",
+        "zh": "蓑纸背",
+        "en": "Paper Mantle",
+        "slot": "imp-s",
+        "hp": 4,
+        "armor": 2,
+        "breach": 1,
+        "bounty": 1
+      },
+      {
+        "id": "G",
+        "zh": "梆肚郎",
+        "en": "Clapper Belly",
+        "slot": "imp-g",
+        "hp": 4,
+        "armor": 0,
+        "breach": 1,
+        "bounty": 1,
+        "action": "guard",
+        "period": 2,
+        "armorGift": 1,
+        "armorLimit": 3
+      },
+      {
+        "id": "L",
+        "zh": "提线婶",
+        "en": "Thread Mender",
+        "slot": "imp-l",
+        "hp": 3,
+        "armor": 0,
+        "breach": 1,
+        "bounty": 1,
+        "action": "heal",
+        "period": 2,
+        "healAmount": 1,
+        "healRange": 1
+      },
+      {
+        "id": "T",
+        "zh": "拓门童",
+        "en": "Doorprint Child",
+        "slot": "imp-t",
+        "hp": 5,
+        "armor": 0,
+        "breach": 1,
+        "bounty": 1,
+        "foldReduction": 2
+      }
+    ]
+  },
+  "bosses": {
+    "label": "岁兽甲阵",
+    "rows": [
+      {
+        "id": "B5",
+        "zh": "卸匾岁",
+        "en": "Fallen Plaque",
+        "slot": "boss-plaque",
+        "hp": 26,
+        "armor": 8,
+        "breach": 3,
+        "bounty": 8,
+        "action": "step",
+        "period": 2,
+        "returnRow": 5,
+        "exposedDamage": 2
+      },
+      {
+        "id": "B10",
+        "zh": "百褶岁",
+        "en": "Hundredfold Year",
+        "slot": "boss-pleat",
+        "hp": 42,
+        "armor": 12,
+        "breach": 3,
+        "bounty": 8,
+        "returnRow": 5,
+        "action": "summon",
+        "period": 3,
+        "summonKind": "J",
+        "summonCount": 2,
+        "summonRow": 0,
+        "omenZh": "双褶将开",
+        "omenEn": "Two folds opening",
+        "castZh": "纸角出褶",
+        "castEn": "Imps unfolded",
+        "brokenZh": "断褶停召",
+        "brokenEn": "Folds torn"
+      },
+      {
+        "id": "B15",
+        "zh": "合门岁",
+        "en": "Ringkeeper Year",
+        "slot": "boss-ring",
+        "hp": 60,
+        "armor": 16,
+        "breach": 3,
+        "bounty": 8,
+        "returnRow": 5,
+        "action": "ward",
+        "period": 3,
+        "wardCount": 2,
+        "armorGift": 2,
+        "reforgeAt": 0.5,
+        "reforgeArmor": 4,
+        "omenZh": "双列门印",
+        "omenEn": "Two warded files",
+        "castZh": "门印披甲",
+        "castEn": "Wards applied",
+        "reforgeZh": "将合环补甲",
+        "reforgeEn": "Mend own rings",
+        "reforgedZh": "门环已合",
+        "reforgedEn": "Rings mended"
+      }
+    ]
+  },
+  "waves": {
+    "label": "岁时阵谱",
+    "rows": [
+      {
+        "id": "first-knock",
+        "number": 1,
+        "zh": "开门一响",
+        "en": "The Opening Knock",
+        "frontRow": 3,
+        "healthBonus": 0,
+        "formation": [
+          "JJJJJJ"
+        ]
+      },
+      {
+        "id": "crooked-street",
+        "number": 2,
+        "zh": "歪脚过街",
+        "en": "Crooked Crossing",
+        "frontRow": 4,
+        "healthBonus": 0,
+        "formation": [
+          ".X..X.",
+          "JJ..JJ"
+        ]
+      },
+      {
+        "id": "paper-capes",
+        "number": 3,
+        "zh": "纸蓑借道",
+        "en": "Paper Mantle Passage",
+        "frontRow": 4,
+        "healthBonus": 0,
+        "formation": [
+          "S.JJ.S",
+          ".X..X."
+        ]
+      },
+      {
+        "id": "clapper-watch",
+        "number": 4,
+        "zh": "梆声试更",
+        "en": "Clapper Watch",
+        "frontRow": 5,
+        "healthBonus": 0,
+        "formation": [
+          "J.SS.J",
+          ".G..G."
+        ]
+      },
+      {
+        "id": "frost-plaque",
+        "number": 5,
+        "zh": "匾上落霜",
+        "en": "Frost on the Plaque",
+        "frontRow": 5,
+        "healthBonus": 0,
+        "formation": [
+          "JS..SJ",
+          "..B..."
+        ],
+        "boss": "B5"
+      },
+      {
+        "id": "mending-bridge",
+        "number": 6,
+        "zh": "提线过桥",
+        "en": "Menders at the Bridge",
+        "frontRow": 5,
+        "healthBonus": 1,
+        "formation": [
+          "XX..XX",
+          ".SLLS."
+        ]
+      },
+      {
+        "id": "door-patrol",
+        "number": 7,
+        "zh": "门板巡夜",
+        "en": "Doorboard Patrol",
+        "frontRow": 5,
+        "healthBonus": 1,
+        "formation": [
+          "T.JJ.T",
+          ".GX.XG"
+        ]
+      },
+      {
+        "id": "three-lanes",
+        "number": 8,
+        "zh": "三巷赶集",
+        "en": "Three Lanes Meet",
+        "frontRow": 6,
+        "healthBonus": 1,
+        "formation": [
+          ".JXXJ.",
+          "SG..GS",
+          "..LL.."
+        ]
+      },
+      {
+        "id": "canopies",
+        "number": 9,
+        "zh": "伞骨接棚",
+        "en": "Awning Ribs",
+        "frontRow": 6,
+        "healthBonus": 1,
+        "formation": [
+          "ST..TS",
+          ".JGGJ.",
+          "X....X"
+        ]
+      },
+      {
+        "id": "hundred-folds",
+        "number": 10,
+        "zh": "百褶开箱",
+        "en": "A Hundred Folds",
+        "frontRow": 7,
+        "healthBonus": 5,
+        "formation": [
+          ".S..S.",
+          "G.B..L"
+        ],
+        "boss": "B10"
+      },
+      {
+        "id": "double-watch",
+        "number": 11,
+        "zh": "双梆催灯",
+        "en": "Twin Clappers",
+        "frontRow": 8,
+        "healthBonus": 6,
+        "formation": [
+          "XG..GX",
+          ".STTS.",
+          "J....J"
+        ]
+      },
+      {
+        "id": "red-tassels",
+        "number": 12,
+        "zh": "红穗压肩",
+        "en": "Red Tassels",
+        "frontRow": 8,
+        "healthBonus": 6,
+        "formation": [
+          ".TXXT.",
+          "LS..SL",
+          ".JJJJ."
+        ]
+      },
+      {
+        "id": "paper-walls",
+        "number": 13,
+        "zh": "纸墙借火",
+        "en": "Fire by the Paper Wall",
+        "frontRow": 8,
+        "healthBonus": 6,
+        "formation": [
+          "S.JJ.S",
+          "TGL.LT",
+          ".X..X."
+        ]
+      },
+      {
+        "id": "shuttered-lane",
+        "number": 14,
+        "zh": "万户闭扉",
+        "en": "Shuttered Lanes",
+        "frontRow": 8,
+        "healthBonus": 6,
+        "formation": [
+          "X.TT.X",
+          "SGLLGS",
+          ".JSSJ."
+        ]
+      },
+      {
+        "id": "dawn-gate",
+        "number": 15,
+        "zh": "岁到门前",
+        "en": "The Year at the Gate",
+        "frontRow": 8,
+        "healthBonus": 6,
+        "formation": [
+          "TS..ST",
+          ".GB.L.",
+          "J....J"
+        ],
+        "boss": "B15"
+      }
+    ]
+  },
+  "passives": {
+    "label": "花坊器物",
+    "rows": [
+      {
+        "id": "wide",
+        "zh": "宽口筒",
+        "en": "Wide Barrel",
+        "slot": "charm-socket",
+        "effect": "capacity",
+        "value": 1,
+        "cap": 1
+      },
+      {
+        "id": "ruler",
+        "zh": "镂花尺",
+        "en": "Carved Ruler",
+        "slot": "charm-rule",
+        "effect": "radius",
+        "value": 8,
+        "cap": 2
+      },
+      {
+        "id": "knot",
+        "zh": "护灯结",
+        "en": "Lantern Knot",
+        "slot": "charm-knot",
+        "effect": "shield",
+        "value": 1,
+        "cap": 1
+      },
+      {
+        "id": "incense",
+        "zh": "添香纸",
+        "en": "Incense Paper",
+        "slot": "charm-incense",
+        "effect": "turnAmmo",
+        "value": 1,
+        "repeat": true
+      },
+      {
+        "id": "powder",
+        "zh": "红药包",
+        "en": "Red Powder",
+        "slot": "charm-red",
+        "effect": "turnDamage",
+        "value": 2,
+        "repeat": true
+      },
+      {
+        "id": "mend",
+        "zh": "补门笺",
+        "en": "Gate Patch",
+        "slot": "charm-patch",
+        "effect": "firstHit",
+        "value": 1,
+        "heal": 1,
+        "repeat": true
+      }
+    ]
+  },
+  "upgrades": {
+    "label": "花签",
+    "rows": [
+      {
+        "id": "new-twin",
+        "kind": "new",
+        "target": "twin",
+        "zh": "开筒 · 双节跳",
+        "en": "Open · Twin Skip",
+        "descriptionZh": "直击后偏转 ±{childAngle}°，炸出 {children} 瓣；每瓣伤害 {subA} → {subB}。",
+        "descriptionEn": "On hit split into {children} sparks at ±{childAngle}°. Each deals {subA} → {subB}."
+      },
+      {
+        "id": "new-whistle",
+        "kind": "new",
+        "target": "whistle",
+        "zh": "开筒 · 寻檐哨",
+        "en": "Open · Eaves Whistle",
+        "descriptionZh": "首次反弹后追最近的妖，追距 {seekRadius}，每秒转向最多 {turnDegrees}°。",
+        "descriptionEn": "After a bounce, track the nearest foe within {seekRadius}. Turn up to {turnDegrees}° per second."
+      },
+      {
+        "id": "new-bloom",
+        "kind": "new",
+        "target": "bloom",
+        "zh": "开筒 · 团锦花",
+        "en": "Open · Brocade Bloom",
+        "descriptionZh": "击中时向四周开花，半径 {radius} 内每只纸妖受伤 {a} → {b}。",
+        "descriptionEn": "Bloom on contact. Each foe within {radius} takes {a} → {b} damage."
+      },
+      {
+        "id": "new-snap",
+        "kind": "new",
+        "target": "snap",
+        "zh": "开筒 · 石榴摔",
+        "en": "Open · Garnet Snap",
+        "descriptionZh": "贯穿最多 {pierceTargets} 只不同纸妖，每只各受一次直击。",
+        "descriptionEn": "Pierce up to {pierceTargets} different foes. Each takes one full hit."
+      },
+      {
+        "id": "new-bead",
+        "kind": "new",
+        "target": "bead",
+        "zh": "开筒 · 算珠串",
+        "en": "Open · Abacus Strand",
+        "descriptionZh": "每 {bouncesPerBead} 响蓄一珠，最多 {maxBeads} 珠；满珠一击 {maxA} → {maxB}。",
+        "descriptionEn": "Bank a bead every {bouncesPerBead} bounces, up to {maxBeads}. Fully charged hit: {maxA} → {maxB}."
+      },
+      {
+        "id": "new-spool",
+        "kind": "new",
+        "target": "spool",
+        "zh": "开筒 · 回梭子",
+        "en": "Open · Shuttle Spool",
+        "descriptionZh": "击中后原路折返 {returns} 次，回程可再直击另一只纸妖。",
+        "descriptionEn": "Reverse course {returns} time on impact. Hit a different foe on the return."
+      },
+      {
+        "id": "new-rattle",
+        "kind": "new",
+        "target": "rattle",
+        "zh": "开筒 · 空鼓芯",
+        "en": "Open · Hollow Drum",
+        "descriptionZh": "直击后 {echoDelay} 秒回响；原格及左右各 {echoColumns} 格各补 {echoDamage} 伤。",
+        "descriptionEn": "Echo after {echoDelay} s for {echoDamage} damage in the struck cell and {echoColumns} cell on either side."
+      },
+      {
+        "id": "new-seal",
+        "kind": "new",
+        "target": "seal",
+        "zh": "开筒 · 朱砂印",
+        "en": "Open · Cinnabar Seal",
+        "descriptionZh": "有甲先剥 {stripArmor} 甲再直击；原本无甲的目标额外受 {bareBonus} 伤。",
+        "descriptionEn": "Strip {stripArmor} armor before impact. An already bare foe takes {bareBonus} extra damage."
+      },
+      {
+        "id": "new-tassel",
+        "kind": "new",
+        "target": "tassel",
+        "zh": "开筒 · 垂穗星",
+        "en": "Open · Tassel Star",
+        "descriptionZh": "两股穗火落向本列下方最近的 {falls} 只不同纸妖，各伤 {subA} → {subB}。",
+        "descriptionEn": "Drop tassels on the nearest {falls} distinct foes below in this column, for {subA} → {subB} each."
+      },
+      {
+        "id": "new-wick",
+        "kind": "new",
+        "target": "wick",
+        "zh": "开筒 · 走马捻",
+        "en": "Open · Lantern Wick",
+        "descriptionZh": "点燃后跳向 {chainRadius} 内最近的新目标，最多 {chainJumps} 跳，每跳 {subA} → {subB} 伤。",
+        "descriptionEn": "Leap to the nearest new foe within {chainRadius}, up to {chainJumps} leaps for {subA} → {subB} each."
+      },
+      {
+        "id": "level-twin",
+        "kind": "level",
+        "target": "twin",
+        "zh": "添药 · 双节跳",
+        "en": "Pack · Twin Skip",
+        "descriptionZh": "直击后偏转 ±{childAngle}°，炸出 {children} 瓣；每瓣伤害 {subA} → {subB}。",
+        "descriptionEn": "On hit split into {children} sparks at ±{childAngle}°. Each deals {subA} → {subB}."
+      },
+      {
+        "id": "level-whistle",
+        "kind": "level",
+        "target": "whistle",
+        "zh": "添药 · 寻檐哨",
+        "en": "Pack · Eaves Whistle",
+        "descriptionZh": "首次反弹后追最近的妖，追距 {seekRadius}，每秒转向最多 {turnDegrees}°。",
+        "descriptionEn": "After a bounce, track the nearest foe within {seekRadius}. Turn up to {turnDegrees}° per second."
+      },
+      {
+        "id": "level-bloom",
+        "kind": "level",
+        "target": "bloom",
+        "zh": "添药 · 团锦花",
+        "en": "Pack · Brocade Bloom",
+        "descriptionZh": "击中时向四周开花，半径 {radius} 内每只纸妖受伤 {a} → {b}。",
+        "descriptionEn": "Bloom on contact. Each foe within {radius} takes {a} → {b} damage."
+      },
+      {
+        "id": "level-snap",
+        "kind": "level",
+        "target": "snap",
+        "zh": "添药 · 石榴摔",
+        "en": "Pack · Garnet Snap",
+        "descriptionZh": "贯穿最多 {pierceTargets} 只不同纸妖，每只各受一次直击。",
+        "descriptionEn": "Pierce up to {pierceTargets} different foes. Each takes one full hit."
+      },
+      {
+        "id": "level-bead",
+        "kind": "level",
+        "target": "bead",
+        "zh": "添药 · 算珠串",
+        "en": "Pack · Abacus Strand",
+        "descriptionZh": "每 {bouncesPerBead} 响蓄一珠，最多 {maxBeads} 珠；满珠一击 {maxA} → {maxB}。",
+        "descriptionEn": "Bank a bead every {bouncesPerBead} bounces, up to {maxBeads}. Fully charged hit: {maxA} → {maxB}."
+      },
+      {
+        "id": "level-spool",
+        "kind": "level",
+        "target": "spool",
+        "zh": "添药 · 回梭子",
+        "en": "Pack · Shuttle Spool",
+        "descriptionZh": "击中后原路折返 {returns} 次，回程可再直击另一只纸妖。",
+        "descriptionEn": "Reverse course {returns} time on impact. Hit a different foe on the return."
+      },
+      {
+        "id": "level-rattle",
+        "kind": "level",
+        "target": "rattle",
+        "zh": "添药 · 空鼓芯",
+        "en": "Pack · Hollow Drum",
+        "descriptionZh": "直击后 {echoDelay} 秒回响；原格及左右各 {echoColumns} 格各补 {echoDamage} 伤。",
+        "descriptionEn": "Echo after {echoDelay} s for {echoDamage} damage in the struck cell and {echoColumns} cell on either side."
+      },
+      {
+        "id": "level-seal",
+        "kind": "level",
+        "target": "seal",
+        "zh": "添药 · 朱砂印",
+        "en": "Pack · Cinnabar Seal",
+        "descriptionZh": "有甲先剥 {stripArmor} 甲再直击；原本无甲的目标额外受 {bareBonus} 伤。",
+        "descriptionEn": "Strip {stripArmor} armor before impact. An already bare foe takes {bareBonus} extra damage."
+      },
+      {
+        "id": "level-tassel",
+        "kind": "level",
+        "target": "tassel",
+        "zh": "添药 · 垂穗星",
+        "en": "Pack · Tassel Star",
+        "descriptionZh": "两股穗火落向本列下方最近的 {falls} 只不同纸妖，各伤 {subA} → {subB}。",
+        "descriptionEn": "Drop tassels on the nearest {falls} distinct foes below in this column, for {subA} → {subB} each."
+      },
+      {
+        "id": "level-wick",
+        "kind": "level",
+        "target": "wick",
+        "zh": "添药 · 走马捻",
+        "en": "Pack · Lantern Wick",
+        "descriptionZh": "点燃后跳向 {chainRadius} 内最近的新目标，最多 {chainJumps} 跳，每跳 {subA} → {subB} 伤。",
+        "descriptionEn": "Leap to the nearest new foe within {chainRadius}, up to {chainJumps} leaps for {subA} → {subB} each."
+      },
+      {
+        "id": "charm-wide",
+        "kind": "passive",
+        "target": "wide",
+        "zh": "宽口筒",
+        "en": "Wide Barrel",
+        "descriptionZh": "本局每回合多装 {value} 发，最多收 {cap} 件。",
+        "descriptionEn": "Load {value} extra shot each turn for this run. Limit: {cap}."
+      },
+      {
+        "id": "charm-ruler",
+        "kind": "passive",
+        "target": "ruler",
+        "zh": "镂花尺",
+        "en": "Carved Ruler",
+        "descriptionZh": "每把增加 {value} 花径，最多持有 {cap} 把。",
+        "descriptionEn": "Each ruler adds {value} to the blast radius. Limit: {cap}."
+      },
+      {
+        "id": "charm-knot",
+        "kind": "passive",
+        "target": "knot",
+        "zh": "护灯结",
+        "en": "Lantern Knot",
+        "descriptionZh": "下次纸兽越线挡 {value} 点，触发后可再收。",
+        "descriptionEn": "Block {value} damage from the next breach. Take another after use."
+      },
+      {
+        "id": "charm-incense",
+        "kind": "passive",
+        "target": "incense",
+        "zh": "添香纸",
+        "en": "Incense Paper",
+        "descriptionZh": "下个完整回合多装 {value} 发，可与其他添香纸叠加。",
+        "descriptionEn": "Load {value} extra shot next turn. Stacks with other incense."
+      },
+      {
+        "id": "charm-powder",
+        "kind": "passive",
+        "target": "powder",
+        "zh": "红药包",
+        "en": "Red Powder",
+        "descriptionZh": "下个完整回合每发伤害 +{value}（含溅射），可叠加。",
+        "descriptionEn": "Each shot deals +{value} damage next turn, including splash damage. Stacks with other packets."
+      },
+      {
+        "id": "charm-mend",
+        "kind": "passive",
+        "target": "mend",
+        "zh": "补门笺",
+        "en": "Gate Patch",
+        "descriptionZh": "门火 {hpA} → {hpB}，下个回合首次直击伤害 +{value}。",
+        "descriptionEn": "Gate flame {hpA} → {hpB}. The first direct hit next turn deals +{value} damage."
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语字纸",
+    "rows": [
+      {
+        "id": "draftStatus",
+        "zh": "第 {wave} 波已守住   ·   竹囊 {used} / {limit}",
+        "en": "Wave {wave} cleared   ·   Tubes {used} / {limit}"
+      },
+      {
+        "id": "draftNew",
+        "zh": "新竹",
+        "en": "New tube"
+      },
+      {
+        "id": "shopKeeper",
+        "zh": "守灯人",
+        "en": "Keepers"
+      },
+      {
+        "id": "shopArena",
+        "zh": "场地",
+        "en": "Venues"
+      },
+      {
+        "id": "shopCraft",
+        "zh": "手艺",
+        "en": "Crafts"
+      },
+      {
+        "id": "shopBuy",
+        "zh": "购买 · {price}",
+        "en": "Buy · {price}"
+      },
+      {
+        "id": "shopEquip",
+        "zh": "已持有 · 下局装备",
+        "en": "Owned · Equip for next watch"
+      },
+      {
+        "id": "shopEquipped",
+        "zh": "下局已装备",
+        "en": "Equipped for next watch",
+        "zhMaster": "已习成",
+        "enMaster": "Mastered",
+        "zhPaid": "已付",
+        "enPaid": "Paid"
+      },
+      {
+        "id": "draftDirect",
+        "zh": "直击伤害   {a} → {b}",
+        "en": "Direct damage   {a} → {b}",
+        "zhShort": "直击 {a}→{b}",
+        "enShort": "Hit {a}→{b}"
+      },
+      {
+        "id": "draftCapacity",
+        "zh": "下回合弹位   {a} → {b}",
+        "en": "Next turn’s shots   {a} → {b}",
+        "zhShort": "弹位 {a}→{b}",
+        "enShort": "Shots {a}→{b}"
+      },
+      {
+        "id": "draftImpactBonus",
+        "zh": "直击加伤   +{a} → +{b}",
+        "en": "Bonus damage   +{a} → +{b}",
+        "zhShort": "加伤 {a}→{b}",
+        "enShort": "Buff {a}→{b}"
+      },
+      {
+        "id": "draftFirstBonus",
+        "zh": "首击加伤   +{a} → +{b}",
+        "en": "First-hit bonus   +{a} → +{b}",
+        "zhShort": "首击 +{b}",
+        "enShort": "First +{b}"
+      },
+      {
+        "id": "draftRadius",
+        "zh": "爆面加宽   +{a} → +{b}",
+        "en": "Extra blast radius   +{a} → +{b}",
+        "zhShort": "花径 +{b}",
+        "enShort": "Radius +{b}"
+      },
+      {
+        "id": "draftShield",
+        "zh": "可挡门伤   {a} → {b}",
+        "en": "Breach shield   {a} → {b}",
+        "zhShort": "护门 {a}→{b}",
+        "enShort": "Ward {a}→{b}"
+      },
+      {
+        "id": "draftMateCaption",
+        "zh": "合花搭档",
+        "en": "Fusion partners"
+      },
+      {
+        "id": "recipePage",
+        "zh": "花谱 {n} / {total}",
+        "en": "Recipe {n} / {total}"
+      },
+      {
+        "id": "fusionLaneBack",
+        "zh": "回到灯台",
+        "en": "Back to the lane"
+      },
+      {
+        "id": "fusionLedgerBack",
+        "zh": "回到账房",
+        "en": "Back to the ledger"
+      },
+      {
+        "id": "fusionReady",
+        "zh": "两筒满级 · 合花印已开",
+        "en": "Both masterwork tubes are ready"
+      },
+      {
+        "id": "fusePair",
+        "zh": "合花 · 装入新竹",
+        "en": "Bind and equip"
+      },
+      {
+        "id": "keepPair",
+        "zh": "留用两筒",
+        "en": "Keep both tubes"
+      },
+      {
+        "id": "previousPair",
+        "zh": "上一页",
+        "en": "Previous"
+      },
+      {
+        "id": "skipWeave",
+        "zh": "跳过演出",
+        "en": "Skip ceremony"
+      },
+      {
+        "id": "ignitionHint",
+        "zh": "首发点亮{n}盏庙灯",
+        "en": "Your first shot lights all {n} lanterns"
+      },
+      {
+        "id": "recipeNeed",
+        "zh": "两筒均须达到 {n} 级",
+        "en": "Both tubes need level {n}"
+      },
+      {
+        "id": "recipeNext",
+        "zh": "翻看下一个配方",
+        "en": "Next recipe"
+      },
+      {
+        "id": "draftPolish",
+        "zh": "添药",
+        "en": "Level up"
+      },
+      {
+        "id": "draftCharm",
+        "zh": "护符",
+        "en": "Charm"
+      },
+      {
+        "id": "draftLevel",
+        "zh": "等级 {a} → {b}",
+        "en": "Lv {a} → {b}"
+      },
+      {
+        "id": "draftHeld",
+        "zh": "持有 {a} → {b}",
+        "en": "Held {a} → {b}"
+      },
+      {
+        "id": "draftPick",
+        "zh": "挑一张花签",
+        "en": "Choose a slip"
+      },
+      {
+        "id": "draftPickHint",
+        "zh": "点签看它的本领，收进囊中再守下一波。",
+        "en": "Touch a slip to read its effect. Keep one for the next wave."
+      },
+      {
+        "id": "draftLastHint",
+        "zh": "选一张终波花签，带到天明门前放谢幕花。",
+        "en": "Choose the print for your closing salute."
+      },
+      {
+        "id": "draftTake",
+        "zh": "收签，守下一波",
+        "en": "Keep slip & continue"
+      },
+      {
+        "id": "draftKept",
+        "zh": "花签已入囊",
+        "en": "Slip tucked away"
+      },
+      {
+        "id": "draftLastTake",
+        "zh": "收下谢幕签",
+        "en": "Keep the closing slip"
+      },
+      {
+        "id": "fusionLevels",
+        "zh": "材料等级   {a} / {max}    ·    {b} / {max}",
+        "en": "Tube levels   {a} / {max}    ·    {b} / {max}"
+      },
+      {
+        "id": "watchWon",
+        "zh": "灯市守住了",
+        "en": "Lantern Market Held"
+      },
+      {
+        "id": "watchCleared",
+        "zh": "连守 {n} 波",
+        "en": "{n} waves protected"
+      },
+      {
+        "id": "watchBreach",
+        "zh": "纸兽越过门槛，门火耗尽",
+        "en": "The last gate flame went out"
+      },
+      {
+        "id": "saluteSlip",
+        "zh": "谢幕签 · {name}",
+        "en": "Closing slip · {name}"
+      },
+      {
+        "id": "title",
+        "zh": "一响千门",
+        "en": "A Thousand Doors"
+      },
+      {
+        "id": "start",
+        "zh": "开街守灯",
+        "en": "Light the street",
+        "goalZh": "守过 {n} 波",
+        "goalEn": "Hold {n} waves"
+      },
+      {
+        "id": "continue",
+        "zh": "继续守街",
+        "en": "Continue"
+      },
+      {
+        "id": "settings",
+        "zh": "设置",
+        "en": "Settings"
+      },
+      {
+        "id": "credits",
+        "zh": "落款",
+        "en": "Credits"
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Back"
+      },
+      {
+        "id": "next",
+        "zh": "下一页",
+        "en": "Next"
+      },
+      {
+        "id": "save",
+        "zh": "保存进度",
+        "en": "Save progress"
+      },
+      {
+        "id": "resume",
+        "zh": "继续守街",
+        "en": "Resume",
+        "pauseZh": "暂停守街",
+        "pauseEn": "Pause watch"
+      },
+      {
+        "id": "returnFront",
+        "zh": "回到街口",
+        "en": "Street gate"
+      },
+      {
+        "id": "leaveSaved",
+        "zh": "保存回街",
+        "en": "Save & return"
+      },
+      {
+        "id": "saved",
+        "zh": "已记下这局守岁",
+        "en": "Watch saved"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "未能存下进度，请重试",
+        "en": "Save failed. Try again."
+      },
+      {
+        "id": "wave",
+        "zh": "第 {n} 波",
+        "en": "Wave {n}"
+      },
+      {
+        "id": "gateHp",
+        "zh": "门火 {n}",
+        "en": "Flames {n}"
+      },
+      {
+        "id": "shotsLeft",
+        "zh": "余 {n} 发",
+        "en": "{n} shots"
+      },
+      {
+        "id": "turn",
+        "zh": "第 {n} 回合",
+        "en": "Turn {n}"
+      },
+      {
+        "id": "currentTube",
+        "zh": "手持 · {name}",
+        "en": "Loaded · {name}"
+      },
+      {
+        "id": "fire",
+        "zh": "发射",
+        "en": "Fire"
+      },
+      {
+        "id": "saluting",
+        "zh": "谢幕花正在绽放",
+        "en": "The salute is blooming"
+      },
+      {
+        "id": "tubeEquipped",
+        "zh": "这筒已装好",
+        "en": "This tube is equipped"
+      },
+      {
+        "id": "settlingWave",
+        "zh": "正在结算这波",
+        "en": "Resolving wave"
+      },
+      {
+        "id": "waiting",
+        "zh": "飞行中",
+        "en": "In flight"
+      },
+      {
+        "id": "dangerLine",
+        "zh": "门槛",
+        "en": "Gate line"
+      },
+      {
+        "id": "bounceCount",
+        "zh": "{n} 响",
+        "en": "{n} chimes"
+      },
+      {
+        "id": "hintCorridor",
+        "zh": "沿金线松手，或按发射敲响牌坊",
+        "en": "Follow the gold line · Release or tap Fire"
+      },
+      {
+        "id": "corridorReady",
+        "zh": "响廊已开",
+        "en": "Chime gate open"
+      },
+      {
+        "id": "corridorCooling",
+        "zh": "再等 {n} 回合",
+        "en": "Opens in {n}"
+      },
+      {
+        "id": "rowSalute",
+        "zh": "{n}响 · 满街开花",
+        "en": "{n} chimes · Sky in bloom"
+      },
+      {
+        "id": "bossVitals",
+        "zh": "血 {hp}/{max} · 甲 {armor}",
+        "en": "HP {hp}/{max} · Armor {armor}"
+      },
+      {
+        "id": "bossExposed",
+        "zh": "破绽 · 直击 +{n}",
+        "en": "Exposed · hit +{n}"
+      },
+      {
+        "id": "bossStep",
+        "zh": "横移 {dir}",
+        "en": "Next step {dir}"
+      },
+      {
+        "id": "armorBreak",
+        "zh": "破甲",
+        "en": "Armor broken"
+      },
+      {
+        "id": "bossGuard",
+        "zh": "守势",
+        "en": "Braced"
+      },
+      {
+        "id": "hintDrag",
+        "zh": "滑动瞄准，松手发射",
+        "en": "Drag to aim · Release to fire",
+        "leftZh": "向左微调",
+        "leftEn": "Aim left",
+        "rightZh": "向右微调",
+        "rightEn": "Aim right",
+        "angleZh": "瞄准 {n}",
+        "angleEn": "Aim {n}",
+        "regionZh": "从这里滑动",
+        "regionEn": "Start here",
+        "steerZh": "在金框内轻轻左右滑，看准线转向",
+        "steerEn": "Slide sideways in the gold area to steer",
+        "advanceZh": "末发后余妖进一行，越过门槛扣门火",
+        "advanceEn": "Last shot: foes step. Crossings cost fire.",
+        "movingZh": "敌阵落位中",
+        "movingEn": "Foes moving"
+      },
+      {
+        "id": "hintRelease",
+        "zh": "松手发射，拖回收手",
+        "en": "Release to fire · Drag back to cancel"
+      },
+      {
+        "id": "workshop",
+        "zh": "灯下花坊",
+        "en": "Lamplight Workshop",
+        "shortZh": "花坊",
+        "shortEn": "Workshop"
+      },
+      {
+        "id": "wallet",
+        "zh": "赏钱",
+        "en": "Purse"
+      },
+      {
+        "id": "money",
+        "zh": "{n} 文",
+        "en": "{n} coins"
+      },
+      {
+        "id": "win",
+        "zh": "天明，千门开",
+        "en": "Daybreak at the Gates",
+        "previewZh": "天明赏单",
+        "previewEn": "Daybreak Ledger"
+      },
+      {
+        "id": "loss",
+        "zh": "门火熄了",
+        "en": "The gate went dark",
+        "previewZh": "守门账簿",
+        "previewEn": "Gate Ledger"
+      },
+      {
+        "id": "salute",
+        "zh": "放谢幕花",
+        "en": "Send up a salute"
+      },
+      {
+        "id": "retry",
+        "zh": "再守一次",
+        "en": "Stand watch again"
+      },
+      {
+        "id": "settled",
+        "zh": "赏钱已入袋",
+        "en": "Earnings banked"
+      },
+      {
+        "id": "waveReached",
+        "zh": "守到第 {n} 波",
+        "en": "Reached wave {n}"
+      },
+      {
+        "id": "draftTitle",
+        "zh": "花签摊",
+        "en": "Fortune Slips"
+      },
+      {
+        "id": "fusionTitle",
+        "zh": "双芯合花",
+        "en": "Twin-flame Binding"
+      },
+      {
+        "id": "fusionBack",
+        "zh": "回花签摊",
+        "en": "Back to the slips"
+      },
+      {
+        "id": "fusionPreview",
+        "zh": "看看合花印",
+        "en": "Inspect the binding seal"
+      },
+      {
+        "id": "shopShort",
+        "zh": "还差 {n} 文",
+        "en": "Short by {n} coins"
+      },
+      {
+        "id": "goStreet",
+        "zh": "上街守灯",
+        "en": "Take the watch"
+      },
+      {
+        "id": "kills",
+        "zh": "纸兽击破",
+        "en": "Imps defeated"
+      },
+      {
+        "id": "shotsFired",
+        "zh": "出手",
+        "en": "Shots fired"
+      },
+      {
+        "id": "returnWorkshop",
+        "zh": "回花坊",
+        "en": "Workshop"
+      },
+      {
+        "id": "keeperBaseDamage",
+        "zh": "爆竹基伤",
+        "en": "Base damage"
+      }
+    ]
+  },
+  "sounds": {
+    "label": "锣鼓与纸响",
+    "rows": [
+      {
+        "id": "rotor",
+        "recipe": {
+          "wave": "triangle",
+          "from": 430,
+          "to": 790,
+          "seconds": 0.14,
+          "volume": 0.24,
+          "decay": 4
+        }
+      },
+      {
+        "id": "omen",
+        "recipe": {
+          "wave": "triangle",
+          "from": 174,
+          "to": 86,
+          "seconds": 0.27,
+          "volume": 0.38,
+          "decay": 3
+        },
+        "tail": [
+          {
+            "wave": "triangle",
+            "from": 260,
+            "to": 150,
+            "seconds": 0.12,
+            "volume": 0.27,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 145,
+            "to": 72,
+            "seconds": 0.32,
+            "volume": 0.37,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "salvo",
+        "recipe": {
+          "wave": "noise",
+          "from": 460,
+          "to": 62,
+          "seconds": 0.57,
+          "volume": 0.5,
+          "decay": 3
+        },
+        "tail": [
+          {
+            "wave": "sine",
+            "from": 620,
+            "to": 505,
+            "seconds": 0.24,
+            "volume": 0.28,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 215,
+            "to": 172,
+            "seconds": 0.52,
+            "volume": 0.22,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "click",
+        "recipe": {
+          "wave": "triangle",
+          "from": 680,
+          "to": 390,
+          "seconds": 0.055,
+          "volume": 0.22,
+          "decay": 5
+        }
+      },
+      {
+        "id": "aim",
+        "recipe": {
+          "wave": "sine",
+          "from": 310,
+          "to": 590,
+          "seconds": 0.11,
+          "volume": 0.16,
+          "decay": 5
+        }
+      },
+      {
+        "id": "launch",
+        "recipe": {
+          "wave": "saw",
+          "from": 210,
+          "to": 840,
+          "seconds": 0.17,
+          "volume": 0.24,
+          "decay": 5
+        }
+      },
+      {
+        "id": "switch",
+        "recipe": {
+          "wave": "triangle",
+          "from": 440,
+          "to": 680,
+          "seconds": 0.08,
+          "volume": 0.24,
+          "decay": 5
+        }
+      },
+      {
+        "id": "bounce",
+        "recipe": {
+          "wave": "sine",
+          "from": 410,
+          "to": 520,
+          "seconds": 0.06,
+          "volume": 0.31,
+          "decay": 5
+        }
+      },
+      {
+        "id": "pop",
+        "recipe": {
+          "wave": "noise",
+          "from": 790,
+          "to": 110,
+          "seconds": 0.13,
+          "volume": 0.38,
+          "decay": 5
+        }
+      },
+      {
+        "id": "crack",
+        "recipe": {
+          "wave": "noise",
+          "from": 560,
+          "to": 80,
+          "seconds": 0.19,
+          "volume": 0.39,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "noise",
+            "from": 1600,
+            "to": 80,
+            "seconds": 0.085,
+            "volume": 0.18,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "fall",
+        "recipe": {
+          "wave": "triangle",
+          "from": 420,
+          "to": 86,
+          "seconds": 0.27,
+          "volume": 0.22,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "noise",
+            "from": 1100,
+            "to": 240,
+            "seconds": 0.12,
+            "volume": 0.13,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "step",
+        "recipe": {
+          "wave": "triangle",
+          "from": 109,
+          "to": 72,
+          "seconds": 0.13,
+          "volume": 0.32,
+          "decay": 5
+        }
+      },
+      {
+        "id": "breach",
+        "recipe": {
+          "wave": "saw",
+          "from": 135,
+          "to": 48,
+          "seconds": 0.34,
+          "volume": 0.36,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "triangle",
+            "from": 94,
+            "to": 55,
+            "seconds": 0.21,
+            "volume": 0.3,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "reward",
+        "recipe": {
+          "wave": "triangle",
+          "from": 545,
+          "to": 915,
+          "seconds": 0.23,
+          "volume": 0.34,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "triangle",
+            "from": 990,
+            "to": 989,
+            "seconds": 0.12,
+            "volume": 0.17,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "coin",
+        "recipe": {
+          "wave": "sine",
+          "from": 1090,
+          "to": 1470,
+          "seconds": 0.1,
+          "volume": 0.23,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "sine",
+            "from": 1390,
+            "to": 1210,
+            "seconds": 0.087,
+            "volume": 0.19,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "buy",
+        "recipe": {
+          "wave": "triangle",
+          "from": 370,
+          "to": 620,
+          "seconds": 0.12,
+          "volume": 0.32,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "noise",
+            "from": 870,
+            "to": 160,
+            "seconds": 0.046,
+            "volume": 0.28,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "win",
+        "recipe": {
+          "wave": "triangle",
+          "from": 430,
+          "to": 900,
+          "seconds": 0.5,
+          "volume": 0.37,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "triangle",
+            "from": 652,
+            "to": 599,
+            "seconds": 0.19,
+            "volume": 0.26,
+            "decay": 4
+          },
+          {
+            "wave": "sine",
+            "from": 913,
+            "to": 820,
+            "seconds": 0.41,
+            "volume": 0.21,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "lose",
+        "recipe": {
+          "wave": "sine",
+          "from": 280,
+          "to": 66,
+          "seconds": 0.56,
+          "volume": 0.35,
+          "decay": 5
+        },
+        "tail": [
+          {
+            "wave": "triangle",
+            "from": 96,
+            "to": 58,
+            "seconds": 0.27,
+            "volume": 0.26,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "miss",
+        "recipe": {
+          "wave": "triangle",
+          "from": 235,
+          "to": 120,
+          "seconds": 0.11,
+          "volume": 0.19,
+          "decay": 5
+        }
+      },
+      {
+        "id": "weave",
+        "recipe": {
+          "wave": "triangle",
+          "seconds": 0.88,
+          "volume": 0.25,
+          "decay": 2,
+          "from": 280,
+          "to": 880
+        }
+      },
+      {
+        "id": "kindle",
+        "recipe": {
+          "wave": "sine",
+          "seconds": 0.82,
+          "volume": 0.17,
+          "decay": 3,
+          "from": 392,
+          "to": 395
+        }
+      }
+    ]
+  },
+  "music": {
+    "label": "街坊曲谱",
+    "rows": [
+      {
+        "id": "front",
+        "play": {
+          "mood": "mystery",
+          "seed": "qi an men front",
+          "tempo": 72,
+          "bars": 4
+        },
+        "intensity": 0.79
+      },
+      {
+        "id": "boss",
+        "play": {
+          "mood": "battle",
+          "seed": "broken lintel winter procession",
+          "tempo": 108,
+          "bars": 4
+        },
+        "intensity": 0.95
+      },
+      {
+        "id": "lane",
+        "play": {
+          "mood": "battle",
+          "seed": "qi an men lane",
+          "tempo": 96,
+          "bars": 4
+        },
+        "intensity": 0.77
+      },
+      {
+        "id": "stall",
+        "play": {
+          "mood": "calm",
+          "seed": "qi an men stall",
+          "tempo": 80,
+          "bars": 4
+        },
+        "intensity": 0.8
+      },
+      {
+        "id": "dawn",
+        "play": {
+          "mood": "triumph",
+          "seed": "qi an men dawn",
+          "tempo": 88,
+          "bars": 4
+        },
+        "intensity": 0.96
+      },
+      {
+        "id": "mist",
+        "play": {
+          "mood": "mystery",
+          "seed": "qi an men mist",
+          "tempo": 60,
+          "bars": 4
+        },
+        "intensity": 0.37
+      }
+    ]
+  },
+  "voices": {
+    "label": "守灯人口白",
+    "rows": [
+      {
+        "id": "voice-he-start",
+        "zh": "这道口，留给春天。",
+        "en": "Leave this door open for spring.",
+        "preferredVoice": "yaoyao",
+        "rate": 1.04,
+        "pitch": 1.08
+      },
+      {
+        "id": "voice-he-fuse",
+        "zh": "两道剪口，对上了。",
+        "en": "The two cuts fit.",
+        "preferredVoice": "yaoyao",
+        "rate": 1.04,
+        "pitch": 1.08
+      },
+      {
+        "id": "voice-bang-start",
+        "zh": "听清了再点。",
+        "en": "Listen first. Then light it.",
+        "preferredVoice": "kangkang",
+        "rate": 0.93,
+        "pitch": 0.88
+      },
+      {
+        "id": "voice-bang-fuse",
+        "zh": "两声并一更。",
+        "en": "Two notes, one watch.",
+        "preferredVoice": "kangkang",
+        "rate": 0.93,
+        "pitch": 0.88
+      },
+      {
+        "id": "voice-rong-start",
+        "zh": "灯芯在，街就在。",
+        "en": "While the wick burns, the street lives.",
+        "preferredVoice": "huihui",
+        "rate": 0.85,
+        "pitch": 0.9
+      },
+      {
+        "id": "voice-rong-fuse",
+        "zh": "好，给整条巷子穿金线。",
+        "en": "Now thread the whole lane with gold.",
+        "preferredVoice": "huihui",
+        "rate": 0.85,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "credits": {
+    "label": "落款",
+    "rows": [
+      {
+        "role": "Egret Wing 工作室的 AI · 策划与编写",
+        "roleZh": "Egret Wing 工作室的 AI · 策划与编写",
+        "roleEn": "Egret Wing Studio AI · Game design & programming",
+        "name": "OpenAI Codex",
+        "id": "credit-0"
+      },
+      {
+        "role": "Egret Wing 工作室的 AI · 剪纸绘制",
+        "roleZh": "Egret Wing 工作室的 AI · 剪纸绘制",
+        "roleEn": "Egret Wing Studio AI · Paper-cut illustration",
+        "name": "OpenAI Codex",
+        "id": "credit-1"
+      },
+      {
+        "role": "Egret Wing 工作室的 AI · 作曲与音效",
+        "roleZh": "Egret Wing 工作室的 AI · 作曲与音效",
+        "roleEn": "Egret Wing Studio AI · Composition & sound design",
+        "name": "OpenAI Codex",
+        "id": "credit-2"
+      }
+    ]
+  },
+  "permanentUpgrades": {
+    "label": "花坊手艺",
+    "rows": [
+      {
+        "id": "door",
+        "zh": "厚门笺",
+        "en": "Layered Gate Paper",
+        "slot": "craft-door",
+        "prices": [
+          22,
+          46
+        ],
+        "values": [
+          1,
+          2
+        ],
+        "descriptionZh": "门火上限",
+        "descriptionEn": "Gate health",
+        "effect": "gateHp"
+      },
+      {
+        "id": "scale",
+        "zh": "蜜药秤",
+        "en": "Honey Powder Scale",
+        "slot": "craft-scale",
+        "prices": [
+          32,
+          68
+        ],
+        "values": [
+          1,
+          2
+        ],
+        "descriptionZh": "爆竹基伤",
+        "descriptionEn": "Base damage",
+        "effect": "damage"
+      },
+      {
+        "id": "rule",
+        "zh": "长瓦尺",
+        "en": "Tile Measure",
+        "slot": "craft-rule",
+        "prices": [
+          18,
+          42
+        ],
+        "values": [
+          70,
+          140
+        ],
+        "descriptionZh": "瞄线长度",
+        "descriptionEn": "Aim length",
+        "effect": "aimLength"
+      },
+      {
+        "id": "purse",
+        "zh": "赏钱袋",
+        "en": "Festival Purse",
+        "slot": "craft-purse",
+        "prices": [
+          28,
+          55
+        ],
+        "values": [
+          1,
+          2
+        ],
+        "descriptionZh": "清波赏钱",
+        "descriptionEn": "Wave bounty",
+        "effect": "waveReward"
+      }
+    ]
+  },
+  "previewOrders": {
+    "label": "试玩逛坊顺序",
+    "rows": [
+      {
+        "id": "1",
+        "visit": "opening",
+        "kind": "hero",
+        "item": "he",
+        "rank": 1
+      },
+      {
+        "id": "2",
+        "visit": "opening",
+        "kind": "arena",
+        "item": "lane",
+        "rank": 1
+      },
+      {
+        "id": "7",
+        "visit": "opening",
+        "kind": "craft",
+        "item": "rule",
+        "rank": 1
+      },
+      {
+        "id": "3",
+        "visit": "dawn",
+        "kind": "craft",
+        "item": "door",
+        "rank": 1
+      },
+      {
+        "id": "4",
+        "visit": "dawn",
+        "kind": "hero",
+        "item": "bang",
+        "rank": 1
+      },
+      {
+        "id": "5",
+        "visit": "dawn",
+        "kind": "arena",
+        "item": "quay",
+        "rank": 1
+      },
+      {
+        "id": "6",
+        "visit": "dawn",
+        "kind": "craft",
+        "item": "door",
+        "rank": 2
+      }
+    ]
+  },
+  "saluteBlooms": {
+    "label": "满响礼花",
+    "rows": [
+      {
+        "id": "bloom-1",
+        "x": 122,
+        "y": 223,
+        "r": 73,
+        "t": 0.11,
+        "color": 16758078
+      },
+      {
+        "id": "bloom-2",
+        "x": 336,
+        "y": 203,
+        "r": 76,
+        "t": 0.19,
+        "color": 16476248
+      },
+      {
+        "id": "bloom-3",
+        "x": 221,
+        "y": 176,
+        "r": 56,
+        "t": 0.29,
+        "color": 16770465
+      },
+      {
+        "id": "bloom-4",
+        "x": 69,
+        "y": 354,
+        "r": 55,
+        "t": 0.35,
+        "color": 16476248
+      },
+      {
+        "id": "bloom-5",
+        "x": 362,
+        "y": 363,
+        "r": 73,
+        "t": 0.42,
+        "color": 16758078
+      },
+      {
+        "id": "bloom-6",
+        "x": 236,
+        "y": 319,
+        "r": 92,
+        "t": 0.51,
+        "color": 16770465
+      }
+    ]
+  }
+}

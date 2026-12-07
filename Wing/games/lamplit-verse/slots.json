@@ -1,0 +1,1261 @@
+{
+  "slots": [
+    {
+      "id": "icon",
+      "label": "灯痕社徽",
+      "kind": "sprite2d",
+      "prompt": "朱陶瓦灯的金焰中露出纸裂，靛青底配旧金线，无字方形社徽。",
+      "url": "/games-live/lamplit-verse/assets/icon.png",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "front-desk",
+      "label": "渡口开卷",
+      "kind": "sprite2d",
+      "prompt": "渡口开卷，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/front-desk.png",
+      "file": "assets/front-desk.png"
+    },
+    {
+      "id": "view-reed",
+      "label": "苔汊灯案",
+      "kind": "sprite2d",
+      "prompt": "苔汊灯案，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/view-reed.png",
+      "file": "assets/view-reed.png"
+    },
+    {
+      "id": "shop-stall",
+      "label": "渡口小铺",
+      "kind": "sprite2d",
+      "prompt": "渡口小铺，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/shop-stall.png",
+      "file": "assets/shop-stall.png"
+    },
+    {
+      "id": "folio",
+      "label": "织边诗页",
+      "kind": "sprite2d",
+      "prompt": "织边诗页，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/folio.png",
+      "file": "assets/folio.png"
+    },
+    {
+      "id": "host-reed",
+      "label": "提灯人陶听芦",
+      "kind": "sprite2d",
+      "prompt": "提灯人陶听芦，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/host-reed.png",
+      "file": "assets/host-reed.png"
+    },
+    {
+      "id": "seal-s01",
+      "label": "双瓣添朱印",
+      "kind": "sprite2d",
+      "prompt": "双瓣添朱印，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/seal-s01.png",
+      "file": "assets/seal-s01.png"
+    },
+    {
+      "id": "seal-s02",
+      "label": "潮头回澜印",
+      "kind": "sprite2d",
+      "prompt": "潮头回澜印，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/seal-s02.png",
+      "file": "assets/seal-s02.png"
+    },
+    {
+      "id": "score-glyphs",
+      "label": "金墨数字字页",
+      "kind": "sprite2d",
+      "prompt": "金墨数字字页，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/score-glyphs.png",
+      "file": "assets/score-glyphs.png"
+    },
+    {
+      "id": "fx-ink",
+      "label": "湿墨晕斑",
+      "kind": "sprite2d",
+      "prompt": "湿墨晕斑，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/fx-ink.png",
+      "file": "assets/fx-ink.png"
+    },
+    {
+      "id": "fx-cinnabar",
+      "label": "朱泥飞点",
+      "kind": "sprite2d",
+      "prompt": "朱泥飞点，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/fx-cinnabar.png",
+      "file": "assets/fx-cinnabar.png"
+    },
+    {
+      "id": "fx-gold",
+      "label": "薄金碎箔",
+      "kind": "sprite2d",
+      "prompt": "薄金碎箔，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/fx-gold.png",
+      "file": "assets/fx-gold.png"
+    },
+    {
+      "id": "fx-ember",
+      "label": "金火笔锋",
+      "kind": "sprite2d",
+      "prompt": "金火笔锋，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/fx-ember.png",
+      "file": "assets/fx-ember.png"
+    },
+    {
+      "id": "sfx-step",
+      "label": "琴阶",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-step"
+      ],
+      "url": null,
+      "prompt": "琴阶"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "灯案琴曲",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "灯案琴曲"
+    },
+    {
+      "id": "host-rain",
+      "label": "听雨人阮漪青",
+      "kind": "sprite2d",
+      "prompt": "水墨设色半身像，阮漪青执伞听雨，衣纹以青黛染成。",
+      "url": "/games-live/lamplit-verse/assets/host-rain.png",
+      "file": "assets/host-rain.png"
+    },
+    {
+      "id": "view-rain",
+      "label": "荷雨小榭",
+      "kind": "sprite2d",
+      "prompt": "雨夜临水诗榭，荷塘、飞檐和一盏暖灯，下方为深色案面。",
+      "url": "/games-live/lamplit-verse/assets/view-rain.png",
+      "file": "assets/view-rain.png"
+    },
+    {
+      "id": "card-spring1",
+      "label": "春1 · 芽",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「芽」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring1.png",
+      "file": "assets/card-spring1.png"
+    },
+    {
+      "id": "card-spring2",
+      "label": "春2 · 苔",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「苔」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring2.png",
+      "file": "assets/card-spring2.png"
+    },
+    {
+      "id": "card-spring3",
+      "label": "春3 · 汀",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「汀」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring3.png",
+      "file": "assets/card-spring3.png"
+    },
+    {
+      "id": "card-spring4",
+      "label": "春4 · 燕",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「燕」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring4.png",
+      "file": "assets/card-spring4.png"
+    },
+    {
+      "id": "card-spring5",
+      "label": "春5 · 丝",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「丝」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring5.png",
+      "file": "assets/card-spring5.png"
+    },
+    {
+      "id": "card-spring6",
+      "label": "春6 · 柳",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「柳」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring6.png",
+      "file": "assets/card-spring6.png"
+    },
+    {
+      "id": "card-spring7",
+      "label": "春7 · 茵",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「茵」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring7.png",
+      "file": "assets/card-spring7.png"
+    },
+    {
+      "id": "card-spring8",
+      "label": "春8 · 涧",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「涧」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring8.png",
+      "file": "assets/card-spring8.png"
+    },
+    {
+      "id": "card-spring9",
+      "label": "春9 · 梨",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「梨」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring9.png",
+      "file": "assets/card-spring9.png"
+    },
+    {
+      "id": "card-spring10",
+      "label": "春10 · 蝶",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「蝶」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring10.png",
+      "file": "assets/card-spring10.png"
+    },
+    {
+      "id": "card-spring11",
+      "label": "春11 · 畦",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「畦」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring11.png",
+      "file": "assets/card-spring11.png"
+    },
+    {
+      "id": "card-spring12",
+      "label": "春12 · 莺",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「莺」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring12.png",
+      "file": "assets/card-spring12.png"
+    },
+    {
+      "id": "card-summer1",
+      "label": "夏1 · 蒲",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「蒲」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer1.png",
+      "file": "assets/card-summer1.png"
+    },
+    {
+      "id": "card-summer2",
+      "label": "夏2 · 池",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「池」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer2.png",
+      "file": "assets/card-summer2.png"
+    },
+    {
+      "id": "card-summer3",
+      "label": "夏3 · 荷",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「荷」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer3.png",
+      "file": "assets/card-summer3.png"
+    },
+    {
+      "id": "card-summer4",
+      "label": "夏4 · 雨",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「雨」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer4.png",
+      "file": "assets/card-summer4.png"
+    },
+    {
+      "id": "card-summer5",
+      "label": "夏5 · 簟",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「簟」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer5.png",
+      "file": "assets/card-summer5.png"
+    },
+    {
+      "id": "card-summer6",
+      "label": "夏6 · 蝉",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「蝉」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer6.png",
+      "file": "assets/card-summer6.png"
+    },
+    {
+      "id": "card-summer7",
+      "label": "夏7 · 蓬",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「蓬」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer7.png",
+      "file": "assets/card-summer7.png"
+    },
+    {
+      "id": "card-summer8",
+      "label": "夏8 · 棹",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「棹」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer8.png",
+      "file": "assets/card-summer8.png"
+    },
+    {
+      "id": "card-summer9",
+      "label": "夏9 · 蕖",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「蕖」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer9.png",
+      "file": "assets/card-summer9.png"
+    },
+    {
+      "id": "card-summer10",
+      "label": "夏10 · 泉",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「泉」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer10.png",
+      "file": "assets/card-summer10.png"
+    },
+    {
+      "id": "card-summer11",
+      "label": "夏11 · 榭",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「榭」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer11.png",
+      "file": "assets/card-summer11.png"
+    },
+    {
+      "id": "card-summer12",
+      "label": "夏12 · 萤",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「萤」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-summer12.png",
+      "file": "assets/card-summer12.png"
+    },
+    {
+      "id": "card-autumn1",
+      "label": "秋1 · 芦",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「芦」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn1.png",
+      "file": "assets/card-autumn1.png"
+    },
+    {
+      "id": "card-autumn2",
+      "label": "秋2 · 雁",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「雁」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn2.png",
+      "file": "assets/card-autumn2.png"
+    },
+    {
+      "id": "card-autumn3",
+      "label": "秋3 · 桂",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「桂」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn3.png",
+      "file": "assets/card-autumn3.png"
+    },
+    {
+      "id": "card-autumn4",
+      "label": "秋4 · 砧",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「砧」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn4.png",
+      "file": "assets/card-autumn4.png"
+    },
+    {
+      "id": "card-autumn5",
+      "label": "秋5 · 露",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「露」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn5.png",
+      "file": "assets/card-autumn5.png"
+    },
+    {
+      "id": "card-autumn6",
+      "label": "秋6 · 篱",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「篱」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn6.png",
+      "file": "assets/card-autumn6.png"
+    },
+    {
+      "id": "card-autumn7",
+      "label": "秋7 · 橘",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「橘」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn7.png",
+      "file": "assets/card-autumn7.png"
+    },
+    {
+      "id": "card-autumn8",
+      "label": "秋8 · 枫",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「枫」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn8.png",
+      "file": "assets/card-autumn8.png"
+    },
+    {
+      "id": "card-autumn9",
+      "label": "秋9 · 鸿",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「鸿」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn9.png",
+      "file": "assets/card-autumn9.png"
+    },
+    {
+      "id": "card-autumn10",
+      "label": "秋10 · 粟",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「粟」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn10.png",
+      "file": "assets/card-autumn10.png"
+    },
+    {
+      "id": "card-autumn11",
+      "label": "秋11 · 渚",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「渚」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn11.png",
+      "file": "assets/card-autumn11.png"
+    },
+    {
+      "id": "card-autumn12",
+      "label": "秋12 · 霁",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「霁」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-autumn12.png",
+      "file": "assets/card-autumn12.png"
+    },
+    {
+      "id": "card-winter1",
+      "label": "冬1 · 雪",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「雪」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter1.png",
+      "file": "assets/card-winter1.png"
+    },
+    {
+      "id": "card-winter2",
+      "label": "冬2 · 霜",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「霜」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter2.png",
+      "file": "assets/card-winter2.png"
+    },
+    {
+      "id": "card-winter3",
+      "label": "冬3 · 梅",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「梅」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter3.png",
+      "file": "assets/card-winter3.png"
+    },
+    {
+      "id": "card-winter4",
+      "label": "冬4 · 冽",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「冽」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter4.png",
+      "file": "assets/card-winter4.png"
+    },
+    {
+      "id": "card-winter5",
+      "label": "冬5 · 炉",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「炉」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter5.png",
+      "file": "assets/card-winter5.png"
+    },
+    {
+      "id": "card-winter6",
+      "label": "冬6 · 竹",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「竹」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter6.png",
+      "file": "assets/card-winter6.png"
+    },
+    {
+      "id": "card-winter7",
+      "label": "冬7 · 松",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「松」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter7.png",
+      "file": "assets/card-winter7.png"
+    },
+    {
+      "id": "card-winter8",
+      "label": "冬8 · 砚",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「砚」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter8.png",
+      "file": "assets/card-winter8.png"
+    },
+    {
+      "id": "card-winter9",
+      "label": "冬9 · 朔",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「朔」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter9.png",
+      "file": "assets/card-winter9.png"
+    },
+    {
+      "id": "card-winter10",
+      "label": "冬10 · 冰",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「冰」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter10.png",
+      "file": "assets/card-winter10.png"
+    },
+    {
+      "id": "card-winter11",
+      "label": "冬11 · 皎",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「皎」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter11.png",
+      "file": "assets/card-winter11.png"
+    },
+    {
+      "id": "card-winter12",
+      "label": "冬12 · 更",
+      "kind": "sprite2d",
+      "prompt": "古法花笺描绘「更」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-winter12.png",
+      "file": "assets/card-winter12.png"
+    },
+    {
+      "id": "voice-reed-sample",
+      "kind": "audio_voice",
+      "label": "陶听芦示句",
+      "line": "先看这一字，随我过溪。",
+      "prompt": "渡口年轻诗人，温润清亮，用普通话",
+      "url": null
+    },
+    {
+      "id": "voice-reed-sample-en",
+      "kind": "audio_voice",
+      "label": "陶听芦示句（英）",
+      "line": "Take this word across the stream.",
+      "prompt": "渡口年轻诗人，温润清亮，用英语",
+      "url": null
+    },
+    {
+      "id": "voice-reed-edict",
+      "kind": "audio_voice",
+      "label": "陶听芦命题",
+      "line": "借你一盏，看水过阶。",
+      "prompt": "渡口年轻诗人，温润清亮，用普通话",
+      "url": null
+    },
+    {
+      "id": "voice-reed-edict-en",
+      "kind": "audio_voice",
+      "label": "陶听芦命题（英）",
+      "line": "Borrow a lantern. Watch the water cross the steps.",
+      "prompt": "渡口年轻诗人，温润清亮，用英语",
+      "url": null
+    },
+    {
+      "id": "voice-rain-sample",
+      "kind": "audio_voice",
+      "label": "阮漪青示句",
+      "line": "听这一声，再接我的句。",
+      "prompt": "水榭女诗人，舒缓清晰，用普通话",
+      "url": null
+    },
+    {
+      "id": "voice-rain-sample-en",
+      "kind": "audio_voice",
+      "label": "阮漪青示句（英）",
+      "line": "Hear the first drop, then answer my line.",
+      "prompt": "水榭女诗人，舒缓清晰，用英语",
+      "url": null
+    },
+    {
+      "id": "voice-rain-edict",
+      "kind": "audio_voice",
+      "label": "阮漪青命题",
+      "line": "雨第一声，且留白。",
+      "prompt": "水榭女诗人，舒缓清晰，用普通话",
+      "url": null
+    },
+    {
+      "id": "voice-rain-edict-en",
+      "kind": "audio_voice",
+      "label": "阮漪青命题（英）",
+      "line": "Leave a silence for the first drop.",
+      "prompt": "水榭女诗人，舒缓清晰，用英语",
+      "url": null
+    },
+    {
+      "id": "seal-s03",
+      "kind": "sprite2d",
+      "label": "春蹊",
+      "prompt": "泥上分叉的嫩芽，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s03.png",
+      "file": "assets/seal-s03.png"
+    },
+    {
+      "id": "seal-s04",
+      "kind": "sprite2d",
+      "label": "荷盏",
+      "prompt": "翻起的荷叶露盏，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s04.png",
+      "file": "assets/seal-s04.png"
+    },
+    {
+      "id": "seal-s05",
+      "kind": "sprite2d",
+      "label": "雁尺",
+      "prompt": "量过水面的雁翅，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s05.png",
+      "file": "assets/seal-s05.png"
+    },
+    {
+      "id": "seal-s06",
+      "kind": "sprite2d",
+      "label": "霜柝",
+      "prompt": "雪里相错的梆木，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s06.png",
+      "file": "assets/seal-s06.png"
+    },
+    {
+      "id": "seal-s07",
+      "kind": "sprite2d",
+      "label": "低檐",
+      "prompt": "檐下三滴雨，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s07.png",
+      "file": "assets/seal-s07.png"
+    },
+    {
+      "id": "seal-s08",
+      "kind": "sprite2d",
+      "label": "高岑",
+      "prompt": "石脊上的窄峰，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s08.png",
+      "file": "assets/seal-s08.png"
+    },
+    {
+      "id": "seal-s09",
+      "kind": "sprite2d",
+      "label": "孤篷",
+      "prompt": "渡头独系的乌篷，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s09.png",
+      "file": "assets/seal-s09.png"
+    },
+    {
+      "id": "seal-s10",
+      "kind": "sprite2d",
+      "label": "双蕊",
+      "prompt": "并蒂双蕊，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s10.png",
+      "file": "assets/seal-s10.png"
+    },
+    {
+      "id": "seal-s11",
+      "kind": "sprite2d",
+      "label": "石磴",
+      "prompt": "三级错落的石阶，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s11.png",
+      "file": "assets/seal-s11.png"
+    },
+    {
+      "id": "seal-s12",
+      "kind": "sprite2d",
+      "label": "方亭",
+      "prompt": "方亭四根廊柱，矿物设色水墨小品，纸上细金线，暖灯斜照。",
+      "url": "/games-live/lamplit-verse/assets/seal-s12.png",
+      "file": "assets/seal-s12.png"
+    },
+    {
+      "id": "seal-s13",
+      "label": "整幅",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻舒展的整张纸幅。",
+      "url": "/games-live/lamplit-verse/assets/seal-s13.png",
+      "file": "assets/seal-s13.png"
+    },
+    {
+      "id": "seal-s14",
+      "label": "同枝",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻一枝分成两杈。",
+      "url": "/games-live/lamplit-verse/assets/seal-s14.png",
+      "file": "assets/seal-s14.png"
+    },
+    {
+      "id": "seal-s15",
+      "label": "独字",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻三枚各异的字钉。",
+      "url": "/games-live/lamplit-verse/assets/seal-s15.png",
+      "file": "assets/seal-s15.png"
+    },
+    {
+      "id": "seal-s16",
+      "label": "夹柳",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻两枝垂柳相向。",
+      "url": "/games-live/lamplit-verse/assets/seal-s16.png",
+      "file": "assets/seal-s16.png"
+    },
+    {
+      "id": "seal-s17",
+      "label": "隔帘",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻两侧各半幅的竹帘。",
+      "url": "/games-live/lamplit-verse/assets/seal-s17.png",
+      "file": "assets/seal-s17.png"
+    },
+    {
+      "id": "seal-s18",
+      "label": "回文井",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻两道相对的井沿。",
+      "url": "/games-live/lamplit-verse/assets/seal-s18.png",
+      "file": "assets/seal-s18.png"
+    },
+    {
+      "id": "seal-s19",
+      "label": "对岸",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻两岸对伸石梁。",
+      "url": "/games-live/lamplit-verse/assets/seal-s19.png",
+      "file": "assets/seal-s19.png"
+    },
+    {
+      "id": "seal-s20",
+      "label": "匀墨",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻双槽砚池。",
+      "url": "/games-live/lamplit-verse/assets/seal-s20.png",
+      "file": "assets/seal-s20.png"
+    },
+    {
+      "id": "seal-s21",
+      "label": "挽霞",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻回挽的云带。",
+      "url": "/games-live/lamplit-verse/assets/seal-s21.png",
+      "file": "assets/seal-s21.png"
+    },
+    {
+      "id": "seal-s22",
+      "label": "点苔",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻石角孤苔。",
+      "url": "/games-live/lamplit-verse/assets/seal-s22.png",
+      "file": "assets/seal-s22.png"
+    },
+    {
+      "id": "seal-s23",
+      "label": "细水",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻细涧三折。",
+      "url": "/games-live/lamplit-verse/assets/seal-s23.png",
+      "file": "assets/seal-s23.png"
+    },
+    {
+      "id": "seal-s24",
+      "label": "疏梅",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻下垂的梅骨。",
+      "url": "/games-live/lamplit-verse/assets/seal-s24.png",
+      "file": "assets/seal-s24.png"
+    },
+    {
+      "id": "seal-s25",
+      "label": "阖窗",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻将合未合的格窗。",
+      "url": "/games-live/lamplit-verse/assets/seal-s25.png",
+      "file": "assets/seal-s25.png"
+    },
+    {
+      "id": "seal-s26",
+      "label": "墨眼",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻砚眼内圈一线。",
+      "url": "/games-live/lamplit-verse/assets/seal-s26.png",
+      "file": "assets/seal-s26.png"
+    },
+    {
+      "id": "seal-s27",
+      "label": "卷耳",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻卷首翘起的纸耳。",
+      "url": "/games-live/lamplit-verse/assets/seal-s27.png",
+      "file": "assets/seal-s27.png"
+    },
+    {
+      "id": "seal-s28",
+      "label": "压卷",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻压住卷尾的卧石。",
+      "url": "/games-live/lamplit-verse/assets/seal-s28.png",
+      "file": "assets/seal-s28.png"
+    },
+    {
+      "id": "seal-s29",
+      "label": "旧痕",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻擦过又重描的刀痕。",
+      "url": "/games-live/lamplit-verse/assets/seal-s29.png",
+      "file": "assets/seal-s29.png"
+    },
+    {
+      "id": "seal-s30",
+      "label": "补天",
+      "kind": "sprite2d",
+      "prompt": "一枚朱纹印石，印面刻缀合纸缝的金线。",
+      "url": "/games-live/lamplit-verse/assets/seal-s30.png",
+      "file": "assets/seal-s30.png"
+    },
+    {
+      "id": "edit-gold",
+      "label": "描金蚌壳",
+      "kind": "sprite2d",
+      "prompt": "盛金粉的蚌壳，矿物金石色。",
+      "url": "/games-live/lamplit-verse/assets/edit-gold.png",
+      "file": "assets/edit-gold.png"
+    },
+    {
+      "id": "edit-ink",
+      "label": "双池墨砚",
+      "kind": "sprite2d",
+      "prompt": "方砚分作浓淡二池，云纹砚边。",
+      "url": "/games-live/lamplit-verse/assets/edit-ink.png",
+      "file": "assets/edit-ink.png"
+    },
+    {
+      "id": "edit-wick",
+      "label": "引灯纸捻",
+      "kind": "sprite2d",
+      "prompt": "三缕纸捻系朱丝，露出宣纸纤维。",
+      "url": "/games-live/lamplit-verse/assets/edit-wick.png",
+      "file": "assets/edit-wick.png"
+    },
+    {
+      "id": "book-cover",
+      "label": "专谱书衣",
+      "kind": "sprite2d",
+      "prompt": "靛青书衣、象牙白线装订与芦苇金纹。",
+      "url": "/games-live/lamplit-verse/assets/book-cover.png",
+      "file": "assets/book-cover.png"
+    },
+    {
+      "id": "view-ferry",
+      "label": "苇白书渡窗景",
+      "kind": "sprite2d",
+      "prompt": "芦花映着微明的书渡，夹纸悬于渡桥前。",
+      "url": "/games-live/lamplit-verse/assets/view-ferry.png",
+      "file": "assets/view-ferry.png"
+    },
+    {
+      "id": "view-osmanthus",
+      "label": "桂影西廊窗景",
+      "kind": "sprite2d",
+      "prompt": "桂花斜照木廊，落花停在铜规之间。",
+      "url": "/games-live/lamplit-verse/assets/view-osmanthus.png",
+      "file": "assets/view-osmanthus.png"
+    },
+    {
+      "id": "host-ferry",
+      "label": "岑留白",
+      "kind": "sprite2d",
+      "prompt": "怀抱晒书夹的渡口抄手，靛色头巾，衣间夹旧纸。",
+      "url": "/games-live/lamplit-verse/assets/host-ferry.png",
+      "file": "assets/host-ferry.png"
+    },
+    {
+      "id": "host-osmanthus",
+      "label": "杜量桂",
+      "kind": "sprite2d",
+      "prompt": "暮金色的桂木刻工，手执张开的铜规，木屑落在袖口。",
+      "url": "/games-live/lamplit-verse/assets/host-osmanthus.png",
+      "file": "assets/host-osmanthus.png"
+    },
+    {
+      "id": "voice-ferry-sample",
+      "kind": "audio_voice",
+      "label": "岑留白示句",
+      "line": "芦絮轻，托住这行字。",
+      "prompt": "渡口年轻女抄手，声调清亮而沉静，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-ferry-sample-en",
+      "kind": "audio_voice",
+      "label": "岑留白示句（英）",
+      "line": "Let reed down carry these words.",
+      "prompt": "渡口年轻女抄手，声调清亮而沉静，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-ferry-edict",
+      "kind": "audio_voice",
+      "label": "岑留白开题",
+      "line": "窄舟只容四个字。",
+      "prompt": "渡口年轻女抄手，声调清亮而沉静，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-ferry-edict-en",
+      "kind": "audio_voice",
+      "label": "岑留白开题（英）",
+      "line": "This narrow boat can carry only four words.",
+      "prompt": "渡口年轻女抄手，声调清亮而沉静，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-osmanthus-sample",
+      "kind": "audio_voice",
+      "label": "杜量桂示句",
+      "line": "拾一片桂影，量一行诗。",
+      "prompt": "年长的木刻工，声音低沉舒缓，措辞准确，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-osmanthus-sample-en",
+      "kind": "audio_voice",
+      "label": "杜量桂示句（英）",
+      "line": "Gather a shadow from the bough and measure out a line.",
+      "prompt": "年长的木刻工，声音低沉舒缓，措辞准确，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-osmanthus-edict",
+      "kind": "audio_voice",
+      "label": "杜量桂开题",
+      "line": "重影须薄一层。",
+      "prompt": "年长的木刻工，声音低沉舒缓，措辞准确，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-osmanthus-edict-en",
+      "kind": "audio_voice",
+      "label": "杜量桂开题（英）",
+      "line": "Where shadows overlap, take off one layer.",
+      "prompt": "年长的木刻工，声音低沉舒缓，措辞准确，英语。",
+      "url": null
+    },
+    {
+      "id": "view-moon",
+      "kind": "sprite2d",
+      "label": "砧月高台窗景",
+      "prompt": "月照石砧与高台晾纸。",
+      "url": "/games-live/lamplit-verse/assets/view-moon.png",
+      "file": "assets/view-moon.png"
+    },
+    {
+      "id": "host-moon",
+      "kind": "sprite2d",
+      "label": "乔砚迟",
+      "prompt": "白袖装裱师托着月牙砧板和宽笔。",
+      "url": "/games-live/lamplit-verse/assets/host-moon.png",
+      "file": "assets/host-moon.png"
+    },
+    {
+      "id": "view-bamboo",
+      "kind": "sprite2d",
+      "label": "雪汀竹院窗景",
+      "prompt": "雪压青竹，廊门漏出暖光。",
+      "url": "/games-live/lamplit-verse/assets/view-bamboo.png",
+      "file": "assets/view-bamboo.png"
+    },
+    {
+      "id": "host-bamboo",
+      "kind": "sprite2d",
+      "label": "奚闻篁",
+      "prompt": "霜鬓听雪人手执短竹管。",
+      "url": "/games-live/lamplit-verse/assets/host-bamboo.png",
+      "file": "assets/host-bamboo.png"
+    },
+    {
+      "id": "view-pine",
+      "kind": "sprite2d",
+      "label": "松烟镜阁窗景",
+      "prompt": "窑烟与松枝一同映入铜镜。",
+      "url": "/games-live/lamplit-verse/assets/view-pine.png",
+      "file": "assets/view-pine.png"
+    },
+    {
+      "id": "host-pine",
+      "kind": "sprite2d",
+      "label": "倪叠岚",
+      "prompt": "指腹染墨的制墨人手执烟铲。",
+      "url": "/games-live/lamplit-verse/assets/host-pine.png",
+      "file": "assets/host-pine.png"
+    },
+    {
+      "id": "view-dawn",
+      "kind": "sprite2d",
+      "label": "更深藏灯楼窗景",
+      "prompt": "残灯照着楼窗，远方天际泛白。",
+      "url": "/games-live/lamplit-verse/assets/view-dawn.png",
+      "file": "assets/view-dawn.png"
+    },
+    {
+      "id": "host-dawn",
+      "kind": "sprite2d",
+      "label": "晏守微",
+      "prompt": "抱着铜罩长灯的守楼人。",
+      "url": "/games-live/lamplit-verse/assets/host-dawn.png",
+      "file": "assets/host-dawn.png"
+    },
+    {
+      "id": "voice-moon-sample",
+      "kind": "audio_voice",
+      "label": "乔砚迟示句",
+      "line": "借月光晾一行新字。",
+      "prompt": "装裱师温厚低吟，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-moon-sample-en",
+      "kind": "audio_voice",
+      "label": "乔砚迟示句（英）",
+      "line": "Let moonlight dry a fresh line.",
+      "prompt": "装裱师温厚低吟，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-moon-edict",
+      "kind": "audio_voice",
+      "label": "乔砚迟开题",
+      "line": "今夜，惜一次洗稿。",
+      "prompt": "装裱师温厚低吟，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-moon-edict-en",
+      "kind": "audio_voice",
+      "label": "乔砚迟开题（英）",
+      "line": "Tonight, keep your one redraft in reserve.",
+      "prompt": "装裱师温厚低吟，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-bamboo-sample",
+      "kind": "audio_voice",
+      "label": "奚闻篁示句",
+      "line": "竹管里还藏着一声雪。",
+      "prompt": "年长的听雪人轻声倾听，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-bamboo-sample-en",
+      "kind": "audio_voice",
+      "label": "奚闻篁示句（英）",
+      "line": "A note of snow is still hiding in this reed.",
+      "prompt": "年长的听雪人轻声倾听，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-bamboo-edict",
+      "kind": "audio_voice",
+      "label": "奚闻篁开题",
+      "line": "这一季，听它的静。",
+      "prompt": "年长的听雪人轻声倾听，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-bamboo-edict-en",
+      "kind": "audio_voice",
+      "label": "奚闻篁开题（英）",
+      "line": "For this season, listen to the silence.",
+      "prompt": "年长的听雪人轻声倾听，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-pine-sample",
+      "kind": "audio_voice",
+      "label": "倪叠岚示句",
+      "line": "看烟过镜，一峰又一峰。",
+      "prompt": "制墨人声线沉稳、字句分明，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-pine-sample-en",
+      "kind": "audio_voice",
+      "label": "倪叠岚示句（英）",
+      "line": "Watch the smoke cross the mirror, peak after peak.",
+      "prompt": "制墨人声线沉稳、字句分明，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-pine-edict",
+      "kind": "audio_voice",
+      "label": "倪叠岚开题",
+      "line": "墨到六十五，便收烟。",
+      "prompt": "制墨人声线沉稳、字句分明，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-pine-edict-en",
+      "kind": "audio_voice",
+      "label": "倪叠岚开题（英）",
+      "line": "Gather the soot when the ink reaches sixty-five.",
+      "prompt": "制墨人声线沉稳、字句分明，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-dawn-sample",
+      "kind": "audio_voice",
+      "label": "晏守微示句",
+      "line": "更鼓停了，读给天光听。",
+      "prompt": "守灯老人低语，悠缓而清亮，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-dawn-sample-en",
+      "kind": "audio_voice",
+      "label": "晏守微示句（英）",
+      "line": "The watch drum is quiet. Read to the first light.",
+      "prompt": "守灯老人低语，悠缓而清亮，英语。",
+      "url": null
+    },
+    {
+      "id": "voice-dawn-edict",
+      "kind": "audio_voice",
+      "label": "晏守微开题",
+      "line": "末格封灯，余火成篇。",
+      "prompt": "守灯老人低语，悠缓而清亮，普通话。",
+      "url": null
+    },
+    {
+      "id": "voice-dawn-edict-en",
+      "kind": "audio_voice",
+      "label": "晏守微开题（英）",
+      "line": "Shutter the last lamp; the embers will finish the page.",
+      "prompt": "守灯老人低语，悠缓而清亮，英语。",
+      "url": null
+    },
+    {
+      "id": "slip-border",
+      "kind": "sprite2d",
+      "label": "手抄笺护角",
+      "prompt": "四角飞白的宣纸金边。",
+      "url": "/games-live/lamplit-verse/assets/slip-border.png",
+      "file": "assets/slip-border.png"
+    },
+    {
+      "id": "panel-border",
+      "kind": "sprite2d",
+      "label": "裱绫页边",
+      "prompt": "裱绫护角与纸面金色丝线。",
+      "url": "/games-live/lamplit-verse/assets/panel-border.png",
+      "file": "assets/panel-border.png"
+    },
+    {
+      "id": "table-desk",
+      "kind": "sprite2d",
+      "label": "灯下木案",
+      "prompt": "砚池边水光映出木纹，案面的上沿露出当地窗景。",
+      "url": "/games-live/lamplit-verse/assets/table-desk.png",
+      "file": "assets/table-desk.png"
+    },
+    {
+      "id": "fee-note",
+      "kind": "sprite2d",
+      "label": "润笔纸签",
+      "prompt": "短纸票据卷一角，缠棕纸捻。",
+      "url": "/games-live/lamplit-verse/assets/fee-note.png",
+      "file": "assets/fee-note.png"
+    },
+    {
+      "id": "theme-front",
+      "kind": "audio_bgm",
+      "label": "开卷 · 灯下初声",
+      "file": "assets/theme-front.wav",
+      "url": null,
+      "prompt": "开卷 · 灯下初声"
+    },
+    {
+      "id": "theme-table",
+      "kind": "audio_bgm",
+      "label": "入席 · 竹拍疏琴",
+      "file": "assets/theme-table.wav",
+      "url": null,
+      "prompt": "入席 · 竹拍疏琴"
+    },
+    {
+      "id": "theme-host",
+      "kind": "audio_bgm",
+      "label": "命题 · 砚边埙声",
+      "file": "assets/theme-host.wav",
+      "url": null,
+      "prompt": "命题 · 砚边埙声"
+    },
+    {
+      "id": "theme-shop",
+      "kind": "audio_bgm",
+      "label": "小铺 · 木鱼双弦",
+      "file": "assets/theme-shop.wav",
+      "url": null,
+      "prompt": "小铺 · 木鱼双弦"
+    },
+    {
+      "id": "theme-end",
+      "kind": "audio_bgm",
+      "label": "合卷 · 晨间泛音",
+      "file": "assets/theme-end.wav",
+      "url": null,
+      "prompt": "合卷 · 晨间泛音"
+    },
+    {
+      "id": "theme-end-loss",
+      "kind": "audio_bgm",
+      "label": "搁笔 · 灯下余音",
+      "file": "assets/theme-end-loss.wav",
+      "url": null,
+      "prompt": "搁笔 · 灯下余音"
+    },
+    {
+      "id": "card",
+      "label": "花笺通用原画",
+      "kind": "sprite2d",
+      "prompt": "四季花笺的通用原画。古法花笺描绘「芽」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
+      "url": "/games-live/lamplit-verse/assets/card-spring1.png",
+      "file": "assets/card-spring1.png"
+    },
+    {
+      "id": "seal",
+      "label": "诗印通用原画",
+      "kind": "sprite2d",
+      "prompt": "朱泥诗印的通用原画。双瓣添朱印，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/seal-s01.png",
+      "file": "assets/seal-s01.png"
+    },
+    {
+      "id": "edit",
+      "label": "装池材料通用原画",
+      "kind": "sprite2d",
+      "prompt": "花笺装池材料的通用原画。盛金粉的蚌壳，矿物金石色。",
+      "url": "/games-live/lamplit-verse/assets/edit-gold.png",
+      "file": "assets/edit-gold.png"
+    },
+    {
+      "id": "book",
+      "label": "诗集通用原画",
+      "kind": "sprite2d",
+      "prompt": "线装诗集的通用原画。靛青书衣、象牙白线装订与芦苇金纹。",
+      "url": "/games-live/lamplit-verse/assets/book-cover.png",
+      "file": "assets/book-cover.png"
+    },
+    {
+      "id": "view",
+      "label": "雅集窗景通用原画",
+      "kind": "sprite2d",
+      "prompt": "雅集窗景的通用原画。苔汊灯案，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/view-reed.png",
+      "file": "assets/view-reed.png"
+    },
+    {
+      "id": "host",
+      "label": "雅集主人通用原画",
+      "kind": "sprite2d",
+      "prompt": "雅集主人的通用原画。提灯人陶听芦，宣纸水墨、矿物色和细金线。",
+      "url": "/games-live/lamplit-verse/assets/host-reed.png",
+      "file": "assets/host-reed.png"
+    }
+  ]
+}

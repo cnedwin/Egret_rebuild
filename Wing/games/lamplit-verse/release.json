@@ -1,0 +1,31 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "灯痕诗社",
+    "en": "Lamplit Verse"
+  },
+  "summary": {
+    "zh": "从四季花笺中择字成句，听朱印依次落下，赴八地诗会写成一卷。",
+    "en": "Compose with seasonal slips and order your seals across eight poetry houses."
+  },
+  "description": {
+    "zh": "苔汊灯埠，摆渡人提灯等你。先把「苔、荷、砧」连作一句，看三张花笺逐字亮起。添朱落下，回澜再盖，琴弦随分数抬高；过了席上的目标，纸边便烧出当地的一行诗。\n\n四季四十八张花笺，每手选一至五张，能写成十二种句式。八位主人各设小、中、大三席，大席当场开题。听过示句，再决定交稿，或用有限的弃稿次数换一手字。\n\n赢席所得的润笔，可以买诗印、给旧笺描金，也能研读专谱。三十枚印里最多随身带五枚，先后次序会改变分数。走到更深藏灯楼，离开末铺，八首诗和二十四笔席记便合成一卷。支持中英文、触屏与键盘，离席后可从存档续写。\n\n开启「减少动态效果」，花笺和印章会在原位应拍。琴音照样逐级升高，过线的一刻，金边诗句静静留在纸上。",
+    "en": "A ferryman holds a lamp over your first three word slips. Set them in a rising line, then watch the seals strike in order. Each scoring beat plucks a higher note. Cross the target and the paper burns through to reveal a verse edged in gold.\n\nChoose up to five of 48 seasonal slips to make one of 12 verse forms. Eight hosts offer three seats apiece. At the host seat, hear the sample line and its special constraint before you commit your words or spend a limited redraft.\n\nSpend earned wen on seals, change a slip’s finish, or study a verse form. Carry up to five of 30 seals and rearrange them to change how the next line scores. Clear the last seat and leave the final shop to bind eight poems and 24 signed entries. Play in English or Chinese with touch or keyboard, and resume a saved scroll.\n\nWith reduced motion, slips and seals mark each beat in place. The notes still rise, and crossing the target reveals the gold-edged verse on the page."
+  },
+  "keywords": {
+    "zh": [
+      "诗词",
+      "牌组构筑",
+      "水墨",
+      "回合制",
+      "国风"
+    ],
+    "en": [
+      "poetry",
+      "deckbuilding",
+      "turn-based",
+      "ink painting",
+      "strategy"
+    ]
+  }
+}

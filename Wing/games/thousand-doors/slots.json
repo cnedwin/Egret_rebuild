@@ -1,0 +1,749 @@
+{
+  "slots": [
+    {
+      "id": "icon",
+      "label": "穿门金芯",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，穿门金芯，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/icon.png",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "bg-alley",
+      "label": "庙会场景 · 缝灯巷夜景",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，缝灯巷夜景，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/bg-alley.png",
+      "file": "assets/bg-alley.png"
+    },
+    {
+      "id": "bg-workshop",
+      "label": "庙会场景 · 纸匠花坊",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，纸匠花坊，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/bg-workshop.png",
+      "file": "assets/bg-workshop.png"
+    },
+    {
+      "id": "dawn-gates",
+      "label": "天明开门",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，天明开门，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/dawn-gates.png",
+      "file": "assets/dawn-gates.png"
+    },
+    {
+      "id": "torn-gates",
+      "label": "门纸破晓",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，门纸破晓，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/torn-gates.png",
+      "file": "assets/torn-gates.png"
+    },
+    {
+      "id": "title-plaque",
+      "label": "开街匾",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，开街匾，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/title-plaque.png",
+      "file": "assets/title-plaque.png"
+    },
+    {
+      "id": "hero-he",
+      "label": "守灯人 · 守灯人缀禾",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，守灯人缀禾，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/hero-he.png",
+      "file": "assets/hero-he.png"
+    },
+    {
+      "id": "imp-j",
+      "label": "纸妖 · 角签仔",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，角签仔，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/imp-j.png",
+      "file": "assets/imp-j.png"
+    },
+    {
+      "id": "prop-lantern",
+      "label": "梅纹宫灯",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，梅纹宫灯，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/prop-lantern.png",
+      "file": "assets/prop-lantern.png"
+    },
+    {
+      "id": "prop-stump",
+      "label": "红绳木桩",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，红绳木桩，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/prop-stump.png",
+      "file": "assets/prop-stump.png"
+    },
+    {
+      "id": "tube-twin",
+      "label": "基础爆竹 · 双节跳",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，双节跳，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/tube-twin.png",
+      "file": "assets/tube-twin.png"
+    },
+    {
+      "id": "ui-coin",
+      "label": "门纹赏钱",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，门纹赏钱，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/ui-coin.png",
+      "file": "assets/ui-coin.png"
+    },
+    {
+      "id": "ui-slip",
+      "label": "朱边花签",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，朱边花签，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/ui-slip.png",
+      "file": "assets/ui-slip.png"
+    },
+    {
+      "id": "ui-fusion",
+      "label": "双芯合花印",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，双芯合花印，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/ui-fusion.png",
+      "file": "assets/ui-fusion.png"
+    },
+    {
+      "id": "firing-desk",
+      "label": "朱漆掌火托",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，朱漆掌火托，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/firing-desk.png",
+      "file": "assets/firing-desk.png"
+    },
+    {
+      "id": "ui-hp",
+      "label": "门火钉",
+      "kind": "sprite2d",
+      "prompt": "原创除夕庙会年画木版剪纸，门火钉，靛蓝、朱砂、米白与旧金四色套印。",
+      "url": "/games-live/thousand-doors/assets/ui-hp.png",
+      "file": "assets/ui-hp.png"
+    },
+    {
+      "id": "sfx-click",
+      "kind": "audio_sfx",
+      "sounds": [
+        "click"
+      ],
+      "url": null,
+      "prompt": "sfx-click"
+    },
+    {
+      "id": "sfx-aim",
+      "kind": "audio_sfx",
+      "sounds": [
+        "aim"
+      ],
+      "url": null,
+      "prompt": "sfx-aim"
+    },
+    {
+      "id": "sfx-launch",
+      "kind": "audio_sfx",
+      "sounds": [
+        "launch"
+      ],
+      "url": null,
+      "prompt": "sfx-launch"
+    },
+    {
+      "id": "sfx-switch",
+      "kind": "audio_sfx",
+      "sounds": [
+        "switch"
+      ],
+      "url": null,
+      "prompt": "sfx-switch"
+    },
+    {
+      "id": "sfx-bounce",
+      "kind": "audio_sfx",
+      "sounds": [
+        "bounce"
+      ],
+      "url": null,
+      "prompt": "sfx-bounce"
+    },
+    {
+      "id": "sfx-pop",
+      "kind": "audio_sfx",
+      "sounds": [
+        "pop"
+      ],
+      "url": null,
+      "prompt": "sfx-pop"
+    },
+    {
+      "id": "sfx-crack",
+      "kind": "audio_sfx",
+      "sounds": [
+        "crack"
+      ],
+      "url": null,
+      "prompt": "sfx-crack"
+    },
+    {
+      "id": "sfx-fall",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fall"
+      ],
+      "url": null,
+      "prompt": "sfx-fall"
+    },
+    {
+      "id": "sfx-step",
+      "kind": "audio_sfx",
+      "sounds": [
+        "step"
+      ],
+      "url": null,
+      "prompt": "sfx-step"
+    },
+    {
+      "id": "sfx-breach",
+      "kind": "audio_sfx",
+      "sounds": [
+        "breach"
+      ],
+      "url": null,
+      "prompt": "sfx-breach"
+    },
+    {
+      "id": "sfx-reward",
+      "kind": "audio_sfx",
+      "sounds": [
+        "reward"
+      ],
+      "url": null,
+      "prompt": "sfx-reward"
+    },
+    {
+      "id": "sfx-coin",
+      "kind": "audio_sfx",
+      "sounds": [
+        "coin"
+      ],
+      "url": null,
+      "prompt": "sfx-coin"
+    },
+    {
+      "id": "sfx-buy",
+      "kind": "audio_sfx",
+      "sounds": [
+        "buy"
+      ],
+      "url": null,
+      "prompt": "sfx-buy"
+    },
+    {
+      "id": "sfx-win",
+      "kind": "audio_sfx",
+      "sounds": [
+        "win"
+      ],
+      "url": null,
+      "prompt": "sfx-win"
+    },
+    {
+      "id": "sfx-lose",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lose"
+      ],
+      "url": null,
+      "prompt": "sfx-lose"
+    },
+    {
+      "id": "sfx-miss",
+      "kind": "audio_sfx",
+      "sounds": [
+        "miss"
+      ],
+      "url": null,
+      "prompt": "sfx-miss"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "label": "守岁曲谱",
+      "url": null,
+      "prompt": "守岁曲谱"
+    },
+    {
+      "id": "voice-he-start",
+      "kind": "audio_voice",
+      "label": "缀禾 · 开街",
+      "line": "这道口，留给春天。",
+      "prompt": "清亮温和的年轻剪纸匠女声，带一点笑意。",
+      "url": null
+    },
+    {
+      "id": "prop-wheel",
+      "label": "销钉风车",
+      "kind": "sprite2d",
+      "prompt": "除夕年画剪纸，销钉风车，朱砂与旧金套印。",
+      "url": "/games-live/thousand-doors/assets/prop-wheel.png",
+      "file": "assets/prop-wheel.png"
+    },
+    {
+      "id": "prop-arch",
+      "label": "朱漆斜檐",
+      "kind": "sprite2d",
+      "prompt": "除夕年画剪纸，朱漆斜檐，朱砂与旧金套印。",
+      "url": "/games-live/thousand-doors/assets/prop-arch.png",
+      "file": "assets/prop-arch.png"
+    },
+    {
+      "id": "prop-rail",
+      "label": "响廊金柱",
+      "kind": "sprite2d",
+      "prompt": "除夕年画剪纸，响廊金柱，朱砂与旧金套印。",
+      "url": "/games-live/thousand-doors/assets/prop-rail.png",
+      "file": "assets/prop-rail.png"
+    },
+    {
+      "id": "fx-spark",
+      "label": "菱金火星",
+      "kind": "sprite2d",
+      "prompt": "除夕年画剪纸，菱金火星，朱砂与旧金套印。",
+      "url": "/games-live/thousand-doors/assets/fx-spark.png",
+      "file": "assets/fx-spark.png"
+    },
+    {
+      "id": "fx-confetti",
+      "label": "飞纸屑",
+      "kind": "sprite2d",
+      "prompt": "除夕年画剪纸，飞纸屑，朱砂与旧金套印。",
+      "url": "/games-live/thousand-doors/assets/fx-confetti.png",
+      "file": "assets/fx-confetti.png"
+    },
+    {
+      "id": "sfx-rotor",
+      "label": "木轴鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "rotor"
+      ],
+      "url": null,
+      "prompt": "木轴鸣"
+    },
+    {
+      "id": "sfx-salvo",
+      "label": "满街响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "salvo"
+      ],
+      "url": null,
+      "prompt": "满街响"
+    },
+    {
+      "id": "imp-x",
+      "label": "纸妖 · 折脚巡",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。折脚巡。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/imp-x.png",
+      "file": "assets/imp-x.png"
+    },
+    {
+      "id": "imp-s",
+      "label": "纸妖 · 蓑纸背",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。蓑纸背。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/imp-s.png",
+      "file": "assets/imp-s.png"
+    },
+    {
+      "id": "imp-g",
+      "label": "纸妖 · 梆肚郎",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。梆肚郎。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/imp-g.png",
+      "file": "assets/imp-g.png"
+    },
+    {
+      "id": "boss-plaque",
+      "label": "岁兽 · 卸匾岁",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。卸匾岁。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/boss-plaque.png",
+      "file": "assets/boss-plaque.png"
+    },
+    {
+      "id": "tube-whistle",
+      "label": "基础爆竹 · 寻檐哨",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。寻檐哨。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/tube-whistle.png",
+      "file": "assets/tube-whistle.png"
+    },
+    {
+      "id": "tube-bloom",
+      "label": "基础爆竹 · 团锦花",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。团锦花。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/tube-bloom.png",
+      "file": "assets/tube-bloom.png"
+    },
+    {
+      "id": "charm-socket",
+      "label": "器物 · 宽口筒",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。宽口筒。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-socket.png",
+      "file": "assets/charm-socket.png"
+    },
+    {
+      "id": "charm-rule",
+      "label": "器物 · 镂花尺",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。镂花尺。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-rule.png",
+      "file": "assets/charm-rule.png"
+    },
+    {
+      "id": "charm-knot",
+      "label": "器物 · 护灯结",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。护灯结。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-knot.png",
+      "file": "assets/charm-knot.png"
+    },
+    {
+      "id": "charm-incense",
+      "label": "器物 · 添香纸",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。添香纸。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-incense.png",
+      "file": "assets/charm-incense.png"
+    },
+    {
+      "id": "charm-red",
+      "label": "器物 · 红药包",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。红药包。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-red.png",
+      "file": "assets/charm-red.png"
+    },
+    {
+      "id": "charm-patch",
+      "label": "器物 · 补门笺",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会套色年画剪纸。补门笺。独立透明剪影，靛蓝阴影、朱砂和旧金套色，陈纸白勾边。",
+      "url": "/games-live/thousand-doors/assets/charm-patch.png",
+      "file": "assets/charm-patch.png"
+    },
+    {
+      "id": "tube-snap",
+      "label": "基础爆竹 · 石榴摔",
+      "kind": "sprite2d",
+      "prompt": "短粗六棱红纸包，底沿露出金色石榴籽。",
+      "url": "/games-live/thousand-doors/assets/tube-snap.png",
+      "file": "assets/tube-snap.png"
+    },
+    {
+      "id": "tube-bead",
+      "label": "基础爆竹 · 算珠串",
+      "kind": "sprite2d",
+      "prompt": "靛线穿起四枚橘红算盘珠，旧金包边。",
+      "url": "/games-live/thousand-doors/assets/tube-bead.png",
+      "file": "assets/tube-bead.png"
+    },
+    {
+      "id": "tube-spool",
+      "label": "基础爆竹 · 回梭子",
+      "kind": "sprite2d",
+      "prompt": "双尖红梭纸壳，中央绕着细金线。",
+      "url": "/games-live/thousand-doors/assets/tube-spool.png",
+      "file": "assets/tube-spool.png"
+    },
+    {
+      "id": "tube-rattle",
+      "label": "基础爆竹 · 空鼓芯",
+      "kind": "sprite2d",
+      "prompt": "两端绷米色纸面的小腰鼓，朱砂鼓腔。",
+      "url": "/games-live/thousand-doors/assets/tube-rattle.png",
+      "file": "assets/tube-rattle.png"
+    },
+    {
+      "id": "tube-seal",
+      "label": "基础爆竹 · 朱砂印",
+      "kind": "sprite2d",
+      "prompt": "方印底与红泥一笔，描金筒身。",
+      "url": "/games-live/thousand-doors/assets/tube-seal.png",
+      "file": "assets/tube-seal.png"
+    },
+    {
+      "id": "tube-tassel",
+      "label": "基础爆竹 · 垂穗星",
+      "kind": "sprite2d",
+      "prompt": "金星纸帽与两条垂落的朱红长穗。",
+      "url": "/games-live/thousand-doors/assets/tube-tassel.png",
+      "file": "assets/tube-tassel.png"
+    },
+    {
+      "id": "tube-wick",
+      "label": "基础爆竹 · 走马捻",
+      "kind": "sprite2d",
+      "prompt": "三根金色火捻在红纸小筒外错落回旋。",
+      "url": "/games-live/thousand-doors/assets/tube-wick.png",
+      "file": "assets/tube-wick.png"
+    },
+    {
+      "id": "sfx-omen",
+      "label": "岁兽动甲",
+      "kind": "audio_sfx",
+      "sounds": [
+        "omen"
+      ],
+      "url": null,
+      "prompt": "岁兽动甲"
+    },
+    {
+      "id": "evo-canopy",
+      "label": "进化爆竹 · 百瓣天棚",
+      "kind": "sprite2d",
+      "prompt": "四角撑起的金花伞盖，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-canopy.png",
+      "file": "assets/evo-canopy.png"
+    },
+    {
+      "id": "evo-needle",
+      "label": "进化爆竹 · 穿檐金线",
+      "kind": "sprite2d",
+      "prompt": "银金两层的长针纸筒，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-needle.png",
+      "file": "assets/evo-needle.png"
+    },
+    {
+      "id": "evo-tally",
+      "label": "进化爆竹 · 满盘响玉",
+      "kind": "sprite2d",
+      "prompt": "蜜色算珠绕成梭形，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-tally.png",
+      "file": "assets/evo-tally.png"
+    },
+    {
+      "id": "evo-bell",
+      "label": "进化爆竹 · 开岁铜钟",
+      "kind": "sprite2d",
+      "prompt": "钟口叠着两圈连响纹，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-bell.png",
+      "file": "assets/evo-bell.png"
+    },
+    {
+      "id": "evo-curtain",
+      "label": "进化爆竹 · 千丝灯瀑",
+      "kind": "sprite2d",
+      "prompt": "三层垂落的红金纸帘，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-curtain.png",
+      "file": "assets/evo-curtain.png"
+    },
+    {
+      "id": "evo-braid",
+      "label": "进化爆竹 · 并蒂流星",
+      "kind": "sprite2d",
+      "prompt": "两梭互扣成杏金火结，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/evo-braid.png",
+      "file": "assets/evo-braid.png"
+    },
+    {
+      "id": "imp-l",
+      "label": "纸妖 · 提线婶",
+      "kind": "sprite2d",
+      "prompt": "长臂牵两条补纸线的年画纸偶，朱砂旧金套印剪纸。",
+      "url": "/games-live/thousand-doors/assets/imp-l.png",
+      "file": "assets/imp-l.png"
+    },
+    {
+      "id": "sfx-weave",
+      "kind": "audio_sfx",
+      "label": "两火交缠",
+      "sounds": [
+        "weave"
+      ],
+      "url": null,
+      "prompt": "两火交缠"
+    },
+    {
+      "id": "sfx-kindle",
+      "kind": "audio_sfx",
+      "label": "十二灯起芯",
+      "sounds": [
+        "kindle"
+      ],
+      "url": null,
+      "prompt": "十二灯起芯"
+    },
+    {
+      "id": "voice-he-fuse",
+      "kind": "audio_voice",
+      "label": "缀禾 · 合花",
+      "line": "两道剪口，对上了。",
+      "prompt": "清亮温和的年轻剪纸匠女声，末字短收。",
+      "url": null
+    },
+    {
+      "id": "imp-t",
+      "label": "纸妖 · 拓门童",
+      "kind": "sprite2d",
+      "prompt": "方脸在两扇拓印门板间伸缩的纸童。",
+      "url": "/games-live/thousand-doors/assets/imp-t.png",
+      "file": "assets/imp-t.png"
+    },
+    {
+      "id": "boss-pleat",
+      "label": "岁兽 · 百褶岁",
+      "kind": "sprite2d",
+      "prompt": "扇形朱红背褶依次展开，纸角签从扇骨间探头。",
+      "url": "/games-live/thousand-doors/assets/boss-pleat.png",
+      "file": "assets/boss-pleat.png"
+    },
+    {
+      "id": "boss-ring",
+      "label": "岁兽 · 合门岁",
+      "kind": "sprite2d",
+      "prompt": "两只大铜环作眉、半身由开合门扉组成的守岁兽。",
+      "url": "/games-live/thousand-doors/assets/boss-ring.png",
+      "file": "assets/boss-ring.png"
+    },
+    {
+      "id": "dawn-leaf",
+      "label": "天明门扉",
+      "kind": "sprite2d",
+      "prompt": "铜环朱扉上的旧金剪纸纹，日出时向两翼开启。",
+      "url": "/games-live/thousand-doors/assets/dawn-leaf.png",
+      "file": "assets/dawn-leaf.png"
+    },
+    {
+      "id": "hero-bang",
+      "label": "守灯人 · 闻梆",
+      "kind": "sprite2d",
+      "prompt": "偏帽更夫，单侧竹听筒与朱红短衫。",
+      "url": "/games-live/thousand-doors/assets/hero-bang.png",
+      "file": "assets/hero-bang.png"
+    },
+    {
+      "id": "hero-rong",
+      "label": "守灯人 · 绒灯婆婆",
+      "kind": "sprite2d",
+      "prompt": "白纸盘髻，杏黄披肩，灯针挑起一簇暖芯。",
+      "url": "/games-live/thousand-doors/assets/hero-rong.png",
+      "file": "assets/hero-rong.png"
+    },
+    {
+      "id": "bg-quay",
+      "label": "庙会场景 · 翻花埠",
+      "kind": "sprite2d",
+      "prompt": "河阶边的染布篷、舟影和右牌坊。",
+      "url": "/games-live/thousand-doors/assets/bg-quay.png",
+      "file": "assets/bg-quay.png"
+    },
+    {
+      "id": "craft-door",
+      "label": "手艺 · 厚门笺",
+      "kind": "sprite2d",
+      "prompt": "朱色纸门多层叠贴的新衬。",
+      "url": "/games-live/thousand-doors/assets/craft-door.png",
+      "file": "assets/craft-door.png"
+    },
+    {
+      "id": "craft-scale",
+      "label": "手艺 · 蜜药秤",
+      "kind": "sprite2d",
+      "prompt": "铜药秤上悬着一滴蜜。",
+      "url": "/games-live/thousand-doors/assets/craft-scale.png",
+      "file": "assets/craft-scale.png"
+    },
+    {
+      "id": "craft-rule",
+      "label": "手艺 · 长瓦尺",
+      "kind": "sprite2d",
+      "prompt": "两节竹尺沿金轴展开。",
+      "url": "/games-live/thousand-doors/assets/craft-rule.png",
+      "file": "assets/craft-rule.png"
+    },
+    {
+      "id": "craft-purse",
+      "label": "手艺 · 赏钱袋",
+      "kind": "sprite2d",
+      "prompt": "靛布袋里露出方孔铜钱。",
+      "url": "/games-live/thousand-doors/assets/craft-purse.png",
+      "file": "assets/craft-purse.png"
+    },
+    {
+      "id": "voice-bang-start",
+      "label": "闻梆 · 开街",
+      "kind": "audio_voice",
+      "line": "听清了再点。",
+      "prompt": "中年更夫，嗓音略沙，短促利落。",
+      "url": null
+    },
+    {
+      "id": "voice-bang-fuse",
+      "label": "闻梆 · 合花",
+      "kind": "audio_voice",
+      "line": "两声并一更。",
+      "prompt": "闻梆合花时用略沙的中年男声低低念出，末尾拖一个梆点。",
+      "url": null
+    },
+    {
+      "id": "voice-rong-start",
+      "label": "绒灯婆婆 · 开街",
+      "kind": "audio_voice",
+      "line": "灯芯在，街就在。",
+      "prompt": "温厚从容的年长女声。",
+      "url": null
+    },
+    {
+      "id": "voice-rong-fuse",
+      "label": "绒灯婆婆 · 合花",
+      "kind": "audio_voice",
+      "line": "好，给整条巷子穿金线。",
+      "prompt": "年长女声，亲切如同招呼街坊。",
+      "url": null
+    },
+    {
+      "id": "lantern-core",
+      "label": "镂金灯芯",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会年画套印，尖瓣包住米白内焰与朱红引线。朱砂、靛青、旧金、米纸白，透明底。",
+      "url": "/games-live/thousand-doors/assets/lantern-core.png",
+      "file": "assets/lantern-core.png"
+    },
+    {
+      "id": "ui-armor",
+      "label": "叠纸甲",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会年画套印，两片朱砂硬纸甲及其折裂金边。朱砂、靛青、旧金、米纸白，透明底。",
+      "url": "/games-live/thousand-doors/assets/ui-armor.png",
+      "file": "assets/ui-armor.png"
+    },
+    {
+      "id": "ui-breach",
+      "label": "越线门印",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会年画套印，朱箭穿过锯齿金槛。朱砂、靛青、旧金、米纸白，透明底。",
+      "url": "/games-live/thousand-doors/assets/ui-breach.png",
+      "file": "assets/ui-breach.png"
+    },
+    {
+      "id": "ui-pause",
+      "label": "歇火镇纸",
+      "kind": "sprite2d",
+      "prompt": "除夕庙会年画套印，两块并排雕花木镇纸。朱砂、靛青、旧金、米纸白，透明底。",
+      "url": "/games-live/thousand-doors/assets/ui-pause.png",
+      "file": "assets/ui-pause.png"
+    }
+  ]
+}
