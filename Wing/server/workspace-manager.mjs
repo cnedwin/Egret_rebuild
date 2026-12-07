@@ -20,7 +20,10 @@ export const FEATURED_TEMPLATE_IDS = [
   'lantern-bay-market',
   'fogharbor-lamplighter',
   'tidelight',
-  'cloudlight-watch'
+  'cloudlight-watch',
+  'thousand-doors',
+  'lamplit-verse',
+  'stitch-of-light'
 ];
 
 /** Every official template, in the order the hub lists them. */

@@ -3310,6 +3310,742 @@
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },
     {
+      "path": "Wing/games/stitch-of-light/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template A Stitch of Light, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template A Stitch of Light, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/anchor.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/back-alley.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/back-sky.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-drum-open.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-drum.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-dyer-open.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-dyer.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-seamer-open.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/boss-seamer.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/cloth.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/confetti.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/drum-wave.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/dye-ribbon.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/ending-city.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-fold.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-moth.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-peg.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-seed.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-shear.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/foe-tassel.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/goal.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/hero-anvil.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/hero-needle.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/hero-reed.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/icon.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/missiles.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/oil-lamp.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-bridge.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-clamp.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-drum.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-drying.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-eave.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-mend.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-register.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-well.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/place-wind.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/press.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/proscenium.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/rig-parts.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-alley.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-boss-first.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-boss-second.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-curtain.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-dye.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-overture.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/score-sky.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-clamp.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-eave.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-mend.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-register.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-well.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam-wind.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seam.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/seed-shot.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/shadow-atlas.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/shuttle.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/spark.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/stage-back.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/star-seal.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/store-keyart.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/style.jpg",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-anvil-1.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-anvil-2.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-needle-1.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-needle-2.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-reed-1.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/thread-reed-2.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/tiles-alley.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/tiles-dye.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/tiles-sky.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/title-stage.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/trail-goose.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/trail-seal.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/trail-seam.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/ui-actions.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/ui-ledger.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/ui-marks.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/vent.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-anvil-enter-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-anvil-enter-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-anvil-trio-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-anvil-trio-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-needle-enter-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-needle-enter-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-needle-trio-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-needle-trio-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-reed-enter-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-reed-enter-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-reed-trio-en.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/voice-reed-trio-zh.wav",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/wick.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/window-cook.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/window-dyer.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/assets/window-family.png",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template A Stitch of Light, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/game.mjs",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/layout.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/plan.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/release.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/slots.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/action-edges.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/audio.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/boss.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/content.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/credits.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/data.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/lamp-motion.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/main.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/menu-autoplay.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/movement.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/opponents.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/press.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/ratings.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/rules.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/chrome.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/city.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/curtain-art.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/drum.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/dye-puppets.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/lamp.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/level.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/paper-glyph.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/puppet-rig.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/puppets.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/seals.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/shell-layout.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/stage-interface.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/stage-world.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/trio.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/vent.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/stage.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/state.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/talents.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/ultimate.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/voice.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/wind.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tables.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/acrobatic-movement.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/bosses-drum.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/bosses-dyer.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/bosses-seamer.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/campaign-balance.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/casting.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/checkpoint.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/combat-flight-and-fuses.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/combat-projectiles-and-shields.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/combat.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/curtain.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/fixture.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/hazards-press.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/hazards-wind.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/input-edges.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/lamp-motion.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/movement.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/opponents.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/production.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/ratings.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/routes-arena.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/routes-campaign.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/routes-dye.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/routes-shuttle.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/score.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/table-content.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/talents.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/trio-showcase.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/ultimate.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/wicks.test.ts",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tools/render-calls.mjs",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tools/render-score.mjs",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tools/verify-release.mjs",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tsconfig.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tuning.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/wing.game.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/wing.project.json",
+      "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
+    },
+    {
       "path": "Wing/games/thousand-doors/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game A Thousand Doors, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) made its art check read the Chinese design beside the English one and corrected three statements of its design to match its code."
     },
@@ -6454,6 +7190,14 @@
     {
       "en": "Wing/games/lamplit-verse/design.md",
       "zh": "Wing/games/lamplit-verse/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/stitch-of-light/GUIDE.md",
+      "zh": "Wing/games/stitch-of-light/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/stitch-of-light/design.md",
+      "zh": "Wing/games/stitch-of-light/design.zh-CN.md"
     }
   ]
 }

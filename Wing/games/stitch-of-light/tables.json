@@ -1,0 +1,6543 @@
+{
+  "bosses": {
+    "label": "守幕首领",
+    "rows": [
+      {
+        "id": "drum",
+        "nameZh": "鼓囊守",
+        "nameEn": "Bellows Warden",
+        "slot": "boss-drum",
+        "hp": 200,
+        "threshold": 0.5,
+        "flipTime": 0.95,
+        "width": 68,
+        "height": 112,
+        "pushScale": 0.25,
+        "minionKind": "peg",
+        "phases": [
+          {
+            "moves": [
+              "drum-tap",
+              "drum-roll"
+            ],
+            "recovery": 0.78
+          },
+          {
+            "moves": [
+              "drum-double",
+              "drum-wind"
+            ],
+            "recovery": 0.6
+          }
+        ],
+        "lamp": {
+          "peak": 13,
+          "stretch": 1.65,
+          "tilt": 19,
+          "residual": 3
+        },
+        "turnZh": "风掀鼓翼",
+        "turnEn": "The drum unfurls",
+        "fallenZh": "鼓息，提线已断",
+        "fallenEn": "The gate cord breaks"
+      },
+      {
+        "id": "dyer",
+        "nameZh": "折染婆",
+        "nameEn": "The Fold Dyer",
+        "slot": "boss-dyer",
+        "hp": 270,
+        "threshold": 0.5,
+        "flipTime": 0.95,
+        "width": 66,
+        "height": 120,
+        "pushScale": 0.21,
+        "minionKind": "peg",
+        "phases": [
+          {
+            "moves": [
+              "dyer-drop",
+              "dyer-twist"
+            ],
+            "recovery": 0.7
+          },
+          {
+            "moves": [
+              "dyer-register",
+              "dyer-return"
+            ],
+            "recovery": 0.64
+          }
+        ],
+        "lamp": {
+          "peak": 16,
+          "stretch": 1.72,
+          "tilt": 22,
+          "residual": 3.5
+        },
+        "turnZh": "风翻双漏版",
+        "turnEn": "The twin stencils unfold",
+        "fallenZh": "染绸落地，幕穗松开",
+        "fallenEn": "The dye silk falls free"
+      },
+      {
+        "id": "seamer",
+        "nameZh": "缄天匠",
+        "nameEn": "The Sky Seamer",
+        "slot": "boss-seamer",
+        "hp": 340,
+        "threshold": 0.5,
+        "flipTime": 0.95,
+        "width": 64,
+        "height": 128,
+        "pushScale": 0.18,
+        "minionKind": "peg",
+        "phases": [
+          {
+            "moves": [
+              "seamer-measure",
+              "seamer-pins"
+            ],
+            "recovery": 0.76
+          },
+          {
+            "moves": [
+              "seamer-weft",
+              "seamer-close"
+            ],
+            "recovery": 0.68
+          }
+        ],
+        "lamp": {
+          "peak": 18,
+          "stretch": 1.85,
+          "tilt": 25,
+          "residual": 4
+        },
+        "turnZh": "风翻天尺，百孔见光",
+        "turnEn": "The sky wheel unfolds",
+        "fallenZh": "天穗垂落，白布透光",
+        "fallenEn": "The sky tassel falls free"
+      }
+    ]
+  },
+  "bossMoves": {
+    "label": "首领招式",
+    "rows": [
+      {
+        "id": "drum-tap",
+        "nameZh": "拍鼓",
+        "nameEn": "Drum strike",
+        "kind": "tap",
+        "windup": 0.48,
+        "active": 0.12,
+        "damage": 13,
+        "reach": 82,
+        "height": 72,
+        "speed": 0,
+        "distance": 0,
+        "gap": 0,
+        "hintZh": "肘起将拍，闪过鼓槌",
+        "hintEn": "Slip past the raised mallet"
+      },
+      {
+        "id": "drum-roll",
+        "nameZh": "滚圈",
+        "nameEn": "Rolling hoop",
+        "kind": "roll",
+        "windup": 0.62,
+        "active": 0.12,
+        "damage": 15,
+        "reach": 34,
+        "height": 55,
+        "speed": 350,
+        "distance": 178,
+        "gap": 0,
+        "hintZh": "圆鼓贴地滚来，起跳越过",
+        "hintEn": "Jump over the rolling drum"
+      },
+      {
+        "id": "drum-double",
+        "nameZh": "双耳拍",
+        "nameEn": "Twin wingbeats",
+        "kind": "double",
+        "windup": 0.44,
+        "active": 0.12,
+        "damage": 10,
+        "reach": 90,
+        "height": 86,
+        "speed": 0,
+        "distance": 0,
+        "gap": 0.3,
+        "hintZh": "两翼连拍两次，退开再反击",
+        "hintEn": "Evade both beats, then strike"
+      },
+      {
+        "id": "drum-wind",
+        "nameZh": "漏鼓风",
+        "nameEn": "Low drum gust",
+        "kind": "wind",
+        "windup": 0.66,
+        "active": 0.12,
+        "damage": 17,
+        "reach": 8,
+        "height": 26,
+        "speed": 205,
+        "distance": 265,
+        "gap": 0,
+        "hintZh": "裙边一亮，跳过贴地风纹",
+        "hintEn": "Jump the low gust as the hem lights up"
+      },
+      {
+        "windup": 0.65,
+        "active": 0.12,
+        "damage": 16,
+        "reach": 32,
+        "height": 360,
+        "speed": 0,
+        "distance": 0,
+        "gap": 0,
+        "id": "dyer-drop",
+        "nameZh": "垂绸",
+        "nameEn": "Silk drop",
+        "kind": "drop",
+        "hintZh": "抬头看朱线，离开线脚",
+        "hintEn": "Leave the spot beneath the red silk."
+      },
+      {
+        "windup": 0.48,
+        "active": 0.12,
+        "damage": 14,
+        "reach": 104,
+        "height": 72,
+        "speed": 0,
+        "distance": 0,
+        "gap": 0,
+        "id": "dyer-twist",
+        "nameZh": "拧布",
+        "nameEn": "Cloth wring",
+        "kind": "twist",
+        "hintZh": "双手收紧，退过绸端",
+        "hintEn": "Back away as both arms twist."
+      },
+      {
+        "windup": 0.52,
+        "active": 0.12,
+        "damage": 14,
+        "reach": 36,
+        "height": 360,
+        "speed": 0,
+        "distance": 82,
+        "gap": 0.34,
+        "id": "dyer-register",
+        "nameZh": "错版",
+        "nameEn": "Offset print",
+        "kind": "register",
+        "hintZh": "先赭后青，看两块地纹",
+        "hintEn": "Watch both marks: ochre, then teal."
+      },
+      {
+        "windup": 0.6,
+        "active": 0.12,
+        "damage": 13,
+        "reach": 12,
+        "height": 28,
+        "speed": 215,
+        "distance": 208,
+        "gap": 0,
+        "id": "dyer-return",
+        "nameZh": "折回染",
+        "nameEn": "Returning silk",
+        "kind": "ribbon",
+        "slot": "dye-ribbon",
+        "hintZh": "贴地飞绸还会折回",
+        "hintEn": "Jump the silk on both passes."
+      },
+      {
+        "id": "seamer-measure",
+        "kind": "measure",
+        "nameZh": "量天",
+        "nameEn": "Measure the sky",
+        "hintZh": "避开尺锋前冲",
+        "hintEn": "Dodge through the charging ruler.",
+        "windup": 0.54,
+        "active": 0.28,
+        "damage": 17,
+        "reach": 31,
+        "height": 68,
+        "speed": 700,
+        "distance": 196,
+        "gap": 0
+      },
+      {
+        "id": "seamer-pins",
+        "kind": "pins",
+        "nameZh": "钉角",
+        "nameEn": "Pin the corners",
+        "hintZh": "三枚钉印亮起，移到空隙",
+        "hintEn": "Stand between the three pin marks.",
+        "windup": 0.7,
+        "active": 0.16,
+        "damage": 14,
+        "reach": 21,
+        "height": 94,
+        "speed": 0,
+        "distance": 97,
+        "gap": 0
+      },
+      {
+        "id": "seamer-weft",
+        "kind": "weft",
+        "nameZh": "抽经",
+        "nameEn": "Draw the warp",
+        "hintZh": "先跃低经，再落在高经下方",
+        "hintEn": "Leap the low thread, then stay on the ground beneath the high one.",
+        "windup": 0.52,
+        "active": 0.22,
+        "damage": 15,
+        "reach": 8,
+        "height": 12,
+        "speed": 0,
+        "distance": 240,
+        "gap": 0.42,
+        "highLine": 80
+      },
+      {
+        "id": "seamer-close",
+        "kind": "close",
+        "nameZh": "合白",
+        "nameEn": "Close the cloth",
+        "hintZh": "收帘时站进亮白的孔",
+        "hintEn": "Fit inside the lit opening before the teeth meet.",
+        "windup": 0.82,
+        "active": 0.15,
+        "damage": 22,
+        "reach": 44,
+        "height": 540,
+        "speed": 0,
+        "distance": 0,
+        "gap": 0
+      }
+    ]
+  },
+  "rigs": {
+    "label": "纸偶铆点与骨片",
+    "rows": [
+      {
+        "id": "hero-anvil",
+        "sourceSignature": "461149-1c9ed38d",
+        "style": "weight",
+        "width": 99,
+        "height": 104,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          50,
+          62
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 25,
+            "thigh": 15,
+            "knee": 15,
+            "arm": 8
+          },
+          "jump": {
+            "tuck": 25,
+            "fold": 26
+          },
+          "attack": {
+            "lean": 10,
+            "shoulder": -35,
+            "elbow": -14,
+            "wrist": 8
+          },
+          "hurt": {
+            "stagger": 12,
+            "snap": 10
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              53,
+              23
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "frame": [
+              2,
+              2,
+              173,
+              62
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              34,
+              54
+            ],
+            "offset": [
+              52,
+              98
+            ],
+            "frame": [
+              178,
+              2,
+              61,
+              36
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              27,
+              47
+            ],
+            "offset": [
+              35,
+              84
+            ],
+            "frame": [
+              242,
+              2,
+              42,
+              32
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              39,
+              28
+            ],
+            "offset": [
+              35,
+              41
+            ],
+            "frame": [
+              287,
+              2,
+              64,
+              61
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              15,
+              92
+            ],
+            "offset": [
+              12,
+              180
+            ],
+            "frame": [
+              354,
+              2,
+              44,
+              27
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              24,
+              81
+            ],
+            "offset": [
+              14,
+              161
+            ],
+            "frame": [
+              401,
+              2,
+              57,
+              33
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              39,
+              65
+            ],
+            "offset": [
+              25,
+              142
+            ],
+            "frame": [
+              461,
+              2,
+              62,
+              40
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              77,
+              92
+            ],
+            "offset": [
+              134,
+              180
+            ],
+            "frame": [
+              526,
+              2,
+              50,
+              27
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              74,
+              81
+            ],
+            "offset": [
+              118,
+              157
+            ],
+            "frame": [
+              579,
+              2,
+              52,
+              37
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              61,
+              65
+            ],
+            "offset": [
+              111,
+              140
+            ],
+            "frame": [
+              634,
+              2,
+              60,
+              35
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              50,
+              62
+            ],
+            "offset": [
+              25,
+              36
+            ],
+            "frame": [
+              697,
+              2,
+              153,
+              170
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hero-needle",
+        "sourceSignature": "333906-57e01f17",
+        "style": "sew",
+        "width": 85,
+        "height": 104,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          40,
+          60
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 22,
+            "thigh": 18,
+            "knee": 17,
+            "arm": 10
+          },
+          "jump": {
+            "tuck": 30,
+            "fold": 33
+          },
+          "attack": {
+            "lean": 10,
+            "shoulder": -22,
+            "elbow": -14,
+            "wrist": 8
+          },
+          "hurt": {
+            "stagger": 14,
+            "snap": 13
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              35,
+              27
+            ],
+            "offset": [
+              8,
+              3
+            ],
+            "frame": [
+              853,
+              2,
+              143,
+              64
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              68,
+              29
+            ],
+            "offset": [
+              103,
+              48
+            ],
+            "frame": [
+              2,
+              175,
+              67,
+              26
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              57,
+              36
+            ],
+            "offset": [
+              83,
+              53
+            ],
+            "frame": [
+              72,
+              175,
+              37,
+              64
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              38,
+              34
+            ],
+            "offset": [
+              52,
+              55
+            ],
+            "frame": [
+              112,
+              175,
+              50,
+              40
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              13,
+              91
+            ],
+            "offset": [
+              6,
+              180
+            ],
+            "frame": [
+              165,
+              175,
+              31,
+              24
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              22,
+              84
+            ],
+            "offset": [
+              8,
+              165
+            ],
+            "frame": [
+              199,
+              175,
+              51,
+              29
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              36,
+              64
+            ],
+            "offset": [
+              4,
+              151
+            ],
+            "frame": [
+              253,
+              175,
+              68,
+              34
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              76,
+              91
+            ],
+            "offset": [
+              114,
+              178
+            ],
+            "frame": [
+              324,
+              175,
+              40,
+              26
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              71,
+              83
+            ],
+            "offset": [
+              96,
+              158
+            ],
+            "frame": [
+              367,
+              175,
+              43,
+              35
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              53,
+              64
+            ],
+            "offset": [
+              89,
+              144
+            ],
+            "frame": [
+              413,
+              175,
+              43,
+              31
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              40,
+              60
+            ],
+            "offset": [
+              4,
+              48
+            ],
+            "frame": [
+              459,
+              175,
+              153,
+              155
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hero-reed",
+        "sourceSignature": "280070-32fdc014",
+        "style": "sweep",
+        "width": 86,
+        "height": 104,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          55,
+          56
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 24,
+            "thigh": 19,
+            "knee": 19,
+            "arm": 11
+          },
+          "jump": {
+            "tuck": 33,
+            "fold": 34
+          },
+          "attack": {
+            "lean": 10,
+            "shoulder": -22,
+            "elbow": -14,
+            "wrist": 14
+          },
+          "hurt": {
+            "stagger": 15,
+            "snap": 14
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              63,
+              21
+            ],
+            "offset": [
+              5,
+              0
+            ],
+            "frame": [
+              615,
+              175,
+              156,
+              53
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              83,
+              31
+            ],
+            "offset": [
+              132,
+              23
+            ],
+            "frame": [
+              774,
+              175,
+              28,
+              50
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              74,
+              37
+            ],
+            "offset": [
+              109,
+              56
+            ],
+            "frame": [
+              805,
+              175,
+              42,
+              28
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              60,
+              24
+            ],
+            "offset": [
+              91,
+              40
+            ],
+            "frame": [
+              850,
+              175,
+              42,
+              40
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              36,
+              91
+            ],
+            "offset": [
+              52,
+              179
+            ],
+            "frame": [
+              895,
+              175,
+              29,
+              25
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              43,
+              69
+            ],
+            "offset": [
+              54,
+              131
+            ],
+            "frame": [
+              927,
+              175,
+              33,
+              62
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              54,
+              53
+            ],
+            "offset": [
+              58,
+              92
+            ],
+            "frame": [
+              963,
+              175,
+              50,
+              54
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              62,
+              91
+            ],
+            "offset": [
+              98,
+              178
+            ],
+            "frame": [
+              2,
+              333,
+              34,
+              26
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              61,
+              69
+            ],
+            "offset": [
+              95,
+              134
+            ],
+            "frame": [
+              39,
+              333,
+              24,
+              59
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              59,
+              53
+            ],
+            "offset": [
+              94,
+              90
+            ],
+            "frame": [
+              66,
+              333,
+              30,
+              60
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              55,
+              56
+            ],
+            "offset": [
+              11,
+              34
+            ],
+            "frame": [
+              99,
+              333,
+              155,
+              167
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-peg",
+        "sourceSignature": "69750-21c7ef20",
+        "style": "sweep",
+        "width": 81,
+        "height": 76,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          35,
+          63
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 22,
+            "thigh": 17,
+            "knee": 16,
+            "arm": 9
+          },
+          "jump": {
+            "tuck": 27,
+            "fold": 24
+          },
+          "attack": {
+            "lean": 9,
+            "shoulder": -17,
+            "elbow": -11,
+            "wrist": 11
+          },
+          "hurt": {
+            "stagger": 14,
+            "snap": 13
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              46,
+              40
+            ],
+            "offset": [
+              31,
+              0
+            ],
+            "frame": [
+              257,
+              333,
+              97,
+              73
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              64,
+              57
+            ],
+            "offset": [
+              17,
+              73
+            ],
+            "frame": [
+              357,
+              333,
+              144,
+              37
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              50,
+              61
+            ],
+            "offset": [
+              69,
+              84
+            ],
+            "frame": [
+              504,
+              333,
+              29,
+              15
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              43,
+              47
+            ],
+            "offset": [
+              54,
+              60
+            ],
+            "frame": [
+              536,
+              333,
+              39,
+              30
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              11,
+              92
+            ],
+            "offset": [
+              6,
+              130
+            ],
+            "frame": [
+              578,
+              333,
+              28,
+              21
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              19,
+              81
+            ],
+            "offset": [
+              7,
+              113
+            ],
+            "frame": [
+              609,
+              333,
+              47,
+              32
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              32,
+              67
+            ],
+            "offset": [
+              11,
+              98
+            ],
+            "frame": [
+              659,
+              333,
+              56,
+              32
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              51,
+              92
+            ],
+            "offset": [
+              71,
+              127
+            ],
+            "frame": [
+              718,
+              333,
+              33,
+              24
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              47,
+              81
+            ],
+            "offset": [
+              57,
+              111
+            ],
+            "frame": [
+              754,
+              333,
+              39,
+              31
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              44,
+              70
+            ],
+            "offset": [
+              50,
+              94
+            ],
+            "frame": [
+              796,
+              333,
+              47,
+              36
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              35,
+              63
+            ],
+            "offset": [
+              11,
+              52
+            ],
+            "frame": [
+              846,
+              333,
+              131,
+              91
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-fold",
+        "sourceSignature": "188125-8b1cba4d",
+        "style": "guard",
+        "width": 96,
+        "height": 93,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          40,
+          60
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 26,
+            "thigh": 13,
+            "knee": 14,
+            "arm": 6
+          },
+          "jump": {
+            "tuck": 21,
+            "fold": 20
+          },
+          "attack": {
+            "lean": 7,
+            "shoulder": 5,
+            "elbow": -6,
+            "wrist": 6
+          },
+          "hurt": {
+            "stagger": 10,
+            "snap": 9
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              44,
+              21
+            ],
+            "offset": [
+              23,
+              0
+            ],
+            "frame": [
+              2,
+              503,
+              169,
+              48
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              49,
+              43
+            ],
+            "offset": [
+              73,
+              22
+            ],
+            "frame": [
+              174,
+              503,
+              119,
+              164
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              32,
+              48
+            ],
+            "offset": [
+              48,
+              65
+            ],
+            "frame": [
+              296,
+              503,
+              45,
+              32
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              32,
+              27
+            ],
+            "offset": [
+              19,
+              36
+            ],
+            "frame": [
+              344,
+              503,
+              65,
+              66
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              9,
+              93
+            ],
+            "offset": [
+              0,
+              162
+            ],
+            "frame": [
+              412,
+              503,
+              47,
+              24
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              18,
+              81
+            ],
+            "offset": [
+              2,
+              138
+            ],
+            "frame": [
+              462,
+              503,
+              55,
+              38
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              32,
+              63
+            ],
+            "offset": [
+              6,
+              119
+            ],
+            "frame": [
+              520,
+              503,
+              65,
+              41
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              49,
+              92
+            ],
+            "offset": [
+              86,
+              183
+            ],
+            "frame": [
+              588,
+              503,
+              1,
+              2
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              49,
+              79
+            ],
+            "offset": [
+              74,
+              136
+            ],
+            "frame": [
+              592,
+              503,
+              11,
+              24
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              43,
+              62
+            ],
+            "offset": [
+              64,
+              105
+            ],
+            "frame": [
+              606,
+              503,
+              23,
+              53
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              40,
+              60
+            ],
+            "offset": [
+              7,
+              29
+            ],
+            "frame": [
+              632,
+              503,
+              90,
+              148
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-seed",
+        "sourceSignature": "142866-6cd2d562",
+        "style": "cast",
+        "width": 81,
+        "height": 76,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          46,
+          62
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 22,
+            "thigh": 17,
+            "knee": 18,
+            "arm": 10
+          },
+          "jump": {
+            "tuck": 28,
+            "fold": 29
+          },
+          "attack": {
+            "lean": 10,
+            "shoulder": 29,
+            "elbow": 16,
+            "wrist": 8
+          },
+          "hurt": {
+            "stagger": 15,
+            "snap": 14
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              47,
+              29
+            ],
+            "offset": [
+              42,
+              1
+            ],
+            "frame": [
+              725,
+              503,
+              69,
+              50
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              78,
+              22
+            ],
+            "offset": [
+              112,
+              0
+            ],
+            "frame": [
+              797,
+              503,
+              50,
+              50
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              66,
+              36
+            ],
+            "offset": [
+              91,
+              31
+            ],
+            "frame": [
+              850,
+              503,
+              48,
+              32
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              48,
+              33
+            ],
+            "offset": [
+              64,
+              40
+            ],
+            "frame": [
+              901,
+              503,
+              47,
+              30
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              15,
+              92
+            ],
+            "offset": [
+              6,
+              129
+            ],
+            "frame": [
+              951,
+              503,
+              37,
+              23
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              27,
+              79
+            ],
+            "offset": [
+              8,
+              109
+            ],
+            "frame": [
+              2,
+              670,
+              55,
+              34
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              38,
+              64
+            ],
+            "offset": [
+              26,
+              84
+            ],
+            "frame": [
+              60,
+              670,
+              55,
+              43
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              61,
+              92
+            ],
+            "offset": [
+              85,
+              129
+            ],
+            "frame": [
+              118,
+              670,
+              38,
+              23
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              64,
+              79
+            ],
+            "offset": [
+              78,
+              108
+            ],
+            "frame": [
+              159,
+              670,
+              37,
+              35
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              51,
+              63
+            ],
+            "offset": [
+              66,
+              81
+            ],
+            "frame": [
+              199,
+              670,
+              50,
+              48
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              46,
+              62
+            ],
+            "offset": [
+              0,
+              9
+            ],
+            "frame": [
+              252,
+              670,
+              134,
+              141
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-shear",
+        "sourceSignature": "82499-8dfd1d55",
+        "style": "hound",
+        "width": 84,
+        "height": 60,
+        "artScale": 2,
+        "breathSeconds": 1.6,
+        "breathPixels": 3,
+        "hip": [
+          43,
+          48
+        ],
+        "flashOffset": 917,
+        "motion": {
+          "run": {
+            "stride": 18,
+            "thigh": 24,
+            "knee": 21,
+            "arm": 16
+          },
+          "jump": {
+            "tuck": 30,
+            "fold": 34
+          },
+          "attack": {
+            "lean": 6,
+            "shoulder": -9,
+            "elbow": -10,
+            "wrist": 6
+          },
+          "hurt": {
+            "stagger": 12,
+            "snap": 11
+          }
+        },
+        "bones": [
+          {
+            "name": "head",
+            "parent": "torso",
+            "pivot": [
+              76,
+              47
+            ],
+            "offset": [
+              110,
+              5
+            ],
+            "frame": [
+              389,
+              670,
+              58,
+              71
+            ]
+          },
+          {
+            "name": "hand",
+            "parent": "forearm",
+            "pivot": [
+              18,
+              9
+            ],
+            "offset": [
+              6,
+              0
+            ],
+            "frame": [
+              450,
+              670,
+              66,
+              36
+            ]
+          },
+          {
+            "name": "forearm",
+            "parent": "arm",
+            "pivot": [
+              11,
+              25
+            ],
+            "offset": [
+              6,
+              10
+            ],
+            "frame": [
+              519,
+              670,
+              47,
+              35
+            ]
+          },
+          {
+            "name": "arm",
+            "parent": "torso",
+            "pivot": [
+              24,
+              41
+            ],
+            "offset": [
+              9,
+              25
+            ],
+            "frame": [
+              569,
+              670,
+              51,
+              34
+            ]
+          },
+          {
+            "name": "farFoot",
+            "parent": "farCalf",
+            "pivot": [
+              9,
+              85
+            ],
+            "offset": [
+              2,
+              88
+            ],
+            "frame": [
+              623,
+              670,
+              29,
+              29
+            ]
+          },
+          {
+            "name": "farCalf",
+            "parent": "farThigh",
+            "pivot": [
+              14,
+              65
+            ],
+            "offset": [
+              2,
+              65
+            ],
+            "frame": [
+              655,
+              670,
+              44,
+              39
+            ]
+          },
+          {
+            "name": "farThigh",
+            "parent": "hip",
+            "pivot": [
+              32,
+              49
+            ],
+            "offset": [
+              13,
+              42
+            ],
+            "frame": [
+              702,
+              670,
+              60,
+              41
+            ]
+          },
+          {
+            "name": "nearFoot",
+            "parent": "nearCalf",
+            "pivot": [
+              54,
+              85
+            ],
+            "offset": [
+              79,
+              90
+            ],
+            "frame": [
+              765,
+              670,
+              29,
+              27
+            ]
+          },
+          {
+            "name": "nearCalf",
+            "parent": "nearThigh",
+            "pivot": [
+              53,
+              66
+            ],
+            "offset": [
+              78,
+              66
+            ],
+            "frame": [
+              797,
+              670,
+              30,
+              39
+            ]
+          },
+          {
+            "name": "nearThigh",
+            "parent": "hip",
+            "pivot": [
+              61,
+              48
+            ],
+            "offset": [
+              74,
+              42
+            ],
+            "frame": [
+              830,
+              670,
+              48,
+              42
+            ]
+          },
+          {
+            "name": "rearFoot",
+            "parent": "rearCalf",
+            "pivot": [
+              31,
+              86
+            ],
+            "offset": [
+              40,
+              90
+            ],
+            "frame": [
+              881,
+              670,
+              35,
+              28
+            ]
+          },
+          {
+            "name": "rearCalf",
+            "parent": "rearThigh",
+            "pivot": [
+              29,
+              65
+            ],
+            "offset": [
+              39,
+              66
+            ],
+            "frame": [
+              919,
+              670,
+              29,
+              40
+            ]
+          },
+          {
+            "name": "rearThigh",
+            "parent": "hip",
+            "pivot": [
+              42,
+              51
+            ],
+            "offset": [
+              41,
+              48
+            ],
+            "frame": [
+              951,
+              670,
+              45,
+              36
+            ]
+          },
+          {
+            "name": "frontFoot",
+            "parent": "frontCalf",
+            "pivot": [
+              76,
+              85
+            ],
+            "offset": [
+              114,
+              87
+            ],
+            "frame": [
+              2,
+              814,
+              40,
+              29
+            ]
+          },
+          {
+            "name": "frontCalf",
+            "parent": "frontThigh",
+            "pivot": [
+              67,
+              66
+            ],
+            "offset": [
+              103,
+              68
+            ],
+            "frame": [
+              45,
+              814,
+              35,
+              36
+            ]
+          },
+          {
+            "name": "frontThigh",
+            "parent": "hip",
+            "pivot": [
+              69,
+              47
+            ],
+            "offset": [
+              103,
+              46
+            ],
+            "frame": [
+              83,
+              814,
+              23,
+              36
+            ]
+          },
+          {
+            "name": "torso",
+            "parent": "hip",
+            "pivot": [
+              43,
+              48
+            ],
+            "offset": [
+              4,
+              15
+            ],
+            "frame": [
+              109,
+              814,
+              164,
+              101
+            ]
+          }
+        ]
+      },
+      {
+        "id": "boss-drum",
+        "style": "barrel",
+        "forms": [
+          {
+            "slot": "boss-drum",
+            "width": 131,
+            "height": 153,
+            "pieces": [
+              {
+                "name": "left",
+                "rect": [
+                  0,
+                  0,
+                  0.19,
+                  0.78
+                ],
+                "pivot": [
+                  0.17859999999999998,
+                  0.5
+                ]
+              },
+              {
+                "name": "right",
+                "rect": [
+                  0.81,
+                  0,
+                  1,
+                  0.78
+                ],
+                "pivot": [
+                  0.81,
+                  0.5
+                ]
+              },
+              {
+                "name": "head",
+                "rect": [
+                  0.19,
+                  0,
+                  0.81,
+                  0.21
+                ],
+                "pivot": [
+                  0.5,
+                  0.21
+                ]
+              },
+              {
+                "name": "belly",
+                "rect": [
+                  0.19,
+                  0.21,
+                  0.81,
+                  0.78
+                ],
+                "pivot": [
+                  0.5,
+                  0.61
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "rect": [
+                  0,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "pivot": [
+                  0.36,
+                  0.78
+                ]
+              },
+              {
+                "name": "farLeg",
+                "rect": [
+                  0.5,
+                  0.78,
+                  1,
+                  1
+                ],
+                "pivot": [
+                  0.65,
+                  0.78
+                ]
+              }
+            ]
+          },
+          {
+            "slot": "boss-drum-open",
+            "width": 231,
+            "height": 179,
+            "pieces": [
+              {
+                "name": "left",
+                "rect": [
+                  0,
+                  0,
+                  0.3,
+                  0.77
+                ],
+                "pivot": [
+                  0.282,
+                  0.5
+                ]
+              },
+              {
+                "name": "right",
+                "rect": [
+                  0.72,
+                  0,
+                  1,
+                  0.77
+                ],
+                "pivot": [
+                  0.72,
+                  0.5
+                ]
+              },
+              {
+                "name": "head",
+                "rect": [
+                  0.3,
+                  0,
+                  0.72,
+                  0.28
+                ],
+                "pivot": [
+                  0.5,
+                  0.28
+                ]
+              },
+              {
+                "name": "belly",
+                "rect": [
+                  0.3,
+                  0.28,
+                  0.72,
+                  0.77
+                ],
+                "pivot": [
+                  0.5,
+                  0.61
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "rect": [
+                  0,
+                  0.77,
+                  0.5,
+                  1
+                ],
+                "pivot": [
+                  0.36,
+                  0.77
+                ]
+              },
+              {
+                "name": "farLeg",
+                "rect": [
+                  0.5,
+                  0.77,
+                  1,
+                  1
+                ],
+                "pivot": [
+                  0.65,
+                  0.77
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-moth",
+        "width": 61,
+        "height": 71,
+        "pieces": [
+          {
+            "name": "left",
+            "rect": [
+              0,
+              0,
+              0.72,
+              0.51
+            ],
+            "pivot": [
+              0.72,
+              0.51
+            ]
+          },
+          {
+            "name": "right",
+            "rect": [
+              0,
+              0.51,
+              0.72,
+              1
+            ],
+            "pivot": [
+              0.72,
+              0.51
+            ]
+          },
+          {
+            "name": "core",
+            "rect": [
+              0.72,
+              0,
+              1,
+              1
+            ],
+            "pivot": [
+              0.74,
+              0.52
+            ]
+          }
+        ]
+      },
+      {
+        "id": "foe-tassel",
+        "width": 49,
+        "height": 55,
+        "pieces": [
+          {
+            "name": "core",
+            "rect": [
+              0,
+              0,
+              1,
+              0.72
+            ],
+            "pivot": [
+              0.5,
+              0.4
+            ]
+          },
+          {
+            "name": "left",
+            "rect": [
+              0,
+              0.72,
+              0.5,
+              1
+            ],
+            "pivot": [
+              0.35,
+              0.72
+            ]
+          },
+          {
+            "name": "right",
+            "rect": [
+              0.5,
+              0.72,
+              1,
+              1
+            ],
+            "pivot": [
+              0.65,
+              0.72
+            ]
+          }
+        ]
+      },
+      {
+        "id": "boss-dyer",
+        "style": "stencil",
+        "forms": [
+          {
+            "slot": "boss-dyer",
+            "width": 89,
+            "height": 160,
+            "pieces": [
+              {
+                "name": "belly",
+                "pivot": [
+                  0.42918,
+                  0.47143
+                ],
+                "rects": [
+                  [
+                    0.3691,
+                    0.22619,
+                    0.62661,
+                    0.29048
+                  ],
+                  [
+                    0.34335,
+                    0.29048,
+                    0.60515,
+                    0.36667
+                  ],
+                  [
+                    0.30901,
+                    0.36667,
+                    0.57511,
+                    0.4119
+                  ],
+                  [
+                    0,
+                    0.4119,
+                    0.11588,
+                    0.4619
+                  ],
+                  [
+                    0.29614,
+                    0.4119,
+                    1,
+                    0.4619
+                  ],
+                  [
+                    0,
+                    0.4619,
+                    0.15021,
+                    0.53095
+                  ],
+                  [
+                    0.36052,
+                    0.4619,
+                    1,
+                    0.53095
+                  ],
+                  [
+                    0,
+                    0.53095,
+                    0.17167,
+                    0.56667
+                  ],
+                  [
+                    0.35193,
+                    0.53095,
+                    1,
+                    0.56667
+                  ],
+                  [
+                    0,
+                    0.56667,
+                    1,
+                    0.85714
+                  ]
+                ]
+              },
+              {
+                "name": "farLeg",
+                "pivot": [
+                  0.51931,
+                  0.85714
+                ],
+                "rects": [
+                  [
+                    0.44206,
+                    0.85714,
+                    1,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "pivot": [
+                  0.24034,
+                  0.85714
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.85714,
+                    0.44206,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "head",
+                "pivot": [
+                  0.47639,
+                  0.22381
+                ],
+                "rects": [
+                  [
+                    0,
+                    0,
+                    1,
+                    0.17619
+                  ],
+                  [
+                    0,
+                    0.17619,
+                    0.66953,
+                    0.22619
+                  ]
+                ]
+              },
+              {
+                "name": "right",
+                "pivot": [
+                  0.67382,
+                  0.34762
+                ],
+                "rects": [
+                  [
+                    0.66953,
+                    0.17619,
+                    1,
+                    0.22619
+                  ],
+                  [
+                    0.62661,
+                    0.22619,
+                    1,
+                    0.29048
+                  ],
+                  [
+                    0.60515,
+                    0.29048,
+                    1,
+                    0.36667
+                  ],
+                  [
+                    0.57511,
+                    0.36667,
+                    1,
+                    0.4119
+                  ]
+                ]
+              },
+              {
+                "name": "left",
+                "pivot": [
+                  0.22318,
+                  0.37381
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.22619,
+                    0.3691,
+                    0.29048
+                  ],
+                  [
+                    0,
+                    0.29048,
+                    0.34335,
+                    0.36667
+                  ],
+                  [
+                    0,
+                    0.36667,
+                    0.30901,
+                    0.4119
+                  ],
+                  [
+                    0.11588,
+                    0.4119,
+                    0.29614,
+                    0.4619
+                  ],
+                  [
+                    0.15021,
+                    0.4619,
+                    0.36052,
+                    0.53095
+                  ],
+                  [
+                    0.17167,
+                    0.53095,
+                    0.35193,
+                    0.56667
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "slot": "boss-dyer-open",
+            "width": 171,
+            "height": 172,
+            "pieces": [
+              {
+                "name": "belly",
+                "pivot": [
+                  0.46523,
+                  0.49048
+                ],
+                "rects": [
+                  [
+                    0.43165,
+                    0.25476,
+                    0.52998,
+                    0.36429
+                  ],
+                  [
+                    0.42446,
+                    0.36429,
+                    0.53717,
+                    0.70238
+                  ],
+                  [
+                    0.41007,
+                    0.70238,
+                    0.53477,
+                    0.82381
+                  ],
+                  [
+                    0.26859,
+                    0.82381,
+                    0.53717,
+                    0.86429
+                  ]
+                ]
+              },
+              {
+                "name": "farLeg",
+                "pivot": [
+                  0.57554,
+                  0.85952
+                ],
+                "rects": [
+                  [
+                    0.49161,
+                    0.86429,
+                    1,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "pivot": [
+                  0.36211,
+                  0.85952
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.86429,
+                    0.49161,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "head",
+                "pivot": [
+                  0.47242,
+                  0.23571
+                ],
+                "rects": [
+                  [
+                    0,
+                    0,
+                    1,
+                    0.22381
+                  ],
+                  [
+                    0.3789,
+                    0.22381,
+                    0.5036,
+                    0.25476
+                  ]
+                ]
+              },
+              {
+                "name": "left",
+                "pivot": [
+                  0.41727,
+                  0.25714
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.22381,
+                    0.3789,
+                    0.25476
+                  ],
+                  [
+                    0,
+                    0.25476,
+                    0.43165,
+                    0.36429
+                  ],
+                  [
+                    0,
+                    0.36429,
+                    0.42446,
+                    0.70238
+                  ],
+                  [
+                    0,
+                    0.70238,
+                    0.41007,
+                    0.82381
+                  ],
+                  [
+                    0,
+                    0.82381,
+                    0.26859,
+                    0.86429
+                  ]
+                ]
+              },
+              {
+                "name": "right",
+                "pivot": [
+                  0.53957,
+                  0.25952
+                ],
+                "rects": [
+                  [
+                    0.5036,
+                    0.22381,
+                    1,
+                    0.25476
+                  ],
+                  [
+                    0.52998,
+                    0.25476,
+                    1,
+                    0.36429
+                  ],
+                  [
+                    0.53717,
+                    0.36429,
+                    1,
+                    0.70238
+                  ],
+                  [
+                    0.53477,
+                    0.70238,
+                    1,
+                    0.82381
+                  ],
+                  [
+                    0.53717,
+                    0.82381,
+                    1,
+                    0.86429
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        "facing": 1
+      },
+      {
+        "id": "boss-seamer",
+        "style": "sky-wheel",
+        "facing": -1,
+        "forms": [
+          {
+            "slot": "boss-seamer",
+            "width": 161,
+            "height": 168,
+            "pieces": [
+              {
+                "name": "belly",
+                "pivot": [
+                  0.5444172779136104,
+                  0.40561622464898595
+                ],
+                "rects": [
+                  [
+                    0,
+                    0,
+                    0.288509,
+                    0.138066
+                  ],
+                  [
+                    0.551752,
+                    0,
+                    1,
+                    0.138066
+                  ],
+                  [
+                    0.555012,
+                    0.138066,
+                    1,
+                    0.221529
+                  ],
+                  [
+                    0.380603,
+                    0.221529,
+                    1,
+                    0.265211
+                  ],
+                  [
+                    0.449063,
+                    0.265211,
+                    1,
+                    0.299532
+                  ],
+                  [
+                    0.449063,
+                    0.299532,
+                    1,
+                    0.329953
+                  ],
+                  [
+                    0.426243,
+                    0.329953,
+                    0.612062,
+                    0.360374
+                  ],
+                  [
+                    0.417278,
+                    0.360374,
+                    0.601467,
+                    0.403276
+                  ],
+                  [
+                    0.358598,
+                    0.403276,
+                    0.622657,
+                    0.49298
+                  ],
+                  [
+                    0.303993,
+                    0.49298,
+                    0.647922,
+                    0.549922
+                  ],
+                  [
+                    0.295844,
+                    0.549922,
+                    0.680522,
+                    0.604524
+                  ],
+                  [
+                    0.365933,
+                    0.604524,
+                    0.632437,
+                    0.666927
+                  ],
+                  [
+                    0.334963,
+                    0.666927,
+                    0.599022,
+                    0.732449
+                  ],
+                  [
+                    0.318663,
+                    0.732449,
+                    0.592502,
+                    0.795632
+                  ],
+                  [
+                    0.301548,
+                    0.795632,
+                    0.573757,
+                    0.873635
+                  ],
+                  [
+                    0.308068,
+                    0.873635,
+                    0.572127,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "head",
+                "pivot": [
+                  0.41646291768541155,
+                  0.21762870514820593
+                ],
+                "rects": [
+                  [
+                    0.288509,
+                    0,
+                    0.551752,
+                    0.138066
+                  ],
+                  [
+                    0.265689,
+                    0.138066,
+                    0.555012,
+                    0.221529
+                  ],
+                  [
+                    0.289324,
+                    0.221529,
+                    0.380603,
+                    0.265211
+                  ],
+                  [
+                    0.289324,
+                    0.265211,
+                    0.357783,
+                    0.299532
+                  ],
+                  [
+                    0.288509,
+                    0.299532,
+                    0.338223,
+                    0.329953
+                  ]
+                ]
+              },
+              {
+                "name": "left",
+                "pivot": [
+                  0.44987775061124696,
+                  0.2792511700468019
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.138066,
+                    0.265689,
+                    0.221529
+                  ],
+                  [
+                    0,
+                    0.221529,
+                    0.289324,
+                    0.265211
+                  ],
+                  [
+                    0,
+                    0.265211,
+                    0.289324,
+                    0.299532
+                  ],
+                  [
+                    0.357783,
+                    0.265211,
+                    0.449063,
+                    0.299532
+                  ],
+                  [
+                    0,
+                    0.299532,
+                    0.288509,
+                    0.329953
+                  ],
+                  [
+                    0.338223,
+                    0.299532,
+                    0.449063,
+                    0.329953
+                  ],
+                  [
+                    0,
+                    0.329953,
+                    0.426243,
+                    0.360374
+                  ],
+                  [
+                    0,
+                    0.360374,
+                    0.417278,
+                    0.403276
+                  ],
+                  [
+                    0,
+                    0.403276,
+                    0.358598,
+                    0.49298
+                  ],
+                  [
+                    0,
+                    0.49298,
+                    0.303993,
+                    0.549922
+                  ]
+                ]
+              },
+              {
+                "name": "right",
+                "pivot": [
+                  0.5729421352893236,
+                  0.3549141965678627
+                ],
+                "rects": [
+                  [
+                    0.612062,
+                    0.329953,
+                    1,
+                    0.360374
+                  ],
+                  [
+                    0.601467,
+                    0.360374,
+                    1,
+                    0.403276
+                  ],
+                  [
+                    0.622657,
+                    0.403276,
+                    1,
+                    0.49298
+                  ],
+                  [
+                    0.647922,
+                    0.49298,
+                    1,
+                    0.549922
+                  ],
+                  [
+                    0.680522,
+                    0.549922,
+                    1,
+                    0.604524
+                  ]
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "pivot": [
+                  0.2974735126324368,
+                  0.5748829953198128
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.549922,
+                    0.295844,
+                    0.604524
+                  ],
+                  [
+                    0,
+                    0.604524,
+                    0.365933,
+                    0.666927
+                  ],
+                  [
+                    0,
+                    0.666927,
+                    0.334963,
+                    0.732449
+                  ],
+                  [
+                    0,
+                    0.732449,
+                    0.318663,
+                    0.795632
+                  ],
+                  [
+                    0,
+                    0.795632,
+                    0.301548,
+                    0.873635
+                  ],
+                  [
+                    0,
+                    0.873635,
+                    0.308068,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "farLeg",
+                "pivot": [
+                  0.6218418907905461,
+                  0.5889235569422777
+                ],
+                "rects": [
+                  [
+                    0.632437,
+                    0.604524,
+                    1,
+                    0.666927
+                  ],
+                  [
+                    0.599022,
+                    0.666927,
+                    1,
+                    0.732449
+                  ],
+                  [
+                    0.592502,
+                    0.732449,
+                    1,
+                    0.795632
+                  ],
+                  [
+                    0.573757,
+                    0.795632,
+                    1,
+                    0.873635
+                  ],
+                  [
+                    0.572127,
+                    0.873635,
+                    1,
+                    1
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "slot": "boss-seamer-open",
+            "width": 149,
+            "height": 172,
+            "pieces": [
+              {
+                "name": "belly",
+                "pivot": [
+                  0.4126712328767123,
+                  0.5118870728083209
+                ],
+                "rects": [
+                  [
+                    0,
+                    0,
+                    1,
+                    0.176077
+                  ],
+                  [
+                    0.336473,
+                    0.176077,
+                    1,
+                    0.265973
+                  ],
+                  [
+                    0.320205,
+                    0.265973,
+                    1,
+                    0.322437
+                  ],
+                  [
+                    0.266267,
+                    0.322437,
+                    1,
+                    0.363299
+                  ],
+                  [
+                    0.214897,
+                    0.363299,
+                    1,
+                    0.390045
+                  ],
+                  [
+                    0.277397,
+                    0.390045,
+                    0.40839,
+                    0.439079
+                  ],
+                  [
+                    0.476027,
+                    0.390045,
+                    1,
+                    0.439079
+                  ],
+                  [
+                    0.277397,
+                    0.439079,
+                    0.435788,
+                    0.488856
+                  ],
+                  [
+                    0.557363,
+                    0.439079,
+                    1,
+                    0.488856
+                  ],
+                  [
+                    0.265411,
+                    0.488856,
+                    0.468322,
+                    0.546062
+                  ],
+                  [
+                    0.641267,
+                    0.488856,
+                    1,
+                    0.546062
+                  ],
+                  [
+                    0.244007,
+                    0.546062,
+                    0.499144,
+                    0.60104
+                  ],
+                  [
+                    0.680651,
+                    0.546062,
+                    1,
+                    0.60104
+                  ],
+                  [
+                    0.25,
+                    0.60104,
+                    0.577911,
+                    0.641902
+                  ],
+                  [
+                    0.744863,
+                    0.60104,
+                    1,
+                    0.641902
+                  ],
+                  [
+                    0.292808,
+                    0.641902,
+                    0.59589,
+                    0.698366
+                  ],
+                  [
+                    0.275685,
+                    0.698366,
+                    0.516267,
+                    0.751857
+                  ],
+                  [
+                    0.275685,
+                    0.751857,
+                    0.517979,
+                    0.820951
+                  ],
+                  [
+                    0.298801,
+                    0.820951,
+                    0.528253,
+                    0.901932
+                  ],
+                  [
+                    0.320205,
+                    0.901932,
+                    0.530822,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "head",
+                "pivot": [
+                  0.2542808219178082,
+                  0.34992570579494797
+                ],
+                "rects": [
+                  [
+                    0,
+                    0.176077,
+                    0.336473,
+                    0.265973
+                  ],
+                  [
+                    0,
+                    0.265973,
+                    0.320205,
+                    0.322437
+                  ],
+                  [
+                    0,
+                    0.322437,
+                    0.266267,
+                    0.363299
+                  ],
+                  [
+                    0,
+                    0.363299,
+                    0.214897,
+                    0.390045
+                  ],
+                  [
+                    0,
+                    0.390045,
+                    0.19863,
+                    0.439079
+                  ],
+                  [
+                    0,
+                    0.439079,
+                    0.179795,
+                    0.488856
+                  ]
+                ]
+              },
+              {
+                "name": "left",
+                "pivot": [
+                  0.2568493150684932,
+                  0.39895988112927194
+                ],
+                "rects": [
+                  [
+                    0.19863,
+                    0.390045,
+                    0.277397,
+                    0.439079
+                  ],
+                  [
+                    0.179795,
+                    0.439079,
+                    0.277397,
+                    0.488856
+                  ],
+                  [
+                    0,
+                    0.488856,
+                    0.265411,
+                    0.546062
+                  ],
+                  [
+                    0,
+                    0.546062,
+                    0.244007,
+                    0.60104
+                  ],
+                  [
+                    0,
+                    0.60104,
+                    0.211473,
+                    0.641902
+                  ],
+                  [
+                    0,
+                    0.641902,
+                    0.177226,
+                    0.698366
+                  ]
+                ]
+              },
+              {
+                "name": "right",
+                "pivot": [
+                  0.3664383561643836,
+                  0.3536404160475483
+                ],
+                "rects": [
+                  [
+                    0.40839,
+                    0.390045,
+                    0.476027,
+                    0.439079
+                  ],
+                  [
+                    0.435788,
+                    0.439079,
+                    0.557363,
+                    0.488856
+                  ],
+                  [
+                    0.468322,
+                    0.488856,
+                    0.641267,
+                    0.546062
+                  ],
+                  [
+                    0.499144,
+                    0.546062,
+                    0.680651,
+                    0.60104
+                  ],
+                  [
+                    0.577911,
+                    0.60104,
+                    0.744863,
+                    0.641902
+                  ]
+                ]
+              },
+              {
+                "name": "nearLeg",
+                "pivot": [
+                  0.324486301369863,
+                  0.6129271916790491
+                ],
+                "rects": [
+                  [
+                    0.211473,
+                    0.60104,
+                    0.25,
+                    0.641902
+                  ],
+                  [
+                    0.177226,
+                    0.641902,
+                    0.292808,
+                    0.698366
+                  ],
+                  [
+                    0,
+                    0.698366,
+                    0.275685,
+                    0.751857
+                  ],
+                  [
+                    0,
+                    0.751857,
+                    0.275685,
+                    0.820951
+                  ],
+                  [
+                    0,
+                    0.820951,
+                    0.298801,
+                    0.901932
+                  ],
+                  [
+                    0,
+                    0.901932,
+                    0.320205,
+                    1
+                  ]
+                ]
+              },
+              {
+                "name": "farLeg",
+                "pivot": [
+                  0.5256849315068494,
+                  0.6537890044576523
+                ],
+                "rects": [
+                  [
+                    0.59589,
+                    0.641902,
+                    1,
+                    0.698366
+                  ],
+                  [
+                    0.516267,
+                    0.698366,
+                    1,
+                    0.751857
+                  ],
+                  [
+                    0.517979,
+                    0.751857,
+                    1,
+                    0.820951
+                  ],
+                  [
+                    0.528253,
+                    0.820951,
+                    1,
+                    0.901932
+                  ],
+                  [
+                    0.530822,
+                    0.901932,
+                    1,
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "acts": {
+    "label": "戏幕",
+    "rows": [
+      {
+        "id": "alley",
+        "tagZh": "第一幕",
+        "tagEn": "Act I",
+        "tiles": "alley",
+        "music": "alley"
+      },
+      {
+        "id": "dye",
+        "tagZh": "第二幕",
+        "tagEn": "Act II",
+        "tiles": "dye",
+        "music": "dye"
+      },
+      {
+        "id": "sky",
+        "tagZh": "第三幕",
+        "tagEn": "Act III",
+        "tiles": "sky",
+        "music": "sky"
+      }
+    ]
+  },
+  "heroes": {
+    "label": "候场侠客",
+    "rows": [
+      {
+        "id": "needle",
+        "nameZh": "穗针",
+        "nameEn": "Tassel Needle",
+        "slot": "hero-needle",
+        "ultimateId": "seam",
+        "hp": 96,
+        "speed": 280,
+        "light": 12,
+        "heavy": 22
+      },
+      {
+        "id": "anvil",
+        "nameZh": "墨砧",
+        "nameEn": "Ink Anvil",
+        "slot": "hero-anvil",
+        "ultimateId": "seal",
+        "hp": 120,
+        "speed": 246,
+        "light": 14,
+        "heavy": 28
+      },
+      {
+        "id": "reed",
+        "nameZh": "弦苇",
+        "nameEn": "String Reed",
+        "slot": "hero-reed",
+        "ultimateId": "goose",
+        "hp": 80,
+        "speed": 316,
+        "light": 10,
+        "heavy": 19,
+        "shadowWidth": 85
+      }
+    ]
+  },
+  "ultimates": {
+    "label": "三影合剪",
+    "rows": [
+      {
+        "id": "seam",
+        "nameZh": "合襟线",
+        "nameEn": "Joined Hem",
+        "cost": 100,
+        "front": 300,
+        "back": 0,
+        "height": 104,
+        "entryEnd": 0.22,
+        "guardEnd": 0.72,
+        "duration": 1.1,
+        "pulses": [
+          {
+            "at": 0.28,
+            "damage": 18
+          },
+          {
+            "at": 0.49,
+            "damage": 18
+          },
+          {
+            "at": 0.7,
+            "damage": 44
+          }
+        ],
+        "entries": [
+          "left",
+          "right",
+          "top"
+        ],
+        "trail": "trail-seam",
+        "confetti": "confetti",
+        "weave": {
+          "size": [
+            352,
+            105
+          ],
+          "tilt": -6,
+          "passes": [
+            [
+              [
+                -145,
+                -26
+              ],
+              [
+                -92,
+                -58
+              ],
+              [
+                101,
+                -63
+              ]
+            ],
+            [
+              [
+                133,
+                -71
+              ],
+              [
+                94,
+                -33
+              ],
+              [
+                -103,
+                -25
+              ]
+            ],
+            [
+              [
+                0,
+                -168
+              ],
+              [
+                0,
+                -172
+              ],
+              [
+                11,
+                3
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "seal",
+        "nameZh": "落山印",
+        "nameEn": "Falling Mountain Seal",
+        "cost": 100,
+        "front": 152,
+        "back": 152,
+        "height": 148,
+        "entryEnd": 0.22,
+        "guardEnd": 0.72,
+        "duration": 1.1,
+        "pulses": [
+          {
+            "at": 0.28,
+            "damage": 16
+          },
+          {
+            "at": 0.49,
+            "damage": 24
+          },
+          {
+            "at": 0.7,
+            "damage": 54
+          }
+        ],
+        "entries": [
+          "left",
+          "right",
+          "top"
+        ],
+        "trail": "trail-seal",
+        "confetti": "confetti",
+        "weave": {
+          "size": [
+            253,
+            120
+          ],
+          "tilt": 0,
+          "passes": [
+            [
+              [
+                -120,
+                -22
+              ],
+              [
+                -102,
+                -85
+              ],
+              [
+                -87,
+                -14
+              ]
+            ],
+            [
+              [
+                120,
+                -22
+              ],
+              [
+                102,
+                -85
+              ],
+              [
+                87,
+                -14
+              ]
+            ],
+            [
+              [
+                0,
+                -190
+              ],
+              [
+                0,
+                -151
+              ],
+              [
+                0,
+                3
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "goose",
+        "nameZh": "回雁纹",
+        "nameEn": "Turning Goose",
+        "cost": 100,
+        "front": 220,
+        "back": 0,
+        "height": 200,
+        "entryEnd": 0.22,
+        "guardEnd": 0.72,
+        "duration": 1.1,
+        "pulses": [
+          {
+            "at": 0.28,
+            "damage": 20
+          },
+          {
+            "at": 0.49,
+            "damage": 20
+          },
+          {
+            "at": 0.7,
+            "damage": 34
+          }
+        ],
+        "entries": [
+          "left",
+          "right",
+          "top"
+        ],
+        "trail": "trail-goose",
+        "confetti": "confetti",
+        "weave": {
+          "size": [
+            275,
+            170
+          ],
+          "tilt": -7,
+          "passes": [
+            [
+              [
+                -113,
+                -11
+              ],
+              [
+                -103,
+                -34
+              ],
+              [
+                101,
+                -130
+              ]
+            ],
+            [
+              [
+                121,
+                -45
+              ],
+              [
+                107,
+                -99
+              ],
+              [
+                -83,
+                -144
+              ]
+            ],
+            [
+              [
+                -26,
+                -195
+              ],
+              [
+                0,
+                -182
+              ],
+              [
+                67,
+                -78
+              ]
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "jumps": {
+    "label": "提杆跳跃",
+    "rows": [
+      {
+        "id": "ground",
+        "speed": 575
+      },
+      {
+        "id": "air",
+        "speed": 470
+      }
+    ]
+  },
+  "strikes": {
+    "label": "击拍",
+    "rows": [
+      {
+        "id": "light",
+        "windup": 0.08,
+        "active": 0.08,
+        "recovery": 0.14,
+        "reach": 58,
+        "height": 52,
+        "push": 22,
+        "energy": 9
+      },
+      {
+        "id": "heavy",
+        "windup": 0.18,
+        "active": 0.1,
+        "recovery": 0.22,
+        "reach": 82,
+        "height": 64,
+        "push": 42,
+        "energy": 14
+      }
+    ]
+  },
+  "enemies": {
+    "label": "敌偶",
+    "rows": [
+      {
+        "id": "peg",
+        "slot": "foe-peg",
+        "hp": 34,
+        "speed": 62,
+        "range": 54,
+        "reach": 52,
+        "windup": 0.34,
+        "recovery": 0.65,
+        "damage": 9,
+        "patrol": 68,
+        "alert": 0,
+        "leash": 0,
+        "width": 24,
+        "height": 46,
+        "lunge": 0,
+        "paperInk": 11749174,
+        "behavior": "patrol",
+        "nameZh": "戳签卒",
+        "nameEn": "Skewer Sentry"
+      },
+      {
+        "id": "shear",
+        "slot": "foe-shear",
+        "hp": 30,
+        "speed": 142,
+        "range": 65,
+        "reach": 72,
+        "windup": 0.35,
+        "recovery": 0.6,
+        "damage": 11,
+        "patrol": 0,
+        "alert": 220,
+        "leash": 300,
+        "width": 34,
+        "height": 32,
+        "lunge": 72,
+        "paperInk": 6635624,
+        "behavior": "chase",
+        "nameZh": "剪尾犬",
+        "nameEn": "Sheartail Hound"
+      },
+      {
+        "id": "seed",
+        "slot": "foe-seed",
+        "hp": 28,
+        "speed": 54,
+        "range": 270,
+        "reach": 320,
+        "windup": 0.55,
+        "recovery": 1.35,
+        "damage": 10,
+        "patrol": 0,
+        "alert": 0,
+        "leash": 0,
+        "width": 28,
+        "height": 44,
+        "lunge": 0,
+        "retreatRange": 110,
+        "shotSpeed": 205,
+        "shotHeight": 25,
+        "shotRadius": 4,
+        "shotSlot": "seed-shot",
+        "paperInk": 11951664,
+        "behavior": "ranged",
+        "nameZh": "弹籽匠",
+        "nameEn": "Seed Bowler"
+      },
+      {
+        "id": "fold",
+        "slot": "foe-fold",
+        "hp": 52,
+        "speed": 52,
+        "range": 56,
+        "reach": 60,
+        "windup": 0.45,
+        "recovery": 0.85,
+        "damage": 13,
+        "patrol": 0,
+        "alert": 150,
+        "leash": 0,
+        "width": 34,
+        "height": 52,
+        "lunge": 0,
+        "guardBreak": 1,
+        "paperInk": 3167325,
+        "behavior": "shield",
+        "nameZh": "叠门卫",
+        "nameEn": "Foldgate Guard"
+      },
+      {
+        "id": "moth",
+        "slot": "foe-moth",
+        "hp": 25,
+        "speed": 105,
+        "range": 190,
+        "reach": 118,
+        "windup": 0.48,
+        "recovery": 0.8,
+        "damage": 8,
+        "patrol": 0,
+        "alert": 190,
+        "leash": 0,
+        "width": 34,
+        "height": 28,
+        "lunge": 0,
+        "hoverAmplitude": 30,
+        "hoverPeriod": 1.8,
+        "diveTime": 0.35,
+        "paperInk": 3630683,
+        "hintZh": "避开翅尖的描线，再击落缺口蛾",
+        "hintEn": "Dodge the traced line, then strike the moth",
+        "behavior": "fly",
+        "nameZh": "缺口蛾",
+        "nameEn": "Notchwing"
+      },
+      {
+        "id": "tassel",
+        "slot": "foe-tassel",
+        "hp": 20,
+        "speed": 115,
+        "range": 58,
+        "reach": 74,
+        "windup": 0.7,
+        "recovery": 0,
+        "damage": 17,
+        "patrol": 0,
+        "alert": 160,
+        "leash": 0,
+        "width": 34,
+        "height": 38,
+        "lunge": 0,
+        "paperInk": 12469053,
+        "hintZh": "红结涨起，击散纸团或跃出爆圈",
+        "hintEn": "Break the lit tassel or jump clear of its ring",
+        "behavior": "burst",
+        "nameZh": "爆穗团",
+        "nameEn": "Crackle Tassel"
+      }
+    ]
+  },
+  "levels": {
+    "label": "固定幕景",
+    "rows": [
+      {
+        "id": "drying",
+        "nameZh": "晾签巷",
+        "nameEn": "Drying Alley",
+        "act": "alley",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-drying",
+        "map": [
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "..............................................................",
+          "......................=====...................................",
+          "..............................................................",
+          ".................=====........................................",
+          ".......#####........................#####........====.........",
+          "#############################################..###############",
+          "#############################################..###############",
+          "#############################################..###############",
+          "#############################################..###############"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "goal": {
+          "x": 1904,
+          "y": 448
+        },
+        "anchor": {
+          "x": 976,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "drying-9",
+            "x": 304,
+            "y": 392
+          },
+          {
+            "id": "drying-38",
+            "x": 1232,
+            "y": 392
+          },
+          {
+            "id": "drying-23",
+            "x": 752,
+            "y": 296
+          }
+        ],
+        "foes": [
+          {
+            "id": "sentry-west",
+            "kind": "peg",
+            "x": 472,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "hound",
+            "kind": "shear",
+            "x": 1032,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "sentry-east",
+            "kind": "peg",
+            "x": 1336,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "clearZh": "白穗挑起，巷中重见灯影。",
+        "clearEn": "Light has returned to the alley.",
+        "lossZh": "看清举签的预兆，出手后再近身。",
+        "lossEn": "Wait for the peg to strike before moving in.",
+        "rating": {
+          "seconds": 21,
+          "damage": 20,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "drying-eaves",
+          "wickId": "drying-23",
+          "entry": {
+            "x": 702,
+            "y": 282,
+            "width": 44,
+            "height": 43
+          },
+          "exit": {
+            "x": 890,
+            "y": 448
+          }
+        },
+        "showOpening": true
+      },
+      {
+        "id": "bridge",
+        "nameZh": "翻花桥",
+        "nameEn": "Flower Bridge",
+        "act": "alley",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-bridge",
+        "map": [
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "........................................................................",
+          "............####....................................####................",
+          "#####################...######================##########################",
+          "#####################...######.............#############################",
+          "#####################...################################################",
+          "#####################...################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "goal": {
+          "x": 2224,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1104,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "bridge-13",
+            "x": 432,
+            "y": 392
+          },
+          {
+            "id": "bridge-53",
+            "x": 1712,
+            "y": 392
+          },
+          {
+            "id": "bridge-39",
+            "x": 1264,
+            "y": 488
+          }
+        ],
+        "shuttles": [
+          {
+            "id": "bridge-loom",
+            "kind": "shuttle",
+            "x": 672,
+            "y": 448,
+            "direction": 1
+          }
+        ],
+        "foes": [
+          {
+            "id": "bridge-seed",
+            "kind": "seed",
+            "x": 330,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "bridge-guard",
+            "kind": "fold",
+            "x": 1888,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "clearZh": "桥上梭声歇，灯火传向鼓门。",
+        "clearEn": "The shuttle rests. Light reaches the drum gate.",
+        "lossZh": "碗口亮起时闪身，重击破开桥头盾。",
+        "lossEn": "Slip past the seed, then break the shield with a heavy strike.",
+        "rating": {
+          "seconds": 26,
+          "damage": 24,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "bridge-flower",
+          "wickId": "bridge-39",
+          "entry": {
+            "x": 1118,
+            "y": 478,
+            "width": 94,
+            "height": 37
+          },
+          "exit": {
+            "x": 1488,
+            "y": 448
+          }
+        },
+        "showDodge": true
+      },
+      {
+        "id": "drum",
+        "nameZh": "鼓腹门",
+        "nameEn": "Bellydrum Gate",
+        "act": "alley",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-drum",
+        "map": [
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "................................................................",
+          "...............======...........................................",
+          "................................................................",
+          "..............=====..===........................................",
+          "................................................................",
+          "################################################################",
+          "################################################################",
+          "################################################################",
+          "################################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "goal": {
+          "x": 1968,
+          "y": 448
+        },
+        "anchor": {
+          "x": 912,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "drum-10",
+            "x": 336,
+            "y": 424
+          },
+          {
+            "id": "drum-24",
+            "x": 784,
+            "y": 424
+          },
+          {
+            "id": "drum-18",
+            "x": 592,
+            "y": 296
+          }
+        ],
+        "presses": [
+          {
+            "id": "drum-flower-press",
+            "kind": "press",
+            "x": 432,
+            "y": 448,
+            "offset": 0
+          }
+        ],
+        "foes": [],
+        "arena": {
+          "bossId": "drum",
+          "entryX": 1264,
+          "spawn": {
+            "x": 1664,
+            "y": 448
+          },
+          "firstPeg": {
+            "x": 1472,
+            "y": 448
+          },
+          "secondPegOffset": -48
+        },
+        "clearZh": "鼓囊落地，拴住幕穗的线松开了。",
+        "clearEn": "The drum falls. The curtain cord comes free.",
+        "lossZh": "留意双翼连拍的第二下，再上前还击。",
+        "lossEn": "Wait for both wing beats before striking back.",
+        "rating": {
+          "seconds": 37,
+          "damage": 64,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "drum-gallery",
+          "wickId": "drum-18",
+          "entry": {
+            "x": 492,
+            "y": 278,
+            "width": 56,
+            "height": 47
+          },
+          "exit": {
+            "x": 784,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "gallery",
+        "act": "dye",
+        "nameZh": "夹染廊",
+        "nameEn": "Clamp-Dye Gallery",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-clamp",
+        "map": [
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "..............................................................................",
+          "............................=========.........................................",
+          "..............................................................................",
+          ".......................======.......====......................................",
+          "............#####.....................................######.......====.......",
+          "##############################################################################",
+          "##############################################################################",
+          "##############################################################################",
+          "##############################################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1200,
+          "y": 448
+        },
+        "goal": {
+          "x": 2416,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "gallery-14",
+            "x": 464,
+            "y": 392
+          },
+          {
+            "id": "gallery-57",
+            "x": 1840,
+            "y": 392
+          },
+          {
+            "id": "gallery-31",
+            "x": 1008,
+            "y": 296
+          }
+        ],
+        "foes": [
+          {
+            "id": "gallery-moth",
+            "kind": "moth",
+            "x": 304,
+            "y": 384,
+            "facing": -1
+          },
+          {
+            "id": "gallery-bowl",
+            "kind": "seed",
+            "x": 1424,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "gallery-screen",
+            "kind": "fold",
+            "x": 2096,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "presses": [
+          {
+            "id": "gallery-petal",
+            "kind": "press",
+            "x": 1360,
+            "y": 448,
+            "offset": 0.54
+          }
+        ],
+        "clearZh": "夹子松开，靛布映出井口的灯。",
+        "clearEn": "The clamps lift. Well lamps glow through indigo cloth.",
+        "lossZh": "蛾影描出斜线时让开，留意压板的落点。",
+        "lossEn": "Step off the moth's dive line and watch the press.",
+        "rating": {
+          "seconds": 24,
+          "damage": 22,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "gallery-selvedge",
+          "wickId": "gallery-31",
+          "entry": {
+            "x": 872,
+            "y": 278,
+            "width": 54,
+            "height": 47
+          },
+          "slot": "seam-clamp",
+          "hintZh": "从靛布白缺角借线登梁",
+          "hintEn": "Jump through the pale notch in the indigo cloth",
+          "exit": {
+            "x": 1264,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "well",
+        "act": "dye",
+        "nameZh": "挑线井",
+        "nameEn": "Threadwell",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-well",
+        "map": [
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "....................................................................................",
+          "..........................................................................=====.....",
+          "..........#####..............................................#####..................",
+          "######################...#############=================#############################",
+          "######################...#############..............################################",
+          "######################...##################...######################################",
+          "######################...##################...######################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1328,
+          "y": 448
+        },
+        "goal": {
+          "x": 2608,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "well-12",
+            "x": 400,
+            "y": 392
+          },
+          {
+            "id": "well-63",
+            "x": 2032,
+            "y": 392
+          },
+          {
+            "id": "well-47",
+            "x": 1520,
+            "y": 488
+          }
+        ],
+        "foes": [
+          {
+            "id": "well-tassel",
+            "kind": "tassel",
+            "x": 240,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "well-hound",
+            "kind": "shear",
+            "x": 2256,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "shuttles": [
+          {
+            "id": "well-rim",
+            "kind": "shuttle",
+            "x": 704,
+            "y": 448,
+            "direction": 1
+          },
+          {
+            "id": "well-niche",
+            "kind": "shuttle",
+            "x": 1376,
+            "y": 512,
+            "direction": 1
+          }
+        ],
+        "clearZh": "梭子挑起井里的线，线头引向对色厅。",
+        "clearEn": "The shuttle lifts a thread that leads into the register hall.",
+        "lossZh": "爆穗涨红就闪开；井壁下层的梭台会停靠两岸。",
+        "lossEn": "Slip away from a swelling tassel. The lower shuttle rests at each bank.",
+        "rating": {
+          "seconds": 28,
+          "damage": 28,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "well-niche",
+          "wickId": "well-47",
+          "entry": {
+            "x": 1256,
+            "y": 478,
+            "width": 55,
+            "height": 37
+          },
+          "slot": "seam-well",
+          "hintZh": "踏低梭，下穿井壁凹龛",
+          "hintEn": "Ride the lower shuttle into the wall niche",
+          "exit": {
+            "x": 1776,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "hall",
+        "act": "dye",
+        "nameZh": "对色厅",
+        "nameEn": "Register Hall",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-register",
+        "map": [
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          "....................................................................",
+          ".................========...........................................",
+          "....................................................................",
+          "..............======....====........................................",
+          "...............................=====................................",
+          "####################################################################",
+          "####################################################################",
+          "####################################################################",
+          "####################################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 976,
+          "y": 448
+        },
+        "goal": {
+          "x": 2096,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "hall-9",
+            "x": 304,
+            "y": 424
+          },
+          {
+            "id": "hall-27",
+            "x": 880,
+            "y": 424
+          },
+          {
+            "id": "hall-20",
+            "x": 656,
+            "y": 296
+          }
+        ],
+        "foes": [],
+        "presses": [
+          {
+            "id": "hall-left-plate",
+            "kind": "press",
+            "x": 368,
+            "y": 448,
+            "offset": 0.22
+          },
+          {
+            "id": "hall-right-plate",
+            "kind": "press",
+            "x": 464,
+            "y": 448,
+            "offset": 1.31
+          }
+        ],
+        "arena": {
+          "bossId": "dyer",
+          "entryX": 1328,
+          "spawn": {
+            "x": 1760,
+            "y": 448
+          },
+          "firstPeg": {
+            "x": 1536,
+            "y": 448
+          },
+          "secondPegOffset": -56
+        },
+        "clearZh": "两张色版严丝合缝，城上只剩风口未合。",
+        "clearEn": "The two plates register. One gap remains above the city.",
+        "lossZh": "看到第二块套版落下再近身，贴地飞绸还会折回。",
+        "lossEn": "Move in after the second plate drops. Watch the silk on its way back.",
+        "rating": {
+          "seconds": 54,
+          "damage": 60,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "hall-stencil",
+          "wickId": "hall-20",
+          "entry": {
+            "x": 550,
+            "y": 278,
+            "width": 56,
+            "height": 47
+          },
+          "slot": "seam-register",
+          "hintZh": "从破版登梁，在圆孔落脚",
+          "hintEn": "Leap through the broken frame to the round proof",
+          "exit": {
+            "x": 880,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "eaves",
+        "act": "sky",
+        "nameZh": "碎星檐",
+        "nameEn": "Star Eaves",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-eave",
+        "map": [
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "......................................................................................",
+          "............................=========.................................................",
+          "......................................................................................",
+          "........................======......=====...............................=====.........",
+          ".............#####.............................#####...........#######................",
+          "######################################################################################",
+          "######################################################################################",
+          "######################################################################################",
+          "######################################################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1328,
+          "y": 448
+        },
+        "goal": {
+          "x": 2672,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "eaves-15",
+            "x": 496,
+            "y": 392
+          },
+          {
+            "id": "eaves-66",
+            "x": 2128,
+            "y": 392
+          },
+          {
+            "id": "eaves-33",
+            "x": 1072,
+            "y": 296
+          }
+        ],
+        "foes": [
+          {
+            "id": "eaves-spire",
+            "kind": "moth",
+            "x": 1488,
+            "y": 374,
+            "facing": -1
+          },
+          {
+            "id": "eaves-tie",
+            "kind": "tassel",
+            "x": 1808,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "eaves-fringe",
+            "kind": "tassel",
+            "x": 2480,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "clearZh": "星孔的光连成一线，探进逆风的栈口。",
+        "clearEn": "Light threads the star holes and reaches the weather-beaten walk.",
+        "lossZh": "看风牙转亮，越过低风；爆穗发红时拉开距离。",
+        "lossEn": "Jump the low gust when the teeth glow. Back away from a swelling tassel.",
+        "vents": [
+          {
+            "id": "eaves-east",
+            "kind": "vent",
+            "x": 752,
+            "y": 448,
+            "offset": 0.55,
+            "dir": 1
+          },
+          {
+            "id": "eaves-west",
+            "kind": "vent",
+            "x": 2000,
+            "y": 448,
+            "offset": 1.18,
+            "dir": -1
+          }
+        ],
+        "rating": {
+          "seconds": 21,
+          "damage": 38,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "eaves-star",
+          "wickId": "eaves-33",
+          "entry": {
+            "x": 872,
+            "y": 278,
+            "width": 54,
+            "height": 47
+          },
+          "slot": "seam-eave",
+          "hintZh": "沿布脊跃进漏光的星孔",
+          "hintEn": "Leap along the roof ridge into the pinhole of light",
+          "exit": {
+            "x": 1328,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "walk",
+        "act": "sky",
+        "nameZh": "逆风栈",
+        "nameEn": "Windwalk",
+        "revision": 2,
+        "tileSize": 32,
+        "place": "place-wind",
+        "map": [
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          "..........................................................................................",
+          ".............######..................................................#######..............",
+          "########################...################=================##############################",
+          "########################...################...............################################",
+          "########################...#####################...#######################################",
+          "########################...#####################...#######################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1488,
+          "y": 448
+        },
+        "goal": {
+          "x": 2800,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "walk-16",
+            "x": 528,
+            "y": 392
+          },
+          {
+            "id": "walk-72",
+            "x": 2320,
+            "y": 392
+          },
+          {
+            "id": "walk-52",
+            "x": 1680,
+            "y": 488
+          }
+        ],
+        "foes": [
+          {
+            "id": "walk-shell",
+            "kind": "fold",
+            "x": 1040,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "walk-spool",
+            "kind": "seed",
+            "x": 1520,
+            "y": 448,
+            "facing": -1
+          },
+          {
+            "id": "walk-hound",
+            "kind": "shear",
+            "x": 2576,
+            "y": 448,
+            "facing": -1
+          }
+        ],
+        "clearZh": "内栈风歇，通往补天台的布索垂了下来。",
+        "clearEn": "The inner walk quiets. A cloth rope drops from the sky terrace.",
+        "lossZh": "等梭台靠岸，穿过上板后可从内栈取芯。",
+        "lossEn": "Wait for the shuttle to dock. Drop through the upper deck for the inner wick.",
+        "vents": [
+          {
+            "id": "walk-head",
+            "kind": "vent",
+            "x": 336,
+            "y": 448,
+            "offset": 0.2,
+            "dir": -1
+          },
+          {
+            "id": "walk-under",
+            "kind": "vent",
+            "x": 1776,
+            "y": 512,
+            "offset": 0.85,
+            "dir": -1
+          }
+        ],
+        "shuttles": [
+          {
+            "id": "walk-warp",
+            "kind": "shuttle",
+            "x": 768,
+            "y": 448,
+            "direction": 1
+          },
+          {
+            "id": "walk-bobbin",
+            "kind": "shuttle",
+            "x": 1536,
+            "y": 512,
+            "direction": 1
+          }
+        ],
+        "presses": [
+          {
+            "id": "walk-batten",
+            "kind": "press",
+            "x": 944,
+            "y": 448,
+            "offset": 0.76
+          }
+        ],
+        "rating": {
+          "seconds": 32,
+          "damage": 38,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "walk-inner",
+          "wickId": "walk-52",
+          "entry": {
+            "x": 1416,
+            "y": 478,
+            "width": 55,
+            "height": 37
+          },
+          "slot": "seam-wind",
+          "hintZh": "穿过栈板，踏上内栈的小梭",
+          "hintEn": "Drop through the walk and board the inner shuttle",
+          "exit": {
+            "x": 1904,
+            "y": 448
+          }
+        }
+      },
+      {
+        "id": "sky",
+        "act": "sky",
+        "nameZh": "补天台",
+        "nameEn": "Sky Terrace",
+        "revision": 1,
+        "tileSize": 32,
+        "place": "place-mend",
+        "map": [
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "............................................................................",
+          "..................................====......................................",
+          "........#####..............#####............................................",
+          "###############============#################################################",
+          "###############..........###################################################",
+          "############################################################################",
+          "############################################################################"
+        ],
+        "start": {
+          "x": 80,
+          "y": 448
+        },
+        "anchor": {
+          "x": 1072,
+          "y": 448
+        },
+        "goal": {
+          "x": 2352,
+          "y": 448
+        },
+        "wicks": [
+          {
+            "id": "sky-10",
+            "x": 336,
+            "y": 392
+          },
+          {
+            "id": "sky-29",
+            "x": 944,
+            "y": 392
+          },
+          {
+            "id": "sky-22",
+            "x": 720,
+            "y": 488
+          }
+        ],
+        "foes": [],
+        "clearZh": "天白重新绷平，帘外的灯火一盏接一盏点亮。",
+        "clearEn": "The mended cloth draws taut as lanterns brighten beyond the curtain.",
+        "lossZh": "读尺影，避开钉角；合白时站进两面锯齿之间的空孔。",
+        "lossEn": "Read the ruler and avoid the pins. Stand in the opening when the two jaws close.",
+        "vents": [
+          {
+            "id": "sky-threshold",
+            "kind": "vent",
+            "x": 1296,
+            "y": 448,
+            "offset": 0.38,
+            "dir": -1
+          }
+        ],
+        "arena": {
+          "bossId": "seamer",
+          "entryX": 1392,
+          "spawn": {
+            "x": 1936,
+            "y": 448
+          },
+          "firstPeg": {
+            "x": 1648,
+            "y": 448
+          },
+          "secondPegOffset": -56
+        },
+        "rating": {
+          "seconds": 48,
+          "damage": 62,
+          "twoGoals": 2,
+          "threeGoals": 3
+        },
+        "secret": {
+          "id": "sky-old-hoop",
+          "wickId": "sky-22",
+          "entry": {
+            "x": 546,
+            "y": 478,
+            "width": 55,
+            "height": 37
+          },
+          "slot": "seam-mend",
+          "hintZh": "下穿旧绷圈，从交线后的针孔出幕",
+          "hintEn": "Drop into the old hoop and thread the opening at the crossed strands",
+          "exit": {
+            "x": 848,
+            "y": 448
+          }
+        }
+      }
+    ]
+  },
+  "pickups": {
+    "label": "拾物",
+    "rows": [
+      {
+        "id": "wick",
+        "energy": 14,
+        "radius": 22,
+        "nameZh": "绞线芯",
+        "nameEn": "Braided Wick"
+      }
+    ]
+  },
+  "ruleSets": {
+    "label": "演出规则",
+    "rows": [
+      {
+        "id": "motion",
+        "width": 24,
+        "height": 48,
+        "gravity": 1560,
+        "maxFall": 820,
+        "accel": 1850,
+        "brake": 2300,
+        "airControl": 0.65,
+        "dropTime": 0.18,
+        "coyote": 0.1,
+        "jumpBuffer": 0.12,
+        "stageInset": 55
+      },
+      {
+        "id": "combat",
+        "openingEnergy": 36,
+        "maxEnergy": 100,
+        "comboWindow": 0.58,
+        "finisherScale": 1.5,
+        "finisherPush": 66,
+        "invulnerable": 0.7,
+        "fallDamage": 18,
+        "enemyActive": 0.12,
+        "knockTime": 0.12,
+        "contactHeight": 46,
+        "comboLimit": 3,
+        "hurtPush": 22
+      },
+      {
+        "id": "stage",
+        "goalRadius": 28,
+        "safeInset": 12
+      },
+      {
+        "id": "dodge",
+        "dodgeSpeed": 510,
+        "dodgeTime": 0.22,
+        "dodgeGuard": 0.16,
+        "dodgeCooldown": 0.84
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语戏文",
+    "rows": [
+      {
+        "id": "title",
+        "zh": "一灯缀夜",
+        "en": "A Stitch of Light"
+      },
+      {
+        "id": "company",
+        "zh": "灯脚班　·　皮影戏",
+        "en": "LAMPFOOT SHADOW THEATRE"
+      },
+      {
+        "id": "start",
+        "zh": "开演",
+        "en": "Raise curtain"
+      },
+      {
+        "id": "map",
+        "zh": "幕表",
+        "en": "Playbill"
+      },
+      {
+        "id": "talents",
+        "zh": "天赋谱",
+        "en": "Talents"
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Back"
+      },
+      {
+        "id": "home",
+        "zh": "回台口",
+        "en": "Backstage"
+      },
+      {
+        "id": "replay",
+        "zh": "重演",
+        "en": "Replay"
+      },
+      {
+        "id": "enter",
+        "zh": "入关",
+        "en": "Enter scene"
+      },
+      {
+        "id": "end",
+        "zh": "终幕",
+        "en": "Curtain call"
+      },
+      {
+        "id": "continueShow",
+        "zh": "续演",
+        "en": "Continue"
+      },
+      {
+        "id": "saveExit",
+        "zh": "保存离台",
+        "en": "Save and exit"
+      },
+      {
+        "id": "saveError",
+        "zh": "灯签保存失败",
+        "en": "Could not save"
+      },
+      {
+        "id": "selectHero",
+        "zh": "左右换角",
+        "en": "Choose a lead"
+      },
+      {
+        "id": "heroInfo",
+        "zh": "{hp} 气血　 {speed} 身法",
+        "en": "{hp} vitality  ·  {speed} speed"
+      },
+      {
+        "id": "heroMove",
+        "zh": "合击 · {name}",
+        "en": "Trio · {name}"
+      },
+      {
+        "id": "resultWin",
+        "zh": "挑穗收戏",
+        "en": "Tassel raised"
+      },
+      {
+        "id": "resultLoss",
+        "zh": "灯火暂歇",
+        "en": "The lamp went out"
+      },
+      {
+        "id": "elapsedLabel",
+        "zh": "用时",
+        "en": "Time"
+      },
+      {
+        "id": "damageLabel",
+        "zh": "受伤",
+        "en": "Harm"
+      },
+      {
+        "id": "wicksLabel",
+        "zh": "灯芯",
+        "en": "Wicks"
+      },
+      {
+        "id": "timeValue",
+        "zh": "{n} 秒",
+        "en": "{n} s"
+      },
+      {
+        "id": "openingGoal",
+        "zh": "沿布向右，挑起幕穗",
+        "en": "Run right and lift the tassel"
+      },
+      {
+        "id": "available",
+        "zh": "可上台",
+        "en": "Ready"
+      },
+      {
+        "id": "cleared",
+        "zh": "已收戏",
+        "en": "Cleared"
+      },
+      {
+        "id": "actCount",
+        "zh": "第 {n} 幕",
+        "en": "ACT {n}"
+      },
+      {
+        "id": "endLine",
+        "zh": "天亮时，每个人都有了自己的影子。",
+        "en": "At dawn, everyone had a shadow of their own."
+      },
+      {
+        "id": "completion",
+        "zh": "已通 {n} / {m} 场",
+        "en": "{n} / {m} scenes cleared"
+      },
+      {
+        "id": "talentGate",
+        "zh": "{n} 星穿线",
+        "en": "{n} stars to unlock"
+      },
+      {
+        "id": "hudVital",
+        "zh": "气血",
+        "en": "Vitality"
+      },
+      {
+        "id": "hudFire",
+        "zh": "灯能",
+        "en": "Lamp"
+      },
+      {
+        "id": "hudWicks",
+        "zh": "灯芯 {n} / {m}",
+        "en": "Wicks {n} / {m}"
+      },
+      {
+        "id": "stageTag",
+        "zh": "{act} · {name}",
+        "en": "{act} · {name}"
+      },
+      {
+        "id": "pauseStage",
+        "zh": "暂停",
+        "en": "Pause"
+      },
+      {
+        "id": "runLeft",
+        "zh": "向左跑，再按停步",
+        "en": "Run left, activate again to stop"
+      },
+      {
+        "id": "runRight",
+        "zh": "向右跑，再按停步",
+        "en": "Run right, activate again to stop"
+      },
+      {
+        "id": "dropThrough",
+        "zh": "向下穿台",
+        "en": "Drop through platform"
+      },
+      {
+        "id": "touchJump",
+        "zh": "跳",
+        "en": "Jump"
+      },
+      {
+        "id": "touchLight",
+        "zh": "轻",
+        "en": "Light"
+      },
+      {
+        "id": "touchHeavy",
+        "zh": "重",
+        "en": "Heavy"
+      },
+      {
+        "id": "teachRun",
+        "zh": "向右走，挑起尽头的幕穗",
+        "en": "Go right and lift the curtain tassel"
+      },
+      {
+        "id": "teachGap",
+        "zh": "越过缺口，落在亮边上",
+        "en": "Jump the gap and land on the lit edge"
+      },
+      {
+        "id": "teachFight",
+        "zh": "轻重交替，打出三段",
+        "en": "Alternate light and heavy for a three-hit chain"
+      },
+      {
+        "id": "teachWick",
+        "zh": "靠近灯芯，添亮灯盏",
+        "en": "Touch a wick to fuel the lamp"
+      },
+      {
+        "id": "teachGoal",
+        "zh": "挑起幕穗，收好这一场",
+        "en": "Lift the tassel to close the act"
+      },
+      {
+        "id": "touchRun",
+        "zh": "推动摇杆",
+        "en": "Move stick"
+      },
+      {
+        "id": "anchorNotice",
+        "zh": "中场灯签已点亮",
+        "en": "Checkpoint lit"
+      },
+      {
+        "id": "nextScene",
+        "zh": "下一场",
+        "en": "Next scene"
+      },
+      {
+        "id": "needPrevious",
+        "zh": "先过上一场",
+        "en": "Clear prior scene"
+      },
+      {
+        "id": "leadChoice",
+        "zh": "领演 · {name}",
+        "en": "Lead · {name}"
+      },
+      {
+        "id": "foundRoute",
+        "zh": "暗线已揭",
+        "en": "Route found"
+      },
+      {
+        "id": "needActBoss",
+        "zh": "先破前幕首领",
+        "en": "Defeat the act boss"
+      },
+      {
+        "id": "touchDodge",
+        "zh": "闪",
+        "en": "Slip"
+      },
+      {
+        "id": "teachAir",
+        "zh": "松开再跳，借线登檐",
+        "en": "Release, then jump again to reach the eaves"
+      },
+      {
+        "id": "teachSecret",
+        "zh": "穿过漏光的帘缝，找第三枚灯芯",
+        "en": "Pass through the lit seam for a hidden wick"
+      },
+      {
+        "id": "teachVent",
+        "zh": "风牙亮起就跳，风沿箭头吹",
+        "en": "Jump when the teeth light up. Arrows show the wind."
+      },
+      {
+        "id": "teachShuttle",
+        "zh": "落上梭台，随梭过桥",
+        "en": "Land on the shuttle and ride across"
+      },
+      {
+        "id": "teachSeed",
+        "zh": "碗口一亮，折袖避籽",
+        "en": "Slip past the seed when the bowl flashes"
+      },
+      {
+        "id": "teachGuard",
+        "zh": "重击破盾，也可绕到背后",
+        "en": "Break the shield with a heavy strike or flank it"
+      },
+      {
+        "id": "teachUnder",
+        "zh": "按住下再跳，穿进桥肚",
+        "en": "Hold down and jump through the bridge deck"
+      },
+      {
+        "id": "touchTrio",
+        "zh": "合剪",
+        "en": "Trio"
+      },
+      {
+        "id": "teachTrio",
+        "zh": "灯已满，迎敌唤三影",
+        "en": "Full lamp! Face a foe and call the trio"
+      },
+      {
+        "id": "starTotal",
+        "zh": "总星 {n} / {m}",
+        "en": "Stars {n} / {m}"
+      },
+      {
+        "id": "stageRecord",
+        "zh": "最佳 {best} 星 · 灯芯 {wicks}/{max}",
+        "en": "Best {best}★ · Wicks {wicks}/{max}"
+      },
+      {
+        "id": "sealRecord",
+        "zh": "最佳 {best} 星　总星 +{gain}",
+        "en": "Best {best}★  ·  Total +{gain}"
+      },
+      {
+        "id": "activeThread",
+        "zh": "已穿线",
+        "en": "Active"
+      },
+      {
+        "id": "threadGap",
+        "zh": "还差 {n} 星",
+        "en": "{n} stars to go"
+      },
+      {
+        "id": "nextSeal",
+        "zh": "下一星还需达标 {n} 项",
+        "en": "Meet {n} more for the next star"
+      },
+      {
+        "id": "allSeals",
+        "zh": "三星齐印",
+        "en": "All three stars earned"
+      },
+      {
+        "id": "unscored",
+        "zh": "本场未评星",
+        "en": "Unrated performance"
+      },
+      {
+        "id": "newThreads",
+        "zh": "新穿线 · {names}",
+        "en": "New · {names}"
+      },
+      {
+        "id": "gradeHeader",
+        "zh": "实绩 / 目标",
+        "en": "Actual / Target"
+      },
+      {
+        "id": "nextTime",
+        "zh": "再快 {n} 秒",
+        "en": "{n}s faster"
+      },
+      {
+        "id": "nextDamage",
+        "zh": "少受 {n} 伤",
+        "en": "{n} less harm"
+      },
+      {
+        "id": "nextWicks",
+        "zh": "再取 {n} 芯",
+        "en": "{n} more wicks"
+      },
+      {
+        "id": "activeValue",
+        "zh": "当前 {n}",
+        "en": "Now {n}"
+      },
+      {
+        "id": "prevPage",
+        "zh": "上一页",
+        "en": "Previous"
+      },
+      {
+        "id": "nextPage",
+        "zh": "下一页",
+        "en": "Next"
+      },
+      {
+        "id": "keySpace",
+        "zh": "空格",
+        "en": "Space"
+      },
+      {
+        "id": "needEnergy",
+        "zh": "再攒 {n} 点灯能可合剪",
+        "en": "Gain {n} more lamp energy for the trio"
+      },
+      {
+        "id": "waitDodge",
+        "zh": "折袖尚在回气",
+        "en": "Slip is recovering"
+      },
+      {
+        "id": "landDodge",
+        "zh": "落地后可再次折袖",
+        "en": "Land to slip again"
+      },
+      {
+        "id": "waitStrike",
+        "zh": "收招后可再出手",
+        "en": "Wait for this strike to finish"
+      },
+      {
+        "id": "waitTrio",
+        "zh": "合剪收势后可再行动",
+        "en": "Wait for the trio to finish"
+      },
+      {
+        "id": "teachStep",
+        "zh": "跳上前方的矮台",
+        "en": "Jump onto the low ledge ahead"
+      }
+    ]
+  },
+  "talents": {
+    "label": "天赋谱",
+    "rows": [
+      {
+        "id": "needle-1",
+        "heroId": "needle",
+        "nameZh": "密脚",
+        "nameEn": "Tight Stitch",
+        "statZh": "轻击伤害",
+        "statEn": "Light damage",
+        "from": 12,
+        "to": 14,
+        "stars": 2,
+        "stat": "light",
+        "slot": "thread-needle-1"
+      },
+      {
+        "id": "needle-2",
+        "heroId": "needle",
+        "nameZh": "续丝",
+        "nameEn": "Splice",
+        "statZh": "重击回能",
+        "statEn": "Heavy recharge",
+        "from": 14,
+        "to": 19,
+        "stars": 12,
+        "stat": "heavyEnergy",
+        "slot": "thread-needle-2"
+      },
+      {
+        "id": "anvil-1",
+        "heroId": "anvil",
+        "nameZh": "厚裥",
+        "nameEn": "Deep Pleat",
+        "statZh": "最大气血",
+        "statEn": "Vitality",
+        "from": 120,
+        "to": 136,
+        "stars": 2,
+        "stat": "hp",
+        "slot": "thread-anvil-1"
+      },
+      {
+        "id": "anvil-2",
+        "heroId": "anvil",
+        "nameZh": "压纹",
+        "nameEn": "Emboss",
+        "statZh": "重击伤害",
+        "statEn": "Heavy damage",
+        "from": 28,
+        "to": 34,
+        "stars": 12,
+        "stat": "heavy",
+        "slot": "thread-anvil-2"
+      },
+      {
+        "id": "reed-1",
+        "heroId": "reed",
+        "nameZh": "顺风边",
+        "nameEn": "Tailwind Hem",
+        "statZh": "奔跑速度",
+        "statEn": "Run speed",
+        "from": 316,
+        "to": 338,
+        "stars": 2,
+        "stat": "speed",
+        "slot": "thread-reed-1"
+      },
+      {
+        "id": "reed-2",
+        "heroId": "reed",
+        "nameZh": "藏袖",
+        "nameEn": "Folded Sleeve",
+        "statZh": "闪避冷却",
+        "statEn": "Dodge cooldown",
+        "from": 0.84,
+        "to": 0.66,
+        "stars": 12,
+        "stat": "dodgeCooldown",
+        "slot": "thread-reed-2"
+      }
+    ]
+  },
+  "music": {
+    "label": "锣鼓点",
+    "rows": [
+      {
+        "id": "overture",
+        "play": {
+          "mood": "mystery",
+          "tempo": 72,
+          "bars": 4,
+          "seed": "sewn-light-overture"
+        },
+        "intensity": 0.3,
+        "slot": "score-overture",
+        "parts": [
+          {
+            "instrument": "silk",
+            "gain": 0.27,
+            "notes": "D4/.5 E4/.5 A4/2 -/1 G4/1 E4/.5 D4/.5 A3/2 D4/.5 E4/.5 A4/1 B4/1 G4/1 E4/.5 D4/.5 D4/2 -/1"
+          },
+          {
+            "instrument": "bow",
+            "gain": 0.075,
+            "notes": "D3/3 -/1 A2/3 -/1 G3/2 E3/2 D3/3 -/1"
+          },
+          {
+            "instrument": "wood",
+            "gain": 0.21,
+            "hz": 482,
+            "decay": 0.17,
+            "pattern": "8.......4.......",
+            "restBeats": 0
+          }
+        ]
+      },
+      {
+        "id": "alley",
+        "play": {
+          "mood": "battle",
+          "tempo": 96,
+          "bars": 4,
+          "seed": "sewn-light-alley"
+        },
+        "intensity": 0.52,
+        "slot": "score-alley",
+        "parts": [
+          {
+            "instrument": "silk",
+            "gain": 0.26,
+            "notes": "G4/.5 A4/.5 D5/1 -/.5 B4/.5 A4/1 G4/.5 D4/.5 E4/1 G4/.5 A4/.5 B4/1 A4/.5 B4/.5 D5/1 E5/.5 D5/.5 B4/1 A4/1 G4/.5 E4/.5 D4/1 G4/1"
+          },
+          {
+            "instrument": "silk",
+            "gain": 0.16,
+            "notes": "G3/1 -/1 D4/.5 -/.5 E4/1 E3/1 -/1 D3/1 -/1 G3/1 -/1 B3/1 D4/1 D3/1 -/1 G3/2"
+          },
+          {
+            "instrument": "bamboo",
+            "gain": 0.19,
+            "hz": 705,
+            "decay": 0.14,
+            "pattern": "..6...8...4.5.8.",
+            "restBeats": 0
+          }
+        ]
+      },
+      {
+        "id": "curtain",
+        "play": {
+          "mood": "triumph",
+          "tempo": 68,
+          "bars": 4,
+          "seed": "sewn-light-curtain"
+        },
+        "intensity": 0.56,
+        "slot": "score-curtain",
+        "parts": [
+          {
+            "instrument": "bow",
+            "gain": 0.21,
+            "notes": "D4/.5 E4/.5 A4/3 G4/1 E4/1 D4/2 G4/.5 A4/.5 D5/2 B4/1 A4/1 E4/1 D4/2"
+          },
+          {
+            "instrument": "silk",
+            "gain": 0.2,
+            "notes": "D3/2 A3/2 G3/.5 A3/.5 D4/2 -/1 E4/.5 G4/.5 A4/2 G4/1 E4/1 A3/1 D3/2"
+          },
+          {
+            "instrument": "flute",
+            "gain": 0.095,
+            "notes": "-/4 -/2 D5/.5 E5/.5 G5/1 B4/1 A4/1 G4/2 A4/.5 E4/.5 D4/2 -/1"
+          },
+          {
+            "instrument": "wood",
+            "gain": 0.19,
+            "hz": 777,
+            "decay": 0.32,
+            "pattern": "............................................................7...",
+            "restBeats": 0
+          }
+        ]
+      },
+      {
+        "id": "boss-first",
+        "play": {
+          "mood": "battle",
+          "tempo": 108,
+          "bars": 4,
+          "seed": "drum-gate-boss-first"
+        },
+        "intensity": 0.64,
+        "slot": "score-boss-first",
+        "parts": [
+          {
+            "instrument": "silk",
+            "gain": 0.25,
+            "notes": "D3/.5 E3/.5 A3/1.5 -/.5 D4/1 C4/1 A3/1 G3/1 D3/1 E3/.5 G3/.5 A3/1 D4/.5 E4/.5 G4/1 E4/1 D4/1 A3/1 -/1"
+          },
+          {
+            "instrument": "skin",
+            "gain": 0.43,
+            "hz": 78,
+            "decay": 0.37,
+            "pattern": "9...8...........",
+            "restBeats": 0
+          },
+          {
+            "instrument": "wood",
+            "gain": 0.26,
+            "hz": 449,
+            "decay": 0.17,
+            "pattern": "........6...7...",
+            "restBeats": 0
+          }
+        ]
+      },
+      {
+        "id": "boss-second",
+        "play": {
+          "mood": "battle",
+          "tempo": 132,
+          "bars": 4,
+          "seed": "drum-gate-boss-second"
+        },
+        "intensity": 0.85,
+        "slot": "score-boss-second",
+        "parts": [
+          {
+            "instrument": "silk",
+            "gain": 0.29,
+            "notes": "-/1 E4/.5 G4/.5 A4/1 E5/1 D5/.5 A4/.5 G4/.5 E4/.5 A4/1 B4/1 B4/.5 D5/.5 E5/1 A5/.5 G5/.5 E5/1 D5/1 B4/.5 A4/.5 G4/.5 E4/.5 A4/1"
+          },
+          {
+            "instrument": "skin",
+            "gain": 0.43,
+            "hz": 84,
+            "decay": 0.28,
+            "pattern": "9.......7.4...5.",
+            "restBeats": 1
+          },
+          {
+            "instrument": "rim",
+            "gain": 0.33,
+            "hz": 159,
+            "decay": 0.18,
+            "pattern": "....7.6.....8..5",
+            "restBeats": 1
+          }
+        ]
+      },
+      {
+        "id": "dye",
+        "play": {
+          "mood": "mystery",
+          "tempo": 104,
+          "bars": 4,
+          "seed": "indigo-shuttle-dye-loft"
+        },
+        "intensity": 0.54,
+        "slot": "score-dye",
+        "parts": [
+          {
+            "instrument": "water",
+            "gain": 0.32,
+            "notes": "A4/.5 B4/.5 E5/1.5 -/.5 D5/1 B4/1 A4/.5 G4/.5 E4/1 -/1 E4/.5 G4/.5 A4/1 B4/.5 D5/.5 E5/1 D5/1 B4/1 A4/1.5 -/.5"
+          },
+          {
+            "instrument": "bow",
+            "gain": 0.085,
+            "notes": "A3/3 E3/1 G3/2 E3/2 A3/2 D4/2 E3/2 A3/2"
+          },
+          {
+            "instrument": "skin",
+            "gain": 0.25,
+            "hz": 107,
+            "decay": 0.29,
+            "pattern": "9.....4.5.....6.",
+            "restBeats": 0
+          }
+        ]
+      },
+      {
+        "id": "sky",
+        "play": {
+          "mood": "tense",
+          "tempo": 112,
+          "bars": 4,
+          "seed": "sky-eaves-bamboo-flute"
+        },
+        "intensity": 0.78,
+        "slot": "score-sky",
+        "parts": [
+          {
+            "instrument": "flute",
+            "gain": 0.23,
+            "notes": "E4/.5 G4/.5 A4/2 -/1 B4/1 D5/1 E5/1.5 -/.5 G5/.5 E5/.5 D5/1 B4/1 A4/1 D5/1 B4/.5 A4/.5 G4/1 -/1"
+          },
+          {
+            "instrument": "silk",
+            "gain": 0.18,
+            "notes": "E3/1 -/1 B3/2 G3/1 -/1 D4/2 A3/1 E4/1 G4/2 E3/1 -/1 B3/2"
+          },
+          {
+            "instrument": "gong",
+            "gain": 0.17,
+            "hz": 809,
+            "decay": 0.48,
+            "pattern": "............7................6..",
+            "restBeats": 0
+          }
+        ]
+      }
+    ]
+  },
+  "sounds": {
+    "label": "动作音色",
+    "rows": [
+      {
+        "id": "click",
+        "recipe": {
+          "wave": "triangle",
+          "from": 702,
+          "to": 430,
+          "seconds": 0.055,
+          "volume": 0.36,
+          "decay": 4
+        }
+      },
+      {
+        "id": "select",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 864,
+            "to": 703,
+            "seconds": 0.045,
+            "volume": 0.34,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 577,
+            "to": 421,
+            "seconds": 0.065,
+            "volume": 0.36,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "step",
+        "recipe": {
+          "wave": "noise",
+          "from": 165,
+          "to": 120,
+          "seconds": 0.035,
+          "volume": 0.09,
+          "decay": 4
+        }
+      },
+      {
+        "id": "jump",
+        "recipe": {
+          "wave": "triangle",
+          "from": 250,
+          "to": 475,
+          "seconds": 0.12,
+          "volume": 0.42,
+          "decay": 4
+        }
+      },
+      {
+        "id": "land",
+        "recipe": {
+          "wave": "triangle",
+          "from": 155,
+          "to": 65,
+          "seconds": 0.095,
+          "volume": 0.36,
+          "decay": 4
+        }
+      },
+      {
+        "id": "light",
+        "recipe": {
+          "wave": "noise",
+          "from": 1250,
+          "to": 760,
+          "seconds": 0.075,
+          "volume": 0.25,
+          "decay": 4
+        }
+      },
+      {
+        "id": "heavy",
+        "recipe": {
+          "wave": "noise",
+          "from": 540,
+          "to": 85,
+          "seconds": 0.14,
+          "volume": 0.42,
+          "decay": 4
+        }
+      },
+      {
+        "id": "hit",
+        "recipe": {
+          "wave": "square",
+          "from": 176,
+          "to": 72,
+          "seconds": 0.09,
+          "volume": 0.29,
+          "decay": 4
+        }
+      },
+      {
+        "id": "finish-hit",
+        "recipe": {
+          "wave": "triangle",
+          "from": 305,
+          "to": 64,
+          "seconds": 0.18,
+          "volume": 0.58,
+          "decay": 4
+        }
+      },
+      {
+        "id": "hurt",
+        "recipe": {
+          "wave": "saw",
+          "from": 250,
+          "to": 85,
+          "seconds": 0.17,
+          "volume": 0.32,
+          "decay": 4
+        }
+      },
+      {
+        "id": "wick",
+        "recipe": {
+          "wave": "sine",
+          "from": 680,
+          "to": 1160,
+          "seconds": 0.2,
+          "volume": 0.53,
+          "decay": 4
+        }
+      },
+      {
+        "id": "anchor-lit",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 950,
+            "to": 179,
+            "seconds": 0.1,
+            "volume": 0.3,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 432,
+            "to": 221,
+            "seconds": 0.11,
+            "volume": 0.35,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "warning",
+        "recipe": {
+          "wave": "square",
+          "from": 420,
+          "to": 366,
+          "seconds": 0.078,
+          "volume": 0.3,
+          "decay": 4
+        }
+      },
+      {
+        "id": "full",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 294,
+            "to": 294,
+            "seconds": 0.05,
+            "volume": 0.32,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 440,
+            "to": 440,
+            "seconds": 0.07,
+            "volume": 0.34,
+            "decay": 4
+          },
+          {
+            "wave": "sine",
+            "from": 587,
+            "to": 587,
+            "seconds": 0.32,
+            "volume": 0.44,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "shred",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1100,
+            "to": 430,
+            "seconds": 0.081,
+            "volume": 0.38,
+            "decay": 4
+          },
+          {
+            "wave": "noise",
+            "from": 680,
+            "to": 340,
+            "seconds": 0.092,
+            "volume": 0.22,
+            "decay": 4
+          },
+          {
+            "wave": "noise",
+            "from": 490,
+            "to": 164,
+            "seconds": 0.17,
+            "volume": 0.14,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "clear",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 674,
+            "to": 651,
+            "seconds": 0.19,
+            "volume": 0.43,
+            "decay": 2.4
+          },
+          {
+            "wave": "triangle",
+            "from": 1016,
+            "to": 993,
+            "seconds": 0.38,
+            "volume": 0.3,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "loss",
+        "recipe": {
+          "wave": "sine",
+          "from": 335,
+          "to": 84,
+          "seconds": 0.55,
+          "volume": 0.52,
+          "decay": 4
+        }
+      },
+      {
+        "id": "air-jump",
+        "recipe": {
+          "wave": "triangle",
+          "from": 605,
+          "to": 1130,
+          "seconds": 0.13,
+          "volume": 0.32,
+          "decay": 4
+        }
+      },
+      {
+        "id": "dodge",
+        "recipe": {
+          "wave": "noise",
+          "from": 1000,
+          "to": 205,
+          "seconds": 0.14,
+          "volume": 0.24,
+          "decay": 4
+        }
+      },
+      {
+        "id": "secret",
+        "recipe": {
+          "wave": "sine",
+          "from": 1030,
+          "to": 1470,
+          "seconds": 0.25,
+          "volume": 0.34,
+          "decay": 4
+        }
+      },
+      {
+        "id": "block",
+        "recipe": {
+          "wave": "square",
+          "from": 195,
+          "to": 79,
+          "seconds": 0.09,
+          "volume": 0.22,
+          "decay": 4
+        }
+      },
+      {
+        "id": "trio",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 294,
+            "to": 330,
+            "seconds": 0.06,
+            "volume": 0.36,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 392,
+            "to": 440,
+            "seconds": 0.07,
+            "volume": 0.38,
+            "decay": 4
+          },
+          {
+            "wave": "saw",
+            "from": 587,
+            "to": 880,
+            "seconds": 0.11,
+            "volume": 0.25,
+            "decay": 4
+          },
+          {
+            "wave": "noise",
+            "from": 940,
+            "to": 170,
+            "seconds": 0.18,
+            "volume": 0.18,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "wind",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 420,
+            "to": 95,
+            "seconds": 0.48,
+            "volume": 0.31,
+            "decay": 1.9
+          },
+          {
+            "wave": "triangle",
+            "from": 904,
+            "to": 801,
+            "seconds": 0.17,
+            "volume": 0.24,
+            "decay": 5
+          }
+        ]
+      },
+      {
+        "id": "star",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 420,
+            "to": 55,
+            "seconds": 0.08,
+            "volume": 0.26,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 795,
+            "to": 1060,
+            "seconds": 0.21,
+            "volume": 0.34,
+            "decay": 4
+          }
+        ]
+      }
+    ]
+  },
+  "voices": {
+    "label": "登台声口",
+    "rows": [
+      {
+        "id": "voice-needle-enter",
+        "zh": "针眼里有路。",
+        "en": "There is a path through the needle’s eye.",
+        "phrasing": {
+          "zh": "zh:x:n:1:177 Y:E:n:2:150 l:i:-:2:155 Y:ou:-:3:184 l:u:-:4:225",
+          "en": "dh:Er:-:L:145 -:I:z:L:86 -:x:-:L:53 p:a:th:H:185 th+r:u:-:L:146 dh:x:-:L:70 n:i:-:H:142 d:x:l+z:L:95 -:ai:-:H:204"
+        },
+        "delivery": {
+          "hz": 182,
+          "tract": 1.02,
+          "speed": 1
+        }
+      },
+      {
+        "id": "voice-anvil-enter",
+        "zh": "这头我压着。",
+        "en": "I’ll hold this end.",
+        "phrasing": {
+          "zh": "zh:v:-:4:164 t:ou:-:2:188 w:o:-:3:167 Y:a:-:1:175 zh:v:-:5:138",
+          "en": "-:ai:l:L:159 h:ou:l+d:H:219 dh:I:s:L:95 -:E:n+d:H:202"
+        },
+        "delivery": {
+          "hz": 110,
+          "tract": 0.87,
+          "speed": 0.92
+        }
+      },
+      {
+        "id": "voice-reed-enter",
+        "zh": "风往檐上走。",
+        "en": "The wind is climbing to the eaves.",
+        "phrasing": {
+          "zh": "f:x:ng:1:152 w:a:ng:3:181 Y:E:n:2:148 sh:a:ng:4:151 z:ou:-:3:207",
+          "en": "dh:x:-:L:75 w:I:n+d:H:139 -:I:z:L:74 k+l:ai:-:H:151 m:I:ng:L:102 t:u:-:L:70 dh:i:-:L:67 -:i:f+z:H:178"
+        },
+        "delivery": {
+          "hz": 188,
+          "tract": 1.08,
+          "speed": 1.06
+        }
+      },
+      {
+        "id": "voice-needle-trio",
+        "zh": "把两襟合上！",
+        "en": "Sew the hems together!",
+        "phrasing": {
+          "zh": "b:a:-:2:138 l:ia:ng:3:176 j:i:n:1:153 h:v:-:2:151 sh:a:ng:4:190",
+          "en": "s:ou:-:H:181 dh:x:-:L:66 h:E:m+z:H:163 t:x:-:L:75 g:E:-:H:123 dh:x:r:L:136"
+        },
+        "delivery": {
+          "hz": 182,
+          "tract": 1.02,
+          "speed": 1
+        }
+      },
+      {
+        "id": "voice-anvil-trio",
+        "zh": "托稳，落印！",
+        "en": "Hold steady. Stamp!",
+        "phrasing": {
+          "zh": "t:uo:-:1:171 w:x:n:3:192 | l:uo:-:4:175 Y:i:n:4:202",
+          "en": "h:ou:l+d:H:180 s+t:E:-:H:140 d:i:-:L:92 | s+t:a:m+p:H:203"
+        },
+        "delivery": {
+          "hz": 110,
+          "tract": 0.87,
+          "speed": 0.92
+        }
+      },
+      {
+        "id": "voice-reed-trio",
+        "zh": "回身，穿云！",
+        "en": "Turn and pierce the clouds!",
+        "phrasing": {
+          "zh": "h:ue:-:2:149 sh:x:n:1:161 | ch:ua:n:1:165 Y:y:n:2:218",
+          "en": "t:r:n:H:165 -:a:n+d:L:102 p:Ir:s:H:172 dh:x:-:L:61 k+l:au:d+z:H:191"
+        },
+        "delivery": {
+          "hz": 188,
+          "tract": 1.08,
+          "speed": 1.06
+        }
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作签",
+    "rows": [
+      {
+        "id": "credit-0",
+        "role": "策划",
+        "roleEn": "Game design",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "credit-1",
+        "role": "程序编写",
+        "roleEn": "Programming",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "credit-2",
+        "role": "皮影与舞台绘制",
+        "roleEn": "Puppet and stage artwork",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "credit-3",
+        "role": "作曲与声音",
+        "roleEn": "Music composition and sound",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      }
+    ]
+  },
+  "hazards": {
+    "label": "机关",
+    "rows": [
+      {
+        "id": "shuttle",
+        "width": 72,
+        "distance": 96,
+        "travel": 1.2,
+        "rest": 0.25
+      },
+      {
+        "id": "press",
+        "width": 72,
+        "height": 30,
+        "clearance": 94,
+        "warn": 0.55,
+        "drop": 0.18,
+        "hold": 0.35,
+        "rise": 0.6,
+        "rest": 0.9,
+        "damage": 15
+      },
+      {
+        "id": "vent",
+        "closed": 1.1,
+        "warn": 0.45,
+        "blow": 0.8,
+        "speed": 160,
+        "damage": 12,
+        "length": 96,
+        "height": 64,
+        "toothDepth": 20,
+        "toothHeight": 30
+      }
+    ]
+  },
+  "shadowParts": {
+    "label": "油灯投影",
+    "rows": [
+      {
+        "id": "hero-needle",
+        "x": 0,
+        "y": 0,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "hero-anvil",
+        "x": 256,
+        "y": 0,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "hero-reed",
+        "x": 512,
+        "y": 0,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "foe-peg",
+        "x": 768,
+        "y": 0,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-drum",
+        "x": 0,
+        "y": 144,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-drum-open",
+        "x": 256,
+        "y": 144,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "press",
+        "x": 512,
+        "y": 144,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "anchor",
+        "x": 768,
+        "y": 144,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "goal",
+        "x": 0,
+        "y": 288,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "wick",
+        "x": 256,
+        "y": 288,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam",
+        "x": 512,
+        "y": 288,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "drum-wave",
+        "x": 768,
+        "y": 288,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "oil-lamp",
+        "x": 0,
+        "y": 432,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-dyer",
+        "x": 256,
+        "y": 432,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-dyer-open",
+        "x": 512,
+        "y": 432,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "foe-moth",
+        "x": 768,
+        "y": 432,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "foe-tassel",
+        "x": 0,
+        "y": 576,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "dye-ribbon",
+        "x": 256,
+        "y": 576,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-clamp",
+        "x": 512,
+        "y": 576,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-well",
+        "x": 768,
+        "y": 576,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-register",
+        "x": 0,
+        "y": 720,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-seamer",
+        "x": 256,
+        "y": 720,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "boss-seamer-open",
+        "x": 512,
+        "y": 720,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "vent",
+        "x": 768,
+        "y": 720,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-eave",
+        "x": 0,
+        "y": 864,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-wind",
+        "x": 256,
+        "y": 864,
+        "width": 256,
+        "height": 144
+      },
+      {
+        "id": "seam-mend",
+        "x": 512,
+        "y": 864,
+        "width": 256,
+        "height": 144
+      }
+    ]
+  }
+}

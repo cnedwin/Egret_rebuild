@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fresh, advance } from './fixture.ts';
+import { currentLevel } from '../src/state.ts';
+import { step } from '../src/rules.ts';
+test('62×18 固定地图：英雄在第 7 列矮垛前停住，起跳能跨上台面', () => {
+  const s = fresh('anvil'), level = currentLevel(s);
+  assert.equal(level.map.length, 18);
+  assert.ok(level.map.every(row => row.length === 62));
+  s.foes = [];
+  advance(s, 90, 1);
+  assert.equal(s.player.x, 7 * 32 - 12);
+  step(s, { move: 1, jump: true });
+  assert.ok(s.player.vy < 0);
+  advance(s, 28, 1);
+  advance(s, 40);
+  assert.equal(s.player.y, 416);
+  assert.ok(s.farthestColumn >= 9);
+});
+test('下加跳穿过单向板，落坑扣 18 血并回最近安全脚点', () => {
+  const s = fresh();
+  s.foes = [];
+  Object.assign(s.player, { x: 592, y: 384, grounded: true });
+  step(s, { move: 0, down: true, jump: true });
+  advance(s, 40);
+  assert.equal(s.player.y, 448);
+  const prev = { ...s.player.safe };
+  Object.assign(s.player, { x: 1472, y: 636, grounded: false });
+  step(s, { move: 0 });
+  assert.equal(s.player.hp, 78);
+  assert.equal(s.damageTaken, 18);
+  assert.deepEqual([s.player.x, s.player.y], [prev.x, prev.y]);
+});
