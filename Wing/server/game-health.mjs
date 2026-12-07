@@ -36,7 +36,10 @@ export const READINESS_HINTS = {
   design: '设计文档写全了：玩法、内容、画面和界面',
   art: '设计里列出的图都画好了，舞台上没有替身',
   release: '商店要用的名称、简介和介绍（中英）、版本号和图标都有了',
-  data: '记下了玩家开始、获胜、失败等至少 3 个关键时刻'
+  data: '记下了玩家开始、获胜、失败等至少 3 个关键时刻',
+  originality: '没有用到知名游戏的名字、角色和标志性词语（比如小丑牌的 mult、宝可梦的名字）；这是建议，不计入得分',
+  leftovers:
+    '没有开发过程留下的痕迹：未发布过就有的存档迁移、旧字段、按步骤命名的测试、只给测试用的导出和 TODO；这是建议，不计入得分'
 };
 
 /** The items only a playtest can judge. */
@@ -189,7 +192,19 @@ function readinessOf(dir, record) {
       hint: READINESS_HINTS[entry.id] || ''
     };
   });
-  return { passed: items.filter(item => item.ok).length, total: items.length, items };
+  // Advice (originality, development leftovers) follows the items and counts in neither number.
+  const advice = result.items
+    .filter(item => item.advice)
+    .map(item => ({
+      id: item.id,
+      label: item.label,
+      foundation: false,
+      ok: Boolean(item.ok),
+      advice: true,
+      pending: false,
+      hint: READINESS_HINTS[item.id] || ''
+    }));
+  return { passed: items.filter(item => item.ok).length, total: items.length, items: [...items, ...advice] };
 }
 
 /**

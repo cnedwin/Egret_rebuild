@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 1,
+  "about": {
+    "en": "Names, characters and signature terms of well-known games and franchises that a game Wing's studio makes should not carry. A strong term is flagged wherever it stands. A weak term is an ordinary word as well: it is flagged only beside a strong term of the same franchise, or when `cluster` of the franchise's weak concepts stand in the game together; with `cluster` 0, only beside a strong term. A weak concept is a term, or a list of the same term in several languages, counted once. With `context`, weak terms count only in a game whose words hold one of the context's cues. `together` lists groups of concepts that are flagged only when every concept of a group stands in the game. A term written as an object may be case-sensitive (`case`) and may name the longer words it is only a part of (`not`).",
+    "zh": "Wing 工作室做出的游戏不应带有的知名游戏与系列的名字、角色和标志性词语。强词出现在哪里都标出。弱词同时也是普通词语：只有和同一系列的强词一起出现，或者同一系列有 `cluster` 个弱概念同时出现在游戏里时才标出；`cluster` 为 0 时只在有强词时标出。一个弱概念是一个词，或者同一个词在几种语言里的写法，只算一次。有 `context` 时，只有游戏的文字里出现该语境的提示词，弱词才算数。`together` 列出几组概念，一组里每个概念都出现时才标出。写成对象的词可以区分大小写（`case`），也可以列出它只是其中一部分的更长词语（`not`）。"
+  },
+  "contexts": {
+    "cards": ["card", "deck", "hand", "poker", "draw pile", "discard", "牌", "卡组", "牌组", "手牌", "扑克", "出牌", "抽牌"]
+  },
+  "franchises": [
+    {
+      "id": "balatro",
+      "name": {
+        "en": "Balatro",
+        "zh": "小丑牌（Balatro）"
+      },
+      "strong": ["Balatro", "mult", "chips × mult", "boss blind", "planet card", "spectral card", "星球牌", "幻灵牌", "Boss盲注", "筹码×倍率"],
+      "weak": [["joker", "小丑牌", "小丑"], ["ante", "底注"], ["blind", "盲注"], ["tarot", "塔罗牌"], ["chips", "筹码"], "倍率"],
+      "cluster": 0,
+      "context": "cards"
+    },
+    {
+      "id": "angry-birds",
+      "name": {
+        "en": "Angry Birds",
+        "zh": "愤怒的小鸟"
+      },
+      "strong": ["Angry Birds", "愤怒的小鸟"],
+      "together": [[["slingshot", "弹弓"], ["bird", "鸟"]]]
+    },
+    {
+      "id": "pokemon",
+      "name": {
+        "en": "Pokémon",
+        "zh": "宝可梦"
+      },
+      "strong": ["Pokémon", "Pikachu", "Poké Ball", "Pokeball", "Pokédex", "Charizard", "Bulbasaur", "Squirtle", "Charmander", "Jigglypuff", "Mewtwo", "Eevee", "Snorlax", "宝可梦", "精灵宝可梦", "口袋妖怪", "皮卡丘", "精灵球", "喷火龙", "妙蛙种子", "杰尼龟", "小火龙", "超梦", "伊布", "胖丁", "卡比兽"],
+      "weak": [["gym leader", "道馆"], "训练家"],
+      "cluster": 0
+    },
+    {
+      "id": "mario",
+      "name": {
+        "en": "Super Mario",
+        "zh": "超级马力欧"
+      },
+      "strong": ["Mario", "Luigi", "Bowser", "Princess Peach", "Yoshi", "Goomba", "Koopa", "Mushroom Kingdom", "马里奥", "马力欧", "路易吉", "库巴", "酷霸王", "碧琪公主", "桃花公主", "耀西", "蘑菇王国", "栗宝宝", "奇诺比奥"],
+      "weak": ["Toad", "Peach", "fire flower", "warp pipe", "1-up"],
+      "cluster": 3
+    },
+    {
+      "id": "zelda",
+      "name": {
+        "en": "The Legend of Zelda",
+        "zh": "塞尔达传说"
+      },
+      "strong": ["Zelda", "Hyrule", "Ganondorf", "Ganon", "Triforce", "Master Sword", "Korok", "Breath of the Wild", "Tears of the Kingdom", "塞尔达", "海拉鲁", "加农多夫", "盖侬", "三角力量", "大师之剑", "克洛格", "旷野之息", "王国之泪"],
+      "weak": [["Link", "林克"], ["rupee", "卢比"], ["Sheikah", "希卡"]],
+      "cluster": 2
+    },
+    {
+      "id": "tetris",
+      "name": {
+        "en": "Tetris",
+        "zh": "俄罗斯方块"
+      },
+      "strong": ["Tetris", "T-spin", "俄罗斯方块"],
+      "weak": ["tetromino"],
+      "cluster": 0
+    },
+    {
+      "id": "minecraft",
+      "name": {
+        "en": "Minecraft",
+        "zh": "我的世界"
+      },
+      "strong": ["Minecraft", "Enderman", "Ender Dragon", "Netherite", "苦力怕", "末影人", "末影龙", "下界合金"],
+      "weak": [["Nether", "下界"], ["Redstone", "红石"], ["Steve", "史蒂夫"], "我的世界", "爬行者", "Creeper"],
+      "cluster": 3
+    },
+    {
+      "id": "marvel",
+      "name": {
+        "en": "Marvel",
+        "zh": "漫威"
+      },
+      "strong": [{ "term": "Marvel", "case": true }, { "term": "Avengers", "case": true }, { "term": "Iron Man", "case": true }, "Spider-Man", "Spiderman", "Captain America", "Thanos", "X-Men", "Vibranium", "Infinity Stone", "Wakanda", "S.H.I.E.L.D.", "漫威", "复仇者联盟", "复联", "钢铁侠", "蜘蛛侠", "美国队长", "绿巨人", "浩克", "灭霸", "X战警", "振金", "无限宝石", "瓦坎达", "神盾局"],
+      "weak": ["Hulk", ["Black Widow", "黑寡妇"], ["Thor", "雷神"], ["Loki", "洛基"], ["Asgard", "阿斯加德"], ["Wolverine", "金刚狼"]],
+      "cluster": 0
+    },
+    {
+      "id": "dc",
+      "name": {
+        "en": "DC Comics",
+        "zh": "DC 漫画"
+      },
+      "strong": ["Batman", "Superman", "Wonder Woman", "Gotham", "Kryptonite", "Aquaman", "Harley Quinn", "Justice League", "Batmobile", "蝙蝠侠", "神奇女侠", "哥谭", "氪石", "小丑女", "正义联盟"],
+      "weak": [["Joker", "小丑"], ["Krypton", "氪星"], ["Robin", "罗宾"], { "term": "超人", "not": ["超人气", "超人类", "超人力"] }, "海王"],
+      "cluster": 0
+    },
+    {
+      "id": "harry-potter",
+      "name": {
+        "en": "Harry Potter",
+        "zh": "哈利·波特"
+      },
+      "strong": ["Harry Potter", "Hogwarts", "Dumbledore", "Voldemort", "Hermione", "Quidditch", "Gryffindor", "Slytherin", "Hufflepuff", "Ravenclaw", "Muggle", "Horcrux", "Snape", "Expelliarmus", "Avada Kedavra", "哈利波特", "哈利·波特", "霍格沃茨", "霍格沃兹", "邓布利多", "伏地魔", "赫敏", "魁地奇", "格兰芬多", "斯莱特林", "赫奇帕奇", "拉文克劳", "麻瓜", "魂器", "斯内普"]
+    },
+    {
+      "id": "star-wars",
+      "name": {
+        "en": "Star Wars",
+        "zh": "星球大战"
+      },
+      "strong": ["Star Wars", "Jedi", "Sith", "Darth Vader", "Skywalker", "Yoda", "Wookiee", "Chewbacca", "Death Star", "Millennium Falcon", "Stormtrooper", "lightsaber", "星球大战", "星战", "绝地武士", "达斯·维达", "达斯维达", "尤达", "楚巴卡", "死星", "千年隼", "帝国冲锋队"],
+      "weak": ["原力", "光剑", "天行者", { "term": "绝地", "not": ["绝地求生", "绝地反击", "绝地逢生"] }, { "term": "西斯", "not": ["法西斯"] }],
+      "cluster": 0
+    },
+    {
+      "id": "squid-game",
+      "name": {
+        "en": "Squid Game",
+        "zh": "鱿鱼游戏"
+      },
+      "strong": ["Squid Game", "鱿鱼游戏"],
+      "weak": [["dalgona", "椪糖"]],
+      "cluster": 0
+    },
+    {
+      "id": "genshin",
+      "name": {
+        "en": "Genshin Impact",
+        "zh": "原神"
+      },
+      "strong": ["Genshin", "Teyvat", "Mondstadt", "Liyue", "Inazuma", "Natlan", "Snezhnaya", "Khaenri'ah", { "term": "原神", "not": ["还原神", "复原神"] }, "提瓦特", "璃月", "稻妻", "坎瑞亚"],
+      "weak": [["Paimon", "派蒙"], ["Sumeru", "须弥"], ["Fontaine", "枫丹"], ["Vision", "神之眼"], "蒙德", "纳塔", "至冬"],
+      "cluster": 3
+    },
+    {
+      "id": "honkai",
+      "name": {
+        "en": "Honkai",
+        "zh": "崩坏"
+      },
+      "strong": ["Honkai", "Star Rail", "Astral Express", "崩坏3", "崩坏：星穹铁道", "星穹铁道", "星穹列车", "琪亚娜"],
+      "weak": [["Stellaron", "星核"], ["Trailblazer", "开拓者"], "Kiana", "崩坏"],
+      "cluster": 3
+    },
+    {
+      "id": "league-of-legends",
+      "name": {
+        "en": "League of Legends",
+        "zh": "英雄联盟"
+      },
+      "strong": ["League of Legends", "Summoner's Rift", "Runeterra", "Teemo", "Yasuo", "Baron Nashor", "英雄联盟", "召唤师峡谷", "符文之地", "提莫", "亚索", "纳什男爵"],
+      "weak": [["nexus", "水晶枢纽"]],
+      "cluster": 0
+    },
+    {
+      "id": "vampire-survivors",
+      "name": {
+        "en": "Vampire Survivors",
+        "zh": "吸血鬼幸存者"
+      },
+      "strong": ["Vampire Survivors", "吸血鬼幸存者"]
+    },
+    {
+      "id": "hollow-knight",
+      "name": {
+        "en": "Hollow Knight",
+        "zh": "空洞骑士"
+      },
+      "strong": ["Hollow Knight", "Hallownest", "Silksong", "空洞骑士", "圣巢", "丝之歌"],
+      "weak": [["Hornet", "大黄蜂"], "小骑士"],
+      "cluster": 2
+    },
+    {
+      "id": "souls",
+      "name": {
+        "en": "Dark Souls and Elden Ring",
+        "zh": "黑暗之魂与艾尔登法环"
+      },
+      "strong": ["Dark Souls", "Demon's Souls", "Elden Ring", "Estus", "Lordran", "Sekiro", "Bloodborne", "黑暗之魂", "黑魂", "恶魔之魂", "艾尔登法环", "老头环", "原素瓶", "血源诅咒"],
+      "weak": [["Tarnished", "褪色者"], ["bonfire", "篝火"], ["Lands Between", "交界地"], "只狼"],
+      "cluster": 3
+    },
+    {
+      "id": "hades",
+      "name": {
+        "en": "Hades (Supergiant Games)",
+        "zh": "哈迪斯（Supergiant Games）"
+      },
+      "strong": ["Mirror of Night", "Pact of Punishment", "夜之镜", "惩罚契约"],
+      "weak": [["Zagreus", "扎格列欧斯"], ["Melinoë", "墨利诺厄"], ["boon", "恩赐"], ["Hades", "哈迪斯"]],
+      "cluster": 3
+    },
+    {
+      "id": "stardew-valley",
+      "name": {
+        "en": "Stardew Valley",
+        "zh": "星露谷物语"
+      },
+      "strong": ["Stardew", "Pelican Town", "Joja", "JojaMart", "星露谷", "鹈鹕镇"]
+    },
+    {
+      "id": "among-us",
+      "name": {
+        "en": "Among Us",
+        "zh": "太空狼人杀（Among Us）"
+      },
+      "strong": [{ "term": "Among Us", "case": true }, "太空狼人杀"],
+      "weak": [["impostor", "imposter", "内鬼"], ["emergency meeting", "紧急会议"], "crewmate"],
+      "cluster": 2
+    },
+    {
+      "id": "plants-vs-zombies",
+      "name": {
+        "en": "Plants vs. Zombies",
+        "zh": "植物大战僵尸"
+      },
+      "strong": ["Plants vs. Zombies", "Plants vs Zombies", { "term": "PvZ", "case": true }, "Crazy Dave", "Wall-nut", "植物大战僵尸", "豌豆射手", "疯狂戴夫", "坚果墙"],
+      "together": [[["sunflower", "向日葵"], ["zombie", "僵尸"]]],
+      "weak": ["Peashooter"],
+      "cluster": 0
+    },
+    {
+      "id": "candy-crush",
+      "name": {
+        "en": "Candy Crush",
+        "zh": "糖果传奇"
+      },
+      "strong": ["Candy Crush", "Sugar Crush", "糖果传奇", "糖果粉碎传奇"]
+    },
+    {
+      "id": "clash",
+      "name": {
+        "en": "Clash of Clans and Clash Royale",
+        "zh": "部落冲突与皇室战争"
+      },
+      "strong": ["Clash of Clans", "Clash Royale", "Hog Rider", "部落冲突", "皇室战争", "野猪骑士"],
+      "weak": [["elixir", "圣水"], ["town hall", "大本营"], ["barbarian king", "野蛮人之王"]],
+      "cluster": 3
+    },
+    {
+      "id": "peggle",
+      "name": {
+        "en": "Peggle and Peglin",
+        "zh": "Peggle 与 Peglin"
+      },
+      "strong": ["Peggle", "Peglin"],
+      "together": [[["peg"], ["orb"]]]
+    },
+    {
+      "id": "monster-hunter",
+      "name": {
+        "en": "Monster Hunter",
+        "zh": "怪物猎人"
+      },
+      "strong": ["Monster Hunter", "Rathalos", "Rathian", "Palico", "Felyne", "怪物猎人", "怪猎", "雄火龙", "雌火龙", "艾露猫"]
+    },
+    {
+      "id": "final-fantasy",
+      "name": {
+        "en": "Final Fantasy",
+        "zh": "最终幻想"
+      },
+      "strong": ["Final Fantasy", "Chocobo", "Moogle", "Sephiroth", "Cloud Strife", "Midgar", "Phoenix Down", "Cactuar", "最终幻想", "陆行鸟", "莫古利", "萨菲罗斯", "米德加", "凤凰之尾"],
+      "weak": [["Bahamut", "巴哈姆特"], ["Limit Break", "极限技"], "仙人掌怪"],
+      "cluster": 2
+    },
+    {
+      "id": "dragon-quest",
+      "name": {
+        "en": "Dragon Quest",
+        "zh": "勇者斗恶龙"
+      },
+      "strong": ["Dragon Quest", "Dragon Warrior", "Metal Slime", "Erdrick", "勇者斗恶龙", "金属史莱姆"],
+      "weak": [["slime", "史莱姆"], ["King Slime", "史莱姆王"]],
+      "cluster": 0
+    },
+    {
+      "id": "street-fighter",
+      "name": {
+        "en": "Street Fighter",
+        "zh": "街头霸王"
+      },
+      "strong": ["Street Fighter", "Hadouken", "Shoryuken", "Chun-Li", "Dhalsim", "Zangief", "街头霸王", "街霸", "波动拳", "升龙拳", "达尔锡", "桑吉尔夫", "豪鬼", "古烈", "龙卷旋风脚"],
+      "weak": ["Ryu", "Ken", "春丽", "Akuma", "Guile"],
+      "cluster": 0
+    },
+    {
+      "id": "king-of-fighters",
+      "name": {
+        "en": "The King of Fighters",
+        "zh": "拳皇"
+      },
+      "strong": ["King of Fighters", "Kyo Kusanagi", "Iori Yagami", "Terry Bogard", "Mai Shiranui", "拳皇", "草薙京", "八神庵", "不知火舞"],
+      "weak": [{ "term": "KOF", "case": true }, ["Orochi", "大蛇"]],
+      "cluster": 0
+    },
+    {
+      "id": "metal-slug",
+      "name": {
+        "en": "Metal Slug",
+        "zh": "合金弹头"
+      },
+      "strong": ["Metal Slug", "Marco Rossi", "合金弹头"],
+      "weak": [["Tarma", "塔玛"], ["Fio", "菲奥"], "Eri", "Morden"],
+      "cluster": 3
+    },
+    {
+      "id": "kirby",
+      "name": {
+        "en": "Kirby",
+        "zh": "星之卡比"
+      },
+      "strong": ["Kirby", "King Dedede", "Meta Knight", "Waddle Dee", "星之卡比", "卡比", "帝帝帝大王", "魅塔骑士", "瓦豆鲁迪"]
+    },
+    {
+      "id": "sonic",
+      "name": {
+        "en": "Sonic the Hedgehog",
+        "zh": "刺猬索尼克"
+      },
+      "strong": ["Sonic the Hedgehog", "Eggman", "Chaos Emerald", "Green Hill Zone", "刺猬索尼克", "索尼克", "蛋头博士", "混沌翡翠"],
+      "weak": ["Sonic", ["Tails", "塔尔斯"], ["Knuckles", "纳克鲁斯"]],
+      "cluster": 3
+    },
+    {
+      "id": "overwatch",
+      "name": {
+        "en": "Overwatch",
+        "zh": "守望先锋"
+      },
+      "strong": ["D.Va", "守望先锋", "猎空"],
+      "weak": ["Tracer", ["Genji", "源氏"], ["Hanzo", "半藏"], "Mercy", ["Lucio", "卢西奥"], ["Reinhardt", "莱因哈特"], "黑百合", "Overwatch", "Widowmaker"],
+      "cluster": 3
+    },
+    {
+      "id": "fortnite",
+      "name": {
+        "en": "Fortnite",
+        "zh": "堡垒之夜"
+      },
+      "strong": ["Fortnite", "Battle Bus", "Victory Royale", "V-Bucks", "Tilted Towers", "堡垒之夜", "战斗巴士", "V币"]
+    },
+    {
+      "id": "pubg",
+      "name": {
+        "en": "PUBG: Battlegrounds",
+        "zh": "绝地求生"
+      },
+      "strong": [{ "term": "PUBG", "case": true }, "Winner winner chicken dinner", "绝地求生", "和平精英", "大吉大利今晚吃鸡"],
+      "weak": [["chicken dinner", "吃鸡"]],
+      "cluster": 0
+    },
+    {
+      "id": "honor-of-kings",
+      "name": {
+        "en": "Honor of Kings",
+        "zh": "王者荣耀"
+      },
+      "strong": ["Honor of Kings", "Arena of Valor", "王者荣耀"]
+    },
+    {
+      "id": "arknights",
+      "name": {
+        "en": "Arknights",
+        "zh": "明日方舟"
+      },
+      "strong": ["Arknights", "Originium", "明日方舟"],
+      "weak": [["Rhodes Island", "罗德岛"], "源石"],
+      "cluster": 0
+    },
+    {
+      "id": "pac-man",
+      "name": {
+        "en": "Pac-Man",
+        "zh": "吃豆人"
+      },
+      "strong": ["Pac-Man", "Pacman", "吃豆人"]
+    },
+    {
+      "id": "sheep-a-sheep",
+      "name": {
+        "en": "Sheep a Sheep",
+        "zh": "羊了个羊"
+      },
+      "strong": ["Sheep a Sheep", "羊了个羊"]
+    },
+    {
+      "id": "merge-watermelon",
+      "name": {
+        "en": "Merge Watermelon",
+        "zh": "合成大西瓜"
+      },
+      "strong": ["合成大西瓜"]
+    },
+    {
+      "id": "happy-elimination",
+      "name": {
+        "en": "Happy Elimination",
+        "zh": "开心消消乐"
+      },
+      "strong": ["开心消消乐"]
+    }
+  ]
+}

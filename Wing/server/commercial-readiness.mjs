@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { designProblems } from './game-design.mjs';
+import { adviceItems } from './game-quality.mjs';
 import { balanceAdvice } from './game-tests.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
 import { ICON_SLOT, iconFile, readRelease } from './release-kit.mjs';
@@ -332,12 +333,12 @@ export function readiness(dir, known = {}) {
   const policies = [
     ...new Set(whole.map(entry => entry?.policy).filter(policy => typeof policy === 'string' && policy))
   ];
-  const advice = balanceAdvice(tests, 'en');
+  const balanceTip = balanceAdvice(tests, 'en');
   add(
     'balance',
     Boolean(whole.length || slices.length),
     whole.length || slices.length
-      ? `${whole.length} balance measurement${whole.length === 1 ? '' : 's'} of the whole game${policies.length ? ` (policies: ${policies.slice(0, 4).join(', ')})` : ''}, ${slices.length} of slices${advice ? `; advice: ${advice}` : ''}`
+      ? `${whole.length} balance measurement${whole.length === 1 ? '' : 's'} of the whole game${policies.length ? ` (policies: ${policies.slice(0, 4).join(', ')})` : ''}, ${slices.length} of slices${balanceTip ? `; advice: ${balanceTip}` : ''}`
       : 'no test prints a balance measurement',
     "Write a balance test of the whole game (see Tests): it plays the full content, every stage, level or encounter rather than the first few, over a dozen seeds with two policies of the game's own AI, a strong one and a casual one, and asserts design.md's targets and that the strong policy wins more. It prints a line for each policy with `t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, ... }))`; a test of part of the game prints `slice` in place of `balance`."
   );
@@ -403,15 +404,19 @@ export function readiness(dir, known = {}) {
       : 'Note the moments a publisher reads with `wing.commercial.track(name, { ... })`: a level, run or battle begun, won and lost (`level_start`, `level_win`, `level_lose` with its number, seconds and score), a tutorial step finished, an upgrade or a purchase. The name may be in quotes or read from a table; Wing counts a name in a variable once it sees the moment sent while it plays the game.',
     { pending: passed > 0 && !sent }
   );
-  return { items, passed: items.filter(item => item.ok).length, total: items.length };
+  // Advice of Wing's quality checks (`game-quality.mjs`): originality and development leftovers, listed after the
+  // items and counted in neither `passed` nor `total`.
+  const advice = adviceItems(dir).map(item => ({ ...item, foundation: false, advice: true }));
+  return { items: [...items, ...advice], passed: items.filter(item => item.ok).length, total: items.length };
 }
 
 /**
- * The items a run asks for: all of them for a whole game, those of the foundation for a game built in part. An item
- * that waits for a playtest (`pending`) is not asked for: the agent would rewrite what Wing has not yet seen work.
+ * The items a run asks for: all of them for a whole game, those of the foundation for a game built in part. Advice is
+ * left to the consistency review, and an item that waits for a playtest (`pending`) is not asked for: the agent would
+ * rewrite what Wing has not yet seen work.
  */
 export function readinessWanted(result, { complete = true } = {}) {
-  return result.items.filter(item => !item.ok && !item.pending && (complete || item.foundation));
+  return result.items.filter(item => !item.ok && !item.advice && !item.pending && (complete || item.foundation));
 }
 
 /** What the agent is asked for the items its game lacks. */
@@ -423,11 +428,14 @@ export function readinessPrompt(missing) {
   ].join('\n');
 }
 
-/** The creator's line: how many items the game meets, and those it misses or that wait for a playtest. */
+/** The creator's line: how many items the game meets, those it misses or that wait for a playtest, and its advice. */
 export function readinessLine(result) {
   if (!result) return '';
   const missing = result.items
-    .filter(item => !item.ok)
+    .filter(item => !item.ok && !item.advice)
     .map(item => (item.pending ? `${item.label}（待试玩）` : item.label));
-  return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}`;
+  const advice = result.items.filter(item => !item.ok && item.advice).map(item => item.label);
+  return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}${
+    advice.length ? `；建议检查：${advice.join('、')}` : ''
+  }`;
 }

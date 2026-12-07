@@ -27,6 +27,7 @@ import { getUserWingHome } from './memory-engine.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
 import { settleParts } from './model-check.mjs';
+import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
 
 export const PROVIDER_CATALOG = [
   {
@@ -739,7 +740,11 @@ export class MultimodalByokHub {
         ...(Number.isInteger(saved.studioAutoplaySeconds)
           ? { studioAutoplaySeconds: saved.studioAutoplaySeconds }
           : {}),
-        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {})
+        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
+        // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
+        ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
+          ? { studioConsistencyReview: saved.studioConsistencyReview }
+          : {})
       };
 
       for (const spec of PROVIDER_CATALOG) {
@@ -1088,6 +1093,7 @@ export class MultimodalByokHub {
         reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
         autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20,
         freshSessions: raw.studioFreshSessions === true,
+        consistencyReview: consistencyMode(raw.studioConsistencyReview),
         // The model and effort Codex and Claude Code work with in each phase, and what each offers.
         agents: Object.fromEntries(
           ['codex', 'claude'].map(kind => {
@@ -1157,6 +1163,11 @@ export class MultimodalByokHub {
       ...(typeof (patch.studioFreshSessions ?? cur.studioFreshSessions) === 'boolean'
         ? { studioFreshSessions: patch.studioFreshSessions ?? cur.studioFreshSessions }
         : {}),
+      ...(CONSISTENCY_REVIEW_MODES.includes(patch.studioConsistencyReview)
+        ? { studioConsistencyReview: patch.studioConsistencyReview }
+        : CONSISTENCY_REVIEW_MODES.includes(cur.studioConsistencyReview)
+          ? { studioConsistencyReview: cur.studioConsistencyReview }
+          : {}),
       ...(patch.studioAgents || cur.studioAgents
         ? { studioAgents: savedAgentChoices(patch.studioAgents ?? cur.studioAgents) }
         : {})

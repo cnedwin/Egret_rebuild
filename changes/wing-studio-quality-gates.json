@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing holds a game its AI made to its own documents, cleans up after the build and flags the words of other games",
+    "body": "Six official templates had passed every check Wing ran, and an independent reader still found ten to twelve real problems in each: a design that contradicted the code, test titles that claimed what their assertions did not check, plan counts that disagreed with the tables, unused columns, strings and pictures, six generations of save migrations in a game never released, test helpers named after milestones, Balatro's word \"mult\" in a poetry deckbuilder, and more than 200 scratch files in one game's .wing/ folder. Once a whole game is built, a reviewer that did not build it now reads design.md, plan.json, the tables, tuning, the slots, release.json, the tests and the strings against the code, starting from the facts Wing finds by itself, and lists the fixes with file and line; the builder fixes them in one turn, and the reply says what was found and fixed. AI Center's 一致性检查 setting runs it after a whole build (the default), also after an edit that completes the plan, or never. Wing also finds the leftovers of a build and the titles, characters and signature words of 42 well-known games, listed in English and Chinese, and shows both as advice beside readiness. The task asks the agent to keep its scratch work in .wing/scratch/, and Wing removes it, with the scripts, pictures and sounds an agent left elsewhere in .wing/, when a build or an edit finishes, keeping what Wing writes there itself."
+  },
+  "zh": {
+    "title": "Egret Wing 让 AI 做出的游戏与自己的文档一致，搭建完会清理现场，并标出别的游戏的用词",
+    "body": "六个官方模板通过了 Wing 的全部检查，一位独立审阅者仍在每个模板里找出十到十二个真实问题：设计文档与代码矛盾，测试标题声称了断言并没有检查的内容，计划里的数量与数据表不符，没人用到的列、文字和图片，从未发布过的游戏里有六代存档迁移，按里程碑命名的测试辅助函数，一款诗词卡牌游戏用了《小丑牌》的 \"mult\"，还有一个游戏的 .wing/ 文件夹里堆了两百多个临时文件。现在整个游戏搭完后，一位没有参与制作的评审会对照代码阅读 design.md、plan.json、数据表、调参、槽位、release.json、测试和文字，从 Wing 自己查到的事实出发，列出带文件和行号的修改清单；搭建游戏的 AI 用一轮修改完，回复会说明发现了什么、改了什么。「AI 模型中心」的「一致性检查」可以设为整个游戏搭完后（默认）、也包括补完计划的修改之后，或者不检查。Wing 还会找出搭建留下的痕迹，以及 42 个知名游戏的名字、角色和标志性词语（中英两种语言），两者都作为建议列在上线准备旁边。任务说明要求 AI 把临时文件放在 .wing/scratch/，搭建或修改结束时 Wing 会删掉它，以及 AI 留在 .wing/ 其他地方的脚本、图片和声音，Wing 自己写在那里的文件都会保留。"
+  }
+}

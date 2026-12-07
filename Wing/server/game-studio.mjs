@@ -45,6 +45,9 @@ import { slotCalls, slotReached, tableWords } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 import { throwIfStopped } from './build-jobs.mjs';
+import { CONSISTENCY_REVIEW_DEFAULT, consistencyRound, consistencyWanted, LEFTOVERS_RULE } from './game-quality.mjs';
+import { originalitySection } from './originality.mjs';
+import { cleanWingFolder, SCRATCH_RULE } from './wing-folder.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
@@ -653,6 +656,7 @@ When the description names an existing game (仿…, 像…, like …), it names
 structure, its systems and its pace. Build an original game of that kind. Take no names, words, characters, pictures,
 music or data from that game; history, legend and the public domain are free to use.
 
+${originalitySection()}
 ## Built to grow
 
 The creator may play the core of the game before the rest exists, and grow it later a milestone at a time. Build it so
@@ -734,6 +738,7 @@ player) applies; their commands, test runs and project layout do not.
   The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
 - ${STOP_WHAT_YOU_START}
+- ${SCRATCH_RULE}
 
 ${journal ? `${JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
 ${artSection(mode)}
@@ -973,9 +978,11 @@ function planCheckPrompt(problems) {
   ].join('\n');
 }
 
-/** What the last milestone is asked to finish, so that the game is complete. */
-const LAST_MILESTONE =
-  'This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json and holds every picture, sound and screen of design.md. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now.';
+/**
+ * What the last milestone is asked to finish, so that the game is complete, and to leave clean (`LEFTOVERS_RULE`): a
+ * template's six generations of save migrations and its helpers named after milestones had come from its own build.
+ */
+const LAST_MILESTONE = `This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json and holds every picture, sound and screen of design.md. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now. ${LEFTOVERS_RULE}`;
 
 /** The scale the game grows to, as each milestone is reminded of it; empty when the plan gives none. */
 function scaleLine(plan) {
@@ -1258,7 +1265,9 @@ ${ENGINE_SECTION}
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
 - ${STOP_WHAT_YOU_START}
+- ${SCRATCH_RULE}
 
+${originalitySection()}
 ${journal ? `${EDIT_JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
 ${artSection(mode)}
 ${HOOKS_SECTION}
@@ -1525,6 +1534,8 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
     fs.mkdirSync(path.dirname(journal), { recursive: true });
     fs.copyFileSync(written, journal);
   }
+  // What an agent left in the game's `.wing/` before, and more pictures or snapshots than the game keeps, go.
+  cleanWingFolder(target);
 
   let slots = [];
   try {
@@ -1902,13 +1913,14 @@ function workFingerprint(dir) {
 }
 
 /**
- * Removes what only the agent needed: the task files and the studio folder, whose last playtest's pictures the game
- * keeps as its screenshots for a store.
+ * Removes what only the agent needed: the task files, the studio folder, whose last playtest's pictures the game
+ * keeps as its screenshots for a store, and the agent's scratch work and leftovers in `.wing/` (`cleanWingFolder`).
  */
 export function finishStudioWorkspace(dir) {
   keepShots(dir, dir);
   for (const file of ['AGENTS.md', 'CLAUDE.md']) fs.rmSync(path.join(dir, file), { force: true });
   fs.rmSync(path.join(dir, STUDIO_DIR), { recursive: true, force: true });
+  cleanWingFolder(dir);
 }
 
 /** The game's style picture, `assets/style.png` (or `.jpg`, `.webp`), which every picture follows; null without one. */
@@ -2000,6 +2012,9 @@ export async function runStudio({
   // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
   // no review.
   review = null,
+  // Whether the reviewer also reads the documents, data and tests against the code once the game is whole, and the
+  // builder fixes what it lists (`studioConsistencyReview`: `whole`, `all` or `off`; `game-quality.mjs`).
+  consistencyReview = CONSISTENCY_REVIEW_DEFAULT,
   // Sessions that each hold one part of the work, handed on through the journal; a model reached by its API, which
   // reads no task file of its own, keeps one session.
   freshSessions = false
@@ -2407,6 +2422,21 @@ export async function runStudio({
       serious = [...recheck.open, ...recheck.fresh];
     }
   }
+  // Once the game is whole, the reviewer reads its documents, data and tests against its code, from what Wing found
+  // of them, and the builder fixes what it lists: one review and one fix at most (`game-quality.mjs`).
+  const consistency =
+    review && consistencyWanted(consistencyReview, { edit, complete })
+      ? await consistencyRound({
+          dir,
+          review,
+          report,
+          fix: prompt => turn(prompt, { phase: 'build', begin: true, step: 'consistency' }),
+          after: async () => {
+            engine = await repairEngine(1);
+            await repairTests(1, { final: true });
+          }
+        })
+      : null;
   // A build stopped during its last steps keeps nothing of them.
   throwIfStopped();
   // What the playtest fixes left of the tests, told as it is.
@@ -2424,6 +2454,7 @@ export async function runStudio({
     worked: workedSummary(worked),
     design: designSummary(dir),
     ...(reviewed ? { review: reviewed } : {}),
+    ...(consistency ? { consistency } : {}),
     ...(!edit || writeTests
       ? {
           readiness: readiness(dir, {

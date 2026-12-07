@@ -59,13 +59,14 @@ if (studio && process.env.FAKE_AGENT_STUDIO === 'signed-out') {
   process.exit(1);
 }
 // Asked to review a build, in a session that only reads, it answers with a verdict and a minor issue, and writes
-// nothing: no polish follows.
-if (specification.startsWith('You are the lead designer and the QA lead')) {
+// nothing: no polish follows. Asked to read the documents against the code, it finds nothing to fix.
+const consistency = specification.startsWith('You are the technical editor of a game studio');
+if (specification.startsWith('You are the lead designer and the QA lead') || consistency) {
   const review = JSON.stringify({
     verdict: '能从头玩到结局，细节还可以打磨',
     issues: [{ severity: 'minor', area: 'audio', issue: 'The shell sound is quiet.', fix: 'Raise it.' }]
   });
-  const reply = '```json\n' + review + '\n```';
+  const reply = consistency ? 'NONE' : '```json\n' + review + '\n```';
   if (asCodex) {
     emit({ type: 'turn.started' });
     emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: reply } });

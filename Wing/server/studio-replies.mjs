@@ -6,6 +6,7 @@
 import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { reviewLine } from './game-review.mjs';
+import { consistencyLine } from './game-quality.mjs';
 import { feelIsThin } from './playtest.mjs';
 import { uiPart } from './ui-design.mjs';
 import { readStudioPlan } from './game-studio.mjs';
@@ -406,6 +407,7 @@ export function studioEditReply(edit) {
     readinessLine(edit.readiness),
     edit.releaseNote || '',
     reviewLine(edit.review),
+    consistencyLine(edit.consistency),
     playtestLine(edit.playtests)
   ]
     .filter(Boolean)
