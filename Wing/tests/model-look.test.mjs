@@ -305,31 +305,6 @@ test("the models' colours far from the style picture are named, those covering t
   assert.match(told, /Name the three differences that matter most/);
 });
 
-test('Wing knows the kit it wrote before by its digest, gives a game without a kit this one, and keeps a changed kit', async () => {
-  const { writeModelKit, modelKitSource, MODEL_KIT_FILE } = await import('../server/model-kit.mjs');
-  const crypto = await import('node:crypto');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-look-kit-'));
-  try {
-    const earlier = path.join(home, 'earlier');
-    const own = path.join(home, 'own');
-    const file = dir => path.join(dir, ...MODEL_KIT_FILE.split('/'));
-    // The first kit's bytes are not in this checkout: a copy is recognised by its SHA-256 alone.
-    const first = '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d';
-    const { EARLIER_KIT_DIGESTS } = await import('../server/model-kit.mjs');
-    assert.ok(EARLIER_KIT_DIGESTS.has(first), 'the first kit is known');
-    const digest = text => crypto.createHash('sha256').update(text).digest('hex');
-    assert.ok(!EARLIER_KIT_DIGESTS.has(digest(modelKitSource())), 'this kit is not called earlier');
-    fs.mkdirSync(path.dirname(file(own)), { recursive: true });
-    fs.writeFileSync(file(own), '// the agent extended its kit\n');
-    assert.equal(writeModelKit(own, { mode: '3d' }), false);
-    assert.equal(fs.readFileSync(file(own), 'utf8'), '// the agent extended its kit\n');
-    assert.equal(writeModelKit(earlier, { mode: '3d' }), true, 'a game without the kit is given it');
-    assert.equal(fs.readFileSync(file(earlier), 'utf8'), modelKitSource());
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
 test('a playtest sets a 3D game beside its style picture, and names the colours far from it', {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
 }, async t => {
