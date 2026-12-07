@@ -28,10 +28,12 @@ import {
   skeletonFor,
   slotProblems,
   stripByteOrderMarks,
+  STOP_WHAT_YOU_START,
   studioTask,
   STUDIO_DIR,
   STUDIO_MAX_MILESTONES
 } from '../server/game-studio.mjs';
+import { moveFolder } from '../server/agent-orchestrator.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
@@ -186,6 +188,8 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   for (const heading of ['玩法', '内容', '画面', '美术', '声音', '验收'])
     assert.match(task, new RegExp(`- \`## ${heading}\``));
   assert.match(task, /`design\.md`: the game's design\. It stays with the game/);
+  // A server the agent leaves running locks the folder Wing moves into place.
+  assert.ok(task.includes(STOP_WHAT_YOU_START));
   assert.match(task, /\.wing\/studio\/references\/reference-1\.png/);
   assert.ok(fs.existsSync(path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')));
   assert.deepEqual(prepared.references, [path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')]);
@@ -1070,6 +1074,39 @@ test('working folders an earlier Wing left behind are cleared, and a recent one 
   assert.deepEqual(wing.app.orchestrator.clearLeftWorkspaces(), ['studio-left-behind']);
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, 'studio-still-working')));
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, 'catch-the-moon')), 'a game is never cleared');
+});
+
+test('a made game is moved into place even when a program left running holds its working folder', async t => {
+  const root = tempDir(t, 'move-held');
+  const from = path.join(root, 'studio-held');
+  const to = path.join(root, 'made-game');
+  fs.mkdirSync(path.join(from, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(from, 'src', 'main.ts'), 'export {};\n');
+  // On Windows a server the agent left running in the folder refuses the move and the removal alike.
+  const { renameSync, rmSync } = fs;
+  const held = target => path.resolve(String(target)).startsWith(from);
+  fs.renameSync = (a, b) => {
+    if (held(a)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    return renameSync(a, b);
+  };
+  fs.rmSync = (target, options) => {
+    if (held(target)) throw Object.assign(new Error('EPERM, Permission denied'), { code: 'EPERM' });
+    return rmSync(target, options);
+  };
+  let gone;
+  try {
+    gone = await moveFolder(from, to, { tries: 2, pauseMs: 1 });
+  } finally {
+    Object.assign(fs, { renameSync, rmSync });
+  }
+  assert.equal(gone, false);
+  assert.equal(fs.readFileSync(path.join(to, 'src', 'main.ts'), 'utf8'), 'export {};\n');
+  assert.ok(fs.existsSync(from), 'the folder left behind waits for clearLeftWorkspaces');
+  // Free, the folder is moved.
+  const free = path.join(root, 'studio-free');
+  fs.mkdirSync(free);
+  assert.equal(await moveFolder(free, path.join(root, 'moved')), true);
+  assert.ok(!fs.existsSync(free) && fs.existsSync(path.join(root, 'moved')));
 });
 
 test('AI Center keeps the studio settings, and a playtest picture is made small for the creator', async t => {

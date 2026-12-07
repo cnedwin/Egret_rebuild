@@ -235,19 +235,26 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
 
 /**
  * Moves a folder to where it belongs. A folder a browser or an agent has just let go of may stay locked a moment on
- * Windows; failing that, it is copied and removed.
+ * Windows; failing that, it is copied and removed. A program the agent started and left running holds the folder for
+ * as long as it runs: the copy is then the game, and the folder left behind is removed with the other folders agents
+ * left (`clearLeftWorkspaces`) rather than failing a game already made. Returns whether the old folder is gone.
  */
-async function moveFolder(from, to) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+export async function moveFolder(from, to, { tries = 5, pauseMs = 300 } = {}) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     try {
       fs.renameSync(from, to);
-      return;
+      return true;
     } catch {
-      await new Promise(resolve => setTimeout(resolve, 300));
+      await new Promise(resolve => setTimeout(resolve, pauseMs));
     }
   }
   fs.cpSync(from, to, { recursive: true });
-  fs.rmSync(from, { recursive: true, force: true });
+  try {
+    fs.rmSync(from, { recursive: true, force: true, maxRetries: tries, retryDelay: pauseMs });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The slots of a game an agent wrote in its folder, now served under the game's own id. */

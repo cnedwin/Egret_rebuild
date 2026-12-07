@@ -61,6 +61,13 @@ export const STUDIO_REVIEW_ROUNDS = 2;
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
 
+/**
+ * A program an agent starts and leaves running holds the game's folder: on Windows it cannot then be moved where the
+ * game belongs. An agent had served its game from a server of its own and left it running for three hours after.
+ */
+export const STOP_WHAT_YOU_START =
+  'Stop every program you start before you reply, a server, a watcher or a browser: Wing moves the folder when you are done, and a program still running in it keeps the folder locked on Windows.';
+
 const PICTURE_FILE = /\.(?:png|jpe?g|webp|svg)$/i;
 
 /**
@@ -564,6 +571,7 @@ player) applies; their commands, test runs and project layout do not.
 - \`release.json\`, written as the game is finished: its page for the stores in both languages and its version (see
   The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
+- ${STOP_WHAT_YOU_START}
 
 ${FOUNDATION_SECTION}
 ${artSection(mode)}
@@ -1069,6 +1077,7 @@ ${ENGINE_SECTION}
 - \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
+- ${STOP_WHAT_YOU_START}
 
 ${FOUNDATION_SECTION}
 ${artSection(mode)}
