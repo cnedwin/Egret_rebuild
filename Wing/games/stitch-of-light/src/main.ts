@@ -22,7 +22,6 @@ await wingPlay({
     wing.ui.theme(theme);
     const opening = !initialized;
     if (!initialized) {
-      if (!wing.asset('store-keyart')) console.warn('戏箱缺少商店横幅');
       await prepareContent(wing);
       loadData(wing);
       await Promise.all(['title-stage',...content.heroes.map(h=>h.slot)].map(id=>prepareCurtain(game,wing,id)));

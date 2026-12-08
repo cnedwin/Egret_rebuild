@@ -1,4 +1,4 @@
-import type { PlayButton, PlayGame } from '@egret/2d';
+import type { PlayButton, PlayGame, PlayText } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { actLabel, content,ultimateOf } from '../data.ts';
 import { rows } from '../content.ts';
@@ -155,8 +155,8 @@ function title(game: PlayGame, w: WingContext) {
   line(game, 65, 128, 236);
   label(game, halves[0], 147, 181, en ? 46 : 74, cream, 'center', true);
   label(game, halves[1], 150, 255, en ? 45 : 74, cream, 'center', true);
-  const quote = label(game, '', 149, 317, 17, cream, 'center');
-  const quoteTail = label(game, '', 149, 329, 17, cream, 'center');
+  // The lead's entrance line: up to three lines between the title and the rule below it.
+  const quote = [0, 1, 2].map(() => label(game, '', 149, 316, 17, cream, 'center'));
   const voices = rows<{id: string; zh: string; en: string}>(w, 'voices');
   line(game, 77, 356, 221);
   const sceneName = label(game, '', 149, 378, en ? 17 : 19, gold, 'center');
@@ -216,10 +216,11 @@ function title(game: PlayGame, w: WingContext) {
     move.text = w.text('heroMove', { name: localized(w,ultimateOf(h.ultimateId)) });
     const voice = voices.find(row => row.id === 'voice-' + h.id + '-enter');
     const words = voice ? (en ? voice.en : voice.zh) : '';
-    const parts = printLines(game,words,216,17);
-    quote.text = parts[0];
-    quote.y = parts.length>1 ? 303 : 316;
-    quoteTail.text = parts.slice(1).join(' ');
+    const parts = printLines(game,words,232,17), shown = Math.min(parts.length, quote.length);
+    quote.forEach((printed, i) => {
+      printed.text = i < shown - 1 ? parts[i] : i === shown - 1 ? parts.slice(i).join(' ') : '';
+      printed.y = 316 + (i - (shown - 1) / 2) * 22;
+    });
   }
   choose(selected, false);
   line(game, 310, 388, 886, ink, .35);
@@ -287,7 +288,9 @@ function mapScreen(game: PlayGame, w: WingContext) {
   music(game, 'overture');
   const bill = content.levels;
   const total = bestStarsTotal(state);
-  sidebar(game, w, w.text('map'), w.text('starTotal', { n: total, m: bill.length * 3 }));
+  // Once all nine are cleared, the curtain call's button stands over the company's name (its foot at y 96).
+  const canRevisit = bill.every(row => state.clearedIds.includes(row.id));
+  sidebar(game, w, w.text('map'), w.text('starTotal', { n: total, m: bill.length * 3 }), canRevisit ? 97 : 0);
   const levelName = label(game, '', 150, 365, 19, gold, 'center', true);
   let index = 0;
   const pageSize = 9;
@@ -323,7 +326,8 @@ function mapScreen(game: PlayGame, w: WingContext) {
     if (status === 'available' || status === 'cleared') openRun(game,w, draftHero || content.heroes[heroIndex()].id, bill[index].id);
     else w.ui.toast(w.text(status));
   }
-  label(game, w.text('completion', { n: state.clearedIds.length, m: bill.length }), 315, 79, 21, wine, 'left', true);
+  // Below the carved valance, which covers the cloth down to about y 74 here.
+  label(game, w.text('completion', { n: state.clearedIds.length, m: bill.length }), 315, 89, 21, wine, 'left', true);
   line(game, 315, 102, 879, wine, .4);
   bill.forEach((row, i) => {
     const {x, y} = pos(i);
@@ -366,21 +370,21 @@ function mapScreen(game: PlayGame, w: WingContext) {
     if (!state.levelId) selectHero(draftHero);
     castButton.text = castName();
   }
-  const castButton = button(game, w, castName(), 398, 459, 185, changeCast);
+  // The cast button is wide enough for the longest lead in English, "Lead · Tassel Needle".
+  const castButton = button(game, w, castName(), 421, 459, 234, changeCast);
   const actions = [enter, () => { talentReturn = 'map'; go(w, 'talents'); }, () => go(w, 'title')];
   const moveFocus = (offset: number) => { select(index + offset); game.sfx.play('select'); };
   controls = { cast: changeCast, enter, talents: actions[1], back: actions[2] };
-  enterButton = button(game, w, w.text(availability(index) === 'cleared' ? 'replay' : 'enter'), 800, 459, 218, enter, true);
+  enterButton = button(game, w, w.text(availability(index) === 'cleared' ? 'replay' : 'enter'), 806, 459, 200, enter, true);
   select(index);
-  button(game, w, w.text('talents'), 588, 459, 153, actions[1]);
+  button(game, w, w.text('talents'), 617, 459, 138, actions[1]);
   button(game, w, w.text('back'), 151, 459, 154, actions[2]);
-  const canRevisit=bill.every(row=>state.clearedIds.includes(row.id));
   const revisit=()=>go(w,'end');
   if(canRevisit) button(game,w,w.text('end'),149,58,176,revisit);
   const strip = actionStrip(game, [
     ...(canRevisit ? [{x:149,y:58,width:176,run:revisit}] : []),
-    { x: 800, y: 459, width: 218, run: enter }, { x: 588, y: 459, width: 153, run: actions[1] },
-    { x: 398, y: 459, width: 185, run: changeCast }, { x: 151, y: 459, width: 154, run: actions[2] }
+    { x: 806, y: 459, width: 200, run: enter }, { x: 617, y: 459, width: 138, run: actions[1] },
+    { x: 421, y: 459, width: 234, run: changeCast }, { x: 151, y: 459, width: 154, run: actions[2] }
   ]);
   updateScene = () => {
     if (strip()) return;
@@ -403,7 +407,20 @@ function talentScreen(game: PlayGame, w: WingContext) {
   const tabX = (i: number) => 315 + (i+.5)*tabWidth;
   const portraits = content.heroes.map((hero, i) => {
     const x = tabX(i);
-    const tab = button(game, w, localized(w, hero), x, 142, tabWidth-20, () => show(i));
+    const name = localized(w, hero);
+    const tab = button(game, w, name, x, 142, tabWidth-20, () => show(i));
+    // The name stands right of the portrait, on two lines where one is too narrow (Tassel Needle in English).
+    const words = (tab.sprite as typeof tab.sprite & { label?: PlayText }).label;
+    if (words) {
+      const room = (tabWidth-20)/2 + 40 - 10, lines = printLines(game, name, room, theme.font.caption, true);
+      words.x = 20;
+      if (lines.length > 1) {
+        words.text = lines[0];
+        words.y = -13;
+        game.text(lines.slice(1).join(' '), { x: 20, y: 11, size: words.size, color: words.color, align: 'center',
+          baseline: 'middle', bold: true, layer: tab.sprite });
+      }
+    }
     return w.slot2d('hero-' + hero.slot.slice(5), { layer: tab.sprite, x: -63, y: -2, width: 41, height: 57, role: 'decoration', fallbackDraw() {} });
   });
   const marker = game.sprite(g => g.lineStyle(3, wine, 1).moveTo(-63, 0).lineTo(64, 0), game.ui);

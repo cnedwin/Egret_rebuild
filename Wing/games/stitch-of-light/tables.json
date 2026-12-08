@@ -202,7 +202,7 @@
         "nameEn": "Silk drop",
         "kind": "drop",
         "hintZh": "抬头看朱线，离开线脚",
-        "hintEn": "Leave the spot beneath the red silk."
+        "hintEn": "Leave the spot beneath the red silk"
       },
       {
         "windup": 0.48,
@@ -218,7 +218,7 @@
         "nameEn": "Cloth wring",
         "kind": "twist",
         "hintZh": "双手收紧，退过绸端",
-        "hintEn": "Back away as both arms twist."
+        "hintEn": "Back away as both arms twist"
       },
       {
         "windup": 0.52,
@@ -234,7 +234,7 @@
         "nameEn": "Offset print",
         "kind": "register",
         "hintZh": "先赭后青，看两块地纹",
-        "hintEn": "Watch both marks: ochre, then teal."
+        "hintEn": "Watch both marks: ochre, then teal"
       },
       {
         "windup": 0.6,
@@ -251,7 +251,7 @@
         "kind": "ribbon",
         "slot": "dye-ribbon",
         "hintZh": "贴地飞绸还会折回",
-        "hintEn": "Jump the silk on both passes."
+        "hintEn": "Jump the silk on both passes"
       },
       {
         "id": "seamer-measure",
@@ -259,7 +259,7 @@
         "nameZh": "量天",
         "nameEn": "Measure the sky",
         "hintZh": "避开尺锋前冲",
-        "hintEn": "Dodge through the charging ruler.",
+        "hintEn": "Slip through the charging ruler",
         "windup": 0.54,
         "active": 0.28,
         "damage": 17,
@@ -275,7 +275,7 @@
         "nameZh": "钉角",
         "nameEn": "Pin the corners",
         "hintZh": "三枚钉印亮起，移到空隙",
-        "hintEn": "Stand between the three pin marks.",
+        "hintEn": "Stand between the three pin marks",
         "windup": 0.7,
         "active": 0.16,
         "damage": 14,
@@ -291,7 +291,7 @@
         "nameZh": "抽经",
         "nameEn": "Draw the warp",
         "hintZh": "先跃低经，再落在高经下方",
-        "hintEn": "Leap the low thread, then stay on the ground beneath the high one.",
+        "hintEn": "Leap the low thread, then stay on the ground beneath the high one",
         "windup": 0.52,
         "active": 0.22,
         "damage": 15,
@@ -308,7 +308,7 @@
         "nameZh": "合白",
         "nameEn": "Close the cloth",
         "hintZh": "收帘时站进亮白的孔",
-        "hintEn": "Fit inside the lit opening before the teeth meet.",
+        "hintEn": "Fit inside the lit opening before the teeth meet",
         "windup": 0.82,
         "active": 0.15,
         "damage": 22,
@@ -3914,7 +3914,7 @@
         "diveTime": 0.35,
         "paperInk": 3630683,
         "hintZh": "避开翅尖的描线，再击落缺口蛾",
-        "hintEn": "Dodge the traced line, then strike the moth",
+        "hintEn": "Slip past the traced line, then strike the moth",
         "behavior": "fly",
         "nameZh": "缺口蛾",
         "nameEn": "Notchwing"
@@ -4136,7 +4136,7 @@
           }
         ],
         "clearZh": "桥上梭声歇，灯火传向鼓门。",
-        "clearEn": "The shuttle rests. Light reaches the drum gate.",
+        "clearEn": "The shuttle rests. Light reaches Bellydrum Gate.",
         "lossZh": "碗口亮起时闪身，重击破开桥头盾。",
         "lossEn": "Slip past the seed, then break the shield with a heavy strike.",
         "rating": {
@@ -4473,7 +4473,7 @@
           }
         ],
         "clearZh": "梭子挑起井里的线，线头引向对色厅。",
-        "clearEn": "The shuttle lifts a thread that leads into the register hall.",
+        "clearEn": "The shuttle lifts a thread that leads into Register Hall.",
         "lossZh": "爆穗涨红就闪开；井壁下层的梭台会停靠两岸。",
         "lossEn": "Slip away from a swelling tassel. The lower shuttle rests at each bank.",
         "rating": {
@@ -4696,7 +4696,7 @@
           }
         ],
         "clearZh": "星孔的光连成一线，探进逆风的栈口。",
-        "clearEn": "Light threads the star holes and reaches the weather-beaten walk.",
+        "clearEn": "Light threads the star holes and reaches Windwalk.",
         "lossZh": "看风牙转亮，越过低风；爆穗发红时拉开距离。",
         "lossEn": "Jump the low gust when the teeth glow. Back away from a swelling tassel.",
         "vents": [
@@ -4822,7 +4822,7 @@
           }
         ],
         "clearZh": "内栈风歇，通往补天台的布索垂了下来。",
-        "clearEn": "The inner walk quiets. A cloth rope drops from the sky terrace.",
+        "clearEn": "The inner walk quiets. A cloth rope drops from Sky Terrace.",
         "lossZh": "等梭台靠岸，穿过上板后可从内栈取芯。",
         "lossEn": "Wait for the shuttle to dock. Drop through the upper deck for the inner wick.",
         "vents": [
@@ -5010,8 +5010,8 @@
         "id": "wick",
         "energy": 14,
         "radius": 22,
-        "nameZh": "绞线芯",
-        "nameEn": "Braided Wick"
+        "nameZh": "灯芯",
+        "nameEn": "Wick"
       }
     ]
   },
@@ -5072,12 +5072,12 @@
       {
         "id": "company",
         "zh": "灯脚班　·　皮影戏",
-        "en": "LAMPFOOT SHADOW THEATRE"
+        "en": "Lampfoot Shadow Theatre"
       },
       {
         "id": "start",
         "zh": "开演",
-        "en": "Raise curtain"
+        "en": "Raise the curtain"
       },
       {
         "id": "map",
@@ -5141,7 +5141,7 @@
       },
       {
         "id": "heroMove",
-        "zh": "合击 · {name}",
+        "zh": "合剪 · {name}",
         "en": "Trio · {name}"
       },
       {
@@ -5162,7 +5162,7 @@
       {
         "id": "damageLabel",
         "zh": "受伤",
-        "en": "Harm"
+        "en": "Damage"
       },
       {
         "id": "wicksLabel",
@@ -5190,11 +5190,6 @@
         "en": "Cleared"
       },
       {
-        "id": "actCount",
-        "zh": "第 {n} 幕",
-        "en": "ACT {n}"
-      },
-      {
         "id": "endLine",
         "zh": "天亮时，每个人都有了自己的影子。",
         "en": "At dawn, everyone had a shadow of their own."
@@ -5207,7 +5202,7 @@
       {
         "id": "talentGate",
         "zh": "{n} 星穿线",
-        "en": "{n} stars to unlock"
+        "en": "Unlocks at {n}★"
       },
       {
         "id": "hudVital",
@@ -5287,12 +5282,12 @@
       {
         "id": "teachGoal",
         "zh": "挑起幕穗，收好这一场",
-        "en": "Lift the tassel to close the act"
+        "en": "Lift the tassel to close the scene"
       },
       {
         "id": "touchRun",
         "zh": "推动摇杆",
-        "en": "Move stick"
+        "en": "Push the stick"
       },
       {
         "id": "anchorNotice",
@@ -5307,7 +5302,7 @@
       {
         "id": "needPrevious",
         "zh": "先过上一场",
-        "en": "Clear prior scene"
+        "en": "Clear the previous scene first"
       },
       {
         "id": "leadChoice",
@@ -5322,7 +5317,7 @@
       {
         "id": "needActBoss",
         "zh": "先破前幕首领",
-        "en": "Defeat the act boss"
+        "en": "Defeat the previous act's boss first"
       },
       {
         "id": "touchDodge",
@@ -5342,7 +5337,7 @@
       {
         "id": "teachVent",
         "zh": "风牙亮起就跳，风沿箭头吹",
-        "en": "Jump when the teeth light up. Arrows show the wind."
+        "en": "Jump when the teeth light up; the wind blows along the arrows"
       },
       {
         "id": "teachShuttle",
@@ -5351,7 +5346,7 @@
       },
       {
         "id": "teachSeed",
-        "zh": "碗口一亮，折袖避籽",
+        "zh": "碗口一亮，闪身避籽",
         "en": "Slip past the seed when the bowl flashes"
       },
       {
@@ -5397,12 +5392,12 @@
       {
         "id": "threadGap",
         "zh": "还差 {n} 星",
-        "en": "{n} stars to go"
+        "en": "{n}★ to go"
       },
       {
         "id": "nextSeal",
         "zh": "下一星还需达标 {n} 项",
-        "en": "Meet {n} more for the next star"
+        "en": "Meet {n} more of these goals for the next star"
       },
       {
         "id": "allSeals",
@@ -5412,12 +5407,12 @@
       {
         "id": "unscored",
         "zh": "本场未评星",
-        "en": "Unrated performance"
+        "en": "Not rated"
       },
       {
         "id": "newThreads",
         "zh": "新穿线 · {names}",
-        "en": "New · {names}"
+        "en": "Newly unlocked · {names}"
       },
       {
         "id": "gradeHeader",
@@ -5427,17 +5422,17 @@
       {
         "id": "nextTime",
         "zh": "再快 {n} 秒",
-        "en": "{n}s faster"
+        "en": "{n} s faster"
       },
       {
         "id": "nextDamage",
         "zh": "少受 {n} 伤",
-        "en": "{n} less harm"
+        "en": "Take {n} less damage"
       },
       {
         "id": "nextWicks",
         "zh": "再取 {n} 芯",
-        "en": "{n} more wicks"
+        "en": "Find {n} more"
       },
       {
         "id": "activeValue",
@@ -5466,12 +5461,12 @@
       },
       {
         "id": "waitDodge",
-        "zh": "折袖尚在回气",
+        "zh": "闪身尚在回气",
         "en": "Slip is recovering"
       },
       {
         "id": "landDodge",
-        "zh": "落地后可再次折袖",
+        "zh": "落地后可再次闪身",
         "en": "Land to slip again"
       },
       {
@@ -5488,6 +5483,11 @@
         "id": "teachStep",
         "zh": "跳上前方的矮台",
         "en": "Jump onto the low ledge ahead"
+      },
+      {
+        "id": "onStage",
+        "zh": "当场",
+        "en": "On stage"
       }
     ]
   },
@@ -5564,8 +5564,8 @@
         "heroId": "reed",
         "nameZh": "藏袖",
         "nameEn": "Folded Sleeve",
-        "statZh": "闪避冷却",
-        "statEn": "Dodge cooldown",
+        "statZh": "闪身冷却",
+        "statEn": "Slip cooldown",
         "from": 0.84,
         "to": 0.66,
         "stars": 12,
@@ -6194,7 +6194,7 @@
       {
         "id": "voice-needle-enter",
         "zh": "针眼里有路。",
-        "en": "There is a path through the needle’s eye.",
+        "en": "There is a path through the needle's eye.",
         "phrasing": {
           "zh": "zh:x:n:1:177 Y:E:n:2:150 l:i:-:2:155 Y:ou:-:3:184 l:u:-:4:225",
           "en": "dh:Er:-:L:145 -:I:z:L:86 -:x:-:L:53 p:a:th:H:185 th+r:u:-:L:146 dh:x:-:L:70 n:i:-:H:142 d:x:l+z:L:95 -:ai:-:H:204"
@@ -6208,7 +6208,7 @@
       {
         "id": "voice-anvil-enter",
         "zh": "这头我压着。",
-        "en": "I’ll hold this end.",
+        "en": "I'll hold this end.",
         "phrasing": {
           "zh": "zh:v:-:4:164 t:ou:-:2:188 w:o:-:3:167 Y:a:-:1:175 zh:v:-:5:138",
           "en": "-:ai:l:L:159 h:ou:l+d:H:219 dh:I:s:L:95 -:E:n+d:H:202"

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "A Stitch of Light: fixes before release",
+    "body": "A release review of A Stitch of Light found a failing release check and some rough edges, now fixed. The store banner and the three store screenshots that release.json names are in store/: the screenshots were taken from play in Edge, and the banner is composed from the game's own pictures, as the earlier one showed String Reed with a bow and was shipped in assets/ to every player. Four full-screen backdrops whose only transparency was a ring of edge pixels are now JPEGs and one icon sheet is drawn at half size, so a player downloads about 10 MB less. On stage, Wing's pause and settings sheets no longer have the touch keys drawn over them, and the stick sits below the lead's feet at the start of a scene. In English the title, playbill, talents, results and curtain call fit their boxes, no count reads \"1 stars\", and the wording reads naturally. In both languages the slip, the trio and the wick each have one name, the curtain call names its acts as the other screens do, and the store text names the game's own places and settings. The guides and the design follow the game."
+  },
+  "zh": {
+    "title": "《一灯缀夜》：发布前修正",
+    "body": "《一灯缀夜》的发布审查发现发布检查没有通过，还有一些粗糙之处，现已修正。release.json 指定的商店横幅和三张商店截图放进了 store/：截图在 Edge 中实际游玩取得；横幅改用游戏自身的图片合成，因为原横幅把弦苇画成持弓的样子，又放在 assets/ 里随包发给每位玩家。四张只有边缘一圈像素半透明的全屏背景改存为 JPEG，一张图标图集缩小一半，玩家因此少下载约 10 MB。台上，Wing 的暂停和设置面板上不再压着触控键，每场开头摇杆也移到了领演脚下，不再遮住人物。英文的标题、幕表、天赋谱、结算和终幕不再溢出，计数不再出现“1 stars”这样的写法，措辞也更自然。两种语言里，闪身、合剪和灯芯各只有一个叫法，终幕按其他画面的写法称呼各幕，商店文字用的是游戏里真实的地名和设置名。导读和设计文档随之更新。"
+  }
+}

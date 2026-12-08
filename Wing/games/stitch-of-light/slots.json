@@ -5,16 +5,16 @@
       "label": "借灯台口",
       "kind": "sprite2d",
       "prompt": "An exquisite antique Chinese paper-cut shadow theatre proscenium, 16:9 1920x1080 WIDE landscape empty stage for character selection. Adapt craft and palette of reference. Rich deep OXBLOOD carved upper scalloped valance with tiny gold thread and narrow dark burgundy side curtains; fine 2% framing around edges. A large empty golden vellum linen backlit screen occupying center-right x 36% through 92%, gently brighter at about x=66%, subtle mountains and eaves only in its bottom fifth, dawn mists. Left third is deep burgundy shadowed panel with barely visible low contrast floral engraving to allow text overlay; no text or placeholders. Narrow richly carved cherrywood stage footlights along bottom of cloth, realistic tactile paper fibres and paper-cut details. No people or figures, no UI. Museum-quality theatrical still.",
-      "url": "/games-live/stitch-of-light/assets/title-stage.png",
-      "file": "assets/title-stage.png"
+      "url": "/games-live/stitch-of-light/assets/title-stage.jpg",
+      "file": "assets/title-stage.jpg"
     },
     {
       "id": "stage-back",
       "label": "晾签巷灯幕",
       "kind": "sprite2d",
       "prompt": "A full-bleed 16:9 horizontal level background panorama. Realistic antique Chinese shadow theatre set as in reference. Behind a lantern-lit warm muted cream linen screen the silhouettes of handmade paper-cut roofs of a Chinese paper-drying alley, slanted bamboo poles with little drying slips, dark oxblood paper arch along outer edges, layered atmospheric rust ochre to distant slate teal rooflines, high amber sky and pale central lamp glow. Just scenery, no text, people, platforms, UI, floor, characters. Sky/quiet linen occupies central 55 percent for readable combat. Distinctive Chinese fretwork and paper grain; distant scenery is muted.",
-      "url": "/games-live/stitch-of-light/assets/stage-back.png",
-      "file": "assets/stage-back.png"
+      "url": "/games-live/stitch-of-light/assets/stage-back.jpg",
+      "file": "assets/stage-back.jpg"
     },
     {
       "id": "hero-needle",
@@ -740,8 +740,8 @@
       "kind": "sprite2d",
       "label": "翻花桥灯幕",
       "prompt": "Gen a wide 16:9 BACKGROUND landscape for 'Flowerfold Bridge', an original artisan Chinese shadow theatre game. Match the attached art direction. A horizontally framed detailed mounted silk-screen stage: tiny dark mahogany lacquer fretwork rim around outermost edges, hanging small gold seed bells in the top corners. A beautiful inverted eight-petal CUT PAPER arched bridge in muted pale teal stands behind the action in the lower-middle distance; below it layered indigo and soft jade paper water scrolls and reflections. Blue grey roof tiles to the right, far reed hills nearly lost in honey gold linen. Sunlit warm silk playing area in upper and central parts, subtle fiber grain. Crisp fretwork; side-profile orthographic paper diorama, no characters, no actors, absolutely no text, no HUD, no foreground platforms. Distinct from the first level's urban drying rack alley.",
-      "url": "/games-live/stitch-of-light/assets/place-bridge.png",
-      "file": "assets/place-bridge.png"
+      "url": "/games-live/stitch-of-light/assets/place-bridge.jpg",
+      "file": "assets/place-bridge.jpg"
     },
     {
       "id": "place-clamp",
@@ -756,8 +756,8 @@
       "kind": "sprite2d",
       "label": "鼓腹门灯幕",
       "prompt": "A handcrafted stage background vista for a 16:9 side-scrolling Chinese shadow-puppet theatre, in this exact art style. A fortified drum gate and drum-makers gallery. Entire image a subtly woven cream translucent silk screen illuminated amber at center. Distant hills and layered deep ink teal town under rust-coloured lintels. LEFT EDGE a shadow of a huge round frame drum, its stitched rawhide rim and gnarled black supporting wood occupying only outer fifth. RIGHT EDGE dark copper gate columns ornamented with tiny drum pegs, narrow dark-oxblood carved timber valance across the top. Bottom right a distant ceremonial gate and three backlit windows. Composition like an atmospheric stage in a Chinese leather-puppet play. Central 60 percent is clear gently luminous ivory cloth with only pale atmospheric ochre outlines, excellent for reading fighting silhouettes. No characters, no text, no UI, no ground platforms, no foreground obstacles. No oil lamp (drawn separately). 16:9 landscape.",
-      "url": "/games-live/stitch-of-light/assets/place-drum.png",
-      "file": "assets/place-drum.png"
+      "url": "/games-live/stitch-of-light/assets/place-drum.jpg",
+      "file": "assets/place-drum.jpg"
     },
     {
       "id": "place-eave",
@@ -840,14 +840,6 @@
       "file": "assets/seam-wind.png"
     },
     {
-      "id": "store-keyart",
-      "kind": "sprite2d",
-      "label": "三影缀夜 · 横幅",
-      "prompt": "Three leather puppets meet over the roofs on the same golden thread.",
-      "url": "/games-live/stitch-of-light/assets/store-keyart.png",
-      "file": "assets/store-keyart.png"
-    },
-    {
       "id": "tiles-alley",
       "kind": "sprite2d",
       "label": "纸巷瓦片",
@@ -917,7 +909,7 @@
       "kind": "audio_voice",
       "label": "穗针登台 · EN",
       "prompt": "清亮的女中音，含笑轻点最后一个字",
-      "line": "There is a path through the needle’s eye.",
+      "line": "There is a path through the needle's eye.",
       "url": null
     },
     {
@@ -925,7 +917,7 @@
       "kind": "audio_voice",
       "label": "穗针登台 · English",
       "prompt": "清亮的女中音，含笑轻点最后一个字",
-      "line": "There is a path through the needle’s eye.",
+      "line": "There is a path through the needle's eye.",
       "url": "/games-live/stitch-of-light/assets/voice-needle-enter-en.wav",
       "file": "assets/voice-needle-enter-en.wav"
     },
@@ -951,7 +943,7 @@
       "kind": "audio_voice",
       "label": "墨砧登台 · EN",
       "prompt": "温厚低音，沉着简短",
-      "line": "I’ll hold this end.",
+      "line": "I'll hold this end.",
       "url": null
     },
     {
@@ -959,7 +951,7 @@
       "kind": "audio_voice",
       "label": "墨砧登台 · English",
       "prompt": "温厚低音，沉着简短",
-      "line": "I’ll hold this end.",
+      "line": "I'll hold this end.",
       "url": "/games-live/stitch-of-light/assets/voice-anvil-enter-en.wav",
       "file": "assets/voice-anvil-enter-en.wav"
     },
