@@ -51,10 +51,12 @@ async function stageOf(t, gamesRoot, home) {
     else process.env.EGRET_WING_HOME = previousHome;
   });
   const { previewOrigin } = await (await fetch(`${app.url}/api/bootstrap`)).json();
-  return async (id, pageOptions = {}) => {
+  // `init` runs in the page before the stage does, as a pad stood in for.
+  return async (id, pageOptions = {}, init = null) => {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 }, ...pageOptions });
     const errors = [];
     page.on('pageerror', error => errors.push(String(error?.message || error)));
+    if (init) await page.addInitScript(init);
     await page.goto(`${previewOrigin}/stage.html?project=${id}`);
     await page.waitForFunction(
       () => window.__wingController?.runtime?.rawGame && window.__wingController.wing.scenes.current
@@ -341,6 +343,135 @@ test("Wing's panels take the input from a game's touch keys and its overlays, an
     ]
   ]);
   assert.deepEqual(errors, []);
+});
+
+const FROZEN = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+const seen = { updates: 0, overlay: false, closedByBack: 0 };
+window.__seen = seen;
+await wingPlay({
+  width: 960,
+  height: 540,
+  async setup(game, wing) {
+    wing.scenes.register('title', { pause: false, setup(g) { g.text('title', { x: 480, y: 200 }); } });
+    wing.scenes.register('duel', {
+      setup(g, w) {
+        g.text('duel', { x: 480, y: 200 });
+        w.pause.back(() => {
+          if (!seen.overlay) return false;
+          seen.overlay = false;
+          seen.closedByBack += 1;
+          return true;
+        });
+      },
+      update() {
+        seen.updates += 1;
+      }
+    });
+    await wing.scenes.start('title', game);
+  },
+  update(seconds, game, wing) {
+    wing.scenes.step(seconds, game);
+  }
+});
+`;
+
+/** A standard pad of the page, whose Start the test holds and lets go: `window.__pad.start(true)`. */
+function standInPad() {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { index: 0, id: 'Wing test pad', mapping: 'standard', connected: true, timestamp: 0, buttons };
+  pad.axes = [0, 0, 0, 0];
+  window.__pad = {
+    start(down) {
+      buttons[9] = { pressed: down, touched: down, value: down ? 1 : 0 };
+    }
+  };
+  Object.defineProperty(Navigator.prototype, 'getGamepads', {
+    configurable: true,
+    value: () => [pad, null, null, null]
+  });
+}
+
+// The engine calls no update during a hit stop or while `timeScale` is 0, and forgets a frame's presses as the frame
+// ends: Escape and Start, which Wing read in its update, were lost, and Echoes Beneath the Ice listened for Escape on the
+// page itself through its duels' slow parries.
+test("Escape and a pad's Start reach the pause menu while a hit stop or a time scale of 0 holds the game", {
+  skip
+}, async t => {
+  const home = tempDir(t, 'frozen');
+  const gamesRoot = path.join(home, 'games');
+  writeGame(gamesRoot, 'frozen', '2d', FROZEN);
+  const open = await stageOf(t, gamesRoot, home);
+  const { page, errors, run } = await open('frozen', {}, standInPad);
+  await goto(page, 'duel');
+  const state = () =>
+    run(() => ({
+      paused: window.__wingController.wing.pause.paused,
+      opened: window.__wingController.shell.report().pauseOpened,
+      closedByBack: window.__seen.closedByBack
+    }));
+  const close = () => run(() => window.__wingController.wing.pause.close());
+
+  // A hit stop of a second holds the game's update: Escape opens the menu at once, before the game moves again.
+  const held = await run(() => {
+    window.__wingController.runtime.rawGame.hitStop(1);
+    return window.__seen.updates;
+  });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  assert.equal(await run(() => window.__seen.updates), held);
+  assert.deepEqual(await state(), { paused: true, opened: 1, closedByBack: 0 });
+  await close();
+
+  // At a time scale of 0, the game's overlay takes Escape first, and the next Escape opens the menu.
+  await run(() => {
+    window.__wingController.runtime.rawGame.timeScale = 0;
+    window.__seen.overlay = true;
+  });
+  await page.waitForTimeout(100);
+  const still = await run(() => window.__seen.updates);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__seen.closedByBack === 1, null, { timeout: 700 });
+  await page.waitForTimeout(150);
+  assert.deepEqual(await state(), { paused: false, opened: 1, closedByBack: 1 });
+  // A key held down over many frames is one press.
+  await page.keyboard.down('Escape');
+  await page.waitForTimeout(250);
+  await page.keyboard.up('Escape');
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  assert.deepEqual(await state(), { paused: true, opened: 2, closedByBack: 1 });
+  // Escape on the menu closes it, and the frames that follow, still held, do not open it again.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForTimeout(200);
+  assert.deepEqual(await state(), { paused: false, opened: 2, closedByBack: 1 });
+
+  // A pad's Start, held for a few frames, opens the menu; Start on the menu closes it, and it stays closed.
+  await run(() => window.__pad.start(true));
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await run(() => window.__pad.start(false));
+  await page.waitForTimeout(150);
+  assert.deepEqual(await state(), { paused: true, opened: 3, closedByBack: 1 });
+  await run(() => window.__pad.start(true));
+  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForTimeout(150);
+  await run(() => window.__pad.start(false));
+  await page.waitForTimeout(150);
+  assert.deepEqual(await state(), { paused: false, opened: 3, closedByBack: 1 });
+  // All the while the game's update stood still.
+  assert.equal(await run(() => window.__seen.updates), still);
+
+  // At a time scale of 1 again, Escape opens the menu once, as it always did.
+  await run(() => {
+    window.__wingController.runtime.rawGame.timeScale = 1;
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForTimeout(150);
+  assert.deepEqual(await state(), { paused: true, opened: 4, closedByBack: 1 });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(await run(() => window.__wingController.runtime.errors), []);
 });
 
 test("a game's name reaches its screens in both languages, from release.json or its strings", t => {

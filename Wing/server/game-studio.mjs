@@ -527,8 +527,8 @@ ${
   将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
   "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
   it with \`wing.say('voice-<who>-<what>')\` where it happens, or with the id the line's row of tables.json holds. A
-  voice service the creator set up speaks the lines; until then a line is silent, so show it as text too. A few short
-  lines per character, not a script.
+  voice service the creator set up speaks the lines; until then a line is silent, so show it as text too. A line ends
+  with the screen that said it. A few short lines per character, not a script.
 `;
 }
 
@@ -555,7 +555,8 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   \`width\` is its words' as soon as it is made, so fit one with \`text.scaleX = box / text.width\`. design.md's
   \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
 - **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
-  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the screen's own choices, such as 保存. Mark the one that
+  a title or an end, in every frame, those of a hit stop or of a \`game.timeScale\` of 0 included, so do not listen for
+  them on the page; \`wing.pause.items([{ text, tap }])\` adds the screen's own choices, such as 保存. Mark the one that
   saves and goes back to the title \`leave: true\`, and Wing leaves out its own way back, which does not save. A screen
   with an overlay of its own (a sheet, a map) gives \`wing.pause.back(() => { if (!open) return false; close(); return
   true; })\`, and Escape closes the overlay first; a modal \`game.show\` view has Escape already. Give \`wingPlay\`

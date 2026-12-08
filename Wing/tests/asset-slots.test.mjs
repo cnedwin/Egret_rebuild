@@ -1018,6 +1018,17 @@ async function soundStage(t, boot, screen) {
     time: 0,
     sprite: () => ({ x: 0, y: 0, visible: true }),
     remove: () => {},
+    // The scope of the whole game, which ends what it was given when the game is torn down.
+    scope: {
+      given: [],
+      use(owned) {
+        game.scope.given.push(owned);
+        return owned;
+      },
+      dispose() {
+        for (const owned of game.scope.given.splice(0)) owned.dispose();
+      }
+    },
     get paused() {
       return paused;
     },
@@ -1186,6 +1197,40 @@ test('a music slot plays where the game plays its music, and stops where the gam
   written.length = 0;
   await game.restart();
   assert.deepEqual(written, [['ended'], ['play', 'calm']]);
+});
+
+// A line a character said went on under the next screen, and after the game had ended: Wing set the game up again and
+// left alone the line it was playing.
+test('a line a character says ends with its screen and with the game, and the next screen says its own', async t => {
+  let line = null;
+  const { files, game, wing } = await soundStage(
+    t,
+    { slots: { 'voice-mei-pong': '/a/pong.mp3', 'voice-chen-win': '/a/win.mp3' } },
+    (wrapped, context) => {
+      if (line) context.say(line);
+    }
+  );
+  const said = url => files.filter(file => file.url === url);
+  assert.equal(wing.say('voice-mei-pong'), true);
+  const [pong] = said('/a/pong.mp3');
+  assert.equal(pong.paused, false);
+  // The screen changes: the line said on it ends, and the line the next screen says as it is set up plays.
+  line = 'voice-chen-win';
+  await game.restart();
+  assert.equal(pong.paused, true);
+  const [win] = said('/a/win.mp3');
+  assert.equal(win.paused, false);
+  // A screen that says nothing ends the line of the one before too.
+  line = null;
+  await game.restart();
+  assert.equal(win.paused, true);
+  // Said again, a line plays; the game torn down ends it.
+  assert.equal(wing.say('voice-mei-pong'), true);
+  const again = said('/a/pong.mp3').at(-1);
+  assert.notEqual(again, pong);
+  assert.equal(again.paused, false);
+  game.scope.dispose();
+  assert.equal(again.paused, true);
 });
 
 // A game that writes no music of its own, such as one whose music a guided creation chose, hears its slot throughout.
