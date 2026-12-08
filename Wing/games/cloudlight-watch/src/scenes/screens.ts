@@ -58,14 +58,21 @@ export function registerScreens(w: Wing) {
             void art(g, w.asset('icon') ?? bundled('icon'), 350, 76, 40);
             if (plate)
                 plate.alpha = .6;
-            label(g, name+' · '+w.text('islandLit'), 54, 76, 15, 0xf6d9a9, true);
+            // The plate's line ends before the lantern badge at its right (from x 330): a longer English line is drawn
+            // smaller, its size known as it is made.
+            const plateLine = label(g, name+' · '+w.text('islandLit'), 54, 76, 15, 0xf6d9a9, true);
+            if (plateLine.width > 268) plateLine.scaleX = plateLine.scaleY = 268 / plateLine.width;
             label(g, w.text('title'), 48, 138, w.language==='en'?30:49, ivory, true);
-            label(g, w.text('subtitle'), 51, 194, 19, amber);
-            panel(g, 50, 239, 257, 1, 0x8b7759);
+            const subtitle = label(g, w.text('subtitle'), 51, 194, 19, amber);
+            // The rule stands under the subtitle, two lines of it in English; the wave count moves down with it, and the
+            // hint under the count when it must.
+            const below = Math.max(0, Math.ceil(194 + subtitle.height + 2 - 239));
+            panel(g, 50, 239 + below, 257, 1, 0x8b7759);
             const progress = checkpoint ? w.text('waveOf', { n: checkpoint.wave + 1, max: port.waves.length })
                 : w.text('waveTotal', { n: port.waves.length });
-            label(g, progress, 51, 245, 17, ivory);
-            label(g, w.language==='en'?w.text('hintPlot').replace(' beside','\nbeside'):w.text('hintPlot'), 51, w.language==='en'?269:287, w.language==='en'?13:15, muted);
+            const wave = label(g, progress, 51, 245 + below, 17, ivory);
+            const hintAt = w.language==='en' ? Math.max(269, Math.ceil(245 + below + wave.height + 2)) : 287 + below;
+            label(g, w.language==='en'?w.text('hintPlot').replace(' beside','\nbeside'):w.text('hintPlot'), 51, hintAt, w.language==='en'?13:15, muted);
             action(g,w, checkpoint ? w.text('continueRun') : w.text('defend',{name}), 764, 397, 336, () => embark(), 'primary');
             action(g,w, w.text('chart'), 114, 397, 172, () => void w.scenes.goto('chart'));
             action(g,w, w.text('workshop'), 302, 397, 184, () => openWorkshop(w,'title'));
