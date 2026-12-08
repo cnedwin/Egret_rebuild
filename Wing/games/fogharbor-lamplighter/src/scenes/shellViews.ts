@@ -3,6 +3,23 @@ import { harborTheme } from './paper.ts';
 
 const {palette, font, height, radius}=harborTheme;
 
+/** Wing sets a credit's role, smaller, over its name where the two would not fit its own card on one line. This card
+ * is wider: a role and its name share a line again, as a row of the credits table has them, where the line fits
+ * `room` at `size` (a Chinese character about one size wide, any other about half of one). */
+function joinRoles(parts:ViewPart[],room:number,size:number):ViewPart[] {
+  const wide=(text:string)=>[...text].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?1:.5),0)*size;
+  const joined:ViewPart[]=[];
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i], next=parts[i+1];
+    const text=part.type==='text' && next?.type==='text'?String(part.text)+String.fromCharCode(0x3000)+String(next.text):'';
+    if(part.type==='text' && next?.type==='text' && (part.size??0)<(next.size??0) && wide(text)<=room){
+      joined.push({...next,text});
+      i++;
+    }else joined.push(part);
+  }
+  return joined;
+}
+
 // Keep Wing's modal lifecycle, bindings, focus and language handling. Lay out its named parts
 // in stage units so a volume step has the same touch area as a control on the pier.
 function harborDialog(view:ViewDescription):ViewDescription {
@@ -29,21 +46,22 @@ function harborDialog(view:ViewDescription):ViewDescription {
         width:460,height:height.secondary,gap:8,
         children:row.children?.map(part=>{
           if(part.type==='button')return {...part,width:height.secondary,size:font.title};
-          if(part.type==='text')return {...part,size:font.body,width:105};
+          if(part.type==='text')return {...part,size:font.body,width:140};
           if(part.type==='bar')return {type:'panel',layout:'free',width:'fill',children:[{...part,x:0,y:29,width:'100%',height:18}]};
           return part;
         })});
     }
     const calm=parts.find(p=>p.name==='calm');
-    if(calm)children.push({...calm,x:520,y:202,width:288,height:height.secondary});
+    // The calm switch's words ("Reduce shaking and flashes") run long in English: they keep clear of the switch at 18.
+    if(calm?.type==='toggle')children.push({...calm,x:520,y:202,width:288,height:height.secondary,size:18});
   }else if(primary.name==='resume'){
     parts.filter(p=>p.type==='button' && p!==primary).forEach((part,i)=>{
       children.push({...part,x:28+(i%2)*302,y:86+Math.floor(i/2)*88,width:286,height:height.secondary});
     });
   }else{
     const lines:ViewPart[]=[];
-    for(const part of parts){
-      if(part.type!=='text' || part===heading)continue;
+    for(const part of joinRoles(parts.filter(p=>p.type==='text' && p!==heading),754,font.caption)){
+      if(part.type!=='text')continue;
       const words=String(part.text??'').match(/[A-Za-z0-9]+|./gu)??[];
       let text='',width=0;
       for(const word of words){

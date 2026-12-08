@@ -198,6 +198,36 @@ const SHELL_WORDS = {
 /** The languages a game is played in, by the column a `strings` row gives each. */
 const SHELL_LANGUAGES = ['zh', 'en'];
 
+/** A character drawn as wide as it is high, as those of Chinese, Japanese and Korean are. */
+const WIDE_CHARACTER = /[⺀-鿿가-힯豈-﫿＀-￯]/;
+/** The pieces a line of words breaks between: a wide character, a run of spaces, a word. */
+const WORD_PIECES = /[⺀-鿿가-힯豈-﫿＀-￯]|\s+|[^\s⺀-鿿가-힯豈-﫿＀-￯]+/g;
+/** A mark that closes what comes before it, which no line begins with. */
+const CLOSING_MARK = /^[、。，．：；！？）」』》,.:;!?)\]]$/;
+/** The padding of the card of Wing's panels, and the least room it leaves at each side of the screen. */
+const CARD_PADDING = 18;
+const CARD_MARGIN = 12;
+/**
+ * The engine's sizes in a view that gives its parts none: words at 24, a switch's and a button's at 22 (0.9 of it),
+ * and a switch, at the right end of its part, 50 wide in a row 40 high.
+ */
+const VIEW_WORDS = 24;
+const CONTROL_WORDS = 22;
+const SWITCH_WIDTH = 51;
+/** The words of the credits: a line, and a role set over its name. */
+const LINE_WORDS = 17;
+const ROLE_WORDS = 14;
+
+/** A colour `share` of the way from `from` to `to`. */
+function blend(from, to, share) {
+  const part = shift => {
+    const a = (from >> shift) & 0xff;
+    const b = (to >> shift) & 0xff;
+    return Math.round(a + (b - a) * share) & 0xff;
+  };
+  return (part(16) << 16) | (part(8) << 8) | part(0);
+}
+
 /**
  * The font of a game's words unless it sets its own: a sans face for Latin letters, then the Chinese faces of each
  * system, then the browser's sans. Wing's own buttons, pause menu, settings, credits and hints draw in it, and so does
@@ -517,7 +547,7 @@ function createWingShell(deps) {
   }
 
   // A card in the middle of a veil over the whole screen, so that the game behind it recedes.
-  const panel = (width, height, children) => ({
+  const panel = (width, height, children, gap = 10) => ({
     type: 'panel',
     name: 'veil',
     width: '100%',
@@ -534,13 +564,86 @@ function createWingShell(deps) {
         anchor: 'center',
         width,
         height,
-        padding: 18,
+        padding: CARD_PADDING,
         layout: 'column',
-        gap: 10,
+        gap,
         children
       }
     ]
   });
+
+  // Wing's panels fit their words, whatever the language and the game's font: "Sound effects" had run under the
+  // volume's minus button, and an English credits line past the card. A view draws its words on one line at their
+  // size and does not fit them to their part, so Wing measures them as it lays a panel out.
+  const measured = new Map();
+  /**
+   * How wide words are drawn at `size` in the game's font, in the units Wing's panels are laid out in: as the engine
+   * measures a text when it is made, or reckoned from the characters where nothing measures one (a page without a
+   * canvas). The reckoning is generous, so that words it fits are not cut.
+   */
+  function wordsWidth(words, size, bold = false) {
+    const text = String(words ?? '');
+    const reckoned = [...text].reduce((sum, character) => sum + (WIDE_CHARACTER.test(character) ? 1 : 0.6), 0) * size;
+    const g = game();
+    if (!text.trim() || typeof g?.text !== 'function') return reckoned;
+    const key = `${g.fontFamily}|${size}|${bold}|${text}`;
+    if (measured.has(key)) return measured.get(key);
+    let probe = null;
+    let width = reckoned;
+    try {
+      probe = g.text(text, { size, bold });
+      const drawn = Number(probe?.width);
+      if (drawn > 0) width = drawn;
+    } catch {}
+    try {
+      if (probe && typeof g.remove === 'function') g.remove(probe);
+      else probe?.parent?.removeChild(probe);
+    } catch {}
+    if (measured.size >= 400) measured.clear();
+    measured.set(key, width);
+    return width;
+  }
+  /** The size at which words fit `room`: `size`, or less, down to 12, for words that would run past it. */
+  function sizeToFit(words, size, room, bold = false) {
+    const width = wordsWidth(words, size, bold);
+    return width <= room ? size : Math.max(12, Math.floor((size * room) / width));
+  }
+  /**
+   * Words broken into lines that fit `room` at `size`: at a space, or between two wide characters, and not before a
+   * closing mark. A word wider than the room stays whole on a line of its own, for its size to be fitted.
+   */
+  function linesToFit(words, size, room, bold = false) {
+    const text = String(words ?? '').trim();
+    if (wordsWidth(text, size, bold) <= room) return [text];
+    const lines = [];
+    let line = '';
+    for (const piece of text.match(WORD_PIECES) ?? []) {
+      const next = line + piece;
+      if (
+        line.trim() &&
+        !/^\s+$/.test(piece) &&
+        !CLOSING_MARK.test(piece) &&
+        wordsWidth(next.trimEnd(), size, bold) > room
+      ) {
+        lines.push(line.trimEnd());
+        line = piece;
+      } else line = next;
+    }
+    if (line.trim()) lines.push(line.trim());
+    return lines;
+  }
+  /** All the screen shows, in the units Wing's panels are laid out in: they take the screen, drawn `uiScale` larger. */
+  function panelRoom() {
+    const g = game();
+    const by = Number(g?.uiScale) > 0 ? Number(g.uiScale) : 1;
+    const width = Number(g?.screen?.width) > 0 ? Number(g.screen.width) : runtime.designWidth || 960;
+    const height = Number(g?.screen?.height) > 0 ? Number(g.screen.height) : runtime.designHeight || 540;
+    return { width: width / by, height: height / by };
+  }
+  /** A card as wide as `wanted`, and no wider than the screen less a margin on each side. */
+  const cardWidth = wanted => Math.max(240, Math.min(wanted, Math.floor(panelRoom().width - 2 * CARD_MARGIN)));
+  /** Words of a colour set back against the card: two thirds of the way from the card's colour to it. */
+  const dim = color => blend(theme.panel, color, 0.68);
 
   const pause = {
     enabled: true,
@@ -580,18 +683,17 @@ function createWingShell(deps) {
       const leave = firstScene();
       const current = deps.scenes?.()?.current;
       const showLeave = Boolean(leave && current && current !== leave) && !pauseItems.some(item => item.leave);
+      const width = cardWidth(320);
+      // A button's words on one line within it, as long as a game's item is: "Save and return to dock".
+      const button = (name, text, extra = {}) => {
+        const size = sizeToFit(text, CONTROL_WORDS, width - 2 * CARD_PADDING - 16, true);
+        return { type: 'button', name, text, height: 44, ...(size < CONTROL_WORDS ? { size } : {}), ...extra };
+      };
       const buttons = [
-        {
-          type: 'button',
-          name: 'resume',
-          text: words('resume'),
-          color: theme.accent,
-          textColor: theme.onAccent,
-          height: 48
-        },
-        { type: 'button', name: 'settings', text: words('settings'), height: 44 },
-        ...pauseItems.map(item => ({ type: 'button', name: item.id, text: item.text, height: 44 })),
-        ...(showLeave ? [{ type: 'button', name: 'title', text: words('title'), height: 44 }] : [])
+        button('resume', words('resume'), { color: theme.accent, textColor: theme.onAccent, height: 48 }),
+        button('settings', words('settings')),
+        ...pauseItems.map(item => button(item.id, item.text)),
+        ...(showLeave ? [button('title', words('title'))] : [])
       ];
       const bind = {
         resume: { tap: close },
@@ -629,7 +731,7 @@ function createWingShell(deps) {
           label: words('paused'),
           modal: true,
           area: 'screen',
-          root: panel(320, 70 + buttons.length * 54, [
+          root: panel(width, 70 + buttons.length * 54, [
             { type: 'text', name: 'heading', text: words('paused'), size: 26, bold: true, align: 'center', height: 36 },
             ...buttons
           ])
@@ -668,13 +770,51 @@ function createWingShell(deps) {
       }
     };
     const change = patch => Object.assign(view, setSettings(patch));
+    const width = cardWidth(440);
+    const inner = width - 2 * CARD_PADDING;
+    // The labels' column is as wide as its longest word, from 110, and leaves the bar 80 between its two buttons. A
+    // label is given a size only where its words, at the size a view gives words, would still run past it: a game
+    // that lays the panel out in smaller words keeps them.
+    const volumes = ['music', 'sfx', 'voice'];
+    const widthOf = key => Math.ceil(wordsWidth(words(key), VIEW_WORDS));
+    const most = inner - 2 * 44 - 3 * 8 - 80;
+    const labelWidth = Math.min(most, Math.max(110, ...[...volumes, 'language'].map(key => widthOf(key) + 4)));
+    const label = (key, room) => {
+      const size = sizeToFit(words(key), VIEW_WORDS, room);
+      return {
+        type: 'text',
+        name: `${key}Label`,
+        text: words(key),
+        width: room,
+        align: 'left',
+        ...(size < VIEW_WORDS ? { size } : {})
+      };
+    };
+    // A switch's words stand at the left of its part and the switch at its right end. Each language's switch keeps
+    // room for its words, the label beside them narrowing to its own words first, then the words drawn smaller.
+    const languageWords = ['中文', 'English'];
+    const languageNeed = Math.ceil(Math.max(...languageWords.map(word => wordsWidth(word, CONTROL_WORDS)))) + 6;
+    const languageWidth = Math.min(
+      labelWidth,
+      Math.max(widthOf('language') + 4, inner - 2 * 8 - 2 * (languageNeed + SWITCH_WIDTH))
+    );
+    const toggleRoom = (inner - languageWidth - 2 * 8) / 2 - SWITCH_WIDTH - 6;
+    const languageSize = Math.min(...languageWords.map(word => sizeToFit(word, CONTROL_WORDS, toggleRoom)));
+    const toggle = (name, text, size, extra) => ({
+      type: 'toggle',
+      name,
+      text,
+      ...(size < CONTROL_WORDS ? { size } : {}),
+      ...extra
+    });
+    const calmSize = sizeToFit(words('calm'), CONTROL_WORDS, inner - SWITCH_WIDTH - 6);
     const volumeRow = key => ({
       type: 'panel',
       layout: 'row',
       gap: 8,
       height: 40,
       children: [
-        { type: 'text', name: `${key}Label`, text: words(key), width: 110, align: 'left' },
+        label(key, labelWidth),
         { type: 'button', name: `${key}Down`, text: '−', width: 44 },
         { type: 'bar', name: key, value: values[key], color: theme.accent, width: 'fill' },
         { type: 'button', name: `${key}Up`, text: '+', width: 44 }
@@ -695,23 +835,21 @@ function createWingShell(deps) {
         label: words('settings'),
         modal: true,
         area: 'screen',
-        root: panel(440, 440, [
+        root: panel(width, 440, [
           { type: 'text', name: 'heading', text: words('settings'), size: 26, bold: true, align: 'center', height: 36 },
-          volumeRow('music'),
-          volumeRow('sfx'),
-          volumeRow('voice'),
+          ...volumes.map(volumeRow),
           {
             type: 'panel',
             layout: 'row',
             gap: 8,
             height: 40,
             children: [
-              { type: 'text', name: 'languageLabel', text: words('language'), width: 110, align: 'left' },
-              { type: 'toggle', name: 'lang_zh', text: '中文', width: 'fill' },
-              { type: 'toggle', name: 'lang_en', text: 'English', width: 'fill' }
+              label('language', languageWidth),
+              toggle('lang_zh', languageWords[0], languageSize, { width: 'fill' }),
+              toggle('lang_en', languageWords[1], languageSize, { width: 'fill' })
             ]
           },
-          { type: 'toggle', name: 'calm', text: words('calm'), height: 40 },
+          toggle('calm', words('calm'), calmSize, { height: 40 }),
           { type: 'space', height: 'fill' },
           {
             type: 'button',
@@ -746,12 +884,47 @@ function createWingShell(deps) {
     report.creditsOpened += 1;
     report.creditsTitle = gameTitle();
     const table = tables.credits;
-    const rows = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
+    const credited = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
       .filter(row => row && (row.name || row.role))
       .slice(0, 10)
-      .map(row => `${row.role ? `${row.role}　` : ''}${row.name ?? ''}`);
-    const art = Array.isArray(boot.artBy) && boot.artBy.length ? [`${words('art')}　${boot.artBy.join('、')}`] : [];
-    const lines = [...rows, ...art, words('madeWith')];
+      .map(row => ({ role: String(row.role ?? ''), name: String(row.name ?? '') }));
+    if (Array.isArray(boot.artBy) && boot.artBy.length)
+      credited.push({ role: words('art'), name: boot.artBy.join('、') });
+    const width = cardWidth(460);
+    const inner = width - 2 * CARD_PADDING;
+    const room = panelRoom().height - 2 * CARD_MARGIN;
+    const title = gameTitle() || words('credits');
+    const joined = row => (row.role && row.name ? `${row.role}　${row.name}` : row.role || row.name);
+    // Each row on a line of its own while every row fits so; else each role, smaller and dimmer, over its name.
+    const apart = credited.some(row => row.role && row.name && wordsWidth(joined(row), LINE_WORDS) > inner);
+    const line = (text, size, height, color) => {
+      const fitted = sizeToFit(text, size, inner);
+      return { text, size: fitted, height, ...(color === undefined ? {} : { color }) };
+    };
+    const lay = spaced => {
+      const groups = credited.map(row =>
+        apart && row.role && row.name
+          ? [
+              ...linesToFit(row.role, ROLE_WORDS, inner).map(text => line(text, ROLE_WORDS, 20, dim(theme.onPanel))),
+              ...linesToFit(row.name, LINE_WORDS, inner).map(text => line(text, LINE_WORDS, 26))
+            ]
+          : linesToFit(joined(row), LINE_WORDS, inner).map(text => line(text, LINE_WORDS, 28))
+      );
+      groups.push(linesToFit(words('madeWith'), LINE_WORDS, inner).map(text => line(text, LINE_WORDS, 28)));
+      const parts = [];
+      let at = 0;
+      groups.forEach((group, index) => {
+        if (spaced && index > 0) parts.push({ type: 'space', height: 8 });
+        for (const each of group) parts.push({ type: 'text', name: `line${at++}`, align: 'center', ...each });
+      });
+      return parts;
+    };
+    // The card holds its lines: a role over its name is spaced from the next row, where the screen has the room.
+    const gap = apart ? 6 : 10;
+    const tall = parts =>
+      2 * CARD_PADDING + 38 + 44 + 12 + parts.reduce((sum, part) => sum + part.height, 0) + (parts.length + 2) * gap;
+    let lines = lay(apart);
+    if (apart && tall(lines) > room) lines = lay(false);
     const finish = () => {
       closeView(creditsView);
       creditsView = null;
@@ -762,34 +935,32 @@ function createWingShell(deps) {
         label: words('credits'),
         modal: true,
         area: 'screen',
-        root: panel(460, 150 + lines.length * 34, [
-          {
-            type: 'text',
-            name: 'heading',
-            text: gameTitle() || words('credits'),
-            size: 26,
-            bold: true,
-            align: 'center',
-            height: 38
-          },
-          ...lines.map((line, at) => ({
-            type: 'text',
-            name: `line${at}`,
-            text: line,
-            size: 17,
-            align: 'center',
-            height: 28
-          })),
-          { type: 'space', height: 'fill' },
-          {
-            type: 'button',
-            name: 'close',
-            text: words('close'),
-            color: theme.accent,
-            textColor: theme.onAccent,
-            height: 44
-          }
-        ])
+        root: panel(
+          width,
+          Math.min(Math.max(room, 200), tall(lines)),
+          [
+            {
+              type: 'text',
+              name: 'heading',
+              text: title,
+              size: sizeToFit(title, 26, inner, true),
+              bold: true,
+              align: 'center',
+              height: 38
+            },
+            ...lines,
+            { type: 'space', height: 'fill' },
+            {
+              type: 'button',
+              name: 'close',
+              text: words('close'),
+              color: theme.accent,
+              textColor: theme.onAccent,
+              height: 44
+            }
+          ],
+          gap
+        )
       },
       { initialFocus: 'close', dismiss: finish, bind: { close: { tap: finish } } }
     );

@@ -381,3 +381,147 @@ test("Wing's button words are its font's and measured as they are made; a hidden
   assert.ok(Math.abs(seen.drawn - seen.wing) <= 1 / seen.ratio + 1e-6, JSON.stringify(seen));
   assert.equal(seen.hidden, 'drawn');
 });
+
+const FIT = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+const views = (globalThis.__views = []);
+await wingPlay({
+  width: 450,
+  height: 800,
+  async setup(game, wing) {
+    const show = game.show;
+    game.show = (view, options) => {
+      const handle = show(view, options);
+      views.push({ view, handle });
+      return handle;
+    };
+    wing.scenes.register('title', { pause: false, setup(g) { g.text('title', { x: 225, y: 200 }); } });
+    wing.scenes.register('field', {
+      setup(g, w) {
+        w.pause.items([{ text: 'Save the voyage and return to the harbour', leave: true, tap() {} }]);
+      }
+    });
+    await wing.scenes.start('title', game);
+  },
+  update(seconds, game, wing) {
+    wing.scenes.step(seconds, game);
+  }
+});
+`;
+
+/**
+ * Where the words of each named part of the view shown last run past their part, or a part past the card: the words
+ * as the engine drew them, a switch's words before the switch, and the card on the screen.
+ */
+async function overflowsOf(page) {
+  return page.evaluate(async () => {
+    const { view, handle } = globalThis.__views.at(-1);
+    const named = [];
+    const walk = part => {
+      if (part.name && ['text', 'button', 'toggle'].includes(part.type)) named.push(part);
+      for (const child of part.children ?? []) walk(child);
+    };
+    walk(view.root);
+    const card = handle.rect('card');
+    const screen = window.__wingController.runtime.rawGame.screen;
+    const found = [];
+    if (card.x < 0 || card.x + card.width > screen.width / (window.__wingController.runtime.rawGame.uiScale || 1))
+      found.push(`card ${card.x}+${card.width}`);
+    for (const part of named) {
+      await handle.textReady(part.name)?.catch(() => {});
+      const node = handle.get(part.name);
+      let words = null;
+      for (let at = 0; at < node.numChildren; at++) {
+        const child = node.getChildAt(at);
+        if (typeof child.text === 'string' && typeof child.size === 'number') words = child;
+      }
+      const rect = handle.rect(part.name);
+      const room = part.type === 'toggle' ? rect.width - Math.min(rect.height * 0.7, 30) * 1.8 - 4 : rect.width;
+      if (words && words.width > room + 1) found.push(`${part.name} "${words.text}" ${words.width} > ${room}`);
+      if (rect.x < card.x - 0.5 || rect.x + rect.width > card.x + card.width + 0.5)
+        found.push(`${part.name} past the card`);
+    }
+    return { found, names: named.map(part => part.name) };
+  });
+}
+
+// Break caught: a label column of 110 that "Sound effects" runs past into the volume's minus button, a credits line
+// of a role and its name past the card, a card wider than a narrow screen, or a long item of the game's own past its
+// button in the pause menu.
+test("Wing's settings, credits and pause menu fit their words in English on a narrow stage", { skip }, async t => {
+  const { chromium } = await import('playwright-core');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ui-fit-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  const dir = path.join(gamesRoot, 'fit');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'fit', title: '灯下', mode: '2d', aspect: '9:16', width: 450, height: 800 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(
+    path.join(dir, 'tables.json'),
+    JSON.stringify({
+      strings: { rows: [{ id: 'title', zh: '灯下', en: 'Under the Lamp' }] },
+      credits: {
+        rows: [
+          { role: 'Game design and programming', name: 'Egret Wing Studio AI (OpenAI Codex)' },
+          { role: 'Composition and sound design', name: 'Egret Wing Studio AI (OpenAI Codex)' },
+          { role: 'Playtesting', name: 'The lamplighters of the harbour town, every one of them' }
+        ]
+      }
+    })
+  );
+  fs.writeFileSync(path.join(dir, 'game.mjs'), FIT);
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const { previewOrigin } = await (await fetch(`${app.url}/api/bootstrap`)).json();
+  const page = await browser.newPage({ viewport: { width: 450, height: 800 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error?.message || error)));
+  await page.goto(`${previewOrigin}/stage.html?project=fit&lang=en`);
+  await page.waitForFunction(
+    () => window.__wingController?.runtime?.rawGame && window.__wingController.wing.scenes.current
+  );
+  const closed = () => page.waitForFunction(() => !window.__wingController.shell.blocking);
+
+  await page.evaluate(() => window.__wingController.wing.settings.open());
+  const settings = await overflowsOf(page);
+  assert.deepEqual(settings.found, [], JSON.stringify(settings));
+  assert.ok(settings.names.includes('sfxLabel') && settings.names.includes('lang_en'), JSON.stringify(settings));
+  await page.keyboard.press('Escape');
+  await closed();
+
+  await page.evaluate(() => window.__wingController.wing.credits());
+  const credits = await overflowsOf(page);
+  assert.deepEqual(credits.found, [], JSON.stringify(credits));
+  // Each role is set over its name, and a name too long for a line goes on to the next.
+  const lines = await page.evaluate(() =>
+    globalThis.__views
+      .at(-1)
+      .view.root.children[0].children.filter(part => part.name?.startsWith('line'))
+      .map(part => part.text)
+  );
+  assert.equal(lines[0], 'Game design and programming');
+  assert.equal(lines[1], 'Egret Wing Studio AI (OpenAI Codex)');
+  assert.ok(lines.length >= 8, JSON.stringify(lines));
+  await page.keyboard.press('Escape');
+  await closed();
+
+  await page.evaluate(() => window.__wingController.wing.scenes.goto('field'));
+  await page.waitForFunction(() => window.__wingController.wing.scenes.current === 'field');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.__wingController.wing.pause.open());
+  const pause = await overflowsOf(page);
+  assert.deepEqual(pause.found, [], JSON.stringify(pause));
+  assert.ok(pause.names.includes('item0') && !pause.names.includes('title'), JSON.stringify(pause));
+  assert.deepEqual(errors, []);
+});

@@ -4,6 +4,23 @@ import { ticketTheme } from './theme.ts';
 
 const { palette, font, height, radius } = ticketTheme;
 
+/** Wing sets a credit's role, smaller, over its name where the two would not fit its own card on one line. This card
+ * is wider: a role and its name share a line again, as a row of the credits table has them, where the line fits
+ * `room` at `size` (a Chinese character about one size wide, any other about half of one). */
+function joinRoles(parts:ViewPart[],room:number,size:number):ViewPart[] {
+  const wide=(text:string)=>[...text].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?1:.5),0)*size;
+  const joined:ViewPart[]=[];
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i], next=parts[i+1];
+    const text=part.type==='text' && next?.type==='text'?String(part.text)+String.fromCharCode(0x3000)+String(next.text):'';
+    if(part.type==='text' && next?.type==='text' && (part.size??0)<(next.size??0) && wide(text)<=room){
+      joined.push({...next,text});
+      i++;
+    }else joined.push(part);
+  }
+  return joined;
+}
+
 // Wing supplies the words, bindings, focus order and save callbacks. Its stock cards
 // use a portrait column. Reflow those same named parts on the landscape stage.
 // A view reflowed already is drawn as it is: its lines are no longer parts of the card.
@@ -35,7 +52,7 @@ function shellLayout(view:ViewDescription):ViewDescription {
       }else if(part.name==='calm')children.push({...part,x:461,y:166,width:371,height:height.secondary});
     }
   }else if(credits){
-    const lines=parts.filter(p=>p.name?.startsWith('line')).map(p=>({...p,height:48}));
+    const lines=joinRoles(parts.filter(p=>p.name?.startsWith('line')),780,font.caption).map(p=>({...p,height:48}));
     children.push({type:'panel',x:28,y:78,width:804,height:225,layout:'column',scroll:'vertical',children:lines.map(p=>p.type==='text'?{...p,size:font.caption,align:'left'}:p)});
   }else{
     const others=parts.filter(p=>p.type==='button'&&p!==primary);
