@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "@egret/wing/runtime": [
+        "./types/egret7-wing.d.ts"
+      ],
+      "@egret/2d": [
+        "./types/egret/egret2d.d.ts"
+      ],
+      "@egret/3d": [
+        "./types/egret/egret3d.d.ts"
+      ],
+      "@egret/engine": [
+        "./types/egret/egret3d.d.ts"
+      ],
+      "@egret/engine/*": [
+        "./types/egret/egret3d.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "types/**/*"
+  ]
+}

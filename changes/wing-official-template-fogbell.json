@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing gains the official template The Last Fogbell",
+    "body": "The Last Fogbell, a landscape top-down 3D solo extraction shooter in a fog-drowned city, joins the project hub as the first example of the shooter3d skeleton, with a guide in two languages and an English design. Its districts, guards, weapons, salvage and base upgrades are rows of its tables, and its models are built in code with Wing's modelling kit. Its wow moments are the flashlight cutting through the fog, and the last ten seconds of the bell, when the city's clockwork guards converge on the extraction beam and the camera pulls back as the player dashes in. To ship it on the day, it took a short last pass for three findings of Wing's checks instead of an independent review."
+  },
+  "zh": {
+    "title": "Egret Wing 新增官方模板《雾钟末班》",
+    "body": "《雾钟末班》是一款横屏俯视角 3D 单人撤离射击游戏，场景是一座沉在雾中的城。它作为 shooter3d 骨架的第一个范例加入项目主页，配有中英文导读和英文版设计文档。城区、守卫、枪械、战利品和据点改造都是数据表里的行，模型用 Wing 的建模工具在代码里搭成。它的惊艳点有两个：手电光柱切开浓雾；末钟最后十秒全城的发条守卫涌向撤离光柱，玩家冲进光柱的一刻镜头拉远。为了当天交付，它没有做独立评审，而是做了一轮简短修正，处理了 Wing 检查发现的三个问题。"
+  }
+}

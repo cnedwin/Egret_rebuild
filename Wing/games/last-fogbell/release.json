@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "雾钟末班",
+    "en": "The Last Fogbell"
+  },
+  "summary": {
+    "zh": "提灯搜过三座雾城，在末钟最后四秒登舱，把母摆带回家。",
+    "en": "Search three fogbound districts. Board in the final four seconds and bring the pendulum home."
+  },
+  "description": {
+    "zh": "你是打捞者折灯。栈桥的秤抽屉、廊市的工具柜和炉庭的母摆座，藏着检钟桌上缺少的零件。每次出勤有四班渡船；打开城图选一班，记住船资和登舱时刻。\n\n守卫会听见你的脚步。放低身形绕行，或举灯看清它们起手的方向。最后十秒，大钟把守卫召向泊位。看着铜刻逐秒熄灭，趁最后四秒冲进光柱。在拉远的街景中起吊，回舱看打捞物逐件落回原格，用八张蓝图改造三种枪械、护甲、背具与工台。在母摆座绕到倒悬司摆背后解扣，或击倒它再搜取母摆。带它归舱，装回检钟桌的钟架。三城复鸣后，渡口照常发班。\n\n出勤途中可暂停、保存，续玩会回到同一条街。错过末班或倒在街上，失联工票会列出遗失物和保险袋里的实物。支持中文、英文，以及键鼠、手柄和横屏双摇杆操作。",
+    "en": "As Foldlamp, search scale drawers on the quay, tool cabinets in the arcade and the pendulum cradle in the foundry. Each shift has four ferries with their own boarding windows and fares.\n\nClockwork guards hear your steps. Slip around them or read their windups by lantern light. The final bell draws surviving patrols to the lift. Watch the brass marks go dark one by one. Step into the beam in the last four seconds and watch the streets fall away in slow motion. Back aboard, each find drops into its original pack slot. Fit eight blueprints for your bench, weapons, armor and pack. Unhook the pendulum from the keeper’s back or recover it from the fallen frame. Fit it at home to restart the clocks, then sail again.\n\nPause and save mid-shift to resume on the same street. If you fall or miss the last ferry, your ticket records the lost cargo and the item saved in your sealed pocket. Play in English or Chinese with keyboard and mouse, a gamepad, or twin touch sticks in landscape."
+  },
+  "keywords": {
+    "zh": [
+      "撤离射击",
+      "发条守卫",
+      "雾城探索",
+      "搜刮",
+      "背包整理",
+      "单人冒险"
+    ],
+    "en": [
+      "extraction shooter",
+      "clockwork",
+      "fogbound city",
+      "salvage",
+      "grid inventory",
+      "solo adventure"
+    ]
+  }
+}

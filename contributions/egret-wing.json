@@ -3878,6 +3878,554 @@
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },
     {
+      "path": "Wing/games/last-fogbell/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template The Last Fogbell, written by Claude Code (Anthropic) from the template's files, each claim checked against them; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template The Last Fogbell, written by Claude Code (Anthropic) from the template's files, each claim checked against them; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/bg-ending.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/bg-front.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/bg-home.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/bg-manifest.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/decal-hole.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/decal-step.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-bag.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-chart.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-crouch.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-exit.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-fire.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-pause.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-reload.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-roll.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-secure.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/hud-use.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/icon.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-cell.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-heart.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-key.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-lens.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-plate.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-rounds.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-spring.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-teeth.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-wick.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/item-wrap.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/map-arcade.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/map-foundry.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/map-quay.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-alert.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-bell.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-loss.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-manifest.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-restored.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/music-streets.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/portrait-foldlamp.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-bell.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-lift.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-lost.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-restored.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-return.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-rivet.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-settle.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/sfx-tick.wav",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/style.jpg",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-armor1.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-armor2.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-bag1.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-bag2.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-bench1.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-bench2.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-gun1.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/upgrade-gun2.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/weapon-dial.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/weapon-pin.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/assets/weapon-reed.png",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template The Last Fogbell, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/game.mjs",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/layout.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/plan.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/release.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/slots.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/clockBench.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/data.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/dockfx.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/fogBank.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/kit/model3d.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/main.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/marketModels.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/models.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/nativeStreet.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/persistence.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/rules.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/mission.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/pack.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/paper.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/shell.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/sticks.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/theme.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/workshop.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/cargo.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/catalog.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/controls.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/ferries.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/fogSight.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/framing.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/geometry.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/guards.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/manifest.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/mist.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/packing.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/pendulum.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/presentation.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/settlement.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/strikes.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/workbench.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sound.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/stage.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/state.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/street.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tables.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/alert.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/art-profile.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/cargo-grid.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/catalog.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/clock.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/combat.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/controls.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/demo.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/ferry.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/fixtures.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/foundry.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/insurance.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/lamp.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/loadout.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/movement.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/packing.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/presentation.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/rally.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/settlement.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/watch.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/workbench.test.ts",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tsconfig.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tuning.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/wing.game.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/last-fogbell/wing.project.json",
+      "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
+    },
+    {
       "path": "Wing/games/stitch-of-light/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
     },
@@ -7774,6 +8322,14 @@
     {
       "en": "Wing/games/echoes-beneath-ice/design.md",
       "zh": "Wing/games/echoes-beneath-ice/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/last-fogbell/GUIDE.md",
+      "zh": "Wing/games/last-fogbell/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/last-fogbell/design.md",
+      "zh": "Wing/games/last-fogbell/design.zh-CN.md"
     }
   ]
 }
