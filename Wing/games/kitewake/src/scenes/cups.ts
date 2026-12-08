@@ -340,14 +340,15 @@ export function registerCups(wing:Wing) {
         label(g,String(i+1).padStart(2,'0'),541,y,20,me?gold:muted);
         const name=session.data.drivers.find(d=>d.id===r.driverId)![w.language];
         const tie=i?compareTie(rows[i-1],r):undefined;
-        label(g,name,630,y,21,paper,me);
+        // A driver on the same points as the one above gets a note under the name: the rule that ordered the two, this
+        // row's value and the value above. The name moves up a little so that both lines stay inside the row's band,
+        // and the note keeps 17 units, readable on a phone, starting a little left of the name to end inside the band.
+        label(g,name,630,tie?y-3:y,21,paper,me);
         label(g,w.text('cup.points',{n:r.points}),840,y,19,me?gold:paper);
         if(tie){
-          // The rule that ordered two drivers on equal points: this row's value, then the row above it. The line stays
-          // inside the row's 44-unit band.
           const value=(n:number)=>tie.field==='totalMs'?raceClock(n):String(n);
           label(g,w.text('cup.tieNote',{rule:w.text(tie.label),mine:value(tie.second),above:value(tie.first)}),
-            630,y+21,w.language==='en'?14:15,muted);
+            624,y+19,17,muted);
         }
         portraits.push((async()=>{
           const face=await image('portrait-'+session.data.drivers.find(d=>d.id===r.driverId)!.art,596,y+13,40,40);

@@ -1862,8 +1862,8 @@
       },
       {
         "id": "cup.tieNote",
-        "zh": "同分 · {rule} {mine}，上一名 {above}",
-        "en": "Tied · {rule} {mine}, above {above}"
+        "zh": "{rule} {mine}，上一名 {above}",
+        "en": "{rule} {mine}, above {above}"
       },
       {
         "id": "cup.history",
