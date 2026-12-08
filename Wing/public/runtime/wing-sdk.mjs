@@ -691,9 +691,22 @@ function createWingShell(deps) {
       const showLeave = Boolean(leave && current && current !== leave) && !pauseItems.some(item => item.leave);
       const width = cardWidth(320);
       // A button's words on one line within it, as long as a game's item is: "Save and return to dock".
+      // Words too long for one line at the smallest size go on two, at the largest size at which each line fits, and
+      // the button grows to hold them: on Linux, whose sans face is wide, "Save the voyage and return to the harbour"
+      // ran past its button at 12 pixels.
+      const room = width - 2 * CARD_PADDING - 16;
       const button = (name, text, extra = {}) => {
-        const size = sizeToFit(text, CONTROL_WORDS, width - 2 * CARD_PADDING - 16, true);
-        return { type: 'button', name, text, height: 44, ...(size < CONTROL_WORDS ? { size } : {}), ...extra };
+        const size = sizeToFit(text, CONTROL_WORDS, room, true);
+        if (wordsWidth(text, size, true) <= room)
+          return { type: 'button', name, text, height: 44, ...(size < CONTROL_WORDS ? { size } : {}), ...extra };
+        let lineSize = CONTROL_WORDS;
+        let lines = linesToFit(text, lineSize, room, true);
+        while (lineSize > 12 && (lines.length > 2 || lines.some(line => wordsWidth(line, lineSize, true) > room))) {
+          lineSize -= 1;
+          lines = linesToFit(text, lineSize, room, true);
+        }
+        const height = Math.max(44, Math.ceil(lines.length * lineSize * 1.3) + 14);
+        return { type: 'button', name, text: lines.join('\n'), height, size: lineSize, ...extra };
       };
       const buttons = [
         button('resume', words('resume'), { color: theme.accent, textColor: theme.onAccent, height: 48 }),

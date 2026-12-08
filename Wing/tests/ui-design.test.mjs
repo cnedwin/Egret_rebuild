@@ -397,7 +397,11 @@ await wingPlay({
     wing.scenes.register('title', { pause: false, setup(g) { g.text('title', { x: 225, y: 200 }); } });
     wing.scenes.register('field', {
       setup(g, w) {
-        w.pause.items([{ text: 'Save the voyage and return to the harbour', leave: true, tap() {} }]);
+        w.pause.items([
+          { text: 'Save the voyage and return to the harbour', leave: true, tap() {} },
+          // Too long for one line on any face at the smallest size: it goes on two.
+          { text: 'Write the voyage, the lanterns lit and the charts drawn into the harbour master’s ledger', tap() {} }
+        ]);
       }
     });
     await wing.scenes.start('title', game);
@@ -475,6 +479,8 @@ async function overflowsOf(page) {
       const rect = handle.rect(part.name);
       const room = part.type === 'toggle' ? rect.width - Math.min(rect.height * 0.7, 30) * 1.8 - 4 : rect.width;
       if (words && words.width > room + 1) found.push(`${part.name} "${words.text}" ${words.width} > ${room}`);
+      if (words && words.height > rect.height + 1)
+        found.push(`${part.name} "${words.text}" ${words.height} high > ${rect.height}`);
       if (rect.x < card.x - 0.5 || rect.x + rect.width > card.x + card.width + 0.5)
         found.push(`${part.name} past the card`);
     }
@@ -563,5 +569,10 @@ test("Wing's settings, credits and pause menu fit their words in English on a na
   const how = pause.found.length ? await measuredAndDrawn(page, pause.found[0].split(' ')[0]) : null;
   assert.deepEqual(pause.found, [], JSON.stringify({ pause, how }));
   assert.ok(pause.names.includes('item0') && !pause.names.includes('title'), JSON.stringify(pause));
+  const long = await page.evaluate(() =>
+    globalThis.__views.at(-1).view.root.children[0].children.find(part => part.name === 'item1')
+  );
+  assert.equal(long.text.split('\n').length, 2, JSON.stringify(long));
+  assert.ok(long.height > 44, JSON.stringify(long));
   assert.deepEqual(errors, []);
 });
