@@ -146,7 +146,7 @@
       "id": "bank-sky",
       "label": "雾堤潮外远景",
       "kind": "sprite2d",
-      "file": "assets/bank-sky.png",
+      "file": "assets/bank-sky.jpg",
       "prompt": "折尺雾堤的远景，靛蓝雾里露出几根断掉的灯塔烟管。"
     },
     {
@@ -265,7 +265,7 @@
       "id": "end-lostcourse",
       "label": "渡船迷航",
       "kind": "sprite2d",
-      "file": "assets/end-lostcourse.png",
+      "file": "assets/end-lostcourse.jpg",
       "prompt": "船头灯依然明亮，渡船驶过被浓雾淹没的岸标。"
     },
     {
@@ -549,21 +549,21 @@
       "id": "chart-dock",
       "kind": "sprite2d",
       "label": "船坞俯视纸图",
-      "file": "assets/chart-dock.png",
+      "file": "assets/chart-dock.jpg",
       "prompt": "船坞俯视纸图，两道弯轨围住倒扣的钟形坞池。"
     },
     {
       "id": "dock-floor",
       "kind": "sprite2d",
       "label": "干坞双弧轨、排水纹和露铜钢板",
-      "file": "assets/dock-floor.png",
+      "file": "assets/dock-floor.jpg",
       "prompt": "干坞双弧轨、排水纹和露铜钢板，留宽中央通路。"
     },
     {
       "id": "dock-sky",
       "kind": "sprite2d",
       "label": "倒钟船坞的远景",
-      "file": "assets/dock-sky.png",
+      "file": "assets/dock-sky.jpg",
       "prompt": "倒钟船坞的远景，炉塔、悬索与倒挂钟壳剪影。"
     },
     {

@@ -134,7 +134,7 @@ try {
       files: assets.map(r => r.name.split('/').pop())
     };
   });
-  for (const later of ['receipt-paper.png', 'calendar-paper.png', 'finale-frame.png', 'stall-a2.png', 'food-a10.png'])
+  for (const later of ['receipt-paper.png', 'calendar-paper.jpg', 'finale-frame.png', 'stall-a2.png', 'food-a10.png'])
     assert.ok(!stats.files.includes(later), later);
   if (!extension) {
     const { loadData } = await import('../src/data.ts');

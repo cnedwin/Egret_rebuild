@@ -704,7 +704,7 @@
       "label": "蓝布营业历",
       "prompt": "绣花蓝布装订的米色营业历。",
       "kind": "sprite2d",
-      "file": "assets/calendar-paper.png"
+      "file": "assets/calendar-paper.jpg"
     },
     {
       "id": "finale-frame",

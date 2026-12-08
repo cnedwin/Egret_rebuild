@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing's official templates are a third smaller, with every picture shown as before",
+    "body": "The studio agents draw every picture as a PNG, which keeps every stroke of painted art losslessly: a single 1360×765 background took 2.8 MB. The template pipeline's shrink-art script now also turns each opaque picture over 300 KB into a JPEG of the same size, quality 0.86, and every mention of its file name in the game follows it; every other PNG is stored again without loss, its pixels unchanged. Pictures the store page names stay PNGs. Run over the eleven official templates it took them from 247.6 MB to 163.4 MB: Tidelight from 40.7 to 21.9 MB, A Thousand Doors from 15.6 to 10.0 MB. All eleven pass the template standard, and every one of their 714 slot pictures is served on the stage."
+  },
+  "zh": {
+    "title": "Egret Wing 的官方模板缩小三分之一，每张图片显示得和以前一样",
+    "body": "工作室里的 AI 把每张图都存成 PNG，手绘风格的每一笔都无损保留，一张 1360×765 的背景就占 2.8 MB。现在模板流程里的 shrink-art 脚本还会把每张超过 300 KB 的不透明图片转成同尺寸、质量 0.86 的 JPEG，游戏里提到它文件名的地方随之改名；其余 PNG 无损重新存储，像素不变。商店页用到的图片仍保留 PNG。对十一个官方模板运行后，总大小从 247.6 MB 降到 163.4 MB，例如《潮光显影》从 40.7 MB 降到 21.9 MB，《一响千门》从 15.6 MB 降到 10.0 MB。十一个模板都通过了模板标准测试，714 张插槽图片在舞台上都能正常加载。"
+  }
+}

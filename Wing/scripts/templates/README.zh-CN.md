@@ -8,7 +8,7 @@ Wing 的官方模板是 Wing 工作室按书面需求完整做出、再打磨到
 | --- | --- | --- |
 | `template-polish.mjs` | 在 Wing 工作室里对一款游戏依次执行一组修改要求，然后试玩、运行规则测试并读取上线准备情况 | 是 |
 | `curate-requests.json` | 整理要求（第 1 条）和界面要求（第 2 条），用中文写，和 Wing 平时问 AI 的语言一致 | — |
-| `shrink-art.mjs` | 把暂存游戏的风格图转成宽 1024 像素的 JPEG，把超过 600 KB 的图标缩到 512 像素 | 否 |
+| `shrink-art.mjs` | 在不改变玩家所见的前提下缩小游戏美术：风格图转成宽 1024 像素的 JPEG；超过 600 KB 的图标缩到 512 像素；超过 300 KB 的不透明图片转成同尺寸的 JPEG，所有提到它文件名的地方随之改名；其余 PNG 无损重新存储 | 否 |
 | `check-template.mjs` | 按模板标准检查暂存或已导入的游戏，不含导读和英文设计文档 | 否 |
 | `import-template.mjs` | 把暂存游戏连同英文设计文档、导读和文件声明导入 `Wing/games/<id>/`；`--dry-run` 不写任何文件 | 否 |
 | `example-config.json` | 《潮光显影》的导入配置，作为示例 | — |
@@ -79,6 +79,8 @@ node Wing/scripts/templates/check-template.mjs --dir <work>/stage/<id>
 ```
 
 导入脚本只从暂存文件夹里取游戏自己的文件：顶层文件、`src/`、`tests/`、`assets/`、`tools/`、`checks/`、`scripts/`，以及 `.wing/shots/` 里的试玩截图。`check-template.mjs` 把检查结果输出为 JSON；游戏缺少模板标准的某一项时，退出码为 1。
+
+工作室里的 AI 把每张图都存成 PNG，手绘风格的每一笔都无损保留，一张 1360×765 的背景就占 2.8 MB。2026 年 12 月 8 日，`shrink-art.mjs` 把十一个官方模板从 247.6 MB 缩到 163.4 MB：72 张不透明图片转成了 JPEG，另外 342 张 PNG 以相同像素重新存储。`release.json` 列出的图片仍保留 PNG，因为商店只收 PNG。运行之后要跑一遍游戏自己的测试：原来要求图片必须是 `.png` 的测试，现在会遇到 `.jpg`。
 
 ### 7. 英文设计文档和导读
 

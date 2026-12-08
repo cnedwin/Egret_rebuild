@@ -44,7 +44,7 @@ test('四个远景、四幅全画、六十块画片与无色刻纹均绑定到�
     'floor-tile','beam-ribbon','beam-tip','glint','ui-move','ui-pause',
   ];
   for(const id of expected) {
-    assert.match(art.get(id) ?? '',/^assets\/.+\.png$/i,id);
+    assert.match(art.get(id) ?? '',/^assets\/.+\.(?:png|jpg)$/i,id);
   }
 });
 

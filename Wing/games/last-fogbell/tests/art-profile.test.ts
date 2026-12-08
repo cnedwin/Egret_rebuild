@@ -4,7 +4,7 @@ import {existsSync,readFileSync} from 'node:fs';
 
 const config=JSON.parse(readFileSync(new URL('../wing.game.json',import.meta.url),'utf8'));
 const tables=JSON.parse(readFileSync(new URL('../tables.json',import.meta.url),'utf8'));
-const slots=config.slots.filter((s:{file?:string})=>s.file?.endsWith('.png'));
+const slots=config.slots.filter((s:{file?:string})=>/\.(?:png|jpg)$/.test(s.file??''));
 
 test('三地图签、工票、复鸣旧画、十枚操作图签与装备蓝图均有独立图槽',()=>{
   const expected=['bg-front','bg-home','bg-manifest','icon'];
@@ -18,7 +18,7 @@ test('三地图签、工票、复鸣旧画、十枚操作图签与装备蓝图�
     const matches=slots.filter((slot:{id:string})=>slot.id===id);
     assert.equal(matches.length,1,id);
     assert.equal(matches[0].kind,'sprite2d',id);
-    assert.equal(matches[0].file,'assets/'+id+'.png',id);
+    assert.match(matches[0].file,new RegExp('^assets/'+id+'\\.(?:png|jpg)$'),id);
   }
 });
 

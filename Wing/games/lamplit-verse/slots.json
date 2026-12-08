@@ -13,24 +13,24 @@
       "label": "渡口开卷",
       "kind": "sprite2d",
       "prompt": "渡口开卷，宣纸水墨、矿物色和细金线。",
-      "url": "/games-live/lamplit-verse/assets/front-desk.png",
-      "file": "assets/front-desk.png"
+      "url": "/games-live/lamplit-verse/assets/front-desk.jpg",
+      "file": "assets/front-desk.jpg"
     },
     {
       "id": "view-reed",
       "label": "苔汊灯案",
       "kind": "sprite2d",
       "prompt": "苔汊灯案，宣纸水墨、矿物色和细金线。",
-      "url": "/games-live/lamplit-verse/assets/view-reed.png",
-      "file": "assets/view-reed.png"
+      "url": "/games-live/lamplit-verse/assets/view-reed.jpg",
+      "file": "assets/view-reed.jpg"
     },
     {
       "id": "shop-stall",
       "label": "渡口小铺",
       "kind": "sprite2d",
       "prompt": "渡口小铺，宣纸水墨、矿物色和细金线。",
-      "url": "/games-live/lamplit-verse/assets/shop-stall.png",
-      "file": "assets/shop-stall.png"
+      "url": "/games-live/lamplit-verse/assets/shop-stall.jpg",
+      "file": "assets/shop-stall.jpg"
     },
     {
       "id": "folio",
@@ -134,8 +134,8 @@
       "label": "荷雨小榭",
       "kind": "sprite2d",
       "prompt": "雨夜临水诗榭，荷塘、飞檐和一盏暖灯，下方为深色案面。",
-      "url": "/games-live/lamplit-verse/assets/view-rain.png",
-      "file": "assets/view-rain.png"
+      "url": "/games-live/lamplit-verse/assets/view-rain.jpg",
+      "file": "assets/view-rain.jpg"
     },
     {
       "id": "card-spring1",
@@ -846,16 +846,16 @@
       "label": "苇白书渡窗景",
       "kind": "sprite2d",
       "prompt": "芦花映着微明的书渡，夹纸悬于渡桥前。",
-      "url": "/games-live/lamplit-verse/assets/view-ferry.png",
-      "file": "assets/view-ferry.png"
+      "url": "/games-live/lamplit-verse/assets/view-ferry.jpg",
+      "file": "assets/view-ferry.jpg"
     },
     {
       "id": "view-osmanthus",
       "label": "桂影西廊窗景",
       "kind": "sprite2d",
       "prompt": "桂花斜照木廊，落花停在铜规之间。",
-      "url": "/games-live/lamplit-verse/assets/view-osmanthus.png",
-      "file": "assets/view-osmanthus.png"
+      "url": "/games-live/lamplit-verse/assets/view-osmanthus.jpg",
+      "file": "assets/view-osmanthus.jpg"
     },
     {
       "id": "host-ferry",
@@ -942,8 +942,8 @@
       "kind": "sprite2d",
       "label": "砧月高台窗景",
       "prompt": "月照石砧与高台晾纸。",
-      "url": "/games-live/lamplit-verse/assets/view-moon.png",
-      "file": "assets/view-moon.png"
+      "url": "/games-live/lamplit-verse/assets/view-moon.jpg",
+      "file": "assets/view-moon.jpg"
     },
     {
       "id": "host-moon",
@@ -958,8 +958,8 @@
       "kind": "sprite2d",
       "label": "雪汀竹院窗景",
       "prompt": "雪压青竹，廊门漏出暖光。",
-      "url": "/games-live/lamplit-verse/assets/view-bamboo.png",
-      "file": "assets/view-bamboo.png"
+      "url": "/games-live/lamplit-verse/assets/view-bamboo.jpg",
+      "file": "assets/view-bamboo.jpg"
     },
     {
       "id": "host-bamboo",
@@ -974,8 +974,8 @@
       "kind": "sprite2d",
       "label": "松烟镜阁窗景",
       "prompt": "窑烟与松枝一同映入铜镜。",
-      "url": "/games-live/lamplit-verse/assets/view-pine.png",
-      "file": "assets/view-pine.png"
+      "url": "/games-live/lamplit-verse/assets/view-pine.jpg",
+      "file": "assets/view-pine.jpg"
     },
     {
       "id": "host-pine",
@@ -990,8 +990,8 @@
       "kind": "sprite2d",
       "label": "更深藏灯楼窗景",
       "prompt": "残灯照着楼窗，远方天际泛白。",
-      "url": "/games-live/lamplit-verse/assets/view-dawn.png",
-      "file": "assets/view-dawn.png"
+      "url": "/games-live/lamplit-verse/assets/view-dawn.jpg",
+      "file": "assets/view-dawn.jpg"
     },
     {
       "id": "host-dawn",
@@ -1246,8 +1246,8 @@
       "label": "雅集窗景通用原画",
       "kind": "sprite2d",
       "prompt": "雅集窗景的通用原画。苔汊灯案，宣纸水墨、矿物色和细金线。",
-      "url": "/games-live/lamplit-verse/assets/view-reed.png",
-      "file": "assets/view-reed.png"
+      "url": "/games-live/lamplit-verse/assets/view-reed.jpg",
+      "file": "assets/view-reed.jpg"
     },
     {
       "id": "host",

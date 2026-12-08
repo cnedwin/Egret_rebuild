@@ -781,8 +781,8 @@
       "label": "蓝布营业历",
       "prompt": "绣花蓝布装订的米色营业历。",
       "kind": "sprite2d",
-      "url": "/games-live/lantern-bay-market/assets/calendar-paper.png",
-      "file": "assets/calendar-paper.png"
+      "url": "/games-live/lantern-bay-market/assets/calendar-paper.jpg",
+      "file": "assets/calendar-paper.jpg"
     },
     {
       "id": "finale-frame",

@@ -19,5 +19,5 @@ test('渡口、六岸守关者、操作键与十八折剑谱均能从内容清�
         ...tables.swordForms.rows.map(({art}) => art),
         ...tables.touchButtons.rows.map(({id}) => 'key-' + id)
     ];
-    for (const id of ids) assert.equal(slots.get(id), 'assets/' + id + '.png', id);
+    for (const id of ids) assert.match(slots.get(id) ?? '', new RegExp('^assets/' + id + '\\.(?:png|jpg)$'), id);
 });
