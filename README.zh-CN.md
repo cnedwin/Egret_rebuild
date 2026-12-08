@@ -4,11 +4,11 @@
 
 **白鹭引擎是面向开发者与 AI 编码 Agent 的开源 TypeScript 游戏引擎，支持 2D、复杂 UI、动画和实时 3D。** 使用 WebGPU 或 WebGL2 创作浏览器游戏，并通过白鹭原生打包方案 Egret Runtime SDK（RSDK），将符合支持范围的游戏发布为移动端原生应用。
 
-[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 1.0.3 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate 1.0.2](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
+[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [Egret Wing](Wing/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
 
 [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [公共 npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-> **最新稳定发行：** [白鹭引擎 7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6) 与独立版本 [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 在 GitHub 正式发行，全量升级的一体化迁移工具 [Egret Migrate 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.2) 于 2026年12月2日（UTC）从 [源码提交 `9379ddcf`](https://github.com/cnedwin/Egret_rebuild/commit/9379ddcfbb54a6c8b7335bb48af120e3ff6fe2ae) 正式发行（此前 [1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.1) 仍保留可获取）。17 项引擎发行附件、10 项 RSDK 套件与包归档附件、5 项 Egret Migrate 1.0.2 附件（含面向 Codex、Claude Code 与 WorkBuddy 的便携技能包 `egret-migrate-skill-1.0.2.zip`）均已完成校验，且 GitHub Packages 全部四个包（`@cnedwin/egret-browser@7.0.6`、`@cnedwin/egret-rsdk@1.0.3`、`@cnedwin/egret-rsdk-build-tools@1.0.3` 与 `@cnedwin/egret-migrate@1.0.2`）均已通过官方空工程安装验证。配套的 10 个公共 npm 归档（`@egret/*@7.0.6`、`@egret/rsdk*@1.0.3` 与 `@egret/migrate@1.0.2`）已完成清单摘要核对并待维护者登录发布；在公共 npm 完成发布前，[白鹭引擎 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)（`53938274`）与 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2)（`71c28af3`）继续作为 2026年12月1日（UTC）已核验的 `latest` 公共 npm 发行版提供，更早的 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 和 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 仍可获取。主干可能包含后续开发，不等同于固定发行产物。
+> 从 GitHub Releases 下载最新稳定版白鹭引擎。公共 npm 与 GitHub Packages 独立发布，可运行 `npm view @egret/engine dist-tags.latest` 查询公共 npm 的当前稳定版。[最新引擎下载](https://github.com/cnedwin/Egret_rebuild/releases/latest) · [发行说明与安装](knowledge-base/Cns/docs/release-archives.md)
 
 ## 创始人寄语
 
@@ -22,7 +22,7 @@
 - **3D 与混合场景。** 浏览器 World3D 支持网格与骨骼 glTF／GLB 模型、PBR 材质、灯光、阴影、实例化、粒子及后处理，叠加 2D UI。通过 [`play3d`](knowledge-base/Cns/docs/play3d.md) 上手。
 - **AI 辅助创作。** 结构化 [Agent 指南](llms.txt)、API 示例和玩法验证工具，帮助编码 Agent 构建、启动和迭代可玩的游戏。一体化可视化创作平台仍是后续产品目标。
 - **移动原生游戏。** RSDK 使用独立脚本宿主和原生渲染，复用工程、资源和生命周期契约。[各平台状态](knowledge-base/Cns/docs/runtime-sdk.md) 明确已实现的配置及能力边界。
-- **维护白鹭 5 老项目。** [Egret Migrate 1.0.2](tools/egret-migrate/README.zh-CN.md) 提供面向 Codex、Claude Code 与 WorkBuddy 的一体化迁移 CLI、AI 编码 Agent 技能包、零配置 `doctor`、免编译器单遍 `gap-report`、完整白鹭 5→7 API/EUI/龙骨/粒子/位图字体/TS 转译桥接与 `upgrade` 体验合成预设，可将受支持的旧版 Web 2D 游戏自动转换、验证并升级为白鹭 7 产品，或选择原生打包路径。部分 5.3 游戏可保留原引擎模块在 Android 运行，并非任意旧游戏均兼容。
+- **维护白鹭 5 老项目。** [Egret Migrate](tools/egret-migrate/README.zh-CN.md) 提供面向 Codex、Claude Code 与 WorkBuddy 的一体化迁移 CLI、AI 编码 Agent 技能包、零配置 `doctor`、免编译器单遍 `gap-report`、完整白鹭 5→7 API/EUI/龙骨/粒子/位图字体/TS 转译桥接与 `upgrade` 体验合成预设，可将受支持的旧版 Web 2D 游戏自动转换、验证并升级为白鹭 7 产品，或选择原生打包路径。部分 5.3 游戏可保留原引擎模块在 Android 运行，并非任意旧游戏均兼容。
 
 可访问[游戏展示站](https://cnedwin.github.io/PortedGamesEgret/)和[游戏源码仓库](https://github.com/cnedwin/PortedGamesEgret)，直观体验这些能力。
 
@@ -63,12 +63,12 @@ pnpm example:browser
 
 ## 白鹭原生打包方案 RSDK
 
-RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 1.0.3 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
+RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
 
-从 GitHub Packages（`@cnedwin/egret-rsdk-build-tools@1.0.3`）或公共 npm（`@egret/rsdk-build-tools@1.0.3`，当前已核验 `latest` 为 `1.0.2`）安装独立打包工具：
+从公共 npm 安装当前版本的独立打包工具。要使用 GitHub Packages 或指定版本，请参阅构建指南。
 
 ```sh
-npm install --save-exact @egret/rsdk-build-tools@1.0.3
+npm install --save-exact @egret/rsdk-build-tools
 npx --no-install egret-rsdk list
 ```
 
@@ -80,7 +80,7 @@ npx --no-install egret-rsdk list
 | iOS | JavaScriptCore、Rust 与 Metal；Xcode 导出、`AVAudioPlayer` 压缩音频播放及开发签名 App。已有适配版《风雪山神庙》和高级 2D 控件实体 iPhone 证据。 | [iOS 构建指南](runtime-sdk/ios/README.zh-CN.md) |
 | HarmonyOS | 原生 JSVM、Rust／GLES3、`OH_AVCodec` 压缩音频硬解、`OH_NativeVSync` 与 DevEco HAP 导出。已签名 HAP 在 Pura 70 Ultra 运行适配版《风雪山神庙》及《灯影·闹天宫》三幕开场。 | [鸿蒙构建指南](runtime-sdk/harmonyos/README.zh-CN.md) |
 
-RSDK 1.0.3 源码包含 JNI／C ABI／N-API 全边界 `catch_unwind` 异常隔离、16 MiB 有界 HTTP／WebSocket 载荷、鸿蒙压缩音频与硬件帧同步、World3D 持久动态实例 VBO、可选 JS Inspector 调试钩子、共享游戏入口、PBR 与阴影、环境光照、反射、原生复杂 UI、图层缓存和后处理；Android 还包含有界离屏绘图、独立的游戏音频暂停及可选自适应原生渲染。部分路径已在 Windows、Fold7 实测，iOS 模拟器、Apple Metal 验证及其他平台构建与实体设备验收分别记录。浏览器仍覆盖更广的 API，不承诺任意 Web 游戏无需调整即可原生打包。统一游戏入口（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）与实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）已交付有界实现，完整设备和游戏范围的验收仍开放；应用商店发布与覆盖所有机型也未获得证明。[原生核心能力与证据](knowledge-base/Cns/docs/rsdk-native-full-runtime.md) · [原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [核心进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
+RSDK 1.0.3 已包含 JNI／C ABI／N-API 全边界 `catch_unwind` 异常隔离、16 MiB 有界 HTTP／WebSocket 载荷、鸿蒙压缩音频与硬件帧同步、World3D 持久动态实例 VBO、可选 JS Inspector 调试钩子、共享游戏入口、PBR 与阴影、环境光照、反射、原生复杂 UI、图层缓存和后处理；Android 还包含有界离屏绘图、独立的游戏音频暂停及可选自适应原生渲染。部分路径已在 Windows、Fold7 实测，iOS 模拟器、Apple Metal 验证及其他平台构建与实体设备验收分别记录。浏览器仍覆盖更广的 API，不承诺任意 Web 游戏无需调整即可原生打包。统一游戏入口（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）与实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）已交付有界实现，完整设备和游戏范围的验收仍开放；应用商店发布与覆盖所有机型也未获得证明。[原生核心能力与证据](knowledge-base/Cns/docs/rsdk-native-full-runtime.md) · [原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [核心进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
 
 ## 文档与社区
 
