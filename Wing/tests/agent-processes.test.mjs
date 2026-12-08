@@ -171,3 +171,55 @@ test("a program an agent left in the game's folder ends with its turn, and the f
     'the folder was moved'
   );
 });
+
+/**
+ * A PowerShell that raises the box Windows shows for a program that crashed, with its OK button, and prints the answer
+ * (`response=6` for OK). Its error mode is cleared first, as a program in Codex's unelevated sandbox has it: a box
+ * there showed on the creator's desktop although the job tells Windows to end a crashed program without one.
+ */
+const RAISE_ERROR_BOX = `Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WingErrorBox {
+    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+    [DllImport("ntdll.dll")] static extern int NtRaiseHardError(uint status, uint count, uint mask, IntPtr parameters, uint options, out uint response);
+    public static string Raise() {
+        SetErrorMode(0);
+        uint response;
+        NtRaiseHardError(0x80000003, 0, 0, IntPtr.Zero, 1, out response);
+        return "response=" + response;
+    }
+}
+"@
+[WingErrorBox]::Raise()`;
+
+test("the error box of a program in the agent's job is answered, and the program goes on to its end", {
+  skip: !windows && 'Windows shows such a box for a program that crashed'
+}, async () => {
+  const helper = await agentJobHelper();
+  const powershell = path.join(
+    process.env.SystemRoot || 'C:\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe'
+  );
+  const encoded = Buffer.from(RAISE_ERROR_BOX, 'utf16le').toString('base64');
+  const child = spawn(helper, [powershell, '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true
+  });
+  let said = '';
+  child.stdout.on('data', chunk => (said += chunk));
+  const ended = await new Promise(resolve => {
+    const timer = setTimeout(() => resolve(false), 20_000);
+    child.on('exit', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+  if (!ended) child.kill();
+  assert.ok(ended, 'the program waited on its error box');
+  // OK pressed (6); where Windows shows no box, as without a desktop, the call returns at once (0).
+  assert.match(said, /response=(6|0)\b/);
+});

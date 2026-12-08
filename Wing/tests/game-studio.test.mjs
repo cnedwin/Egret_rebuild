@@ -36,6 +36,7 @@ import {
   slotProblems,
   stripByteOrderMarks,
   STOP_WHAT_YOU_START,
+  USE_THE_LENT_BROWSER,
   studioTask,
   STUDIO_DIR,
   STUDIO_MAX_MILESTONES
@@ -205,6 +206,8 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.match(task, /`design\.md`: the game's design\. It stays with the game/);
   // A server the agent leaves running locks the folder Wing moves into place.
   assert.ok(task.includes(STOP_WHAT_YOU_START));
+  // A browser the agent starts itself cannot start in its sandbox: it sees the game in the one Wing lends it.
+  assert.ok(task.includes(USE_THE_LENT_BROWSER));
   assert.match(task, /\.wing\/studio\/references\/reference-1\.png/);
   assert.ok(fs.existsSync(path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')));
   assert.deepEqual(prepared.references, [path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')]);

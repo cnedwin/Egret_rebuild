@@ -25,7 +25,8 @@ import {
   milestonePrompt,
   runStudio,
   studioEditTask,
-  studioTask
+  studioTask,
+  USE_THE_LENT_BROWSER
 } from '../server/game-studio.mjs';
 import { findOriginalityHits, originalityHits, originalityLines } from '../server/originality.mjs';
 import { studioEditReply } from '../server/studio-replies.mjs';
@@ -469,6 +470,8 @@ test('the task asks for scratch work in .wing/scratch/, original words and, at t
   assert.match(task, /Wing looks for those of Balatro, Angry Birds, Pokémon, .*Fortnite/s);
   const edit = studioEditTask({ request: '加一个商店' });
   assert.ok(edit.includes(SCRATCH_RULE));
+  // An edit sees the game in the browser Wing lends, as a new game does.
+  assert.ok(edit.includes(USE_THE_LENT_BROWSER));
   assert.match(edit, /## Its own names and words/);
   const plan = {
     milestones: [
