@@ -400,7 +400,7 @@ Wing 的模板标准把游戏的内容和名字放在数据表里，用 `wing.ta
 
 ### 画面的生命周期
 
-每次切换画面（`wing.scenes.goto`）、切换语言和重启，Wing 都会把整个游戏重新布置一遍：引擎的重启会拿走游戏通过 `game` 做出的东西，停掉它的定时器、补间、音乐和 `sfx.loop` 声音，然后在同一个游戏对象上再运行一次游戏的 `setup`。各个模板发现了重启留下的东西，并各自绕开了它；现在这些东西在它们产生的地方就被清理（`public/runtime/wing-sdk.mjs`、`packages/engine/web/world3d/BrowserPlay3D.ts`、`packages/engine/web/play/playTouch.ts`）：
+每次切换画面（`wing.scenes.goto`）、切换语言和重启，Wing 都会把整个游戏重新布置一遍：引擎的重启会拿走游戏通过 `game` 做出的东西，停掉它的定时器、补间、音乐和 `sfx.loop` 声音，Wing 会结束音效槽位代替它们播放的循环和音乐（见[资产槽位](#7-资产槽位)），然后在同一个游戏对象上再运行一次游戏的 `setup`。这里不会把同一个声音再停一次。各个模板发现了重启留下的东西，并各自绕开了它；现在这些东西在它们产生的地方就被清理（`public/runtime/wing-sdk.mjs`、`packages/engine/web/world3d/BrowserPlay3D.ts`、`packages/engine/web/play/playTouch.ts`）：
 
 - **3D 世界。** 引擎的 3D 重启会拿走 `game.box`、`game.add`、`game.lamp` 做出的物体，却留下游戏自己加进 `game.scene` 的一切：此前 Kitewake 比赛结束后车库里还能看到赛道，比赛中途切换语言会把世界画两遍。现在重启会把这些节点全部移出场景，就像 2D 的重启会清空它的各层：只留下相机、天光、天气和碎块。这些节点不会被释放，它们的几何和材质仍归游戏。
 - **画面的作用域。** `wing.scenes.scope` 是当前画面的引擎作用域：交给它的东西会被释放、它的 `signal` 会中止，时机是玩家离开这个画面或 Wing 重新布置它的时候，在重启拿走画面里的东西之前。画面把它在引擎之外启动的东西交给它（自己的音乐、页面的定时器、监听器）；`wing.settings.onChange`、`wing.onTune` 和 `wing.onTable` 都接受它的 signal。`game.scope` 的寿命和整个游戏一样长；此前 Kitewake 把自己的音乐交给了它，音乐在下一个画面下面一直响。
