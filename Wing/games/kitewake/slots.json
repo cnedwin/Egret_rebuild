@@ -266,13 +266,13 @@
     },
     {
       "id": "sfx-reed",
-      "label": "苇囊送风",
+      "label": "苇息囊送风",
       "kind": "audio_sfx",
       "sounds": [
         "silk-reed"
       ],
       "url": null,
-      "prompt": "苇囊送风"
+      "prompt": "苇息囊送风"
     },
     {
       "id": "sfx-bobbin",
