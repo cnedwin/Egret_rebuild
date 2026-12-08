@@ -312,7 +312,8 @@ function createWingShell(deps) {
     untranslated: new Set(),
     saves: 0,
     loads: 0,
-    frontItems: []
+    frontItems: [],
+    creditsTitle: ''
   };
   // The colours of Wing's own screens, and of the words on them, which `wing.ui.theme` sets from the game's tokens.
   let theme = { panel: 0x172033, accent: 0x2f7dd1, onAccent: 0xffffff, onPanel: 0xffffff };
@@ -321,6 +322,9 @@ function createWingShell(deps) {
   let settingsView = null;
   let creditsView = null;
   let pauseItems = [];
+  // What the screen shown now asks of Escape and a pad's Start before Wing's pause menu: each closes something of the
+  // game's own, such as a sheet or a map, and says so. The newest is asked first.
+  const backs = [];
 
   const game = () => runtime.rawGame;
   const words = key => SHELL_WORDS[values.language]?.[key] ?? SHELL_WORDS.zh[key] ?? key;
@@ -530,11 +534,29 @@ function createWingShell(deps) {
     get paused() {
       return Boolean(pauseView);
     },
+    /**
+     * The game's own items, up to four. One marked `leave: true` is the game's own way back to its title, saving as
+     * it goes: Wing then leaves out its own Title screen, which leaves without saving.
+     */
     items(list = []) {
       pauseItems = (Array.isArray(list) ? list : [])
         .filter(item => item && typeof item.tap === 'function' && item.text)
         .slice(0, 4)
-        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap }));
+        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap, leave: item.leave === true }));
+    },
+    /**
+     * What Escape and a pad's Start do first on the screen shown now: `handler` closes something of the game's own (a
+     * sheet, a map, a card held up) and returns true, and Wing's pause menu opens only when every handler returns
+     * false. The screen's handlers end with it; the function returned ends this one sooner.
+     */
+    back(handler) {
+      if (typeof handler !== 'function') return () => {};
+      const entry = { handler };
+      backs.push(entry);
+      return () => {
+        const at = backs.indexOf(entry);
+        if (at >= 0) backs.splice(at, 1);
+      };
     },
     open() {
       const g = game();
@@ -544,7 +566,7 @@ function createWingShell(deps) {
       const close = () => pause.close();
       const leave = firstScene();
       const current = deps.scenes?.()?.current;
-      const showLeave = Boolean(leave && current && current !== leave);
+      const showLeave = Boolean(leave && current && current !== leave) && !pauseItems.some(item => item.leave);
       const buttons = [
         {
           type: 'button',
@@ -693,12 +715,23 @@ function createWingShell(deps) {
     return true;
   }
 
+  /**
+   * The game's name in the language shown now: its name in that language from `release.json` (or the `title` row of
+   * its strings), else the title it was made under. An English credits screen had shown the Chinese title.
+   */
+  function gameTitle() {
+    const named = boot.names && typeof boot.names === 'object' ? boot.names[values.language] : null;
+    if (typeof named === 'string' && named.trim()) return named.trim();
+    return boot.title ? String(boot.title) : '';
+  }
+
   /** The people and tools that made the game: the `credits` table's rows, the art's makers, the engine. */
   function openCredits() {
     const g = game();
     if (!g || creditsView || typeof g.show !== 'function') return false;
     const wasPaused = holdGame();
     report.creditsOpened += 1;
+    report.creditsTitle = gameTitle();
     const table = tables.credits;
     const rows = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
       .filter(row => row && (row.name || row.role))
@@ -720,7 +753,7 @@ function createWingShell(deps) {
           {
             type: 'text',
             name: 'heading',
-            text: boot.title ? String(boot.title) : words('credits'),
+            text: gameTitle() || words('credits'),
             size: 26,
             bold: true,
             align: 'center',
@@ -819,9 +852,20 @@ function createWingShell(deps) {
       },
       set: setSettings,
       open: () => openSettings(),
-      onChange(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
+      /**
+       * Told after each change. Each call is a listener of its own, ended by the function returned or by `signal`,
+       * such as the signal of the screen's scope (`wing.scenes.scope.signal`) for a listener of one screen.
+       */
+      onChange(listener, { signal } = {}) {
+        if (typeof listener !== 'function' || signal?.aborted) return () => {};
+        const entry = (next, change) => listener(next, change);
+        listeners.add(entry);
+        const stop = () => {
+          listeners.delete(entry);
+          signal?.removeEventListener?.('abort', stop);
+        };
+        signal?.addEventListener?.('abort', stop, { once: true });
+        return stop;
       }
     },
     text,
@@ -852,12 +896,41 @@ function createWingShell(deps) {
       }
       front(g);
     },
-    /** Each frame, before the game's update: Escape or a pad's Start opens the pause menu. */
+    /**
+     * Each frame, before the game's update: Escape or a pad's Start goes first to what the screen gave `pause.back`,
+     * then opens the pause menu, unless a question, a box of words or a modal view of the game's own is open, whose
+     * key it is.
+     */
     watch(g) {
       if (deps.autoplay || !g?.keys || pauseView || settingsView || creditsView || g.asking) return;
+      let pressed = false;
       try {
-        if (g.keys.pressed('escape', 'pad:start') && pausable()) pause.open();
+        pressed = g.keys.pressed('escape', 'pad:start');
       } catch {}
+      if (!pressed) return;
+      for (const entry of [...backs].reverse()) {
+        try {
+          if (entry.handler() === true) return;
+        } catch (error) {
+          runtime.errors?.push(String(error?.message || error));
+          return;
+        }
+      }
+      if (deps.modalOpen?.()) return;
+      if (pausable()) pause.open();
+    },
+    /**
+     * A screen begins: what the screen before it gave the pause menu ends with it (its items, its handlers of Escape,
+     * a pause turned off while an overlay was open), and Wing's own screens, which the restart took away, are closed.
+     */
+    beginScreen() {
+      pauseItems = [];
+      backs.length = 0;
+      pause.enabled = true;
+      pauseView = null;
+      settingsView = null;
+      creditsView = null;
+      runtime.shellPaused = false;
     },
     get blocking() {
       return Boolean(pauseView || settingsView || creditsView);
@@ -876,6 +949,9 @@ function createWingShell(deps) {
         loads: report.loads,
         slots: progress.list().map(entry => entry.slot),
         frontItems: [...report.frontItems],
+        pauseItems: pauseItems.map(item => (item.leave ? `${item.text} (leave)` : item.text)),
+        backHandlers: backs.length,
+        creditsTitle: report.creditsTitle,
         language: values.language,
         problems: [...problems]
       };
@@ -1406,8 +1482,131 @@ function createWingController(mode, initialConfig, kit = null) {
     loadGltf: null,
     /** The engine's mixer and skeleton, to play the clips a slot's model carries on each copy of it. */
     AnimationMixer3D: null,
-    Skeleton3D: null
+    Skeleton3D: null,
+    /** How many times the game has been set up: each change of screen, change of language and restart is one. */
+    round: 0
   };
+
+  // =========================================================================
+  // THE LIFE OF A SCREEN. Wing sets the whole game up again for every change of screen (`wing.scenes.goto`), every
+  // change of language and every restart: the engine's restart takes away what the game made through `game`, and its
+  // setup runs again on the same game. What the engine cannot see is ended here: what the game gave the screen's
+  // scope, the pause menu's items and handlers of the screen before, pictures still loading for it, and the game's
+  // wrappers of its own methods, which each setup would otherwise wrap again.
+  // =========================================================================
+
+  /** The scope of the screen shown now (`wing.scenes.scope`), ended when the player leaves it or it is set up again. */
+  let screenScope = null;
+  /** Whether the setup of the screen shown now has finished; until it has, a restart joins it rather than ending it. */
+  let screenSetUp = false;
+  /** The modal views the game has open of its own (`game.show` with `modal: true`): Escape is theirs. */
+  const gameModals = new Set();
+  /** The methods of each game as the engine made them, by name. */
+  const madeMethods = new WeakMap();
+
+  /** The game's methods as the engine made them, its own and those it inherits, read before its first setup. */
+  function engineMethods(g) {
+    let found = madeMethods.get(g);
+    if (found) return found;
+    found = new Map();
+    for (let at = g; at && at !== Object.prototype; at = Object.getPrototypeOf(at)) {
+      for (const key of Object.getOwnPropertyNames(at)) {
+        if (found.has(key) || key === 'constructor') continue;
+        const property = Object.getOwnPropertyDescriptor(at, key);
+        if (property && typeof property.value === 'function') found.set(key, property.value);
+      }
+    }
+    madeMethods.set(g, found);
+    return found;
+  }
+
+  function endScreenScope() {
+    const scope = screenScope;
+    screenScope = null;
+    if (!scope || scope.state !== 'open') return;
+    try {
+      scope.dispose();
+    } catch (error) {
+      runtime.errors.push(String(error?.message || error));
+    }
+  }
+
+  /**
+   * Ends the screen shown now, before a restart takes its things away, so that what the game gave its scope ends
+   * while the screen's things are still there to take down. A restart that joins a setup still running ends nothing.
+   */
+  function endScreen() {
+    if (screenSetUp) endScreenScope();
+  }
+
+  /** Sets the game up again for another screen, the screen shown now ended first. */
+  function restartGame() {
+    endScreen();
+    return runtime.rawGame.restart();
+  }
+
+  /**
+   * A setup begins, after the engine's restart has taken away what the game made through `game`: whatever of the
+   * screen before is left ends now, the new screen gets its scope, and Wing's pause menu forgets the screen before.
+   */
+  function beginRound(g) {
+    runtime.round += 1;
+    screenSetUp = false;
+    engineMethods(g);
+    endScreenScope();
+    try {
+      screenScope = typeof g?.engine?.createScope === 'function' ? g.engine.createScope() : null;
+    } catch {
+      screenScope = null;
+    }
+    gameModals.clear();
+    shell.beginScreen();
+  }
+
+  /** The setup of the screen has finished: its methods are the game's own again for whoever reads them. */
+  function finishRound() {
+    screenSetUp = true;
+  }
+
+  /** Whether a modal view of the game's own is open now. */
+  function gameModalOpen() {
+    for (const view of gameModals) {
+      try {
+        if (view.visible !== false) return true;
+      } catch {}
+      gameModals.delete(view);
+    }
+    return false;
+  }
+
+  /** Notes a modal view the game opened, until it is closed. */
+  function noteModal(view) {
+    if (!view || typeof view !== 'object') return view;
+    gameModals.add(view);
+    for (const end of ['close', 'dispose']) {
+      const original = view[end];
+      if (typeof original !== 'function') continue;
+      try {
+        view[end] = function (...args) {
+          gameModals.delete(view);
+          return original.apply(this, args);
+        };
+      } catch {}
+    }
+    return view;
+  }
+
+  /**
+   * A sprite on no layer, given for a picture whose screen ended while it loaded: the code of the screen that asked
+   * for it goes on without error, and nothing of it lands on the screen shown now. Null where the bundle has none.
+   */
+  function offStage() {
+    try {
+      return typeof kit?.Sprite === 'function' ? new kit.Sprite() : null;
+    } catch {
+      return null;
+    }
+  }
 
   let thumbCanvas = null;
   let thumbCtx = null;
@@ -1955,6 +2154,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const holder = slotHolders.get(slotId);
     const g = runtime.rawGame;
     if (!holder || !g) return;
+    const asked = runtime.round;
 
     const clearMountedVisuals = () => {
       if (holder.imageSprite) {
@@ -2118,6 +2318,8 @@ function createWingController(mode, initialConfig, kit = null) {
       if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
       postToWorkbench('slot-applied', { slotId: source, url });
     } catch (err) {
+      // A slot whose screen ended while its file loaded is not shown, and that is no fault of its file.
+      if (runtime.round !== asked) return;
       runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
     }
   }
@@ -2981,6 +3183,7 @@ function createWingController(mode, initialConfig, kit = null) {
     scenes: () => wing.scenes,
     sceneAllows: id => sceneDefs.get(id)?.pause !== false,
     sceneFront: id => sceneDefs.get(id)?.front || null,
+    modalOpen: gameModalOpen,
     wing: () => wing,
     onVolumes(values) {
       shellVolumes.music = values.music;
@@ -3550,7 +3753,7 @@ function createWingController(mode, initialConfig, kit = null) {
         });
         if (runtime.rawGame && !runtime.replaying) {
           const setups = sceneSetups;
-          await runtime.rawGame.restart();
+          await restartGame();
           forgetEnded();
           if (activeSceneId !== nextSceneId) return;
           // A game that sets its screens up without `start` shows this one now.
@@ -3561,7 +3764,7 @@ function createWingController(mode, initialConfig, kit = null) {
           else if (readySceneId !== nextSceneId && !sceneRetried) {
             sceneRetried = true;
             try {
-              await runtime.rawGame.restart();
+              await restartGame();
             } finally {
               sceneRetried = false;
             }
@@ -3581,6 +3784,20 @@ function createWingController(mode, initialConfig, kit = null) {
       },
       get current() {
         return activeSceneId;
+      },
+      /**
+       * The scope of the screen shown now, an engine scope: what is given to it with `use` is disposed, and its
+       * `signal` aborts, when the player leaves the screen or Wing sets it up again (a change of language, a restart),
+       * before the screen's things are taken away. Music, timers and listeners a screen starts outside the engine end
+       * with it so; `game.scope` lasts as long as the whole game.
+       */
+      get scope() {
+        if (!screenScope && runtime.rawGame) {
+          try {
+            screenScope = runtime.rawGame.engine?.createScope?.() ?? null;
+          } catch {}
+        }
+        return screenScope;
       },
       list() {
         return Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon }));
@@ -4112,7 +4329,14 @@ function createWingController(mode, initialConfig, kit = null) {
       rawGame.sfx.play.__wingSfx = true;
     }
 
+    // The setup this game is handed to, and the methods it has set on the game since it began.
+    const round = runtime.round;
+    const written = new Set();
     const wrapped = new Proxy(rawGame, {
+      set(target, prop, value) {
+        written.add(prop);
+        return Reflect.set(target, prop, value);
+      },
       get(target, prop) {
         if (Object.hasOwn(FEEL_CALLS, prop) && typeof target[prop] === 'function') {
           return (...args) => {
@@ -4127,16 +4351,29 @@ function createWingController(mode, initialConfig, kit = null) {
         }
         if (prop === 'image' && typeof target.image === 'function') {
           // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
-          // that cannot be read stands as a plain box and is reported, rather than stopping the whole game.
+          // that cannot be read stands as a plain box and is reported, rather than stopping the whole game. A picture
+          // whose screen ended while it loaded is no fault of the game's: the engine refuses to place it, and Wing
+          // had put the plain box in its place on the next screen and reported it.
           return async (url, options = {}) => {
             feel.images += 1;
+            const asked = runtime.round;
             const address =
               typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
                 ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
                 : url;
             try {
-              return await target.image(address, options);
+              const picture = await target.image(address, options);
+              if (runtime.round === asked) return picture;
+              try {
+                target.remove(picture);
+              } catch {}
+              return offStage() ?? picture;
             } catch (error) {
+              if (runtime.round !== asked) {
+                const none = offStage();
+                if (none) return none;
+                throw error;
+              }
               const message = `图片读取失败：${url}（${String(error?.message || error).split('\n')[0]}）`;
               runtime.errors.push(message);
               console.error(message);
@@ -4298,11 +4535,28 @@ function createWingController(mode, initialConfig, kit = null) {
             if (!runtime.replaying) {
               runtime.currentRunInputs = [];
             }
+            endScreen();
             return target.restart();
           };
         }
         const v = target[prop];
-        return typeof v === 'function' ? v.bind(target) : v;
+        if (typeof v !== 'function') return v;
+        // Each setup runs again on the same game, so a setup that wraps one of its methods, as a game that lays out
+        // Wing's screens wraps `game.show`, had wrapped the wrapper of the setup before it, once more every screen:
+        // The Last Fogbell's credits were laid out twice and lost their lines. While a setup runs, a method it has
+        // not set yet is read as the engine made it for wrapping, and called as the game last set it.
+        const made = engineMethods(target).get(prop);
+        let method = v.bind(target);
+        if (!screenSetUp && runtime.round === round && !written.has(prop) && made && made !== v) {
+          const held = v;
+          method = (...args) => (written.has(prop) ? made : held).apply(target, args);
+        }
+        if (prop !== 'show') return method;
+        // A modal view of the game's own has Escape, rather than Wing's pause menu.
+        return (view, options) => {
+          const shown = method(view, options);
+          return view?.modal === true ? noteModal(shown) : shown;
+        };
       }
     });
 
@@ -4731,6 +4985,8 @@ function createWingController(mode, initialConfig, kit = null) {
     wing,
     cleanupJuiceOverlays,
     spawnSavedLevelProps,
+    beginRound,
+    finishRound,
     instrumentGame,
     stepInstrumentation,
     getEntityScreenBoxes,
@@ -4776,12 +5032,12 @@ function createWingController(mode, initialConfig, kit = null) {
         wing.save.add(k, Number(v) || 0, 0);
       }
       if (runtime.rawGame && activeSceneId === 'camp') {
-        await runtime.rawGame.restart();
+        await restartGame();
       }
     },
     async resetSave() {
       wing.save.reset();
-      if (runtime.rawGame) await runtime.rawGame.restart();
+      if (runtime.rawGame) await restartGame();
     },
     setLowEndSim(enabled) {
       runtime.lowEndSim = Boolean(enabled);
@@ -4907,7 +5163,7 @@ function createWingController(mode, initialConfig, kit = null) {
       layout.props = [];
       layout.uiWidgets = [];
       postToWorkbench('layout-changed', { layout: { overrides: {}, props: [], uiWidgets: [] }, boxes: [] });
-      if (runtime.rawGame) await runtime.rawGame.restart();
+      if (runtime.rawGame) await restartGame();
     },
     getLayout() {
       return JSON.parse(JSON.stringify(layout));
@@ -4965,7 +5221,7 @@ function createWingController(mode, initialConfig, kit = null) {
       runtime.pausedByStudio = false;
       followStudioPause();
       if (runtime.rawGame.paused) runtime.rawGame.resume();
-      await runtime.rawGame.restart();
+      await restartGame();
       postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
     },
     async runAutomatedAudit(stepCallback) {
@@ -5050,7 +5306,7 @@ function createWingController(mode, initialConfig, kit = null) {
       followStudioPause();
       try {
         for (const p of personas) {
-          await runtime.rawGame.restart();
+          await restartGame();
           runtime.events = [];
           const initialSnap = JSON.stringify(runtime.latestState);
           let stateChanges = 0;
@@ -5080,7 +5336,7 @@ function createWingController(mode, initialConfig, kit = null) {
         activeSceneId = savedScene;
         runtime.inputInterceptor.clearSynthetic();
         runtime.currentRunInputs = savedInputs;
-        await runtime.rawGame.restart();
+        await restartGame();
         runtime.pausedByStudio = wasStudioPaused;
         followStudioPause();
       }
@@ -5185,6 +5441,7 @@ export async function wingPlay(options) {
       if (options.onWarning) options.onWarning(warn);
     },
     async setup(g) {
+      ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
       ctrl.runtime.events = [];
       ctrl.runtime.latestEvent = null;
@@ -5193,6 +5450,7 @@ export async function wingPlay(options) {
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
       ctrl.spawnSavedLevelProps();
       ctrl.shell.afterSetup(g, { pauseButton });
+      ctrl.finishRound();
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
@@ -5287,6 +5545,7 @@ export async function wingPlay3d(options) {
       if (options.onError) options.onError(err);
     },
     async setup(g) {
+      ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
       ctrl.runtime.events = [];
       ctrl.runtime.latestEvent = null;
@@ -5294,6 +5553,7 @@ export async function wingPlay3d(options) {
       ctrl.runtime.wrappedGame = wrappedGame;
       if (userSetup) await userSetup(wrappedGame, ctrl.wing);
       ctrl.shell.afterSetup(g, { pauseButton });
+      ctrl.finishRound();
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;

@@ -548,7 +548,10 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. design.md's
   \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
 - **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
-  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`
+  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the screen's own choices, such as 保存. Mark the one that
+  saves and goes back to the title \`leave: true\`, and Wing leaves out its own way back, which does not save. A screen
+  with an overlay of its own (a sheet, a map) gives \`wing.pause.back(() => { if (!open) return false; close(); return
+  true; })\`, and Escape closes the overlay first; a modal \`game.show\` view has Escape already. Give \`wingPlay\`
   \`pauseButton: true\` so a phone can pause.
 - **Saves.** A game longer than one sitting saves with \`wing.progress.save('auto', state)\` at the moments a player
   expects (a turn, a level, a day), and continues with \`wing.progress.load('auto')\`. When its state changes shape,
@@ -576,6 +579,13 @@ const HOOKS_SECTION = `## Wing's hooks
 thing attacks, is hit, dies, jumps or cheers, \`wing.tag(node, { id, label, role, tunableKeys })\` for what the creator
 may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
 \`wing.emitEvent('hit' | 'miss' | 'win' | 'fail' | 'milestone', label)\` at its moments.
+
+Wing sets the whole game up again for every screen (\`wing.scenes.goto\`), language and restart: \`setup\` runs again, and
+what the screen made through \`game\` goes with it, its timers, tweens, music and \`sfx.loop\` sounds, and the nodes it
+added to \`game.scene\`. Give \`wing.scenes.scope\` what a screen starts beside the engine, so that it ends with the
+screen: \`wing.scenes.scope.use({ dispose: stop })\` for its own audio or a timer of the page, and
+\`{ signal: wing.scenes.scope.signal }\` to \`wing.settings.onChange\`, \`wing.onTune\` and \`wing.onTable\` for a
+listener of the screen. \`game.scope\` lasts as long as the whole game.
 
 ## Playing itself
 

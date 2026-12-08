@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/tests/screen-life.test.mjs",
+      "originRole": "First-party Egret Wing regression, on a real stage: a change of screen leaves nothing of the screen before (3D scene nodes, loops, the screen's scope and listeners, pause items and handlers, a late picture), a setup wraps no wrapper again, Wing's panels take the input from touch keys and overlays, and the credits name the game in its language; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

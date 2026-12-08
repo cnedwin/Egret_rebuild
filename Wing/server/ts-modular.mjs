@@ -66,7 +66,8 @@ const WRITTEN_WING_DTS = new Set([
   'a6d60d5688ee8c948dc88e37a31b86f96e3b611369d011c25fb0d1f1b0acde12',
   '90522dffb359507c44b79d0223ff58233d942bd351fc5ba02167dcbcd6c317bf',
   '04c3a337ce6428dee2bcb1920f871cee5ba300ecc35bcc6661c9220048d8c50a',
-  'b01c31522056d50f66219942cc4a15f77406c40d165207e66deec15be628a4c6'
+  'b01c31522056d50f66219942cc4a15f77406c40d165207e66deec15be628a4c6',
+  '266ac40daf84192de840aa3affe5953015d7598c22a9d5bf8f60fdbbaeeb0ae7'
 ]);
 
 /** The `tsconfig.json` earlier Wing versions wrote, replaced on the same terms. */

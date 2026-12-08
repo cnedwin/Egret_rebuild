@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
-import { ICON_SLOT } from './release-kit.mjs';
+import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
@@ -483,8 +483,10 @@ function readRevision(dir, rev) {
 }
 
 /**
- * What a game's own screens need of its folder beyond its tables: its title, the language it is written in first
- * (`language` of wing.game.json, Chinese unless it says English) and who made its art, for the credits.
+ * What a game's own screens need of its folder beyond its tables: its title, its name in each language (`names`, from
+ * `release.json` or the `title` row of its strings, so that an English credits screen shows the English name), the
+ * language it is written in first (`language` of wing.game.json, Chinese unless it says English) and who made its art,
+ * for the credits.
  */
 export function bootMeta(dir, slots = []) {
   const read = name => {
@@ -507,8 +509,14 @@ export function bootMeta(dir, slots = []) {
         .filter(Boolean)
     )
   ].slice(0, 3);
+  let names = { zh: '', en: '' };
+  try {
+    const { name } = readRelease(dir);
+    names = { zh: String(name?.zh || ''), en: String(name?.en || '') };
+  } catch {}
   return {
     title: String(meta.title || game.title || ''),
+    names,
     language: game.language === 'en' || meta.language === 'en' ? 'en' : 'zh',
     artBy
   };
