@@ -14,10 +14,14 @@ import { packagedArt, lootKind } from '../data.ts';
 import { ticketTheme } from './theme.ts';
 const { palette, font, height: buttonHeight } = ticketTheme;
 export const ink = 0x091a20, gold = palette.primary, paper = palette.onSurface, muted = palette.muted, brass = 0xa07f51, mint = 0x8ed6c1;
-// Titles take a serif face. SimSun's Latin letters are monospaced, so English titles take Times New Roman.
-// The face follows the language, and every setup, which a change of language runs, sets it.
-let serifFace='SimSun';
-export function useLanguage(language:string){serifFace=language==='zh'?'SimSun':'Times New Roman';}
+// Titles take a serif face. SimSun's Latin letters are monospaced, so English titles take Times New Roman. Each is
+// followed by the faces of other systems and the browser's serif; other words take Microsoft YaHei and the sans faces
+// of other systems. The face follows the language, and every setup, which a change of language runs, sets it.
+const songFace='"SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif';
+const romanFace='"Times New Roman", "Noto Serif", serif';
+const bodyFace='"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+let serifFace=songFace;
+export function useLanguage(language:string){serifFace=language==='zh'?songFace:romanFace;}
 export function group(g: Game, parent = g.ui) { return g.sprite(undefined, parent); }
 export function plate(g: Game, x: number, y: number, w: number, h: number, color = ink, opacity = .92, parent = g.ui) {
   return g.sprite(p => p.beginFill(color, opacity).drawRect(x,y,w,h).endFill(),parent);
@@ -26,7 +30,7 @@ export function line(g: Game,x: number,y: number,w: number,parent = g.ui,color =
   return plate(g,x,y,w,1,color,.84,parent);
 }
 export function label(g: Game, value: string, x: number,y: number,size=18,color=paper,parent=g.ui,serif=false,align:'left'|'center'|'right'='left') {
-  return g.text(value,{x,y,size:Math.max(font.caption,size),color,layer:parent,align,fontFamily:serif?serifFace:'Microsoft YaHei',retainLastText:true});
+  return g.text(value,{x,y,size:Math.max(font.caption,size),color,layer:parent,align,fontFamily:serif?serifFace:bodyFace,retainLastText:true});
 }
 export function button(g: Game,w: Wing,key:string,x:number,y:number,width:number,fn:()=>void,role:NonNullable<WingUiButtonOptions['role']>='secondary',parent=g.ui,height=role==='primary'?buttonHeight.primary:buttonHeight.secondary,why='') {
   return w.ui.button(w.text(key),{x,y,width,height:Math.max(buttonHeight.secondary,height),size:role==='primary'?font.body:font.caption,disabled:!!why,why,role,layer:uiLayer(parent)},()=>{g.sfx.play('paperClick',{volume:.55});fn()});

@@ -102,7 +102,7 @@
 
 **规则与画面。** 所有输入、自动试玩和测试都经过 `rules.ts` 的 `step(state, input, dt)`，以 1/30 秒固定步推进并返回事件；一次轻点即使落在两个规则步之间，按下沿也保留到下一步（`rules.ts:273–284`）。`sim/` 和 `rules.ts` 不加载引擎的值，测试直接导入它们。规则需要的移动、寻路和射线由 `sim/geometry.ts` 回答：城区画面打开时，`nativeStreet.ts` 用引擎的物理世界、导航网格和角色控制器接管这些查询；Node 测试中没有引擎，同样的查询走同一份墙表上的纯几何（轴对齐墙体的射线求交、逐轴滑墙和拐角图寻路）。`street.ts` 只读状态和事件，把它们转成模型、灯、粒子、贴花、声音和镜头。
 
-**界面。** `scenes/theme.ts` 的 `ticketTheme` 交给 `wing.ui.theme`，颜色取自铅汐城工票。标题字体中文用宋体、英文用 Times New Roman（`scenes/paper.ts` 的 `useLanguage`），其余文字用微软雅黑。
+**界面。** `scenes/theme.ts` 的 `ticketTheme` 交给 `wing.ui.theme`，颜色取自铅汐城工票。标题字体中文用宋体、英文用 Times New Roman（`scenes/paper.ts` 的 `useLanguage`），其余文字用微软雅黑；每种都写成 CSS 字体族列表，后面接其他系统的同类字体和浏览器的衬线或无衬线字体，没有这些字体的手机仍显示同一类字体。
 
 | 令牌 | 值 |
 | --- | --- |

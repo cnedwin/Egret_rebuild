@@ -101,7 +101,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 **Saves.** `checkpoint` writes the whole state to slot `auto` when a container is opened, an item is taken or packed, a fare is paid, a ferry docks, the bell strikes, the sortie ends, every 5 s of play, when the page is hidden and from *Save and return to dock*. `restoreSave` accepts only a complete snapshot of the current shape whose district and gun exist in the tables.
 
-**Interface.** `ticketTheme` in `scenes/theme.ts` is given to `wing.ui.theme`; its colours are taken from Leadtide's work tickets. Titles take SimSun in Chinese and Times New Roman in English (`useLanguage` in `scenes/paper.ts`), other text Microsoft YaHei.
+**Interface.** `ticketTheme` in `scenes/theme.ts` is given to `wing.ui.theme`; its colours are taken from Leadtide's work tickets. Titles take SimSun in Chinese and Times New Roman in English (`useLanguage` in `scenes/paper.ts`), other text Microsoft YaHei; each is a CSS family list that goes on to the faces of other systems and the browser's serif or sans face, so a phone without them still shows a face of the same kind.
 
 | Token | Value |
 | --- | --- |

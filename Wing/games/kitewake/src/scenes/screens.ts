@@ -18,6 +18,12 @@ const color = {
   gold: 0xffcf76, mist: 0xbccdc3, brick: 0xad4f38, line: 0x52665e
 };
 
+/** The face of a title: SimSun or Georgia as drawn, then the serif faces of other systems, then the browser's serif. */
+function titleFace(w: Wing) {
+  return w.language === 'zh' ? '"SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif'
+    : 'Georgia, "Times New Roman", serif';
+}
+
 export function applyRaceTheme(w: Wing): void {
   w.ui.theme({
     palette: { primary: 0xffd078, onPrimary: 0x231b14, secondary: 0x344c59,
@@ -159,7 +165,7 @@ export function registerScreens(wing: Wing): void {
       words(game, w.text('grid.club'), 86, 37, 19);
       surface(game, 35, 89, 46, 4, color.gold);
       const title = words(game, w.text('grid.title'), 32, 112, w.language === 'zh' ? 59 : 54,
-        color.paper, { fontFamily: w.language === 'zh' ? 'SimSun' : 'Georgia', bold: true });
+        color.paper, { fontFamily: titleFace(w), bold: true });
       entrance(game, title);
       const saved=w.progress.has('auto');
       const track=saved?session.course.track:selectedTrack();
@@ -255,7 +261,7 @@ export function registerScreens(wing: Wing): void {
       const stageName=cup?w.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):difficulty?.[w.language];
       words(game,[session.course.track[w.language],stageName].filter(Boolean).join('  /  '),38,37,20,color.gold);
       const heading = words(game,w.text('result.rank',{rank:player.position}),35,88,59,
-        color.paper,{fontFamily:w.language==='zh'?'SimSun':'Georgia',bold:true});
+        color.paper,{fontFamily:titleFace(w),bold:true});
       entrance(game,heading);
       words(game,w.text(won?'result.podium':player.finishMs===null?'result.timeout':'result.finish'),
         39,172,28,color.gold,{bold:true});

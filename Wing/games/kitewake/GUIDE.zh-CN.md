@@ -107,7 +107,7 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走 `stepRace`（`rules.ts:233–268`），每步 `fixedStepS`（1/60 秒）。顺序是：倒数；按领先距离算出电脑车的追赶系数；玩家输入和七个 `driveAI`；道具；每辆车的 `advanceVehicle` 与赛段触发；路障；车间碰撞；过门；排名；时限或全员冲线时结束，玩家冲线且名次不低于 `podiumRank`（3）为胜。`scenes/road.ts` 在游戏中把 `createVehicleContactProvider` 作为第六个参数传入，车辆由引擎的四轮物理解算；测试不传它，走同一套规则里的几何近似，因此可以在没有引擎的 Node 中运行。`world.ts`、`item-view.ts` 和 HUD 只读状态。
 
-**界面。** `applyRaceTheme`（`scenes/screens.ts:21–30`）把设计令牌交给 `wing.ui.theme`；主按钮高 68，次要按钮 64。按钮用 `wing.ui.button`，提示用 `wing.ui.toast`；菜单可用触屏、十字键或摇杆操作（`menu-focus.ts`）。
+**界面。** `applyRaceTheme`（`scenes/screens.ts:27–36`）把设计令牌交给 `wing.ui.theme`；主按钮高 68，次要按钮 64。按钮用 `wing.ui.button`，提示用 `wing.ui.toast`；菜单可用触屏、十字键或摇杆操作（`menu-focus.ts`）。
 
 ## 系统
 
@@ -307,12 +307,12 @@
 | `game.shake`、`game.hitStop` | 撞墙和撞车时震屏、撞墙停顿 0.045 秒，被道具击中时震屏 | `src/scenes/road.ts:198`、`:225–231` |
 | `game.sfx`、`game.music`、`createBrowserAudio` | 43 个合成音色；引擎循环音（引擎、侧滑、风声）随车速变调、道具出手声按方位声像；三段 WAV 分轨按拍速同步循环，末圈和飞湖时调轨；菜单曲由引擎生成 | `src/audio.ts:4–14`；`src/course-music.ts:7–66`；`src/scenes/road.ts:86`、`:189–224` |
 | `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:12–30` |
-| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:135`、`:234`；`src/scenes/garage.ts:49`；`src/scenes/cups.ts:47`、`:209`、`:291`；`src/scenes/road.ts:63` |
+| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:141`、`:240`；`src/scenes/garage.ts:49`；`src/scenes/cups.ts:47`、`:209`、`:291`；`src/scenes/road.ts:63` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `src/data.ts:23–40`；`src/world.ts:126`、`:208`、`:404`、`:421`；`src/controls.ts:94`；`src/scenes/road.ts:81`、`:228` |
 | `wing.progress`、`wing.save` | 带版本的比赛存档，个人档案与偏好 | `src/session.ts:63–200` |
 | `wing.state`、`wing.emitEvent`、`wing.commercial.track` | 逐帧状态，过门、漂移、滑翔、碰撞、胜负事件，`level_start`、`level_win`、`level_lose`、`tutorial_step`、`tutorial_complete`、`upgrade`、`cup_finish` 统计 | `src/main.ts:22–29`；`src/scenes/road.ts:198–240`；`src/session.ts:28–40`、`:94`、`:170–198` |
 | `wing.tag` | 给玩家的车加标记，并关联镜头滑杆 | `src/world.ts:230` |
-| `wing.ui`、`game.keys`、指针事件 | 主题、按钮、提示；键盘与手柄；多指触屏 | `src/scenes/screens.ts:21–30`；`src/scenes/road.ts:47`、`:148`；`src/controls.ts:64–107` |
+| `wing.ui`、`game.keys`、指针事件 | 主题、按钮、提示；键盘与手柄；多指触屏 | `src/scenes/screens.ts:27–36`；`src/scenes/road.ts:47`、`:148`；`src/controls.ts:64–107` |
 
 ## 制作过程
 
