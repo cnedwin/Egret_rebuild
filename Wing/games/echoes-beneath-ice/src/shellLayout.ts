@@ -1,8 +1,8 @@
+import { wrapPlayWords } from '@egret/3d';
 import type {Game,Wing} from './presentation.ts';
 
 type View = Parameters<Game['show']>[0];
 type Part = View['root'];
-const fittedMarker=Symbol('lakeMenuLayout');
 
 /** Wing sets a credit's role, smaller, over its name where the two would not fit its own card on one line. This card
  * is wider: a role and its name share a line again, as a row of the credits table has them, where the line fits
@@ -24,10 +24,11 @@ function joinRoles(parts:Part[],room:number,size:number):Part[] {
 const confirming=new WeakSet<object>();
 export const choosingDeparture=(game:Game)=>confirming.has(game.canvas);
 
-/** Keep Wing's modal bindings, focus, audio and save handling. Lay its named view parts out across the lake. */
+/**
+ * Keep Wing's modal bindings, focus, audio and save handling. Lay its named view parts out across the lake. Each setup
+ * wraps `show` and `confirm` again: Wing hands a setup the game's own, so a menu is laid out once.
+ */
 export function fitWingMenus(game:Game,wing:Wing) {
-  const host=game as Game & {[fittedMarker]?:boolean};
-  if(host[fittedMarker])return;
   const show=game.show;
   const fitted:Game['show']=(view,options)=>{
     const root=view.root;
@@ -102,8 +103,10 @@ export function fitWingMenus(game:Game,wing:Wing) {
       const view=game.show({label:options.title,modal:true,area:'safe',skin:{panel:palette.surface,radius},
         root:{type:'panel',card:true,anchor:'center',width:790,height:320,layout:'free',children:[
           {type:'text',name:'heading',text:options.title,x:28,y:20,width:734,height:46,size:font.title,color:palette.onSurface,bold:true},
-          {type:'text',name:'question',text:question,x:28,y:82,width:734,height:96,size:font.body,color:palette.onSurface,
-            paragraph:{fontFamilies:['Microsoft YaHei UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC','sans-serif']}},
+          // The question's lines are broken here, as wide as the card holds at its size: a paragraph part would need a
+          // paragraph cache and its own fonts, and refused to open without them. Wing's sans list draws the words.
+          {type:'text',name:'question',text:wrapPlayWords(question,Math.floor(734/font.body)).join('\n'),x:28,y:82,width:734,
+            height:96,size:font.body,color:palette.onSurface},
           {type:'button',name:'leave',text:options.yes,x:28,y:284-height.secondary,width:270,height:height.secondary,
             color:palette.danger,textColor:palette.onDanger,size:font.caption},
           {type:'button',name:'stay',text:options.no,x:412,y:284-height.primary,width:350,height:height.primary,
@@ -111,7 +114,6 @@ export function fitWingMenus(game:Game,wing:Wing) {
         ]}},{initialFocus:'stay',dismiss:()=>finish(false),bind:{stay:{tap:()=>finish(false)},leave:{tap:()=>finish(true)}}});
     });
   };
-  host[fittedMarker]=true;
 }
 
 /** Wing appends the native front row / pause button after setup. The game supplies its own themed front row. */
