@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing gains the official template Kitewake",
+    "body": "Kitewake, a landscape 3D kart racer with kites over two cups of three stages, joins the project hub as the first example of the driving3d skeleton, with a guide in two languages and an English design. Its tracks, drivers, items and cups are rows of its tables, and its models are built in code with Wing's modelling kit. Its wow moments are the last-lap jump over the lake, where the kites open and the water mirrors the sunset and the pack, and a third-stage drift boost with coloured sparks, a widening view and speed lines, with a sky of kites at the finish. To ship it on the day it took its curation pass to the template standard alone, without an interface pass or an independent review."
+  },
+  "zh": {
+    "title": "Egret Wing 新增官方模板《霞渡放鸢》",
+    "body": "《霞渡放鸢》是一款横屏 3D 纸鸢卡丁车竞速游戏，有两座杯赛，每座三站。它作为 driving3d 骨架的第一个范例加入项目主页，配有中英文导读和英文版设计文档。赛道、车手、道具和杯赛都是数据表里的行，模型用 Wing 的建模工具在代码里搭成。它的惊艳点有两个：最后一圈飞过湖面大跳台时纸鸢张开，湖面映出晚霞和车队；三级漂移加速时车尾喷出彩色火花，视野拉宽、景物拉出速度线，冲线时满天纸鸢升起。为了当天交付，它只做了整理到模板标准这一轮，没有做界面层次整理和独立评审。"
+  }
+}
