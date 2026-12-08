@@ -1,14 +1,15 @@
 import type { PlayButton, ViewDescription, ViewPart, ViewPanel } from '@egret/3d';
-import type { Game, Wing } from './paper.ts';
+import { type Game, type Wing, art, pic } from './paper.ts';
 import { ticketTheme } from './theme.ts';
 
 const { palette, font, height, radius } = ticketTheme;
 
 // Wing supplies the words, bindings, focus order and save callbacks. Its stock cards
 // use a portrait column. Reflow those same named parts on the landscape stage.
+// A view reflowed already is drawn as it is: its lines are no longer parts of the card.
 function shellLayout(view:ViewDescription):ViewDescription {
   const veil=view.root;
-  if(!view.modal || veil.type!=='panel' || veil.name!=='veil')return view;
+  if(!view.modal || view.uiScale===false || veil.type!=='panel' || veil.name!=='veil')return view;
   const card=veil.children?.[0];
   if(card?.type!=='panel' || card.name!=='card')return view;
   const parts=card.children??[];
@@ -26,7 +27,7 @@ function shellLayout(view:ViewDescription):ViewDescription {
         const language=part.children?.some(p=>p.name==='languageLabel');
         children.push({...part,x:language?461:28,y:language?78:78+row++*88,width:language?371:409,height:height.secondary,
           children:part.children?.map(p=>{
-            if(p.type==='text')return {...p,width:96,size:font.caption};
+            if(p.type==='text')return {...p,width:language?96:128,size:font.caption};
             if(p.type==='bar')return {...p,color:0x8ed6c1};
             if(p.type==='button')return {...p,width:height.secondary,size:font.body};
             return p;
@@ -46,10 +47,15 @@ function shellLayout(view:ViewDescription):ViewDescription {
     buttonText:palette.onSecondary,track:palette.secondary,accent:palette.primary,radius,size:font.body},root:{...veil,children:[sheet]}};
 }
 
+// Wing restarts the game for every change of screen, and setup runs again on the same game. Each setup's wrapper
+// calls the engine's own show, kept from the first: a wrapper of a wrapper reflowed the credits twice and lost their lines.
+const engineShows=new WeakMap<object,Game['show']>();
 export function styleShellViews(g:Game){
-  const show=g.show;
-  g.show=(view,options)=>show(shellLayout(view),options);
-  g.scope.use({dispose(){g.show=show;}});
+  let show=engineShows.get(g.canvas);
+  if(!show){show=g.show;engineShows.set(g.canvas,show);}
+  const engineShow=show;
+  g.show=(view,options)=>engineShow(shellLayout(view),options);
+  g.scope.use({dispose(){g.show=engineShow;}});
 }
 
 // Wing mounts the native footer and pause control after scene setup. Keep their
@@ -64,7 +70,10 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
     if(!node.label)continue;
     if(title && node.y===frontRowY)footer.push(node);
     if(!title && node.x===914 && node.y===44 && node.label.text==='II'){
+      // The pause key shows its picture, two stopped pendulum rods, in place of Wing's lettering.
       node.scaleX=node.scaleY=height.secondary/48;
+      node.label.visible=false;
+      void pic(g,art(w,'hud-pause'),0,0,28,28,node as unknown as Game['ui']);
     }
   }
   const saved=footer.length===3;

@@ -84,6 +84,8 @@ test('台脚装好后选中分度台面：两壳一镜可安装，廊市首胜�
   assert.equal(benchToInspect(s),undefined);
 });
 test('八张蓝图四个抽屉，护具逐级减伤，背具实扩格限重，分盘铳读取五发弹匣与48伤害',()=>{
+  assert.equal(content.upgrades.length,8);
+  assert.deepEqual([...new Set(content.upgrades.map(p=>p.group))],['bench','gun','armor','bag']);
   const s=createState();stock(s,{teeth:10,wick:10,spring:10,plate:20,lens:5});
   assert.equal(planStatus(s,content.upgrades.find(p=>p.id==='gun2')!),'needsPlans');
   assert.ok(installPlan(s,'armor1'));assert.ok(installPlan(s,'bag1'));

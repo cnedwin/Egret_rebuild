@@ -10,6 +10,7 @@ import { createState,report,state } from './state.ts';
 import { W, H } from './stage.ts';
 
 import { ticketTheme } from './scenes/theme.ts';
+import { useLanguage } from './scenes/paper.ts';
 
 import { styleShellViews,fitShellButtons } from './scenes/shell.ts';
 
@@ -28,6 +29,7 @@ await wingPlay3d({
       wing.progress.configure({ version: 1 });
       initialized = true;
     }
+    useLanguage(wing.language);
     installSounds(game);
     wing.ui.theme(ticketTheme);
     styleShellViews(game);

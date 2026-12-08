@@ -5,14 +5,19 @@ import type { WingContext, WingUiButtonOptions } from '@egret/wing/runtime';
 export const uiLayer=(layer:Sprite):WingUiButtonOptions['layer']=>layer as unknown as WingUiButtonOptions['layer'];
 export type Game = Play3DGame;
 export type Wing = WingContext<Game>;
-// Wing 的替换美术优先；独立预览也能使用随工程分发的同一张图。
+// Wing 的替换美术优先；独立预览也能使用随工程分发的同一张图（slots.json 记的文件）。
 export function art(wing:Wing,id:string){
   const selected=id.startsWith('item-')?wing.asset('item-'+id.slice(5)):wing.asset(id);
-  return selected??new URL('../../assets/'+id+'.png',import.meta.url).href;
+  return selected??new URL('../../'+packagedArt(id),import.meta.url).href;
 }
+import { packagedArt, lootKind } from '../data.ts';
 import { ticketTheme } from './theme.ts';
 const { palette, font, height: buttonHeight } = ticketTheme;
 export const ink = 0x091a20, gold = palette.primary, paper = palette.onSurface, muted = palette.muted, brass = 0xa07f51, mint = 0x8ed6c1;
+// Titles take a serif face. SimSun's Latin letters are monospaced, so English titles take Times New Roman.
+// A text takes one family, so the face follows the language; every setup, which a change of language runs, sets it.
+let serifFace='SimSun';
+export function useLanguage(language:string){serifFace=language==='zh'?'SimSun':'Times New Roman';}
 export function group(g: Game, parent = g.ui) { return g.sprite(undefined, parent); }
 export function plate(g: Game, x: number, y: number, w: number, h: number, color = ink, opacity = .92, parent = g.ui) {
   return g.sprite(p => p.beginFill(color, opacity).drawRect(x,y,w,h).endFill(),parent);
@@ -21,7 +26,7 @@ export function line(g: Game,x: number,y: number,w: number,parent = g.ui,color =
   return plate(g,x,y,w,1,color,.84,parent);
 }
 export function label(g: Game, value: string, x: number,y: number,size=18,color=paper,parent=g.ui,serif=false,align:'left'|'center'|'right'='left') {
-  return g.text(value,{x,y,size:Math.max(font.caption,size),color,layer:parent,align,fontFamily:serif?'SimSun':'Microsoft YaHei',retainLastText:true});
+  return g.text(value,{x,y,size:Math.max(font.caption,size),color,layer:parent,align,fontFamily:serif?serifFace:'Microsoft YaHei',retainLastText:true});
 }
 export function button(g: Game,w: Wing,key:string,x:number,y:number,width:number,fn:()=>void,role:NonNullable<WingUiButtonOptions['role']>='secondary',parent=g.ui,height=role==='primary'?buttonHeight.primary:buttonHeight.secondary,why='') {
   return w.ui.button(w.text(key),{x,y,width,height:Math.max(buttonHeight.secondary,height),size:role==='primary'?font.body:font.caption,disabled:!!why,why,role,layer:uiLayer(parent)},()=>{g.sfx.play('paperClick',{volume:.55});fn()});
@@ -58,16 +63,33 @@ export async function prepareArt(g:Game,urls:(string|null)[]) {
   const unique=[...new Set(urls.filter((url):url is string=>!!url))];
   for(let i=0;i<unique.length;i+=3)await Promise.all(unique.slice(i,i+3).map(url=>original(g,url)));
 }
-export async function pic(g:Game,url:string|null,x:number,y:number,width:number,height:number,layer=g.ui) {
+// `cover` fills the box without stretching: the picture is cut to the box's shape about its centre,
+// so a map or painting of another shape, a replaced one included, keeps its proportions.
+export async function pic(g:Game,url:string|null,x:number,y:number,width:number,height:number,layer=g.ui,fit:'fill'|'cover'='fill') {
   if(!url)return null;
   const holder=group(g,layer);holder.x=x;holder.y=y;
   const source=await original(g,url);
   if(!source||holder.isDisposed||!holder.parent||source.isDisposed||!source.textureLease)return null;
   const bitmap=g.scope.use(new Bitmap(source.textureLease));
-  bitmap.scaleX=width/source.naturalWidth;bitmap.scaleY=height/source.naturalHeight;
+  let shownWidth=source.naturalWidth,shownHeight=source.naturalHeight;
+  if(fit==='cover'){
+    const scale=Math.max(width/shownWidth,height/shownHeight);
+    const cutWidth=Math.min(shownWidth,Math.round(width/scale)),cutHeight=Math.min(shownHeight,Math.round(height/scale));
+    bitmap.sourceRect={x:Math.floor((shownWidth-cutWidth)/2),y:Math.floor((shownHeight-cutHeight)/2),width:cutWidth,height:cutHeight};
+    shownWidth=cutWidth;shownHeight=cutHeight;
+  }
+  bitmap.scaleX=width/shownWidth;bitmap.scaleY=height/shownHeight;
   bitmap.x=-width/2;bitmap.y=-height/2;bitmap.sharedMaterial=source.sharedMaterial;
   holder.addChild(bitmap);
   return holder;
+}
+// Cargo pictures are square: a piece keeps its picture's shape in a long cell, and one lying across
+// the shape its table gives turns a quarter, as on the manifest.
+export async function cargoPic(g:Game,w:Wing,item:{kind:string;w:number;h:number},x:number,y:number,size:number,layer=g.ui) {
+  const kind=lootKind(item.kind);
+  const icon=await pic(g,art(w,kind.cardArt),x,y,size,size,layer);
+  if(icon && !icon.isDisposed && item.w!==item.h && kind.w!==item.w)icon.rotation=90;
+  return icon;
 }
 export function shade(g:Game,endX:number,parent=g.ui) {
   return g.sprite(p=>p.beginLinearGradientFill(0,0,endX,0,[{offset:0,color:ink,alpha:.98},{offset:.6,color:ink,alpha:.83},{offset:1,color:ink,alpha:0}]).drawRect(0,0,endX,540).endFill(),parent);
