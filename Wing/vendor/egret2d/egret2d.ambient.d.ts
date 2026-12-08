@@ -136,6 +136,12 @@ export interface PlayOptions {
     readonly textWorkBudgetMs?: number;
     /** With a text budget, pace new Canvas jobs only while this predicate returns true. */
     readonly textWorkBudgetWhen?: () => boolean;
+    /**
+     * The font of the texts that name none, the game's own buttons, views, hints and questions included: a CSS font
+     * family list, such as `'"Segoe UI", "Microsoft YaHei", sans-serif'`, in which a generic family is the browser's own
+     * face. `'sans-serif'` unless given; `game.fontFamily` changes it.
+     */
+    readonly fontFamily?: string;
     /** Told of what stopped the game. Without it the failure is thrown where the console shows it. */
     readonly onError?: (error: unknown) => void;
     /**
@@ -380,6 +386,11 @@ export interface PlayGame {
     readonly random: Random;
     /** 1 as played; 0.5 is slow motion. */
     timeScale: number;
+    /**
+     * The font of the texts made from now on that name none, as the option `fontFamily` gives it: a CSS font family
+     * list. A text keeps the font it was made with. What is not a list of at most 256 characters is refused.
+     */
+    fontFamily: string;
     /** A new sprite in the world (or in `layer`), with what `draw` draws in it. */
     sprite(draw?: (graphics: Graphics) => void, layer?: Sprite): Sprite;
     /** A filled rectangle whose middle is at (x, y), in the world or in `layer`. */
@@ -390,7 +401,10 @@ export interface PlayGame {
     button(words: string, options: PlayButtonOptions, onTap: () => void): PlayButton;
     /** Puts a sprite in front of the others of its layer. Sprites are otherwise drawn in the order they were made. */
     toFront(node: DisplayObject): void;
-    /** A line of text. It appears a moment after it is made; nothing has to wait for it. */
+    /**
+     * A line of text. Its size is known as soon as it is made, measured in its font; its words appear a moment after,
+     * and nothing has to wait for them.
+     */
     text(text: string | number, options?: PlayTextOptions): PlayText;
     /** Takes a sprite off the stage and ends it. */
     remove(node: DisplayObject): void;
@@ -7284,6 +7298,8 @@ declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d
 import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { DisplayObject, Scope } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { BrowserGame } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
+/** A font family a game gives, as a CSS family list: refused unless it is words of at most 256 characters. */
+export function playFontFamily(value: unknown): string;
 /** Text to show: where, how large, its color and alignment, whether bold, its layer, baseline and locale. */
 export interface PlayTextOptions {
     readonly x?: number;
@@ -7295,7 +7311,11 @@ export interface PlayTextOptions {
     /** Which part of the words `x` is: their left end (the default), their middle or their right end. */
     readonly align?: 'left' | 'center' | 'right';
     readonly bold?: boolean;
-    /** One literal installed font family, as for BrowserGame labels. */
+    /**
+     * A CSS font family list, such as `'Georgia, "Times New Roman", serif'`: the first face the device has that draws a
+     * character draws it, and a generic family such as `sans-serif` is the browser's own face. `game.fontFamily` unless
+     * given.
+     */
     readonly fontFamily?: string;
     /** An integer from 1 to 1000. Overrides bold when supplied. */
     readonly fontWeight?: number;
@@ -7330,7 +7350,8 @@ export class PlayText extends Sprite {
         readonly size?: number;
     }) => void, readReady?: () => Promise<void>, ended?: () => void);
     /** The current words/style are installed on the display when this resolves. Read again after a change.
-     * A superseded, hidden or removed pending revision rejects with AbortError; raster failures reject too.
+     * A superseded or removed pending revision rejects with AbortError, as does one of a text that gives its words back
+     * while it is off the stage, or hidden past the budget of hidden texts; raster failures reject too.
      * This is not a promise that the GPU has presented a frame.
      */
     get ready(): Promise<void>;
@@ -7347,6 +7368,10 @@ export class PlayText extends Sprite {
 /** What a game's texts are made with. */
 export interface PlayTextsContext {
     readonly browser: BrowserGame;
+    /** The page whose canvas measures a text as it is made; without one a text's size is known once it is drawn. */
+    readonly page: Document | undefined;
+    /** The game's font family now, for a text that names none. */
+    readonly fontFamily: () => string;
     /** The game's pixel ratio, to which a text in the UI is snapped. */
     readonly density: number;
     readonly scope: Scope;

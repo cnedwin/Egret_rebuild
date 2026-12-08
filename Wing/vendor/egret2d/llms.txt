@@ -87,7 +87,7 @@ Every one of these is a sprite. Set `x`, `y`, `rotation` (degrees, clockwise), `
 
 Layers: `game.world` holds what is made, and scrolls with `game.view.x` and `game.view.y`. `game.ui` is over it and stays put; text and buttons go there. Pass `game.ui` as `layer` for a bar or a panel. Pass a sprite as `layer` to make something inside it, moving, turning and fading with it. `game.text` takes `layer: 'world'` for words that scroll with the world, and `layer: sprite` for words on a sprite.
 
-Text: `label.text = 'Score ' + n` changes it, and `label.color` and `label.size` change those. `\n` starts a new line. It is a sprite, so it can be tweened and removed.
+Text: `label.text = 'Score ' + n` changes it, and `label.color` and `label.size` change those. `\n` starts a new line. It is a sprite, so it can be tweened and removed. Its `width` and `height` are its words' as soon as it is made, so `label.scaleX = 200 / label.width` fits it at once; a text hidden with `visible` or `alpha` 0 keeps its words drawn, ready to show. `fontFamily` is a CSS font list, as `'Georgia, "Times New Roman", serif'`; `game.fontFamily` (the option `fontFamily`, `'sans-serif'` unless given) is the font of every text that names none, buttons and views included.
 
 `game.width` and `game.height` are the stage; `game.time` is the seconds of play.
 
