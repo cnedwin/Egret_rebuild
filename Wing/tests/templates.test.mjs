@@ -33,6 +33,12 @@ function textFiles(dir) {
   return found;
 }
 
+/**
+ * How long a template's rule tests may run here. A whole-game balance test plays many seeded campaigns: The Last
+ * Fogbell's took 32 seconds on a developer's machine and over the studio's minute on CI's runners.
+ */
+const TEMPLATE_TESTS_TIMEOUT_MS = 3 * 60 * 1000;
+
 for (const id of FEATURED_TEMPLATE_IDS) {
   test(`${id} meets Wing's template standard`, async () => {
     const dir = path.join(games, id);
@@ -89,7 +95,7 @@ for (const id of FEATURED_TEMPLATE_IDS) {
       assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /[A-Z]:[\\/]Users[\\/]|\/home\/\w+\//, file);
     }
     // Its rule tests, a balance test among them, all passing.
-    const tests = await runGameTests(dir);
+    const tests = await runGameTests(dir, { timeoutMs: TEMPLATE_TESTS_TIMEOUT_MS });
     assert.ok(tests.files.length >= 3, `${id} has ${tests.files.length} test files`);
     assert.deepEqual(tests.failed, [], `${id} fails its rule tests`);
     assert.ok(tests.balance?.length, `${id} measures no balance`);
