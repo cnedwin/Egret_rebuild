@@ -3479,7 +3479,8 @@ export default function App() {
                   松开即可将本地美术 / Spine 骨骼 / 音效直接挂载上台
                 </strong>
                 <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                  支持 Spine (.json + .atlas + .png)、PNG 图集/序列帧、单张角色/道具贴图（直落当前坐标）、MP3/WAV 音频
+                  支持 Spine (.json + .atlas + .png)、PNG
+                  图集/序列帧、单张角色/道具贴图（直落当前坐标）、MP3/WAV/OGG/M4A 音频
                 </span>
               </div>
             )}
@@ -4759,14 +4760,14 @@ export default function App() {
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                     {projectIs3d ? (
                       <>
-                        这是 3D 游戏：这里支持 <strong>MP3/WAV</strong> 音乐音效；3D 模型请在下方的 3D
+                        这是 3D 游戏：这里支持 <strong>MP3/WAV/OGG/M4A</strong> 音乐音效；3D 模型请在下方的 3D
                         模型槽位上用「本地上传」放入 <code>.glb</code> 文件。
                       </>
                     ) : (
                       <>
                         原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
                         <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
-                        <strong>MP3/WAV</strong> 音乐音效
+                        <strong>MP3/WAV/OGG/M4A</strong> 音乐音效
                       </>
                     )}
                   </span>

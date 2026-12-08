@@ -16,6 +16,7 @@ import {
   readImportMap,
   readPageSkeleton
 } from '../../tools/wechat/export-wechat.mjs';
+import { PACKAGE_TYPES } from '../../tools/wechat/check-minigame.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ADAPTER = fs.readFileSync(path.join(ROOT, 'tools', 'wechat', 'adapter.js'), 'utf8');
@@ -734,4 +735,12 @@ test('WX12 readImportMap accepts vendored importmap.js starter pages, pools >8 c
   assert.deepEqual(JSON.parse(JSON.stringify(world.G.testSocket.messages)), ['welcome', [1, 2, 3]]);
   world.G.testSocket.ws.close(1000, 'bye');
   assert.deepEqual(JSON.parse(JSON.stringify(sockets[0].closed)), { code: 1000, reason: 'bye' });
+});
+
+// Break caught: a game's M4A sound served by the stand-in without a sound's type, while MP3, WAV and OGG had theirs.
+test('WX13 the stand-in serves MP3, WAV, OGG and M4A sounds under their own types', () => {
+  assert.deepEqual(
+    ['.mp3', '.wav', '.ogg', '.m4a'].map(extension => PACKAGE_TYPES[extension]),
+    ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4']
+  );
 });

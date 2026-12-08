@@ -120,7 +120,7 @@ export async function pickNativeFolder({ title = '选择白鹭引擎 7 游戏项
  */
 export async function pickNativeFiles({
   title = '选择导入白鹭 7 的美术/音频/骨骼文件',
-  filter = '游戏资产 (*.png;*.webp;*.jpg;*.svg;*.mp3;*.wav;*.ogg;*.json;*.atlas)|*.png;*.webp;*.jpg;*.svg;*.mp3;*.wav;*.ogg;*.json;*.atlas|所有文件 (*.*)|*.*',
+  filter = '游戏资产 (*.png;*.webp;*.jpg;*.svg;*.mp3;*.wav;*.ogg;*.m4a;*.json;*.atlas)|*.png;*.webp;*.jpg;*.svg;*.mp3;*.wav;*.ogg;*.m4a;*.json;*.atlas|所有文件 (*.*)|*.*',
   multi = true,
   mockFiles = null
 } = {}) {

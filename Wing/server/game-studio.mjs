@@ -517,7 +517,12 @@ ${
     : ''
 }- Sound slots: \`{ "id": "sfx-<sound>", "kind": "audio_sfx", "sounds": ["<a sound the code plays>"] }\` and
   \`{ "id": "theme-bgm", "kind": "audio_bgm" }\`; the creator can replace them. Until then \`game.sfx\` and
-  \`game.music\` make the sound.
+  \`game.music\` make the sound. A file in a sound slot replaces its sounds wherever the code plays them with
+  \`game.sfx.play\` or loops them with \`game.sfx.loop\`, and stops with the loop. Write a sound's name in quotes,
+  or build it from a string ending in \`-\` and a name written in quotes (\`'sfx-' + name\` with
+  \`sfx(game, 'open')\`), or take it from a row of tables.json. A file in \`theme-bgm\` plays in place of
+  \`game.music\` where the game plays its music and stops where the game stops it, so play each screen's music
+  with \`game.music.play\` and stop it with \`game.music.stop\` where a screen plays music of its own.
 - Characters who speak have a voice slot for each line they say at its moments (a greeting, a call such as 碰 or
   将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
   "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
