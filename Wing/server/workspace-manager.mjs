@@ -25,7 +25,8 @@ export const FEATURED_TEMPLATE_IDS = [
   'lamplit-verse',
   'stitch-of-light',
   'echoes-beneath-ice',
-  'last-fogbell'
+  'last-fogbell',
+  'kitewake'
 ];
 
 /** Every official template, in the order the hub lists them. */

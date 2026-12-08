@@ -1,0 +1,303 @@
+import {raceShowcase} from './showcase.ts';
+import { picture } from './art.ts';
+import type { Play3DGame } from '@egret/3d';
+import type { WingContext } from '@egret/wing/runtime';
+import { clamp, sampleCourse, wrap } from './course.ts';
+import { featuresFor, reedBarriersAhead } from './course-features.ts';
+import { frontTarget,rearPursuer } from './items.ts';
+import { lessonFor } from './lessons.ts';
+import { session } from './session.ts';
+import type { createControls } from './controls.ts';
+import { cutoffWarning, type RaceState } from './state.ts';
+import type { LakeLanding } from './race-features.ts';
+
+export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
+  const ink=0x162e37, cream=0xfff4db, gold=0xffc873, pale=0xc5d9d4;
+  function panel(x:number,y:number,width:number,height:number){
+    const p=game.rect(x,y,width,height,ink,game.ui);p.alpha=0.90;return p;
+  }
+  function label(words:string,x:number,y:number,size:number,color=cream,bold=false,
+                 align:'left'|'right'|'center'='left') {
+    return game.text(words,{x,y,size,color,bold,align,retainLastText:true,layer:game.ui});
+  }
+  panel(129,54,228,78);
+  game.rect(19,54,5,78,gold,game.ui);
+  const place=game.text('—',{x:34,y:21,size:43,color:gold,bold:true,retainLastText:true,layer:game.ui});
+  label('/ '+session.race.cars.length,80,41,20,pale);
+  const lap=label('',134,24,22,cream,true);
+  label(wing.text('racePosition'),30,65,18,pale);
+  const checkpoint=label('',133,59,18,pale);
+  panel(788,44,162,58);
+  const cameraControl=label('',716,14,20,cream);
+  const clock=game.text('0:00.0',{x:724,y:38,size:25,color:cream,bold:true,retainLastText:true,layer:game.ui});
+  panel(112,468,196,70);
+  // Live numerals are rasterized asynchronously. Keep the previous texture on
+  // screen while the renderer prepares the next reading at speed.
+  const speed=game.text('0',{x:31,y:437,size:41,color:cream,bold:true,retainLastText:true,layer:game.ui});
+  label(wing.text('kmh'),108,457,18,gold,true);
+  const gauge=game.rect(31,493,150,3,gold,game.ui);
+  const tiers=[...session.data.driftTiers].sort((a,b)=>a.tier-b.tier);
+  const fireGauge=tiers.map((tier,i)=>{
+    const x=18+i*64,color=parseInt(tier.color.slice(1),16);
+    const base=game.rect(x+29,418,60,10,ink,game.ui);
+    const glow=game.rect(x+29,418,56,6,color,game.ui);
+    return {base,glow,x:x+1,tier,previous:i?tiers[i-1].thresholdS:0};
+  });
+  const bannerWidth=wing.language==='en'?222:151;
+  const finishPlate=panel(480,105,bannerWidth,61);
+  const finishEdge=game.rect(480,135,bannerWidth,3,gold,game.ui);
+  finishPlate.visible=finishEdge.visible=false;
+  const count=label('',480,143,64,gold,true,'center');
+  const track=label(wing.text('roadStamp'),480,21,18,cream,true,'center');
+  type Sprite=ReturnType<Play3DGame['sprite']>;
+  const artNodes=new Map<string,Sprite>();
+  let active=true;
+  function icon(id:string,x:number,y:number,size:number){
+    void game.image(picture(wing,id),{x,y,width:size,height:size,layer:game.ui}).then(s=>{
+      if(!active){s.parent?.removeChild(s);return;}
+      s.visible=false;artNodes.set(id,s);
+    }).catch(()=>{});
+  }
+  for(const [key,x] of [['gas',540],['drift',773],['brake',895]] as const)icon('control-'+key,x,446,34);
+  icon('control-empty',655,450,38);
+  icon('control-pause',917,34,33);
+  icon('signal-threat',0,0,22);
+  icon('marker-kart',0,0,14);
+  const map=game.sprite(()=>{},game.ui),mapInk=map.graphics;
+  const course=session.course,xs=course.points.map(p=>p.x),zs=course.points.map(p=>p.z);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  const scale=Math.min(127/Math.max(1,maxX-minX),71/Math.max(1,maxZ-minZ));
+  const mapX=(v:number)=>88+(v-(minX+maxX)/2)*scale;
+  const mapY=(v:number)=>147-(v-(minZ+maxZ)/2)*scale;
+  mapInk.beginFill(ink,.80).drawRoundRect(16,102,144,90,8).endFill();
+  mapInk.lineStyle(2,0x9db2a9);
+  course.points.forEach((p,i)=>{if(i===0)mapInk.moveTo(mapX(p.x),mapY(p.z));else mapInk.lineTo(mapX(p.x),mapY(p.z));});
+  mapInk.lineTo(mapX(course.points[0].x),mapY(course.points[0].z));
+  const dots=game.sprite(()=>{},game.ui);
+  function pedal(x:number,key:string) {
+    const box=panel(x,463,108,76), caption=label(wing.text(key),x,470,19,cream,true,'center');
+    return (visible:boolean)=>{box.visible=caption.visible=visible;};
+  }
+  const brake=pedal(895,'brake'), gas=pedal(540,'throttle'), drift=pedal(773,'drift');
+  const leftPad=panel(67,386,104,38),rightPad=panel(893,386,104,38);
+  const left=label(wing.text('turnLeft'),67,374,20,gold,true,'center');
+  const right=label(wing.text('turnRight'),893,374,20,gold,true,'center');
+  const modePanel=panel(112,518,196,28);
+  const mode=label('',108,505,18,pale,true,'center');
+  const toolBox=panel(655,463,108,76), tool=label('',655,451,18,cream,true,'center');
+  const waterAlert=panel(480,56,310,38);
+  const waterWarning=label(wing.text('shortGlide'),480,43,21,0xffa36f,true,'center');
+  waterAlert.visible=waterWarning.visible=false;
+  const effectPlate=panel(480,98,252,36);
+  effectPlate.alpha=.82;effectPlate.visible=false;
+  const effect=label('',480,82,25,gold,true,'center');
+  function hazardRow(){
+    const bg=panel(0,0,285,31),edge=game.rect(0,0,5,31,0xff875c,game.ui);
+    const caption=label('',0,0,18,cream,true);
+    const rail=game.rect(0,0,282,2,0xff875c,game.ui);
+    return {bg,edge,caption,rail};
+  }
+  const markers:ReturnType<typeof hazardRow>[]=[];
+  const rearPlate=panel(0,0,196,32),rearLabel=label('',0,0,18,gold,true,'center');
+  const targetPlate=panel(0,0,228,49),targetRange=label('',0,0,16,pale,false,'center'),targetStatus=label('',0,0,19,gold,true,'center');
+  const inkEdges=[0,1,2,3].flatMap(i=>[-1,1].map(side=>{
+    const w=[22,12,28,15][i],mark=game.rect(side<0?0:960,186+i*69,w,80,0x25263c,game.ui);
+    mark.rotation=side*(i%2?7:-5);mark.visible=false;return mark;
+  }));
+  const forkPanel=panel(480,44,314,38),fork=label('',480,31,21,cream,true,'center');
+  const noticePanel=panel(480,46,178,40),notice=label(wing.text('lastLap'),480,32,24,gold,true,'center');
+  noticePanel.alpha=.78;noticePanel.visible=notice.visible=false;
+  let noticeLeft=0,landingLeft=0,seenLandings=session.race.cars[0].feature.landingCount;
+  const lessonKeys={
+    throttle:['teachGas','w','r2','pedalLaunchHint'],steer:['steerLeft','left','left','teachTurn'],
+    drift:['teachDrift','space','r1','drift'],brake:['teachBrake','s','l2','brake'],item:['useTool','e','x','teachItem']
+  } as const;
+  const practiced=new Set(wing.save.get<string[]>('practiced-tools',[]));
+  function learnedCast(id:string){
+    if(!practiced.has(id)){practiced.add(id);wing.save.set('practiced-tools',[...practiced]);}
+  }
+  let lastLesson='',bar:ReturnType<typeof game.hints>;
+  const icons=new Map<string,Awaited<ReturnType<Play3DGame['image']>>>();
+  for(const row of session.data.items) {
+    const asset=picture(wing,'item-'+row.art);
+    if(asset) void game.image(asset,{x:655,y:455,width:46,height:46,layer:game.ui}).then(icon=>{icon.visible=false;icons.set(row.id,icon);}).catch(()=>{});
+  }
+  const rays=Array.from({length:14},(_,i)=>{
+    const side=i%2===0?-1:1,y=107+Math.floor(i/2)*47;
+    const line=game.rect(side<0?50:910,y,90+(i%3)*17,2,i%3===0?0x6dded1:0xffdb93,game.ui);
+    line.rotation=side*Math.atan2(y-269,430)*180/Math.PI;line.visible=false;return line;
+  });
+  let shownGate=-1, shownPosition=-1, shownCount='';
+  function accent(target:ReturnType<typeof label>, strength:number) {
+    if(game.reducedMotion) return;
+    target.scaleX=target.scaleY=strength;
+    game.tween(target).to({scaleX:1,scaleY:1},0.18,'quadOut');
+  }
+  function draw(race:RaceState,controls:ReturnType<typeof createControls>,realDt=0,showingFinish=true,landing?:LakeLanding) {
+    const car=race.cars[0];
+    if(shownGate>=0 && car.gatesPassed!==shownGate) accent(checkpoint,1.12);
+    if(shownPosition>=0 && car.position!==shownPosition) accent(place,1.18);
+    shownGate=car.gatesPassed; shownPosition=car.position;
+    place.text=String(car.position);
+    lap.text=wing.text('lapPlace',{n:Math.min(race.lapGoal,car.completedLaps+1),total:race.lapGoal});
+    checkpoint.text=car.finishMs===null ? wing.text('nextGate',{n:car.nextGate+1,total:race.routeLayout.gates.length}) : wing.text('finish');
+    const seconds=car.finishMs == null ? race.elapsedS : car.finishMs/1000;
+    clock.text=Math.floor(seconds/60)+':'+(seconds%60).toFixed(1).padStart(4,'0');
+    speed.text=String(Math.round(Math.abs(car.speedMps)*3.6));
+    const fill=Math.max(0.015,Math.min(1,car.speedMps/car.top));
+    gauge.scaleX=fill; gauge.x=31+75*fill;
+    count.y=car.finishMs!==null?80:143;
+    finishPlate.visible=finishEdge.visible=car.finishMs!==null&&showingFinish;
+    count.size=car.finishMs!==null?48:64;
+    count.text=race.countdownS>0 ? String(Math.ceil(race.countdownS/0.5)) :
+      car.finishMs !== null ? (showingFinish?wing.text('finish'):'') : race.elapsedS<0.65 ? wing.text('countdownGo') : '';
+    if(count.text && count.text!==shownCount) accent(count,1.2);
+    shownCount=count.text;
+    track.visible=race.elapsedS<3;
+    const driving=car.finishMs===null,touch=controls.touch&&driving;
+    const {automatic,learned}=controls, seat=race.items?.seats[0], f=car.feature;
+    const remaining=cutoffWarning(race,session.data.raceRules[0].cutoffWarningS);
+    cameraControl.text=remaining!==null?wing.text('race.remaining',{s:remaining}):
+      wing.text(controls.touch?'lookTouch':controls.pad?'lookPad':'lookKeys');
+    cameraControl.color=remaining!==null?gold:cream;
+    if(f.landingCount>seenLandings)landingLeft=1.15;
+    seenLandings=f.landingCount;
+    landingLeft=Math.max(0,landingLeft-realDt);
+    const row=session.data.items.find(r=>r.id===seat?.heldItemId);
+    const heldIcon=row && icons.get(row.id);
+    const toolX=touch?655:296;toolBox.x=tool.x=toolX;
+    toolBox.scaleX=touch?1:1.45;
+    if(heldIcon)heldIcon.x=toolX;
+    icons.forEach((ico,id)=>ico.visible=driving&&id===row?.id);
+    tool.visible=toolBox.visible=driving;tool.text=row?row[wing.language]:wing.text('emptyBox')+(touch?'':controls.pad?' [X]':' [E]');
+    const hasIcon=heldIcon||(!row&&artNodes.has('control-empty'));
+    tool.y=hasIcon?476:451;tool.size=hasIcon?17:20;
+    for(const key of ['gas','brake','drift','empty','pause']){
+      const image=artNodes.get('control-'+key);
+      if(!image)continue;
+      image.visible=key==='empty'?driving&&!row:key==='gas'?touch&&!automatic:touch;
+      if(key==='empty')image.x=toolX;
+    }
+    gas(touch&&!automatic);brake(touch);drift(touch);modePanel.visible=mode.visible=left.visible=right.visible=leftPad.visible=rightPad.visible=touch;
+    mode.text=wing.text(automatic?'autoGas':'manualGas');
+    const best=car.finishMs===null && f && f.driftBoostS>0 ? f.lastTier : 0;
+    for(const {base,glow,x,tier,previous} of fireGauge){
+      base.visible=car.finishMs===null && (f.chargeS>0 || best>0);
+      const amount=f.chargeS>0?clamp((f.chargeS-previous)/Math.max(.001,tier.thresholdS-previous),0,1):
+        tier.tier<=best?1:0;
+      glow.visible=base.visible&&amount>0;
+      glow.scaleX=amount;glow.x=x+28*amount;
+    }
+    const layout=featuresFor(session.course);
+    const toFork=layout.branchStart-wrap(car.stationM,session.course.lengthM);
+    forkPanel.visible=fork.visible=car.finishMs===null && noticeLeft<=0 && toFork>0 &&
+      toFork<=clamp(car.speedMps*1.8,20,48) && !f.branch;
+    if(fork.visible){
+      const n=reedBarriersAhead(session.course,race.brokenObstacles);
+      const route=session.course.track.shortcutName?.[wing.language];
+      const caption=route?wing.text(n?'cup.forkRisk':'cup.forkClear',{route,n}):wing.text(n?'reedRisk':'reedClear',{n});
+      fork.text=layout.branchSide<0?'◀  '+caption:caption+'  ▶';
+      track.visible=false;
+    }
+    const show=raceShowcase(race,game.reducedMotion);
+    rays.forEach((line,i)=>{
+      line.visible=show.speedLines;
+      if(!line.visible)return;
+      const side=i%2===0?-1:1,phase=(race.elapsedS*1.9+i*.37)%1;
+      const reach=.83+.29*phase,dy=107+Math.floor(i/2)*47-269;
+      line.x=480+side*430*reach;line.y=269+dy*reach;
+      line.scaleX=.48+.75*phase;line.alpha=.82*Math.sin(Math.PI*phase);
+    });
+    const warnings=driving?(seat?.warnings??[]):[];
+    map.visible=dots.visible=driving && !warnings.some(w=>w.side<=0) && !f.gliding;
+    const kart=artNodes.get('marker-kart'),pen=dots.graphics.clear();
+    if(kart){kart.visible=map.visible;kart.x=mapX(car.x);kart.y=mapY(car.z);kart.rotation=car.yaw*180/Math.PI;}
+    if(map.visible)pen.lineStyle(1.3,gold).drawCircle(mapX(car.x),mapY(car.z),7).lineStyle(0,0);
+    if(map.visible)for(const c of race.cars){
+      if(c===car&&kart)continue;
+      pen.beginFill(c===car?gold:0xd58c57).drawCircle(mapX(c.x),mapY(c.z),c===car?4:2.25).endFill();
+    }
+    const threatIcon=artNodes.get('signal-threat');
+    if(threatIcon){
+      const first=warnings[0];threatIcon.visible=!!first;
+      if(first){threatIcon.x=first.side>0?944:16;threatIcon.y=119;threatIcon.scaleX=first.side>0?1:-1;}
+    }
+    const levels=[0,0];
+    for(const [i,threat] of warnings.entries()){
+      const marker=markers[i]??(markers[i]=hazardRow());
+      const column=threat.side===0?Number(levels[1]<levels[0]):Number(threat.side>0);
+      const x=column?800:160, y=119+levels[column]++*34;
+      const location=threat.front?['frontLeft','frontCenter','frontRight']:['backLeft','backCenter','backRight'];
+      const name=session.data.items.find(it=>it.id===threat.id)?.[wing.language]??wing.text('incoming');
+      marker.bg.x=x;marker.edge.x=x-140;marker.caption.x=x-131;
+      marker.bg.y=marker.edge.y=y;marker.caption.y=y-12;
+      marker.caption.text=wing.text('dangerAt',{where:wing.text(location[threat.side+1]),name});
+      const fraction=clamp(threat.remaining/session.data.raceRules[0].itemWarningS,.06,1);
+      marker.rail.x=x-141+141*fraction;marker.rail.y=y+14;marker.rail.scaleX=fraction;
+      marker.rail.visible=marker.bg.visible=marker.edge.visible=marker.caption.visible=true;
+    }
+    for(let i=warnings.length;i<markers.length;i++){
+      const m=markers[i];m.rail.visible=m.bg.visible=m.edge.visible=m.caption.visible=false;
+    }
+    const rear=driving&&(row?.effect==='ink'||row?.effect==='tripwire')?rearPursuer(race,car,session.course,session.data):undefined;
+    rearLabel.visible=rearPlate.visible=!!rear;
+    if(rear){
+      rearPlate.x=rearLabel.x=toolX;rearPlate.y=402;rearLabel.y=390;
+      rearLabel.text=wing.text('trapRange',{where:wing.text(['backLeft','backCenter','backRight'][rear.side+1]),n:Math.round(rear.distance)});
+    }
+    const seeking=driving&&row?.effect==='homing';
+    const target=seeking?frontTarget(race,0,session.course,row):-1;
+    targetPlate.visible=targetRange.visible=targetStatus.visible=seeking;
+    if(seeking){
+      targetPlate.x=targetRange.x=targetStatus.x=toolX;
+      targetPlate.y=384;targetRange.y=362;targetStatus.y=381;
+      targetRange.text=wing.text('seekerRange',{n:row.range});
+      const rival=target>=0?session.data.drivers.find(d=>d.id===race.cars[target].driverId):undefined;
+      targetStatus.text=rival?wing.text('seekerLock',{name:rival[wing.language]}):wing.text('seekerWait');
+    }
+    for(const edge of inkEdges){
+      edge.visible=driving&&seat?.inkS>0;edge.alpha=Math.min(.86,(seat?.inkS??0)*4);
+    }
+    waterAlert.visible=waterWarning.visible=driving&&f.gliding&&landing?.kind==='water';
+    effect.text=!driving?'':seat && seat.spinS>0?wing.text('spinHit'):
+      f.gliding||landingLeft>0?wing.text(f.gliding?'flightMetres':'landedMetres',{n:Math.floor(f.glideDistanceM)}):best?wing.text('surge',{n:best}):
+      seat?.shieldS>0?wing.text('guardReady'):seat?.decoyS>0?wing.text('decoyReady'):seat?.boostS>0?wing.text('reedBoost'):
+      f?.driftTier?wing.text('charge',{n:f.driftTier}):f?.stripBoostS>0?wing.text('tailwind'):'';
+    const flightReadout=f.gliding||landingLeft>0;
+    effectPlate.x=effect.x=flightReadout?145:480;
+    effectPlate.y=flightReadout?411:98;
+    effect.y=effectPlate.y-16;
+    effectPlate.visible=!!effect.text;
+    const cup=session.run&&session.data.cups.find(c=>c.id===session.run?.cupId);
+    const round=cup?wing.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):'';
+    const limit=race.countdownS>0?wing.text('race.limit',{s:race.limitS}):'';
+    track.text=[session.course.track[wing.language],round,limit].filter(Boolean).join(' · ');
+    noticePanel.visible=notice.visible=noticeLeft>0;
+    noticeLeft=Math.max(0,noticeLeft-realDt);
+    const ahead=sampleCourse(session.course,car.stationM+Math.max(7,car.speedMps*.65));
+    const bend=Math.abs(ahead.curvature);
+    const lesson=lessonFor({...learned,item:practiced.has(row?.id)},{finished:car.finishMs!==null,held:!!row,speed:car.speedMps,bend,
+      drifting:f.driftHeld,grounded:!f.gliding,minDrift:session.data.raceRules[0].driftMinSpeed});
+    let spec:readonly string[]=lesson&&lessonKeys[lesson];
+    if(lesson==='item'&&row)spec=seeking&&target<0?undefined:[row.action,'e','x','tool'];
+    if(f.gliding)spec=['aimLanding','A/D','LS','teachTurn'];
+    if(warnings.length){
+      const counter=row?.effect==='shield'||row?.effect==='decoy'&&warnings.some(w=>session.data.items.find(r=>r.id===w.id)?.effect==='homing');
+      if(counter)spec=[row.action,'e','x','tool'];
+      else{
+        const direction=warnings[0].side;
+        const mixed=warnings.some(w=>w.side!==direction);
+        const action=mixed?'dangerMixed':direction===0?'dodgeEither':direction<0?'dodgeRight':'dodgeLeft';
+        spec=[action,mixed||!direction?'a/d':direction<0?'d':'a','LS','steerLeft'];
+      }
+    }
+    const signature=[spec?.[0],touch,controls.pad,automatic].join('/');
+    if(signature!==lastLesson){
+      lastLesson=signature;
+      const gesture=spec?wing.text(lesson==='throttle'&&automatic&&!warnings.length?'autoGas':spec[3]):'';
+      const list=spec?[{action:wing.text(spec[0]),key:touch?gesture:spec[1],pad:spec[2],touch:gesture}]:[];
+      if(bar)bar.set(list);else bar=game.hints(list);
+    }
+  }
+  return {draw,learnedCast,lastLap(){noticeLeft=.8;},dispose(){active=false;bar?.dispose();}};
+}

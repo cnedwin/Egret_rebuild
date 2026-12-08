@@ -1,0 +1,3777 @@
+{
+  "drivers": {
+    "label": "车手",
+    "rows": [
+      {
+        "id": "sui",
+        "zh": "穗岚",
+        "en": "Suilan",
+        "top": 27,
+        "accel": 8,
+        "turn": 30,
+        "mass": 165,
+        "art": "sui"
+      },
+      {
+        "id": "yan",
+        "zh": "砚沚",
+        "en": "Yanzhi",
+        "top": 25,
+        "accel": 8.7,
+        "turn": 34,
+        "mass": 153,
+        "art": "yan"
+      },
+      {
+        "id": "lin",
+        "zh": "林篾",
+        "en": "Linmie",
+        "top": 26,
+        "accel": 9,
+        "turn": 32,
+        "mass": 148,
+        "art": "lin"
+      },
+      {
+        "id": "tong",
+        "zh": "铜汀",
+        "en": "Tongting",
+        "top": 29,
+        "accel": 7,
+        "turn": 25,
+        "mass": 190,
+        "art": "tong"
+      },
+      {
+        "id": "xiu",
+        "zh": "绣弦",
+        "en": "Xiuxian",
+        "top": 28,
+        "accel": 7.8,
+        "turn": 29,
+        "mass": 158,
+        "art": "xiu"
+      },
+      {
+        "id": "ge",
+        "zh": "葛汐",
+        "en": "Gexi",
+        "top": 25.5,
+        "accel": 8.9,
+        "turn": 35,
+        "mass": 145,
+        "art": "ge"
+      },
+      {
+        "id": "lu",
+        "zh": "陆栉",
+        "en": "Luzhi",
+        "top": 28.5,
+        "accel": 7.3,
+        "turn": 27,
+        "mass": 183,
+        "art": "lu"
+      },
+      {
+        "id": "cen",
+        "zh": "岑苇",
+        "en": "Cenwei",
+        "top": 26.5,
+        "accel": 8.3,
+        "turn": 33,
+        "mass": 155,
+        "art": "cen"
+      }
+    ]
+  },
+  "rivals": {
+    "label": "电脑车手习惯",
+    "rows": [
+      {
+        "id": "inner",
+        "lane": -1.6,
+        "braking": 0.9,
+        "takeShortcut": false
+      },
+      {
+        "id": "outside",
+        "lane": 1.7,
+        "braking": 1.05,
+        "takeShortcut": true
+      },
+      {
+        "id": "trail",
+        "lane": -0.8,
+        "braking": 0.86,
+        "takeShortcut": false
+      },
+      {
+        "id": "reader",
+        "lane": 0.5,
+        "braking": 0.98,
+        "takeShortcut": true
+      },
+      {
+        "id": "keeper",
+        "lane": 1.1,
+        "braking": 1.08,
+        "takeShortcut": false
+      },
+      {
+        "id": "dash",
+        "lane": -1.1,
+        "braking": 0.93,
+        "takeShortcut": true
+      },
+      {
+        "id": "weaver",
+        "lane": 0,
+        "braking": 1,
+        "takeShortcut": false
+      }
+    ]
+  },
+  "tracks": {
+    "label": "赛道",
+    "rows": [
+      {
+        "id": "silk",
+        "zh": "照绢渡",
+        "en": "Silkshine Ferry",
+        "lengthM": 450,
+        "widthM": 10,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "lake",
+        "gateModel": "gate-sails",
+        "wetBranch": [
+          0.25,
+          0.33,
+          0,
+          1.85
+        ],
+        "shortcutName": {
+          "zh": "芦帘内汊",
+          "en": "Reed Channel"
+        },
+        "branch": [
+          0.22,
+          0.36,
+          6.14
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.72,
+          34
+        ],
+        "branchBarriers": [
+          [
+            0.25,
+            0
+          ],
+          [
+            0.76,
+            0.8
+          ]
+        ],
+        "gates": [
+          0.14,
+          0.285,
+          0.4,
+          0.474,
+          0.605,
+          0.75,
+          0.91,
+          1
+        ],
+        "wetZones": [
+          [
+            0.58,
+            0.7
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            2.3,
+            25
+          ],
+          [
+            -9,
+            4,
+            51
+          ],
+          [
+            -33,
+            6,
+            65
+          ],
+          [
+            -63,
+            5.1,
+            61
+          ],
+          [
+            -76,
+            3.4,
+            38
+          ],
+          [
+            -70,
+            2.8,
+            12
+          ],
+          [
+            -81,
+            1.1,
+            -13
+          ],
+          [
+            -85,
+            0.3,
+            -35
+          ],
+          [
+            -66,
+            0,
+            -57
+          ],
+          [
+            -37,
+            0.7,
+            -60
+          ],
+          [
+            -12,
+            1.2,
+            -45
+          ],
+          [
+            0,
+            1.7,
+            -25
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "右线湿石",
+          "en": "Slick right edge"
+        },
+        "tempo": 116,
+        "barrierKinds": [
+          "fence",
+          "rack",
+          "basket"
+        ],
+        "art": "silk",
+        "cupId": "relay"
+      },
+      {
+        "id": "fir",
+        "zh": "折杉坳",
+        "en": "Fir Bend",
+        "lengthM": 490,
+        "widthM": 9,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "hill",
+        "gateModel": "gate-fir",
+        "shortcutName": {
+          "zh": "杉根便道",
+          "en": "Fir Root Cut"
+        },
+        "branch": [
+          0.31,
+          0.45,
+          22.68
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.77,
+          36
+        ],
+        "branchBarriers": [
+          [
+            0.18,
+            0.64
+          ],
+          [
+            0.6,
+            -0.64
+          ]
+        ],
+        "gates": [
+          0.15,
+          0.27,
+          0.382,
+          0.49,
+          0.6,
+          0.748,
+          0.88,
+          1
+        ],
+        "wetZones": [
+          [
+            0.73,
+            0.86
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            7,
+            28
+          ],
+          [
+            -8,
+            14,
+            54
+          ],
+          [
+            -29,
+            21,
+            65
+          ],
+          [
+            -51,
+            24,
+            60
+          ],
+          [
+            -54,
+            21,
+            46
+          ],
+          [
+            -30,
+            17,
+            36
+          ],
+          [
+            -26,
+            14,
+            23
+          ],
+          [
+            -45,
+            11,
+            16
+          ],
+          [
+            -69,
+            9,
+            11
+          ],
+          [
+            -80,
+            6,
+            -11
+          ],
+          [
+            -72,
+            3,
+            -37
+          ],
+          [
+            -48,
+            1,
+            -56
+          ],
+          [
+            -20,
+            0,
+            -54
+          ],
+          [
+            0,
+            2,
+            -30
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "窄土肩",
+          "en": "Narrow shoulder"
+        },
+        "tempo": 122,
+        "barrierKinds": [
+          "fence",
+          "rack",
+          "basket"
+        ],
+        "art": "fir",
+        "cupId": "relay"
+      },
+      {
+        "id": "lamp",
+        "zh": "簇灯埠",
+        "en": "Lantern Quay",
+        "lengthM": 465,
+        "widthM": 8,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "town",
+        "gateModel": "gate-lantern",
+        "shortcutName": {
+          "zh": "布棚后巷",
+          "en": "Dyers’ Alley"
+        },
+        "branch": [
+          0.42,
+          0.57,
+          7.78
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.81,
+          32
+        ],
+        "branchBarriers": [
+          [
+            0.36,
+            -0.76
+          ],
+          [
+            0.63,
+            0.76
+          ]
+        ],
+        "gates": [
+          0.12,
+          0.22,
+          0.35,
+          0.505,
+          0.64,
+          0.736,
+          0.852,
+          1
+        ],
+        "wetZones": [
+          [
+            0.63,
+            0.75
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            6,
+            30
+          ],
+          [
+            -5,
+            8,
+            48
+          ],
+          [
+            -37,
+            9,
+            49
+          ],
+          [
+            -43,
+            8,
+            67
+          ],
+          [
+            -72,
+            7,
+            68
+          ],
+          [
+            -81,
+            5,
+            52
+          ],
+          [
+            -80,
+            4,
+            23
+          ],
+          [
+            -63,
+            3,
+            15
+          ],
+          [
+            -61,
+            3,
+            -7
+          ],
+          [
+            -82,
+            2,
+            -24
+          ],
+          [
+            -71,
+            1,
+            -48
+          ],
+          [
+            -44,
+            0,
+            -55
+          ],
+          [
+            -16,
+            1,
+            -44
+          ],
+          [
+            0,
+            2,
+            -24
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "双竹篱",
+          "en": "Twin fences"
+        },
+        "tempo": 126,
+        "barrierKinds": [
+          "fence",
+          "fence",
+          "basket"
+        ],
+        "art": "lamp",
+        "cupId": "relay"
+      },
+      {
+        "id": "tile",
+        "zh": "瓦雨巷",
+        "en": "Tile Rain Lane",
+        "lengthM": 505,
+        "widthM": 8,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "town",
+        "branch": [
+          0.18,
+          0.33,
+          9.35
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.74,
+          35
+        ],
+        "gates": [
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ],
+        "wetZones": [
+          [
+            0.18,
+            0.34
+          ],
+          [
+            0.69,
+            0.79
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            7,
+            25
+          ],
+          [
+            15,
+            11,
+            42
+          ],
+          [
+            13,
+            12,
+            61
+          ],
+          [
+            -6,
+            10,
+            66
+          ],
+          [
+            -24,
+            7,
+            49
+          ],
+          [
+            -44,
+            6,
+            52
+          ],
+          [
+            -57,
+            8,
+            35
+          ],
+          [
+            -50,
+            7,
+            14
+          ],
+          [
+            -65,
+            5,
+            -2
+          ],
+          [
+            -73,
+            4,
+            -20
+          ],
+          [
+            -59,
+            2,
+            -36
+          ],
+          [
+            -32,
+            1,
+            -35
+          ],
+          [
+            -22,
+            0,
+            -53
+          ],
+          [
+            0,
+            2,
+            -49
+          ],
+          [
+            5,
+            3,
+            -24
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "窄门湿砖",
+          "en": "Wet brick at the narrows"
+        },
+        "gateModel": "gate-tile",
+        "shortcutName": {
+          "zh": "瓦窑穿堂",
+          "en": "Kiln Passage"
+        },
+        "branchSurface": "brick",
+        "tempo": 112,
+        "branchBarriers": [
+          [
+            0.29,
+            0
+          ],
+          [
+            0.72,
+            0.8
+          ]
+        ],
+        "barrierKinds": [
+          "fence",
+          "rack",
+          "basket"
+        ],
+        "art": "tile",
+        "cupId": "dusk"
+      },
+      {
+        "id": "shuttle",
+        "zh": "悬梭岭",
+        "en": "Shuttle Ridge",
+        "lengthM": 530,
+        "widthM": 9,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "hill",
+        "branch": [
+          0.48,
+          0.64,
+          11.76
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.82,
+          38
+        ],
+        "gates": [
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ],
+        "wetZones": [
+          [
+            0.77,
+            0.9
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            4,
+            0
+          ],
+          [
+            0,
+            9,
+            28
+          ],
+          [
+            17,
+            18,
+            50
+          ],
+          [
+            7,
+            25,
+            69
+          ],
+          [
+            -16,
+            30,
+            68
+          ],
+          [
+            -27,
+            27,
+            46
+          ],
+          [
+            -50,
+            25,
+            48
+          ],
+          [
+            -60,
+            20,
+            31
+          ],
+          [
+            -45,
+            17,
+            17
+          ],
+          [
+            -35,
+            14,
+            4
+          ],
+          [
+            -51,
+            10,
+            -5
+          ],
+          [
+            -75,
+            7,
+            -10
+          ],
+          [
+            -84,
+            5,
+            -34
+          ],
+          [
+            -68,
+            2,
+            -54
+          ],
+          [
+            -37,
+            0,
+            -60
+          ],
+          [
+            -9,
+            2,
+            -44
+          ],
+          [
+            0,
+            3,
+            -24
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "斜坡竹筐",
+          "en": "Baskets on the descent"
+        },
+        "gateModel": "gate-shuttle",
+        "shortcutName": {
+          "zh": "梭架下切",
+          "en": "Shuttle Cut"
+        },
+        "branchSurface": "gravel",
+        "barrierKinds": [
+          "basket",
+          "basket",
+          "basket"
+        ],
+        "tempo": 128,
+        "branchBarriers": [
+          [
+            0.29,
+            0
+          ],
+          [
+            0.72,
+            0.8
+          ]
+        ],
+        "art": "shuttle",
+        "cupId": "dusk"
+      },
+      {
+        "id": "cloud",
+        "zh": "合霞浦",
+        "en": "Dusk Inlet",
+        "lengthM": 550,
+        "widthM": 11,
+        "laps": 3,
+        "timeLimitS": 150,
+        "theme": "lake",
+        "branch": [
+          0.35,
+          0.51,
+          19.97
+        ],
+        "bankRamp": [
+          0.39,
+          2.8,
+          13,
+          1.55
+        ],
+        "ramp": [
+          0.76,
+          40
+        ],
+        "gates": [
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ],
+        "wetZones": [
+          [
+            0.35,
+            0.51
+          ],
+          [
+            0.71,
+            0.85
+          ]
+        ],
+        "anchors": [
+          [
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            5,
+            25
+          ],
+          [
+            12,
+            7,
+            48
+          ],
+          [
+            6,
+            8,
+            70
+          ],
+          [
+            -13,
+            6,
+            75
+          ],
+          [
+            -31,
+            4,
+            58
+          ],
+          [
+            -46,
+            3,
+            53
+          ],
+          [
+            -66,
+            5,
+            64
+          ],
+          [
+            -86,
+            6,
+            53
+          ],
+          [
+            -93,
+            5,
+            31
+          ],
+          [
+            -76,
+            3,
+            9
+          ],
+          [
+            -62,
+            2,
+            -10
+          ],
+          [
+            -69,
+            1,
+            -31
+          ],
+          [
+            -56,
+            0,
+            -53
+          ],
+          [
+            -30,
+            1,
+            -62
+          ],
+          [
+            -6,
+            2,
+            -48
+          ],
+          [
+            0,
+            2,
+            -26
+          ]
+        ],
+        "lakeReachM": 11,
+        "shortcutRisk": {
+          "zh": "湿沙帘架",
+          "en": "Wet sand and silk racks"
+        },
+        "gateModel": "gate-cloud",
+        "shortcutName": {
+          "zh": "沙洲脊线",
+          "en": "Sandbar Spine"
+        },
+        "branchSurface": "sand",
+        "barrierKinds": [
+          "rack",
+          "rack",
+          "basket"
+        ],
+        "tempo": 108,
+        "branchBarriers": [
+          [
+            0.29,
+            0
+          ],
+          [
+            0.72,
+            0.8
+          ]
+        ],
+        "art": "cloud",
+        "cupId": "dusk"
+      }
+    ]
+  },
+  "raceRules": {
+    "label": "联赛通则",
+    "rows": [
+      {
+        "boxRowFractions": [
+          0.115,
+          0.565
+        ],
+        "boxLaneFractions": [
+          -0.28,
+          0,
+          0.28
+        ],
+        "boxRadiusM": 1.4,
+        "boxCooldownS": 4,
+        "itemPickupLockS": 0.35,
+        "itemWarningS": 0.35,
+        "itemSpinS": 0.75,
+        "itemHitRetention": 0.55,
+        "itemAirRetention": 0.8,
+        "itemImmunityS": 1.2,
+        "seekerLateralMps": 4.2,
+        "itemWarningMarginM": 1.15,
+        "itemTrapLookaheadM": 22,
+        "demonstrationPace": 1.03,
+        "driftMinSpeed": 12,
+        "driftSteer": 0.25,
+        "driftGraceS": 0.18,
+        "driftRearGrip": 0.68,
+        "branchWidthM": 3.6,
+        "stripDurationS": 0.9,
+        "stripTop": 1.18,
+        "stripAccel": 7,
+        "breakMinSpeed": 13,
+        "breakRetention": 0.82,
+        "ordinaryGlideMin": 12,
+        "glideRampMin": 16,
+        "glideKick": 2,
+        "glideGravity": 5,
+        "glideMinSpeedFactor": 0.9,
+        "glideSideMps": 2.5,
+        "glideUnfoldS": 0.22,
+        "glideFoldS": 0.08,
+        "id": "league",
+        "fixedStepS": 0.016666666666666666,
+        "countdownS": 1.5,
+        "brake": 13,
+        "coast": 1,
+        "radius": 0.28,
+        "springRest": 0.32,
+        "springTravel": 0.18,
+        "wheelbase": 1.72,
+        "grip": 1.25,
+        "wetGrip": 1,
+        "grassGrip": 0.78,
+        "grassGraceS": 0.25,
+        "grassTop": 0.62,
+        "wallRetention": 0.78,
+        "restitution": 0.28,
+        "shoulderM": 2.3,
+        "halfKartWidthM": 0.72,
+        "halfKartLengthM": 1.12,
+        "recoveryDelayS": 2,
+        "recoverySpeed": 5,
+        "protectionS": 1,
+        "aimLookaheadM": 10,
+        "aimErrorM": 0.55,
+        "reactionS": 1.5,
+        "cornerPace": 0.93,
+        "avoidanceM": 5,
+        "gridPitchM": 3.5,
+        "gridLaneM": 1.25,
+        "catchupStartM": 10,
+        "catchupFullM": 55,
+        "podiumRank": 3,
+        "defaultDifficulty": "steady",
+        "fieldSize": 8,
+        "cutoffWarningS": 15,
+        "frontItemRank": 2,
+        "middleItemRank": 5,
+        "steerRate": 5,
+        "yawLimit": 3.9,
+        "yawLowSpeed": 1.5,
+        "yawGripReference": 1.25,
+        "yawSpeedFalloff": 0.008,
+        "sideDamping": 4,
+        "driftSlide": 0.13,
+        "overSpeedBrake": 0.7,
+        "gravity": 9.81,
+        "rollInfluence": 0.11,
+        "bodyAngularDamping": 0.7,
+        "bodyFriction": 0.5,
+        "rollLoad": 0.0007,
+        "pitchLoad": 0.0009,
+        "paceBase": 0.87,
+        "paceRange": 0.13,
+        "laneJitterM": 0.5,
+        "finishShotS": 2.8
+      }
+    ]
+  },
+  "shoreScenery": {
+    "label": "湖岸地标",
+    "rows": [
+      {
+        "id": "silk-01",
+        "site": "shed",
+        "station": 0.028,
+        "side": 1,
+        "offset": 10.3,
+        "angle": -1.32,
+        "size": 1.12
+      },
+      {
+        "id": "silk-02",
+        "site": "shed",
+        "station": 0.064,
+        "side": 1,
+        "offset": 12.9,
+        "angle": -1.55,
+        "size": 0.91
+      },
+      {
+        "id": "silk-03",
+        "site": "dock",
+        "station": 0.182,
+        "side": 1,
+        "offset": 12.1,
+        "angle": -1.56,
+        "size": 0.85
+      },
+      {
+        "id": "silk-04",
+        "site": "shed",
+        "station": 0.266,
+        "side": 1,
+        "offset": 11.4,
+        "angle": -1.48,
+        "size": 1.07
+      },
+      {
+        "id": "silk-05",
+        "site": "dock",
+        "station": 0.64,
+        "side": 1,
+        "offset": 10.4,
+        "angle": -1.52,
+        "size": 1.12
+      },
+      {
+        "id": "silk-06",
+        "site": "dock",
+        "station": 0.82,
+        "side": 1,
+        "offset": 13.9,
+        "angle": -1.48,
+        "size": 0.98
+      },
+      {
+        "id": "silk-07",
+        "site": "dock",
+        "station": 0.865,
+        "side": 1,
+        "offset": 11.4,
+        "angle": -1.7,
+        "size": 0.82
+      },
+      {
+        "id": "silk-08",
+        "site": "shed",
+        "station": 0.944,
+        "side": 1,
+        "offset": 12.9,
+        "angle": -1.44,
+        "size": 0.91
+      }
+    ]
+  },
+  "vehicles": {
+    "label": "车架",
+    "rows": [
+      {
+        "id": "stave",
+        "zh": "绷竹架",
+        "en": "Bamboo frame",
+        "top": 0,
+        "accel": 0,
+        "turn": 0,
+        "mass": 0,
+        "art": "stave"
+      },
+      {
+        "id": "ferry",
+        "zh": "渡板架",
+        "en": "Ferry frame",
+        "top": 1,
+        "accel": -0.35,
+        "turn": -1,
+        "mass": 12,
+        "art": "ferry"
+      }
+    ]
+  },
+  "parts": {
+    "label": "配件",
+    "rows": [
+      {
+        "id": "plain",
+        "zh": "平纹箍",
+        "en": "Plain binding",
+        "top": 0,
+        "accel": 0,
+        "turn": 0,
+        "mass": 0,
+        "art": "plain"
+      },
+      {
+        "id": "fin",
+        "zh": "折风鳍",
+        "en": "Folded fins",
+        "top": 1.2,
+        "accel": -0.25,
+        "turn": -1,
+        "mass": 4,
+        "art": "fin"
+      },
+      {
+        "id": "brace",
+        "zh": "活篾撑",
+        "en": "Spring brace",
+        "top": -0.8,
+        "accel": 0.45,
+        "turn": 2,
+        "mass": -5,
+        "art": "brace"
+      }
+    ]
+  },
+  "difficulties": {
+    "label": "难度",
+    "rows": [
+      {
+        "id": "draft",
+        "zh": "顺风",
+        "en": "Tailwind",
+        "aim": 7,
+        "cornerPace": 0.896,
+        "aimErrorM": 0.9,
+        "itemIntervalS": 1.4,
+        "catchupMax": 0.05
+      },
+      {
+        "id": "steady",
+        "zh": "行风",
+        "en": "Steady wind",
+        "aim": 10,
+        "cornerPace": 0.925,
+        "aimErrorM": 0.55,
+        "itemIntervalS": 1,
+        "catchupMax": 0.09
+      },
+      {
+        "id": "gale",
+        "zh": "逆风",
+        "en": "Headwind",
+        "aim": 13,
+        "cornerPace": 0.946,
+        "aimErrorM": 0.25,
+        "itemIntervalS": 0.65,
+        "catchupMax": 0.115
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语文字",
+    "rows": [
+      {
+        "id": "grid.title",
+        "zh": "霞渡放鸢",
+        "en": "Kitewake"
+      },
+      {
+        "id": "grid.club",
+        "zh": "镜绢湖 · 放鸢车会",
+        "en": "Mirror Silk Racing Club"
+      },
+      {
+        "id": "grid.stage",
+        "zh": "发车地 · {track}",
+        "en": "Starting grid · {track}"
+      },
+      {
+        "id": "grid.spec",
+        "zh": "{laps} 圈  /  {cars} 辆赛车",
+        "en": "{laps} laps  /  {cars} karts"
+      },
+      {
+        "id": "grid.start",
+        "zh": "发车",
+        "en": "Race now"
+      },
+      {
+        "id": "grid.continue",
+        "zh": "继续比赛",
+        "en": "Continue race"
+      },
+      {
+        "id": "grid.restart",
+        "zh": "重新发车",
+        "en": "New race"
+      },
+      {
+        "id": "grid.retryStart",
+        "zh": "重试发车",
+        "en": "Retry start"
+      },
+      {
+        "id": "grid.retryVenue",
+        "zh": "重试 · {track}",
+        "en": "Retry · {track}"
+      },
+      {
+        "id": "grid.keep",
+        "zh": "保留进度",
+        "en": "Keep progress"
+      },
+      {
+        "id": "grid.replace",
+        "zh": "重新发车将覆盖当前赛事进度，已收藏的绶带会保留。",
+        "en": "Restart and replace your current event? Your collected ribbons are kept."
+      },
+      {
+        "id": "grid.invalid",
+        "zh": "这份进度无法继续。可以重新发车。",
+        "en": "This race could not be restored. Start a new race."
+      },
+      {
+        "id": "grid.map",
+        "zh": "赛程图",
+        "en": "Course guide"
+      },
+      {
+        "id": "grid.garage",
+        "zh": "整备赛车",
+        "en": "Garage"
+      },
+      {
+        "id": "grid.back",
+        "zh": "回到发车棚",
+        "en": "Back to grid"
+      },
+      {
+        "id": "grid.drivenBy",
+        "zh": "车手 · {name}",
+        "en": "Driver · {name}"
+      },
+      {
+        "id": "grid.top",
+        "zh": "极速",
+        "en": "Top speed"
+      },
+      {
+        "id": "grid.accel",
+        "zh": "加速",
+        "en": "Acceleration"
+      },
+      {
+        "id": "grid.turn",
+        "zh": "转角",
+        "en": "Steering"
+      },
+      {
+        "id": "grid.mass",
+        "zh": "整备质量",
+        "en": "Mass"
+      },
+      {
+        "id": "grid.rotate",
+        "zh": "前轮试转",
+        "en": "Test steering"
+      },
+      {
+        "id": "record.course",
+        "zh": "{wind} · 赛道纪录 {time}",
+        "en": "{wind} · Course best {time}"
+      },
+      {
+        "id": "guide.awards",
+        "zh": "查看杯赛绶带",
+        "en": "Cup ribbons"
+      },
+      {
+        "id": "ribbon.title",
+        "zh": "渡口绶带",
+        "en": "Ferry Ribbons"
+      },
+      {
+        "id": "ribbon.rules",
+        "zh": "方向键或摇杆选择已获绶带，确认挂到车尾；也可直接点选。",
+        "en": "Choose an earned ribbon with the arrows or stick and confirm to wear it, or tap Equip."
+      },
+      {
+        "id": "ribbon.finish",
+        "zh": "完赛底色",
+        "en": "Finisher"
+      },
+      {
+        "id": "ribbon.podium",
+        "zh": "前三织边",
+        "en": "Podium"
+      },
+      {
+        "id": "ribbon.gold",
+        "zh": "冠军金线",
+        "en": "Champion"
+      },
+      {
+        "id": "result.sheet",
+        "zh": "分站成绩",
+        "en": "Race results"
+      },
+      {
+        "id": "result.podium",
+        "zh": "登上领奖台",
+        "en": "Podium finish"
+      },
+      {
+        "id": "result.finish",
+        "zh": "完成三圈",
+        "en": "Race complete"
+      },
+      {
+        "id": "result.timeout",
+        "zh": "本站超时",
+        "en": "Time expired"
+      },
+      {
+        "id": "result.rank",
+        "zh": "第 {rank} 名",
+        "en": "Place {rank}"
+      },
+      {
+        "id": "result.personal",
+        "zh": "完赛用时",
+        "en": "Finish time"
+      },
+      {
+        "id": "result.field",
+        "zh": "完赛顺序",
+        "en": "Classification"
+      },
+      {
+        "id": "result.best",
+        "zh": "此前最佳  {time}",
+        "en": "Previous best  {time}"
+      },
+      {
+        "id": "result.new",
+        "zh": "新的赛道纪录",
+        "en": "New track best"
+      },
+      {
+        "id": "result.diff",
+        "zh": "距第三名  +{time}",
+        "en": "To podium  +{time}"
+      },
+      {
+        "id": "result.lastGate",
+        "zh": "最后过门：第 {lap} 圈 · {gate} 号门 · 0 分",
+        "en": "Last gate: Lap {lap} · Gate {gate} · 0 pts"
+      },
+      {
+        "id": "result.noGate",
+        "zh": "尚未通过计时门 · 0 分",
+        "en": "No gates passed · 0 pts"
+      },
+      {
+        "id": "race.limit",
+        "zh": "限时 {s} 秒",
+        "en": "{s}s limit"
+      },
+      {
+        "id": "race.remaining",
+        "zh": "剩余 {s} 秒",
+        "en": "{s}s left"
+      },
+      {
+        "id": "result.dnf",
+        "zh": "未完赛",
+        "en": "DNF"
+      },
+      {
+        "id": "result.retry",
+        "zh": "再跑一场",
+        "en": "Race again"
+      },
+      {
+        "id": "result.you",
+        "zh": "你",
+        "en": "You"
+      },
+      {
+        "id": "racePosition",
+        "zh": "名次",
+        "en": "POSITION"
+      },
+      {
+        "id": "lapPlace",
+        "zh": "第 {n} / {total} 圈",
+        "en": "LAP {n} / {total}"
+      },
+      {
+        "id": "kmh",
+        "zh": "公里/时",
+        "en": "KM/H"
+      },
+      {
+        "id": "throttle",
+        "zh": "给油",
+        "en": "Throttle"
+      },
+      {
+        "id": "brake",
+        "zh": "刹车",
+        "en": "Brake"
+      },
+      {
+        "id": "steerLeft",
+        "zh": "转向",
+        "en": "Steer"
+      },
+      {
+        "id": "countdownGo",
+        "zh": "发车",
+        "en": "GO"
+      },
+      {
+        "id": "lastLap",
+        "zh": "最后一圈",
+        "en": "FINAL LAP"
+      },
+      {
+        "id": "nextGate",
+        "zh": "计时门 {n} / {total}",
+        "en": "GATE {n} / {total}"
+      },
+      {
+        "id": "saveExit",
+        "zh": "保存并回棚",
+        "en": "Save & return"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "保存未成功，请重试",
+        "en": "Save failed. Please try again."
+      },
+      {
+        "id": "autoThrottle",
+        "zh": "触屏自动油门 · {mode}",
+        "en": "Touch throttle · {mode}"
+      },
+      {
+        "id": "on",
+        "zh": "开",
+        "en": "On"
+      },
+      {
+        "id": "off",
+        "zh": "关",
+        "en": "Off"
+      },
+      {
+        "id": "saved",
+        "zh": "已保存",
+        "en": "Saved"
+      },
+      {
+        "id": "finish",
+        "zh": "冲线",
+        "en": "FINISH"
+      },
+      {
+        "id": "pressToSkip",
+        "zh": "快进至成绩",
+        "en": "Skip to results"
+      },
+      {
+        "id": "resolvingFinish",
+        "zh": "结算中 · {n} 辆仍在比赛",
+        "en": "Resolving · {n} still racing"
+      },
+      {
+        "id": "resetRace",
+        "zh": "已扶正，沿赛道继续",
+        "en": "Back on course"
+      },
+      {
+        "id": "roadStamp",
+        "zh": "照绢渡  /  递风杯",
+        "en": "SILKSHINE FERRY  /  WIND CUP"
+      },
+      {
+        "id": "garage.driver",
+        "zh": "车手",
+        "en": "Driver"
+      },
+      {
+        "id": "garage.vehicle",
+        "zh": "车架",
+        "en": "Chassis"
+      },
+      {
+        "id": "garage.part",
+        "zh": "配件",
+        "en": "Equipment"
+      },
+      {
+        "id": "garage.difficulty",
+        "zh": "难度 · 追赶上限 +{bonus}%",
+        "en": "Wind · Catch-up +{bonus}%"
+      },
+      {
+        "id": "garage.compare",
+        "zh": "性能对照",
+        "en": "Performance"
+      },
+      {
+        "id": "garage.before",
+        "zh": "调整前",
+        "en": "Before"
+      },
+      {
+        "id": "garage.after",
+        "zh": "当前",
+        "en": "Current"
+      },
+      {
+        "id": "garage.prev",
+        "zh": "‹",
+        "en": "‹"
+      },
+      {
+        "id": "garage.next",
+        "zh": "›",
+        "en": "›"
+      },
+      {
+        "id": "garage.controls",
+        "zh": "↑↓ 选行　←→ 更换　Q/E 试转　回车发车",
+        "en": "↑↓ Row   ←→ Fit   Q/E Steer   Enter Race"
+      },
+      {
+        "id": "garage.pick",
+        "zh": "发车整备",
+        "en": "Race preparation"
+      },
+      {
+        "id": "cup.forkRisk",
+        "zh": "{route} · {n} 道障",
+        "en": "{route} · {n} barriers"
+      },
+      {
+        "id": "cup.forkClear",
+        "zh": "{route} · 畅通",
+        "en": "{route} · clear"
+      },
+      {
+        "id": "cup.tailChoice",
+        "zh": "换绶带 · {name} 〔R〕",
+        "en": "Change ribbon · {name} [R]"
+      },
+      {
+        "id": "cup.unbound",
+        "zh": "未系带",
+        "en": "Untied"
+      },
+      {
+        "id": "cup.colorsKept",
+        "zh": "本次达标的颜色均已收藏",
+        "en": "All qualifying colours already owned"
+      },
+      {
+        "id": "cup.roundTotals",
+        "zh": "本站 ／ 累计",
+        "en": "Round / Cup"
+      },
+      {
+        "id": "result.pending",
+        "zh": "本站成绩尚未保存",
+        "en": "Round results unsaved"
+      },
+      {
+        "id": "result.retrySave",
+        "zh": "重试保存",
+        "en": "Retry save"
+      },
+      {
+        "id": "cup.itineraryGoal",
+        "zh": "三站累计积分，争夺杯赛名次。",
+        "en": "Earn points over three rounds."
+      },
+      {
+        "id": "cup.stationLaps",
+        "zh": "第 {n} 站 · {laps} 圈",
+        "en": "Round {n} · {laps} laps"
+      },
+      {
+        "id": "cup.gridTitle",
+        "zh": "{cup} · {cars} 辆赛车",
+        "en": "{cup} · {cars} karts"
+      },
+      {
+        "id": "cup.laps",
+        "zh": "{n} 圈",
+        "en": "{n} laps"
+      },
+      {
+        "id": "cup.startRound",
+        "zh": "首站发车",
+        "en": "Start round 1"
+      },
+      {
+        "id": "cup.resumeRound",
+        "zh": "续跑第 {n} 站",
+        "en": "Resume round {n}"
+      },
+      {
+        "id": "cup.enter",
+        "zh": "杯赛首站 · {track}",
+        "en": "Cup start · {track}"
+      },
+      {
+        "id": "cup.single",
+        "zh": "单站 · {track}",
+        "en": "Single · {track}"
+      },
+      {
+        "id": "cup.route",
+        "zh": "第 {n} 站 ／ {total} 站",
+        "en": "Round {n} of {total}"
+      },
+      {
+        "id": "cup.score",
+        "zh": "本站 +{n}  ·  总分 {total}",
+        "en": "Round +{n}  ·  Cup {total}"
+      },
+      {
+        "id": "cup.scores",
+        "zh": "杯赛积分榜",
+        "en": "Cup standings"
+      },
+      {
+        "id": "cup.advance",
+        "zh": "下一站",
+        "en": "Next round"
+      },
+      {
+        "id": "cup.podium",
+        "zh": "杯赛领奖",
+        "en": "Cup ceremony"
+      },
+      {
+        "id": "cup.noRibbon",
+        "zh": "三站未冲线，未获绶带",
+        "en": "Finish a round to earn a ribbon"
+      },
+      {
+        "id": "cup.owned",
+        "zh": "已获得",
+        "en": "Owned"
+      },
+      {
+        "id": "cup.locked",
+        "zh": "尚未获得",
+        "en": "Locked"
+      },
+      {
+        "id": "cup.wearing",
+        "zh": "已系上",
+        "en": "Equipped"
+      },
+      {
+        "id": "cup.equip",
+        "zh": "系上",
+        "en": "Equip"
+      },
+      {
+        "id": "cup.points",
+        "zh": "{n} 分",
+        "en": "{n} pts"
+      },
+      {
+        "id": "cup.delta",
+        "zh": "较旧纪录 {time}",
+        "en": "Difference  {time}"
+      },
+      {
+        "id": "cup.tieWins",
+        "zh": "分站冠军数",
+        "en": "Round wins"
+      },
+      {
+        "id": "cup.tieTime",
+        "zh": "合计用时",
+        "en": "Total time"
+      },
+      {
+        "id": "cup.tieLast",
+        "zh": "末站名次",
+        "en": "Final place"
+      },
+      {
+        "id": "cup.tieGrid",
+        "zh": "首站车号",
+        "en": "Starting grid"
+      },
+      {
+        "id": "cup.history",
+        "zh": "两杯成绩",
+        "en": "Cup history"
+      },
+      {
+        "id": "cup.atlas",
+        "zh": "山湖行程",
+        "en": "Circuit atlas"
+      },
+      {
+        "id": "turnLeft",
+        "zh": "◀ 左转",
+        "en": "◀ Left"
+      },
+      {
+        "id": "turnRight",
+        "zh": "右转 ▶",
+        "en": "Right ▶"
+      },
+      {
+        "id": "autoGas",
+        "zh": "自动给油",
+        "en": "Auto throttle"
+      },
+      {
+        "id": "manualGas",
+        "zh": "手动油门",
+        "en": "Pedal throttle"
+      },
+      {
+        "id": "drift",
+        "zh": "漂移",
+        "en": "Drift"
+      },
+      {
+        "id": "tool",
+        "zh": "风匣",
+        "en": "Item"
+      },
+      {
+        "id": "useTool",
+        "zh": "使用",
+        "en": "Use"
+      },
+      {
+        "id": "reedRisk",
+        "zh": "芦门近道 · 前方 {n} 道障",
+        "en": "Reed shortcut · {n} barriers"
+      },
+      {
+        "id": "reedClear",
+        "zh": "芦门近道 · 已畅通",
+        "en": "Reed shortcut · clear"
+      },
+      {
+        "id": "tailwind",
+        "zh": "顺风带加速",
+        "en": "Tailwind boost"
+      },
+      {
+        "id": "charge",
+        "zh": "蓄火 {n}",
+        "en": "Charge {n}"
+      },
+      {
+        "id": "surge",
+        "zh": "出弯加速 {n}",
+        "en": "Boost {n}"
+      },
+      {
+        "id": "flightMetres",
+        "zh": "滑翔 {n} 米",
+        "en": "Glide · {n} m"
+      },
+      {
+        "id": "landedMetres",
+        "zh": "落岸 · 飞过 {n} 米",
+        "en": "Landed · {n} m flown"
+      },
+      {
+        "id": "lookTouch",
+        "zh": "拖动环视",
+        "en": "Drag to look"
+      },
+      {
+        "id": "lookPad",
+        "zh": "右杆环视",
+        "en": "RS to look"
+      },
+      {
+        "id": "lookKeys",
+        "zh": "Q/R 环视",
+        "en": "Q/R to look"
+      },
+      {
+        "id": "aimLanding",
+        "zh": "左右修正落点",
+        "en": "Steer toward the landing"
+      },
+      {
+        "id": "shortGlide",
+        "zh": "航程不足 · 预计落水",
+        "en": "Short of the pier · Water ahead"
+      },
+      {
+        "id": "incoming",
+        "zh": "来袭",
+        "en": "Incoming"
+      },
+      {
+        "id": "blocked",
+        "zh": "护符挡住了",
+        "en": "Guarded"
+      },
+      {
+        "id": "spinHit",
+        "zh": "车身打转",
+        "en": "Spinning"
+      },
+      {
+        "id": "teachGas",
+        "zh": "给油起步",
+        "en": "Accelerate"
+      },
+      {
+        "id": "teachTurn",
+        "zh": "轻按半屏或拖动转向",
+        "en": "Touch either side or drag to steer"
+      },
+      {
+        "id": "teachBrake",
+        "zh": "试着轻刹入弯",
+        "en": "Brake gently into the turn"
+      },
+      {
+        "id": "teachDrift",
+        "zh": "长按漂移，出弯松开",
+        "en": "Hold drift through the bend, then release"
+      },
+      {
+        "id": "teachItem",
+        "zh": "点按风匣出手",
+        "en": "Tap the item to use it"
+      },
+      {
+        "id": "pedalLaunchHint",
+        "zh": "按住油门起步",
+        "en": "Hold the gas pedal to start"
+      },
+      {
+        "id": "emptyBox",
+        "zh": "空风匣",
+        "en": "Empty box"
+      },
+      {
+        "id": "decoyWorked",
+        "zh": "铜扣引走了线鸢",
+        "en": "Kite diverted"
+      },
+      {
+        "id": "guardReady",
+        "zh": "护页已展开",
+        "en": "Ward open"
+      },
+      {
+        "id": "decoyReady",
+        "zh": "铜扣引鸢",
+        "en": "Decoy active"
+      },
+      {
+        "id": "reedBoost",
+        "zh": "苇囊送风",
+        "en": "Bellows boost"
+      },
+      {
+        "id": "frontLeft",
+        "zh": "左前方",
+        "en": "Front left"
+      },
+      {
+        "id": "frontCenter",
+        "zh": "正前方",
+        "en": "Ahead"
+      },
+      {
+        "id": "frontRight",
+        "zh": "右前方",
+        "en": "Front right"
+      },
+      {
+        "id": "backLeft",
+        "zh": "左后方",
+        "en": "Rear left"
+      },
+      {
+        "id": "backCenter",
+        "zh": "正后方",
+        "en": "Behind"
+      },
+      {
+        "id": "backRight",
+        "zh": "右后方",
+        "en": "Rear right"
+      },
+      {
+        "id": "dangerAt",
+        "zh": "{where}来袭 · {name}",
+        "en": "{where} · {name}"
+      },
+      {
+        "id": "trapRange",
+        "zh": "{where}追车 · 约 {n} 米",
+        "en": "{where} · ~{n} m"
+      },
+      {
+        "id": "dodgeLeft",
+        "zh": "向左避开",
+        "en": "Dodge left"
+      },
+      {
+        "id": "dodgeRight",
+        "zh": "向右避开",
+        "en": "Dodge right"
+      },
+      {
+        "id": "dodgeEither",
+        "zh": "换道避开",
+        "en": "Change lane"
+      },
+      {
+        "id": "dangerMixed",
+        "zh": "驶出夹击区",
+        "en": "Clear the crossfire"
+      },
+      {
+        "id": "castHit",
+        "zh": "{name}命中对手",
+        "en": "{name} hit the rival"
+      },
+      {
+        "id": "castBlocked",
+        "zh": "{name}被对手挡住",
+        "en": "Rival blocked {name}"
+      },
+      {
+        "id": "act-crackle",
+        "zh": "向前打出竹签",
+        "en": "Fire the pin ahead"
+      },
+      {
+        "id": "act-ink",
+        "zh": "向后铺墨",
+        "en": "Lay ink behind"
+      },
+      {
+        "id": "act-whorl",
+        "zh": "沿车道放出风轴",
+        "en": "Send the spindle ahead"
+      },
+      {
+        "id": "act-seal",
+        "zh": "挡一次来袭",
+        "en": "Block one attack"
+      },
+      {
+        "id": "act-seeker",
+        "zh": "放鸢追击前车",
+        "en": "Send the kite after a rival"
+      },
+      {
+        "id": "act-reed",
+        "zh": "鼓风加速",
+        "en": "Pump for a speed boost"
+      },
+      {
+        "id": "act-bobbin",
+        "zh": "在车后布绊绳",
+        "en": "Lay a cord behind"
+      },
+      {
+        "id": "act-bell",
+        "zh": "引开追踪纸鸢",
+        "en": "Divert a homing kite"
+      },
+      {
+        "id": "seekerRange",
+        "zh": "同路前方 · {n} 米内",
+        "en": "Ahead on this route · {n} m"
+      },
+      {
+        "id": "seekerLock",
+        "zh": "已锁定 · {name}",
+        "en": "Locked · {name}"
+      },
+      {
+        "id": "seekerWait",
+        "zh": "等待前车进入射程",
+        "en": "Waiting for a rival"
+      },
+      {
+        "id": "seekerKept",
+        "zh": "射程内没有前车，线鸢仍在匣中",
+        "en": "No target ahead. Kite kept."
+      },
+      {
+        "id": "guide.profile",
+        "zh": "单圈 {length} 米  ·  {gates} 道门  ·  高差 {rise} 米",
+        "en": "{length} m lap  ·  {gates} gates  ·  {rise} m relief"
+      },
+      {
+        "id": "guide.mapKey",
+        "zh": "● 近道入口与出口    ◆ 末圈跃台",
+        "en": "● Shortcut entry & exit    ◆ Final-lap ramp"
+      },
+      {
+        "id": "guide.slickBand",
+        "zh": "{a}–{b}% {side}湿石",
+        "en": "{a}–{b}% slick {side}"
+      },
+      {
+        "id": "guide.right",
+        "zh": "右侧",
+        "en": "right"
+      },
+      {
+        "id": "guide.left",
+        "zh": "左侧",
+        "en": "left"
+      },
+      {
+        "id": "guide.lakeApproach",
+        "zh": "近道省 {saved} 米  ·  末圈湖台在全程 {at}%",
+        "en": "Save {saved} m  ·  Final-lap ramp at {at}%"
+      },
+      {
+        "id": "singleGroup",
+        "zh": "单站赛",
+        "en": "Single races"
+      },
+      {
+        "id": "nextPage",
+        "zh": "下一页",
+        "en": "Next page"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作名单",
+    "rows": [
+      {
+        "role": "策划、编写、绘制与作曲",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      }
+    ]
+  },
+  "driftTiers": {
+    "label": "漂移蓄火",
+    "rows": [
+      {
+        "id": "one",
+        "tier": 1,
+        "thresholdS": 0.55,
+        "color": "#FF6345",
+        "durationS": 0.6,
+        "topFactor": 1.12,
+        "extraAccel": 5
+      },
+      {
+        "id": "two",
+        "tier": 2,
+        "thresholdS": 1.15,
+        "color": "#FFD060",
+        "durationS": 1,
+        "topFactor": 1.22,
+        "extraAccel": 8
+      },
+      {
+        "id": "three",
+        "tier": 3,
+        "thresholdS": 1.85,
+        "color": "#54DDC9",
+        "durationS": 1.6,
+        "topFactor": 1.36,
+        "extraAccel": 11
+      }
+    ]
+  },
+  "items": {
+    "label": "风匣道具",
+    "rows": [
+      {
+        "id": "crackle",
+        "zh": "节响签",
+        "en": "Clapper Pin",
+        "effect": "straight",
+        "weights": [
+          24,
+          19,
+          12
+        ],
+        "speed": 32,
+        "range": 36,
+        "duration": 0,
+        "radius": 2,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "crackle",
+        "action": "act-crackle"
+      },
+      {
+        "id": "ink",
+        "zh": "砚雨轮",
+        "en": "Rain Inkstone",
+        "effect": "ink",
+        "weights": [
+          20,
+          14,
+          8
+        ],
+        "speed": 12,
+        "range": 4,
+        "duration": 4,
+        "radius": 2.3,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0.7,
+        "art": "ink",
+        "action": "act-ink"
+      },
+      {
+        "id": "whorl",
+        "zh": "绞风轴",
+        "en": "Twist Spindle",
+        "effect": "lane",
+        "weights": [
+          8,
+          14,
+          16
+        ],
+        "speed": 18,
+        "range": 0,
+        "duration": 2,
+        "radius": 2.2,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "whorl",
+        "action": "act-whorl"
+      },
+      {
+        "id": "seal",
+        "zh": "合页符",
+        "en": "Folded Ward",
+        "effect": "shield",
+        "weights": [
+          22,
+          14,
+          8
+        ],
+        "speed": 0,
+        "range": 0,
+        "duration": 4,
+        "radius": 0,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "seal",
+        "action": "act-seal"
+      },
+      {
+        "id": "seeker",
+        "zh": "问路线鸢",
+        "en": "Wayfinding Kite",
+        "effect": "homing",
+        "weights": [
+          4,
+          11,
+          18
+        ],
+        "speed": 36,
+        "range": 45,
+        "duration": 2.4,
+        "radius": 2,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "seeker",
+        "action": "act-seeker"
+      },
+      {
+        "id": "reed",
+        "zh": "苇息囊",
+        "en": "Reed Bellows",
+        "effect": "boost",
+        "weights": [
+          5,
+          10,
+          17
+        ],
+        "speed": 0,
+        "range": 0,
+        "duration": 1.2,
+        "radius": 0,
+        "delay": 0,
+        "topFactor": 1.15,
+        "extraAccel": 6,
+        "splashS": 0,
+        "art": "reed",
+        "action": "act-reed"
+      },
+      {
+        "id": "bobbin",
+        "zh": "绊影梭",
+        "en": "Shadow Shuttle",
+        "effect": "tripwire",
+        "weights": [
+          13,
+          10,
+          7
+        ],
+        "speed": 0,
+        "range": 3,
+        "duration": 4,
+        "radius": 1.5,
+        "delay": 0.45,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "bobbin",
+        "action": "act-bobbin"
+      },
+      {
+        "id": "bell",
+        "zh": "错音扣",
+        "en": "Echo Clasps",
+        "effect": "decoy",
+        "weights": [
+          4,
+          8,
+          14
+        ],
+        "speed": 0,
+        "range": 0,
+        "duration": 1.6,
+        "radius": 0,
+        "delay": 0,
+        "topFactor": 1,
+        "extraAccel": 0,
+        "splashS": 0,
+        "art": "bell",
+        "action": "act-bell"
+      }
+    ]
+  },
+  "cups": {
+    "label": "杯赛",
+    "rows": [
+      {
+        "id": "relay",
+        "zh": "递风杯",
+        "en": "Wind Relay Cup",
+        "crest": "crest-first"
+      },
+      {
+        "id": "dusk",
+        "zh": "归霞杯",
+        "en": "Duskward Cup",
+        "crest": "crest-second"
+      }
+    ]
+  },
+  "placingPoints": {
+    "label": "名次积分",
+    "rows": [
+      {
+        "id": "place-1",
+        "rank": 1,
+        "points": 12
+      },
+      {
+        "id": "place-2",
+        "rank": 2,
+        "points": 9
+      },
+      {
+        "id": "place-3",
+        "rank": 3,
+        "points": 7
+      },
+      {
+        "id": "place-4",
+        "rank": 4,
+        "points": 5
+      },
+      {
+        "id": "place-5",
+        "rank": 5,
+        "points": 4
+      },
+      {
+        "id": "place-6",
+        "rank": 6,
+        "points": 3
+      },
+      {
+        "id": "place-7",
+        "rank": 7,
+        "points": 2
+      },
+      {
+        "id": "place-8",
+        "rank": 8,
+        "points": 1
+      }
+    ]
+  },
+  "cupRewards": {
+    "label": "杯赛绶带",
+    "rows": [
+      {
+        "id": "reed",
+        "cupId": "relay",
+        "zh": "苇青",
+        "en": "Reed jade",
+        "maxRank": 8,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#69AF99",
+        "art": "reed",
+        "condition": "ribbon.finish"
+      },
+      {
+        "id": "bridge",
+        "cupId": "relay",
+        "zh": "桥绯",
+        "en": "Bridge red",
+        "maxRank": 3,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#D98070",
+        "art": "bridge",
+        "condition": "ribbon.podium"
+      },
+      {
+        "id": "sun",
+        "cupId": "relay",
+        "zh": "日金",
+        "en": "Sun gold",
+        "maxRank": 1,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#FFC768",
+        "art": "sun",
+        "condition": "ribbon.gold"
+      },
+      {
+        "id": "slate",
+        "cupId": "dusk",
+        "zh": "瓦黛",
+        "en": "Tile slate",
+        "maxRank": 8,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#859AB7",
+        "art": "slate",
+        "condition": "ribbon.finish"
+      },
+      {
+        "id": "lotus",
+        "cupId": "dusk",
+        "zh": "藕霞",
+        "en": "Lotus blush",
+        "maxRank": 3,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#D79CA9",
+        "art": "lotus",
+        "condition": "ribbon.podium"
+      },
+      {
+        "id": "copper",
+        "cupId": "dusk",
+        "zh": "铜阳",
+        "en": "Copper sun",
+        "maxRank": 1,
+        "rounds": 3,
+        "minFinishes": 1,
+        "color": "#E39E70",
+        "art": "copper",
+        "condition": "ribbon.gold"
+      }
+    ]
+  },
+  "banks": {
+    "label": "岸边观赛席与林带",
+    "rows": [
+      {
+        "id": "rail",
+        "at": 0.03,
+        "offset": 8,
+        "count": 18,
+        "trees": false
+      },
+      {
+        "id": "stand",
+        "at": 0.43,
+        "offset": 8.3,
+        "count": 14,
+        "trees": false
+      },
+      {
+        "id": "landing",
+        "at": 0.94,
+        "offset": 8.4,
+        "count": 22,
+        "trees": false
+      },
+      {
+        "id": "grove",
+        "at": 0.35,
+        "offset": 18,
+        "count": 26,
+        "trees": true
+      },
+      {
+        "id": "copse",
+        "at": 0.6,
+        "offset": 20,
+        "count": 23,
+        "trees": true
+      },
+      {
+        "id": "fir-stand-0",
+        "track": "fir",
+        "at": 0.075,
+        "offset": 8.5,
+        "count": 16,
+        "trees": false
+      },
+      {
+        "id": "fir-stand-1",
+        "track": "fir",
+        "at": 0.545,
+        "offset": 8.87,
+        "count": 12,
+        "trees": false
+      },
+      {
+        "id": "fir-stand-2",
+        "track": "fir",
+        "at": 0.926,
+        "offset": 9.24,
+        "count": 20,
+        "trees": false
+      },
+      {
+        "id": "fir-grove-0",
+        "track": "fir",
+        "at": 0.17,
+        "offset": 14,
+        "count": 22,
+        "trees": true
+      },
+      {
+        "id": "fir-grove-1",
+        "track": "fir",
+        "at": 0.4,
+        "offset": 15.8,
+        "count": 18,
+        "trees": true
+      },
+      {
+        "id": "fir-grove-2",
+        "track": "fir",
+        "at": 0.68,
+        "offset": 17.6,
+        "count": 20,
+        "trees": true
+      },
+      {
+        "id": "lamp-stand-0",
+        "track": "lamp",
+        "at": 0.048,
+        "offset": 8.5,
+        "count": 16,
+        "trees": false
+      },
+      {
+        "id": "lamp-stand-1",
+        "track": "lamp",
+        "at": 0.304,
+        "offset": 8.87,
+        "count": 12,
+        "trees": false
+      },
+      {
+        "id": "lamp-stand-2",
+        "track": "lamp",
+        "at": 0.917,
+        "offset": 9.24,
+        "count": 20,
+        "trees": false
+      },
+      {
+        "id": "lamp-grove-0",
+        "track": "lamp",
+        "at": 0.18,
+        "offset": 14,
+        "count": 22,
+        "trees": true
+      },
+      {
+        "id": "lamp-grove-1",
+        "track": "lamp",
+        "at": 0.56,
+        "offset": 15.8,
+        "count": 18,
+        "trees": true
+      },
+      {
+        "id": "lamp-grove-2",
+        "track": "lamp",
+        "at": 0.66,
+        "offset": 17.6,
+        "count": 20,
+        "trees": true
+      },
+      {
+        "id": "tile-stand-0",
+        "track": "tile",
+        "at": 0.079,
+        "offset": 8.5,
+        "count": 16,
+        "trees": false
+      },
+      {
+        "id": "tile-stand-1",
+        "track": "tile",
+        "at": 0.348,
+        "offset": 8.87,
+        "count": 12,
+        "trees": false
+      },
+      {
+        "id": "tile-stand-2",
+        "track": "tile",
+        "at": 0.91,
+        "offset": 9.24,
+        "count": 20,
+        "trees": false
+      },
+      {
+        "id": "tile-grove-0",
+        "track": "tile",
+        "at": 0.116,
+        "offset": 14,
+        "count": 22,
+        "trees": true
+      },
+      {
+        "id": "tile-grove-1",
+        "track": "tile",
+        "at": 0.405,
+        "offset": 15.8,
+        "count": 18,
+        "trees": true
+      },
+      {
+        "id": "tile-grove-2",
+        "track": "tile",
+        "at": 0.609,
+        "offset": 17.6,
+        "count": 20,
+        "trees": true
+      },
+      {
+        "id": "shuttle-stand-0",
+        "track": "shuttle",
+        "at": 0.063,
+        "offset": 8.5,
+        "count": 16,
+        "trees": false
+      },
+      {
+        "id": "shuttle-stand-1",
+        "track": "shuttle",
+        "at": 0.315,
+        "offset": 8.87,
+        "count": 12,
+        "trees": false
+      },
+      {
+        "id": "shuttle-stand-2",
+        "track": "shuttle",
+        "at": 0.91,
+        "offset": 9.24,
+        "count": 20,
+        "trees": false
+      },
+      {
+        "id": "shuttle-grove-0",
+        "track": "shuttle",
+        "at": 0.127,
+        "offset": 14,
+        "count": 22,
+        "trees": true
+      },
+      {
+        "id": "shuttle-grove-1",
+        "track": "shuttle",
+        "at": 0.366,
+        "offset": 15.8,
+        "count": 18,
+        "trees": true
+      },
+      {
+        "id": "shuttle-grove-2",
+        "track": "shuttle",
+        "at": 0.663,
+        "offset": 17.6,
+        "count": 20,
+        "trees": true
+      },
+      {
+        "id": "cloud-stand-0",
+        "track": "cloud",
+        "at": 0.066,
+        "offset": 8.5,
+        "count": 16,
+        "trees": false
+      },
+      {
+        "id": "cloud-stand-1",
+        "track": "cloud",
+        "at": 0.258,
+        "offset": 8.87,
+        "count": 12,
+        "trees": false
+      },
+      {
+        "id": "cloud-stand-2",
+        "track": "cloud",
+        "at": 0.947,
+        "offset": 9.24,
+        "count": 20,
+        "trees": false
+      },
+      {
+        "id": "cloud-grove-0",
+        "track": "cloud",
+        "at": 0.135,
+        "offset": 14,
+        "count": 22,
+        "trees": true
+      },
+      {
+        "id": "cloud-grove-1",
+        "track": "cloud",
+        "at": 0.53,
+        "offset": 15.8,
+        "count": 18,
+        "trees": true
+      },
+      {
+        "id": "cloud-grove-2",
+        "track": "cloud",
+        "at": 0.623,
+        "offset": 17.6,
+        "count": 20,
+        "trees": true
+      }
+    ]
+  },
+  "duskSites": {
+    "label": "归霞杯岸边地标",
+    "rows": [
+      {
+        "id": "tile-kilns",
+        "track": "tile",
+        "site": "roof-kiln",
+        "station": 0.047,
+        "offset": 10.3,
+        "angle": -1.3,
+        "size": 1.24
+      },
+      {
+        "id": "tile-yard",
+        "track": "tile",
+        "site": "roof-kiln",
+        "station": 0.191,
+        "offset": 9.3,
+        "angle": -1.56,
+        "size": 1.04
+      },
+      {
+        "id": "tile-shed",
+        "track": "tile",
+        "site": "shed-silk",
+        "station": 0.316,
+        "offset": 11.6,
+        "angle": -1.39,
+        "size": 0.9
+      },
+      {
+        "id": "tile-stack",
+        "track": "tile",
+        "site": "roof-kiln",
+        "station": 0.516,
+        "offset": 11,
+        "angle": -1.56,
+        "size": 1.43
+      },
+      {
+        "id": "tile-wharf",
+        "track": "tile",
+        "site": "dock-house",
+        "station": 0.927,
+        "offset": 12,
+        "angle": -1.42,
+        "size": 1.1
+      },
+      {
+        "id": "shuttle-lower",
+        "track": "shuttle",
+        "site": "ridge-winch",
+        "station": 0.053,
+        "offset": 9.7,
+        "angle": -0.7,
+        "size": 1.47
+      },
+      {
+        "id": "shuttle-shed",
+        "track": "shuttle",
+        "site": "shed-silk",
+        "station": 0.183,
+        "offset": 13.9,
+        "angle": -1.53,
+        "size": 0.92
+      },
+      {
+        "id": "shuttle-summit",
+        "track": "shuttle",
+        "site": "ridge-winch",
+        "station": 0.3,
+        "offset": 10,
+        "angle": -0.7,
+        "size": 1.68
+      },
+      {
+        "id": "shuttle-cut",
+        "track": "shuttle",
+        "site": "ridge-winch",
+        "station": 0.477,
+        "offset": 9.1,
+        "angle": -0.87,
+        "size": 1.26
+      },
+      {
+        "id": "shuttle-spillway",
+        "track": "shuttle",
+        "site": "dock-house",
+        "station": 0.931,
+        "offset": 13.4,
+        "angle": -1.31,
+        "size": 0.82
+      },
+      {
+        "id": "cloud-east",
+        "track": "cloud",
+        "site": "inlet-beacon",
+        "station": 0.038,
+        "offset": 10.1,
+        "angle": -0.36,
+        "size": 1.35
+      },
+      {
+        "id": "cloud-ferry",
+        "track": "cloud",
+        "site": "dock-house",
+        "station": 0.205,
+        "offset": 12.7,
+        "angle": -1.42,
+        "size": 1.12
+      },
+      {
+        "id": "cloud-fork",
+        "track": "cloud",
+        "site": "inlet-beacon",
+        "station": 0.34,
+        "offset": 11.8,
+        "angle": -0.34,
+        "size": 0.88
+      },
+      {
+        "id": "cloud-outer",
+        "track": "cloud",
+        "site": "dock-house",
+        "station": 0.577,
+        "offset": 14.7,
+        "angle": -1.66,
+        "size": 0.87
+      },
+      {
+        "id": "cloud-west",
+        "track": "cloud",
+        "site": "inlet-beacon",
+        "station": 0.922,
+        "offset": 10.7,
+        "angle": -0.38,
+        "size": 1.26
+      }
+    ]
+  },
+  "groves": {
+    "label": "岸树位置",
+    "rows": [
+      {
+        "id": "outer-1",
+        "station": 0.1,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-2",
+        "station": 0.136,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-3",
+        "station": 0.234,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-4",
+        "station": 0.325,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-5",
+        "station": 0.366,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-6",
+        "station": 0.41,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-7",
+        "station": 0.49,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-8",
+        "station": 0.539,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-9",
+        "station": 0.59,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-10",
+        "station": 0.724,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-11",
+        "station": 0.783,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-12",
+        "station": 0.904,
+        "bank": "outer"
+      },
+      {
+        "id": "outer-13",
+        "station": 0.976,
+        "bank": "outer"
+      },
+      {
+        "id": "inner-1",
+        "station": 0.085,
+        "bank": "inner"
+      },
+      {
+        "id": "inner-2",
+        "station": 0.155,
+        "bank": "inner"
+      },
+      {
+        "id": "inner-3",
+        "station": 0.284,
+        "bank": "inner"
+      },
+      {
+        "id": "inner-4",
+        "station": 0.375,
+        "bank": "inner"
+      },
+      {
+        "id": "inner-5",
+        "station": 0.474,
+        "bank": "inner"
+      },
+      {
+        "id": "inner-6",
+        "station": 0.913,
+        "bank": "inner"
+      }
+    ]
+  },
+  "sounds": {
+    "label": "竹车与纸鸢音色",
+    "rows": [
+      {
+        "id": "silk-chargeTwo",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 660,
+            "to": 990,
+            "seconds": 0.13,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-chargeThree",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 880,
+            "to": 1320,
+            "seconds": 0.16,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-strip",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 410,
+            "to": 311.6,
+            "seconds": 0.05,
+            "decay": 4,
+            "volume": 0.44
+          },
+          {
+            "wave": "triangle",
+            "from": 540,
+            "to": 410.4,
+            "seconds": 0.05,
+            "decay": 4,
+            "volume": 0.44
+          },
+          {
+            "wave": "triangle",
+            "from": 720,
+            "to": 547.2,
+            "seconds": 0.05,
+            "decay": 4,
+            "volume": 0.44
+          }
+        ]
+      },
+      {
+        "id": "silk-charge",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 520,
+            "to": 780,
+            "seconds": 0.12,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-boost",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 190,
+            "to": 960,
+            "seconds": 0.32,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-box",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 660,
+            "to": 1230,
+            "seconds": 0.16,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-warning",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 1140,
+            "to": 1580,
+            "seconds": 0.095,
+            "volume": 0.65,
+            "decay": 1
+          },
+          {
+            "wave": "sine",
+            "from": 1570,
+            "to": 1190,
+            "seconds": 0.12,
+            "volume": 0.62,
+            "decay": 1
+          }
+        ]
+      },
+      {
+        "id": "silk-block",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 720,
+            "to": 1120,
+            "seconds": 0.22,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-glide",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 380,
+            "to": 830,
+            "seconds": 0.46,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-land",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 145,
+            "to": 87,
+            "seconds": 0.15,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-splinter",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 290,
+            "to": 74,
+            "seconds": 0.17,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-kiteWait",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 365,
+            "to": 305,
+            "seconds": 0.095,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-confirmHit",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 710,
+            "to": 1240,
+            "seconds": 0.16,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-confirmBlock",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 460,
+            "to": 230,
+            "seconds": 0.18,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-tap",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 600,
+            "to": 760,
+            "seconds": 0.06,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-fit",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 420,
+            "to": 185,
+            "seconds": 0.065,
+            "noise": 0.2,
+            "decay": 5,
+            "volume": 0.57
+          },
+          {
+            "wave": "sine",
+            "from": 295,
+            "to": 220,
+            "seconds": 0.1,
+            "decay": 6,
+            "volume": 0.42
+          }
+        ]
+      },
+      {
+        "id": "silk-count",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 480,
+            "to": 420,
+            "seconds": 0.12,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-go",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 760,
+            "to": 1190,
+            "seconds": 0.25,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-gate",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 710,
+            "to": 940,
+            "seconds": 0.1,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-lap",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 550,
+            "to": 1100,
+            "seconds": 0.27,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-wall",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 110,
+            "to": 42,
+            "seconds": 0.22,
+            "volume": 0.38,
+            "noise": 0.32
+          }
+        ]
+      },
+      {
+        "id": "silk-body",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 160,
+            "to": 70,
+            "seconds": 0.12,
+            "volume": 0.38,
+            "noise": 0.32
+          }
+        ]
+      },
+      {
+        "id": "silk-brake",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 225,
+            "to": 96,
+            "seconds": 0.16,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-retrieve",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 280,
+            "to": 640,
+            "seconds": 0.25,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-finish",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 523,
+            "seconds": 0.095,
+            "volume": 0.53,
+            "decay": 2
+          },
+          {
+            "wave": "triangle",
+            "from": 659,
+            "seconds": 0.095,
+            "volume": 0.53,
+            "decay": 2
+          },
+          {
+            "wave": "triangle",
+            "from": 784,
+            "seconds": 0.095,
+            "volume": 0.53,
+            "decay": 2
+          },
+          {
+            "wave": "triangle",
+            "from": 1047,
+            "seconds": 0.28,
+            "volume": 0.53,
+            "decay": 2
+          }
+        ]
+      },
+      {
+        "id": "silk-win",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 495,
+            "to": 990,
+            "seconds": 0.35,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-lose",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 314,
+            "to": 184,
+            "seconds": 0.34,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-award",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 824,
+            "to": 1236,
+            "seconds": 0.22,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-spray",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 330,
+            "to": 140,
+            "seconds": 0.24,
+            "noise": 0.88,
+            "volume": 0.26,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "silk-drift",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 165,
+            "to": 120,
+            "seconds": 0.18,
+            "noise": 0.72,
+            "volume": 0.17,
+            "decay": 0
+          }
+        ]
+      },
+      {
+        "id": "silk-missedGate",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 300,
+            "to": 165,
+            "seconds": 0.1,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-save",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 440,
+            "to": 660,
+            "seconds": 0.1,
+            "volume": 0.38,
+            "noise": 0.01
+          }
+        ]
+      },
+      {
+        "id": "silk-crackle",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 620,
+            "to": 260.4,
+            "seconds": 0.053,
+            "noise": 0.38,
+            "decay": 8,
+            "volume": 0.64
+          },
+          {
+            "wave": "triangle",
+            "from": 860,
+            "to": 361.2,
+            "seconds": 0.053,
+            "noise": 0.38,
+            "decay": 8,
+            "volume": 0.64
+          },
+          {
+            "wave": "triangle",
+            "from": 1110,
+            "to": 466.2,
+            "seconds": 0.053,
+            "noise": 0.38,
+            "decay": 8,
+            "volume": 0.64
+          }
+        ]
+      },
+      {
+        "id": "silk-ink",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 1020,
+            "to": 730,
+            "seconds": 0.13,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 360,
+            "to": 105,
+            "seconds": 0.095,
+            "noise": 0.09
+          }
+        ]
+      },
+      {
+        "id": "silk-whorl",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 230,
+            "to": 780,
+            "seconds": 0.3,
+            "noise": 0.21,
+            "decay": 1.4
+          }
+        ]
+      },
+      {
+        "id": "silk-seal",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 940,
+            "to": 733.2,
+            "seconds": 0.072,
+            "decay": 7,
+            "noise": 0.12
+          },
+          {
+            "wave": "triangle",
+            "from": 710,
+            "to": 553.8000000000001,
+            "seconds": 0.072,
+            "decay": 7,
+            "noise": 0.12
+          }
+        ]
+      },
+      {
+        "id": "silk-seeker",
+        "notes": [
+          {
+            "wave": "saw",
+            "from": 410,
+            "to": 1340,
+            "seconds": 0.23,
+            "decay": 2.4,
+            "volume": 0.32
+          }
+        ]
+      },
+      {
+        "id": "silk-reed",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 185,
+            "to": 390,
+            "seconds": 0.26,
+            "noise": 0.65,
+            "decay": 2
+          }
+        ]
+      },
+      {
+        "id": "silk-bobbin",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 190,
+            "to": 90,
+            "seconds": 0.065,
+            "decay": 7,
+            "noise": 0.24
+          },
+          {
+            "wave": "triangle",
+            "from": 670,
+            "to": 290,
+            "seconds": 0.17,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "silk-bell",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 890,
+            "to": 878,
+            "seconds": 0.14,
+            "decay": 3
+          },
+          {
+            "wave": "sine",
+            "from": 1320,
+            "to": 1298,
+            "seconds": 0.24,
+            "decay": 3
+          }
+        ]
+      },
+      {
+        "id": "silk-item-hit",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 143,
+            "to": 48,
+            "seconds": 0.18,
+            "noise": 0.33,
+            "decay": 4
+          }
+        ]
+      },
+      {
+        "id": "silk-motor",
+        "notes": [
+          {
+            "wave": "triangle",
+            "from": 90,
+            "seconds": 0.2,
+            "decay": 0,
+            "volume": 0.16
+          }
+        ]
+      },
+      {
+        "id": "silk-airflow",
+        "notes": [
+          {
+            "wave": "sine",
+            "from": 620,
+            "to": 650,
+            "seconds": 0.32,
+            "noise": 0.7,
+            "decay": 0,
+            "volume": 0.15
+          }
+        ]
+      }
+    ]
+  },
+  "menuMusic": {
+    "label": "车棚和领奖曲",
+    "rows": [
+      {
+        "id": "shed",
+        "mood": "calm",
+        "seed": 631,
+        "tempo": 82,
+        "intensity": 0.48,
+        "bars": 4
+      },
+      {
+        "id": "pier",
+        "mood": "triumph",
+        "seed": 812,
+        "tempo": 88,
+        "intensity": 0.82,
+        "bars": 4
+      },
+      {
+        "id": "reprise",
+        "mood": "mystery",
+        "seed": 382,
+        "tempo": 88,
+        "intensity": 0.27,
+        "bars": 4
+      }
+    ]
+  }
+}

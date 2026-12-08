@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "steerResponse",
+      "label": "触控转向响应",
+      "value": 7,
+      "min": 3,
+      "max": 14,
+      "step": 0.5,
+      "group": "驾驶"
+    },
+    {
+      "key": "impactShake",
+      "label": "碰撞镜头震幅",
+      "value": 0.2,
+      "min": 0,
+      "max": 0.5,
+      "step": 0.02,
+      "group": "镜头"
+    },
+    {
+      "key": "lakeBloom",
+      "label": "湖岸暖光",
+      "value": 0.32,
+      "min": 0,
+      "max": 0.8,
+      "step": 0.02,
+      "group": "照绢渡"
+    },
+    {
+      "key": "chaseFov",
+      "label": "追车视野角",
+      "value": 57,
+      "min": 48,
+      "max": 68,
+      "step": 1,
+      "group": "镜头"
+    },
+    {
+      "key": "cameraDistance",
+      "label": "追车距离",
+      "value": 5.8,
+      "min": 4.5,
+      "max": 8,
+      "step": 0.1,
+      "group": "镜头"
+    },
+    {
+      "key": "festivalLift",
+      "label": "冲线群鸢升空速度",
+      "value": 2.8,
+      "min": 1,
+      "max": 4,
+      "step": 0.1,
+      "group": "放鸢礼"
+    }
+  ],
+  "presets": []
+}

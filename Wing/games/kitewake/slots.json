@@ -1,0 +1,1624 @@
+{
+  "slots": [
+    {
+      "id": "gate-fir",
+      "label": "折杉坳杉架门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "山坳双回头弯的低多边形杉木计时门，石脚托着棕色柱，斜撑抵住墨绿过梁，尖顶中央有一面黄铜菱签，夕照切亮木纹。",
+      "url": null
+    },
+    {
+      "id": "gate-lantern",
+      "label": "簇灯埠灯廊门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "古埠低多边形染坊灯廊，朱漆柱与青瓦窄檐，两边各垂两盏橙金八角纸灯，灯下短流苏，跨过道路的中央留空。",
+      "url": null
+    },
+    {
+      "id": "sfx-glide",
+      "label": "风穿翼肋",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-airflow"
+      ],
+      "url": null,
+      "prompt": "风穿翼肋"
+    },
+    {
+      "id": "wheel-tally",
+      "label": "自车双羽燕尾横签",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "横跨自车后轴的深靛青燕尾布签，两端米白燕尾，左右各两道宽米白羽纹指向中央琥珀色菱印。微向上仰供追车镜头辨认，低多边形哑光粗布。",
+      "url": null
+    },
+    {
+      "id": "icon",
+      "label": "霞渡鸢徽",
+      "kind": "sprite2d",
+      "prompt": "方形游戏徽记；三根竹肋兜着一片红霞，下方一道湖光，无文字。",
+      "url": "/games-live/kitewake/assets/icon.png",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "back-grid",
+      "label": "发车棚",
+      "kind": "sprite2d",
+      "prompt": "夕照下的发车棚，左侧暗靛竹架留出题字空间，右侧停着背折鸢的竹车，门外湖面映着霞光。",
+      "url": "/games-live/kitewake/assets/back-grid.png",
+      "file": "assets/back-grid.png"
+    },
+    {
+      "id": "portrait-sui",
+      "label": "穗岚头像",
+      "kind": "sprite2d",
+      "prompt": "穗岚肩上像，晒绢人，琥珀色短褂、折角头巾，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-sui.png",
+      "file": "assets/portrait-sui.png"
+    },
+    {
+      "id": "map-silk",
+      "label": "照绢渡赛道图",
+      "kind": "sprite2d",
+      "prompt": "照绢渡手绘地图，按「晒绢棚直道 → 内抱的晒场左长弯 → 双堤 S 弯 → 水台 → 渡棚」布局；虚线标出 22–36% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-silk.png",
+      "file": "assets/map-silk.png"
+    },
+    {
+      "id": "kart-front-wheel",
+      "label": "铜毂转向前轮",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "一只独立的卡丁车前轮。车轮竖立，轮轴横向，十二面墨青胎缘，双面暖铜轮毂和朱木轴销，沿用车架竹刻棱面风格。",
+      "url": null
+    },
+    {
+      "id": "kart-stave",
+      "label": "绷竹架",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "绷竹架。保留两只后轮与裸露前轴，前轮独立装配；三片弯竹层压车身、座背有竖向鸢匣。竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "kite-folded",
+      "label": "收拢行车鸢",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "收拢行车鸢；扇骨贴背，绢膜露出暖色折边。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "gate-sails",
+      "label": "绢帆门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "报圈门，两根杆拉起一绳小绢帆，终点翻出亮面。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "dock-house",
+      "label": "渡棚",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "渡棚，宽檐立在木桩上，落日从桩间穿过。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "shed-silk",
+      "label": "晒绢棚",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "晒绢棚兼发车棚，错落的布匹、暖铜卷杆及低檐。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "tree-willow",
+      "label": "堤柳",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "堤柳，剪纸式下垂叶团，以堤岸距离分组。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "tree-fir",
+      "label": "杉树",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "杉树，共用扁三角针叶簇与弯树干，实例分深浅。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-sui",
+      "label": "穗岚",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "穗岚，晒绢人，琥珀色短褂、折角头巾；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-yan",
+      "label": "砚沚",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "砚沚，拓印人，靛青围襟、方形发扣；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-lin",
+      "label": "林篾",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "林篾，劈篾师，竹绿背心、扇形耳罩；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-tong",
+      "label": "铜汀",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "铜汀，摆渡人，橘铜肩披、灰白卷发；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-xiu",
+      "label": "绣弦",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "绣弦，缝帆师，梅紫长辫、月牙护目镜；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-ge",
+      "label": "葛汐",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "葛汐，染坊学徒，藕粉袖套、双结发髻；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-lu",
+      "label": "陆栉",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "陆栉，木轮匠，栗红皮坎肩、梳齿帽檐；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "driver-cen",
+      "label": "岑苇",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "岑苇，听风人，水青斗篷、窄沿苇帽；正面站姿、双臂离身，车内坐姿与受击共用此角色。 竹刻低多边形，暖铜夕照与靛青背光。",
+      "url": null
+    },
+    {
+      "id": "sfx-strip",
+      "label": "顺风带铜织三响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-strip"
+      ],
+      "url": null,
+      "prompt": "顺风带铜织三响"
+    },
+    {
+      "id": "sfx-fit",
+      "label": "装车竹销",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-fit"
+      ],
+      "url": null,
+      "prompt": "装车竹销"
+    },
+    {
+      "id": "sfx-warning",
+      "label": "来袭双哨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-warning"
+      ],
+      "url": null,
+      "prompt": "来袭双哨"
+    },
+    {
+      "id": "sfx-crackle",
+      "label": "节响签三连响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-crackle"
+      ],
+      "url": null,
+      "prompt": "节响签三连响"
+    },
+    {
+      "id": "sfx-ink",
+      "label": "砚轮落墨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-ink"
+      ],
+      "url": null,
+      "prompt": "砚轮落墨"
+    },
+    {
+      "id": "sfx-whorl",
+      "label": "绞轴空鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-whorl"
+      ],
+      "url": null,
+      "prompt": "绞轴空鸣"
+    },
+    {
+      "id": "sfx-seal",
+      "label": "折页合响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-seal"
+      ],
+      "url": null,
+      "prompt": "折页合响"
+    },
+    {
+      "id": "sfx-seeker",
+      "label": "问路鸢弦",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-seeker"
+      ],
+      "url": null,
+      "prompt": "问路鸢弦"
+    },
+    {
+      "id": "sfx-reed",
+      "label": "苇囊送风",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-reed"
+      ],
+      "url": null,
+      "prompt": "苇囊送风"
+    },
+    {
+      "id": "sfx-bobbin",
+      "label": "木梭弹线",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-bobbin"
+      ],
+      "url": null,
+      "prompt": "木梭弹线"
+    },
+    {
+      "id": "sfx-bell",
+      "label": "错扣双铜音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-bell"
+      ],
+      "url": null,
+      "prompt": "错扣双铜音"
+    },
+    {
+      "id": "sfx-hit",
+      "label": "纸鼓受击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-item-hit"
+      ],
+      "url": null,
+      "prompt": "纸鼓受击"
+    },
+    {
+      "id": "sfx-finish",
+      "label": "冲线扬弦",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-finish"
+      ],
+      "url": null,
+      "prompt": "冲线扬弦"
+    },
+    {
+      "id": "sfx-motor",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-motor"
+      ],
+      "url": null,
+      "prompt": "sfx-motor"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "霞渡放鸢组曲",
+      "kind": "audio_bgm",
+      "url": null,
+      "prompt": "霞渡放鸢组曲"
+    },
+    {
+      "id": "portrait-yan",
+      "label": "砚沚肩上像",
+      "kind": "sprite2d",
+      "prompt": "砚沚肩上像，拓印人，靛青围襟、方形发扣，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-yan.png",
+      "file": "assets/portrait-yan.png"
+    },
+    {
+      "id": "portrait-lin",
+      "label": "林篾肩上像",
+      "kind": "sprite2d",
+      "prompt": "林篾肩上像，劈篾师，竹绿背心、扇形耳罩，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-lin.png",
+      "file": "assets/portrait-lin.png"
+    },
+    {
+      "id": "portrait-tong",
+      "label": "铜汀肩上像",
+      "kind": "sprite2d",
+      "prompt": "铜汀肩上像，摆渡人，橘铜肩披、灰白卷发，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-tong.png",
+      "file": "assets/portrait-tong.png"
+    },
+    {
+      "id": "portrait-xiu",
+      "label": "绣弦肩上像",
+      "kind": "sprite2d",
+      "prompt": "绣弦肩上像，缝帆师，梅紫长辫、月牙护目镜，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-xiu.png",
+      "file": "assets/portrait-xiu.png"
+    },
+    {
+      "id": "portrait-ge",
+      "label": "葛汐肩上像",
+      "kind": "sprite2d",
+      "prompt": "葛汐肩上像，染坊学徒，藕粉袖套、双结发髻，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-ge.png",
+      "file": "assets/portrait-ge.png"
+    },
+    {
+      "id": "portrait-lu",
+      "label": "陆栉肩上像",
+      "kind": "sprite2d",
+      "prompt": "陆栉肩上像，木轮匠，栗红皮坎肩、梳齿帽檐，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-lu.png",
+      "file": "assets/portrait-lu.png"
+    },
+    {
+      "id": "portrait-cen",
+      "label": "岑苇肩上像",
+      "kind": "sprite2d",
+      "prompt": "岑苇肩上像，听风人，水青斗篷、窄沿苇帽，轮廓完整，朝车手选择区内侧。",
+      "url": "/games-live/kitewake/assets/portrait-cen.png",
+      "file": "assets/portrait-cen.png"
+    },
+    {
+      "id": "card-stave",
+      "label": "绷竹架侧视",
+      "kind": "sprite2d",
+      "prompt": "绷竹架侧视，细腰和透亮车鼻。",
+      "url": "/games-live/kitewake/assets/card-stave.png",
+      "file": "assets/card-stave.png"
+    },
+    {
+      "id": "card-ferry",
+      "label": "渡板架侧视",
+      "kind": "sprite2d",
+      "prompt": "渡板架侧视，宽前鼻和深铜压边。",
+      "url": "/games-live/kitewake/assets/card-ferry.png",
+      "file": "assets/card-ferry.png"
+    },
+    {
+      "id": "badge-plain",
+      "label": "平纹箍正面织纹",
+      "kind": "sprite2d",
+      "prompt": "平纹箍正面织纹。",
+      "url": "/games-live/kitewake/assets/badge-plain.png",
+      "file": "assets/badge-plain.png"
+    },
+    {
+      "id": "badge-fin",
+      "label": "折风鳍双片侧影",
+      "kind": "sprite2d",
+      "prompt": "折风鳍双片侧影。",
+      "url": "/games-live/kitewake/assets/badge-fin.png",
+      "file": "assets/badge-fin.png"
+    },
+    {
+      "id": "badge-brace",
+      "label": "活篾撑交叉接头",
+      "kind": "sprite2d",
+      "prompt": "活篾撑交叉接头。",
+      "url": "/games-live/kitewake/assets/badge-brace.png",
+      "file": "assets/badge-brace.png"
+    },
+    {
+      "id": "kart-ferry",
+      "label": "渡板架",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "渡板架。保留两只后轮与裸露前轴，前轮独立装配；扁宽木舟鼻、紧贴轮拱的铜边、下沉式座背鸢匣。",
+      "url": null
+    },
+    {
+      "id": "part-plain",
+      "label": "平纹箍",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "平纹箍，绕住后轴的本色织带。",
+      "url": null
+    },
+    {
+      "id": "part-fin",
+      "label": "折风鳍",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "折风鳍，尾部朝外分叉的两片纸肋。",
+      "url": null
+    },
+    {
+      "id": "part-brace",
+      "label": "活篾撑",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "活篾撑，后桥上压接的交叉竹片。",
+      "url": null
+    },
+    {
+      "id": "crate-knot",
+      "kind": "model3d",
+      "rig": false,
+      "label": "扎绳风匣",
+      "prompt": "圆角编竹提篮，金黄竹骨交错，顶部扎有赤红绳扣和一张透光青绢封签。",
+      "url": null
+    },
+    {
+      "id": "tool-crackle",
+      "kind": "model3d",
+      "rig": false,
+      "label": "节响签",
+      "prompt": "朱漆竹签夹着三片赤纸铰叶，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-ink",
+      "kind": "model3d",
+      "rig": false,
+      "label": "砚雨轮",
+      "prompt": "偏心青瓷砚轮及浓墨斑，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-whorl",
+      "kind": "model3d",
+      "rig": false,
+      "label": "绞风轴",
+      "prompt": "竹轴上绕着两道青绢螺旋，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-seal",
+      "kind": "model3d",
+      "rig": false,
+      "label": "合页符",
+      "prompt": "蓝白六角护页从中线对折，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-seeker",
+      "kind": "model3d",
+      "rig": false,
+      "label": "问路线鸢",
+      "prompt": "三叉朱绢窄翼，下悬铜坠，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-reed",
+      "kind": "model3d",
+      "rig": false,
+      "label": "苇息囊",
+      "prompt": "褐金编芦囊扎一条橙缎，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-bobbin",
+      "kind": "model3d",
+      "rig": false,
+      "label": "绊影梭",
+      "prompt": "绛木扁梭牵开两端短绳，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "tool-bell",
+      "kind": "model3d",
+      "rig": false,
+      "label": "错音扣",
+      "prompt": "错落咬合的大小月牙铜扣，剪纸轮廓，霞金与靛青色的漆木工艺。",
+      "url": null
+    },
+    {
+      "id": "kite-open-sui",
+      "label": "穗岚展翼鸢",
+      "kind": "model3d",
+      "prompt": "穗岚的菱日纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-sui",
+      "label": "穗岚冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "穗岚的菱日纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-sui",
+      "label": "穗岚折翼鸢",
+      "kind": "model3d",
+      "prompt": "穗岚的菱日纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-yan",
+      "label": "砚沚展翼鸢",
+      "kind": "model3d",
+      "prompt": "砚沚的方印纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-yan",
+      "label": "砚沚冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "砚沚的方印纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-yan",
+      "label": "砚沚折翼鸢",
+      "kind": "model3d",
+      "prompt": "砚沚的方印纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-lin",
+      "label": "林篾展翼鸢",
+      "kind": "model3d",
+      "prompt": "林篾的竹叶纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-lin",
+      "label": "林篾冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "林篾的竹叶纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-lin",
+      "label": "林篾折翼鸢",
+      "kind": "model3d",
+      "prompt": "林篾的竹叶纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-tong",
+      "label": "铜汀展翼鸢",
+      "kind": "model3d",
+      "prompt": "铜汀的扇骨纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-tong",
+      "label": "铜汀冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "铜汀的扇骨纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-tong",
+      "label": "铜汀折翼鸢",
+      "kind": "model3d",
+      "prompt": "铜汀的扇骨纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-xiu",
+      "label": "绣弦展翼鸢",
+      "kind": "model3d",
+      "prompt": "绣弦的蛾眼纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-xiu",
+      "label": "绣弦冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "绣弦的蛾眼纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-xiu",
+      "label": "绣弦折翼鸢",
+      "kind": "model3d",
+      "prompt": "绣弦的蛾眼纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-ge",
+      "label": "葛汐展翼鸢",
+      "kind": "model3d",
+      "prompt": "葛汐的燕尾纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-ge",
+      "label": "葛汐冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "葛汐的燕尾纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-ge",
+      "label": "葛汐折翼鸢",
+      "kind": "model3d",
+      "prompt": "葛汐的燕尾纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-lu",
+      "label": "陆栉展翼鸢",
+      "kind": "model3d",
+      "prompt": "陆栉的山齿纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-lu",
+      "label": "陆栉冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "陆栉的山齿纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-lu",
+      "label": "陆栉折翼鸢",
+      "kind": "model3d",
+      "prompt": "陆栉的山齿纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-open-cen",
+      "label": "岑苇展翼鸢",
+      "kind": "model3d",
+      "prompt": "岑苇的双浪纹纸鸢，展翼于双肩上方，宽翼下垂着剪纸尾带。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "festival-sail-cen",
+      "label": "岑苇冲线长尾鸢",
+      "kind": "model3d",
+      "prompt": "岑苇的双浪纹纸鸢，立式迎风展开，在终点上空放飞。琥珀色宽竹骨在绢面正面交叉，人物本色的明暗纸片拼出翼纹，长尾分叉垂下。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "kite-folded-cen",
+      "label": "岑苇折翼鸢",
+      "kind": "model3d",
+      "prompt": "岑苇的双浪纹纸鸢，收束于车背，保留可辨认的大轮廓。漆竹骨，肖像本色绢面，对比色主纹。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "obstacle-fence",
+      "label": "竹篱",
+      "kind": "model3d",
+      "prompt": "可碎低竹篱，三道交绳，高度不挡住后面的车。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "obstacle-rack",
+      "label": "绢架",
+      "kind": "model3d",
+      "prompt": "可碎绢架，轻木腿承一条垂绢，擦到会翻散。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "obstacle-basket",
+      "label": "草筐",
+      "kind": "model3d",
+      "prompt": "可碎空筐，疏草编的低身椭圆筐。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "fork-reed",
+      "label": "分岔苇旗",
+      "kind": "model3d",
+      "prompt": "鱼尾形双尖芦旗，暖金与朱红漆骨。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-reed",
+      "label": "苇青鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#69AF99",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-bridge",
+      "label": "桥绯鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#D98070",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-sun",
+      "label": "日金鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#FFC768",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-slate",
+      "label": "瓦黛鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#859AB7",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-lotus",
+      "label": "藕霞鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#D79CA9",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "ribbon-tail-copper",
+      "label": "铜阳鸢尾",
+      "kind": "model3d",
+      "prompt": "窄绢尾两道织金边，布色#E39E70",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "item-crackle",
+      "label": "节响签",
+      "kind": "sprite2d",
+      "prompt": "节响签手持格图标，朱漆细竹签，三片赤纸铰叶依次张开，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-crackle.png",
+      "file": "assets/item-crackle.png"
+    },
+    {
+      "id": "item-ink",
+      "label": "砚雨轮",
+      "kind": "sprite2d",
+      "prompt": "砚雨轮手持格图标，青瓷砚轮，偏心槽里攒一泓墨，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-ink.png",
+      "file": "assets/item-ink.png"
+    },
+    {
+      "id": "item-whorl",
+      "label": "绞风轴",
+      "kind": "sprite2d",
+      "prompt": "绞风轴手持格图标，双螺旋竹轴套着青色布条，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-whorl.png",
+      "file": "assets/item-whorl.png"
+    },
+    {
+      "id": "item-seal",
+      "label": "合页符",
+      "kind": "sprite2d",
+      "prompt": "合页符手持格图标，合拢成六角的蓝白纸页，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-seal.png",
+      "file": "assets/item-seal.png"
+    },
+    {
+      "id": "item-seeker",
+      "label": "问路线鸢",
+      "kind": "sprite2d",
+      "prompt": "问路线鸢手持格图标，窄额三叉纸翼，腹下吊一颗铜坠，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-seeker.png",
+      "file": "assets/item-seeker.png"
+    },
+    {
+      "id": "item-reed",
+      "label": "苇息囊",
+      "kind": "sprite2d",
+      "prompt": "苇息囊手持格图标，苇编风囊，袋口缝一道橙缎，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-reed.png",
+      "file": "assets/item-reed.png"
+    },
+    {
+      "id": "item-bobbin",
+      "label": "绊影梭",
+      "kind": "sprite2d",
+      "prompt": "绊影梭手持格图标，斜切的绛木扁梭，两端牵着短绳，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-bobbin.png",
+      "file": "assets/item-bobbin.png"
+    },
+    {
+      "id": "item-bell",
+      "label": "错音扣",
+      "kind": "sprite2d",
+      "prompt": "错音扣手持格图标，一大一小两只相错的月牙铜扣，保留可在小尺寸认出的整体轮廓。",
+      "url": "/games-live/kitewake/assets/item-bell.png",
+      "file": "assets/item-bell.png"
+    },
+    {
+      "id": "map-fir",
+      "label": "折杉坳",
+      "kind": "sprite2d",
+      "prompt": "折杉坳手绘地图，按「林口上坡 → 折尺双回头 → 山塘长右弯 → 溢洪台 → 松门」布局；虚线标出 31–45% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-fir.png",
+      "file": "assets/map-fir.png"
+    },
+    {
+      "id": "map-lamp",
+      "label": "簇灯埠",
+      "kind": "sprite2d",
+      "prompt": "簇灯埠手绘地图，按「染巷出棚 → 灯廊直角弯 → 码头外绕长弧 → 石埠台 → 灯市」布局；虚线标出 42–57% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-lamp.png",
+      "file": "assets/map-lamp.png"
+    },
+    {
+      "id": "map-tile",
+      "label": "瓦雨巷",
+      "kind": "sprite2d",
+      "prompt": "瓦雨巷手绘地图，按「桥头上街 → 高低双巷 → 瓦窑连弯 → 河口湖台 → 廊桥」布局；虚线标出 18–33% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-tile.png",
+      "file": "assets/map-tile.png"
+    },
+    {
+      "id": "map-shuttle",
+      "label": "悬梭岭",
+      "kind": "sprite2d",
+      "prompt": "悬梭岭手绘地图，按「索棚爬坡 → 之字落差 → 盘山大弯 → 堰湖挑台 → 山口」布局；虚线标出 48–64% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-shuttle.png",
+      "file": "assets/map-shuttle.png"
+    },
+    {
+      "id": "map-cloud",
+      "label": "合霞浦",
+      "kind": "sprite2d",
+      "prompt": "合霞浦手绘地图，按「苇田对弯 → 双堤汇流 → 半环长滩 → 开阔湖心台 → 万鸢渡」布局；虚线标出 35–51% 的岔路，并画出起终点与临水挑台。",
+      "url": "/games-live/kitewake/assets/map-cloud.png",
+      "file": "assets/map-cloud.png"
+    },
+    {
+      "id": "back-atlas",
+      "label": "绘图台",
+      "kind": "sprite2d",
+      "prompt": "墨青木桌、竹笔与金线地图册",
+      "url": "/games-live/kitewake/assets/back-atlas.png",
+      "file": "assets/back-atlas.png"
+    },
+    {
+      "id": "back-ledger",
+      "label": "渡口成绩册",
+      "kind": "sprite2d",
+      "prompt": "夕照窗格、油灯、绶带与赛会账册",
+      "url": "/games-live/kitewake/assets/back-ledger.png",
+      "file": "assets/back-ledger.png"
+    },
+    {
+      "id": "stand-bank",
+      "label": "观赛席",
+      "kind": "model3d",
+      "prompt": "一排两列的渡口观众，苇帽、暖色布衣，抬手迎接车队。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "grove-bank",
+      "label": "山岸林带",
+      "kind": "model3d",
+      "prompt": "沿弯道成群的杉树和垂柳，墨青树冠、微暖棕色树干。",
+      "rig": false,
+      "url": null
+    },
+    {
+      "id": "livery-sui",
+      "kind": "model3d",
+      "rig": false,
+      "label": "穗岚车尾织围",
+      "prompt": "穗岚的赛车后围和挡泥板，以菱日为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-yan",
+      "kind": "model3d",
+      "rig": false,
+      "label": "砚沚车尾织围",
+      "prompt": "砚沚的赛车后围和挡泥板，以方印为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-lin",
+      "kind": "model3d",
+      "rig": false,
+      "label": "林篾车尾织围",
+      "prompt": "林篾的赛车后围和挡泥板，以竹叶为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-tong",
+      "kind": "model3d",
+      "rig": false,
+      "label": "铜汀车尾织围",
+      "prompt": "铜汀的赛车后围和挡泥板，以扇骨为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-xiu",
+      "kind": "model3d",
+      "rig": false,
+      "label": "绣弦车尾织围",
+      "prompt": "绣弦的赛车后围和挡泥板，以蛾眼为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-ge",
+      "kind": "model3d",
+      "rig": false,
+      "label": "葛汐车尾织围",
+      "prompt": "葛汐的赛车后围和挡泥板，以燕尾为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-lu",
+      "kind": "model3d",
+      "rig": false,
+      "label": "陆栉车尾织围",
+      "prompt": "陆栉的赛车后围和挡泥板，以山齿为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "livery-cen",
+      "kind": "model3d",
+      "rig": false,
+      "label": "岑苇车尾织围",
+      "prompt": "岑苇的赛车后围和挡泥板，以双浪为宽幅织纹，材质为染色竹篾，主色随车手衣色，铜箍收边。",
+      "url": null
+    },
+    {
+      "id": "gate-tile",
+      "label": "瓦雨巷廊桥门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。墨青筒瓦逐排落在赭砖桥墩上，橘红脊瓦与蜂蜜色承托照亮覆檐；宽门洞供两车穿过。",
+      "url": null
+    },
+    {
+      "id": "gate-shuttle",
+      "label": "悬梭岭吊梭门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。斜撑木索架立在切面山石上，两绺金绳吊起朱漆大木梭，梭心缠绕浅金丝线，中央留出高门洞。",
+      "url": null
+    },
+    {
+      "id": "gate-cloud",
+      "label": "合霞浦分帆门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。两根码头朱木桅立在八角系缆石上，河口两扇一红一米白的三角帆向内伸展，桅顶黄铜球迎光。",
+      "url": null
+    },
+    {
+      "id": "roof-kiln",
+      "label": "瓦雨巷瓦窑",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。赭色砖砌的切面馒头窑，束口烟囱冠青瓦，黑青火门透出一线橘金余烬，俯卧在矮石台上。",
+      "url": null
+    },
+    {
+      "id": "ridge-winch",
+      "label": "悬梭岭绞索台",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。成对山木三角支架立在石基上，朱漆轮颊夹住横装的竹索轮，金铜轴从轮毂穿出。",
+      "url": null
+    },
+    {
+      "id": "inlet-beacon",
+      "label": "合霞浦照浦灯",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "低多边形绢印夕照风格。八角低台、细长朱漆桩、金光纸灯、墨青攒尖顶，红色燕尾风签高出苇岸。",
+      "url": null
+    },
+    {
+      "id": "back-podium",
+      "label": "渡口放鸢领奖台",
+      "kind": "sprite2d",
+      "prompt": "金色湖光中的三级木台，竹架垂下六色绶带，群鸢随晚风升空。",
+      "url": "/games-live/kitewake/assets/back-podium.png",
+      "file": "assets/back-podium.png"
+    },
+    {
+      "id": "music-silk",
+      "kind": "audio_bgm",
+      "label": "照绢渡 · 主旋律",
+      "file": "assets/music-silk.wav",
+      "prompt": "116 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-silk",
+      "kind": "audio_bgm",
+      "label": "照绢渡 · 拍节",
+      "file": "assets/beat-silk.wav",
+      "prompt": "116 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-silk",
+      "kind": "audio_bgm",
+      "label": "照绢渡 · 末圈纸哨",
+      "file": "assets/whistle-silk.wav",
+      "prompt": "116 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "music-fir",
+      "kind": "audio_bgm",
+      "label": "折杉坳 · 主旋律",
+      "file": "assets/music-fir.wav",
+      "prompt": "122 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-fir",
+      "kind": "audio_bgm",
+      "label": "折杉坳 · 拍节",
+      "file": "assets/beat-fir.wav",
+      "prompt": "122 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-fir",
+      "kind": "audio_bgm",
+      "label": "折杉坳 · 末圈纸哨",
+      "file": "assets/whistle-fir.wav",
+      "prompt": "122 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "music-lamp",
+      "kind": "audio_bgm",
+      "label": "簇灯埠 · 主旋律",
+      "file": "assets/music-lamp.wav",
+      "prompt": "126 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-lamp",
+      "kind": "audio_bgm",
+      "label": "簇灯埠 · 拍节",
+      "file": "assets/beat-lamp.wav",
+      "prompt": "126 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-lamp",
+      "kind": "audio_bgm",
+      "label": "簇灯埠 · 末圈纸哨",
+      "file": "assets/whistle-lamp.wav",
+      "prompt": "126 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "music-tile",
+      "kind": "audio_bgm",
+      "label": "瓦雨巷 · 主旋律",
+      "file": "assets/music-tile.wav",
+      "prompt": "112 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-tile",
+      "kind": "audio_bgm",
+      "label": "瓦雨巷 · 拍节",
+      "file": "assets/beat-tile.wav",
+      "prompt": "112 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-tile",
+      "kind": "audio_bgm",
+      "label": "瓦雨巷 · 末圈纸哨",
+      "file": "assets/whistle-tile.wav",
+      "prompt": "112 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "music-shuttle",
+      "kind": "audio_bgm",
+      "label": "悬梭岭 · 主旋律",
+      "file": "assets/music-shuttle.wav",
+      "prompt": "128 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-shuttle",
+      "kind": "audio_bgm",
+      "label": "悬梭岭 · 拍节",
+      "file": "assets/beat-shuttle.wav",
+      "prompt": "128 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-shuttle",
+      "kind": "audio_bgm",
+      "label": "悬梭岭 · 末圈纸哨",
+      "file": "assets/whistle-shuttle.wav",
+      "prompt": "128 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "music-cloud",
+      "kind": "audio_bgm",
+      "label": "合霞浦 · 主旋律",
+      "file": "assets/music-cloud.wav",
+      "prompt": "108 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "beat-cloud",
+      "kind": "audio_bgm",
+      "label": "合霞浦 · 拍节",
+      "file": "assets/beat-cloud.wav",
+      "prompt": "108 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "whistle-cloud",
+      "kind": "audio_bgm",
+      "label": "合霞浦 · 末圈纸哨",
+      "file": "assets/whistle-cloud.wav",
+      "prompt": "108 BPM，四小节循环，与本站其余声部同拍。",
+      "url": null
+    },
+    {
+      "id": "crest-first",
+      "label": "递风杯竹纹章",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的递风杯竹纹章，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/crest-first.png",
+      "file": "assets/crest-first.png"
+    },
+    {
+      "id": "crest-second",
+      "label": "归霞杯双堤章",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的归霞杯双堤章，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/crest-second.png",
+      "file": "assets/crest-second.png"
+    },
+    {
+      "id": "swatch-reed",
+      "label": "苇青绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的苇青绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-reed.png",
+      "file": "assets/swatch-reed.png"
+    },
+    {
+      "id": "swatch-bridge",
+      "label": "桥绯绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的桥绯绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-bridge.png",
+      "file": "assets/swatch-bridge.png"
+    },
+    {
+      "id": "swatch-sun",
+      "label": "日金绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的日金绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-sun.png",
+      "file": "assets/swatch-sun.png"
+    },
+    {
+      "id": "swatch-slate",
+      "label": "瓦黛绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的瓦黛绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-slate.png",
+      "file": "assets/swatch-slate.png"
+    },
+    {
+      "id": "swatch-lotus",
+      "label": "藕霞绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的藕霞绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-lotus.png",
+      "file": "assets/swatch-lotus.png"
+    },
+    {
+      "id": "swatch-copper",
+      "label": "铜阳绶带",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的铜阳绶带，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/swatch-copper.png",
+      "file": "assets/swatch-copper.png"
+    },
+    {
+      "id": "control-gas",
+      "label": "双竹节油门",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的双竹节油门，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/control-gas.png",
+      "file": "assets/control-gas.png"
+    },
+    {
+      "id": "control-brake",
+      "label": "横纹刹车踏板",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的横纹刹车踏板，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/control-brake.png",
+      "file": "assets/control-brake.png"
+    },
+    {
+      "id": "control-drift",
+      "label": "三叶漂移柄",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的三叶漂移柄，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/control-drift.png",
+      "file": "assets/control-drift.png"
+    },
+    {
+      "id": "control-empty",
+      "label": "空风匣",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的空风匣，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/control-empty.png",
+      "file": "assets/control-empty.png"
+    },
+    {
+      "id": "control-pause",
+      "label": "双篾暂停",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的双篾暂停，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/control-pause.png",
+      "file": "assets/control-pause.png"
+    },
+    {
+      "id": "signal-threat",
+      "label": "来袭折角旗",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的来袭折角旗，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/signal-threat.png",
+      "file": "assets/signal-threat.png"
+    },
+    {
+      "id": "marker-kart",
+      "label": "小地图车头",
+      "kind": "sprite2d",
+      "prompt": "夕照木刻纸印风格的小地图车头，透明底，清晰剪影。",
+      "url": "/games-live/kitewake/assets/marker-kart.png",
+      "file": "assets/marker-kart.png"
+    },
+    {
+      "id": "sfx-drift",
+      "label": "后轮侧滑",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-drift"
+      ],
+      "prompt": "后轮侧滑",
+      "url": null
+    },
+    {
+      "id": "sfx-spray",
+      "label": "落岸水花",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-spray"
+      ],
+      "prompt": "落岸水花",
+      "url": null
+    },
+    {
+      "id": "reeds-bank",
+      "label": "湖岸苇穗",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "五支靛绿芦苇从同一根部散开，低多边形扁竹叶，金棕色绒穗受夕照擦亮，水岸植物。",
+      "url": null
+    },
+    {
+      "id": "sfx-tap",
+      "label": "木扣轻触",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-tap"
+      ],
+      "url": null,
+      "prompt": "木扣轻触"
+    },
+    {
+      "id": "sfx-charge",
+      "label": "一级火花",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-charge"
+      ],
+      "url": null,
+      "prompt": "一级火花"
+    },
+    {
+      "id": "sfx-chargeTwo",
+      "label": "二级火花",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-chargeTwo"
+      ],
+      "url": null,
+      "prompt": "二级火花"
+    },
+    {
+      "id": "sfx-chargeThree",
+      "label": "三级火花",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-chargeThree"
+      ],
+      "url": null,
+      "prompt": "三级火花"
+    },
+    {
+      "id": "sfx-boost",
+      "label": "松漂加速",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-boost"
+      ],
+      "url": null,
+      "prompt": "松漂加速"
+    },
+    {
+      "id": "sfx-box",
+      "label": "风匣解绳",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-box"
+      ],
+      "url": null,
+      "prompt": "风匣解绳"
+    },
+    {
+      "id": "sfx-block",
+      "label": "成功防御",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-block"
+      ],
+      "url": null,
+      "prompt": "成功防御"
+    },
+    {
+      "id": "sfx-land",
+      "label": "车轮接岸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-land"
+      ],
+      "url": null,
+      "prompt": "车轮接岸"
+    },
+    {
+      "id": "sfx-splinter",
+      "label": "竹障裂开",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-splinter"
+      ],
+      "url": null,
+      "prompt": "竹障裂开"
+    },
+    {
+      "id": "sfx-kiteWait",
+      "label": "追鸢等待目标",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-kiteWait"
+      ],
+      "url": null,
+      "prompt": "追鸢等待目标"
+    },
+    {
+      "id": "sfx-confirmHit",
+      "label": "道具命中回音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-confirmHit"
+      ],
+      "url": null,
+      "prompt": "道具命中回音"
+    },
+    {
+      "id": "sfx-confirmBlock",
+      "label": "道具受阻回音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-confirmBlock"
+      ],
+      "url": null,
+      "prompt": "道具受阻回音"
+    },
+    {
+      "id": "sfx-count",
+      "label": "起跑倒数",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-count"
+      ],
+      "url": null,
+      "prompt": "起跑倒数"
+    },
+    {
+      "id": "sfx-go",
+      "label": "发车",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-go"
+      ],
+      "url": null,
+      "prompt": "发车"
+    },
+    {
+      "id": "sfx-gate",
+      "label": "过门铃",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-gate"
+      ],
+      "url": null,
+      "prompt": "过门铃"
+    },
+    {
+      "id": "sfx-lap",
+      "label": "计圈",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-lap"
+      ],
+      "url": null,
+      "prompt": "计圈"
+    },
+    {
+      "id": "sfx-wall",
+      "label": "护栏碰撞",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-wall"
+      ],
+      "url": null,
+      "prompt": "护栏碰撞"
+    },
+    {
+      "id": "sfx-body",
+      "label": "两车碰撞",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-body"
+      ],
+      "url": null,
+      "prompt": "两车碰撞"
+    },
+    {
+      "id": "sfx-brake",
+      "label": "刹车擦胎",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-brake"
+      ],
+      "url": null,
+      "prompt": "刹车擦胎"
+    },
+    {
+      "id": "sfx-retrieve",
+      "label": "回到赛道",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-retrieve"
+      ],
+      "url": null,
+      "prompt": "回到赛道"
+    },
+    {
+      "id": "sfx-win",
+      "label": "分站得胜",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-win"
+      ],
+      "url": null,
+      "prompt": "分站得胜"
+    },
+    {
+      "id": "sfx-lose",
+      "label": "失利落句",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-lose"
+      ],
+      "url": null,
+      "prompt": "失利落句"
+    },
+    {
+      "id": "sfx-award",
+      "label": "新纪录或获奖",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-award"
+      ],
+      "url": null,
+      "prompt": "新纪录或获奖"
+    },
+    {
+      "id": "sfx-missedGate",
+      "label": "漏门闷铃",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-missedGate"
+      ],
+      "url": null,
+      "prompt": "漏门闷铃"
+    },
+    {
+      "id": "sfx-save",
+      "label": "保存合册",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-save"
+      ],
+      "url": null,
+      "prompt": "保存合册"
+    },
+    {
+      "id": "sfx-unfold",
+      "label": "离台展翼",
+      "kind": "audio_sfx",
+      "sounds": [
+        "silk-glide"
+      ],
+      "url": null,
+      "prompt": "离台展翼"
+    }
+  ]
+}
