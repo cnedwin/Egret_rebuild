@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "The official templates leave their workarounds of Wing's faults to Wing, and three of their gaps are closed",
+    "body": "Echoes Beneath the Ice no longer lets its pause menu leave a won duel whose reward could not be written: Wing's own Title screen, which leaves without saving, gives way to a Save and return item that writes the reward first and says plainly when it cannot, and the game's own question, which Start anew and Leave practice ask, opens again instead of throwing and leaving the title paused. Lamplit Verse's shop shows its painted alcove, cut to the stage's shape, where flat bands of paper stood above and below the painting. The templates leave to Wing and the engine what they had worked around: Kitewake asks for its pictures with game.image and gives its race, music and listeners to the screen's scope, and hides its HUD's words by visible; A Stitch of Light no longer hides its touch keys under Wing's sheets itself; The Last Fogbell and Echoes Beneath the Ice wrap Wing's menus at each setup; Lamplit Verse closes its sheets through wing.pause.back and sets its calligraphy in a font list. The fonts that named one Windows face in five templates name the faces of other systems after it. On Windows the screens look as they did."
+  },
+  "zh": {
+    "title": "官方模板把替 Wing 绕开的问题交还给 Wing，并补上三处缺漏",
+    "body": "《冰下还声》的暂停菜单不再能离开奖励没写进存档的胜局：不存档就离开的 Wing「回到标题」让位给「保存并回渡口」，它先写入奖励，写不进时照实说明；「重新启程」和「离开试剑」用的游戏自己的询问框也重新能打开，不再抛错并让标题画面停住。《灯痕诗社》的小铺显示按舞台比例裁出的画中小铺，不再在画的上下露出平涂的纸色。各模板把原先自己绕开的问题交给 Wing 和引擎：《霞渡放鸢》用 game.image 取图，把比赛、配乐和监听交给画面的作用域，并用 visible 隐藏 HUD 文字；《一灯缀夜》不再自己把触控键藏到 Wing 面板下面；《雾钟末班》和《冰下还声》在每次 setup 时包装 Wing 的菜单；《灯痕诗社》通过 wing.pause.back 关闭叠页，并用字体列表设置书法字。五个模板里只写一种 Windows 字体的地方，现在在它后面列出其他系统的字体。在 Windows 上，各画面与原来一样。"
+  }
+}
