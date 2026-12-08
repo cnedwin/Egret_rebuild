@@ -5,7 +5,7 @@ import { step } from '../src/rules.ts';
 import { state, fresh, restore, snapshot } from '../src/state.ts';
 import { beginPractice,formChoices } from '../src/campaign.ts';
 import { rewardFor } from '../src/data.ts';
-import { begin,duelPauseItems,learnAndSave, fightNext, enter, persist,rewardCheckpoint, resume } from '../src/journey.ts';
+import { begin,duelPauseItems,learnAndSave, fightNext, enter, persist,rewardCheckpoint, rewardPauseItems, resume } from '../src/journey.ts';
 import type { Game, Wing } from '../src/presentation.ts';
 
 test('渡口新行程轮过十二种种子，续行不跳号，第十三趟回到第一种',()=>{
@@ -103,6 +103,29 @@ test('致胜一剑写盘失败可原地重存，成功才报胜一次，关闭�
     assert.deepEqual(state.defeatedBossIds,['pole']);
     assert.deepEqual(state.learnedForms,[]);
     assert.deepEqual(formChoices(state).map(f=>f.id),choices);
+    enter();
+});
+
+test('致胜一剑写盘失败时，暂停菜单只有一条先写岸印再回渡口的路，写不进就照实说明并留在原处',()=>{
+    Object.assign(state,ring(),{bossPhase:2,bossHp:1});
+    let disk=snapshot(state),refuse=true,cues=0;
+    const visits:string[]=[],toasts:string[]=[],sounds:string[]=[];
+    const w={text:(key:string)=>key,ui:{toast:(key:string)=>toasts.push(key)},pause:{close(){}},progress:{
+        save:(_slot:string,next:typeof state)=>{if(refuse)return false;disk=structuredClone(next);return true;},
+        load:()=>structuredClone(disk)},scenes:{goto:async(id:string)=>{visits.push(id);}}} as unknown as Wing;
+    const g={sfx:{play:(id:string)=>sounds.push(id)}} as unknown as Game;
+    enter();
+    const reward=rewardCheckpoint(w,()=>{cues++;});
+    step(state,{light:true});
+    for(let f=0;f<32&&state.campaignStage==='duel';f++)step(state);
+    assert.equal(reward.record(),false);
+    // Marked leave, the item takes the place of Wing's own Title screen, which leaves without saving.
+    const items=rewardPauseItems(g,w,reward);
+    assert.deepEqual(items.map(item=>[item.text,item.leave]),[['saveReturn',true]]);
+    items[0].tap();
+    assert.deepEqual([visits,toasts,sounds,cues,state.victoryRecorded,disk.campaignStage],[[],['saveFailed'],[],0,false,'duel']);
+    refuse=false;items[0].tap();
+    assert.deepEqual([visits,sounds,cues,disk.campaignStage,disk.victoryRecorded],[['title'],['save'],1,'reward',true]);
     enter();
 });
 

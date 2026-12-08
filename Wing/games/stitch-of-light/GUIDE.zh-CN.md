@@ -422,7 +422,7 @@
 | 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光） | `src/scenes/trio.ts:27–28`；`src/scenes/drum.ts:159–160`、`:205`；`src/scenes/dye-puppets.ts:60`、`:89–90` |
 | 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:161`、`:250–251`；`src/scenes/dye-puppets.ts:59`、`:89–90` |
 | 带 `shapeMask` 的 `renderEffect` | 油灯的光圈：一片暖色径向渐变，由 270×168 的椭圆裁切，轻轻闪动，并随灯摆移动 | `src/scenes/stage-world.ts:69–76`、`:213`；`src/scenes/lamp.ts:68–69` |
-| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:16–20`、`:38–58`、`:67–78`、`:83–90` |
+| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:15–19`、`:37–57`、`:65–76`、`:81–88` |
 | `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:28–50`、`:87–107`、`:120–146` |
 | `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:74`、`:79`、`:132–137`；`src/scenes/seals.ts:38` |
 | `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`wing.juice.popup` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:58–73`、`:97–100`、`:150–161`、`:166–170`、`:191` |

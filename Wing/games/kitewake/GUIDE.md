@@ -16,25 +16,25 @@ The brief in `wing.project.json` names three moments and asks for all of them in
 | The lake lane and run-up | `updateCourseTriggers` (`src/race-features.ts:51–115`): on the final lap, from 28 m before the lip, a car joins the lake route (`:65–68`) and, throttle held, is lifted to `glideRampMin` (16 m/s) at the ramp toe (`:69–71`). The lane is a separate collision layer in the physics adapter (`src/physics.ts:36–39`, `:76–78`) |
 | Take-off | `updateCourseTriggers` arms a launch from the measured contact-to-air edge at the lip (`:76–83`) and starts `gliding` with `launchY`, `launchSpeed` and a fresh `glideDistanceM` (`:85–89`); `ordinaryGlideMin` is 12 m/s |
 | The flight | `airborneStep` (`src/race-features.ts:189–228`): `wingOpen` grows over `glideUnfoldS`, speed falls slowly but never below 0.9 of the launch speed, `glideSideMps` steers across, height follows `glideKick` and `glideGravity`, `glideDistanceM` adds the horizontal travel, and two supported tyres end the flight with a `deck` landing; dropping too low over the lake is a `water` landing that `advanceVehicle` turns into a rescue (`src/rules.ts:103–108`) |
-| The landing sight | `predictLakeLanding` (`src/race-features.ts:230–238`) replays the fixed steps on a copy with the current steering; `scenes/road.ts:185` calls it every frame and `world.ts:238–251`, `:427–433` draws the hollow diamond on the boards |
+| The landing sight | `predictLakeLanding` (`src/race-features.ts:230–238`) replays the fixed steps on a copy with the current steering; `scenes/road.ts:175` calls it every frame and `world.ts:238–251`, `:427–433` draws the hollow diamond on the boards |
 | The open kite | `createKart` (`src/world.ts:22–117`) swaps the folded `kite-folded-<art>` slot for the open `kite-open-<art>` slot while `spread` is above zero and scales it from 0.31 to 1 (`:65–69`); the driver plays `wing.act(…, 'jump')` at take-off (`:265`) |
 | The lake camera | `world.ts:383–409`: `lakeFraming` eases in on the final-lap approach and holds in the air; the camera turns towards the pier bearing, swings out by a shore arm, rises to 7.4 m above the kart and lengthens its boom (`:404`); the field of view blends to 68° (`:421–423`); `framePair` (`src/sightline.ts:38–43`) gives the near pilot and the far pier nose equal weight, and in flight the pitch keeps the reflected kite above the touch controls (`world.ts:440–454`) |
 | The reflection | `createLandscape` (`src/landscape.ts:341–415`) lays a 460 m `createWater3D` plane with a 768 px reflection and a custom fragment shader that keeps the sun's broken gold to a corridor towards the painted sunset (`:344–382`). `update` re-renders the planar reflection every frame while `lakeFraming` is above 0.1 and every fifth frame otherwise, and strengthens it during the shot (`:406–411`). `world.ts:470–479` synchronizes the native camera before the reflection pass, shows every rival solid to the mirror and turns bloom down while the lake is framed (`:474`) |
 | Spray | The rear GPU spray emitters switch to the lake surface while a kart skims within 3.2 m of the water (`world.ts:282–283`, `:293–300`) |
-| Sound and events | `scenes/road.ts:220` plays `silk-glide` and sends `milestone` `lake-glide`; `:221–223` sends `lake-kite-open` when the kite is fully open; `:224–227` loops `silk-airflow`; `:228–231` plays `silk-land` and `silk-spray`. The track's three-stem score fades in its whistle stem on the final lap and mutes its beat over the water (`src/course-music.ts:50–54`, `scenes/road.ts:186–188`) |
+| Sound and events | `scenes/road.ts:210` plays `silk-glide` and sends `milestone` `lake-glide`; `:211–213` sends `lake-kite-open` when the kite is fully open; `:214–217` loops `silk-airflow`; `:218–221` plays `silk-land` and `silk-spray`. The track's three-stem score fades in its whistle stem on the final lap and mutes its beat over the water (`src/course-music.ts:50–54`, `scenes/road.ts:176–178`) |
 | Charging the drift | `driftStep` (`src/race-features.ts:12–32`) charges `chargeS` while drift is held on the ground above `driftMinSpeed` with steering beyond `driftSteer`, resets on a change of side or after `driftGraceS`, sets `driftTier` from the `driftTiers` thresholds, and on release stores `lastTier`, `driftBoostS` and `driftReleased`. While charging, the rear tyres hold `driftRearGrip` (`physics.ts:114–118`, `rules.ts:121–122`) and the body leans up to 9° (`world.ts:275`) |
 | The boost | `boostEnvelope` (`src/race-features.ts:6–11`) takes the largest of the drift tier, the wind strip and the Reed Bellows item for both the top-speed factor and the push; `advanceVehicle` applies it (`rules.ts:110–118`) |
 | The coloured tail | `world.ts:210–216` makes one `createTrail3D` per tier per rear wheel (six). While charging or boosting, the trail of the current tier follows each wheel (`:336–358`); in the tier-three showcase (`raceShowcase`, `src/showcase.ts:4–12`) all three colours fan out from each tyre along the poses `createSilkWake` records (`src/silk-wake.ts`, `world.ts:342–353`), a burst marks ignition (`:331–334`) and small sparks pulse every 0.12 s (`:357–359`) |
-| Wider view and speed lines | The boom lengthens by 1.05 m and the field of view by 10° on top of the speed term `19 × speed/34` (`world.ts:404`, `:421`). `createHud` makes 14 lines (`src/hud.ts:169`) that sweep outwards on both sides while `speedLines` holds (`hud.ts:247–254`) |
-| Drift sound and events | `scenes/road.ts:209–219`: the `silk-drift` loop while charging, a rising cue per tier, `silk-boost` and a `milestone` `drift` event on release, and the first release tracked as `tutorial_step` |
-| The finish | `crossGate` records `finishMs` on the third lap (`rules.ts:47–51`); `scenes/road.ts:184` calls `world.finish(0)` |
+| Wider view and speed lines | The boom lengthens by 1.05 m and the field of view by 10° on top of the speed term `19 × speed/34` (`world.ts:404`, `:421`). `createHud` makes 14 lines (`src/hud.ts:163`) that sweep outwards on both sides while `speedLines` holds (`hud.ts:240–247`) |
+| Drift sound and events | `scenes/road.ts:199–209`: the `silk-drift` loop while charging, a rising cue per tier, `silk-boost` and a `milestone` `drift` event on release, and the first release tracked as `tutorial_step` |
+| The finish | `crossGate` records `finishMs` on the third lap (`rules.ts:47–51`); `scenes/road.ts:174` calls `world.finish(0)` |
 | The festival | `finish` (`world.ts:513–541`) places 36 `festival-sail-<art>` kites in four rows on both banks plus a crest of four, coloured after the field's drivers, each with its own delay and rise; `render` lifts them at the `festivalLift` slider's rate with a sway (`:360–381`) and the driver plays `cheer` (`:514`) |
 | The finish shot | `world.ts:456–464` holds the fixed finish camera at 58° for `finishShotS` (2.8 s) and blends back to the chase camera over 1.2 s; `showingFinish` keeps the result button waiting meanwhile |
 | Reported | `lakeGlide`, `lakeAirS`, `openKites`, `glidePhase`, `glideDistanceM`, `lakeRampRaised`, `landings`, `driftTier`, `lastReleasedTier`, `driftChargeS`, `driftBoostS` and `finishMs` through `wing.state` (`reportRace` in `src/state.ts:124–136`) |
 
 **Reduced motion.** With `game.reducedMotion`, the speed lines and the three-colour fan are left out and only the current tier's short trail remains, the field of view and boom no longer grow with speed or the boost, the lake camera does not take over, the ramp appears at once, the look offset is reduced, and the finish shows six still kites instead of the rising festival (`showcase.ts:10–11`; `world.ts:261`, `:357`, `:363–368`, `:399`, `:404`, `:421`, `:458`). The design's *Acceptance* section states the same; rules and timings are unchanged.
 
-**In the demo.** When Wing plays by itself (`wing.autoplay`), `autoplay` (`src/autoplay.ts:57–106`) tours the title, the course atlas and the ribbon book, steps the garage through three drivers, a frame, a part and the difficulty, turns the test wheel both ways and starts the cup. In the race the player's kart is driven by `selfDrive` (`:9–21`), the rivals' own `driveAI` with fixed demonstration settings, holding the first full charge through the bend. The demo runs ordinary stretches at 8× and slows to 2.8× for the first charge and the first fork, 0.48× for the first tier-three exit, 1× near the lake lip, the final-lap line, the landing and the first item, 0.38× in the lake flight and 0.9× for the finish shot (`:76–81`); `selfPlayStepTime` runs the same fixed steps faster (`:53–56`), and `scenes/road.ts:175–181` stops a batch exactly on these moments. Later stages of the cup run at 8× throughout.
+**In the demo.** When Wing plays by itself (`wing.autoplay`), `autoplay` (`src/autoplay.ts:57–106`) tours the title, the course atlas and the ribbon book, steps the garage through three drivers, a frame, a part and the difficulty, turns the test wheel both ways and starts the cup. In the race the player's kart is driven by `selfDrive` (`:9–21`), the rivals' own `driveAI` with fixed demonstration settings, holding the first full charge through the bend. The demo runs ordinary stretches at 8× and slows to 2.8× for the first charge and the first fork, 0.48× for the first tier-three exit, 1× near the lake lip, the final-lap line, the landing and the first item, 0.38× in the lake flight and 0.9× for the finish shot (`:76–81`); `selfPlayStepTime` runs the same fixed steps faster (`:53–56`), and `scenes/road.ts:165–171` stops a batch exactly on these moments. Later stages of the cup run at 8× throughout.
 
 ## Play and clone
 
@@ -48,7 +48,7 @@ The brief in `wing.project.json` names three moments and asks for all of them in
 | Look around | Q / R | right stick | drag across the timer at the top right |
 | Pause | Esc | Start | the pause button at the top right (917, 34) |
 
-The touch regions are set in `createControls` (`src/controls.ts:61–62`); the touch keys appear on touch hardware or a small landscape window until a driving key is pressed, and come back at a touch. Automatic throttle is saved as `touch-auto` and switched from the pause menu, which also offers saving and leaving the race (`scenes/road.ts:98–108`). An idle paired gamepad leaves the touch layout in charge until it is actually used (`DrivingSource` in `src/touch-driving.ts`). Menus move with the arrow keys or the d-pad between buttons in rows (`nextMenuTarget`, `src/menu-navigation.ts`).
+The touch regions are set in `createControls` (`src/controls.ts:53–54`); the touch keys appear on touch hardware or a small landscape window until a driving key is pressed, and come back at a touch. Automatic throttle is saved as `touch-auto` and switched from the pause menu, which also offers saving and leaving the race (`scenes/road.ts:88–98`). An idle paired gamepad leaves the touch layout in charge until it is actually used (`DrivingSource` in `src/touch-driving.ts`). Menus move with the arrow keys or the d-pad between buttons in rows (`nextMenuTarget`, `src/menu-navigation.ts`).
 
 The title is the starting shed. From it the player starts or continues the selected cup, or opens the garage, the course atlas (where any track can also be raced alone) or the ribbon book. A saved race makes the title continue from the same stage and lap.
 
@@ -58,7 +58,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Module | What it holds |
 | --- | --- |
-| `src/main.ts` | Entry: `wingPlay3d` on 960×540 with a pause button at (917, 34); on every setup Wing runs (each change of screen restarts the game), `releaseDrivingInputs` and `takeDownRace` first; once: `initialize` with the tables from `readRacePackage`; then `applyRaceTheme`, `configureAudio`, the screens and the race scene, and `title`. Every frame: `wing.scenes.step`, `autoplay`, and `wing.state` with the scene, `reportRace`, `gridMassKg` in the garage and on the title, and `reportChampionship` |
+| `src/main.ts` | Entry: `wingPlay3d` on 960×540 with a pause button at (917, 34); on every setup Wing runs (each change of screen restarts the game); once: `initialize` with the tables from `readRacePackage`; then `applyRaceTheme`, `configureAudio`, the screens and the race scene, and `title`. Every frame: `wing.scenes.step`, `autoplay`, and `wing.state` with the scene, `reportRace`, `gridMassKg` in the garage and on the title, and `reportChampionship` |
 | `src/stage.ts` | `W`, `H` (960, 540) |
 | `src/data.ts` | `readRacePackage` (the export's inline boot payload or Wing's `boot.json`), `loadData` (every table through `wing.table`, merging edited rows over the packaged ones by `id`, and each cup's tracks from `tracks.cupId`) |
 | `src/defaults.ts` | The row types of every table and `RaceData` |
@@ -79,11 +79,11 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/silk-wake.ts` | `createSilkWake`: recent chassis poses for the coloured tail |
 | `src/touch-driving.ts` | `thumbSteer`, `DrivingSource` |
 | `src/menu-navigation.ts` | `nextMenuTarget` |
-| `src/controls.ts` | `createControls`: keys, gamepad, touch regions, the look drag, automatic throttle, the learned actions; `releaseDrivingInputs` |
+| `src/controls.ts` | `createControls`: keys, gamepad, touch regions, the look drag, automatic throttle, the learned actions |
 | `src/hud.ts` | `createHud`: speed, laps, position, the drift fire gauge, the shortcut notice, speed lines, the minimap, threat markers, touch keys, lessons through `game.hints`, the flight meter |
 | `src/audio.ts` | `configureAudio` (the `sounds` table into `game.sfx`), `playMood` |
-| `src/course-music.ts` | `startCourseMusic`: the track's three recorded stems on one clock, with a generated fallback |
-| `src/art.ts` | `picture`: a picture slot's file or the bundled one in `assets/` (a JPEG for the four backdrops and the six maps, a PNG otherwise); `screenSetup` and `placePicture`, which take away a picture that arrives after its screen has gone |
+| `src/course-music.ts` | `startCourseMusic`: the track's three recorded stems on one clock, with a generated fallback, ended with the race's screen |
+| `src/art.ts` | `picture`: a picture slot's file or the bundled one in `assets/` (a JPEG for the four backdrops and the six maps, a PNG otherwise). A screen asks for its pictures with `game.image` and keeps the signal of `wing.scenes.scope`: Wing places a picture that arrives after its screen has gone on no layer, and the signal tells the screen it has gone |
 | `src/autoplay.ts` | `selfDrive`, the demo's pace and its walk through the screens |
 | `src/world.ts` | `createKart` (the slotted kart, driver, livery, kites, part and ribbon tail, posed on the chassis; fading when a kart hides the player) and `createRaceWorld` (look, gates, landmarks, trees, reeds, barriers, flags, trails, GPU particles, contact patches, the landing sight, the chase and lake cameras, the festival) |
 | `src/landscape.ts` | `createLandscape`: the painted sky, the road and lake-ramp meshes, the water and the terrain |
@@ -94,7 +94,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/dusk-landmarks.ts` | The Duskward Cup's three gates and three landmarks |
 | `src/item-view.ts` | `createItemWorld`: item boxes, the eight item models in flight and their marks on the road |
 | `src/scenes/screens.ts` | Registers `title` and `end` (the results); `applyRaceTheme`; starting, continuing and retrying |
-| `src/scenes/road.ts` | Registers `road`: fixed steps from an accumulator, events to sounds, shakes, toasts, analytics and saves, the result hand-off; `takeDownRace`, which removes a race left standing by a restart (Wing clears the things made through `game`, not the meshes, water, trails and particles the race adds to the scene itself) |
+| `src/scenes/road.ts` | Registers `road`: fixed steps from an accumulator, events to sounds, shakes, toasts, analytics and saves, the result hand-off. The race is given to the screen's scope (`wing.scenes.scope`), which Wing ends when the screen changes or is set up again: it disposes the meshes, water, trails and particles the race added to the scene itself, its music, loops and listeners, and Wing's restart takes them out of the scene |
 | `src/scenes/garage.ts` | Registers `garage`: driver, frame, part, difficulty and ribbon, the four stats, the test wheel |
 | `src/scenes/cups.ts` | Registers `courses` (the course atlas), `awards` (the ribbon book) and `podium` |
 | `src/scenes/menu-focus.ts` | `createMenuFocus`: keyboard and pad focus over a screen's buttons |
@@ -128,7 +128,7 @@ Test files are in `tests/`; `tests/content.ts` loads the tables for them.
 | 杯赛授色, cup ribbons (`ownedRibbonCount`) | `grantCup`, `equipRibbon`, `ribbonNeighbour`; the ribbon tail in `createKart`; `awards` and `podium` | `cupRewards` | `championship.test.ts` |
 | 赛道纪录, track records (`bestTrackMs`) | `recordRace`, `recordKey`; the record line on `end` and in the course atlas | (the profile `ferry-almanac`) | `championship.test.ts` |
 
-Each check key is sent every frame by `main.ts:25–32`: `reportRace` (`state.ts:124–136`) carries `speedMps`, `completedLaps`, `rivalAimStationM`, `savedRaceDistanceM`, `driftTier`, `intactObstacles`, `heldItemId`, `glideDistanceM`, `gridMassKg` and `rivalDriveFactor` with the race's position, lap, gates, times and showcase values, and `reportChampionship` (`session.ts:201–211`) adds `cupPoints`, `ownedRibbonCount`, `bestTrackMs`, the cup, the settled rounds, `phase` and `outcome`. `outcome` stays `playing` while a cup is under way and becomes `won` or `lost` on the podium, or on the result of a single race. Wing's playtests check that each key changes, increases or decreases as `plan.json` expects.
+Each check key is sent every frame by `main.ts:22–29`: `reportRace` (`state.ts:124–136`) carries `speedMps`, `completedLaps`, `rivalAimStationM`, `savedRaceDistanceM`, `driftTier`, `intactObstacles`, `heldItemId`, `glideDistanceM`, `gridMassKg` and `rivalDriveFactor` with the race's position, lap, gates, times and showcase values, and `reportChampionship` (`session.ts:201–211`) adds `cupPoints`, `ownedRibbonCount`, `bestTrackMs`, the cup, the settled rounds, `phase` and `outcome`. `outcome` stays `playing` while a cup is under way and becomes `won` or `lost` on the podium, or on the result of a single race. Wing's playtests check that each key changes, increases or decreases as `plan.json` expects.
 
 ## Content as data
 
@@ -193,9 +193,9 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 | Group | Key (default) | Read in |
 | --- | --- | --- |
-| Driving (驾驶) | `steerResponse` (7) | `controls.ts:102` |
-| Camera (镜头) | `impactShake` (0.2), `chaseFov` (57), `cameraDistance` (5.8) | `scenes/road.ts:238`; `world.ts:421`, `:404` |
-| Camera (镜头) | `lakeBloom` (0.32), labelled 路面泛光: the bloom on every course, turned down while the lake is framed | `world.ts:126`, `:474`; `scenes/road.ts:91` |
+| Driving (驾驶) | `steerResponse` (7) | `controls.ts:94` |
+| Camera (镜头) | `impactShake` (0.2), `chaseFov` (57), `cameraDistance` (5.8) | `scenes/road.ts:228`; `world.ts:421`, `:404` |
+| Camera (镜头) | `lakeBloom` (0.32), labelled 路面泛光: the bloom on every course, turned down while the lake is framed | `world.ts:126`, `:474`; `scenes/road.ts:81` |
 | Kite festival (放鸢礼) | `festivalLift` (2.8) | `world.ts:208` |
 
 **Where the data comes from.** `readRacePackage` (`data.ts:10–21`) takes the tables and slider defaults from the export's inline boot payload, or from Wing's `boot.json` when the game runs on Wing's live stage. `loadData` (`data.ts:23–40`) asks `wing.table` for each table with those rows as the fallback and merges edited rows over the packaged ones by `id`, so rows edited in Wing win. The tests build the same `RaceData` from `tables.json` (`tests/content.ts`).
@@ -230,7 +230,7 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 ### Add an item
 
 1. Add an `items` row with one of the eight `effect`s, its `weights` for the three position groups (keep each column at 100, which `tests/items.test.ts` checks), the numbers it uses (`speed`, `range`, `duration`, `radius`, `delay`, `topFactor`, `extraAccel`, `splashS`), `art` and `action`, a `strings` row with its how-to line.
-2. Its model is the `tool-<art>` entry of `models` and `sizes` in `item-view.ts:23–80`, its picture `item-<art>`, and its cast sound a `silk-<art>` row in `sounds` with an `audio_sfx` slot listing it (`scenes/road.ts:201`).
+2. Its model is the `tool-<art>` entry of `models` and `sizes` in `item-view.ts:23–80`, its picture `item-<art>`, and its cast sound a `silk-<art>` row in `sounds` with an `audio_sfx` slot listing it (`scenes/road.ts:191`).
 3. A new kind of effect is code: its use in `useItem` (`items.ts:109–128`), its motion and hit in `stepTool` (`:152–209`) and `applyHit` (`:129–138`), the computer's choice in `itemDecision` (`:69–92`), the warning in `expose` and the HUD, and its view in `createItemWorld`.
 4. `tests/items.test.ts` covers the draw, pickups, every hit, warnings, blocks and the computer's use; raise `items` in `plan.json` and the design's item table.
 
@@ -238,7 +238,7 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 1. The tiers are the `driftTiers` rows: `thresholdS` (0.55, 1.15, 1.85), `durationS` (0.6, 1, 1.6), `topFactor` (1.12, 1.22, 1.36), `extraAccel` (5, 8, 11) and the trail `color`.
 2. Charging is in `raceRules`: `driftMinSpeed` (12 m/s), `driftSteer` (0.25), `driftGraceS` (0.18 s to straighten without losing the charge), `driftRearGrip` (0.68) and `driftSlide` (0.13). The other boosts sharing `boostEnvelope` are the wind strips (`stripTop` 1.18, `stripAccel` 7, `stripDurationS` 0.9) and Reed Bellows.
-3. The presentation follows: the camera's growth in `world.ts:404` and `:421`, the speed lines in `hud.ts:247–254`, and the demo's slow motion in `autoplay.ts`.
+3. The presentation follows: the camera's growth in `world.ts:404` and `:421`, the speed lines in `hud.ts:240–247`, and the demo's slow motion in `autoplay.ts`.
 4. `tests/race-features.test.ts` pins the thresholds and the three boost sources, `tests/road-contact.test.ts` the charge through a real bend, `tests/showcase.test.ts` when the tail and lines show; update them and the design's *Acceptance* line together.
 
 ### Tune the AI rivals and catch-up
@@ -265,8 +265,8 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 ### Add a control binding
 
-1. Keys and buttons are read in `input` (`controls.ts:84–115`): `w`/`up` and the right trigger for throttle, `s`/`down` and the left trigger for brake, `a`/`d` and the arrows or the left stick for steering, `space` and pad button 5 (RB) for drift, `e` and pad button 2 (X) for the item, `q`/`r` and the right stick for looking. Add a key to the matching `down` or `pressed` call.
-2. Touch regions are the `role` test in `down` (`controls.ts:61–62`); the HUD draws the keys at the same places (`hud.ts`).
+1. Keys and buttons are read in `input` (`controls.ts:76–107`): `w`/`up` and the right trigger for throttle, `s`/`down` and the left trigger for brake, `a`/`d` and the arrows or the left stick for steering, `space` and pad button 5 (RB) for drift, `e` and pad button 2 (X) for the item, `q`/`r` and the right stick for looking. Add a key to the matching `down` or `pressed` call.
+2. Touch regions are the `role` test in `down` (`controls.ts:53–54`); the HUD draws the keys at the same places (`hud.ts`).
 3. A new action needs a field in `Drive` (`rules.ts:9`), its rule, and a line in `driveAI` if the rivals use it.
 4. The controls are also written in `controls` in `wing.project.json` and `wing.game.json`, in the lesson strings and in the design's control table; keep them in step. `tests/touch-driving.test.ts`, `tests/road-contact.test.ts` and `tests/lessons.test.ts` check the touch steering, the pad hand-over and the lessons.
 
@@ -294,20 +294,20 @@ Measured by Wing on 2026-12-08:
 | `createWater3D`, `renderReflection`, a material `shader` | The lake surface and its planar reflection, with a custom fragment shader for the sunset's gold corridor | `src/landscape.ts:344–382`, `:406–411`; `src/world.ts:470–479` |
 | The chase camera | Follows behind at `cameraDistance`, rising and lengthening with speed and in traffic (`packClearance`), lifting over banks, with the field of view widening with speed; the lake framing and the finish shot take over; scenery and nearby karts fade when they hide the player | `src/world.ts:382–468`, `:499–506`; `src/sightline.ts:5–43`; `src/banks.ts:65–78` |
 | `game.look`, `worldLook`, shadows | A low warm sun and fog; the kit's grade with bloom, occlusion and vignette; kit meshes cast and receive shadows, the road and banks receive them, and soft contact patches sit under every kart | `src/world.ts:120–122`, `:231–237`, `:252`, `:303`; `src/kit/model3d.ts:1197–1198`, `:1230–1245`; `src/landscape.ts:18–22`; `src/banks.ts:49` |
-| `renderer.postProcess` (bloom) | Bloom at `lakeBloom`, turned down during the lake shot | `src/scenes/road.ts:91`; `src/world.ts:474` |
+| `renderer.postProcess` (bloom) | Bloom at `lakeBloom`, turned down during the lake shot | `src/scenes/road.ts:81`; `src/world.ts:474` |
 | `createGpuParticles3D` | Dust from wheels off the road, spray from wheels on wet stone and over the water | `src/world.ts:218–227`, `:284–300` |
 | `createTrail3D` | The coloured drift tails, one per tier and rear wheel | `src/world.ts:210–216`, `:336–358` |
-| `game.burst`, `game.shake`, `game.hitStop` | Drift ignition and spark pulses, splinters from broken barriers, impact sparks; shakes on impacts and item hits; a short stop on a wall hit | `src/world.ts:311`, `:333`, `:357`; `src/scenes/road.ts:208`, `:235–239` |
+| `game.burst`, `game.shake`, `game.hitStop` | Drift ignition and spark pulses, splinters from broken barriers, impact sparks; shakes on impacts and item hits; a short stop on a wall hit | `src/world.ts:311`, `:333`, `:357`; `src/scenes/road.ts:198`, `:225–229` |
 | `InstancedMesh3D` | Spectators and groves: one instanced draw per material for each bank row | `src/banks.ts:43–58` |
 | `Raycaster3D`, material clones | Fading a kart that hides the player or the road | `src/world.ts:80–108`, `:499–506` |
 | `createGeometry3D`, `createUnlitMaterial3D`, `createStandardMaterial3D` | The painted sky, the road and ramp meshes, the landing sight, ink and tripwire marks | `src/landscape.ts:11–25`; `src/world.ts:237–251`; `src/item-view.ts:91–125` |
-| `game.sfx`, `game.music`, `createBrowserAudio` | 43 recipes defined from `sounds`, engine and drift loops, panned item sounds; generated menu scores; the tracks' three stems on one sample clock with a generated fallback | `src/audio.ts:4–14`; `src/course-music.ts:7–65`; `src/scenes/road.ts:96`, `:140–257` |
-| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `src/main.ts:13–33` |
+| `game.sfx`, `game.music`, `createBrowserAudio` | 43 recipes defined from `sounds`, engine and drift loops, panned item sounds; generated menu scores; the tracks' three stems on one sample clock with a generated fallback | `src/audio.ts:4–14`; `src/course-music.ts:7–66`; `src/scenes/road.ts:86`, `:130–247` |
+| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `src/main.ts:12–30` |
 | `wing.scenes`, `wing.progress`, `wing.save` | seven screens; versioned race saves; profile, loadout and lesson records | `src/scenes/`, `src/session.ts` |
 | `wing.table`, `wing.tune`, `wing.text`, `wing.language` | tables, sliders, two languages | `src/data.ts`, `src/world.ts`, `src/controls.ts`, everywhere |
 | `wing.act`, `wing.tag`, `wing.asset` | driver actions, the tagged player kart, replaceable pictures and stems | `src/world.ts:230`, `:265`, `:511–514`; `src/art.ts`; `src/course-music.ts:24` |
-| `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | `level_start`, `level_win`/`level_lose`, `tutorial_step`, `tutorial_complete`, `upgrade`, `cup_finish`; events; per-frame values; the demo | `src/session.ts:37`, `:94`, `:170–198`; `src/scenes/road.ts:208–250`; `src/main.ts:31`; `src/autoplay.ts` |
-| `game.keys`, `game.hints`, `wing.pause`, `wing.ui` | keys and pad, the lesson bar, the pause menu, toasts and buttons | `src/controls.ts`, `src/hud.ts:163`, `:347`, `src/scenes/road.ts:60`, `:98–108` |
+| `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | `level_start`, `level_win`/`level_lose`, `tutorial_step`, `tutorial_complete`, `upgrade`, `cup_finish`; events; per-frame values; the demo | `src/session.ts:37`, `:94`, `:170–198`; `src/scenes/road.ts:198–240`; `src/main.ts:28`; `src/autoplay.ts` |
+| `game.keys`, `game.hints`, `wing.pause`, `wing.ui` | keys and pad, the lesson bar, the pause menu, toasts and buttons | `src/controls.ts`, `src/hud.ts:157`, `:339`, `src/scenes/road.ts:47`, `:88–98` |
 
 ## How it was made
 

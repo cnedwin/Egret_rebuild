@@ -92,7 +92,7 @@
 | `src/scenes/mission.ts` | 注册 `mission`：HUD、触屏摇杆、背包与城图、按键，按固定步推进规则，把事件转成反馈、存档和统计，胜负后的起吊 |
 | `src/scenes/pack.ts` | `notebook`：背包页（格子、保险袋、拖放、旋转、丢弃确认）和城图页（街道、班表、船资、路标） |
 | `src/scenes/sticks.ts` | `glassControls`：触屏双摇杆、击发热区和登舱方向提示，基于指针事件 |
-| `src/scenes/paper.ts`、`src/scenes/theme.ts`、`src/scenes/shell.ts` | 绘制工具（`art`、`pic`、`cargoPic`、`label`、`button`、`plate`、`grid`……；`pic` 的 `cover` 让城图和旧画按框裁取、不拉伸，`cargoPic` 让物资图保持方形并随件转向）；`ticketTheme`；按主题重排 Wing 的暂停、设置和制作人员面板（每局游戏只包一层），暂停键换成 `hud-pause` 图签 |
+| `src/scenes/paper.ts`、`src/scenes/theme.ts`、`src/scenes/shell.ts` | 绘制工具（`art`、`pic`、`cargoPic`、`label`、`button`、`plate`、`grid`……；`pic` 的 `cover` 让城图和旧画按框裁取、不拉伸，`cargoPic` 让物资图保持方形并随件转向）；`ticketTheme`；按主题重排 Wing 的暂停、设置和制作人员面板（每次 setup 包装 Wing 交给它的 `show`，面板只排一次），暂停键换成 `hud-pause` 图签 |
 
 `game.mjs` 只导入 `src/main.ts`。`types/` 存放引擎的类型声明。下文的模块路径均从 `src/` 算起。
 
@@ -102,7 +102,7 @@
 
 **规则与画面。** 所有输入、自动试玩和测试都经过 `rules.ts` 的 `step(state, input, dt)`，以 1/30 秒固定步推进并返回事件；一次轻点即使落在两个规则步之间，按下沿也保留到下一步（`rules.ts:273–284`）。`sim/` 和 `rules.ts` 不加载引擎的值，测试直接导入它们。规则需要的移动、寻路和射线由 `sim/geometry.ts` 回答：城区画面打开时，`nativeStreet.ts` 用引擎的物理世界、导航网格和角色控制器接管这些查询；Node 测试中没有引擎，同样的查询走同一份墙表上的纯几何（轴对齐墙体的射线求交、逐轴滑墙和拐角图寻路）。`street.ts` 只读状态和事件，把它们转成模型、灯、粒子、贴花、声音和镜头。
 
-**界面。** `scenes/theme.ts` 的 `ticketTheme` 交给 `wing.ui.theme`，颜色取自铅汐城工票。标题字体中文用宋体、英文用 Times New Roman（`scenes/paper.ts` 的 `useLanguage`），其余文字用微软雅黑。
+**界面。** `scenes/theme.ts` 的 `ticketTheme` 交给 `wing.ui.theme`，颜色取自铅汐城工票。标题字体中文用宋体、英文用 Times New Roman（`scenes/paper.ts` 的 `useLanguage`），其余文字用微软雅黑；每种都写成 CSS 字体族列表，后面接其他系统的同类字体和浏览器的衬线或无衬线字体，没有这些字体的手机仍显示同一类字体。
 
 | 令牌 | 值 |
 | --- | --- |

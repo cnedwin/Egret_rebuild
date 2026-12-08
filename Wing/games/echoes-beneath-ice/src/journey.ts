@@ -72,6 +72,17 @@ export function duelPauseItems(g:Game,w:Wing) {
     w.pause.close();readPage(w,'chart','arena');
   }}];
 }
+/**
+ * The pause menu while the winning blow's reward is not yet written: one way back to the shore, which writes it first.
+ * Wing's own Title screen leaves without saving, and an item marked `leave` takes its place. A refused write is said
+ * plainly and keeps the player where they are, to try again from here or from the panel.
+ */
+export function rewardPauseItems(g:Game,w:Wing,reward:{record():boolean}) {
+  return [{text:w.text('saveReturn'),leave:true,tap(){
+    if(!reward.record()){w.ui.toast(w.text('saveFailed'));return;}
+    g.sfx.play('save');w.pause.close();go(w,'title');
+  }}];
+}
 /** 裁决已留下岸印和待领剑谱。重试只写这一份结果，成功后才报胜。 */
 export function rewardCheckpoint(w:Wing,onSaved:()=>void) {
   return {

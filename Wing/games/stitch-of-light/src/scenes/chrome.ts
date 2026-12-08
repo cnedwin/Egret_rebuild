@@ -13,12 +13,18 @@ export const theme = {
 
 export const gold = 0xf5c468, cream = 0xffedc8, ink = 0x321e1a, wine = 0x3f2023;
 
+// The faces of the prints, each the one the game was drawn with first and then those of other systems: Microsoft YaHei
+// for body words, SimSun for Chinese titles and Georgia for English ones.
+const bodyFace = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+const songFace = '"SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif';
+const bookFace = 'Georgia, "Times New Roman", serif';
+
 /** Keep a full English word or a Chinese character together on narrow printed sheets. */
 export function printLines(game: PlayGame, text: string, width: number, size: number, bold = false): string[] {
   size = Math.max(size, theme.font.caption);
   const ctx=game.canvas.ownerDocument.createElement('canvas').getContext('2d');
   if(!ctx) return [text];
-  ctx.font=(bold?'bold ':'')+size+'px "Microsoft YaHei", sans-serif';
+  ctx.font=(bold?'bold ':'')+size+'px '+bodyFace;
   const lines: string[]=[];
   let current='';
   const parts=/[\u3400-\u9fff]/u.test(text) ? /[\x21-\x7e]+|\s+|[^\s]/gu : /\S+|\s+/gu;
@@ -37,7 +43,7 @@ export function label(game: PlayGame, text: string, x: number, y: number, size: 
     align: 'left' | 'right' | 'center' = 'left', display = false, layer: Sprite = game.ui) {
   return game.text(text, {
     x, y, size: Math.max(theme.font.caption, size), color, align, baseline: 'middle', layer, bold: display,
-    fontFamily: display ? (/[\u3000-\u9fff]/.test(text) ? 'SimSun' : 'Georgia') : 'Microsoft YaHei'
+    fontFamily: display ? (/[\u3000-\u9fff]/.test(text) ? songFace : bookFace) : bodyFace
   });
 }
 

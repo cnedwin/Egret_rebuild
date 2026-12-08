@@ -1,4 +1,4 @@
-import { picture, placePicture, screenSetup } from '../art.ts';
+import { picture } from '../art.ts';
 import type { Play3DGame, PlayTextOptions, Sprite } from '@egret/3d';
 import type { WingContext, WingUiRole } from '@egret/wing/runtime';
 import { playMood } from '../audio.ts';
@@ -17,6 +17,12 @@ const color = {
   ink: 0x112b30, deep: 0x102427, paper: 0xfff2d9,
   gold: 0xffcf76, mist: 0xbccdc3, brick: 0xad4f38, line: 0x52665e
 };
+
+/** The face of a title: SimSun or Georgia as drawn, then the serif faces of other systems, then the browser's serif. */
+function titleFace(w: Wing) {
+  return w.language === 'zh' ? '"SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif'
+    : 'Georgia, "Times New Roman", serif';
+}
 
 export function applyRaceTheme(w: Wing): void {
   w.ui.theme({
@@ -65,16 +71,16 @@ function nameOf(w: Wing, id: string) {
   return session.data.drivers.find(r => r.id === id)?.[w.language] ?? id;
 }
 
-async function backdrop(game: Game, w: Wing, live: () => boolean) {
+async function backdrop(game: Game, w: Wing) {
   const url = picture(w,'back-grid');
-  if (url) return placePicture(game, live, url, { x: 480, y: 270, width: 976, height: 550, layer: game.ui });
+  if (url) return game.image(url, { x: 480, y: 270, width: 976, height: 550, layer: game.ui });
   surface(game, 0, 0, 960, 540, color.deep);
   return undefined;
 }
 
-async function portrait(game: Game, w: Wing, live: () => boolean, x: number, y: number, size: number) {
+async function portrait(game: Game, w: Wing, x: number, y: number, size: number) {
   const url = picture(w,'portrait-' + session.data.drivers.find(row=>row.id===session.loadout.driverId)!.art);
-  if (url) return placePicture(game, live, url, { x, y, width: size, height: size, layer: game.ui });
+  if (url) return game.image(url, { x, y, width: size, height: size, layer: game.ui });
   return undefined;
 }
 
@@ -136,7 +142,8 @@ export function registerScreens(wing: Wing): void {
     label: wing.text('grid.title'), icon: '🪁', pause: false,
     front: { y: 506, resume(_game, w) { resume(w); } },
     async setup(game, w) {
-      const live=screenSetup(w);
+      // Ends when this screen does: a picture that comes after lands on no layer, and is not this screen's.
+      const screen=w.scenes.scope.signal;
       const pad=game.keys.gamepad();
       titleGarage=!!pad?.value(2);
       titleMenu=createMenuFocus(game,w);
@@ -144,20 +151,21 @@ export function registerScreens(wing: Wing): void {
       game.timeScale = 1;
       game.look('dusk');
       playMood(game, 'shed');
-      const background=backdrop(game,w,live).then(node=>{
+      const background=backdrop(game,w).then(node=>{
+        if(!node||screen.aborted)return;
         hero=node;
-        if(node)game.ui.setChildIndex(node,0);
+        game.ui.setChildIndex(node,0);
       });
       // The blank ink on the left of the print holds the masthead. Never cover the kart or the sun.
       for (let i = 0; i < 12; i++) {
         surface(game, i * 26, 0, 26, 469, color.deep, 0.64 * (1 - i / 12));
       }
       const emblem = picture(w,'icon');
-      const icon=emblem?placePicture(game, live, emblem, { x: 56, y: 47, width: 44, height: 44, layer: game.ui }):undefined;
+      const icon=emblem?game.image(emblem, { x: 56, y: 47, width: 44, height: 44, layer: game.ui }):undefined;
       words(game, w.text('grid.club'), 86, 37, 19);
       surface(game, 35, 89, 46, 4, color.gold);
       const title = words(game, w.text('grid.title'), 32, 112, w.language === 'zh' ? 59 : 54,
-        color.paper, { fontFamily: w.language === 'zh' ? 'SimSun' : 'Georgia', bold: true });
+        color.paper, { fontFamily: titleFace(w), bold: true });
       entrance(game, title);
       const saved=w.progress.has('auto');
       const track=saved?session.course.track:selectedTrack();
@@ -191,7 +199,7 @@ export function registerScreens(wing: Wing): void {
       surface(game, 0, 391, 960, 78, color.deep, 0.84);
       surface(game, 0, 469, 960, 71, color.deep);
       surface(game, 32, 405, 2, 47, color.gold);
-      const face=portrait(game,w,live,76,428,60).then(image=>{
+      const face=portrait(game,w,76,428,60).then(image=>{
         if(image)image.name=w.text('grid.drivenBy',{name:nameOf(w,session.loadout.driverId)});
       });
       words(game, w.text('grid.drivenBy', { name: nameOf(w, session.loadout.driverId) }), 119, 400, 21, color.paper, { bold: true });
@@ -253,7 +261,7 @@ export function registerScreens(wing: Wing): void {
       const stageName=cup?w.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):difficulty?.[w.language];
       words(game,[session.course.track[w.language],stageName].filter(Boolean).join('  /  '),38,37,20,color.gold);
       const heading = words(game,w.text('result.rank',{rank:player.position}),35,88,59,
-        color.paper,{fontFamily:w.language==='zh'?'SimSun':'Georgia',bold:true});
+        color.paper,{fontFamily:titleFace(w),bold:true});
       entrance(game,heading);
       words(game,w.text(won?'result.podium':player.finishMs===null?'result.timeout':'result.finish'),
         39,172,28,color.gold,{bold:true});
