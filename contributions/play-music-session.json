@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/web/play-music-browser.mjs",
+      "originRole": "First-party browser fixture of a long Play music session: screens set up again with their effects defined again and their music asked for, before and after the first press, counted through the fixture's own AudioContext subclass; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
