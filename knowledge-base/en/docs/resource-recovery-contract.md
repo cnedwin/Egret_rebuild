@@ -124,6 +124,12 @@ Until scene3d was removed, the integrated scene drew one bounded B1 triangle ins
 
 Both Hosts now keep 128 MiB of READY pages unless told otherwise. The fixture passes `maxReadyPageBytes` from the catalog's frozen 32 MiB READY policy, so the forty 1 MiB pressure pages still have to be evicted and uploaded again.
 
+### Runs of 2026-12-08
+
+On 2026-12-08 the gate ran on Windows with Edge 158.0.4370.61, Node 26.7.0 and Playwright 1.64.0, on the repair commit and on that commit merged with the then-current Wing fixes. It did not pass on either build. C01 stopped at the 5 s cold-start target, at 6,431 and 6,277 ms; on the first build C04 and C05 also missed it, at 5,469 and 5,425 ms. Every other case was complete, resource accounting included.
+
+The cause is the shared WebGL2 Host's startup in a fresh browser. A separate measurement in fresh Edge launches found 1.9–2.1 s of program preparation with the default multi-page batching, about 0.5 s with single-page batching and about 0.02 s once the browser had compiled the programs. The WebGPU cases reached their first verified interaction in 4.8–5.0 s. With the program cache warm, separate runs of C01 and C04 were complete: C01 ran 100 cycles, ten losses of 724–825 ms each and 30 minutes in the foreground. Those runs are not a gate pass, and the gate keeps its target. The [record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json) keeps the receipts.
+
 ### Isolated browser selection
 
 The existing wrapper uses the installed `msedge` channel. The direct collector also accepts an isolated Chromium-compatible executable through `--executable`, mutually exclusive with `--channel msedge`:

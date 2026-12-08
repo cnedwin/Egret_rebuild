@@ -124,6 +124,12 @@ node tools/browser-verify.mjs --suite resource-recovery --playwright <absolute-i
 
 两个 Host 未指定时现在保留 128 MiB 的 READY 页。夹具从目录冻结的 32 MiB READY 策略传入 `maxReadyPageBytes`，因此 40 个 1 MiB 压力页仍必须被淘汰并重新上传。
 
+### 2026-12-08 的运行
+
+2026-12-08，该门禁在 Windows、Edge 158.0.4370.61、Node 26.7.0 和 Playwright 1.64.0 上运行，覆盖修复提交，以及该提交与当时 Wing 修复合并后的构建，两次均未通过。C01 在 5 s 冷启动目标处停止，分别为 6,431 与 6,277 ms；第一次构建中 C04 和 C05 也未达到该目标，分别为 5,469 与 5,425 ms。其余用例全部完成，资源记账也完成。
+
+原因在于共享 WebGL2 Host 在全新浏览器中的启动。在全新 Edge 实例中单独测量：默认多页合批时程序准备需 1.9–2.1 s，单页合批时约 0.5 s，浏览器编译过这些程序后约 0.02 s。WebGPU 用例在 4.8–5.0 s 内完成首次经验证的交互。程序缓存已预热时，单独运行的 C01 和 C04 均完成：C01 运行了 100 个周期、10 次丢失（每次 724–825 ms），并在前台持续 30 分钟。这些运行不算门禁通过，门禁保留其目标。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json)保留了相关回执。
+
 ### 隔离选择浏览器
 
 现有包装入口使用已安装的 `msedge` 通道。直接采集入口也可通过 `--executable` 选择隔离安装的 Chromium 兼容浏览器，该选项与 `--channel msedge` 互斥：

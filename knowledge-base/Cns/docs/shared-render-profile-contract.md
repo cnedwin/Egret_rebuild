@@ -274,6 +274,8 @@ G 组用例原为线性 B1 路径编写，共享 Host 已不再提供该路径�
 
 采集器映射 World3D 入口，以及 WebGPU 入口随 Play 带入的公开入口（UI、文字、段落、位图字体、kit、音频、悬停与手柄输入）。两个输入别名只允许其实际导入模块使用，闭包上限为 512 个模块。其余十个对照仅在编译产物源码移动处更新锚点，错误模型保持不变。
 
+2026-12-08，该门禁在 Windows、Edge 158.0.4370.61、Node 26.7.0、Playwright 1.64.0 及 NVIDIA RTX 5090 Laptop GPU 上通过，覆盖修复提交，以及该提交与当时 Wing 修复合并后的构建；使用 Playwright 1.62.1 的对照运行同样通过。63 次运行全部完成，每个对照在指定采样点读到的值都与其错误模型预测的值完全一致。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json)保留了相关身份与数值。
+
 按需运行 `node tools/verify-shared-webgpu.mjs --playwright <已安装包的绝对路径> --channel msedge --output <不存在的私有绝对目录>`。采集器使用 Node 26.7.0 或更新的 26.x 版本与 Playwright 1.62.1 或更新的 1.x 版本，并记录实际运行的版本；使用无附加参数的默认 Edge，backing 尺寸为 256×256，显式渲染像素比为 1。如实记录浏览器 DPR、adapter、设备限制、源文件及编译产物、读回与清理结果。已确认的 fallback adapter 不属于本次硬件质量验证范围。清理前保留完整 RGBA，以及黑白背景截图；截图不验证物理显示器或 ICC 表现。
 
 原始文件和失败收据保留为私有执行产物，公共证据记录实际范围及相关身份。执行资格成立后的指定像素越界为 FAIL；执行、源身份或清理无法确认时为 INCOMPLETE。固定检查不替代旧浏览器回归、完整本地门禁、其他设备和持续性能验证。
