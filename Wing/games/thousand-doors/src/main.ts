@@ -20,8 +20,9 @@ await wingPlay({
   async setup(game,wing) {
     await loadData(wing);
     if(!initialized) {
+      // The counter's and the stall's pictures load once the title's own have had the network to themselves.
       const cabinet=[...Object.values(content.heroes),...Object.values(content.arenas),...Object.values(content.permanentUpgrades)];
-      warmPrints(game,wing,['bg-workshop','ui-slip',...cabinet.map(row=>row.slot)]);
+      game.after(1.5,()=>warmPrints(game,wing,['bg-workshop','ui-slip',...cabinet.map(row=>row.slot)]));
     }
     if(!initialized) { initializeSession(wing);initialized=true; }
     else bindStreet(state.activeHero,state.activeArena);

@@ -18,13 +18,22 @@ export function nextPrice(kind:ShopKind,id:string):number|null {
 function openingCost():number {
   return (nextPrice('hero',content.rules.defaultHero)??0)+(nextPrice('arena',content.rules.defaultArena)??0);
 }
+/** Coins a purchase must leave in the purse: the default keeper and venue still to be
+ * paid when the first run opens. Buying either of those two keeps nothing back. */
+export function reserveFor(kind:ShopKind,id:string):number {
+  const starter=(kind==='hero' && id===content.rules.defaultHero) || (kind==='arena' && id===content.rules.defaultArena);
+  return starter?0:openingCost();
+}
+/** Coins still missing for the next rank, the reserve included: 0 when it can be bought, null when none is for sale. */
+export function shortfall(kind:ShopKind,id:string):number|null {
+  const price=nextPrice(kind,id);
+  return price===null?null:Math.max(0,price+reserveFor(kind,id)-state.wallet);
+}
 /** Confirm against the displayed rank so stale or repeated taps cannot buy the next tier. */
 export function purchase(kind:ShopKind,id:string,expectedRank:number):boolean {
   const price=nextPrice(kind,id);
   if(price===null || expectedRank!==rankOf(kind,id)) return false;
-  const starter=(kind==='hero' && id===content.rules.defaultHero) || (kind==='arena' && id===content.rules.defaultArena);
-  const reserved=starter?0:openingCost();
-  if(state.wallet-price<reserved) return false;
+  if(shortfall(kind,id)!==0) return false;
   state.wallet-=price;
   if(kind==='craft') state.craftRanks[id]=expectedRank+1;
   else {

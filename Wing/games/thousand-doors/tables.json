@@ -478,6 +478,7 @@
         "id": "canopy",
         "zh": "百瓣天棚",
         "en": "Hundred-Petal Canopy",
+        "enShort": "Petal Canopy",
         "slot": "evo-canopy",
         "damage": 7,
         "children": 4,
@@ -493,6 +494,7 @@
         "id": "needle",
         "zh": "穿檐金线",
         "en": "Golden Eave Thread",
+        "enShort": "Gold Thread",
         "slot": "evo-needle",
         "damage": 6,
         "children": 0,
@@ -523,6 +525,7 @@
         "id": "bell",
         "zh": "开岁铜钟",
         "en": "New Year Bell",
+        "enShort": "Year Bell",
         "slot": "evo-bell",
         "damage": 7,
         "children": 0,
@@ -541,6 +544,7 @@
         "id": "curtain",
         "zh": "千丝灯瀑",
         "en": "Thousand-Strand Falls",
+        "enShort": "Strand Falls",
         "slot": "evo-curtain",
         "damage": 6,
         "children": 0,
@@ -1028,7 +1032,7 @@
         "kind": "new",
         "target": "twin",
         "zh": "开筒 · 双节跳",
-        "en": "Open · Twin Skip",
+        "en": "New · Twin Skip",
         "descriptionZh": "直击后偏转 ±{childAngle}°，炸出 {children} 瓣；每瓣伤害 {subA} → {subB}。",
         "descriptionEn": "On hit split into {children} sparks at ±{childAngle}°. Each deals {subA} → {subB}."
       },
@@ -1037,7 +1041,7 @@
         "kind": "new",
         "target": "whistle",
         "zh": "开筒 · 寻檐哨",
-        "en": "Open · Eaves Whistle",
+        "en": "New · Eaves Whistle",
         "descriptionZh": "首次反弹后追最近的妖，追距 {seekRadius}，每秒转向最多 {turnDegrees}°。",
         "descriptionEn": "After a bounce, track the nearest foe within {seekRadius}. Turn up to {turnDegrees}° per second."
       },
@@ -1046,7 +1050,7 @@
         "kind": "new",
         "target": "bloom",
         "zh": "开筒 · 团锦花",
-        "en": "Open · Brocade Bloom",
+        "en": "New · Brocade Bloom",
         "descriptionZh": "击中时向四周开花，半径 {radius} 内每只纸妖受伤 {a} → {b}。",
         "descriptionEn": "Bloom on contact. Each foe within {radius} takes {a} → {b} damage."
       },
@@ -1055,7 +1059,7 @@
         "kind": "new",
         "target": "snap",
         "zh": "开筒 · 石榴摔",
-        "en": "Open · Garnet Snap",
+        "en": "New · Garnet Snap",
         "descriptionZh": "贯穿最多 {pierceTargets} 只不同纸妖，每只各受一次直击。",
         "descriptionEn": "Pierce up to {pierceTargets} different foes. Each takes one full hit."
       },
@@ -1064,7 +1068,7 @@
         "kind": "new",
         "target": "bead",
         "zh": "开筒 · 算珠串",
-        "en": "Open · Abacus Strand",
+        "en": "New · Abacus Strand",
         "descriptionZh": "每 {bouncesPerBead} 响蓄一珠，最多 {maxBeads} 珠；满珠一击 {maxA} → {maxB}。",
         "descriptionEn": "Bank a bead every {bouncesPerBead} bounces, up to {maxBeads}. Fully charged hit: {maxA} → {maxB}."
       },
@@ -1073,16 +1077,16 @@
         "kind": "new",
         "target": "spool",
         "zh": "开筒 · 回梭子",
-        "en": "Open · Shuttle Spool",
+        "en": "New · Shuttle Spool",
         "descriptionZh": "击中后原路折返 {returns} 次，回程可再直击另一只纸妖。",
-        "descriptionEn": "Reverse course {returns} time on impact. Hit a different foe on the return."
+        "descriptionEn": "Reverse course on impact ({returns}×) and hit a different foe on the way back."
       },
       {
         "id": "new-rattle",
         "kind": "new",
         "target": "rattle",
         "zh": "开筒 · 空鼓芯",
-        "en": "Open · Hollow Drum",
+        "en": "New · Hollow Drum",
         "descriptionZh": "直击后 {echoDelay} 秒回响；原格及左右各 {echoColumns} 格各补 {echoDamage} 伤。",
         "descriptionEn": "Echo after {echoDelay} s for {echoDamage} damage in the struck cell and {echoColumns} cell on either side."
       },
@@ -1091,7 +1095,7 @@
         "kind": "new",
         "target": "seal",
         "zh": "开筒 · 朱砂印",
-        "en": "Open · Cinnabar Seal",
+        "en": "New · Cinnabar Seal",
         "descriptionZh": "有甲先剥 {stripArmor} 甲再直击；原本无甲的目标额外受 {bareBonus} 伤。",
         "descriptionEn": "Strip {stripArmor} armor before impact. An already bare foe takes {bareBonus} extra damage."
       },
@@ -1100,7 +1104,7 @@
         "kind": "new",
         "target": "tassel",
         "zh": "开筒 · 垂穗星",
-        "en": "Open · Tassel Star",
+        "en": "New · Tassel Star",
         "descriptionZh": "两股穗火落向本列下方最近的 {falls} 只不同纸妖，各伤 {subA} → {subB}。",
         "descriptionEn": "Drop tassels on the nearest {falls} distinct foes below in this column, for {subA} → {subB} each."
       },
@@ -1109,7 +1113,7 @@
         "kind": "new",
         "target": "wick",
         "zh": "开筒 · 走马捻",
-        "en": "Open · Lantern Wick",
+        "en": "New · Lantern Wick",
         "descriptionZh": "点燃后跳向 {chainRadius} 内最近的新目标，最多 {chainJumps} 跳，每跳 {subA} → {subB} 伤。",
         "descriptionEn": "Leap to the nearest new foe within {chainRadius}, up to {chainJumps} leaps for {subA} → {subB} each."
       },
@@ -1118,7 +1122,7 @@
         "kind": "level",
         "target": "twin",
         "zh": "添药 · 双节跳",
-        "en": "Pack · Twin Skip",
+        "en": "Level up · Twin Skip",
         "descriptionZh": "直击后偏转 ±{childAngle}°，炸出 {children} 瓣；每瓣伤害 {subA} → {subB}。",
         "descriptionEn": "On hit split into {children} sparks at ±{childAngle}°. Each deals {subA} → {subB}."
       },
@@ -1127,7 +1131,7 @@
         "kind": "level",
         "target": "whistle",
         "zh": "添药 · 寻檐哨",
-        "en": "Pack · Eaves Whistle",
+        "en": "Level up · Eaves Whistle",
         "descriptionZh": "首次反弹后追最近的妖，追距 {seekRadius}，每秒转向最多 {turnDegrees}°。",
         "descriptionEn": "After a bounce, track the nearest foe within {seekRadius}. Turn up to {turnDegrees}° per second."
       },
@@ -1136,7 +1140,7 @@
         "kind": "level",
         "target": "bloom",
         "zh": "添药 · 团锦花",
-        "en": "Pack · Brocade Bloom",
+        "en": "Level up · Brocade Bloom",
         "descriptionZh": "击中时向四周开花，半径 {radius} 内每只纸妖受伤 {a} → {b}。",
         "descriptionEn": "Bloom on contact. Each foe within {radius} takes {a} → {b} damage."
       },
@@ -1145,7 +1149,7 @@
         "kind": "level",
         "target": "snap",
         "zh": "添药 · 石榴摔",
-        "en": "Pack · Garnet Snap",
+        "en": "Level up · Garnet Snap",
         "descriptionZh": "贯穿最多 {pierceTargets} 只不同纸妖，每只各受一次直击。",
         "descriptionEn": "Pierce up to {pierceTargets} different foes. Each takes one full hit."
       },
@@ -1154,7 +1158,7 @@
         "kind": "level",
         "target": "bead",
         "zh": "添药 · 算珠串",
-        "en": "Pack · Abacus Strand",
+        "en": "Level up · Abacus Strand",
         "descriptionZh": "每 {bouncesPerBead} 响蓄一珠，最多 {maxBeads} 珠；满珠一击 {maxA} → {maxB}。",
         "descriptionEn": "Bank a bead every {bouncesPerBead} bounces, up to {maxBeads}. Fully charged hit: {maxA} → {maxB}."
       },
@@ -1163,16 +1167,16 @@
         "kind": "level",
         "target": "spool",
         "zh": "添药 · 回梭子",
-        "en": "Pack · Shuttle Spool",
+        "en": "Level up · Shuttle Spool",
         "descriptionZh": "击中后原路折返 {returns} 次，回程可再直击另一只纸妖。",
-        "descriptionEn": "Reverse course {returns} time on impact. Hit a different foe on the return."
+        "descriptionEn": "Reverse course on impact ({returns}×) and hit a different foe on the way back."
       },
       {
         "id": "level-rattle",
         "kind": "level",
         "target": "rattle",
         "zh": "添药 · 空鼓芯",
-        "en": "Pack · Hollow Drum",
+        "en": "Level up · Hollow Drum",
         "descriptionZh": "直击后 {echoDelay} 秒回响；原格及左右各 {echoColumns} 格各补 {echoDamage} 伤。",
         "descriptionEn": "Echo after {echoDelay} s for {echoDamage} damage in the struck cell and {echoColumns} cell on either side."
       },
@@ -1181,7 +1185,7 @@
         "kind": "level",
         "target": "seal",
         "zh": "添药 · 朱砂印",
-        "en": "Pack · Cinnabar Seal",
+        "en": "Level up · Cinnabar Seal",
         "descriptionZh": "有甲先剥 {stripArmor} 甲再直击；原本无甲的目标额外受 {bareBonus} 伤。",
         "descriptionEn": "Strip {stripArmor} armor before impact. An already bare foe takes {bareBonus} extra damage."
       },
@@ -1190,7 +1194,7 @@
         "kind": "level",
         "target": "tassel",
         "zh": "添药 · 垂穗星",
-        "en": "Pack · Tassel Star",
+        "en": "Level up · Tassel Star",
         "descriptionZh": "两股穗火落向本列下方最近的 {falls} 只不同纸妖，各伤 {subA} → {subB}。",
         "descriptionEn": "Drop tassels on the nearest {falls} distinct foes below in this column, for {subA} → {subB} each."
       },
@@ -1199,7 +1203,7 @@
         "kind": "level",
         "target": "wick",
         "zh": "添药 · 走马捻",
-        "en": "Pack · Lantern Wick",
+        "en": "Level up · Lantern Wick",
         "descriptionZh": "点燃后跳向 {chainRadius} 内最近的新目标，最多 {chainJumps} 跳，每跳 {subA} → {subB} 伤。",
         "descriptionEn": "Leap to the nearest new foe within {chainRadius}, up to {chainJumps} leaps for {subA} → {subB} each."
       },
@@ -1246,7 +1250,7 @@
         "zh": "红药包",
         "en": "Red Powder",
         "descriptionZh": "下个完整回合每发伤害 +{value}（含溅射），可叠加。",
-        "descriptionEn": "Each shot deals +{value} damage next turn, including splash damage. Stacks with other packets."
+        "descriptionEn": "Each shot deals +{value} damage next turn, including splash damage. Stacks."
       },
       {
         "id": "charm-mend",
@@ -1255,7 +1259,7 @@
         "zh": "补门笺",
         "en": "Gate Patch",
         "descriptionZh": "门火 {hpA} → {hpB}，下个回合首次直击伤害 +{value}。",
-        "descriptionEn": "Gate flame {hpA} → {hpB}. The first direct hit next turn deals +{value} damage."
+        "descriptionEn": "Gate fire {hpA} → {hpB}. The first direct hit next turn deals +{value} damage."
       }
     ]
   },
@@ -1265,12 +1269,12 @@
       {
         "id": "draftStatus",
         "zh": "第 {wave} 波已守住   ·   竹囊 {used} / {limit}",
-        "en": "Wave {wave} cleared   ·   Tubes {used} / {limit}"
+        "en": "Wave {wave} cleared   ·   Pouch {used} / {limit}"
       },
       {
         "id": "draftNew",
-        "zh": "新竹",
-        "en": "New tube"
+        "zh": "开筒",
+        "en": "New"
       },
       {
         "id": "shopKeeper",
@@ -1316,7 +1320,7 @@
       {
         "id": "draftCapacity",
         "zh": "下回合弹位   {a} → {b}",
-        "en": "Next turn’s shots   {a} → {b}",
+        "en": "Next turn's shots   {a} → {b}",
         "zhShort": "弹位 {a}→{b}",
         "enShort": "Shots {a}→{b}"
       },
@@ -1371,7 +1375,7 @@
       {
         "id": "fusionReady",
         "zh": "两筒满级 · 合花印已开",
-        "en": "Both masterwork tubes are ready"
+        "en": "Both at full level · Binding seal open"
       },
       {
         "id": "fusePair",
@@ -1381,7 +1385,7 @@
       {
         "id": "keepPair",
         "zh": "留用两筒",
-        "en": "Keep both tubes"
+        "en": "Keep both"
       },
       {
         "id": "previousPair",
@@ -1401,7 +1405,7 @@
       {
         "id": "recipeNeed",
         "zh": "两筒均须达到 {n} 级",
-        "en": "Both tubes need level {n}"
+        "en": "Both need level {n}"
       },
       {
         "id": "recipeNext",
@@ -1415,7 +1419,7 @@
       },
       {
         "id": "draftCharm",
-        "zh": "护符",
+        "zh": "器物",
         "en": "Charm"
       },
       {
@@ -1441,7 +1445,7 @@
       {
         "id": "draftLastHint",
         "zh": "选一张终波花签，带到天明门前放谢幕花。",
-        "en": "Choose the print for your closing salute."
+        "en": "Choose the slip for your closing salute."
       },
       {
         "id": "draftTake",
@@ -1461,7 +1465,7 @@
       {
         "id": "fusionLevels",
         "zh": "材料等级   {a} / {max}    ·    {b} / {max}",
-        "en": "Tube levels   {a} / {max}    ·    {b} / {max}"
+        "en": "Levels   {a} / {max}    ·    {b} / {max}"
       },
       {
         "id": "watchWon",
@@ -1471,12 +1475,13 @@
       {
         "id": "watchCleared",
         "zh": "连守 {n} 波",
-        "en": "{n} waves protected"
+        "en": "Held {n} waves",
+        "enOne": "Held {n} wave"
       },
       {
         "id": "watchBreach",
         "zh": "纸兽越过门槛，门火耗尽",
-        "en": "The last gate flame went out"
+        "en": "Imps got through; the gate fire went out"
       },
       {
         "id": "saluteSlip",
@@ -1534,13 +1539,13 @@
       },
       {
         "id": "returnFront",
-        "zh": "回到街口",
-        "en": "Street gate"
+        "zh": "回到标题",
+        "en": "Back to title"
       },
       {
         "id": "leaveSaved",
-        "zh": "保存回街",
-        "en": "Save & return"
+        "zh": "保存并回到标题",
+        "en": "Save & go to title"
       },
       {
         "id": "saved",
@@ -1560,12 +1565,13 @@
       {
         "id": "gateHp",
         "zh": "门火 {n}",
-        "en": "Flames {n}"
+        "en": "Gate fire {n}"
       },
       {
         "id": "shotsLeft",
         "zh": "余 {n} 发",
-        "en": "{n} shots"
+        "en": "{n} shots left",
+        "enOne": "{n} shot left"
       },
       {
         "id": "turn",
@@ -1576,6 +1582,11 @@
         "id": "currentTube",
         "zh": "手持 · {name}",
         "en": "Loaded · {name}"
+      },
+      {
+        "id": "keeperTube",
+        "zh": "手持 · {name}",
+        "en": "Starts with · {name}"
       },
       {
         "id": "fire",
@@ -1590,7 +1601,7 @@
       {
         "id": "tubeEquipped",
         "zh": "这筒已装好",
-        "en": "This tube is equipped"
+        "en": "Already loaded"
       },
       {
         "id": "settlingWave",
@@ -1610,7 +1621,8 @@
       {
         "id": "bounceCount",
         "zh": "{n} 响",
-        "en": "{n} chimes"
+        "en": "{n} chimes",
+        "enOne": "{n} chime"
       },
       {
         "id": "hintCorridor",
@@ -1620,12 +1632,13 @@
       {
         "id": "corridorReady",
         "zh": "响廊已开",
-        "en": "Chime gate open"
+        "en": "Chime corridor open"
       },
       {
         "id": "corridorCooling",
         "zh": "再等 {n} 回合",
-        "en": "Opens in {n}"
+        "en": "Opens in {n} turns",
+        "enOne": "Opens in {n} turn"
       },
       {
         "id": "rowSalute",
@@ -1672,7 +1685,7 @@
         "steerZh": "在金框内轻轻左右滑，看准线转向",
         "steerEn": "Slide sideways in the gold area to steer",
         "advanceZh": "末发后余妖进一行，越过门槛扣门火",
-        "advanceEn": "Last shot: foes step. Crossings cost fire.",
+        "advanceEn": "Last shot: imps that cross cost gate fire",
         "movingZh": "敌阵落位中",
         "movingEn": "Foes moving"
       },
@@ -1696,7 +1709,8 @@
       {
         "id": "money",
         "zh": "{n} 文",
-        "en": "{n} coins"
+        "en": "{n} coins",
+        "enOne": "{n} coin"
       },
       {
         "id": "win",
@@ -1755,7 +1769,13 @@
       {
         "id": "shopShort",
         "zh": "还差 {n} 文",
-        "en": "Short by {n} coins"
+        "en": "Short by {n} coins",
+        "enOne": "Short by {n} coin"
+      },
+      {
+        "id": "shopReserve",
+        "zh": "首次开街需留 {n} 文",
+        "en": "Keep {n} coins for your first watch"
       },
       {
         "id": "goStreet",
@@ -2305,7 +2325,7 @@
           2
         ],
         "descriptionZh": "门火上限",
-        "descriptionEn": "Gate health",
+        "descriptionEn": "Max gate fire",
         "effect": "gateHp"
       },
       {

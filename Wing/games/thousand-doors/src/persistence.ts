@@ -22,6 +22,16 @@ export function save(wing:WingContext,screen?:string) {
   if(!ok) wing.ui.toast(wing.text('saveFailed'));
   return ok;
 }
+/** Whether the slot holds a run still to be played: one past the front and not settled,
+ * or a won night whose creation still waits for its curtain-call shot. A finished
+ * receipt is not something to continue. */
+export function unfinishedSave(wing:WingContext):boolean {
+  const run=wing.progress.load<SavedStreet>(slot(wing))?.game;
+  if(!run) return false;
+  if(run.outcome==='playing') return run.phase!=='front';
+  return run.outcome==='won' && (run.phase==='encore' ||
+    (run.phase==='cleared' && Array.isArray(run.pendingIgnitionIds) && run.pendingIgnitionIds.includes(run.selectedTube)));
+}
 export function resume(_game:PlayGame,wing:WingContext) {
   const data=wing.progress.load<SavedStreet>(slot(wing));
   if(data && restoreGame(data.game)) checkpointScreen=data.screen;
