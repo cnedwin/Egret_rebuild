@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { writeEngineKnowledge } from './engine-knowledge.mjs';
-import { projectEngineDir } from './engine-versions.mjs';
+import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
   designPrompt,
@@ -1408,10 +1408,16 @@ export async function prepareStudioEdit({
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   const studio = path.join(dir, STUDIO_DIR);
+  const engine = projectEngine(source);
+  fs.mkdirSync(studio, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, STUDIO_EDIT_ENGINE_FILE),
+    JSON.stringify({ engine: engine.version ?? 'builtin' }) + '\n'
+  );
   writeEngineKnowledge(path.join(studio, 'engine'), {
     mode,
     brief: [brief, request].join('\n'),
-    engineDir: projectEngineDir(dir)
+    engineDir: engine.dir
   });
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
@@ -1450,7 +1456,6 @@ export async function prepareStudioEdit({
         .digest('hex');
     }
   }
-  fs.mkdirSync(studio, { recursive: true });
   fs.writeFileSync(path.join(studio, 'art.json'), JSON.stringify({ used: [], cut }, null, 2));
   await settleStudioArt(dir, { previewId });
 

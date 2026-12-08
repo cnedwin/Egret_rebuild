@@ -213,10 +213,10 @@ const assetName = (name, version) => 'npm-' + name.replace(/^@/, '').replace('/'
  * on npm (`{ name: { version: archive } }`). `state` changes what they do while they run: `npm` or `github` set to
  * `'down'` answers 503; `tamper` (a set of `name@version`) serves other bytes than the record names; `digest: false`
  * leaves GitHub's digests out, and `releaseJson: false` the release's own `release.json` with them. `requests` lists
- * every path asked for.
+ * every path asked for. `tarballGate` holds npm tarball replies until a test releases them.
  */
 export async function startEngineSources({ releases, dependencies = {} }) {
-  const state = { npm: 'up', github: 'up', tamper: new Set(), digest: true, releaseJson: true };
+  const state = { npm: 'up', github: 'up', tamper: new Set(), digest: true, releaseJson: true, tarballGate: null };
   const requests = [];
   const byVersion = new Map(releases.map(release => [release.version, release]));
   const server = http.createServer((req, res) => {
@@ -242,8 +242,12 @@ export async function startEngineSources({ releases, dependencies = {} }) {
       const rest = decodeURIComponent(url.pathname.slice('/npm/'.length));
       const tarball = /^-\/(.+)@(\d+\.\d+\.\d+)\.tgz$/.exec(rest);
       if (tarball) {
-        const archive = archiveOf(tarball[1], tarball[2]);
-        return archive ? bytes(archive) : res.writeHead(404).end();
+        const sendArchive = () => {
+          const archive = archiveOf(tarball[1], tarball[2]);
+          return archive ? bytes(archive) : res.writeHead(404).end();
+        };
+        if (state.tarballGate) return void state.tarballGate.then(sendArchive);
+        return sendArchive();
       }
       const name = rest;
       const versions = {};

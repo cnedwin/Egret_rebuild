@@ -259,7 +259,7 @@ test('a release is downloaded from npm, checked, packed once, and its third-part
   );
 });
 
-test('npm unreachable, a release comes from GitHub, checked by its digests or its release.json, or said unchecked', async t => {
+test('npm unreachable, a release from GitHub requires its digest or a hash in release.json', async t => {
   const served = await sources(t, [
     ['7.9.1', {}],
     ['7.9.2', {}],
@@ -277,17 +277,22 @@ test('npm unreachable, a release comes from GitHub, checked by its digests or it
   assert.equal(byRecord.verified, true);
   assert.equal(byRecord.packages['@egret/engine'].by, 'release.json');
   served.state.releaseJson = false;
-  const unchecked = await engines.prepare('7.9.3');
-  assert.equal(unchecked.verified, false);
-  assert.deepEqual(unchecked.unverified, [
-    '@egret/contracts',
-    '@egret/runtime',
-    '@egret/engine',
-    '@egret/project',
-    '@egret/spine'
-  ]);
-  const listed = (await engines.releases()).releases.find(item => item.version === '7.9.3');
-  assert.equal(listed.verified, false);
+  await assert.rejects(engines.prepare('7.9.3'), { code: 'ENGINE_UNVERIFIED' });
+  assert.ok(!served.requests.some(request => request.includes('/v7.9.3/') && request.endsWith('.tgz')));
+  assert.equal(engines.readyRecord('7.9.3'), null);
+  assert.equal(engines.describe('7.9.3').state, 'failed');
+});
+
+test('an unchecked cached release is unavailable to pinned and default games', t => {
+  const root = tempDir(t, 'engines');
+  const version = '7.9.3';
+  const dir = path.join(root, version);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ version, verified: false }));
+  const engines = new EngineVersions({ root });
+  assert.equal(engines.readyRecord(version), null);
+  assert.equal(engines.resolveChoice(version).builtin, true);
+  assert.equal(engines.resolveChoice('default').builtin, true);
 });
 
 test('a download that does not match its record is refused, and not fetched again elsewhere', async t => {
@@ -563,6 +568,53 @@ test('a release chosen before it is here is downloaded first; the game moves onl
   assert.equal(health.engine.version, '7.9.2');
 });
 
+test('an incompatible download keeps the project engine it had', async t => {
+  const served = await sources(t, [['7.9.6', { drop: ['@egret/engine/ui'] }]]);
+  const { api, gamesRoot } = await wingWith(t, { served, games: [['catch-the-moon', 'moon']] });
+  await api('/api/projects/moon/engine', { engine: 'builtin' });
+  await api('/api/engines?project=moon');
+
+  const selection = await api('/api/projects/moon/engine', { engine: '7.9.6' });
+  assert.equal(selection.status, 202);
+  const finished = await waitFor(async () => {
+    const info = (await api('/api/engines?project=moon')).body;
+    const release = info.releases.find(item => item.version === '7.9.6');
+    if (release?.state === 'ready' && !info.project.pending) return info;
+  }, 'the incompatible download to finish');
+  assert.equal(finished.project.choice, 'builtin');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(gamesRoot, 'moon', 'wing.project.json'), 'utf8')).engine,
+    'builtin'
+  );
+  assert.match(finished.project.selectionError?.error ?? '', /@egret\/engine\/ui/);
+});
+
+test('deleting a project during download cancels its engine selection', async t => {
+  const served = await sources(t, [['7.9.2', {}]]);
+  const { api, home } = await wingWith(t, { served, games: [['catch-the-moon', 'moon']] });
+  await api('/api/projects/moon/engine', { engine: 'builtin' });
+  await api('/api/engines?project=moon');
+  const gate = Promise.withResolvers();
+  served.state.tarballGate = gate.promise;
+
+  let deleted;
+  try {
+    const selection = await api('/api/projects/moon/engine', { engine: '7.9.2' });
+    assert.equal(selection.status, 202);
+    const deletion = await api('/api/projects/moon/delete', {});
+    assert.equal(deletion.status, 200);
+    deleted = deletion.body.trashed;
+  } finally {
+    gate.resolve();
+  }
+  await waitFor(async () => {
+    const info = (await api('/api/engines?project=moon')).body;
+    return info.releases.find(item => item.version === '7.9.2')?.state === 'ready';
+  }, 'the shared download to finish after deletion');
+  const meta = path.join(home, 'trash', deleted.entryId, 'project', 'wing.project.json');
+  assert.equal(JSON.parse(fs.readFileSync(meta, 'utf8')).engine, 'builtin');
+});
+
 test('a template is copied before its engine changes, as every change of one is', async t => {
   const served = await sources(t, [['7.9.4', {}]]);
   const { api, gamesRoot } = await wingWith(t, { served, templates: ['five-lanterns'] });
@@ -753,4 +805,18 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
   await panel.getByTestId('engine-option-7.9.0').waitFor();
   assert.equal(await panel.getByTestId('engine-option-7.9.0').getAttribute('aria-selected'), 'true');
   assert.match(await panel.getByTestId('engine-option-7.9.0').innerText(), /已下载（来自 npm，已校验）/);
+
+  // The default follows the latest prepared release, which can then be pinned explicitly.
+  assert.equal((await api('/api/projects/catch-the-moon/engine', { engine: 'default' })).status, 200);
+  const followed = panel.getByTestId('engine-option-7.9.1');
+  await followed.getByText('默认', { exact: true }).waitFor();
+  assert.equal(await followed.getAttribute('aria-selected'), 'true');
+  const [pinned] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/engine') && response.request().method() === 'POST', {
+      timeout: 4000
+    }),
+    followed.click()
+  ]);
+  assert.equal(pinned.status(), 200);
+  assert.equal((await api('/api/engines?project=catch-the-moon')).body.project.choice, '7.9.1');
 });

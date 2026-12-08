@@ -42,7 +42,14 @@ interface EnginesInfo {
   builtin: { version: string; label: string };
   releases: EngineRelease[];
   list: { source: 'npm' | 'github' | null; fetchedAt: string | null; error: string; online: boolean };
-  project: { id: string; isTemplate: boolean; choice: string; engine: ProjectEngine; pending: string | null } | null;
+  project: {
+    id: string;
+    isTemplate: boolean;
+    choice: string;
+    engine: ProjectEngine;
+    pending: string | null;
+    selectionError: { version: string; error: string } | null;
+  } | null;
   jobs: EngineJob[];
 }
 
@@ -110,9 +117,13 @@ export function EngineVersionPicker({
       if (seq !== loadSeq.current) return;
       const effective = effectiveOf(data);
       // A game that follows the newest release moves to it when its download ends: its stage reloads on it.
-      if (effectiveRef.current && effective && effective !== effectiveRef.current && effective !== askedRef.current)
+      const asked = askedRef.current;
+      if (effectiveRef.current && effective && effective !== effectiveRef.current && effective !== asked)
         onEngineChanged();
-      if (effective === askedRef.current) askedRef.current = '';
+      if (asked && data.project?.choice === asked && effective === asked) {
+        askedRef.current = '';
+        setMessage({ kind: 'ok', text: `已换用 ${data.project.engine.label}。` });
+      }
       effectiveRef.current = effective;
       setInfo(data);
     } catch {}
@@ -131,16 +142,6 @@ export function EngineVersionPicker({
 
   useEffect(() => {
     if (!event) return;
-    const { job } = event;
-    if (job.version === askedRef.current) {
-      if (job.state === 'failed')
-        setMessage({
-          kind: 'error',
-          text: `${job.version} 没能准备好：${job.error || job.detail}。游戏仍使用原来的引擎。`
-        });
-      else if (job.state === 'ready')
-        setMessage({ kind: 'ok', text: `${job.version} 已就绪，舞台正在换用这个引擎重新加载。` });
-    }
     void load();
   }, [event]);
 
@@ -162,7 +163,7 @@ export function EngineVersionPicker({
   }, [open]);
 
   async function choose(engine: string) {
-    if (!info?.project) return;
+    if (info?.project?.id !== projectId) return;
     const release = info.releases.find(item => item.version === engine);
     if (release && !release.compatible) return;
     setMessage(null);
@@ -201,7 +202,7 @@ export function EngineVersionPicker({
     setRefreshing(false);
   }
 
-  const project = info?.project ?? null;
+  const project = info?.project?.id === projectId ? info.project : null;
   const engine = project?.engine ?? null;
   const running = info?.jobs?.find(job => job.version === project?.pending || job.version === engine?.wants) ?? null;
   const buttonLabel = !engine ? '引擎' : engine.builtin ? '引擎 · 自带' : `引擎 ${engine.version}`;
@@ -261,6 +262,7 @@ export function EngineVersionPicker({
           <ul className="engine-picker-list" role="listbox" aria-label="引擎版本">
             {info.releases.map(release => {
               const current = marked(release.version);
+              const canChoose = release.compatible && project.choice !== release.version;
               const job = release.job ?? info.jobs.find(item => item.version === release.version);
               const state = !release.compatible
                 ? ''
@@ -283,9 +285,9 @@ export function EngineVersionPicker({
                   data-testid={`engine-option-${release.version}`}
                   title={release.compatible ? '' : release.reason}
                   tabIndex={release.compatible ? 0 : -1}
-                  onClick={() => release.compatible && !current && void choose(release.version)}
+                  onClick={() => canChoose && void choose(release.version)}
                   onKeyDown={e => {
-                    if ((e.key === 'Enter' || e.key === ' ') && release.compatible && !current) {
+                    if ((e.key === 'Enter' || e.key === ' ') && canChoose) {
                       e.preventDefault();
                       void choose(release.version);
                     }
@@ -317,9 +319,9 @@ export function EngineVersionPicker({
               className={`engine-picker-option${marked('builtin') ? ' current' : ''}`}
               data-testid="engine-option-builtin"
               tabIndex={0}
-              onClick={() => !marked('builtin') && void choose('builtin')}
+              onClick={() => project.choice !== 'builtin' && void choose('builtin')}
               onKeyDown={e => {
-                if ((e.key === 'Enter' || e.key === ' ') && !marked('builtin')) {
+                if ((e.key === 'Enter' || e.key === ' ') && project.choice !== 'builtin') {
                   e.preventDefault();
                   void choose('builtin');
                 }
@@ -337,12 +339,16 @@ export function EngineVersionPicker({
               </span>
             </li>
           </ul>
-          {message && (
+          {project.selectionError ? (
+            <p className="engine-picker-message error" data-testid="engine-message" role="status">
+              {`${project.selectionError.version} 切换失败：${project.selectionError.error}`}
+            </p>
+          ) : message ? (
             <p className={`engine-picker-message ${message.kind}`} data-testid="engine-message" role="status">
               {message.text}
             </p>
-          )}
-          {!message && running && (
+          ) : null}
+          {!project.selectionError && !message && running && (
             <p className="engine-picker-message info" data-testid="engine-message" role="status">
               {`${running.version} ${STEP_NAMES[running.state]}：${running.detail}`}
             </p>

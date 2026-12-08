@@ -12,6 +12,7 @@ import test from 'node:test';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
 import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
+import { EngineVersions, engineVersions, useEngineVersions } from '../server/engine-versions.mjs';
 import {
   appendJournal,
   applyStudioEdit,
@@ -44,6 +45,7 @@ import {
 import { moveFolder } from '../server/agent-orchestrator.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { ENGINE_DECLARATIONS } from '../server/ts-modular.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
   checkSystems,
@@ -2584,6 +2586,45 @@ test('a milestone whose agent crashed is built again in a new session, and one t
     [true, false]
   );
   assert.equal(stopped.turns.filter(turn => turn.prompt.startsWith('MILESTONE')).length, 2);
+});
+
+test('a Studio edit keeps the source engine for its stage, guide and declarations', async t => {
+  const previous = engineVersions();
+  const engines = new EngineVersions({ root: tempDir(t, 'studio-edit-engines') });
+  useEngineVersions(engines);
+  t.after(() => useEngineVersions(previous));
+  for (const version of ['7.9.1', '7.9.2']) {
+    const root = engines.versionDir(version);
+    fs.mkdirSync(path.join(root, 'egret2d'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'egret3d'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'engine.json'), JSON.stringify({ version, verified: true }));
+    fs.writeFileSync(path.join(root, 'egret2d', 'llms.txt'), `Guide for ${version}\n`);
+    for (const file of ENGINE_DECLARATIONS) fs.writeFileSync(path.join(root, file), `// Declarations for ${version}\n`);
+  }
+  assert.equal(engines.resolveChoice('default').version, '7.9.2');
+
+  for (const choice of ['7.9.1', 'builtin']) {
+    const source = tempDir(t, 'studio-edit-original');
+    const dir = tempDir(t, 'studio-edit-copy');
+    const meta = JSON.stringify({ id: 'game', engine: choice });
+    fs.writeFileSync(path.join(source, 'wing.project.json'), meta);
+    await prepareStudioEdit({ dir, source, previewId: 'studio-copy', projectId: 'game', request: 'Add a lantern' });
+    const expected = engines.resolveProject(source);
+    assert.equal(engines.resolveProject(dir).version, expected.version);
+    assert.deepEqual(
+      fs.readFileSync(path.join(dir, STUDIO_DIR, 'engine', 'llms.txt')),
+      fs.readFileSync(path.join(expected.dir, 'egret2d', 'llms.txt'))
+    );
+    for (const file of ENGINE_DECLARATIONS) {
+      assert.deepEqual(
+        fs.readFileSync(path.join(dir, 'types', 'egret', path.basename(file))),
+        fs.readFileSync(path.join(expected.dir, file))
+      );
+    }
+    assert.equal(fs.existsSync(path.join(dir, 'wing.project.json')), false);
+    applyStudioEdit({ dir, target: source, previewId: 'studio-copy', projectId: 'game' });
+    assert.equal(fs.readFileSync(path.join(source, 'wing.project.json'), 'utf8'), meta);
+  }
 });
 
 test("the journal tells the agent of itself, comes with an edit's copy and back, and is kept short", async t => {

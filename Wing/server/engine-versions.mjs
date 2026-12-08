@@ -21,6 +21,8 @@ import { PACKAGES_TSCONFIG } from './engine-packer.mjs';
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 /** The engine Wing ships, as the stage and the exports read it: `egret2d/` and `egret3d/`. */
 export const BUILTIN_ENGINE_DIR = path.join(WING_DIR, 'vendor');
+/** The source engine a transient Studio edit runs on, without publishing project metadata in the copy. */
+export const STUDIO_EDIT_ENGINE_FILE = path.join('.wing', 'studio', 'edit-engine.json');
 const PACKER = path.join(import.meta.dirname, 'engine-packer.mjs');
 
 /**
@@ -458,7 +460,7 @@ export class EngineVersions {
   readyRecord(version) {
     if (!isRelease(version)) return null;
     const record = readJson(path.join(this.root, version, 'engine.json'));
-    return record?.version === version ? record : null;
+    return record?.version === version && record.verified === true ? record : null;
   }
 
   /** Every release kept whole, newest first. */
@@ -615,9 +617,12 @@ export class EngineVersions {
     return own({ wants });
   }
 
-  /** The engine a game in `projectDir` runs on, from its `wing.project.json`. */
+  /** The engine a game in `projectDir` runs on, from its project metadata or a Studio edit's snapshot. */
   resolveProject(projectDir) {
-    return this.resolveChoice(engineChoiceOf(readJson(path.join(projectDir, 'wing.project.json'))));
+    const file = path.join(projectDir, 'wing.project.json');
+    const meta = readJson(file);
+    if (meta || fs.existsSync(file)) return this.resolveChoice(engineChoiceOf(meta));
+    return this.resolveChoice(engineChoiceOf(readJson(path.join(projectDir, STUDIO_EDIT_ENGINE_FILE))));
   }
 
   /** Every download under way. */
@@ -690,7 +695,7 @@ export class EngineVersions {
         try {
           fetched = await this.#fromGithub(job);
         } catch (githubError) {
-          if (githubError?.code === 'ENGINE_INTEGRITY') throw githubError;
+          if (githubError?.code === 'ENGINE_INTEGRITY' || githubError?.code === 'ENGINE_UNVERIFIED') throw githubError;
           throw new EngineError(
             'ENGINE_UNREACHABLE',
             `下载 ${version} 失败。npm：${npmError?.message || npmError}；GitHub：${githubError?.message || githubError}`
@@ -803,8 +808,6 @@ export class EngineVersions {
       const asset = assets.get(file);
       if (!asset?.browser_download_url)
         throw new EngineError('ENGINE_NOT_FOUND', `GitHub 发布 v${version} 里没有 ${file}`);
-      this.#tell(job, { detail: `从 GitHub 下载 ${name}（${index + 1}/${ENGINE_PACKAGES.length}）` });
-      const bytes = await fetchBytes(this.fetchImpl, asset.browser_download_url);
       // The digest GitHub gives each file, and else the one the release's own `release.json` lists.
       let expected = /^sha256:([0-9a-f]{64})$/.exec(String(asset.digest ?? ''))?.[1];
       let from = 'github-digest';
@@ -813,22 +816,22 @@ export class EngineVersions {
         expected = listed.get(file);
         from = 'release.json';
       }
-      if (expected) {
-        const actual = crypto.createHash('sha256').update(bytes).digest('hex');
-        if (actual !== expected)
-          throw new EngineError(
-            'ENGINE_INTEGRITY',
-            `${name}@${version} 从 GitHub 下载的内容与发布记录的 SHA-256 不符，已拒绝。`
-          );
-        packages.push({
-          name,
-          url: asset.browser_download_url,
-          bytes,
-          check: { verified: true, sha256: actual, by: from }
-        });
-      } else {
-        packages.push({ name, url: asset.browser_download_url, bytes, check: { verified: false } });
-      }
+      if (!expected)
+        throw new EngineError('ENGINE_UNVERIFIED', `GitHub 没有给出 ${name}@${version} 的 SHA-256 校验值，已拒绝。`);
+      this.#tell(job, { detail: `从 GitHub 下载 ${name}（${index + 1}/${ENGINE_PACKAGES.length}）` });
+      const bytes = await fetchBytes(this.fetchImpl, asset.browser_download_url);
+      const actual = crypto.createHash('sha256').update(bytes).digest('hex');
+      if (actual !== expected)
+        throw new EngineError(
+          'ENGINE_INTEGRITY',
+          `${name}@${version} 从 GitHub 下载的内容与发布记录的 SHA-256 不符，已拒绝。`
+        );
+      packages.push({
+        name,
+        url: asset.browser_download_url,
+        bytes,
+        check: { verified: true, sha256: actual, by: from }
+      });
     }
     return { source: 'github', packages };
   }
