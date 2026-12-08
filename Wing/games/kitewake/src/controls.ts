@@ -5,19 +5,11 @@ import type { WingContext } from '@egret/wing/runtime';
 import { DrivingSource, thumbSteer } from './touch-driving.ts';
 
 type Finger = { role:'turn'|'brake'|'gas'|'drift'|'item'|'look'; startX:number; x:number; side:number };
-let previousInputs:AbortController | undefined;
-
-export function releaseDrivingInputs() {
-  previousInputs?.abort();
-  previousInputs=undefined;
-}
 
 /** 各指从按下到放开归属同一控件；滑过中线不抢走正在刹车的另一根手指。 */
 export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) {
-  releaseDrivingInputs();
   const fingers = new Map<number,Finger>();
   const abort = new AbortController();
-  previousInputs=abort;
   let steering = 0;
   const phoneLayout = () => {
     // Wing's phone preview can resize only the game canvas on a fine-pointer host.
