@@ -17,9 +17,8 @@ export const RECOVERY_NATIVE_ENTRIES=Object.freeze({
   '@egret/engine/web/resources':'packages/engine/dist/web/resources.js',
   '@egret/engine/text':'packages/engine/dist/text.js',
   '@egret/engine/web/text':'packages/engine/dist/web/text.js',
-  '@egret/engine/scene3d':'packages/engine/dist/rendering/scene3d.js',
-  '@egret/engine/webgl2/scene3d':'packages/engine/dist/web/webgl2Scene3d.js',
-  '@egret/engine/webgpu/scene3d':'packages/engine/dist/web/scene3d.js',
+  '@egret/engine/webgl2':'packages/engine/dist/web/webgl2.js',
+  '@egret/engine/webgpu':'packages/engine/dist/web/webgpu.js',
   '@egret/contracts':'packages/contracts/dist/index.js',
   '@egret/contracts/resources':'packages/contracts/dist/resources/index.js',
   '@egret/runtime':'packages/runtime/dist/index.js',
@@ -90,7 +89,7 @@ export function collectRecoveryNativeInputs(repository){
   assert.equal(receipt.format,'egret.resource-build-receipt/1');assert.equal(receipt.targetProfile,'web-shared/1');assert.deepEqual(receipt.project,{path:'project.json',sha256:project.sha256,byteLength:project.bytes});assert.deepEqual(receipt.manifest,{sha256:manifestPin.sha256,byteLength:manifestPin.bytes});
   assert.equal(receipt.files.length,92);assert.equal(new Set(receipt.files.map(value=>value.id)).size,92);assert.deepEqual(receipt.files.map(({path,byteLength,sha256})=>({path,bytes:byteLength,sha256})).sort((a,b)=>a.path.localeCompare(b.path)),assetPins.inputs.slice().sort((a,b)=>a.path.localeCompare(b.path)));
   assert.equal(new Set(manifest.entries.map(value=>value.id)).size,46);for(const entry of manifest.entries){assert.equal(entry.dependencies.length,0);assert.equal(entry.resourceKind,'image');assert.equal(entry.targetProfile,'web-shared/1');assert.equal(entry.artifactFormatVersion,'png/1');for(const artifact of [entry.source,entry.artifact]){const pin=assetPins.inputs.find(value=>value.path===artifact.path);assert.ok(pin);assert.equal(artifact.sha256,pin.sha256);assert.equal(artifact.byteLength,pin.bytes);}}
-  assert.equal(retain('repository','tools/shared-rendering/native-cases.json').sha256,'61199be5bf2e9a98e306ab659086e80288529d42b2128b5f4c029ece31a12953');assert.equal(retain('repository','tools/shared-rendering/oracle.mjs').sha256,'ce8b09c836f548a3be7524d32e2d75f50eda53615b9658cd0ce47f75c5a8de31');
+  assert.equal(retain('repository','tools/shared-rendering/native-cases.json').sha256,'9eba86efb6c2b80554c3498c7d60ae33ba2405f229a17f89c5039996289524ee');assert.equal(retain('repository','tools/shared-rendering/oracle.mjs').sha256,'ce8b09c836f548a3be7524d32e2d75f50eda53615b9658cd0ce47f75c5a8de31');
   function verifyStable(){for(const row of inputs.values())assert.deepEqual(fingerprintFile(owners[row.owner],row.path),{path:row.path,bytes:row.bytes,sha256:row.sha256});for(const name of ['contracts','runtime','engine','project'])assert.ok(samePhysicalPath(fs.realpathSync(path.join(root,'node_modules/@egret',name)),path.join(root,'packages',name)));assert.ok(samePhysicalPath(fs.realpathSync(path.join(root,'packages/engine/node_modules/robust-predicates')),vendor));assert.ok(samePhysicalPath(fs.realpathSync(path.join(root,'node_modules/jsonc-parser')),parser));assert.ok(samePhysicalPath(projectRequire.resolve('jsonc-parser'),path.join(parser,'lib/umd/main.js')));return true;}
   verifyStable();return {root,owners,routes,modules,catalog,manifest,verifyStable,importMap:{imports:Object.fromEntries(Object.entries(RECOVERY_NATIVE_ENTRIES).map(([name,file])=>[name,'/'+file]))},record:{inputs:[...inputs.values()].map(({body,...row})=>row),modules:[...modules.values()],graphBytes,builder:{modules:[...builderModules.values()],bytes:builderBytes,served:false}}};
 }

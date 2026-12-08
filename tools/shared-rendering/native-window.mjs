@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser-only native fixture. All rendering, capture and resources use public SDK entries.
+// The 2D cases use the shared WebGPU Host. The G cases use the World3D WebGPU renderer through
+// its two public entries, loaded only by those cases.
 import * as sdk from '@egret/engine';
 import * as webgpu from '@egret/engine/webgpu';
-import * as scene3d from '@egret/engine/scene3d';
-import * as sceneWebgpu from '@egret/engine/webgpu/scene3d';
 
 const PROFILE = 'egret.shared-frame2d/1';
 const OPERATION_MS = 60000, TOTAL_MS = 90000, MAX_EVENTS = 128;
@@ -36,11 +36,6 @@ function sharedStatus(host) {
   const value = host.getSharedStatus();
   return {host: hostStatus(host), pendingGeometryBytes: value.pendingGeometryBytes,
     pendingColorBytes: value.pendingColorBytes, pendingCanonicalBytes: value.pendingCanonicalBytes};
-}
-function sceneStatus(host) {
-  const value = host.getSceneStatus();
-  return {host: hostStatus(host), pendingSceneBytes: value.pendingSceneBytes,
-    pendingUniformBytes: value.pendingUniformBytes, pendingDepthBytes: value.pendingDepthBytes};
 }
 const byteTuple = value => Array.isArray(value) && value.length === 4
   && value.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255);
@@ -94,6 +89,7 @@ function uniqueRows(rows, maximum, name) {
 
 /** One fresh default-adapter device, one genuine captured frame, one retained observation. */
 export async function runSharedNativeCase(def, pages, regions) {
+  if (def?.world3d) return runWorld3DCase(def);
   const started = performance.now(), operationDeadline = started + OPERATION_MS, cleanupDeadline = started + TOTAL_MS;
   const report = {caseId: def?.id, status: 'INCOMPLETE', deviceAcquired: false, failure: null,
     adapter: null, device: null, deviceLoss: null, unexpectedDeviceLoss: false, uncaptured: [],
@@ -182,7 +178,7 @@ export async function runSharedNativeCase(def, pages, regions) {
       return device;
     });
     await bounded('requestDevice', acquisition);
-    const factory = def.scene ? sceneWebgpu.createSharedSceneWebGPUHost : webgpu.createSharedWebGPUHost;
+    const factory = webgpu.createSharedWebGPUHost;
     requireValue(typeof factory === 'function', 'SHARED_HOST_FACTORY_MISSING');
     host = factory({canvas, device: {kind: 'borrow', device}, pixelRatio: 1, outputAlpha: def.outputAlpha,
       enableReadback: true, onDiagnostic: value => record(report.hostDiagnostics, {code: value.code, serial: value.serial, phase: value.phase, severity: value.severity, cause: fault(value.cause)})});
@@ -272,19 +268,9 @@ export async function runSharedNativeCase(def, pages, regions) {
     }
     const frameOptions = {width: 256, height: 256, clearColor: def.clearColor,
       clearAlpha: def.clearAlpha, outputAlpha: def.outputAlpha};
-    let scene;
-    if (def.scene) {
-      requireValue(def.outputAlpha === 'opaque', 'SCENE_OUTPUT_ALPHA');
-      scene = scene3d.createSceneFrame3D({projection: {...def.scene.projection}, draws: def.scene.draws.map(draw => ({
-        geometry: scene3d.createMeshGeometry3D({positions: draw.geometry.positions,
-          colors: draw.geometry.colors, indices: draw.geometry.indices}),
-        modelView: scene3d.createMatrix4(draw.modelView),
-      }))});
-    }
     // The public ticket targets the next accepted submission, so reserve before rendering.
     const ticket = observed(host.requestReadback());
-    const frame = scene ? engine.captureSharedFrame(frameOptions) : engine.renderSharedFrame(frameOptions);
-    if (scene) host.renderSceneSharedFrame(scene, frame);
+    const frame = engine.renderSharedFrame(frameOptions);
     report.frame = {frameId: frame.frameId, profile: frame.profile, width: frame.width, height: frame.height,
       outputAlpha: frame.outputAlpha, commands: frame.commands.length, pages: frame.pages.length,
       regions: frame.regions.length, materials: frame.materials.length, geometries: frame.geometries.length};
@@ -300,11 +286,7 @@ export async function runSharedNativeCase(def, pages, regions) {
       && status.pendingReadbackBytes === 0 && status.firstFailure === null && status.callbackFailureCount === 0
       && shared.pendingGeometryBytes === 0 && shared.pendingColorBytes === 0
       && shared.pendingCanonicalBytes === 0, 'HOST_IDLE_UNPROVEN');
-    const sceneIdle = scene ? sceneStatus(host) : undefined;
-    if (sceneIdle) requireValue(sceneIdle.pendingSceneBytes === 0 && sceneIdle.pendingUniformBytes === 0
-      && sceneIdle.pendingDepthBytes === 0, 'SCENE_IDLE_UNPROVEN');
-    report.beforeObservation = {hostStatus: status, sharedStatus: shared,
-      ...(sceneIdle ? {sceneStatus: sceneIdle} : {})};
+    report.beforeObservation = {hostStatus: status, sharedStatus: shared};
     const {width, height, format, sourceFormat, colorSpace, alphaMode, serial, frameId} = readback;
     await bounded('retain observation', globalThis.__retainSharedObservation({caseId: def.id,
       readback: {width, height, format, sourceFormat, colorSpace, alphaMode, serial, frameId,
@@ -336,12 +318,8 @@ export async function runSharedNativeCase(def, pages, regions) {
       try {
         report.cleanup.hostStatus = hostStatus(host);
         report.cleanup.sharedStatus = sharedStatus(host);
-        if (def.scene) report.cleanup.sceneStatus = sceneStatus(host);
         const s = report.cleanup.hostStatus, shared = report.cleanup.sharedStatus;
-        const sceneClosed = report.cleanup.sceneStatus;
-        report.cleanup.hostClosed = (!sceneClosed || sceneClosed.pendingSceneBytes === 0
-          && sceneClosed.pendingUniformBytes === 0 && sceneClosed.pendingDepthBytes === 0)
-          && s.state === 'closed' && s.cleanupOutcome === 'safe'
+        report.cleanup.hostClosed = s.state === 'closed' && s.cleanupOutcome === 'safe'
           && s.pendingFrames === 0 && s.pendingUploadBytes === 0 && s.pendingReadbackBytes === 0
           && shared.pendingGeometryBytes === 0 && shared.pendingColorBytes === 0 && shared.pendingCanonicalBytes === 0;
         if (!report.cleanup.hostClosed) cleanupFailure('host status', new Error('HOST_SAFE_CLOSE_UNPROVEN'));
@@ -364,6 +342,189 @@ export async function runSharedNativeCase(def, pages, regions) {
       || !report.cleanup.lossSettled || report.cleanup.pendingActors.length || report.cleanup.failures.length
       || report.uncaptured.length || report.unexpectedDeviceLoss || report.hostDiagnostics.length
       || report.engineDiagnostics.length || report.overflow)) report.status = 'INCOMPLETE';
+    report.elapsedMs = performance.now() - started;
+  }
+  return report;
+}
+
+const finiteList = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+function world3dDefinition(def) {
+  const w = def?.world3d;
+  requireValue(def && def.width === 256 && def.height === 256 && def.outputAlpha === 'opaque'
+    && Array.isArray(def.draws) && def.draws.length === 0, 'WORLD3D_CASE_SURFACE');
+  requireValue(w && w.renderer?.toneMapping === 'none' && w.renderer.exposure === 1 && w.renderer.antialias === false
+    && w.renderer.target?.width === 256 && w.renderer.target.height === 256 && w.renderer.target.format === 'rgba8'
+    && w.renderer.target.depth === true && finiteList(w.background, 3)
+    && w.camera?.kind === 'orthographic' && [w.camera.height, w.camera.aspect, w.camera.near, w.camera.far].every(Number.isFinite)
+    && w.material?.shading === 'unlit' && w.material.vertexColors === true && w.material.side === 'double', 'WORLD3D_CASE_SETTINGS');
+  requireValue(Array.isArray(w.meshes) && w.meshes.length === 2 && w.meshes.every(mesh => typeof mesh.id === 'string'
+    && finiteList(mesh.positions, 9) && finiteList(mesh.linearColors, 9) && Array.isArray(mesh.indices)
+    && mesh.indices.length === 3 && Number.isInteger(mesh.renderOrder)), 'WORLD3D_CASE_MESHES');
+  requireValue(Array.isArray(w.layers) && w.layers.length <= 3 && w.layers.every(layer => typeof layer.id === 'string'
+    && byteTuple(layer.rgba) && Number.isFinite(layer.opacity) && Number.isInteger(layer.renderOrder)), 'WORLD3D_CASE_LAYERS');
+  return w;
+}
+
+/** One fresh default-adapter device lent to one World3D WebGPU renderer, one render-target readback. */
+async function runWorld3DCase(def) {
+  const started = performance.now(), operationDeadline = started + OPERATION_MS, cleanupDeadline = started + TOTAL_MS;
+  const report = {caseId: def?.id, kind: 'world3d', status: 'INCOMPLETE', deviceAcquired: false, failure: null,
+    adapter: null, device: null, deviceLoss: null, unexpectedDeviceLoss: false, uncaptured: [], rendererDeviceLost: [],
+    overflow: false, observationRetained: false, inputs: {meshes: [], layers: []}, render: null, beforeObservation: null,
+    environment: {userAgent: navigator.userAgent, platform: navigator.platform,
+      browserDPR: globalThis.devicePixelRatio, isSecureContext: globalThis.isSecureContext},
+    cleanup: {resourcesDisposed: false, rendererDisposed: false, deviceDestroyed: false, lossSettled: false,
+      failures: [], pendingActors: [], resources: []}};
+  let closing = false, device, loss, renderer, deviceDestroyRequested = false;
+  const pending = new Map(), owned = [];
+  let actorOrdinal = 0;
+  const record = (list, row) => {
+    if (list.length >= MAX_EVENTS) report.overflow = true;
+    else list.push(row);
+  };
+  const cleanupFailure = (label, cause) => record(report.cleanup.failures, {label, ...fault(cause)});
+  function track(label, promise) {
+    const id = ++actorOrdinal, value = Promise.resolve(promise);
+    pending.set(id, {label, value});
+    observed(value.then(() => pending.delete(id), () => pending.delete(id)));
+    return observed(value);
+  }
+  async function bounded(label, promise, deadline = operationDeadline) {
+    const value = track(label, promise);
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error('DEADLINE:' + label);
+    let timer;
+    try {
+      return await Promise.race([value, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DEADLINE:' + label)), remaining);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+  const own = (label, value, disposed = () => value.isDisposed) => { owned.push({label, value, disposed}); return value; };
+  const uncaptured = event => record(report.uncaptured, fault(event.error));
+  function destroyDevice() {
+    if (!device || deviceDestroyRequested) return;
+    deviceDestroyRequested = true;
+    try { device.destroy(); report.cleanup.deviceDestroyed = true; }
+    catch (cause) { cleanupFailure('device.destroy', cause); }
+  }
+  function disposeRenderer() {
+    if (!renderer || report.cleanup.rendererDisposed) return;
+    try { renderer.dispose(); report.cleanup.rendererDisposed = true; }
+    catch (cause) { cleanupFailure('renderer.dispose', cause); }
+  }
+  try {
+    const w = world3dDefinition(def);
+    const canvas = document.getElementById('shared');
+    requireValue(canvas instanceof HTMLCanvasElement && canvas.width === 256 && canvas.height === 256, 'CANVAS_BACKING');
+    const rect = canvas.getBoundingClientRect();
+    requireValue(rect.width === 256 && rect.height === 256 && innerWidth === 256 && innerHeight === 256
+      && Number.isFinite(devicePixelRatio) && devicePixelRatio > 0, 'CANVAS_CSS');
+    report.environment.surface = {width: canvas.width, height: canvas.height,
+      cssWidth: rect.width, cssHeight: rect.height, innerWidth, innerHeight};
+    requireValue(typeof globalThis.__retainSharedObservation === 'function', 'NATIVE_COLLECTOR_BINDING_MISSING');
+    if (!navigator.gpu) { report.status = 'UNSUPPORTED'; report.capability = 'navigator.gpu absent'; return report; }
+    report.environment.preferredFormat = navigator.gpu.getPreferredCanvasFormat();
+    const adapter = await bounded('requestAdapter', navigator.gpu.requestAdapter());
+    if (adapter === null) { report.status = 'UNSUPPORTED'; report.capability = 'default adapter unavailable'; return report; }
+    const info = adapter.info;
+    report.adapter = {info: info ? {vendor: info.vendor, architecture: info.architecture,
+      device: info.device, description: info.description} : null,
+      isFallbackAdapter: adapter.isFallbackAdapter ?? null, features: [...adapter.features], limits: actualLimits(adapter.limits)};
+    if (adapter.isFallbackAdapter === true) {
+      report.status = 'UNSUPPORTED'; report.capability = 'default adapter is fallback'; return report;
+    }
+    // Install ownership before the deadline wrapper: late acquisition is still destroyed.
+    const acquisition = Promise.resolve(adapter.requestDevice()).then(value => {
+      device = value; report.deviceAcquired = true;
+      report.device = {label: device.label, features: [...device.features], limits: actualLimits(device.limits)};
+      device.addEventListener('uncapturederror', uncaptured);
+      loss = observed(device.lost.then(value => {
+        report.deviceLoss = {reason: value.reason, message: value.message, destroyRequested: deviceDestroyRequested};
+        report.unexpectedDeviceLoss = !deviceDestroyRequested || value.reason !== 'destroyed';
+        report.cleanup.lossSettled = true;
+      }));
+      if (closing) destroyDevice();
+      return device;
+    });
+    await bounded('requestDevice', acquisition);
+    const [core, backend] = await bounded('world3d entries',
+      Promise.all([import('@egret/engine/world3d'), import('@egret/engine/webgpu/world3d')]));
+    requireValue(typeof backend.createWebGPURenderer3D === 'function' && typeof core.createScreenLayer3D === 'function'
+      && typeof core.createOrthographicCamera3D === 'function', 'WORLD3D_ENTRY');
+    // The renderer borrows the device; the case keeps ownership and destroys it after the renderer is disposed.
+    const creating = Promise.resolve(backend.createWebGPURenderer3D({canvas, device, antialias: w.renderer.antialias,
+      toneMapping: w.renderer.toneMapping, exposure: w.renderer.exposure,
+      onDeviceLost: message => record(report.rendererDeviceLost, String(message).slice(0, 2000))})).then(value => {
+        renderer = value;
+        if (closing) disposeRenderer();
+        return value;
+      });
+    await bounded('createWebGPURenderer3D', creating);
+    requireValue(renderer instanceof backend.WebGPURenderer3D && renderer.device === device, 'WORLD3D_BORROWED_DEVICE');
+    const scene = new core.Scene3D();
+    scene.background = [...w.background];
+    const camera = core.createOrthographicCamera3D({height: w.camera.height, aspect: w.camera.aspect,
+      near: w.camera.near, far: w.camera.far});
+    const material = own('material', core.createUnlitMaterial3D({vertexColors: w.material.vertexColors, side: w.material.side}));
+    for (const mesh of w.meshes) {
+      const geometry = own('geometry:' + mesh.id, core.createGeometry3D({positions: mesh.positions,
+        colors: mesh.linearColors, indices: mesh.indices}));
+      const node = new core.Mesh3D(geometry, material);
+      node.name = mesh.id;
+      node.renderOrder = mesh.renderOrder;
+      scene.addChild(node);
+      report.inputs.meshes.push({id: mesh.id, vertices: mesh.positions.length / 3, renderOrder: mesh.renderOrder});
+    }
+    for (const layer of w.layers) {
+      const value = core.createScreenLayer3D({width: 1, height: 1, data: new Uint8Array(layer.rgba)}, {opacity: layer.opacity});
+      own('layer:' + layer.id, value, () => value.texture.isDisposed && value.material.isDisposed);
+      value.renderOrder = layer.renderOrder;
+      scene.addChild(value);
+      report.inputs.layers.push({id: layer.id, rgba: [...layer.rgba], opacity: layer.opacity, renderOrder: layer.renderOrder});
+    }
+    const target = own('target', new core.RenderTarget3D(w.renderer.target.width, w.renderer.target.height,
+      {format: w.renderer.target.format, depth: w.renderer.target.depth}));
+    requireValue(renderer.render(scene, camera, target) === true, 'WORLD3D_TARGET_RENDER');
+    const targetInfo = {...renderer.info};
+    const bytes = await bounded('readRenderTargetPixels', renderer.readRenderTargetPixels(target));
+    requireValue(bytes instanceof Uint8Array && bytes.length === 262144, 'WORLD3D_READBACK');
+    // The same scene also goes to the canvas, so the retained screenshots show it. They are not a numeric reference.
+    requireValue(renderer.render(scene, camera) === true, 'WORLD3D_CANVAS_RENDER');
+    await bounded('queue.onSubmittedWorkDone', device.queue.onSubmittedWorkDone());
+    report.render = {target: {...w.renderer.target}, targetInfo, canvasInfo: {...renderer.info}};
+    report.beforeObservation = {rendererDeviceLost: report.rendererDeviceLost.length, uncaptured: report.uncaptured.length};
+    requireValue(report.rendererDeviceLost.length === 0 && report.uncaptured.length === 0, 'WORLD3D_NATIVE_ERROR');
+    await bounded('retain observation', globalThis.__retainSharedObservation({caseId: def.id,
+      readback: {width: 256, height: 256, format: 'rgba8unorm', sourceFormat: 'rgba8unorm-srgb', colorSpace: 'srgb',
+        alphaMode: 'opaque', renderFrame: targetInfo.frame, bytes: Array.from(bytes)}}));
+    report.observationRetained = true;
+    report.status = 'COMPLETE';
+  } catch (cause) { report.failure = fault(cause); report.status = 'INCOMPLETE'; }
+  finally {
+    closing = true;
+    for (const row of owned) {
+      try { row.value.dispose(); } catch (cause) { cleanupFailure('dispose:' + row.label, cause); }
+      let disposed = false;
+      try { disposed = row.disposed() === true; } catch (cause) { cleanupFailure('disposed:' + row.label, cause); }
+      report.cleanup.resources.push({label: row.label, disposed});
+    }
+    report.cleanup.resourcesDisposed = report.cleanup.resources.every(row => row.disposed);
+    disposeRenderer();
+    try {
+      while (pending.size && performance.now() < cleanupDeadline) {
+        await bounded('settle prior actors', Promise.allSettled([...pending.values()].map(row => row.value)), cleanupDeadline);
+      }
+    } catch (cause) { cleanupFailure('settle prior actors', cause); }
+    destroyDevice();
+    if (loss) try { await bounded('device.lost', loss, cleanupDeadline); }
+    catch (cause) { cleanupFailure('device.lost', cause); }
+    report.cleanup.pendingActors = [...pending.values()].map(row => row.label);
+    if (device && report.cleanup.lossSettled) device.removeEventListener('uncapturederror', uncaptured);
+    if (report.status === 'COMPLETE' && (!report.observationRetained || !report.cleanup.resourcesDisposed
+      || !report.cleanup.rendererDisposed || !report.cleanup.deviceDestroyed || !report.cleanup.lossSettled
+      || report.cleanup.pendingActors.length || report.cleanup.failures.length || report.uncaptured.length
+      || report.rendererDeviceLost.length || report.unexpectedDeviceLoss || report.overflow)) report.status = 'INCOMPLETE';
     report.elapsedMs = performance.now() - started;
   }
   return report;

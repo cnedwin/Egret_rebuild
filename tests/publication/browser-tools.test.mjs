@@ -155,14 +155,48 @@ function sharedCompletionFixture(dir) {
     lastCallbackFailure: null,
     cleanupOutcome: closed ? 'safe' : 'not-started'
   });
-  const idle = (closed, scene) => {
+  const idle = closed => {
     const host = status(closed);
     return {
       hostStatus: host,
-      sharedStatus: { host: { ...host }, pendingGeometryBytes: 0, pendingColorBytes: 0, pendingCanonicalBytes: 0 },
-      ...(scene
-        ? { sceneStatus: { host: { ...host }, pendingSceneBytes: 0, pendingUniformBytes: 0, pendingDepthBytes: 0 } }
-        : {})
+      sharedStatus: { host: { ...host }, pendingGeometryBytes: 0, pendingColorBytes: 0, pendingCanonicalBytes: 0 }
+    };
+  };
+  // The G cases draw through the World3D WebGPU renderer and report what it drew and retired.
+  const world3d = def => {
+    const w = def.world3d,
+      layers = w.layers.length;
+    return {
+      kind: 'world3d',
+      rendererDeviceLost: [],
+      inputs: {
+        meshes: w.meshes.map(row => ({ id: row.id, vertices: 3, renderOrder: row.renderOrder })),
+        layers: w.layers.map(row => ({
+          id: row.id,
+          rgba: row.rgba,
+          opacity: row.opacity,
+          renderOrder: row.renderOrder
+        }))
+      },
+      render: {
+        target: { ...w.renderer.target },
+        targetInfo: { frame: 1, drawCalls: 2 + layers, triangles: 2 + 2 * layers, culled: 0 }
+      },
+      beforeObservation: { rendererDeviceLost: 0, uncaptured: 0 },
+      cleanup: {
+        resourcesDisposed: true,
+        rendererDisposed: true,
+        deviceDestroyed: true,
+        lossSettled: true,
+        failures: [],
+        pendingActors: [],
+        resources: [
+          'material',
+          ...w.meshes.map(row => 'geometry:' + row.id),
+          ...w.layers.map(row => 'layer:' + row.id),
+          'target'
+        ].map(label => ({ label, disposed: true }))
+      }
     };
   };
   const schedule = manifest.cases.map(def => ['positive', def.id]);
@@ -220,7 +254,7 @@ function sharedCompletionFixture(dir) {
       };
     });
     const regions = [...new Set(def.draws.map(draw => draw.regionId).filter(id => id !== undefined))];
-    const native = {
+    const common = {
       caseId,
       status: 'COMPLETE',
       deviceAcquired: true,
@@ -230,25 +264,36 @@ function sharedCompletionFixture(dir) {
       deviceLoss: { reason: 'destroyed', destroyRequested: true },
       unexpectedDeviceLoss: false,
       uncaptured: [],
-      hostDiagnostics: [],
-      engineDiagnostics: [],
       overflow: false,
-      observationRetained: true,
-      inputs: { regions: regions.map(id => ({ id })) },
-      frame: { frameId: 1, profile: 'egret.shared-frame2d/1', width: 256, height: 256, outputAlpha: def.outputAlpha },
-      beforeObservation: idle(false, def.scene),
-      cleanup: {
-        ...idle(true, def.scene),
-        scopeClosed: true,
-        engineClosed: true,
-        hostClosed: true,
-        deviceDestroyed: true,
-        lossSettled: true,
-        failures: [],
-        pendingActors: [],
-        textures: regions.map(id => ({ id, providerDisposals: 1, disposed: true }))
-      }
+      observationRetained: true
     };
+    const native = def.world3d
+      ? { ...common, ...world3d(def) }
+      : {
+          ...common,
+          hostDiagnostics: [],
+          engineDiagnostics: [],
+          inputs: { regions: regions.map(id => ({ id })) },
+          frame: {
+            frameId: 1,
+            profile: 'egret.shared-frame2d/1',
+            width: 256,
+            height: 256,
+            outputAlpha: def.outputAlpha
+          },
+          beforeObservation: idle(false),
+          cleanup: {
+            ...idle(true),
+            scopeClosed: true,
+            engineClosed: true,
+            hostClosed: true,
+            deviceDestroyed: true,
+            lossSettled: true,
+            failures: [],
+            pendingActors: [],
+            textures: regions.map(id => ({ id, providerDisposals: 1, disposed: true }))
+          }
+        };
     receipt.runs.push({
       mode,
       caseId,
@@ -262,11 +307,11 @@ function sharedCompletionFixture(dir) {
             width: 256,
             height: 256,
             format: 'rgba8unorm',
-            sourceFormat: 'bgra8unorm',
             colorSpace: 'srgb',
             alphaMode: def.outputAlpha,
-            serial: 1,
-            frameId: 1
+            ...(def.world3d
+              ? { sourceFormat: 'rgba8unorm-srgb', renderFrame: 1 }
+              : { sourceFormat: 'bgra8unorm', serial: 1, frameId: 1 })
           },
           raw: artifact(prefix + '.rgba', raw),
           pngs: ['black', 'white'].map(color =>
@@ -386,7 +431,15 @@ test('shared completion refuses pending ledgers, unsafe retirement, hidden error
     refuse('pending actors', r => r.runs[0].native.cleanup.pendingActors.push('mapAsync'));
     refuse('pending before observation', r => (r.runs[0].native.beforeObservation.hostStatus.pendingFrames = 1));
     refuse('pending shared target', r => (r.runs[0].native.cleanup.sharedStatus.pendingColorBytes = 262144));
-    refuse('pending B1 depth', r => (r.runs[23].native.cleanup.sceneStatus.pendingDepthBytes = 262144));
+    refuse('World3D far mesh not drawn', r => (r.runs[23].native.render.targetInfo.drawCalls = 1));
+    refuse('World3D mesh culled', r => (r.runs[24].native.render.targetInfo.culled = 1));
+    refuse('World3D layer not retired', r => (r.runs[25].native.cleanup.resources[3].disposed = false));
+    refuse('World3D renderer not disposed', r => (r.runs[26].native.cleanup.rendererDisposed = false));
+    refuse('World3D renderer saw a loss', r => r.runs[23].native.rendererDeviceLost.push('lost'));
+    refuse(
+      'World3D readback from another format',
+      r => (r.runs[23].observations[0].readback.sourceFormat = 'rgba8unorm')
+    );
     refuse('unsafe despite hostClosed', r => (r.runs[0].native.cleanup.hostStatus.cleanupOutcome = 'unsafe'));
     refuse('resource not retired', r => (r.runs[0].native.cleanup.textures[0].providerDisposals = 0));
     refuse('scope not closed', r => (r.runs[0].native.cleanup.scopeClosed = false));
@@ -493,7 +546,6 @@ function recoveryCatalog() {
         { id: 'clip-inside', x: 24, y: 88, rgba: [0, 0, 255, 255] },
         { id: 'clip-outside', x: 64, y: 88, rgba: [0, 0, 0, 255] },
         { id: 'transparent-order', x: 120, y: 88, rgba: [188, 0, 188, 255], tolerance: 1 },
-        { id: 'b1', x: 136, y: 152, rgba: [255, 0, 255, 255] },
         { id: 'text-block', x: 18, y: 212, rgba: [255, 255, 255, 255] },
         { id: 'text-space', x: 38, y: 212, rgba: [0, 0, 0, 255] },
         { id: 'interaction', x: 208, y: 216, key: 'interaction' },
@@ -513,7 +565,7 @@ function recoveryPixels(catalog, row) {
       y: Math.floor(i / 8) * 32 + 16,
       rgba: catalog.pressure.find(p => p.id === id).rgba
     }));
-    points.push({ x: 136, y: 152, rgba: [255, 0, 255, 255] }, { x: 248, y: 248, rgba: [0, 0, 0, 255] });
+    points.push({ x: 248, y: 248, rgba: [0, 0, 0, 255] });
   } else {
     const a = row.state.variant === 'a',
       colors = {
@@ -568,9 +620,7 @@ function syntheticAccounting(primary) {
     'jobs encodedCreditBytes ownedEncodedBytes blobLogicalBytes activeDecodes bitmapLogicalBytes rasterLogicalBytes readbackCpuBytes materializedCpuBytes quarantinedJobs unknownNativeObjects'
   );
   const h = {
-    pending: zero(
-      'frames uploadCreditBytes pageCreditBytes readbackCreditBytes geometryCreditBytes colorCreditBytes sceneCreditBytes uniformCreditBytes depthCreditBytes'
-    ),
+    pending: zero('frames uploadCreditBytes pageCreditBytes readbackCreditBytes geometryCreditBytes colorCreditBytes'),
     cpu: zero('canonicalBytes scratchBytes temporaryBytes'),
     images: zero(
       'readyBytes readyEntries pinnedReadyBytes pinnedReadyEntries allocatedLogicalBytes reservedCreditBytes'
@@ -608,8 +658,6 @@ function syntheticAccounting(primary) {
     frames: 1,
     frameReferences: 2,
     frameCommands: 1,
-    sceneFrames: 1,
-    sceneDraws: 1,
     geometryBytes: 24,
     geometries: 2,
     readbackBytes: 0,
@@ -711,7 +759,7 @@ function syntheticAccounting(primary) {
     images,
     geometries: [
       { id: 1, kind: 'shared2d', bytes: 12 },
-      { id: 2, kind: 'scene3d', bytes: 12 }
+      { id: 2, kind: 'shared2d', bytes: 12 }
     ],
     frames: [
       {
@@ -720,11 +768,10 @@ function syntheticAccounting(primary) {
         archiveReferences: 1,
         commands: 1,
         imageIds: [1, images.at(-1).id],
-        geometryIds: [1],
+        geometryIds: [1, 2],
         selectedReferences: 1
       }
-    ],
-    scene: { draws: 1, geometryIds: [2] }
+    ]
   };
   return {
     accounting: {
@@ -1057,16 +1104,20 @@ test('resource recovery completion rejects false accounting, incomplete schedule
     );
     refuse('duplicate retained image identity', s => (s.natives[0].accounting.inventory.images[1].id = 1));
     refuse('extra inventory key', s => (s.natives[0].accounting.inventory.extra = true));
-    refuse('missing inventory scene', s => delete s.natives[0].accounting.inventory.scene);
+    refuse('missing inventory frames', s => delete s.natives[0].accounting.inventory.frames);
+    refuse(
+      'removed scene inventory returns',
+      s => (s.natives[0].accounting.inventory.scene = { draws: 1, geometryIds: [2] })
+    );
+    refuse('removed 3D geometry kind', s => (s.natives[0].accounting.inventory.geometries[1].kind = 'scene3d'));
     refuse('extra image row key', s => (s.natives[0].accounting.inventory.images[0].unmeasured = 1));
     refuse('missing geometry kind', s => delete s.natives[0].accounting.inventory.geometries[0].kind);
     refuse('extra frame row key', s => (s.natives[0].accounting.inventory.frames[0].nativeOwner = {}));
-    refuse('extra scene row key', s => (s.natives[0].accounting.inventory.scene.bytes = 12));
     refuse('duplicate image references', s => (s.natives[0].accounting.inventory.frames[0].imageIds = [1, 1]));
     refuse('unknown geometry reference', s => (s.natives[0].accounting.inventory.frames[0].geometryIds = [999]));
     refuse(
-      'non-array scene references',
-      s => (s.natives[0].accounting.inventory.scene.geometryIds = { 0: 2, length: 1 })
+      'non-array frame geometry references',
+      s => (s.natives[0].accounting.inventory.frames[0].geometryIds = { 0: 1, 1: 2, length: 2 })
     );
     refuse('non-string accounting scope', s => (s.natives[0].accounting.scope = {}));
     refuse('retained readback after release', s => {

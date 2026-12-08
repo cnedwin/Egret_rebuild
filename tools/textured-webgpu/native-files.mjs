@@ -84,11 +84,17 @@ function tokens(text){const out=[];let index=0;while(index<text.length){const st
     out.push({kind:'word',value:text.slice(start,index),start,end:index});continue;}index++;out.push({kind:'punctuation',value:char,start,end:index});}
   return out;
 }
-export function literalImports(text){const lexical=tokens(text),result=[];
+// A collector may name further exact private aliases it admits; every other '#' specifier is still refused.
+export function literalImports(text,aliases=[]){const lexical=tokens(text),result=[];
   const admit=token=>{requirePolicy(token?.kind==='string'&&token.value.length>0&&!/[\\\s?%:\0]/.test(token.value),'MODULE_IMPORT_LITERAL');
-    requirePolicy(!token.value.includes('#')||token.value===ALIAS||token.value===MANIFEST_ALIAS,'MODULE_PRIVATE_ALIAS_UNKNOWN',{specifier:token.value});result.push(token.value);};
+    requirePolicy(!token.value.includes('#')||token.value===ALIAS||token.value===MANIFEST_ALIAS||aliases.includes(token.value),'MODULE_PRIVATE_ALIAS_UNKNOWN',{specifier:token.value});result.push(token.value);};
   for(let index=0;index<lexical.length;index++){const token=lexical[index];if(token.kind!=='word')continue;
     if(token.value==='import'){const next=lexical[index+1];requirePolicy(next?.value!=='.','MODULE_IMPORT_META');
+      // A method named import with one plain parameter, `import(name) {` on one line, is a definition, not a load.
+      // A dynamic import cannot be followed by a block on the same line, so every other form is still read or refused.
+      const close=lexical[index+3],body=lexical[index+4];
+      if(next?.value==='('&&lexical[index+2]?.kind==='word'&&close?.value===')'&&body?.value==='{'
+        &&!/[\r\n\u2028\u2029]/.test(text.slice(close.end,body.start)))continue;
       if(next?.value==='('){admit(lexical[index+2]);requirePolicy(lexical[index+3]?.value===')','MODULE_DYNAMIC_IMPORT');}
       else if(next?.kind==='string')admit(next);else{let cursor=index+1;while(cursor<lexical.length&&![';','from'].includes(lexical[cursor].value))cursor++;
         requirePolicy(lexical[cursor]?.value==='from','MODULE_STATIC_IMPORT');admit(lexical[cursor+1]);}}

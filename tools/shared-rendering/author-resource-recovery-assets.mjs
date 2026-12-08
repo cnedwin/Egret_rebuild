@@ -60,7 +60,7 @@ export function authorRecoveryAssets(output) {
     references:{base:[{id:'resource-0',x:24,y:24,key:'resource0'},{id:'resource-1',x:72,y:24,key:'resource1'},
       {id:'mesh',x:136,y:24,rgba:[0,255,255,255]},{id:'atlas',x:200,y:24,key:'atlas'},
       {id:'clip-inside',x:24,y:88,rgba:[0,0,255,255]},{id:'clip-outside',x:64,y:88,rgba:[0,0,0,255]},
-      {id:'transparent-order',x:120,y:88,rgba:[188,0,188,255],tolerance:1},{id:'b1',x:136,y:152,rgba:[255,0,255,255]},
+      {id:'transparent-order',x:120,y:88,rgba:[188,0,188,255],tolerance:1},
       {id:'text-block',x:18,y:212,rgba:[255,255,255,255]},{id:'text-space',x:38,y:212,rgba:[0,0,0,255]},
       {id:'interaction',x:208,y:216,key:'interaction'},{id:'clear',x:248,y:248,rgba:[0,0,0,255]}]},
     independentOracle:'Literal interior colors from authored PNGs and geometry. Linear source-over red 0.5 over opaque blue is (0.5,0,0.5); fixed shared sRGB encoding quantizes to (188,0,188), tolerance 1. Ahem X is the retained geometric block font; text metrics and interior block/space are separate from untested anti-aliasing boundaries.',
