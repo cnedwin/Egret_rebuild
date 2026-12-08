@@ -89,7 +89,7 @@ The first command finds the newest commit on main's first-parent line that chang
 
 Between refreshes the ledgers on main describe an earlier state. The merge checks do not read them as current: they derive the current inventory from the last refresh and the files as they stand. The generator changes only current derived fields and registered additions; unrelated old source rows and all historical objects are retained. Deletions, renames, provenance changes to existing rows and historical/schema changes need a separate reviewed migration. Byte hashing remains exact. Generation does not certify translation quality, source rights or behavior.
 
-For current browser checks, install Playwright and playwright-core **1.62.1** in a separate tool directory and use Windows x64, Node **26.7.0** and installed Edge.
+For current browser checks, install `playwright` and `playwright-core` of the same version, **1.62.1 or newer within 1.x**, in a separate tool directory, and use Windows x64, Node **26.7.0 or newer within 26.x** and installed Edge. These are the minimums that `tools/browser-tool-matrix.json` names: a newer release that does the job may be used, an older release or another major version is refused, and each result records the versions that actually ran. `.node-version` keeps the repository's default Node. Product dependencies stay exactly pinned: the lockfile, `packageManager`, the TypeScript version and the engine's `robust-predicates`.
 
 ```text
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>

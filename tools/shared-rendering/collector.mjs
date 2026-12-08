@@ -9,6 +9,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {collectSharedNativeInputs} from './native-source.mjs';
 import {samePhysicalPath,ownerRelativePath,fingerprintFile,canonicalTextBytes} from '../lib/file-identity.mjs';
+import {checkNodeVersion,checkPlaywrightPackages} from '../lib/tool-versions.mjs';
 
 const root=fs.realpathSync(fileURLToPath(new URL('../..',import.meta.url)));
 const hash=body=>createHash('sha256').update(body).digest('hex');
@@ -100,7 +101,7 @@ function validateManifest(manifest,controls){
 
 export async function main(args){
   const opt=options(args);
-  assert.equal(process.version,'v26.7.0');assert.equal(process.execArgv.length,0);
+  checkNodeVersion();assert.equal(process.execArgv.length,0);
   for(const key of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase()))assert.ok(!process.env[key]);
   const installed=fs.realpathSync(opt['--playwright']),output=path.resolve(opt['--output']);
   assert.ok(!fs.existsSync(output));assert.ok(samePhysicalPath(path.dirname(output),fs.realpathSync(path.dirname(output))));
@@ -108,9 +109,8 @@ export async function main(args){
   const require=createRequire(path.join(installed,'package.json'));
   const core=fs.realpathSync(path.dirname(require.resolve('playwright-core/package.json')));
   const dependencyPins=[{owner:installed,...fingerprintFile(installed,'package.json')},{owner:core,...fingerprintFile(core,'package.json')}];
-  for(const [owner,name] of [[installed,'playwright'],[core,'playwright-core']]){
-    const pkg=JSON.parse(fs.readFileSync(path.join(owner,'package.json')));assert.equal(pkg.name,name);assert.equal(pkg.version,'1.62.1');
-  }
+  // The matrix names the oldest Playwright admitted; the report records the version that ran.
+  const playwrightVersion=checkPlaywrightPackages(...[installed,core].map(owner=>JSON.parse(fs.readFileSync(path.join(owner,'package.json')))));
   const input=collectSharedNativeInputs(root),counts=validateManifest(input.manifest,input.controls);
   const preparedControls=input.controls.map(control=>{
     assert.ok(input.modules.has(control.file),'control changes one served emitted module');
@@ -133,7 +133,7 @@ export async function main(args){
     artifactBytes+=bytes.length;assert.ok(bytes.length<=16*1024*1024&&artifactBytes<=128*1024*1024,'artifact budget');
     fs.writeFileSync(path.join(output,name),bytes,{flag:'wx'});return {name,bytes:bytes.length,sha256:hash(bytes)};
   }
-  const report={schemaVersion:1,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,
+  const report={schemaVersion:1,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,playwright:playwrightVersion,
     launch:{channel:'msedge',headless:true,additionalFlags:[],deviceScaleFactor:1},counts,
     input:save('input-closure.json',input.record),runs:[],controls:[],requests:[],errors:[],cleanupFailures:[],
     limits:['Finite recorded desktop pixel quality only.','No phones, cross-device, physical display, sustained performance or full Spine acceptance.']};

@@ -2,7 +2,7 @@
 
 [English](PROVENANCE.md) | 简体中文
 
-示例、字面夹具、线性测试参考和有限采集器为 AI 辅助独立编写的第一方 Apache-2.0 代码。采集器沿用仓库 `tools/verify-multi-pointer.mjs` 的有限导入读取、不可变快照/服务、固定 Playwright 1.62.1/默认 Edge 启动与清理模式。渲染复用现有共享 WebGPU/WebGL2 宿主，未将渲染器或生产布局算法复制为预期值。
+示例、字面夹具、线性测试参考和有限采集器为 AI 辅助独立编写的第一方 Apache-2.0 代码。采集器沿用仓库 `tools/verify-multi-pointer.mjs` 的有限导入读取、不可变快照/服务、Playwright（1.62.1 或更新的 1.x 版本）/默认 Edge 启动与清理模式。渲染复用现有共享 WebGPU/WebGL2 宿主，未将渲染器或生产布局算法复制为预期值。
 
 示例直接复用以下原始文件，不复制、重新生成或变更授权：
 

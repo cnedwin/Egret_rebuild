@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { authorFontExample } from '../../tools/content/author-font-example.mjs';
 import { fingerprintFile, ownerRelativePath } from '../../tools/lib/file-identity.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const [pw, output, ...extra] = process.argv.slice(2);
 if (!pw || !output || extra.length)
   throw Error('Usage: node examples/text-editing/verify-layers.mjs <playwright-root> <new-output-directory>');
@@ -14,7 +15,8 @@ const root = path.resolve(import.meta.dirname, '../..'),
   out = path.resolve(output);
 assert.ok(out !== root && !out.startsWith(root + path.sep));
 fs.mkdirSync(out);
-assert.equal(JSON.parse(fs.readFileSync(path.join(pw, 'package.json'), 'utf8')).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(pw).version;
 const { chromium } = await import(pathToFileURL(path.join(pw, 'index.mjs')));
 const result = {
   schema: 'egret.ui-layer-browser/1',
@@ -22,7 +24,7 @@ const result = {
   scope:
     'Public UI roots, genuine fonts, native input, popup/modal publication and shared WebGL2/WebGPU. Not physical IME, accessibility, mobile or performance acceptance.',
   reports: [],
-  environment: { node: process.version, playwright: '1.62.1', channel: 'msedge', headless: true }
+  environment: { node: process.version, playwright: playwrightVersion, channel: 'msedge', headless: true }
 };
 const sources = new Map(),
   sourceErrors = [];

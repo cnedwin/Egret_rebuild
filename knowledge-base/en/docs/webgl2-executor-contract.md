@@ -164,7 +164,7 @@ Native qualification records actual attributes, component type/sizes and attachm
 
 ## Reproducing the finite pixel matrix
 
-The explicit standalone entry is `tools/verify-shared-webgl2.mjs`. After preparing the documented pinned toolchain and built packages, run it from the repository root with installed Playwright 1.62.1 and a fresh absolute output directory outside the repository and dependency owners:
+The explicit standalone entry is `tools/verify-shared-webgl2.mjs`. After preparing the documented pinned toolchain and built packages, run it from the repository root with installed Playwright 1.62.1 or newer within 1.x and a fresh absolute output directory outside the repository and dependency owners:
 
     node tools/verify-shared-webgl2.mjs --playwright <absolute-installed-playwright-directory> --channel msedge --output <absolute-fresh-output-directory>
 

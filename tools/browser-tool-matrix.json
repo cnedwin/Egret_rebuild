@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
-  "node": "26.7.0",
-  "playwright": "1.62.1",
+  "schemaVersion": 2,
+  "nodeMinimum": "26.7.0",
+  "playwrightMinimum": "1.62.1",
   "platform": "win32",
   "architecture": "x64",
   "channel": "msedge",

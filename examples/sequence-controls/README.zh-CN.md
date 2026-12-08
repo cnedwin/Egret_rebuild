@@ -15,7 +15,7 @@ node tools/serve-example.mjs
 
 A 以速率 1 播放两次；B 以速率 2 无限循环。四帧时长均为精确的 0.25 秒。标记按 zero@0、half@0.5、halfAgain@0.5、end@1 的顺序定义。采集器使用 [fixture.mjs](fixture.mjs) 独立写定的 11 阶段字面表，包含暂停 B、将 A 改为速率 2、A 在黄色终帧完成，以及 B 静默向后跳转并继续。逐行比较完整事件记录、状态与采样字段，检查两个实例的不透明 RGBA、背景、覆盖层和裁剪边界。保留初始共享帧，在两个实例前进后回放，检查整帧字节完全恢复且时钟与事件不变。独立的监听器抛错和目标已释放场景检查另一实例继续推进及有限诊断。两帧十进制片段还检查五个相邻 binary64 边界字面值及向前补发。
 
-使用已安装的 Playwright 1.62.1 和默认 Edge 进行有限真实浏览器采集：
+使用已安装的 Playwright（1.62.1 或更新的 1.x 版本）和默认 Edge 进行有限真实浏览器采集：
 
 ```text
 node examples/sequence-controls/verify.mjs --playwright ABSOLUTE_PLAYWRIGHT_PACKAGE --output NEW_ABSOLUTE_DIRECTORY_OUTSIDE_REPOSITORY

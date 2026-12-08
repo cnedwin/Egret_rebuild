@@ -17,6 +17,7 @@ import {
 } from '../../tools/lib/file-identity.mjs';
 import { cases, assets, sourceReferences } from './fixture.mjs';
 import { localPackage } from '../../tools/lib/local-package.mjs';
+import { PLAYWRIGHT_RULE, readPlaywright } from '../../tools/lib/tool-versions.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const args = new Map();
@@ -24,7 +25,11 @@ for (let i = 2; i < process.argv.length; i += 2) {
   const k = process.argv[i],
     v = process.argv[i + 1];
   if (!['--playwright', '--output'].includes(k) || args.has(k) || !v || v.startsWith('--'))
-    throw Error('Use --playwright <installed 1.62.1 package> --output <new absolute directory outside repository>');
+    throw Error(
+      'Use --playwright <installed Playwright ' +
+        PLAYWRIGHT_RULE +
+        '> --output <new absolute directory outside repository>'
+    );
   args.set(k, v);
 }
 assert.equal(args.size, 2);
@@ -37,7 +42,8 @@ function directory(value) {
 }
 directory(root);
 const pw = directory(args.get('--playwright'));
-assert.equal(JSON.parse(fs.readFileSync(path.join(pw, 'package.json'))).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(pw).version;
 physicalPathKey(args.get('--output'));
 const output = path.resolve(args.get('--output'));
 directory(path.dirname(output));
@@ -310,7 +316,7 @@ const report = {
     os: os.type(),
     release: os.release(),
     platform: process.platform,
-    playwright: '1.62.1',
+    playwright: playwrightVersion,
     channel: 'msedge',
     headless: true,
     extraFlags: [],

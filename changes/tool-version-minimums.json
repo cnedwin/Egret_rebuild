@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Verification tools take a minimum Node and Playwright instead of an exact one",
+    "body": "Browser checks and example collectors now accept Node 26.7.0 or newer within 26.x and Playwright 1.62.1 or newer within 1.x, with playwright and playwright-core of the same version. An older release or another major version is refused with the minimum named. tools/browser-tool-matrix.json states the minimums and one helper, tools/lib/tool-versions.mjs, applies them. Each new report records the Node and Playwright that actually ran; earlier records are left as they were. The lockfile, packageManager, TypeScript and robust-predicates stay exactly pinned."
+  },
+  "zh": {
+    "title": "验证工具改为要求最低版本的 Node 与 Playwright，不再要求精确版本",
+    "body": "浏览器检查和示例采集器现在接受 Node 26.7.0 或更新的 26.x 版本，以及 Playwright 1.62.1 或更新的 1.x 版本，且 playwright 与 playwright-core 版本相同。更旧的版本或其他主版本会被拒绝，并说明最低版本。tools/browser-tool-matrix.json 写明最低版本，统一由 tools/lib/tool-versions.mjs 执行。每份新报告记录实际运行的 Node 与 Playwright 版本；以往记录保持原样。锁文件、packageManager、TypeScript 与 robust-predicates 仍精确固定。"
+  }
+}

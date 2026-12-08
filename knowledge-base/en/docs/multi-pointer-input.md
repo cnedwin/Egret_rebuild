@@ -55,7 +55,7 @@ The focused regression passes 176 tests: 41 runtime, 13 Engine, 24 controlled br
 
 Earlier collection attempts failed on partial-release assumptions; those failures remain separate from the corrected run. This Edge build removes the supplied contact IDs for nonempty CDP touchEnd; the collector records that version restriction. A runner attempt also stopped before browser launch because the native TypeScript package lacks the older AST API. The final runner uses the existing bounded literal reader; tooling failures are not product passes.
 
-To reproduce after a complete pinned build, use an installed Playwright 1.62.1 module and local Microsoft Edge. The output parent must exist; output must be a new absolute directory outside the checkout:
+To reproduce after a complete pinned build, use an installed Playwright module, 1.62.1 or newer within 1.x, and local Microsoft Edge. The output parent must exist; output must be a new absolute directory outside the checkout:
 
 ~~~text
 node tools/verify-multi-pointer.mjs --playwright <absolute-playwright-module-directory> --output <new-absolute-output-directory>

@@ -55,7 +55,7 @@ button.on(input.events.tap, () => start());
 
 较早采集尝试因部分抬指假设而失败，与修正后的执行分别保留。此 Edge 版本的非空 CDP touchEnd 移除指定 ID 的触点，采集器明确记录此版本限制。另一次入口尝试因原生 TypeScript 包不提供旧 AST API，在启动浏览器前停止。最终入口使用已有的有界字面量读取器，工具失败均不计为产品通过。
 
-完整固定环境构建后，使用已安装的 Playwright 1.62.1 模块与本机 Microsoft Edge 复现。输出父目录须存在，输出本身须为仓库外全新的绝对目录：
+完整固定环境构建后，使用已安装的 Playwright 模块（1.62.1 或更新的 1.x 版本）与本机 Microsoft Edge 复现。输出父目录须存在，输出本身须为仓库外全新的绝对目录：
 
 ~~~text
 node tools/verify-multi-pointer.mjs --playwright <Playwright模块绝对目录> --output <全新输出绝对目录>

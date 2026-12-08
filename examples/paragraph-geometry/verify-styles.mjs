@@ -6,17 +6,19 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { fingerprintFile, ownerRelativePath } from '../../tools/lib/file-identity.mjs';
+import { checkNodeVersion, readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const [playwrightRoot, output, ...extra] = process.argv.slice(2);
 if (!playwrightRoot || !output || extra.length)
   throw Error('Usage: node examples/paragraph-geometry/verify-styles.mjs <playwright-root> <new-output-directory>');
-assert.equal(JSON.parse(fs.readFileSync(path.join(playwrightRoot, 'package.json'), 'utf8')).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(playwrightRoot).version;
 const { chromium } = await import(pathToFileURL(path.join(playwrightRoot, 'index.mjs'))),
   root = path.resolve(import.meta.dirname, '../..'),
   out = path.resolve(output);
 fs.mkdirSync(out);
 const sources = new Map(),
   reports = [];
-assert.equal(process.version, 'v26.7.0');
+checkNodeVersion();
 const result = {
   schema: 'egret.paragraph-styled-runs-browser/1',
   startedUtc: new Date().toISOString(),
@@ -24,7 +26,7 @@ const result = {
     'Actual optional native geometry and shared-rendered managed UI; no independent font/ink, physical-phone, IME or performance qualification.',
   environment: {
     node: process.version,
-    playwright: '1.62.1',
+    playwright: playwrightVersion,
     channel: 'msedge',
     headless: true,
     extraFlags: [],

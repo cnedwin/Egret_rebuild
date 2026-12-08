@@ -26,7 +26,7 @@ CPU 快照保留轨道、选中皮肤、速率、经过时间、tick 标识和�
 
 可选收集器 examples/spine-reset/verify-recovery.mjs 使用同一套原创双版本几何素材、真实公共 SDK、PNG 传输与共享 Host，仅在 Host 启动前安装已评审的 owned-requestDevice 观察器，原样转发调用／Promise、观察真实 lost Promise，在 Host 关闭与排空后完整恢复描述符。WebGL2 在自己的画布调用 WEBGL_lose_context，并确认可信丢失／恢复事件。每个 backend 四轮丢失覆盖借用活动非零状态、已就绪未提交候选、自有活动非零状态、CPU 已发布但未原生提交；另检查显式继续、取消、共享消费者与持有就绪上传时关闭。每幅图像使用五个固定像素点、单通道容差 1；快照／计数与像素证据分别记录。
 
-使用 Node 26.7.0、Playwright 1.62.1、pngjs 7.0.0，以及默认有界面 msedge，不加额外启动参数：
+使用 Node 26.7.0 或更新的 26.x 版本、Playwright 1.62.1 或更新的 1.x 版本、pngjs 7.0.0，以及默认有界面 msedge，不加额外启动参数：
 
 ~~~text
 node examples/spine-reset/verify-recovery.mjs <absolute-playwright-index.mjs> <fresh-absolute-external-output>

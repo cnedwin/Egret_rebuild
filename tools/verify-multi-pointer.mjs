@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { canonicalTextBytes, fingerprintFile, logicalPath, ownerRelativePath, physicalPathKey, samePhysicalPath } from './lib/file-identity.mjs';
+import { readPlaywright } from './lib/tool-versions.mjs';
 
 const root=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const args=new Map(),named=new Set(['--playwright','--output']);
@@ -33,7 +34,8 @@ if(inside)throw new TypeError('Output must be outside the repository.');
 if(fs.readdirSync(parent).some(name=>process.platform==='win32'?name.toLowerCase()===path.basename(output).toLowerCase():name===path.basename(output)))throw new TypeError('Output already exists; evidence is never overwritten.');
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const pwManifest=fingerprintFile(pw,'package.json');
-assert.equal(JSON.parse(fs.readFileSync(path.join(pw,'package.json'),'utf8')).version,'1.62.1','Installed Playwright must be 1.62.1.');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion=readPlaywright(pw).version;
 const pwEntry=fingerprintFile(pw,'index.mjs');
 const html='examples/multi-pointer/index.html',main='examples/multi-pointer/main.mjs';
 const aliases={
@@ -166,7 +168,7 @@ function writeCopy(owner,row){
 for(const row of files.values())writeCopy(snapshot,row);
 for(const row of sources.values())writeCopy(sourceSnapshot,row);
 const report={format:'egret.multi-pointer-browser/1',status:'RUNNING',startedAt:new Date().toISOString(),collector,
- environment:{node:process.version,platform:process.platform,architecture:process.arch,playwright:'1.62.1',channel:'msedge',headless:true,extraFlags:[],physicalDevice:false,input:'Playwright mouse and CDP touch injection; not physical fingers',viewport:{width:900,height:850},deviceScaleFactor:2},
+ environment:{node:process.version,platform:process.platform,architecture:process.arch,playwright:playwrightVersion,channel:'msedge',headless:true,extraFlags:[],physicalDevice:false,input:'Playwright mouse and CDP touch injection; not physical fingers',viewport:{width:900,height:850},deviceScaleFactor:2},
  toolDependencies:{playwright:[pwManifest,pwEntry]},
  protocolQualification:{scope:'Observed browser version only; CDP injection does not qualify physical-device touch.',
  source:'https://chromium.googlesource.com/chromium/src/+/refs/heads/main/content/browser/devtools/protocol/input_handler.cc',

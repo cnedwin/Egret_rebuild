@@ -44,7 +44,7 @@ panel.renderEffect = undefined;
 
 [验证摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/paragraph-panel/effects-verification-summary.json) 记录 82 项通过的有界原生／UI 检查：两后端、DPR 1 和 3、独立程序化像素参考（每通道允许误差最大 4）、嵌套效果、变换遮罩、裁剪、暂存上传、取消、热复用、实际原生恢复、清理及既有 UI 替换。参考由矩形、遮罩象限和规定方框卷积独立计算，不以两个后端互相一致代替参考；运行前后核对实际源输入散列。先前失败与通过记录分开保留。
 
-完成普通构建后运行 `node examples/paragraph-panel/verify-effects.mjs <playwright-1.62.1-root> <new-output-directory>`。使用默认无头 Edge，不增加额外启动参数，保存原始像素、截图及源身份。公开行为测试加入普通测试套件；独立评审、完整源码／类型／发布／双语门禁及受保护 CI 仍是单独的交付条件。
+完成普通构建后，使用 Playwright 1.62.1 或更新的 1.x 版本运行 `node examples/paragraph-panel/verify-effects.mjs <playwright-root> <new-output-directory>`。使用默认无头 Edge，不增加额外启动参数，保存原始像素、截图及源身份。公开行为测试加入普通测试套件；独立评审、完整源码／类型／发布／双语门禁及受保护 CI 仍是单独的交付条件。
 
 本项不关闭完整 M3.4／M4、完整主题控件、IME、无障碍、手机／原生／小游戏支持或性能资格。M1.2 仍为 10.3 ms，对应目标 8 ms。效果代码、程序化遮罩、着色器及数学参考为独立编写的第一方 Apache-2.0 实现；既有已注明来源的段落／字体依赖原样复用。
 

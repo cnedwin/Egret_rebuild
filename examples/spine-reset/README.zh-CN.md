@@ -14,10 +14,10 @@
 
 阅读[固定 CPU RESET 契约](../../knowledge-base/Cns/docs/spine-reset-slot.md)。主动持有 upload 时不要等待 Host idle，应先销毁或提交 upload。真实上传就绪/代次、CPU 提交、submit 和完成彼此独立。原生 submit 可能在发出绘制后抛错，因此本例不承诺 GPU 原子回滚或恢复。
 
-复现有限原生检查：
+使用 Playwright 1.62.1 或更新的 1.x 版本复现有限原生检查：
 
 ~~~text
-node examples/spine-reset/verify.mjs <Playwright-1.62.1-index.mjs绝对路径> <仓库外新的输出目录绝对路径>
+node examples/spine-reset/verify.mjs <Playwright-index.mjs绝对路径> <仓库外新的输出目录绝对路径>
 ~~~
 
 收集器使用默认有界面 Edge，无额外参数或原生拦截，真实传输及两种后端。保留实际执行输入的精确指纹、未修改 RGBA/PNG 和关闭观察。五个字面量点区分角色和背景，允许每通道一个码值误差。便携结果见 [verification-summary.json](verification-summary.json)；原始执行与独立审查、完整 CI、发布分别记录。

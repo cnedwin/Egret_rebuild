@@ -17,6 +17,7 @@ import {
   samePhysicalPath
 } from '../../tools/lib/file-identity.mjs';
 import { localPackage } from '../../tools/lib/local-package.mjs';
+import { PLAYWRIGHT_RULE, checkNodeVersion, checkPlaywrightPackages } from '../../tools/lib/tool-versions.mjs';
 import { schedule, expectedEvent, colors, fixedPixels, decimalLiterals } from './fixture.mjs';
 import { authorSequenceExample } from './author.mjs';
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -25,11 +26,15 @@ for (let i = 2; i < process.argv.length; i += 2) {
   const k = process.argv[i],
     v = process.argv[i + 1];
   if (!['--playwright', '--output'].includes(k) || args.has(k) || !v || v.startsWith('--'))
-    throw Error('Use --playwright <installed 1.62.1 package> --output <new absolute directory outside repository>');
+    throw Error(
+      'Use --playwright <installed Playwright ' +
+        PLAYWRIGHT_RULE +
+        '> --output <new absolute directory outside repository>'
+    );
   args.set(k, v);
 }
 assert.equal(args.size, 2);
-assert.equal(process.version, 'v26.7.0');
+checkNodeVersion();
 assert.deepEqual(process.execArgv, []);
 for (const [k, v] of Object.entries(process.env))
   if (/^(NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|NODE_TEST_WORKER_ID)$/i.test(k))
@@ -47,13 +52,14 @@ const pw = directory(args.get('--playwright')),
     path.dirname(createRequire(pathToFileURL(path.join(pw, 'index.mjs'))).resolve('playwright-core/package.json'))
   );
 const toolkit = [];
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = checkPlaywrightPackages(
+  ...[pw, core].map(owner => JSON.parse(fs.readFileSync(path.join(owner, 'package.json'))))
+);
 for (const [owner, name] of [
   [pw, 'playwright'],
   [core, 'playwright-core']
 ]) {
-  const p = JSON.parse(fs.readFileSync(path.join(owner, 'package.json')));
-  assert.equal(p.name, name);
-  assert.equal(p.version, '1.62.1');
   toolkit.push({ name, owner, files: ['package.json', 'index.mjs'].map(f => fingerprintFile(owner, f)) });
 }
 physicalPathKey(args.get('--output'));
@@ -448,7 +454,7 @@ const report = {
     os: os.type(),
     release: os.release(),
     platform: process.platform,
-    playwright: '1.62.1',
+    playwright: playwrightVersion,
     channel: 'msedge',
     headless: true,
     extraFlags: [],

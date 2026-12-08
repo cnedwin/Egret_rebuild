@@ -16,7 +16,7 @@
 
 只读段落不实现编辑、选择或原生输入法。所选后端已集成最终行 L1／L2，并完成有限[原生／浏览器验证](../../knowledge-base/Cns/docs/paragraph-line-bidi.md)。本示例不能证明完整 Unicode 正确性、未列出文字/字体的覆盖、GPU 计时、物理内存、移动设备表现或剩余 M3/M4 验收。浏览器观察与受控生命周期测试应分别记录。
 
-构建后，使用已安装的 Playwright 1.62.1 和 Edge，执行 `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>`，可一次运行两个后端的完整行为检查。[实际观察记录](../../verification/paragraph-sdk/verification.json)将有限功能结果与性能、手机、IME 和独立字形／墨迹验收区分。
+构建后，使用已安装的 Playwright（1.62.1 或更新的 1.x 版本）和 Edge，执行 `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>`，可一次运行两个后端的完整行为检查。[实际观察记录](../../verification/paragraph-sdk/verification.json)将有限功能结果与性能、手机、IME 和独立字形／墨迹验收区分。
 
 ## 段落布局控制
 
@@ -36,6 +36,6 @@ Align 按左／居中／右／start／end／两端顺序切换普通段落和虚
 
 ## 字体资源
 
-构建后运行 node tools/content/author-font-example.mjs，将输出的 configPath 作为 ?fontConfig=<configPath>&backend=webgl2（或 webgpu）附到示例 URL。新增按钮替换文章字体，列表保留自己的代际；失败、取消或被更新替代的请求保留已提交 UI，未使用字体集合会退役。运行 node examples/paragraph-panel/verify-fonts.mjs <playwright-1.62.1-root> <new-output-directory> 验证。参见[字体所有权与限制](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/font-resource-generations.md)。
+构建后运行 node tools/content/author-font-example.mjs，将输出的 configPath 作为 ?fontConfig=<configPath>&backend=webgl2（或 webgpu）附到示例 URL。新增按钮替换文章字体，列表保留自己的代际；失败、取消或被更新替代的请求保留已提交 UI，未使用字体集合会退役。使用 Playwright 1.62.1 或更新的 1.x 版本运行 node examples/paragraph-panel/verify-fonts.mjs <playwright-root> <new-output-directory> 验证。参见[字体所有权与限制](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/font-resource-generations.md)。
 
 装备样式范围使用该次 UI 修订已捕获的字体组。所选组包含 Noto Sans CJK SC 时保留命名选择，否则使用该组已注册的 fallback 栈。同一字体以另一个别名注册，不等于旧名字也已注册。未注册字体请求仍被拒绝，失败候选保留已提交内容；默认／固定字体夹具、Provider 准入、字体及既有字节限制不变。 真机复现及边界见 [Android 组件记录](../../knowledge-base/Cns/docs/android-device-validation.md)。

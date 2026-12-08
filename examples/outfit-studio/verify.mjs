@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { createStudioServer } from './serve.mjs';
 import { openStudioProject } from './project.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 
 const [playwright, output] = process.argv.slice(2);
 if (!playwright || !output || !path.isAbsolute(playwright) || !path.isAbsolute(output)) {
@@ -18,8 +19,8 @@ if (!playwright || !output || !path.isAbsolute(playwright) || !path.isAbsolute(o
 await fs.mkdir(output);
 const require = createRequire(import.meta.url);
 const { chromium } = require(playwright);
-const { version: playwrightVersion } = require(path.join(playwright, 'package.json'));
-assert.equal(playwrightVersion, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const { version: playwrightVersion } = readPlaywright(playwright);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const save = (file, value) =>
   fs.writeFile(path.join(output, file), JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });

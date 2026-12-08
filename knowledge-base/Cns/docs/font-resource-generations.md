@@ -51,7 +51,7 @@ await set.closed;
 
 ## 验证与边界
 
-先构建，再运行 node tools/content/author-font-example.mjs，将输出的 configPath 作为 fontConfig 附到 paragraph-panel URL。运行 node examples/paragraph-panel/verify-fonts.mjs <playwright-1.62.1-root> <new-output-directory> 可执行真实 Edge WebGL2／WebGPU 检查。采集器记录实际提供的输入身份、输出散列、反复替换、传输失败、取消、更新替代及清理。原生单元测试将真实字体的排版／栅格与保留的固定 Provider 对照；这是接入参考，不是独立字体算法参考。
+先构建，再运行 node tools/content/author-font-example.mjs，将输出的 configPath 作为 fontConfig 附到 paragraph-panel URL。使用 Playwright 1.62.1 或更新的 1.x 版本运行 node examples/paragraph-panel/verify-fonts.mjs <playwright-root> <new-output-directory>，可执行真实 Edge WebGL2／WebGPU 检查。采集器记录实际提供的输入身份、输出散列、反复替换、传输失败、取消、更新替代及清理。原生单元测试将真实字体的排版／栅格与保留的固定 Provider 对照；这是接入参考，不是独立字体算法参考。
 
 [验证摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/paragraph-panel/font-verification-summary.json) 将早期原生分配失败、修复和通过结果分别记录。较早摘要仍属于桌面证据。[2026-11-06 Android 组件报告](android-device-validation.md)单独记录有限手机观测及装备／字体接入修正。完整手机、IME、无障碍、文字／字体集合、物理内存和性能验收保持 OPEN。M1.2 的 10.3 ms 对 8 ms 目标仍未完成，M2.1 和 M3.2 的其他工作继续保留。
 

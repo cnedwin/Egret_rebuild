@@ -89,7 +89,7 @@ AI 辅助贡献注明实际范围、资料与作者复核。保留参考出处�
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-playwright-module> --output <private-output-directory>
 ```
 
-使用已接受的固定依赖，浏览器默认启动且不附加 flags。沿用未变构建的已有证据时须明确比对身份；合并候选仍须重新通过完整集成 prepush。
+验证工具至少使用 `tools/browser-tool-matrix.json` 所列的 Node 与 Playwright 版本，且主版本相同；能完成任务的更新版本也可使用，每份记录写明实际运行的版本。产品依赖（锁文件、`packageManager`、TypeScript 与引擎的 `robust-predicates`）仍精确固定。浏览器默认启动且不附加 flags。沿用未变构建的已有证据时须明确比对身份；合并候选仍须重新通过完整集成 prepush。
 
 发现与登记路径在 Windows 按大小写不敏感方式排除私有执行、依赖及生成目录，清单不能覆盖排除规则。普通公开 AGENTS 文件仍有效；只有两个封存的 Three r186 研究构建精确路径／哈希保留既定例外。
 

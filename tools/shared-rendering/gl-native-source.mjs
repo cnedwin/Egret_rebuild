@@ -24,7 +24,7 @@ const MANIFEST='tools/shared-rendering/native-cases.json';
 const CONTROLS='tools/shared-rendering/native-controls.json';
 const TOOL_INPUTS=['tools/verify-shared-webgpu.mjs','tools/shared-rendering/collector.mjs',
   'tools/shared-rendering/native-source.mjs','tools/shared-rendering/oracle.mjs','tools/shared-rendering/check-native-cases.mjs',
-  'tools/lib/file-identity.mjs','tools/textured-webgpu/native-files.mjs',
+  'tools/lib/file-identity.mjs','tools/lib/tool-versions.mjs','tools/browser-tool-matrix.json','tools/textured-webgpu/native-files.mjs',
   'tools/verify-shared-webgl2.mjs','tools/shared-rendering/gl-collector.mjs','tools/shared-rendering/gl-native-source.mjs'];
 const hash=body=>createHash('sha256').update(body).digest('hex');
 const exact=(a,b)=>assert.deepEqual(a,b);
