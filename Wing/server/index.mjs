@@ -249,8 +249,8 @@ export async function createWingServer(options = {}) {
   useEngineVersions(engines);
   /** The folder of the engine the game in `dir` runs on, for its exports. */
   const engineDirOf = dir => engines.resolveProject(dir).dir;
-  /** The release a creator chose for a game and Wing is still downloading: the latest choice of each game. */
-  const pendingEngine = new Map();
+  /** Each game's latest pending engine selection or its failure, until the creator makes another selection. */
+  const engineSelections = new Map();
 
   /** What a game's engine is, as the workbench shows it. */
   function engineOf(dir) {
@@ -1146,6 +1146,7 @@ export async function createWingServer(options = {}) {
         }
         try {
           const { catalog, trashed } = workspace.deleteUserProject(projectId);
+          engineSelections.delete(projectId);
           broadcast('project-created', { deletedId: projectId });
           sendJson(res, 200, {
             deletedId: projectId,
@@ -1190,7 +1191,8 @@ export async function createWingServer(options = {}) {
           if (resolved)
             choice = engineChoiceOf(JSON.parse(fs.readFileSync(path.join(resolved.dir, 'wing.project.json'), 'utf8')));
         } catch {}
-        const pending = pendingEngine.get(projectId) ?? null;
+        const selection = engineSelections.get(projectId);
+        const pending = selection && !selection.error ? selection.version : null;
         const { releases, list } = await engines.releases({
           refresh: parsedUrl.searchParams.get('refresh') === '1',
           also: [choice, pending]
@@ -1204,7 +1206,14 @@ export async function createWingServer(options = {}) {
           releases,
           list,
           project: resolved
-            ? { id: projectId, isTemplate: Boolean(resolved.isTemplate), choice, engine, pending }
+            ? {
+                id: projectId,
+                isTemplate: Boolean(resolved.isTemplate),
+                choice,
+                engine,
+                pending,
+                selectionError: selection?.error ? selection : null
+              }
             : null,
           jobs: engines.snapshot()
         });
@@ -1264,22 +1273,29 @@ export async function createWingServer(options = {}) {
             ...extra
           });
         if (!isRelease(wanted) || engines.readyRecord(wanted)) {
-          pendingEngine.delete(target.id);
+          engineSelections.delete(target.id);
           setEngineChoice(target.id, target.dir, wanted);
           reply(200, { state: 'ready', engine: engineOf(target.dir) });
           return;
         }
-        pendingEngine.set(target.id, wanted);
-        engines.prepare(wanted).then(
-          () => {
-            if (pendingEngine.get(target.id) !== wanted) return;
-            pendingEngine.delete(target.id);
+        const selection = { version: wanted };
+        engineSelections.set(target.id, selection);
+        void engines
+          .prepare(wanted)
+          .then(record => {
+            if (engineSelections.get(target.id) !== selection) return;
+            if (workspace.resolveProject(target.id)?.dir !== target.dir) {
+              engineSelections.delete(target.id);
+              return;
+            }
+            const compatibility = compatibilityOf(wanted, record);
+            if (!compatibility.compatible) throw new Error(compatibility.reason);
             setEngineChoice(target.id, target.dir, wanted);
-          },
-          () => {
-            if (pendingEngine.get(target.id) === wanted) pendingEngine.delete(target.id);
-          }
-        );
+            engineSelections.delete(target.id);
+          })
+          .catch(error => {
+            if (engineSelections.get(target.id) === selection) selection.error = error?.message || String(error);
+          });
         reply(202, { state: 'preparing', pending: wanted, engine: engineOf(target.dir), jobs: engines.snapshot() });
         return;
       }

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Wing checks engine downloads before switching",
+    "body": "Wing requires a recorded checksum for each downloaded engine package. A project keeps its engine when a downloaded release proves incompatible, and Studio edits use the same engine as the source game. The engine menu can pin the version the game is already following."
+  },
+  "zh": {
+    "title": "Wing 切换引擎前校验下载包",
+    "body": "Wing 要求每个引擎下载包都有记录可核对的校验值。下载后发现不兼容时，项目保留原有引擎。Studio 编辑沿用源游戏的引擎，版本菜单也可以固定游戏当前跟随的版本。"
+  }
+}
