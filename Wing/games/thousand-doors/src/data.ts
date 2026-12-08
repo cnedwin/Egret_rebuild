@@ -22,6 +22,8 @@ export interface CraftRow extends Named {effect:'gateHp'|'damage'|'aimLength'|'w
 interface Named {id:string;zh:string;en:string}
 export interface TubeRow extends Named {
   inkPattern?:string;
+  /** A shorter English name for the rack, where the full one needs more than two short lines. */
+  enShort?:string;
   slot:string; damage:number; children:number; childAngle?:number; childDamageScale?:number;
   blastRadius?:number; seekRadius?:number; turnDegrees?:number; pierceTargets?:number;
   bouncesPerBead?:number; maxBeads?:number; returns?:number; echoDelay?:number;
@@ -192,4 +194,12 @@ export function countWord(n:number,language:'zh'|'en'):string {
   if(n<10) return digit(n);
   const tens=Math.floor(n/10);
   return (tens===1?'':digit(tens))+'十'+(n%10?digit(n%10):'');
+}
+
+/** `wing.text` for a count. English says one thing in the singular: a `strings` row
+ * may carry `enOne`, used when `{n}` is 1 ("1 coin", "1 shot left"). */
+export function countText(wing:WingContext,id:string,params:Record<string,string|number>):string {
+  if(wing.language!=='en' || Number(params.n)!==1) return wing.text(id,params);
+  const one=gameRows<{id:string;enOne?:string}>(wing,'strings').find(row=>row.id===id)?.enOne;
+  return one?one.replace(/\{(\w+)\}/g,(whole,key:string)=>params[key]===undefined?whole:String(params[key])):wing.text(id,params);
 }

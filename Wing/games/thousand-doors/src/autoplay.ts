@@ -4,7 +4,7 @@ import { content } from './data.ts';
 import { chooseShotAngle, corridorAimAngle, enemyPoint, trajectoryInfo } from './rules.ts';
 import { keeperSlip, keeperTube } from './keeper-policy.ts';
 import { state } from './state.ts';
-import { nextPrice, rankOf } from './workshop.ts';
+import { rankOf, shortfall } from './workshop.ts';
 import { battleControls } from './scenes/level.ts';
 import { activateBooth, selectDraftCard } from './scenes/screens.ts';
 import { shopBrowse, shopConfirm, shopDepart } from './scenes/workshop.ts';
@@ -62,8 +62,8 @@ function shopFromLedger() {
     const {kind,item:id,rank}=orders[shopStep];
     const owned=rankOf(kind,id)>=rank;
     const equipped=kind==='craft' || (kind==='hero'?state.selectedHero:state.selectedArena)===id;
-    const price=nextPrice(kind,id);
-    if((owned && equipped) || (!owned && (price===null || state.wallet<price))) {
+    // The counter's own test: the price and any opening permits it must leave in the purse.
+    if((owned && equipped) || (!owned && shortfall(kind,id)!==0)) {
       shopStep++;counterOpen=false;continue;
     }
     if(counterOpen) shopConfirm();

@@ -75,6 +75,16 @@ for (const slot of images) {
     assert.notEqual(slot.id, 'icon', '店标须为 PNG');
     assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', slot.id);
     assert.equal(bytes.subarray(-2).toString('hex'), 'ffd9', slot.id);
+    // Its size is in the first start-of-frame segment (SOF0 baseline or SOF2 progressive).
+    let at = 2,
+      size = null;
+    while (at + 9 < bytes.length && !size) {
+      assert.equal(bytes[at], 0xff, slot.id + ' JPEG 段');
+      const marker = bytes[at + 1];
+      if (marker === 0xc0 || marker === 0xc2) size = [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+      at += 2 + bytes.readUInt16BE(at + 2);
+    }
+    assert.ok(size && size[0] > 0 && size[1] > 0, slot.id + ' JPEG 尺寸');
     continue;
   }
   assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', slot.id);

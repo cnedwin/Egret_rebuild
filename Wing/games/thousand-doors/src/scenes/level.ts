@@ -3,10 +3,10 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { PlayButton, Sprite } from '@egret/2d';
 import { beginPlay, enemyPoint, fireEncore, fireShot, trajectoryInfo, initializeFront, nudgeAim, selectTube, setAim } from '../rules.ts';
-import { gameRows, countWord,feel, content } from '../data.ts';
+import { gameRows, countText, countWord,feel, content } from '../data.ts';
 import { state } from '../state.ts';
 import { keeperLine, speakKeeper, music, sound } from '../audio.ts';
-import { save, resume } from '../persistence.ts';
+import { save, resume, unfinishedSave } from '../persistence.ts';
 import { cartouche, drawStreet, label } from './street.ts';
 import { makeStreetPhysics } from './physics.ts';
 import { makeFightView } from './fight-view.ts';
@@ -45,7 +45,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   let disposed=false;
 
   const resumed=front && state.phase!=='front';
-  const savedAtGate=front && !resumed && !w.autoplay && !!w.progress.load('auto');
+  const savedAtGate=front && !resumed && !w.autoplay && unfinishedSave(w);
   const continueAtGate=()=>{transitioning=true;dispose();resume(game,w);};
   if(front && !resumed) {
     const motto=gameRows<{id:string;goalZh:string;goalEn:string}>(w,'strings').find(row=>row.id==='start')!;
@@ -69,7 +69,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   const angleValue=()=>Math.round(state.aimAngle)+'°';
   const angleCaption=()=>wording.angle.replace('{n}',angleValue());
   readScene(w,()=>[w.text('wave',{n:state.wave}),content.waves[state.wave-1][w.language],w.text('turn',{n:state.turn}),w.text('gateHp',{n:state.hp}),
-    w.text('shotsLeft',{n:state.ammo}),angleCaption(),helper.text].join(' · '));
+    countText(w,'shotsLeft',{n:state.ammo}),angleCaption(),helper.text].join(' · '));
   function visitWorkshop() {
     if (!front || transitioning) return;
     transitioning=true; dispose(); sound(game,'click'); void w.scenes.goto('workshop');

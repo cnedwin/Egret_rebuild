@@ -2,7 +2,7 @@ import { mountPrint } from './prints.ts';
 import { formationAtRest } from '../formation-sight.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { feel, content, type Point } from '../data.ts';
+import { countText, feel, content, type Point } from '../data.ts';
 import { enemyPoint, trajectoryInfo } from '../rules.ts';
 import { state, type Projectile } from '../state.ts';
 import { aimLength } from '../workshop.ts';
@@ -14,6 +14,7 @@ import { makeCorridorView } from './corridor-view.ts';
 import { hangWaveCord, makeEnemySigns, markEnemy } from './enemy-signs.ts';
 import { makeLaneLights } from './lane-lights.ts';
 import { tubeName } from './tube-rack.ts';
+import { uiFont } from './street.ts';
 import { beadsForFlight, showWeaponMark, trailInk, type WeaponMark } from './tube-effects.ts';
 
 const gold = 0xffcb74, ivory = 0xffedc4, ink = 0x181a26;
@@ -59,9 +60,9 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   g.lineStyle(1, 0xbb8245, .72).beginFill(ink, .94).drawRoundRect(17, 102, 416, 43, 9).endFill();
   for (const x of [148, 301]) g.lineStyle(1, gold, .3).moveTo(x, 113).lineTo(x, 134);
   w.slot2d('ui-hp',{x:173,y:124,width:23,height:23,layer:status,role:'gate-health'});
-  const wave = game.text('', {x: 82, y: 124, size: 19, bold: true, color: gold, align: 'center', baseline: 'middle', layer: status});
-  const hp = game.text('', {x: 237, y: 124, size: 19, bold: true, color: ivory, align: 'center', baseline: 'middle', layer: status});
-  const ammo = game.text('', {x: 365, y: 124, size: 18, color: ivory, align: 'center', baseline: 'middle', layer: status});
+  const wave = game.text('', {x: 82, y: 124, size: 19, bold: true, color: gold, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
+  const hp = game.text('', {x: 237, y: 124, size: 19, bold: true, color: ivory, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
+  const ammo = game.text('', {x: 365, y: 124, size: 18, color: ivory, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
 
   // The gate line sits at the real breach row. Leave the top and the middle of the lane clear.
   const gateY = rules.rowY + rules.gateRow * rules.rowPitch;
@@ -70,11 +71,11 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     for (let x = arena.left + 4; x < arena.right - 7; x += 19) v.moveTo(x, gateY).lineTo(x+8, gateY);
   });
   const threshold = game.sprite(v => {
-    v.beginFill(ink,.86).lineStyle(1,0xbb765a,.72).drawRoundRect(-41,-13,82,26,5).endFill();
+    v.beginFill(ink,.86).lineStyle(1,0xbb765a,.72).drawRoundRect(-47,-13,94,26,5).endFill();
   });
-  threshold.x = arena.corridor.direction>0 ? arena.left+43 : arena.right-43;
+  threshold.x = arena.corridor.direction>0 ? arena.left+48 : arena.right-48;
   threshold.y = gateY-28;
-  game.text(w.text('dangerLine'),{x:0,y:0,layer:threshold,size:18,color:0xffc69b,align:'center',baseline:'middle'});
+  game.text(w.text('dangerLine'),{x:0,y:0,layer:threshold,size:18,color:0xffc69b,align:'center',baseline:'middle',fontFamily:uiFont});
   for (const ob of arena.obstacles) {
     const opt = {x: ob.x, y: ob.y, width: ob.radius*2.17, height: ob.radius*(ob.kind === 'lantern' ? 3.05 : 2.2),
       role: 'obstacle', label:content.mechanisms[ob.kind][w.language], id: ob.id};
@@ -116,13 +117,13 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   const notice=game.sprite(undefined,game.ui);
   notice.x=225;notice.y=162;notice.visible=false;
   notice.graphics.lineStyle(1,gold).beginFill(ink,.97).drawRoundRect(-77,-14,154,28,7).endFill();
-  const noticeText=game.text('',{x:0,y:0,size:17,bold:true,color:gold,align:'center',baseline:'middle',layer:notice});
+  const noticeText=game.text('',{x:0,y:0,size:18,bold:true,color:gold,align:'center',baseline:'middle',layer:notice,fontFamily:uiFont});
   let noticeUntil=0;
   function showStatus(text:string) {
     noticeText.text=text;notice.visible=true;noticeUntil=performance.now()+650;
   }
   const numbers=Array.from({length:inkLimits.damageLabels},()=>{
-    const node=game.text('',{size:21,bold:true,color:ivory,align:'center',baseline:'middle',layer:game.ui});
+    const node=game.text('',{size:21,bold:true,color:ivory,align:'center',baseline:'middle',layer:game.ui,fontFamily:uiFont});
     node.visible=false;
     return {node,key:'',age:1,baseY:0};
   });
@@ -400,7 +401,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       loaded=hash;
       wave.text=w.text('wave',{n:state.wave});
       hp.text=w.text('gateHp',{n:state.hp});
-      ammo.text=w.text('shotsLeft',{n:state.ammo});
+      ammo.text=countText(w,'shotsLeft',{n:state.ammo});
     }
     lights.update(real);alignTargets(); enemySigns();
     for (const p of imps.values()) {

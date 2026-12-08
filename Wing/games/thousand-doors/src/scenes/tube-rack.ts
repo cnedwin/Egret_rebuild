@@ -3,10 +3,20 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { content } from '../data.ts';
 import { state } from '../state.ts';
+import { uiFont } from './street.ts';
 
 export function tubeName(w:WingContext,id=state.selectedTube) {
   const def=content.tubes[id]??content.tube;
   return w.language==='en'?def.en:def.zh;
+}
+
+/** A sleeve holds two lines: an English name word by word (its `enShort` where the
+ * full name is longer), more words shared out between the two; a Chinese name whole. */
+function rackLines(name:string,en:boolean):string[] {
+  const words=en?name.split(' '):[name];
+  if(words.length<=2) return words;
+  const half=Math.ceil(words.length/2);
+  return [words.slice(0,half).join(' '),words.slice(half).join(' ')];
 }
 
 /** The stall fixes the contents of the rack before entering a wave. Each sleeve
@@ -20,11 +30,12 @@ export function mountTubeRack(game:PlayGame,w:WingContext,select:(id:string)=>vo
     const chip=game.sprite(undefined,game.ui);
     chip.x=225+(i-(ids.length-1)/2)*width; chip.y=761;
     const name=tubeName(w,id);
-    mountPrint(game,w,def.slot,{x:-width/2+14,y:-21,width:13,height:18,layer:chip,role:'tube-icon'});
-    const lines=w.language==='en'?name.split(' '):[name];
-    lines.forEach((line,i)=>game.text(line,{x:0,y:1+(i-(lines.length-1)/2)*18,layer:chip,
-      align:'center',baseline:'middle',color:0xffebc5,bold:true,size:18}));
-    game.onTap(chip,()=>{const why=blocked(id);if(why) w.ui.toast(why);else select(id);},{name:w.text('currentTube',{name})});
+    // The icon sits in the corner above the words, the grade pins below them.
+    mountPrint(game,w,def.slot,{x:-width/2+14,y:-23,width:12,height:16,layer:chip,role:'tube-icon'});
+    const lines=rackLines(w.language==='en'?def.enShort??def.en:def.zh,w.language==='en');
+    lines.forEach((line,i)=>game.text(line,{x:0,y:3+(i-(lines.length-1)/2)*18,layer:chip,
+      align:'center',baseline:'middle',color:0xffebc5,bold:true,size:18,fontFamily:uiFont}));
+    game.onTap(chip,()=>{const why=blocked(id);if(why) w.ui.toast(why);else select(id);},{name});
     return {id,chip};
   });
   let stamp='';

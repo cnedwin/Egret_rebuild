@@ -40,7 +40,7 @@
 | 购置 | 「守灯人」「场地」「手艺」三个标签、「上一页」「下一页」、主按钮 | 1～3 切标签，↑ ↓ 或 Tab 移焦点，← → 换物件，回车 | 十字键、A |
 | 暂停 | 右上角的印章 | Esc | Start |
 
-标题画面就是题匾下第 1 波的街面：六只角签仔已经就位，上方写着场地和目标（「缝灯巷 · 守过 15 波」），瞄线已对准响廊入口；第一次拖动松手或按「发射」，就是一发开局的实弹。底部一行是「花坊」「设置」「制作人员」。有存档时，宽按钮写着「继续守街」，底部一行另加「开街守灯」。
+标题画面就是题匾下第 1 波的街面：六只角签仔已经就位，上方写着场地和目标（「缝灯巷 · 守过 15 波」），瞄线已对准响廊入口；第一次拖动松手或按「发射」，就是一发开局的实弹。底部一行是「花坊」「设置」「制作人员」。有未打完的一夜时，宽按钮写着「继续守街」，回到上次离开的地方；已分胜负的一夜不再续，按「发射」开下一夜。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」三个按钮。克隆会生成一个属于你的项目，模板本身保持不变。本作基于 `levels` 骨架制作（见 `wing.project.json` 的 `skeleton`），那里还写有 `"exampleOf": "levels"`：新游戏从这个骨架起步、且需求读出的类型与本作最接近时（Wing 比较两份需求读出的游戏类型；解谜类会读潮光显影），Wing 会把本模板的 `src/`、`tests/`、设计文档、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
@@ -50,7 +50,7 @@
 | --- | --- |
 | `src/main.ts` | 入口：在 450×800 上调用 `wingPlay`（`fit: 'contain'`），右上角放暂停键，并挂上语义树 `reading`；加载数据、会话、`wing.theme` 与 `wing.ui.theme`、改版的对话框、署名与音频，注册画面；语言切换时重建当前画面；每帧调用 `wing.state` |
 | `src/stage.ts` | `W`、`H` |
-| `src/data.ts` | 各行的类型；`loadData`（经 `wing.table` 读 20 张表，缺失时回退到导出包内嵌的启动数据、Wing 的 `boot.json` 或随附的 `tables.json` 与 `tuning.json`）；`installTables`（为各行建索引，检查编号、波号、阵谱、配方、价格和灯位，并补出缺少的开筒签、添药签和器物签）；`gameRows`、`feel`（实时读取滑杆）、`countWord`（中文数字） |
+| `src/data.ts` | 各行的类型；`loadData`（经 `wing.table` 读 20 张表，缺失时回退到导出包内嵌的启动数据、Wing 的 `boot.json` 或随附的 `tables.json` 与 `tuning.json`）；`installTables`（为各行建索引，检查编号、波号、阵谱、配方、价格和灯位，并补出缺少的开筒签、添药签和器物签）；`gameRows`、`feel`（实时读取滑杆）、`countWord`（中文数字）、`countText`（英文单数） |
 | `src/state.ts` | `GameState`（版本 3）：本局、局外档案（钱包、持有凭证、手艺等级）和飞行中的一发，全在一个对象里；`report` |
 | `src/rules.ts` | 一局的规则：`initializeFront`、`beginPlay`、`newRun`、`setAim`、`nudgeAim`、`selectTube`、`fireShot`、`fireEncore`、`settleShot`、`claimUpgrade`、`chooseFusion`、`snapshotGame`、`restoreGame`（存档校验与迁移）；瞄线 `trajectoryInfo`；熟手策略 `chooseShotAngle`；平衡测试用的固定步求解器 `simulateShot` |
 | `src/mechanisms.ts` | 响廊（`corridorReady`、`corridorAimAngle`、`corridorCrossing`、`enterCorridor`）、风车的转动（`advanceRotor`、`strikeRotor`、`predictedRotorAngle`），以及 `nextSurface`：一条射线对墙、底槽、灯笼、木桩、响柱、斜檐、叶片和小妖求最近的碰面 |
@@ -58,8 +58,8 @@
 | `src/enemy-turn.ts` | `markIntents`（提前一回合亮出的动作）和 `advanceEnemies`（先整阵前进并结算越线，再执行已预告的横移、护甲、补血、召唤和布甲） |
 | `src/rewards.ts` | 花签与器物：`dealOffers`、`legalUpgrade`、`applyUpgrade`、`slipDetails`、`previewUpgrade`、`partnersOf`、`passiveValue`、`turnCapacity`、`consumeEffect`、`finishBlessings` |
 | `src/fusion.ts` | `eligibleRecipes`、`exchangeMaterials`、`takeIgnition` |
-| `src/workshop.ts` | 局外账本：`purchase`、`equip`、`openStarterPermits`、`craftBonus` 及 `gateCapacity`、`baseDamageBonus`、`aimLength`、`clearReward`，`bindStreet`、`validWorkshopSave` |
-| `src/persistence.ts` | `initializeSession`、`save`、`resume`：存档位 `auto`（自动试玩用 `preview`），版本 1 |
+| `src/workshop.ts` | 局外账本：`purchase` 及柜台用的 `reserveFor`、`shortfall`，`equip`、`openStarterPermits`、`craftBonus` 及 `gateCapacity`、`baseDamageBonus`、`aimLength`、`clearReward`，`bindStreet`、`validWorkshopSave` |
+| `src/persistence.ts` | `initializeSession`、`save`、`resume`、`unfinishedSave`（标题是否提供「继续守街」）：存档位 `auto`（自动试玩用 `preview`），版本 1 |
 | `src/telemetry.ts` | `moment`（每条统计事件带的字段）、`afterReward` |
 | `src/keeper-policy.ts` | 自动试玩与平衡测试共用的策略：`keeperSlip`、`keeperTube`、`keeperAngle`，以及新手的 `noviceGuides` 和 `noviceAngle` |
 | `src/autoplay.ts` | `autoplay`：通过界面上实际显示的操作和花坊订单完成自动试玩；`releasePreviewFollowup` |
@@ -97,7 +97,7 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`fireShot`、`selectTube`、`claimUpgrade`、`chooseFusion`、`purchase`）。实战中，`scenes/physics.ts` 用引擎物理世界移动爆竹，把每次接触交给纯规则（`impactEnemy`、`noteBounce`、`resolveSalvo`、`enterCorridor`）；平衡测试则通过 `simulateShot` 运行同一套规则，它以相同的固定步用 `nextSurface` 追踪同样的形状，瞄线也用这个追踪器。`src/` 顶层的模块除 `main.ts` 和驱动画面操作的 `autoplay.ts` 外，无论直接还是经由画面模块，都不加载引擎的值，测试可以直接导入。
 
-**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。
+**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。游戏画出的文字，以及它重排的 Wing 卡片上的文字，都用同一字体 `uiFont`（微软雅黑）；题匾上的标题另用书法字体，`wing.ui.button` 的按钮保留 Wing 自己的字体。引擎只接受一个字体名，不接受 CSS 字体列表，所以没有微软雅黑的设备上会统一显示浏览器的默认字体。
 
 | 令牌 | 值 |
 | --- | --- |
@@ -112,16 +112,16 @@
 
 | 画面 | 主操作 | 其他 |
 | --- | --- | --- |
-| 标题 | 「发射」，有存档时为「继续守街」 | 「花坊」「设置」「制作人员」；有存档时另有「开街守灯」 |
+| 标题 | 「发射」，有未打完的一夜时为「继续守街」 | 「花坊」「设置」「制作人员」 |
 | 守街 | 「发射」 | 两枚金箭、竹筒栏、暂停 |
 | 花签摊 | 「收签，守下一波」（最后一波为「收下谢幕签」） | 三张花签；「看看合花印」 |
 | 双芯合花 | 「合花 · 装入新竹」；演出中为「跳过演出」 | 「留用两筒」「上一页」「下一页」 |
-| 合花图谱 | 「回花签摊」「回到灯台」「回到账房」或「回到街口」 | 「翻看下一个配方」 |
-| 灯下花坊 | 「购买 · {价钱}」或「已持有 · 下局装备」 | 「守灯人」「场地」「手艺」「上一页」「下一页」「上街守灯」（局中为「继续守街」）「回到街口」 |
-| 天明，千门开 | 「放谢幕花」 | 「回到街口」 |
-| 门火熄了 | 「再守一次」 | 「回花坊」「回到街口」 |
+| 合花图谱 | 「回花签摊」「回到灯台」「回到账房」或「回到标题」 | 「翻看下一个配方」 |
+| 灯下花坊 | 「购买 · {价钱}」或「已持有 · 下局装备」 | 「守灯人」「场地」「手艺」「上一页」「下一页」「上街守灯」（局中为「继续守街」）「回到标题」 |
+| 天明，千门开 | 「放谢幕花」 | 「回到标题」 |
+| 门火熄了 | 「再守一次」 | 「回花坊」「回到标题」 |
 
-按钮不可用时会说明原因。「发射」会写「飞行中」「正在结算这波」，或在敌阵走向格心时写「敌阵落位中」；没选签时「收签，守下一波」写「挑一张花签」；钱不够时购买键写「还差 {n} 文」；已有的物件写「下局已装备」或「已习成」。点不可用的按钮，或点已经装好的竹筒，会弹出原因，例如「这筒已装好」。
+按钮不可用时会说明原因。「发射」会写「飞行中」「正在结算这波」，或在敌阵走向格心时写「敌阵落位中」；没选签时「收签，守下一波」写「挑一张花签」；钱不够时购买键写「还差 {n} 文」，首局开街前要留给初始守灯人和场地的钱也算在内，这时点它会说明「首次开街需留 {n} 文」；已有的物件写「下局已装备」或「已习成」。点不可用的按钮，或点已经装好的竹筒，会弹出原因，例如「这筒已装好」。
 
 ## 系统
 
@@ -156,14 +156,14 @@
 | `mechanisms` | 4 | 一类机关 | `id`、`zh`、`en`、`speedScale`；`radius`（灯笼、木桩）；`boostDegPerSecond`、`decaySeconds`（风车） | `nextSurface`、`advanceRotor`、`scenes/physics.ts` |
 | `heroes` | 3 | 一位守灯人 | `id`、`zh`、`en`、`price`、`tube`、`slot` | `bindStreet`、`workshop.ts`、花坊、`keeperVoiceId` |
 | `firecrackers` | 10 | 一种一级的基础爆竹 | `id`、`zh`、`en`、`slot`、`damage`、`children`、`inkPattern`，以及决定爆法的各列（见「一行爆竹」） | `projectiles.ts`、`rewards.ts`、`fight-view.ts`、`tube-effects.ts` |
-| `evolvedFirecrackers` | 6 | 一种进化爆竹 | 同上，另有 `lampColor`、`descriptionZh`、`descriptionEn` | 同上；`lane-lights.ts`、`scenes/fusion.ts` |
+| `evolvedFirecrackers` | 6 | 一种进化爆竹 | 同上，另有 `lampColor`、`descriptionZh`、`descriptionEn`；`enShort`（四行），竹筒栏印的较短英文名 | 同上；`lane-lights.ts`、`scenes/fusion.ts`、`tube-rack.ts` |
 | `recipes` | 6 | 一份合花配方 | `id`、`a`、`b`、`result`、`zh`、`en` | `fusion.ts`、`partnersOf`、`keeperSlip`、合花图谱 |
 | `enemies` | 6 | 一种小妖 | `id`（它在阵谱里的字母）、`zh`、`en`、`slot`、`hp`、`armor`、`breach`、`bounty`；`action`、`period`（X、G、L）；`armorGift`、`armorLimit`（G）；`healAmount`、`healRange`（L）；`foldReduction`（T）；`hideFullHealth`（J） | `spawnWave`、`projectiles.ts`、`enemy-turn.ts`、`enemy-signs.ts` |
 | `bosses` | 3 | 一头带甲年兽 | `id`、`zh`、`en`、`slot`、`hp`、`armor`、`breach`、`bounty`、`action`、`period`、`returnRow`；`exposedDamage`（B5）；`summonKind`、`summonCount`、`summonRow`（B10）；`wardCount`、`armorGift`、`reforgeAt`、`reforgeArmor`（B15）；名牌用语 `omenZh`/`omenEn`、`castZh`/`castEn`、`brokenZh`/`brokenEn`、`reforgeZh`/`reforgeEn`、`reforgedZh`/`reforgedEn` | 与 `enemies` 一同建索引，读取方相同 |
 | `waves` | 15 | 一波 | `id`、`number`、`zh`、`en`、`frontRow`、`healthBonus`、`formation`；`boss`（第 5、10、15 波） | `spawnWave`、`advanceAfterClaim`、`hangWaveCord`、`dawnGate`、`scenes/level.ts` 的配乐 |
 | `passives` | 6 | 一件器物 | `id`、`zh`、`en`、`slot`、`effect`、`value`；`cap`（宽口筒、镂花尺、护灯结）；`repeat`（添香纸、红药包、补门笺）；`heal`（补门笺） | `rewards.ts`、`projectiles.ts`、`enemy-turn.ts` |
 | `upgrades` | 26 | 一张花签 | `id`、`kind`（`new`、`level`、`passive`）、`target`、`zh`、`en`、`descriptionZh`、`descriptionEn` | `dealOffers`、`slipDetails`、`mountSlips` |
-| `strings` | 96 | 一条界面文字 | `id`、`zh`、`en`；部分行带变体（见「双语」） | `wing.text`；变体经 `gameRows` 读取 |
+| `strings` | 98 | 一条界面文字 | `id`、`zh`、`en`；部分行带变体（见「双语」） | `wing.text`；变体经 `gameRows` 读取 |
 | `sounds` | 21 | 一个合成音效 | `id`、`recipe`（`wave`、`from`、`to`、`seconds`、`volume`、`decay`）；`tail`（10 行有，接续的音头） | `setupAudio` |
 | `music` | 6 | 一段乐曲 | `id`、`play`（`mood`、`seed`、`tempo`、`bars`）、`intensity` | `setupAudio`、`music` |
 | `voices` | 6 | 一句守灯人台词 | `id`、`zh`、`en`、`preferredVoice`、`rate`、`pitch` | `keeperLine`、`speakKeeper` |
@@ -220,7 +220,7 @@
 
 **数据从哪里来。** `loadData` 逐张向 `wing.table` 询问 20 张表，回退数据依次取导出包内嵌的启动数据、Wing 预览中的 `boot.json`，或随附的 `tables.json` 与 `tuning.json`，因此编辑器提供的行优先。随后 `installTables` 建立索引；编号缺失或重复、阵谱残缺、配方缺材料、守灯人的爆竹不存在、手艺的价格与数值长度不一时，都会报错停止。测试通过 `tests/fixture.ts` 直接安装 `tables.json`，`tests/content-extension.test.ts` 检查编辑过的表、缺失的表和滑杆能按上述方式混合加载。
 
-**双语。** `wing.text(id, params)` 返回 `strings` 中对应行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符；中文里的数目由 `countWord` 写成汉字（三十二）。有几行 `strings` 不止 `zh` 和 `en`：签面上的短写（六行 `draft…` 上的 `zhShort`/`enShort`）、`shopEquipped` 上的 `zhMaster`/`enMaster` 和 `zhPaid`/`enPaid`、标题的目标（`start` 上的 `goalZh`/`goalEn`）、暂停印章的读屏名（`resume` 上的 `pauseZh`/`pauseEn`）、`hintDrag` 上的金箭与首夜教学用语、花坊的简称（`shortZh`/`shortEn`），以及示例账单的标题（`win` 和 `loss` 上的 `previewZh`/`previewEn`）。名称和说明写在各自的内容行上，按 `wing.language` 取用；花签的说明由 `slipDetails` 按本局实时数值填写。在设置对话框以外切换语言时，`main.ts` 会重建当前画面。`localizeCredits` 按语言用 `roleZh` 或 `roleEn` 设置每行署名的 `role`；`release.json` 存放双语商店文案。
+**双语。** `wing.text(id, params)` 返回 `strings` 中对应行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符；中文里的数目由 `countWord` 写成汉字（三十二）。有几行 `strings` 不止 `zh` 和 `en`：签面上的短写（六行 `draft…` 上的 `zhShort`/`enShort`）、`shopEquipped` 上的 `zhMaster`/`enMaster` 和 `zhPaid`/`enPaid`、标题的目标（`start` 上的 `goalZh`/`goalEn`）、暂停印章的读屏名（`resume` 上的 `pauseZh`/`pauseEn`）、`hintDrag` 上的金箭与首夜教学用语、花坊的简称（`shortZh`/`shortEn`），示例账单的标题（`win` 和 `loss` 上的 `previewZh`/`previewEn`），以及数目为一时的英文写法（六行上的 `enOne`，如 *1 coin*、*1 shot left*，由 `data.ts` 的 `countText` 选用）。名称和说明写在各自的内容行上，按 `wing.language` 取用；花签的说明由 `slipDetails` 按本局实时数值填写。在设置对话框以外切换语言时，`main.ts` 会重建当前画面。`localizeCredits` 按语言用 `roleZh` 或 `roleEn` 设置每行署名的 `role`，`fitWingDialogs` 让制作人员卡片的标题随当前语言；`release.json` 存放双语商店文案。
 
 ## 改造指南
 
@@ -228,7 +228,7 @@
 
 1. 复制一行爆法合用的 `firecrackers`，填上新的 `id`、`zh`、`en`、`slot`（`tube-<id>`）和 `damage`；保留它的爆法列和 `inkPattern`，或按「一行爆竹」组合各列。
 2. 花签会自动生成：一种爆竹若没有自己的 `upgrades` 行，`installTables` 会以 `draftDirect` 的措辞（「直击伤害 {a} → {b}」）补上 `new-<id>` 和 `level-<id>`。为它写 `kind` 为 `new` 或 `level` 的 `upgrades` 行，就会用你自己的文字取代。
-3. 在 `wing.game.json` 中声明一个带 PNG（放在 `assets/`）的 `sprite2d` 槽，然后运行 `node scripts/generate-prints.mjs`，把这个槽的字面 `wing.slot2d` 分支加进 `src/scenes/print-bindings.ts`，Wing 的静态检查读的就是它。在此之前，`mountPrint` 会经 `wing.slots` 加载这张图。
+3. 在 `wing.game.json` 中声明一个带 PNG（放在 `assets/`；不透明的图也可用 JPEG）的 `sprite2d` 槽，然后运行 `node scripts/generate-prints.mjs`，把这个槽的字面 `wing.slot2d` 分支加进 `src/scenes/print-bindings.ts`，Wing 的静态检查读的就是它。在此之前，`mountPrint` 会经 `wing.slots` 加载这张图。
 4. 新的 `inkPattern` 需要在 `trailInk` 中加一种颜色，在 `showWeaponMark`（`scenes/tube-effects.ts`）中加一种印记；沿用已有的样式则什么都不用加。
 5. 调大 `plan.json` 中 `scale.counts` 的 `firecrackers`，并把这张图加进设计文档的美术清单。`tests/content-extension.test.ts` 追加一行带独立图片槽的团锦花副本，检查它能上签、能领取、能发射，并能炸到邻妖。
 6. 全新的爆法需要写代码：在 `TubeRow`（`data.ts`）上加一列，在 `impactEnemy`（`projectiles.ts`）中实现效果，在 `firstFlightPace`（`preview-flight.ts`）中加一个分支，让自动试玩知道何时算展示过，并在 `tests/projectiles.test.ts` 中加测试。
@@ -274,7 +274,7 @@
 
 ### 替换图片或声音
 
-1. 图片是 `wing.game.json` 中的 62 个 `sprite2d` 槽，PNG 文件放在 `assets/`；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。各表用 `slot` 指明自己的图片（守灯人、场地、爆竹、小妖、首领、器物和手艺）。
+1. 图片是 `wing.game.json` 中的 62 个 `sprite2d` 槽，文件放在 `assets/`：PNG，以及五张不透明的场景图用的 JPEG（`bg-alley`、`bg-quay`、`bg-workshop`、`dawn-gates`、`torn-gates`）；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。各表用 `slot` 指明自己的图片（守灯人、场地、爆竹、小妖、首领、器物和手艺）。
 2. 每张图都经 `scenes/print-bindings.ts` 中的 `indexedPrint` 以字面名挂载。这个文件由 `scripts/generate-prints.mjs` 根据 `wing.game.json` 生成，因为 Wing 按字面槽名建立索引；不在其中的槽仍可经 `wing.slots` 加载。替换的图片解码期间，小妖、守灯人和爆竹先显示一个画出来的剪纸剪影（`fallbackDraw`）。
 3. 场地远景（`bg-alley`、`bg-quay`）会和夜墨一起烘焙成一张纹理（`scenes/street-cache.ts`）；替换后，下次进入时重新烘焙。
 4. 音效是 `sounds` 表中的 21 个配方（`game.sfx.define`）。每个都有一个 `audio_sfx` 槽 `sfx-<id>`，其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。
@@ -284,7 +284,7 @@
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 24 个测试文件、86 个测试和一个夹具 `tests/fixture.ts`；它们导入规则模块和数据文件，`tests/content-extension.test.ts` 另外导入 `scenes/prints.ts`。在当前版本，用 Wing 的运行器在 Node 26 下 86 个测试全部通过，用时约两秒半。
+**规则测试。** `tests/` 中有 24 个测试文件、87 个测试和一个夹具 `tests/fixture.ts`；它们导入规则模块和数据文件，`tests/content-extension.test.ts` 另外导入 `scenes/prints.ts`。在当前版本，用 Wing 的运行器在 Node 26 下 87 个测试全部通过，用时约两秒半。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
@@ -297,7 +297,7 @@
 | `flower-stall.test.ts` | 5 | 每种爆竹都有开筒签和添药签；八个种子能拿到全部十种爆竹；各种竹囊状态下都发三张互异的合法签；已领的签读档后仍只生效一次；六件器物的上限 |
 | `formation-sight.test.ts` | 3 | 敌阵和首领横移落到格心前不能追射；拖动转向 |
 | `formation.test.ts` | 1 | 第 1 波在第 3 行；开台的 8 文和 4 文只付一次 |
-| `foundation.test.ts` | 2 | 首批图片和商店图标都声明为 PNG；双语字纸、六段乐曲、合法的音效配方、三行署名 |
+| `foundation.test.ts` | 2 | 首批图片和商店图标都声明为 PNG 或 JPEG 文件；双语字纸、六段乐曲、合法的音效配方、三行署名 |
 | `fusion.test.ts` | 5 | 两处场地从响廊一发到第 6 波点灯；六份配方各经正常选签、合花和首发取得；二级材料、重叠配方与留用；提线婶补血；旧版五波存档 |
 | `gate.test.ts` | 2 | 十八次打空后同时越线判负，没有清波赏；真实弹道下的失守 |
 | `impact-frame.test.ts` | 2 | 同一帧内同一只兽的伤害合计；火花档位和第 32 响时 10 宽的亮芯 |
@@ -305,11 +305,11 @@
 | `mechanisms.test.ts` | 4 | 四类机关来自表格；风车转速、撞后增速与回落，以及叶片后方的虚线预览；簧舌及其 3 回合冷却；响廊内存档 |
 | `night-watch.test.ts` | 7 | 十五张阵谱和三头首领；拓门童；百褶岁；合门岁；首领越线；终波签与全胜奖励只入账一次；旧版六波存档 |
 | `outcome.test.ts` | 1 | 剩 1 点门火也能守住；逃走的小妖没有击破赏 |
-| `permits.test.ts` | 4 | 柜台和街面共用一份迎年封；自动试玩开局的购置；攒钱请人、开翻花埠，再从右侧打满三十二响；旧存档只迁移一次 |
+| `permits.test.ts` | 4 | 柜台和街面共用一份迎年封，留出这笔钱时柜台显示的差额；自动试玩开局的购置；攒钱请人、开翻花埠，再从右侧打满三十二响；旧存档只迁移一次 |
 | `preview-flight.test.ts` | 3 | 自动试玩何时把一种爆法记为已展示 |
 | `projectiles.test.ts` | 11 | 十种基础爆法、等级与次级伤害，穿透途中与回响之前的存档 |
 | `salvo.test.ts` | 2 | 每处场地的响廊一发：响柱上 32 次接触，然后一次清掉六只；普通路线的满响、靠门一排优先、先扣护甲 |
-| `save.test.ts` | 2 | 分瓣途中存档能续上同一发；已结算或超出波数的存档被拒收 |
+| `save.test.ts` | 3 | 分瓣途中存档能续上同一发；已结算或超出波数的存档被拒收；只有未打完的一夜，或待放谢幕一发的成品，才提供「继续守街」 |
 | `signature-timing.test.ts` | 3 | 满响的扫光和掀起先于礼花；近撞后庙灯仍亮 1.12 秒；减少动态效果 |
 | `soundscape.test.ts` | 2 | 六段乐曲按画面与拍速切换，21 个音效和六句台词都有槽；按碰点分声道，满响时压低伴奏 |
 
@@ -322,16 +322,16 @@
 | 赏钱 | 每局中位数 55～190 文；熟手每个胜局 135～240 文 | 两者中位数均为 190；熟手胜局 203～205 |
 | 后段 | 守住一波的局都能到达下一波 | 第 10～12 波：两组 12 局全部到达并守住；越线伤害新手 0、6、3，熟手 0、6、6 |
 
-**发布检查。** `node scripts/verify-art.mjs`（它自己找到模板文件夹）检查槽名不重复，重新生成 `print-bindings.ts`，检查每次 `slot2d`、`asset` 和 `say` 调用都指向种类正确的已声明槽、每个图片槽都有挂载，检查设计文档的美术与声音清单和图片槽及 `music`、`sounds`、`voices` 三张表一致，检查每张表的行数等于 `plan.json` 的 `scale.counts`，检查商店页名称与标题一致，并检查每张图都是 PNG、图标是正方形。在当前版本它输出「画作 62 幅，内容 20 表，中英商店页 1.0.0」。Wing 的测试运行器不运行它。
+**发布检查。** `node scripts/verify-art.mjs`（它自己找到模板文件夹）检查槽名不重复，重新生成 `print-bindings.ts`，检查每次 `slot2d`、`asset` 和 `say` 调用都指向种类正确的已声明槽、每个图片槽都有挂载，检查设计文档的美术与声音清单和图片槽及 `music`、`sounds`、`voices` 三张表一致，检查每张表的行数等于 `plan.json` 的 `scale.counts`，检查商店页名称与标题一致，并检查每张图都是完整、有尺寸的 PNG 或 JPEG，图标是正方形的 PNG。在当前版本它输出「画作 62 幅，内容 20 表，中英商店页 1.0.0」。Wing 的测试运行器不运行它。
 
-**Wing 的检查。** 以下为 Wing 于 2026-12-07 对本版本的实测：
+**Wing 的检查。** 以下为 Wing 于 2026-12-07 的实测；发布前修正后，于 2026-12-08 用 Wing 的试玩（`server/playtest.mjs`）、规则测试和引擎类型检查重测，商业化就绪一项仍为 12-07 的结果：
 
 | 检查 | 结果 |
 | --- | --- |
-| 规则测试 | 24 个文件，86 个通过 |
+| 规则测试 | 24 个文件，87 个通过 |
 | 商业化就绪 | 16 项全部满足 |
-| 系统运转 | 20 秒自动试玩中 13 个系统全部出现：掌火瞄射、门线守夜、岁序布阵、守岁结局、坊间机巧、三十二响、十筒爆法、花签选三、双芯合花、岁兽甲阵、赏钱归账、花坊开埠、手艺传家 |
-| 自动试玩的反馈 | 每分钟 455 次动画、511 次音效 |
+| 系统运转 | 23 秒自动试玩中 13 个系统全部出现：掌火瞄射、门线守夜、岁序布阵、守岁结局、坊间机巧、三十二响、十筒爆法、花签选三、双芯合花、岁兽甲阵、赏钱归账、花坊开埠、手艺传家 |
+| 自动试玩的反馈 | 每分钟 450 次动画、500 次音效 |
 | 画面 | 走查 7 个画面，层级清楚；Esc 可暂停；切换到英文后不残留中文；有存档时标题提供「继续守街」；读屏可达 28 个控件 |
 | 手机 | 390×844 视口、CPU 降速 4 倍时 60 帧 |
 | 平衡模拟 | 新手策略 12 局 6 胜，胜局时长中位数 6.79 分钟；熟手策略 12 局 6 胜，5.96 分钟 |
@@ -341,9 +341,9 @@
 
 | 项目 | 游戏中的实现 |
 | --- | --- |
-| 双语 | `strings`（96 行）、内容行上的 `zh`/`en`、`release.json`、双语署名职责；语言在 Wing 设置中切换，切换后重建当前画面 |
-| 标题 | 题匾下第 1 波的街面，写明场地和十五波的目标；「发射」，有存档时为「继续守街」；「花坊」「设置」「制作人员」 |
-| 暂停 | `wingPlay` 的 `pauseButton`，以 `ui-pause` 印章装饰（`mountPauseSeal`），Esc 和 Start；经 `wing.pause.items` 加入「保存进度」「灯下花坊」「保存回街」 |
+| 双语 | `strings`（98 行）、内容行上的 `zh`/`en`、`release.json`、双语署名职责；语言在 Wing 设置中切换，切换后重建当前画面 |
+| 标题 | 题匾下第 1 波的街面，写明场地和十五波的目标；「发射」，有未打完的一夜时为「继续守街」；「花坊」「设置」「制作人员」 |
+| 暂停 | `wingPlay` 的 `pauseButton`，以 `ui-pause` 印章装饰（`mountPauseSeal`），Esc 和 Start；经 `wing.pause.items` 加入「保存进度」「灯下花坊」「保存并回到标题」 |
 | 存档 | `wing.progress.configure` 版本 1，内含带迁移的版本 3 游戏状态；每次出手、收束、选签、合花和购置后都存档，飞行中也可存；保存失败时提示；自动试玩存入 `preview` |
 | 界面 | `theme` 经 `wing.ui.theme` 生效，Wing 的对话框按它重排，每个画面一个主操作，不可用的按钮说明原因 |
 | 手机 | 竖屏 450×800，`fit: 'contain'`，单手拖、点或用金箭都能瞄准，控件高至少 64 单位（主按钮 76），注字至少 18 单位 |
@@ -376,10 +376,10 @@
 | `world.addBody` | 墙、顶、灯笼、木桩、响柱和斜檐是 `restitution` 为 1、无摩擦的静态刚体；响廊入口和小妖是传感器；每枚爆竹是一个动态圆 | `src/scenes/physics.ts:40–45`、`:98`、`:105` |
 | `world.addJoint`（`distance`，`length: 0`） | 把风车的动态叶片钉在轴心；每步由规则设定叶片角度 | `src/scenes/physics.ts:68–71`、`:113–114` |
 | `world.onContact`、`world.step`、`world.removeBody`、`world.dispose` | 接触排队后交给规则，每次分离后再碰才算一响；用累加器按固定步推进；爆竹和小妖消失时移除刚体；清理 | `src/scenes/physics.ts:72–81`、`:141–204`；`:128`、`:238–241`；`:86`；`:242` |
-| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:224–263` |
-| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:265–282`、`:283–339` |
+| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:225–264` |
+| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:266–283`、`:284–340` |
 | `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:120–123`、`:126–133`、`:149`、`:162`、`:222–224` |
-| `game.browser.textureFromCanvas`、`Bitmap` | 把静止街景连同夜墨烘焙成一张纹理，按图片和显示密度复用，替换时或画面作用域结束时归还；满响礼花、爆面花印和庙灯光晕也用同样的方式上传 | `src/scenes/street-cache.ts:9–22`、`:24–28`、`:30–54`；`src/scenes/street.ts:47`；`src/scenes/fight-effects.ts:51`、`:101`；`src/scenes/lane-lights.ts:57` |
+| `game.browser.textureFromCanvas`、`Bitmap` | 把静止街景连同夜墨烘焙成一张纹理，按图片和显示密度复用，替换时或画面作用域结束时归还；满响礼花、爆面花印和庙灯光晕也用同样的方式上传 | `src/scenes/street-cache.ts:9–22`、`:24–28`、`:30–54`；`src/scenes/street.ts:49`；`src/scenes/fight-effects.ts:51`、`:101`；`src/scenes/lane-lights.ts:57` |
 | `game.timeScale` | 末妖慢镜（`slowScale` 0.28，持续真实时间 `slowTime` 0.36 秒）和自动试玩的速度 | `src/scenes/level.ts:164–175`、`:356`、`:366–369` |
 | `createUiSemantics`（`@egret/engine/ui/semantics`） | 交给 `wingPlay` 的语义树：每个画面一行状态，两枚金箭作为按钮 | `src/scenes/reading.ts:2`、`:8`、`:18–26`、`:28–32`；`src/main.ts:19` |
 | `wingPlay`（`@egret/wing/runtime`） | 舞台、适配、背景、暂停键、语义树、`setup`、`update` | `main.ts` |
@@ -401,4 +401,4 @@
 
 ## 制作过程
 
-《一响千门》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra：规划时推理强度为 xhigh，构建时为 high、共 10 轮，修改时为 medium、共 3 轮。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6，用时 227 分钟。智能体编写了设计文档（`design.zh-CN.md`）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成）。每个里程碑之后，Wing 对照引擎的类型声明检查代码、运行规则测试，并在浏览器中试玩（截图在 `.wing/shots/`）；随后由同一个智能体进行了一轮独立复核。之后，同一个智能体又在 Wing 工作室中做了三轮打磨，三轮的需求均由 Claude Code（Anthropic）撰写：按模板标准整理（内容数据化、商店页、统计事件、署名）、界面层级（设计令牌、每个画面一个主操作、手机尺寸），以及根据对代码、数据、测试和文档的独立复核所做的最终一致性检查。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格板压缩成 JPEG（`assets/style.jpg`），并撰写了本导读和设计文档的英文版（`design.md`）。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+《一响千门》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra：规划时推理强度为 xhigh，构建时为 high、共 10 轮，修改时为 medium、共 3 轮。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6，用时 227 分钟。智能体编写了设计文档（`design.zh-CN.md`）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成）。每个里程碑之后，Wing 对照引擎的类型声明检查代码、运行规则测试，并在浏览器中试玩（截图在 `.wing/shots/`）；随后由同一个智能体进行了一轮独立复核。之后，同一个智能体又在 Wing 工作室中做了三轮打磨，三轮的需求均由 Claude Code（Anthropic）撰写：按模板标准整理（内容数据化、商店页、统计事件、署名）、界面层级（设计令牌、每个画面一个主操作、手机尺寸），以及根据对代码、数据、测试和文档的独立复核所做的最终一致性检查。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格板压缩成 JPEG（`assets/style.jpg`），之后把五张不透明的场景图存成 JPEG，并撰写了本导读和设计文档的英文版（`design.md`）。发布前，Claude Code 又根据一次发布复审做了一轮纠错：已分胜负的一夜不再在标题上提供继续；花坊算购置差额时把首局要留的钱算在内，并说明原因；英文里数目为一时用单数；门火、爆竹和花签在每种语言里各只用一个名字；竹筒栏放得下英文名；游戏文字统一用一种字体；23 张存得远大于显示尺寸的图片缩到最大显示尺寸的两倍左右。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。

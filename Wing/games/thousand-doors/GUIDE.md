@@ -36,11 +36,11 @@ The brief in `wing.project.json` names two moments and asks for both to be seen 
 | Cancel an aim | drag back to within 12 units of the start | | |
 | Switch firecracker | tap it in the rack at the foot | 1–4 | LB, RB |
 | Choose a slip | tap a slip, then *Keep slip & continue* | 1–3 or ← →, then Enter | d-pad, A |
-| Bind or keep | *Bind and equip* or *Keep both tubes*; *Previous* and *Next* page the pairs | ← → pages, ↑ ↓ or Tab moves the focus, Enter | d-pad, A |
+| Bind or keep | *Bind and equip* or *Keep both*; *Previous* and *Next* page the pairs | ← → pages, ↑ ↓ or Tab moves the focus, Enter | d-pad, A |
 | Shop | the *Keepers*, *Venues* and *Crafts* tabs, *Previous* and *Next*, the primary button | 1–3 tabs, ↑ ↓ or Tab focus, ← → items, Enter | d-pad, A |
 | Pause | the seal at the top right | Esc | Start |
 
-The title screen is the street of wave 1 under the title plaque, with the six Corner Imps in place, the venue and the goal (*Lantern Stitch Lane · Hold 15 waves*) and the aim already on the corridor mouth: the first drag and release, or *Fire*, is a live shot that starts the run. *Workshop*, *Settings* and *Credits* sit in a row at the foot. With a save the wide button reads *Continue*, and *Light the street* joins the row.
+The title screen is the street of wave 1 under the title plaque, with the six Corner Imps in place, the venue and the goal (*Lantern Stitch Lane · Hold 15 waves*) and the aim already on the corridor mouth: the first drag and release, or *Fire*, is a live shot that starts the run. *Workshop*, *Settings* and *Credits* sit in a row at the foot. While a night is unfinished the wide button reads *Continue* and goes back to where it was left; a night already won or lost is not continued, and *Fire* opens the next one.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. The game was built on the `levels` skeleton (`skeleton` in `wing.project.json`), and with `"exampleOf": "levels"` there Wing gives its agent this template's `src/`, `tests/`, design, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from that skeleton and its brief reads closest to this game's kind (Wing compares the kinds it reads in the two briefs; a puzzle reads Tidelight instead).
 
@@ -50,7 +50,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | --- | --- |
 | `src/main.ts` | Entry: `wingPlay` on 450×800 (`fit: 'contain'`) with the pause button at the top right and the semantics tree `reading`; `loadData`, the session, `wing.theme` and `wing.ui.theme`, the refitted dialogs, credits and audio, the scenes; rebuilds the current scene when the language changes; `wing.state` every frame |
 | `src/stage.ts` | `W`, `H` |
-| `src/data.ts` | Row types; `loadData` (the 20 tables through `wing.table`, falling back to the inline boot payload, Wing's `boot.json` or the packaged `tables.json` and `tuning.json`); `installTables` (indexes the rows, checks ids, wave numbers, formations, recipes, prices and lantern positions, and generates the missing *Open*, *Pack* and charm slips); `gameRows`, `feel` (the live sliders), `countWord` (Chinese numerals) |
+| `src/data.ts` | Row types; `loadData` (the 20 tables through `wing.table`, falling back to the inline boot payload, Wing's `boot.json` or the packaged `tables.json` and `tuning.json`); `installTables` (indexes the rows, checks ids, wave numbers, formations, recipes, prices and lantern positions, and generates the missing *New*, *Level up* and charm slips); `gameRows`, `feel` (the live sliders), `countWord` (Chinese numerals), `countText` (English singulars) |
 | `src/state.ts` | `GameState` (version 3): the run, the profile (purse, permits, craft ranks) and the shot in flight in one object; `report` |
 | `src/rules.ts` | The run: `initializeFront`, `beginPlay`, `newRun`, `setAim`, `nudgeAim`, `selectTube`, `fireShot`, `fireEncore`, `settleShot`, `claimUpgrade`, `chooseFusion`, `snapshotGame`, `restoreGame` (save validation and migration); the aim line `trajectoryInfo`; the expert policy `chooseShotAngle`; `simulateShot`, the fixed-step solver of the balance tests |
 | `src/mechanisms.ts` | The chime corridor (`corridorReady`, `corridorAimAngle`, `corridorCrossing`, `enterCorridor`), the pinwheel's turn (`advanceRotor`, `strikeRotor`, `predictedRotorAngle`), and `nextSurface`, a ray against the walls, trough, lanterns, posts, rails, eave, blade and imps |
@@ -58,8 +58,8 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/enemy-turn.ts` | `markIntents` (the actions announced a turn ahead) and `advanceEnemies` (the row advance and breaches, then the announced steps, guards, heals, summons and wards) |
 | `src/rewards.ts` | Slips and charms: `dealOffers`, `legalUpgrade`, `applyUpgrade`, `slipDetails`, `previewUpgrade`, `partnersOf`, `passiveValue`, `turnCapacity`, `consumeEffect`, `finishBlessings` |
 | `src/fusion.ts` | `eligibleRecipes`, `exchangeMaterials`, `takeIgnition` |
-| `src/workshop.ts` | The profile's ledger: `purchase`, `equip`, `openStarterPermits`, `craftBonus` with `gateCapacity`, `baseDamageBonus`, `aimLength` and `clearReward`, `bindStreet`, `validWorkshopSave` |
-| `src/persistence.ts` | `initializeSession`, `save`, `resume`: the slot `auto` (`preview` in the demo) at version 1 |
+| `src/workshop.ts` | The profile's ledger: `purchase` and the counter's `reserveFor` and `shortfall`, `equip`, `openStarterPermits`, `craftBonus` with `gateCapacity`, `baseDamageBonus`, `aimLength` and `clearReward`, `bindStreet`, `validWorkshopSave` |
+| `src/persistence.ts` | `initializeSession`, `save`, `resume`, `unfinishedSave` (whether the title offers *Continue*): the slot `auto` (`preview` in the demo) at version 1 |
 | `src/telemetry.ts` | `moment` (the fields of every analytics moment), `afterReward` |
 | `src/keeper-policy.ts` | One policy for the demo and the balance test: `keeperSlip`, `keeperTube`, `keeperAngle`, and the novice's `noviceGuides` and `noviceAngle` |
 | `src/autoplay.ts` | `autoplay`: the demo through the displayed controls and the workshop orders; `releasePreviewFollowup` |
@@ -97,7 +97,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 **Rules and view.** Every input, the demo and the tests go through the same rule calls (`fireShot`, `selectTube`, `claimUpgrade`, `chooseFusion`, `purchase`). In play, `scenes/physics.ts` moves the shells with the engine's physics world and hands each contact to the pure rules (`impactEnemy`, `noteBounce`, `resolveSalvo`, `enterCorridor`); the balance tests run the same rules through `simulateShot`, which traces the same shapes with `nextSurface` at the same fixed step, and the aim line uses that tracer too. Apart from `main.ts` and `autoplay.ts`, which drives the scenes' controls, the modules at the top of `src/` load no engine value, directly or through the scenes, so the tests import them directly.
 
-**Interface.** `theme` in `scenes/street.ts` holds the tokens of the *Interface* section of `design.md`. `main.ts` passes it to `wing.ui.theme`, and `fitWingDialogs` (`scenes/shell.ts`) lays out Wing's pause, settings and credits cards with it, the closing action as the tall primary button. `label` never sets type below the caption size.
+**Interface.** `theme` in `scenes/street.ts` holds the tokens of the *Interface* section of `design.md`. `main.ts` passes it to `wing.ui.theme`, and `fitWingDialogs` (`scenes/shell.ts`) lays out Wing's pause, settings and credits cards with it, the closing action as the tall primary button. `label` never sets type below the caption size. Every label the game draws, and the words of the Wing cards it refits, are set in the one face `uiFont` (Microsoft YaHei); the title on the plaque has a display face, and the buttons of `wing.ui.button` keep Wing's own. The engine takes a single family name, not a CSS list, so a device without Microsoft YaHei shows the browser's default face throughout.
 
 | Token | Value |
 | --- | --- |
@@ -112,16 +112,16 @@ Each screen has one primary action:
 
 | Screen | Primary | Others |
 | --- | --- | --- |
-| Title | *Fire*, or *Continue* with a save | *Workshop*, *Settings*, *Credits*; *Light the street* with a save |
+| Title | *Fire*, or *Continue* while a night is unfinished | *Workshop*, *Settings*, *Credits* |
 | The watch | *Fire* | the gold arrows, the firecracker rack, pause |
 | Fortune Slips | *Keep slip & continue* (*Keep the closing slip* on the last wave) | the three slips; *Inspect the binding seal* |
-| Twin-flame Binding | *Bind and equip*; *Skip ceremony* during the weave | *Keep both tubes*, *Previous*, *Next* |
-| The recipe book | *Back to the slips*, *Back to the lane*, *Back to the ledger* or *Street gate* | *Next recipe* |
-| Lamplight Workshop | *Buy · {price}*, or *Owned · Equip for next watch* | *Keepers*, *Venues*, *Crafts*, *Previous*, *Next*, *Take the watch* (*Continue* during a run), *Street gate* |
-| Daybreak at the Gates | *Send up a salute* | *Street gate* |
-| The gate went dark | *Stand watch again* | *Workshop*, *Street gate* |
+| Twin-flame Binding | *Bind and equip*; *Skip ceremony* during the weave | *Keep both*, *Previous*, *Next* |
+| The recipe book | *Back to the slips*, *Back to the lane*, *Back to the ledger* or *Back to title* | *Next recipe* |
+| Lamplight Workshop | *Buy · {price}*, or *Owned · Equip for next watch* | *Keepers*, *Venues*, *Crafts*, *Previous*, *Next*, *Take the watch* (*Continue* during a run), *Back to title* |
+| Daybreak at the Gates | *Send up a salute* | *Back to title* |
+| The gate went dark | *Stand watch again* | *Workshop*, *Back to title* |
 
-A disabled button says why. *Fire* reads *In flight*, *Resolving wave* or *Foes moving* while the ranks walk to their cells; *Keep slip & continue* reads *Choose a slip* until a slip is picked; a purchase short of coins reads *Short by {n} coins*; an item already held reads *Equipped for next watch* or *Mastered*. Tapping a disabled button, or the tube already loaded, toasts the reason, such as *This tube is equipped*.
+A disabled button says why. *Fire* reads *In flight*, *Resolving wave* or *Foes moving* while the ranks walk to their cells; *Keep slip & continue* reads *Choose a slip* until a slip is picked; a purchase short of coins reads *Short by {n} coins*, counting the coins the first watch still owes its keeper and venue, and tapping it then says *Keep {n} coins for your first watch*; an item already held reads *Equipped for next watch* or *Mastered*. Tapping a disabled button, or the tube already loaded, toasts the reason, such as *Already loaded*.
 
 ## Systems
 
@@ -156,14 +156,14 @@ Each check key is sent every frame through `wing.state` by `main.ts`: `report()`
 | `mechanisms` | 4 | a kind of mechanism | `id`, `zh`, `en`, `speedScale`; `radius` (lantern, post); `boostDegPerSecond`, `decaySeconds` (rotor) | `nextSurface`, `advanceRotor`, `scenes/physics.ts` |
 | `heroes` | 3 | a keeper | `id`, `zh`, `en`, `price`, `tube`, `slot` | `bindStreet`, `workshop.ts`, the workshop, `keeperVoiceId` |
 | `firecrackers` | 10 | a base firecracker at level 1 | `id`, `zh`, `en`, `slot`, `damage`, `children`, `inkPattern`, and the columns of its blast (see *A firecracker row*) | `projectiles.ts`, `rewards.ts`, `fight-view.ts`, `tube-effects.ts` |
-| `evolvedFirecrackers` | 6 | an evolved firecracker | the same, plus `lampColor`, `descriptionZh`, `descriptionEn` | the same; `lane-lights.ts`, `scenes/fusion.ts` |
+| `evolvedFirecrackers` | 6 | an evolved firecracker | the same, plus `lampColor`, `descriptionZh`, `descriptionEn`; `enShort` (four rows), the shorter English name the rack prints | the same; `lane-lights.ts`, `scenes/fusion.ts`, `tube-rack.ts` |
 | `recipes` | 6 | a fusion | `id`, `a`, `b`, `result`, `zh`, `en` | `fusion.ts`, `partnersOf`, `keeperSlip`, the recipe book |
 | `enemies` | 6 | an imp | `id` (its letter in formations), `zh`, `en`, `slot`, `hp`, `armor`, `breach`, `bounty`; `action`, `period` (X, G, L); `armorGift`, `armorLimit` (G); `healAmount`, `healRange` (L); `foldReduction` (T); `hideFullHealth` (J) | `spawnWave`, `projectiles.ts`, `enemy-turn.ts`, `enemy-signs.ts` |
 | `bosses` | 3 | an armored year beast | `id`, `zh`, `en`, `slot`, `hp`, `armor`, `breach`, `bounty`, `action`, `period`, `returnRow`; `exposedDamage` (B5); `summonKind`, `summonCount`, `summonRow` (B10); `wardCount`, `armorGift`, `reforgeAt`, `reforgeArmor` (B15); the nameplate words `omenZh`/`omenEn`, `castZh`/`castEn`, `brokenZh`/`brokenEn`, `reforgeZh`/`reforgeEn`, `reforgedZh`/`reforgedEn` | as `enemies`, with which they are indexed |
 | `waves` | 15 | a wave | `id`, `number`, `zh`, `en`, `frontRow`, `healthBonus`, `formation`; `boss` (waves 5, 10, 15) | `spawnWave`, `advanceAfterClaim`, `hangWaveCord`, `dawnGate`, the music in `scenes/level.ts` |
 | `passives` | 6 | a charm | `id`, `zh`, `en`, `slot`, `effect`, `value`; `cap` (Wide Barrel, Carved Ruler, Lantern Knot); `repeat` (Incense Paper, Red Powder, Gate Patch); `heal` (Gate Patch) | `rewards.ts`, `projectiles.ts`, `enemy-turn.ts` |
 | `upgrades` | 26 | a slip | `id`, `kind` (`new`, `level`, `passive`), `target`, `zh`, `en`, `descriptionZh`, `descriptionEn` | `dealOffers`, `slipDetails`, `mountSlips` |
-| `strings` | 96 | an interface word or line | `id`, `zh`, `en`; some rows carry variants (see *Two languages*) | `wing.text`; `gameRows` for the variants |
+| `strings` | 98 | an interface word or line | `id`, `zh`, `en`; some rows carry variants (see *Two languages*) | `wing.text`; `gameRows` for the variants |
 | `sounds` | 21 | a synthesized sound | `id`, `recipe` (`wave`, `from`, `to`, `seconds`, `volume`, `decay`); `tail` (10 rows), further notes | `setupAudio` |
 | `music` | 6 | a score | `id`, `play` (`mood`, `seed`, `tempo`, `bars`), `intensity` | `setupAudio`, `music` |
 | `voices` | 6 | a keeper's line | `id`, `zh`, `en`, `preferredVoice`, `rate`, `pitch` | `keeperLine`, `speakKeeper` |
@@ -220,7 +220,7 @@ How the rows connect: a keeper's `tube` and a recipe's `a` and `b` name `firecra
 
 **Where the data comes from.** `loadData` asks `wing.table` for each of the 20 tables, with the rows of the export's inline boot payload, Wing's `boot.json` (in Wing's preview) or the packaged `tables.json` and `tuning.json` as the fallback, so rows the editor provides win. `installTables` then indexes the rows and stops with an error on a missing or duplicated id, a broken formation, a recipe without its parts, a keeper with an unknown tube or a craft whose prices and values differ in length. The tests install `tables.json` directly through `tests/fixture.ts`, and `tests/content-extension.test.ts` checks that edited and missing tables and sliders mix as described.
 
-**Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`; counts in Chinese are written as numerals by `countWord` (三十二). A few `strings` rows carry more than `zh` and `en`: short forms for the slip cards (`zhShort`/`enShort` on six `draft…` rows), `zhMaster`/`enMaster` and `zhPaid`/`enPaid` on `shopEquipped`, the title's goal (`goalZh`/`goalEn` on `start`), the pause seal's name (`pauseZh`/`pauseEn` on `resume`), the aim arrows' and the first-night lessons' words on `hintDrag`, the workshop's short name (`shortZh`/`shortEn`) and the headings of the example ledgers (`previewZh`/`previewEn` on `win` and `loss`). Names and descriptions sit on their content rows, chosen by `wing.language`; a slip's description is filled from the live run by `slipDetails`. When the language changes outside the settings dialog, `main.ts` rebuilds the current scene. `localizeCredits` sets each credits line's `role` from `roleZh` or `roleEn`, and `release.json` carries the store text in both languages.
+**Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`; counts in Chinese are written as numerals by `countWord` (三十二). A few `strings` rows carry more than `zh` and `en`: short forms for the slip cards (`zhShort`/`enShort` on six `draft…` rows), `zhMaster`/`enMaster` and `zhPaid`/`enPaid` on `shopEquipped`, the title's goal (`goalZh`/`goalEn` on `start`), the pause seal's name (`pauseZh`/`pauseEn` on `resume`), the aim arrows' and the first-night lessons' words on `hintDrag`, the workshop's short name (`shortZh`/`shortEn`) the headings of the example ledgers (`previewZh`/`previewEn` on `win` and `loss`), and the English for a count of one (`enOne` on six rows, such as *1 coin* and *1 shot left*, chosen by `countText` in `data.ts`). Names and descriptions sit on their content rows, chosen by `wing.language`; a slip's description is filled from the live run by `slipDetails`. When the language changes outside the settings dialog, `main.ts` rebuilds the current scene. `localizeCredits` sets each credits line's `role` from `roleZh` or `roleEn`, `fitWingDialogs` heads the credits card with the title in the language in play, and `release.json` carries the store text in both languages.
 
 ## How to
 
@@ -228,7 +228,7 @@ How the rows connect: a keeper's `tube` and a recipe's `a` and `b` name `firecra
 
 1. Copy the `firecrackers` row whose blast you want and give it a new `id`, `zh`, `en`, `slot` (`tube-<id>`) and `damage`; keep its blast columns and `inkPattern`, or combine columns from *A firecracker row*.
 2. Slips come by themselves: for a firecracker without `upgrades` rows of its own, `installTables` adds `new-<id>` and `level-<id>` with the wording of `draftDirect` (*Direct damage {a} → {b}*). `upgrades` rows of kind `new` or `level` for it take their place with your own words.
-3. Declare a `sprite2d` slot with its PNG in `assets/` in `wing.game.json`, then run `node scripts/generate-prints.mjs` to add the slot's literal `wing.slot2d` case to `src/scenes/print-bindings.ts`, which Wing's static inspector reads. Until then `mountPrint` loads the picture through `wing.slots`.
+3. Declare a `sprite2d` slot with its PNG in `assets/` (a JPEG serves for an opaque picture) in `wing.game.json`, then run `node scripts/generate-prints.mjs` to add the slot's literal `wing.slot2d` case to `src/scenes/print-bindings.ts`, which Wing's static inspector reads. Until then `mountPrint` loads the picture through `wing.slots`.
 4. A new `inkPattern` needs a colour in `trailInk` and a stamp in `showWeaponMark` (`scenes/tube-effects.ts`); an existing pattern needs nothing.
 5. Raise `firecrackers` in `plan.json`'s `scale.counts` and add the picture to the art list of the design. `tests/content-extension.test.ts` appends a copy of Brocade Bloom with its own slot and checks that it is offered, claimed, fired and bursts on its neighbours.
 6. A blast of a new kind is code: a column on `TubeRow` (`data.ts`), its effect in `impactEnemy` (`projectiles.ts`), a case in `firstFlightPace` (`preview-flight.ts`) so that the demo knows when it has been shown, and a test in `tests/projectiles.test.ts`.
@@ -274,7 +274,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 ### Replace a picture or a sound
 
-1. Pictures are the 62 `sprite2d` slots of `wing.game.json`, with their PNGs in `assets/`; Wing writes `slots.json`, the list its asset panel and preview read, from them. Replace a file under the same name or through the asset panel. The tables name the pictures they use (`slot` on keepers, venues, firecrackers, imps, bosses, charms and crafts).
+1. Pictures are the 62 `sprite2d` slots of `wing.game.json`, with their files in `assets/`: PNGs, and JPEGs for the five opaque scenes (`bg-alley`, `bg-quay`, `bg-workshop`, `dawn-gates`, `torn-gates`); Wing writes `slots.json`, the list its asset panel and preview read, from them. Replace a file under the same name or through the asset panel. The tables name the pictures they use (`slot` on keepers, venues, firecrackers, imps, bosses, charms and crafts).
 2. Every picture is mounted by its literal name through `indexedPrint` in `scenes/print-bindings.ts`, which `scripts/generate-prints.mjs` writes from `wing.game.json`, because Wing indexes literal slot names; a slot missing from it still loads through `wing.slots`. While a replacement decodes, imps, keepers and firecrackers show a drawn paper silhouette (`fallbackDraw`).
 3. The venue backdrops (`bg-alley`, `bg-quay`) are baked once with the night ink into a texture (`scenes/street-cache.ts`); a replaced picture is baked again on the next entry.
 4. Sounds are the 21 recipes of the `sounds` table (`game.sfx.define`). Each has an `audio_sfx` slot `sfx-<id>` whose `sounds` list names it, and a file there replaces it.
@@ -284,7 +284,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 24 test files with 86 tests and the fixture `tests/fixture.ts`; they import the rules modules and the data files, and `tests/content-extension.test.ts` also `scenes/prints.ts`. At this revision all 86 pass with Wing's runner under Node 26 in about two and a half seconds.
+**Rule tests.** `tests/` holds 24 test files with 87 tests and the fixture `tests/fixture.ts`; they import the rules modules and the data files, and `tests/content-extension.test.ts` also `scenes/prints.ts`. At this revision all 87 pass with Wing's runner under Node 26 in about two and a half seconds.
 
 | File | Tests | Covers |
 | --- | ---: | --- |
@@ -294,10 +294,10 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | `crafts.test.ts` | 2 | four crafts of two ranks, where a stale price or a coin short charges nothing and ranks apply from the next run; rank 1 gives 7 gate fire, +1 base damage, a 430 aim line and 4 coins a wave, and a saved shell keeps its damage |
 | `evolved-projectiles.test.ts` | 6 | each of the six evolved blasts |
 | `first-watch.test.ts` | 9 | the seeded three slips, reloads and a single claim; Eaves Whistle's seeking; the demo's corridor shot and Brocade Bloom; Fallen Plaque's step, exposure and breach; Crooked Scout and Clapper Belly; charms with a full pouch; old saves; packs and charms; twelve seeds through the first five waves |
-| `flower-stall.test.ts` | 5 | an Open and a Pack slip for every tube; all ten tubes reached over eight seeds; three distinct legal slips in every pouch state; a claimed slip survives a reload once; the six charms' limits |
+| `flower-stall.test.ts` | 5 | a New and a Level up slip for every tube; all ten tubes reached over eight seeds; three distinct legal slips in every pouch state; a claimed slip survives a reload once; the six charms' limits |
 | `formation-sight.test.ts` | 3 | no follow-up shot until the ranks, and a boss's sidestep, stand on their cells; drag steering |
 | `formation.test.ts` | 1 | wave 1 on row 3; the opening permits paid 8 and 4 coins once |
-| `foundation.test.ts` | 2 | the first pictures and the store icon declared as PNGs; strings in both languages, six scores, valid sound recipes, three credits |
+| `foundation.test.ts` | 2 | the first pictures and the store icon declared as PNG or JPEG files; strings in both languages, six scores, valid sound recipes, three credits |
 | `fusion.test.ts` | 5 | both venues from the corridor shot to the wave-6 lanterns; each of the six recipes through ordinary slips, binding and first shot; level-2 materials, overlapping recipes and keeping; Thread Mender's heal; old five-wave saves |
 | `gate.test.ts` | 2 | eighteen misses lose on simultaneous breaches with no wave reward; a loss through real trajectories |
 | `impact-frame.test.ts` | 2 | hits on one beast summed per frame; spark tiers and the 10-unit core at the 32nd chime |
@@ -305,11 +305,11 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | `mechanisms.test.ts` | 4 | the four mechanisms from the table; the pinwheel's speed, boost and decay and the dotted preview behind it; the reed tongue and its 3-turn cooldown; a save inside the corridor |
 | `night-watch.test.ts` | 7 | the fifteen formations and three bosses; Doorprint Child; Hundredfold Year; Ringkeeper Year; a boss breach; the final slip and the victory reward banked once; old six-wave saves |
 | `outcome.test.ts` | 1 | a night held with 1 gate fire; no bounty for imps that escape |
-| `permits.test.ts` | 4 | the welcome purse shared by the counter and the street; the demo's opening purchases; saving up to hire and open the quay, then the full chime from the right; old saves migrated once |
+| `permits.test.ts` | 4 | the welcome purse shared by the counter and the street, and the shortfall the counter shows while it is held back; the demo's opening purchases; saving up to hire and open the quay, then the full chime from the right; old saves migrated once |
 | `preview-flight.test.ts` | 3 | when the demo counts a blast as shown |
 | `projectiles.test.ts` | 11 | the ten base blasts, levels and secondary damage, saves mid-pierce and mid-echo |
 | `salvo.test.ts` | 2 | the corridor shot in every venue: 32 rail contacts, then six imps cleared at once; the full chime on an ordinary route, the row nearer the gate, armor first |
-| `save.test.ts` | 2 | a save mid-split continues the shot; settled or out-of-range saves refused |
+| `save.test.ts` | 3 | a save mid-split continues the shot; settled or out-of-range saves refused; only an unfinished night, or a creation still owed its curtain call, is offered as *Continue* |
 | `signature-timing.test.ts` | 3 | the salute's sweep and lift before the fireworks; the 1.12 s lantern light after a close hit; reduced motion |
 | `soundscape.test.ts` | 2 | six scores by scene and tempo, 21 sounds and six lines with their slots; panning by contact and ducking at the full chime |
 
@@ -322,16 +322,16 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | Coins | a median of 55–190 per run; 135–240 for each expert win | a median of 190 for both; expert wins 203–205 |
 | Late waves | every run that survives a wave reaches the next | waves 10–12: all 12 runs reach and survive for both; breach damage 0, 6, 3 (novice) and 0, 6, 6 (expert) |
 
-**Release check.** `node scripts/verify-art.mjs` (it finds the template folder itself) checks that slot names are unique, regenerates `print-bindings.ts`, checks that every `slot2d`, `asset` and `say` call names a declared slot of the right kind and every picture slot is mounted, that the design's art and sound lists match the slots and the `music`, `sounds` and `voices` tables, that every table's row count equals `plan.json`'s `scale.counts`, that the store page's name matches the title, and that every picture is a PNG and the icon square. At this revision it prints *画作 62 幅，内容 20 表，中英商店页 1.0.0* (62 pictures, 20 content tables, store page 1.0.0). Wing's test runner does not run it.
+**Release check.** `node scripts/verify-art.mjs` (it finds the template folder itself) checks that slot names are unique, regenerates `print-bindings.ts`, checks that every `slot2d`, `asset` and `say` call names a declared slot of the right kind and every picture slot is mounted, that the design's art and sound lists match the slots and the `music`, `sounds` and `voices` tables, that every table's row count equals `plan.json`'s `scale.counts`, that the store page's name matches the title, and that every picture is a whole PNG or JPEG with a size and the icon a square PNG. At this revision it prints *画作 62 幅，内容 20 表，中英商店页 1.0.0* (62 pictures, 20 content tables, store page 1.0.0). Wing's test runner does not run it.
 
-**Wing's check.** Measured by Wing on 2026-12-07 on this build:
+**Wing's check.** Measured by Wing on 2026-12-07, and again on 2026-12-08 after the release fixes with Wing's playtest (`server/playtest.mjs`), the rule tests and the engine type check; commercial readiness is the 12-07 figure:
 
 | Check | Result |
 | --- | --- |
-| Rule tests | 86 passed in 24 files |
+| Rule tests | 87 passed in 24 files |
 | Commercial readiness | 16 of 16 |
-| Systems at work | 13 of 13 seen in a 20-second autoplay: aim and fire, the gate line, wave formations, the night's end, street mechanisms, thirty-two chimes, ten firecrackers, pick of three, twin-flame binding, armored year beasts, banking the coins, workshop permits, lasting crafts |
-| Feedback in autoplay | 455 animations and 511 sounds per minute |
+| Systems at work | 13 of 13 seen in a 23-second autoplay: aim and fire, the gate line, wave formations, the night's end, street mechanisms, thirty-two chimes, ten firecrackers, pick of three, twin-flame binding, armored year beasts, banking the coins, workshop permits, lasting crafts |
+| Feedback in autoplay | 450 animations and 500 sounds per minute |
 | Screens | 7 walked, with a clear hierarchy; Esc pauses; no Chinese left after switching to English; a save makes the title offer *Continue*; 28 controls reachable by a screen reader |
 | Phone | 60 fps on a 390×844 viewport with the CPU slowed 4× |
 | Balance simulation | novice policy: 12 runs, 6 wins, median win 6.79 min; expert policy: 12 runs, 6 wins, median win 5.96 min |
@@ -341,9 +341,9 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 | Item | In the game |
 | --- | --- |
-| Two languages | `strings` (96 rows), `zh`/`en` on content rows, `release.json`, credits roles in both languages; the language in Wing's settings, the scene rebuilt when it changes |
-| Title | the street of wave 1 under the plaque, with the venue and the fifteen-wave goal; *Fire*, or *Continue* with a save; *Workshop*, *Settings*, *Credits* |
-| Pause | `pauseButton` in `wingPlay`, dressed with the `ui-pause` seal (`mountPauseSeal`), Esc and Start; *Save progress*, *Lamplight Workshop* and *Save & return* through `wing.pause.items` |
+| Two languages | `strings` (98 rows), `zh`/`en` on content rows, `release.json`, credits roles in both languages; the language in Wing's settings, the scene rebuilt when it changes |
+| Title | the street of wave 1 under the plaque, with the venue and the fifteen-wave goal; *Fire*, or *Continue* while a night is unfinished; *Workshop*, *Settings*, *Credits* |
+| Pause | `pauseButton` in `wingPlay`, dressed with the `ui-pause` seal (`mountPauseSeal`), Esc and Start; *Save progress*, *Lamplight Workshop* and *Save & go to title* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 1 around a version-3 game state with migrations; a save after every shot, settled shot, slip, binding and purchase, mid-flight included; a message when a save fails; the demo saves to `preview` |
 | Interface | `theme` through `wing.ui.theme`, Wing's dialogs refitted to it, one primary per screen, disabled buttons that say why |
 | Phone | portrait 450×800 with `fit: 'contain'`, one-thumb aiming by drag, tap or arrows, controls at least 64 units tall (76 for the primary), captions at least 18 units |
@@ -376,10 +376,10 @@ Every moment carries `moment()` from `telemetry.ts`: `run`, `level` (the wave), 
 | `world.addBody` | static walls, roof, lanterns, posts, rails and eave with `restitution` 1 and no friction; the corridor mouth and the imps as sensors; each shell as a dynamic circle | `src/scenes/physics.ts:40–45`, `:98`, `:105` |
 | `world.addJoint` (`distance`, `length: 0`) | pins the pinwheel's dynamic blade at its axle; the rules set its angle at each step | `src/scenes/physics.ts:68–71`, `:113–114` |
 | `world.onContact`, `world.step`, `world.removeBody`, `world.dispose` | contacts queued and handed to the rules, one chime per separation; fixed steps from an accumulator; bodies removed with their shells and imps; cleanup | `src/scenes/physics.ts:72–81`, `:141–204`; `:128`, `:238–241`; `:86`; `:242` |
-| The aim trajectory | the gold line traced by `trajectoryInfo` with the same launch point, radius, outlines and reflection as the bodies, bounded by `aimLength` and dotted beyond the blade | `src/rules.ts:304–349`; `src/mechanisms.ts:58`, `:83`; `src/scenes/fight-view.ts:224–263` |
-| The flight trail | positions sampled at each fixed step for `trailLife` (0.14 s), drawn as two layers with each blast's glyphs | `src/scenes/fight-view.ts:265–282`, `:283–339` |
+| The aim trajectory | the gold line traced by `trajectoryInfo` with the same launch point, radius, outlines and reflection as the bodies, bounded by `aimLength` and dotted beyond the blade | `src/rules.ts:304–349`; `src/mechanisms.ts:58`, `:83`; `src/scenes/fight-view.ts:225–264` |
+| The flight trail | positions sampled at each fixed step for `trailLife` (0.14 s), drawn as two layers with each blast's glyphs | `src/scenes/fight-view.ts:266–283`, `:284–340` |
 | `createParticleEmitter` (`@egret/engine/particles`) | eight additive spark emitters (4 to 14 sparks, 66 in all) and one paper emitter (36), fired with `burstAtMany` at the real contacts and cleared under reduced motion | `src/scenes/fight-effects.ts:3`, `:120–123`, `:126–133`, `:149`, `:162`, `:222–224` |
-| `game.browser.textureFromCanvas`, `Bitmap` | the static street baked with its night ink into one texture per picture and display density, released when replaced or when the scene's scope ends; the same upload for the salute's fireworks, the blast rosette and the lantern glows | `src/scenes/street-cache.ts:9–22`, `:24–28`, `:30–54`; `src/scenes/street.ts:47`; `src/scenes/fight-effects.ts:51`, `:101`; `src/scenes/lane-lights.ts:57` |
+| `game.browser.textureFromCanvas`, `Bitmap` | the static street baked with its night ink into one texture per picture and display density, released when replaced or when the scene's scope ends; the same upload for the salute's fireworks, the blast rosette and the lantern glows | `src/scenes/street-cache.ts:9–22`, `:24–28`, `:30–54`; `src/scenes/street.ts:49`; `src/scenes/fight-effects.ts:51`, `:101`; `src/scenes/lane-lights.ts:57` |
 | `game.timeScale` | the last-imp slow motion (`slowScale` 0.28 for `slowTime` 0.36 s of real time) and the demo's speed | `src/scenes/level.ts:164–175`, `:356`, `:366–369` |
 | `createUiSemantics` (`@egret/engine/ui/semantics`) | the semantics tree passed to `wingPlay`: a status line per screen and the two aim arrows as buttons | `src/scenes/reading.ts:2`, `:8`, `:18–26`, `:28–32`; `src/main.ts:19` |
 | `wingPlay` (`@egret/wing/runtime`) | stage, fit, background, pause button, semantics, `setup`, `update` | `main.ts` |
@@ -401,4 +401,4 @@ Every moment carries `moment()` from `telemetry.ts`: `run`, `level` (the wave), 
 
 ## How it was made
 
-A Thousand Doors was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI running on the local machine (`synthesizedBy` in `wing.project.json`), with the model gpt-6.2-astra: reasoning effort xhigh for planning, high for building over 10 turns and medium for revising over 3 turns. It worked from a first-party brief, kept in `wing.project.json` as `brief`, on Egret Engine 7.0.6, and took 227 minutes. The agent wrote the design document in Chinese (`design.zh-CN.md`, with `design.md` its English edition) and a plan of eight milestones (`plan.json`, all marked done in `wing.project.json`). After the milestones Wing checked the code against the engine's declarations, ran the rule tests and played the game in a browser (pictures in `.wing/shots/`), and an independent review round by the same agent followed. The game was then polished in Wing's studio by the same agent in three passes whose requests were written by Claude Code (Anthropic): curation to the template standard (content driven by data, the store page, the analytics moments, the credits), interface hierarchy (the theme tokens, one primary action per screen, phone sizes), and a final consistency pass from an independent review of the code, data, tests and documents. The code, design, tests, store page and pictures were made by the agent, which drew the pictures and synthesized the music and sounds. Claude Code shrank the style frame to a JPEG (`assets/style.jpg`) and wrote this guide and the English edition of the design. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.
+A Thousand Doors was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI running on the local machine (`synthesizedBy` in `wing.project.json`), with the model gpt-6.2-astra: reasoning effort xhigh for planning, high for building over 10 turns and medium for revising over 3 turns. It worked from a first-party brief, kept in `wing.project.json` as `brief`, on Egret Engine 7.0.6, and took 227 minutes. The agent wrote the design document in Chinese (`design.zh-CN.md`, with `design.md` its English edition) and a plan of eight milestones (`plan.json`, all marked done in `wing.project.json`). After the milestones Wing checked the code against the engine's declarations, ran the rule tests and played the game in a browser (pictures in `.wing/shots/`), and an independent review round by the same agent followed. The game was then polished in Wing's studio by the same agent in three passes whose requests were written by Claude Code (Anthropic): curation to the template standard (content driven by data, the store page, the analytics moments, the credits), interface hierarchy (the theme tokens, one primary action per screen, phone sizes), and a final consistency pass from an independent review of the code, data, tests and documents. The code, design, tests, store page and pictures were made by the agent, which drew the pictures and synthesized the music and sounds. Claude Code shrank the style frame to a JPEG (`assets/style.jpg`), later stored the five opaque scenes as JPEGs, and wrote this guide and the English edition of the design. Before release Claude Code made a correctness pass from a release review: the title no longer offers to continue a night already won or lost; the workshop counts the coins kept for the first watch in what a purchase is short of, and says so; English counts of one are singular; gate fire, the firecrackers and the slips each keep one name in each language; the rack fits English names; every game label uses one face; and 23 pictures stored far larger than they are drawn were scaled to about twice their largest drawn size. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.

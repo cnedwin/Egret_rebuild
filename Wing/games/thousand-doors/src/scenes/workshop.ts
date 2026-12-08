@@ -3,11 +3,11 @@ import { mountCounterPrint } from './prints.ts';
 import type {PlayGame} from '@egret/2d';
 import type {WingContext} from '@egret/wing/runtime';
 import {sound} from '../audio.ts';
-import { gameRows,content} from '../data.ts';
+import { gameRows,content,countText} from '../data.ts';
 import {save} from '../persistence.ts';
 import {newRun} from '../rules.ts';
 import {state} from '../state.ts';
-import {craftBonus,equip,nextPrice,purchase,rankOf} from '../workshop.ts';
+import {craftBonus,equip,nextPrice,purchase,rankOf,reserveFor,shortfall} from '../workshop.ts';
 import {printedLines} from './draft.ts';
 import {cartouche,cream,gold,label} from './street.ts';
 import {readScene} from './reading.ts';
@@ -43,10 +43,10 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   let displayedRank=0,focus=2,showFocus=false,leaving=false;
   let lastAction=Number.NEGATIVE_INFINITY;
   const staffed=()=>!leaving&&w.scenes.current==='workshop'&&!w.pause.paused;
-  const money=(n:number)=>w.text('money',{n});
+  const money=(n:number)=>countText(w,'money',{n});
   const strings=gameRows<{id:string;zhMaster?:string;enMaster?:string;zhPaid?:string;enPaid?:string}>(w,'strings');
   const stamp=strings.find(row=>row.id==='shopEquipped');
-  const header=label(g,w.text('workshop'),225,74,language==='zh'?36:31,gold,true);
+  const header=label(g,w.text('workshop'),225,74,language==='zh'?36:28,gold,true);
   w.tag(header,{id:'workshop-title',role:'heading'});
   cartouche(g,225,119,232,37);
   w.slot2d('ui-coin',{x:139,y:119,width:24,height:24,layer:g.ui,fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,11).endFill()
@@ -76,7 +76,7 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   const name=label(g,'',225,425,25,gold,true);
   const details=[0,1].map((_,i)=>label(g,'',225,459+22*i,18,cream));
   const page=label(g,'',225,541,18,cream);
-  cartouche(g,225,590,278,35);
+  cartouche(g,225,590,304,35);
   const priceTag=label(g,'',225,590,18,gold,true);
   const tabs=cabinets.map((kind,i)=>w.ui.button(w.text(captions[kind]),{
     x:96+129*i,y:167,width:120,height:64,size:19,role:'secondary'
@@ -117,7 +117,7 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
     if(cabinet==='hero') {
       const tube=content.baseTubes[content.heroes[id].tube];
       const damage=tube.damage+craftBonus('damage',state.craftRanks);
-      lines=[w.text('currentTube',{name:tube[language]}),w.text('keeperBaseDamage')+'  '+damage];
+      lines=[w.text('keeperTube',{name:tube[language]}),w.text('keeperBaseDamage')+'  '+damage];
     } else if(cabinet==='arena') {
       const arena=content.arenas[id];
       lines=printedLines(language==='zh'?arena.descriptionZh:arena.descriptionEn,language==='en',18,352);
@@ -132,7 +132,11 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
         (mastered?'✓  ':'')+rank+' / '+craft.values.length];
     }
     details.forEach((field,i)=>{field.text=lines[i]??'';});
-    const short=cost!==null&&cost>state.wallet?w.text('shopShort',{n:cost-state.wallet}):'';
+    // Until the first watch opens, every other purchase leaves its opening permits in the purse.
+    const missing=shortfall(cabinet,id)??0;
+    const short=missing?countText(w,'shopShort',{n:missing}):'';
+    const reserve=cost!==null?reserveFor(cabinet,id):0;
+    const why=missing&&reserve&&cost!==null&&cost<=state.wallet?countText(w,'shopReserve',{n:reserve}):short;
     const ready='✓  '+((mastered?stamp?.[language==='zh'?'zhMaster':'enMaster']:'')||w.text('shopEquipped'));
     if(cost!==null) priceTag.text=money(cost)+(short?'   ·   '+short:'');
     else {
@@ -141,7 +145,7 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
       priceTag.text=(stamp?.[language==='zh'?'zhPaid':'enPaid']??'✓')+'   '+money(paid);
     }
     buy.text=cost!==null?w.text('shopBuy',{price:money(cost)}):equipped||mastered?ready:w.text('shopEquip');
-    if(short||equipped||mastered) buy.disable(short||ready);
+    if(short||equipped||mastered) buy.disable(why||ready);
     else buy.enable();
     drawFocus();
   }
@@ -165,7 +169,8 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
       selectedArena:state.selectedArena,selectedHero:state.selectedHero,ownedHeroes:[...state.ownedHeroes],
       ownedArenas:[...state.ownedArenas],craftRanks:{...state.craftRanks}};
     const changed=cost!==null?purchase(cabinet,id,displayedRank):cabinet!=='craft'&&equip(cabinet,id);
-    if(!changed) {refresh();return false;}
+    // A refused transaction says why, as the disabled button does.
+    if(!changed) {refresh();if(buy.disabled && buy.why) w.ui.toast(buy.why);return false;}
     lastAction=performance.now();
     if(!save(w,'workshop')) {Object.assign(state,ledger);refresh();return false;}
     sound(g,cost===null?'switch':'buy');

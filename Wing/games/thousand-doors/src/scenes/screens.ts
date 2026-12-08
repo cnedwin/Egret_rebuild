@@ -4,7 +4,7 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext, WingUiRole } from '@egret/wing/runtime';
 import { state } from '../state.ts';
 import { claimUpgrade, chooseFusion, eligibleRecipes, newRun, selectTube } from '../rules.ts';
-import { gameRows, content } from '../data.ts';
+import { gameRows, content, countText } from '../data.ts';
 import { save } from '../persistence.ts';
 import { speakKeeper, music, sound } from '../audio.ts';
 import { cartouche, cream, gold, label } from './street.ts';
@@ -89,10 +89,10 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
     base(g,w,key,false,(w.language==='en'?row?.previewEn:row?.previewZh)??w.text('wallet'));
     mountPrint(g,w,won?'dawn-gates':'torn-gates',{x:225,y:291,width:won?210:285,height:204,layer:g.ui});
     label(g,w.text('wave',{n:state.wave})+'  ·  '+w.text('gateHp',{n:state.hp}),225,433,22,gold,true);
-    label(g,w.text('watchCleared',{n:state.wavesCleared}),225,475,19,cream);
-    label(g,w.text('wallet')+'  '+w.text('money',{n:state.wallet}),225,535,22,gold);
+    label(g,countText(w,'watchCleared',{n:state.wavesCleared}),225,475,19,cream);
+    label(g,w.text('wallet')+'  '+countText(w,'money',{n:state.wallet}),225,535,22,gold);
     readScene(w,()=>[w.text('wave',{n:state.wave}),w.text('gateHp',{n:state.hp}),
-      w.text('watchCleared',{n:state.wavesCleared}),w.text('money',{n:state.wallet})].join(' · '));
+      countText(w,'watchCleared',{n:state.wavesCleared}),countText(w,'money',{n:state.wallet})].join(' · '));
     button(g,w,'back',674,'primary',()=>{
       const here=state.phase==='front'?'title':state.outcome==='lost'?'loss':state.phase==='encore'?'level':
         state.outcome==='won'?'win':state.phase==='draft'?'draft':state.phase==='fusion'?'fusion':'level';
@@ -136,15 +136,15 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
     });
   };
   ledgerWeather(0);
-  label(g,w.text(won?'watchCleared':'waveReached',{n:won?state.wavesCleared:state.wave}),225,fullNight?458:423,23,gold,true);
+  label(g,countText(w,won?'watchCleared':'waveReached',{n:won?state.wavesCleared:state.wave}),225,fullNight?458:423,23,gold,true);
   const resultLine=won?w.text('settled'):w.text('watchBreach');
   label(g,resultLine,225,fullNight?489:456,18,cream);
   w.slot2d('ui-coin',{x:w.language==='en'?137:165,y:fullNight?529:497,width:34,height:34,layer:g.ui});
-  const amount=label(g,w.text('money',{n:0}),244,fullNight?528:496,33,gold,true);
+  const amount=label(g,countText(w,'money',{n:0}),244,fullNight?528:496,33,gold,true);
   // Coins are already posted by the rules. The count-up only changes this label.
   const ticks=Math.min(9,state.earnings);
   for(let i=1;i<=ticks;i++) g.after(i*.065,()=>{
-    amount.text=w.text('money',{n:Math.round(state.earnings*i/ticks)});
+    amount.text=countText(w,'money',{n:Math.round(state.earnings*i/ticks)});
     if(i===1||i===ticks) sound(g,'coin');
   });
   label(g,w.text('kills')+'  '+state.kills+'     '+w.text('shotsFired')+'  '+state.ammoSpent,225,fullNight?571:554,17);
@@ -156,8 +156,8 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
   if(attacker) {
     label(g,attacker[w.language==='en'?'en':'zh'],225,589,19,gold,true);
   }
-  readScene(w,()=>[w.text(won?'win':'loss'),w.text(won?'watchCleared':'waveReached',{n:won?state.wavesCleared:state.wave}),
-    attacker?attacker[w.language==='en'?'en':'zh']:'',resultLine,w.text('money',{n:state.earnings}),
+  readScene(w,()=>[w.text(won?'win':'loss'),countText(w,won?'watchCleared':'waveReached',{n:won?state.wavesCleared:state.wave}),
+    attacker?attacker[w.language==='en'?'en':'zh']:'',resultLine,countText(w,'money',{n:state.earnings}),
     w.text('kills')+' '+state.kills,w.text('shotsFired')+' '+state.ammoSpent].filter(Boolean).join(' · '));
   let saluting=false;
   const forward=button(g,w,won?'salute':'retry',674,'primary',()=>{

@@ -7,6 +7,8 @@ import { content } from '../data.ts';
 export const ink = 0x172235;
 export const cream = 0xfff0cf;
 export const gold = 0xffca63;
+/** The one family of every game label; the plaque's title alone is set in a display face. */
+export const uiFont = 'Microsoft YaHei';
 export const theme = {
   palette: { primary: gold, onPrimary: 0x29180f, secondary: 0x303d56, onSecondary: cream,
     danger: 0xa92c38, onDanger: 0xfff5de, surface: ink, onSurface: cream, muted: 0xc8b99f },
@@ -15,7 +17,7 @@ export const theme = {
 };
 
 export function label(game:PlayGame, words:string, x:number, y:number, size:number, color=cream, bold=false) {
-  return game.text(words,{x,y,size:Math.max(size,theme.font.caption),color,bold,align:'center',baseline:'middle',fontFamily:'Microsoft YaHei'});
+  return game.text(words,{x,y,size:Math.max(size,theme.font.caption),color,bold,align:'center',baseline:'middle',fontFamily:uiFont});
 }
 
 /** An inset woodblock frame. The notched corners remain crisp over either backdrop. */
