@@ -2216,13 +2216,23 @@
     "label": "制作名单",
     "rows": [
       {
-        "id": "credits-zh",
+        "id": "roles-zh",
         "role": "策划、编写、绘制与作曲",
+        "name": ""
+      },
+      {
+        "id": "makers-zh",
+        "role": "",
         "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
       },
       {
-        "id": "credits-en",
+        "id": "roles-en",
         "role": "Design, code, art & music",
+        "name": ""
+      },
+      {
+        "id": "makers-en",
+        "role": "",
         "name": "Egret Wing Studio AI (OpenAI Codex)"
       }
     ]
