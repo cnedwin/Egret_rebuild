@@ -2,12 +2,13 @@
 /**
  * What a game ready for players has, whatever its kind, read from its folder: its words in two languages, a front
  * with settings and credits, controls for a phone, saves that continue, a way in for a new player, music and sounds,
- * rule tests, a design and its art. Games Wing made had every system working and none of these: a creator could not
+ * rule tests, a design, its art and a download a player can wait for. Games Wing made had every system working and none of these: a creator could not
  * ship one without rebuilding its shell. Each item says how it is known and what to do when it is missing; the items
  * marked `foundation` belong to the first milestone, the others to the whole game.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { artWeight } from './art-weight.mjs';
 import { designProblems } from './game-design.mjs';
 import { adviceItems } from './game-quality.mjs';
 import { balanceAdvice } from './game-tests.mjs';
@@ -155,6 +156,7 @@ export const READINESS_ITEMS = [
   { id: 'balance', label: '数值平衡测试' },
   { id: 'design', label: '设计文档' },
   { id: 'art', label: '美术画齐' },
+  { id: 'weight', label: '下载体积' },
   { id: 'release', label: '上架信息（商店介绍与图标）' },
   { id: 'data', label: '上线数据（记下关键时刻）' }
 ];
@@ -358,6 +360,23 @@ export function readiness(dir, known = {}) {
     !undrawn.length && !standIns.length,
     `${undrawn.length} designed pictures without a slot; ${standIns.length} stand-ins on the stage`,
     'Draw every picture design.md lists and every thing the game shows as a stand-in, in the style of assets/style.png.'
+  );
+  // What a player downloads of the game's pictures before and while they play: its size is part of what they meet.
+  const project = readJson(path.join(dir, 'wing.project.json'), {});
+  const stage = {
+    width: Number(known.width ?? project.width) || 960,
+    height: Number(known.height ?? project.height) || 540
+  };
+  const weight = artWeight(dir, stage);
+  add(
+    'weight',
+    !weight.findings.length,
+    [
+      `${weight.pictures.length} pictures a player downloads, ${Math.round(weight.bytes / 1024)} KB in all`,
+      ...weight.findings,
+      ...weight.advice.map(line => `advice: ${line}`)
+    ].join('; '),
+    "Every picture a slot or the code names reaches a player over the network. Draw a picture about as large as the screen shows it, at most twice that or 2048 pixels on its long side; keep transparency for what needs it; Wing stores an opaque picture over 300 KB as a JPEG of the same size, so name pictures by their slot (`wing.asset('<id>')`), not by a file extension. `assets/style.png` is the project's picture to draw from: no screen loads it."
   );
   // What a store shows of the game: its page in both languages, its version and its icon. The ids a platform gives
   // the creator are the creator's to fill, in the publish panel.

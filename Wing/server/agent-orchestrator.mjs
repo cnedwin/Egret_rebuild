@@ -68,6 +68,7 @@ import {
 } from './build-jobs.mjs';
 import { codexSandboxMode, preflightCodexSandbox } from './agent-environment.mjs';
 import { lendAgentBrowser } from './agent-browser.mjs';
+import { slimPicturesInBrowser } from './art-weight.mjs';
 import { recordBuild } from './game-health.mjs';
 import {
   fallbackNotice,
@@ -844,6 +845,7 @@ export class AgentOrchestrator {
           environment: outcome.environment
         };
       }
+      await this.slimStudioArt(dir, progressId);
       finishStudioWorkspace(dir);
       return { ok: true, dir, studioId, ...outcome, skeleton: prepared.skeleton, engineUsed: writerName(cli) };
     } catch (error) {
@@ -879,6 +881,35 @@ export class AgentOrchestrator {
    */
   freshSessions(cli) {
     return (this.byok.loadRawConfig?.() || {}).studioFreshSessions === true && STUDIO_AGENTS.includes(cli.id);
+  }
+
+  /**
+   * Makes the pictures a player downloads of the game in `dir` smaller, as `slimPictures` does (`art-weight.mjs`), once
+   * the agent has finished: its playtests saw the pictures it drew, and a player gets them lighter. The game's rule
+   * tests run again after, and when one fails every picture is put back as it was.
+   */
+  async slimStudioArt(dir, progressId) {
+    let slimmed = null;
+    try {
+      // Only opaque pictures become JPEGs here: the rule tests run on a copy without assets/, and could not see a game
+      // that checks its pictures' bytes break when a PNG is written again with the same pixels (`slimPictures`).
+      slimmed = await slimPicturesInBrowser(dir, { lossless: false });
+    } catch {
+      return;
+    }
+    if (!slimmed || !slimmed.jpegs.length) return;
+    const tests = await runGameTests(dir).catch(() => null);
+    if (!tests || tests.error || tests.failed.length) {
+      slimmed.restore();
+      this.reportProgress(progressId, 'art', '🗜️ 图片瘦身后游戏的测试没有全部通过，已放回原来的图片');
+      return;
+    }
+    const mb = bytes => `${(bytes / 1048576).toFixed(1)} MB`;
+    this.reportProgress(
+      progressId,
+      'art',
+      `🗜️ 已为玩家下载瘦身：${slimmed.jpegs.length} 张不透明大图存成 JPEG，${mb(slimmed.before)} → ${mb(slimmed.after)}`
+    );
   }
 
   /** The page that plays the studio's copy of a game, `studioId`, on Wing's stage; empty before the stage has started. */
@@ -1115,6 +1146,7 @@ export class AgentOrchestrator {
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
       const applied = applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId });
+      await this.slimStudioArt(dir, projectId);
       // An edit that finishes the game tells the creator what the stores still need of them.
       return { ...outcome, ...applied, engineUsed, releaseNote: outcome.complete ? releaseLine(dir) : '' };
     } catch (error) {
