@@ -131,6 +131,23 @@ test('opaque pictures become JPEGs named everywhere, others are written again lo
   for (const [file, bytes] of before) assert.deepEqual(fs.readFileSync(file), bytes, file);
 });
 
+test('without the lossless pass, only the heavy opaque picture changes and every other PNG keeps its bytes', async t => {
+  const dir = game(t);
+  const assets = path.join(dir, 'assets');
+  fs.writeFileSync(path.join(assets, 'bg.png'), picture(700, 400));
+  const pngs = fs.readdirSync(assets).filter(name => name !== 'bg.png');
+  const before = new Map(pngs.map(name => [name, fs.readFileSync(path.join(assets, name))]));
+  // An opaque PNG stored with an alpha channel, which the lossless pass would store as RGB.
+  const town = before.get('town-bg.png');
+  assert.ok(recompressedPng(town).length < town.length, 'the lossless pass would have written town-bg.png again');
+  const slimmed = await slimPictures(dir, async () => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(100)]), {
+    lossless: false
+  });
+  assert.deepEqual(slimmed.jpegs, ['bg']);
+  assert.equal(slimmed.recompressed, 0);
+  for (const [name, bytes] of before) assert.deepEqual(fs.readFileSync(path.join(assets, name)), bytes, name);
+});
+
 test('a PNG written again without loss drops an alpha channel opaque everywhere', () => {
   const png = picture(20, 10);
   const smaller = recompressedPng(png);

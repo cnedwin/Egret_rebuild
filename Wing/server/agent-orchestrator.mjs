@@ -891,11 +891,13 @@ export class AgentOrchestrator {
   async slimStudioArt(dir, progressId) {
     let slimmed = null;
     try {
-      slimmed = await slimPicturesInBrowser(dir);
+      // Only opaque pictures become JPEGs here: the rule tests run on a copy without assets/, and could not see a game
+      // that checks its pictures' bytes break when a PNG is written again with the same pixels (`slimPictures`).
+      slimmed = await slimPicturesInBrowser(dir, { lossless: false });
     } catch {
       return;
     }
-    if (!slimmed || (!slimmed.jpegs.length && !slimmed.recompressed)) return;
+    if (!slimmed || !slimmed.jpegs.length) return;
     const tests = await runGameTests(dir).catch(() => null);
     if (!tests || tests.error || tests.failed.length) {
       slimmed.restore();
@@ -906,7 +908,7 @@ export class AgentOrchestrator {
     this.reportProgress(
       progressId,
       'art',
-      `🗜️ 已为玩家下载瘦身：${slimmed.jpegs.length} 张不透明大图存成 JPEG，${slimmed.recompressed} 张 PNG 无损重存，${mb(slimmed.before)} → ${mb(slimmed.after)}`
+      `🗜️ 已为玩家下载瘦身：${slimmed.jpegs.length} 张不透明大图存成 JPEG，${mb(slimmed.before)} → ${mb(slimmed.after)}`
     );
   }
 

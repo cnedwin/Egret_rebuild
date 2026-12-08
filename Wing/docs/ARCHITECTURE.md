@@ -421,11 +421,11 @@ The size of a game's pictures, and so the time they take over a network, is part
 - **What is checked.** Readiness has an eighteenth item, 下载体积 (`weight`). A game fails it when an opaque picture over 300 KB is still a PNG, when a picture is over 2048 pixels and more than twice the stage on its long side, when its pictures together are over 32 MB (about what a WeChat mini game's packages hold), or when its code loads the style picture. Code comments are not read for that last check: the model kit's comments name the style picture. Wing advises, without failing the item, on a picture over 1 MB and on pictures together over 16 MB. Measured on 2026-12-08, the eleven official templates pass. The advice names single PNGs of 1–2.3 MB in five of them, and A Stitch of Light at 21.3 MB and Tidelight at 19.2 MB.
 - **What Wing does.** When a new game's build finishes, and after an edit is brought back, Wing makes the shipped pictures smaller (`slimPictures`):
   - An opaque picture over 300 KB becomes a JPEG of the same size at quality 0.86, drawn in the playtests' browser. Every mention of its file name in the game's text files follows it.
-  - Every other PNG is written again without loss: an alpha channel opaque everywhere is dropped, each row takes its best filter, and the data is deflated at level 9. A picture is kept only when smaller and decoding to the same pixels.
   - The icons and the pictures `release.json` names stay PNGs, since the stores take PNGs.
   - The game's rule tests run again after, and if one fails, every file is put back as it was.
+  - Wing writes no other PNG again. The rule tests run on a copy without `assets/`, so they cannot see a test of a picture's bytes: when three templates were written again without loss, a stored rig signature and two checks of the PNG format broke, and only the templates' own checks found them.
   - The task's art section tells the agent all this: draw a picture about as large as it is shown, keep transparency for what needs it, name pictures by slot rather than by extension, and load no style picture.
-- **The templates.** `scripts/templates/shrink-art.mjs` runs the same step on a template, after making the style picture a JPEG 1024 pixels wide.
+- **The templates.** `scripts/templates/shrink-art.mjs` runs the same step on a template, after making the style picture a JPEG 1024 pixels wide. It also writes every other PNG again without loss: an alpha channel opaque everywhere is dropped, each row takes its best filter, and the data is deflated at level 9. A picture is kept only when smaller and decoding to the same pixels. A template's own checks, which read its assets, run after.
 
 ### Ready for the stores
 

@@ -263,7 +263,7 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
   await page.getByTestId('dock-tab-health').click();
   const health = page.getByTestId('health-panel');
   await health.getByTestId('health-score').waitFor();
-  assert.match(await health.getByTestId('health-score').innerText(), /\/17/);
+  assert.match(await health.getByTestId('health-score').innerText(), /\/18/);
   assert.match(await health.getByTestId('health-last-build').innerText(), /本机 OpenAI Codex CLI/);
   assert.match(await health.getByTestId('health-playtest').innerText(), /每秒 22 帧，会卡顿/);
   assert.match(await health.getByTestId('health-playtest').innerText(), /2 个主按钮互相争抢/);
@@ -277,8 +277,8 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
   // the Windows runner read it then.
   await page.getByTestId('open-project-hub').click();
   const card = page.getByTestId('hub-health-five-health');
-  await card.filter({ hasText: /上线准备 \d+\/17/ }).waitFor();
-  assert.match(await card.innerText(), /上线准备 \d+\/17/);
+  await card.filter({ hasText: /上线准备 \d+\/18/ }).waitFor();
+  assert.match(await card.innerText(), /上线准备 \d+\/18/);
 });
 
 test('Enter that picks a word of an input method does not send the half-typed request', { skip }, async t => {

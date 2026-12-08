@@ -393,9 +393,11 @@ function releasePictures(dir) {
  * Makes the pictures of `assets/` in `dir` smaller, as this module's header says. `toJpeg(bytes, quality)` draws a
  * PNG again as a JPEG of the same size (Wing draws it in a headless browser). Resolves with `{ jpegs, recompressed,
  * before, after, restore }`: the stems of the pictures now JPEGs, how many PNGs were written again, the bytes of the
- * pictures changed before and after, and `restore()`, which puts every file it changed back as it was.
+ * pictures changed before and after, and `restore()`, which puts every file it changed back as it was. With `lossless`
+ * false the other PNGs are left as they are: a game may check a picture's bytes, as A Stitch of Light checks its
+ * puppets' against the signatures their rigs were cut for, and a picture written again with the same pixels broke them.
  */
-export async function slimPictures(dir, toJpeg) {
+export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
   const assets = path.join(dir, 'assets');
   const saved = new Map();
   const created = [];
@@ -443,7 +445,7 @@ export async function slimPictures(dir, toJpeg) {
       }
     }
     let recompressed = 0;
-    for (const name of fs.readdirSync(assets).filter(file => /\.png$/i.test(file))) {
+    for (const name of lossless ? fs.readdirSync(assets).filter(file => /\.png$/i.test(file)) : []) {
       if (projectOnly(name)) continue;
       const file = path.join(assets, name);
       const bytes = fs.readFileSync(file);
@@ -471,7 +473,7 @@ export async function slimPictures(dir, toJpeg) {
  * `slimPictures` with Edge or Chrome as installed drawing the JPEGs (`browserPath`, the browser of Wing's playtests),
  * started only when a picture is to become one. Resolves with what `slimPictures` does, or null without a browser.
  */
-export async function slimPicturesInBrowser(dir, { browserPath = findBrowser() } = {}) {
+export async function slimPicturesInBrowser(dir, { browserPath = findBrowser(), lossless = true } = {}) {
   if (!browserPath) return null;
   let browser = null;
   let page = null;
@@ -499,7 +501,7 @@ export async function slimPicturesInBrowser(dir, { browserPath = findBrowser() }
     );
   };
   try {
-    return await slimPictures(dir, toJpeg);
+    return await slimPictures(dir, toJpeg, { lossless });
   } finally {
     await browser?.close();
   }
