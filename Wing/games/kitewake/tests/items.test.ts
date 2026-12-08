@@ -129,7 +129,7 @@ test('七个电脑席均能在自己的复判间隔内用错音扣接住逼近�
   }
 });
 
-test('连续三圈实跑中七名对手都曾抢匣出手，车阵里发生真实格挡',()=>{
+test('种子 1–5 五场三圈实跑合计，七名对手都曾抢匣出手，车阵里发生过格挡',()=>{
   const course=buildCourse(data.tracks[0]),casters=new Set<number>();
   let blocks=0;
   for(let seed=1;seed<=5;seed++){

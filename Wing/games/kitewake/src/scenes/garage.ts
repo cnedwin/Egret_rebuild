@@ -1,4 +1,4 @@
-import { picture } from '../art.ts';
+import { picture, placePicture, screenSetup } from '../art.ts';
 import type { Play3DGame, PlayText, Sprite } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { session, setLoadout, getStats, startNew, equipRibbon, selectedTrack } from '../session.ts';
@@ -48,7 +48,8 @@ export function registerGarage(wing:Wing) {
   let highlight:Sprite;
   wing.scenes.register('garage',{
     label:wing.text('garage.pick'), pause:false,
-    setup(game,w) {
+    async setup(game,w) {
+      const live=screenSetup(w);
       ready=false; stepSelection=undefined; launch=undefined; testWheel=undefined;
       changeRibbon=undefined;viewingTail=!!session.profile.equippedRibbon;ribbonHeld=Boolean(game.keys.gamepad()?.value(3));
       focused=0; padDirection=0; wheelInput=0; tapDirection=0; tapTime=0;displayTime=0;viewYaw=displayYaw;
@@ -80,14 +81,16 @@ export function registerGarage(wing:Wing) {
       const counters:PlayText[]=[];
       let difficultyLabel:PlayText;
       const pictures=new Map<string,Sprite>();
+      const loads:Promise<void>[]=[];
       let previous:Stats=getStats(session.data,session.loadout);
       for(let i=0;i<fields.length;i++) {
         const field=fields[i]!,y=74+i*92;
         panel(17,y,402,80,garageInk);
         const label=field==='difficultyId'?'':w.text('garage.'+field.slice(0,-2));
-        const caption=text(label,field==='difficultyId'?97:151,y+8,18,garageMuted);
+        // The difficulty's caption starts further left and, in English, a size smaller, to end before its counter.
+        const caption=text(label,field==='difficultyId'?97:151,y+8,field==='difficultyId'&&w.language==='en'?16:18,garageMuted);
         if(field==='difficultyId')difficultyLabel=caption;
-        counters.push(text('',290,y+8,19,garageGold));
+        counters.push(game.text('',{x:342,y:y+8,size:19,color:garageGold,align:'right',retainLastText:true}));
         values.push(text('',151,y+35,22,garagePaper,true));
         for(const dir of [-1,1]) {
           w.ui.button(w.text(dir<0?'garage.prev':'garage.next'),{
@@ -99,11 +102,11 @@ export function registerGarage(wing:Wing) {
           const url=field==='driverId'?picture(w,'portrait-'+row['art']):
             field==='vehicleId'?picture(w,'card-'+row['art']):field==='partId'?picture(w,'badge-'+row['art']):undefined;
           if(!url)continue;
-          void game.image(url,{x:118,y:y+40,width:58,height:58,layer:game.ui}).then(node=>{
-            if(!ready || w.scenes.current!=='garage')return;
+          loads.push(placePicture(game,live,url,{x:118,y:y+40,width:58,height:58,layer:game.ui}).then(node=>{
+            if(!node)return;
             node.visible=session.loadout[field]===row.id;
             pictures.set(row.id,node);
-          }).catch(()=>{});
+          }).catch(()=>{}));
         }
       }
       highlight=panel(17,74,4,80,garageGold);
@@ -142,7 +145,8 @@ export function registerGarage(wing:Wing) {
         maxTurn=current.turn;
         statKeys.forEach((key,i)=>{
           const format=(v:number)=>String(Number(v.toFixed(2)));
-          comparison[i]!.text=format(previous[key])+' → '+format(current[key])+' '+units[i];
+          const unit=units[i]==='°'?'°':' '+units[i];
+          comparison[i]!.text=format(previous[key])+' → '+format(current[key])+unit;
         });
         if(rebuild) {
           preview?.dispose();
@@ -202,8 +206,10 @@ export function registerGarage(wing:Wing) {
         } else race();
         return true;
       };
-      ready=true;
       frameKart(game);
+      // The garage takes input once its pictures are in: a screen left while they load would get them afterwards.
+      await Promise.all(loads);
+      if(live())ready=true;
     },
     update(dt,game,w) {
       frameKart(game);

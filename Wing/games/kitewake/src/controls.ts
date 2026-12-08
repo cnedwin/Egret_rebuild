@@ -28,6 +28,10 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
   };
   const touchHardware = game.device === 'touch' || navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
   let touch = touchHardware || phoneLayout();
+  // A driving key pressed hands the race to the keyboard, at any size of window: a small window on a computer (such
+  // as Wing's stage beside its editor) otherwise kept the touch keys and their automatic throttle. A touch gives the
+  // race back to the touch keys.
+  let keyboardDriving = false;
   let itemTap=false, padItemHeld=false;
   const source=new DrivingSource();
   const learned={throttle:false,steer:false,brake:false,drift:false,item:false};
@@ -52,7 +56,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
       }
       return;
     }
-    touch ||= event.pointerType === 'touch' || event.pointerType === 'pen';
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') { touch = true; keyboardDriving = false; }
     source.touchDown();
     const role = x>=706 && x<=866 && y<=75 ? 'look' : y>=405 && x>=835 ? 'brake' : y>=405 && x>=715 ? 'drift' :
       y>=405 && x>=598 ? 'item' : !automatic && y>=405 && x>=483 ? 'gas' : 'turn';
@@ -60,13 +64,15 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
     fingers.set(event.pointerId,{role,startX:x,x,side:x<480 ? -1 : 1});
   }
   function reset() { fingers.clear(); steering=0; itemTap=false; padItemHeld=false; }
-  const resize=()=>{touch=touchHardware || fingers.size>0 || phoneLayout();};
+  const resize=()=>{touch=fingers.size>0 || (!keyboardDriving && (touchHardware || phoneLayout()));};
   const observer=new ResizeObserver(resize);observer.observe(game.canvas);
   abort.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
   window.addEventListener('resize',resize,options);
   window.visualViewport?.addEventListener('resize',resize,options);
   window.addEventListener('keydown',event=>{
-    if(!touchHardware && !phoneLayout() && !fingers.size && ['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE'].includes(event.code)) touch=false;
+    if(!fingers.size && ['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE'].includes(event.code)){
+      touch=false;keyboardDriving=true;
+    }
   },options);
   window.addEventListener('pointerdown',down,options);
   window.addEventListener('pointermove',event=>{const f=fingers.get(event.pointerId); if(f) f.x=stagePoint(event).x;},options);

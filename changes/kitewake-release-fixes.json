@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Fix Kitewake before release",
+    "body": "The race no longer stays under the next screen after Wing restarts the game, and is not drawn twice when set up again; pictures that arrive after their screen has gone are removed instead of leaving grey boxes. English text fits on the garage, ribbon book, podium and race HUD, HUD plates wait for their words, the credits are in both languages, and a small window on a computer gives the race to the keyboard. The garage card and badge pictures are cut out on a clear background, pictures are stored at about twice their shown size and the two paper backdrops are JPEGs. The slots Wing cannot honour are removed, and the guides and design match the code."
+  },
+  "zh": {
+    "title": "修好《霞渡放鸢》的发布前问题",
+    "body": "Wing 重启游戏后，比赛不再留在下一个画面下面，再次搭建时也不再画两遍；画面离开后才到的图片会被移除，不再留下灰块。整备棚、绶带页、领奖台和比赛 HUD 上的英文不再超出，HUD 底牌等文字画好再出现，制作名单改为中英双语，电脑上的小窗口按键后交给键盘驾驶。整备棚的车架卡和配件徽章重新抠成透明底，图片按显示尺寸约两倍保存，两张纸本背景改为 JPEG。删除 Wing 无法兑现的槽位，导读和设计文档与代码一致。"
+  }
+}

@@ -14,6 +14,19 @@ import { startCourseMusic } from '../course-music.ts';
 import { featuresFor } from '../course-features.ts';
 import { ensureItems } from '../items.ts';
 
+/**
+ * Wing sets the whole game up again on every change of screen and on a restart (a change of language, a jump between
+ * screens in the editor). It clears what the game made through `game`, but not the meshes, water, trails and particles
+ * the race adds to the scene itself, nor the race's music and engine loop: a race left that way stood on under the
+ * next screen, and a race set up again over it was drawn twice. `main.ts` takes it down before every setup.
+ */
+let standingRace:(()=>void)|undefined;
+export function takeDownRace(){
+  const end=standingRace;
+  standingRace=undefined;
+  end?.();
+}
+
 export function registerRoad(wing: WingContext<Play3DGame>) {
   let world:ReturnType<typeof createRaceWorld>;
   let tools:ReturnType<typeof createItemWorld>;
@@ -43,21 +56,29 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   }
   function offerResults(w:WingContext<Play3DGame>) {
     if(skipButton || session.race.cars[0].finishMs===null)return;
-    skipButton=w.ui.button(w.text('pressToSkip'),{x:760,y:376,role:'secondary',width:238},()=>requestResults(w));
+    // Wide enough for "Resolving · 7 still racing", which replaces the words once pressed.
+    skipButton=w.ui.button(w.text('pressToSkip'),{x:760,y:376,role:'secondary',width:300,size:20},()=>requestResults(w));
   }
   function openResults(game:Play3DGame,w:WingContext<Play3DGame>) {
     settleRace(w);cleanup();w.pause.items([]);game.timeScale=1;void w.scenes.goto('end');
   }
   function cleanup() {
     if (cleared) return;
-    cleared=true;score?.dispose();
-    skipButton?.remove();skipButton=undefined;displayedRemaining=-1;
-    hud?.dispose();controls?.dispose();tools?.dispose();world?.dispose();motor?.stop(0.08);silkWind?.stop(.08);silkWind=undefined;skid?.stop(.08);skid=undefined;
+    cleared=true;
+    if(standingRace===cleanup)standingRace=undefined;
+    // After a restart some of these are already gone from the stage; each is taken down on its own.
+    for(const end of [()=>score?.dispose(),()=>skipButton?.remove(),()=>hud?.dispose(),()=>controls?.dispose(),
+      ()=>tools?.dispose(),()=>world?.dispose(),()=>motor?.stop(0.08),()=>silkWind?.stop(.08),()=>skid?.stop(.08)]){
+      try{end();}catch{/* already removed */}
+    }
+    skipButton=undefined;displayedRemaining=-1;silkWind=undefined;skid=undefined;
   }
   wing.scenes.register('road',{
-    label:wing.text('grid.title'),icon:'🏁',
-    setup(game,w) {
+    label:wing.text('race.title'),icon:'🏁',
+    async setup(game,w) {
+      takeDownRace();
       finishAge=0;pendingUse=false;remainder=0;cleared=false;fastFinish=false;braking=false;
+      standingRace=cleanup;
       const r=session.race;
       world=createRaceWorld(game,w,session.course,r.cars);
       if(r.cars[0].finishMs!==null)world.finish(0);
@@ -85,6 +106,8 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         ]);
       }
       menu();
+      // The race steps once the HUD's pictures are in, so none is left loading when Wing sets a scene up again.
+      await hud.ready;
     },
     update(dt,game,w) {
       if(cleared) return;
