@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Egret Wing: each game picks its engine version",
+    "body": "An engine menu beside the project switcher lists the five newest Egret Engine releases and the engine Wing ships. Wing downloads a chosen release's packages from npm, or from the GitHub release when npm cannot be reached, checks each against its record, packs it with an exactly pinned esbuild and keeps one copy for every game on it. The game's stage, exports, type checks and agent tasks follow its choice; a failure leaves the game on its engine. Releases before 7.0.7 are greyed out, since Wing's runtime needs what came into the engine after 7.0.6."
+  },
+  "zh": {
+    "title": "Egret Wing：每个游戏选择自己的引擎版本",
+    "body": "项目切换框旁新增引擎菜单，列出白鹭引擎最新的五个发布版和 Wing 自带的引擎。选择发布版后，Wing 从 npm 下载它的软件包，连不上 npm 时从 GitHub 发布页下载，逐个按记录校验，用精确固定版本的 esbuild 打包，并为使用它的所有游戏保留一份。游戏的舞台、导出、类型检查和 Agent 任务都随选择变化；失败时游戏保留原来的引擎。7.0.7 之前的发布版显示为灰色不可选，因为 Wing 运行时用到 7.0.6 之后才加入引擎的功能。"
+  }
+}

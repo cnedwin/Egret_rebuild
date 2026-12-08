@@ -78,6 +78,8 @@ Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeSc
 
 TypeScript 7.0.2 同时也是运行时依赖：AI 写出的每个游戏和每次修改，服务端都会按引擎自己的类型声明检查一遍。桌面安装包因此带上了 TypeScript 及其 Windows x64 原生编译器，约 31 MB。
 
+esbuild 0.25.12 和 robust-predicates 3.0.3 也是运行时依赖。每个游戏使用自己的引擎版本，在项目切换框旁的引擎菜单里从最新的五个发布版和 Wing 自带的引擎中选择。Wing 从 npm 下载发布版的软件包，连不上 npm 时从 GitHub 发布页下载，逐个按记录校验，再用 esbuild 打包成它提供的文件；esbuild 固定为打包 Wing 自带引擎文件时用的版本。robust-predicates 是引擎导入的唯一第三方包，Wing 把自己的副本打包进发布版。7.0.7 之前的发布版不能选择：Wing 运行时用到 7.0.6 之后才加入引擎的功能。Wing 以 `--ignore-scripts` 安装依赖，esbuild 各平台的程序是各自独立的可选包；桌面安装包带上 esbuild 及其 Windows x64 程序，约 11 MB。见[游戏的引擎版本](./docs/ARCHITECTURE.zh-CN.md#游戏的引擎版本)。
+
 `npm test` 中的 3 项浏览器测试只在 `WING_TEST_BROWSER_EXE` 指向 Chrome、Edge 等 Chromium 内核浏览器时运行，未设置时会跳过。凡是改动 `Wing/` 的提交，[Egret Wing 工作流](../.github/workflows/wing.yml) 都会在 Ubuntu（Chrome）和 Windows（Edge）上运行类型检查、构建和全部测试，包括浏览器测试。
 
 TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2d`、`@egret/3d` 导入引擎类型，类型检查依据的是引擎自己的声明。每个接口错误都带有稳定的 `code`。详见 [TypeScript 项目](./docs/ARCHITECTURE.zh-CN.md#4-typescript-项目) 和 [错误码](./docs/ARCHITECTURE.zh-CN.md#5-错误码)。

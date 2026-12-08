@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Egret Wing Multi-Target Commercial Exporter
- * 1. Standalone Single-File Playable HTML (embeds Egret 7.0.6 + full Wing SDK + tables + layout + MRAID/Playable CTA hooks)
+ * 1. Standalone Single-File Playable HTML (embeds the game's Egret engine + full Wing SDK + tables + layout + MRAID/Playable CTA hooks)
  * 2. WeChat / Douyin Mini-Game Subpackaged Bundle (`project.config.json` + `<4MB` main pkg + `wx.createRewardedVideoAd` bridge)
  * 3. Clean Standard Egret 7 Source ZIP (Web + Mini-Game + AGENTS.md + llms.txt)
  */
@@ -22,6 +22,7 @@ import {
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
+import { engineVersionOfDir } from './engine-versions.mjs';
 import {
   codeFacts,
   gameIcon,
@@ -152,7 +153,7 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
 </head>
 <body>
   <script type="application/json" id="egret-engine-notices">${JSON.stringify(
-    Object.fromEntries(Object.entries(engineNotices()).map(([name, data]) => [name, data.toString('utf8')]))
+    Object.fromEntries(Object.entries(engineNotices(vendorDir)).map(([name, data]) => [name, data.toString('utf8')]))
   ).replaceAll('<', '\\u003c')}</script>
   <script>${engineJs}</script>
   <script type="module">
@@ -184,7 +185,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const is3D = project.mode === '3d';
-  const files = engineNotices();
+  const files = engineNotices(vendorDir);
+  const engineVersion = engineVersionOfDir(vendorDir);
 
   files['project.config.json'] = strToU8(
     JSON.stringify(
@@ -301,7 +303,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
 
   // 4. Pure CommonJS `game.js` Entry Point (100% WeChat DevTools & Douyin IDE Compatible)
   const tuningMap = Object.fromEntries((tuningDoc.parameters || []).map(p => [p.key, p.value]));
-  files['game.js'] = strToU8(`// 微信/抖音小游戏真机启动入口 (Egret Engine 7.0.6 + egret7-weapp-adapter)
+  files['game.js'] = strToU8(`// 微信/抖音小游戏真机启动入口 (Egret Engine ${engineVersion} + egret7-weapp-adapter)
 require('./egret7-weapp-adapter.js');
 require('./weapp-commercial-bridge.js');
 require('./vendor/egret.js');
@@ -350,7 +352,7 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
     JSON.stringify(
       {
         subpackage: 'assets_subpkg',
-        engine: '7.0.6',
+        engine: engineVersion,
         atlas: 'atlas-0.png',
         spriteCount: bakedAtlas.spriteCount,
         drawCallsAfter: 1
@@ -433,7 +435,7 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   const slotsDoc = readSlots(projectDir, project.mode);
   const is3D = project.mode === '3d';
   const landscape = project.aspect !== '9:16';
-  const files = engineNotices();
+  const files = engineNotices(vendorDir);
   const gameCode = bundleModularTsProject(projectDir);
 
   files['wing.project.json'] = fs.readFileSync(path.join(projectDir, 'wing.project.json'));

@@ -1,0 +1,756 @@
+// SPDX-License-Identifier: Apache-2.0
+// The engine each game runs on: the newest releases offered with those Wing cannot run greyed, a release downloaded
+// from npm or, when npm cannot be reached, from GitHub, checked against its record and packed once, a download that
+// does not match refused, a game's own choice that its stage, exports and types follow, a failed build that leaves
+// the game as it was, and Wing's own engine when nothing else is here. Everything is served by a stand-in npm and
+// GitHub on this computer (`fixtures/engine-releases.mjs`); nothing is downloaded from the internet.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
+import { unzipSync, strFromU8 } from 'fflate';
+import {
+  ENGINE_MINIMUM,
+  EngineVersions,
+  builtinEngine,
+  compatibilityOf,
+  extractPackage,
+  newestReleases,
+  projectEngineVersion
+} from '../server/engine-versions.mjs';
+import { engineGuideSection } from '../server/agent-orchestrator.mjs';
+import { STUDIO_ENTRIES, WING_ENGINE_EXPORTS } from '../server/engine-packer.mjs';
+import { createWingServer } from '../server/index.mjs';
+import { upgradeProjectToModularTs } from '../server/ts-modular.mjs';
+import { standInDependency, standInRelease, startEngineSources, tarGz } from './fixtures/engine-releases.mjs';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const repoDir = path.resolve(wingDir, '..');
+const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
+const browserSkip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the workbench in Chromium';
+
+function tempDir(t, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
+  t.after(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
+  });
+  return dir;
+}
+
+/** Stand-in sources for `releases` (`[version, options]`, options null for a release only listed). */
+async function sources(t, releases, dependencies) {
+  const made = [];
+  for (const [version, options] of releases)
+    made.push({ version, packages: options ? await standInRelease(version, options) : null });
+  const served = await startEngineSources({ releases: made, dependencies });
+  t.after(() => served.close());
+  return served;
+}
+
+async function waitFor(check, what, timeoutMs = 60_000) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > until) throw new Error('Timed out waiting for ' + what);
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+}
+
+test('the minimum, the order of releases and what makes one incompatible', () => {
+  assert.deepEqual(
+    newestReleases(['7.0.2', '7.0.10', '7.0.6', '0.0.0-stage', '7.0.1-rc.3', '7.0.6', '7.1.0', '7.0.9']),
+    ['7.1.0', '7.0.10', '7.0.9', '7.0.6', '7.0.2']
+  );
+  const old = compatibilityOf('7.0.6');
+  assert.equal(old.compatible, false);
+  assert.match(old.reason, new RegExp(ENGINE_MINIMUM.replaceAll('.', '\\.')));
+  assert.match(old.reason, /game\.fontFamily/);
+  assert.equal(compatibilityOf(ENGINE_MINIMUM).compatible, true);
+  const lacking = compatibilityOf('7.0.9', {
+    missingEntries: ['@egret/engine/ui'],
+    missingExports: { egret3d: ['play3d'] }
+  });
+  assert.equal(lacking.compatible, false);
+  assert.match(lacking.reason, /@egret\/engine\/ui/);
+  assert.match(lacking.reason, /play3d/);
+  // The engine Wing ships names the release its files are numbered as.
+  assert.match(builtinEngine().label, /Wing 自带引擎（7\.0\.\d+/);
+});
+
+test('what Wing packs is what the repository packs, and the names its runtime reads are the engine it ships', async () => {
+  // The repository's packer is the authority for the entries a studio file holds.
+  const repository = await import(pathToFileURL(path.join(repoDir, 'tools', 'pack-single-file.mjs')).href);
+  assert.deepEqual([...STUDIO_ENTRIES], [...repository.STUDIO_ENTRIES]);
+  assert.deepEqual(
+    [...(await import('../server/engine-packer.mjs')).SINGLE_FILE_ENTRIES_3D],
+    [...repository.SINGLE_FILE_ENTRIES_3D]
+  );
+  // Every name Wing checks a release for is one its runtime or stage reads, and one the engine it ships gives.
+  const sdk = fs.readFileSync(path.join(wingDir, 'public', 'runtime', 'wing-sdk.mjs'), 'utf8');
+  const modelCheck = fs.readFileSync(path.join(wingDir, 'server', 'model-check.mjs'), 'utf8');
+  for (const [base, names] of Object.entries(WING_ENGINE_EXPORTS)) {
+    const shipped = await import(pathToFileURL(path.join(wingDir, 'vendor', base, base + '.mjs')).href);
+    for (const name of names) {
+      assert.ok(name in shipped, `${base} of Wing gives ${name}`);
+      assert.ok(sdk.includes(name) || modelCheck.includes(name), `Wing reads ${name}`);
+    }
+  }
+});
+
+test('an archive is unpacked without its first folder, and one that leaves it or holds a link is refused', t => {
+  const dir = tempDir(t, 'engine-tar');
+  extractPackage(
+    tarGz([
+      ['package.json', '{}'],
+      ['dist/a/b.js', 'x']
+    ]),
+    path.join(dir, 'ok')
+  );
+  assert.equal(fs.readFileSync(path.join(dir, 'ok', 'dist', 'a', 'b.js'), 'utf8'), 'x');
+  assert.throws(() => extractPackage(tarGz([['../escape.js', 'x']]), path.join(dir, 'bad')), /越界/);
+  const link = zlibTarWithLink();
+  assert.throws(() => extractPackage(link, path.join(dir, 'link')), /链接/);
+  assert.equal(fs.existsSync(path.join(dir, 'escape.js')), false);
+});
+
+/** A tar whose one entry is a symbolic link. */
+function zlibTarWithLink() {
+  const archive = tarGz([['link', '']]);
+  const tar = Buffer.from(zlib.gunzipSync(archive));
+  tar[156] = '2'.charCodeAt(0);
+  let sum = 0;
+  tar.fill(' ', 148, 156);
+  for (const byte of tar.subarray(0, 512)) sum += byte;
+  tar.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+  return zlib.gzipSync(tar);
+}
+
+test('the workbench is offered the five newest releases, newest first, those below the minimum greyed', async t => {
+  const served = await sources(t, [
+    ['7.0.2', null],
+    ['7.0.3', null],
+    ['7.0.4', null],
+    ['7.0.5', null],
+    ['7.0.6', null],
+    ['7.0.7', null],
+    ['7.0.8', null]
+  ]);
+  const engines = new EngineVersions({ root: tempDir(t, 'engines'), sources: served.sources });
+  const { releases, list } = await engines.releases();
+  assert.equal(list.source, 'npm');
+  assert.deepEqual(
+    releases.map(item => item.version),
+    ['7.0.8', '7.0.7', '7.0.6', '7.0.5', '7.0.4']
+  );
+  assert.deepEqual(
+    releases.map(item => item.compatible),
+    [true, true, false, false, false]
+  );
+  for (const item of releases.filter(release => !release.compatible))
+    assert.match(item.reason, /低于 Wing 需要的 7\.0\.7/);
+  assert.ok(releases.every(item => item.state === 'absent'));
+  // The list is kept: within its time it is not read again, and refreshing reads it.
+  const asked = served.requests.length;
+  await engines.releases();
+  assert.equal(served.requests.length, asked);
+  await engines.releases({ refresh: true });
+  assert.equal(served.requests.length, asked + 1);
+});
+
+test('npm unreachable, the list comes from GitHub; offline, from the last list read', async t => {
+  const served = await sources(t, [
+    ['7.0.6', null],
+    ['7.0.7', null]
+  ]);
+  served.state.npm = 'down';
+  const root = tempDir(t, 'engines');
+  const engines = new EngineVersions({ root, sources: served.sources });
+  const { releases, list } = await engines.releases();
+  assert.equal(list.source, 'github');
+  assert.match(list.error, /^$/);
+  // Tags of other products and drafts are not engine releases.
+  assert.deepEqual(
+    releases.map(item => item.version),
+    ['7.0.7', '7.0.6']
+  );
+  // Wing without sources offers what it last read, however old, and the engine it ships.
+  const offline = new EngineVersions({ root });
+  const kept = await offline.releases({ refresh: true });
+  assert.deepEqual(
+    kept.releases.map(item => item.version),
+    ['7.0.7', '7.0.6']
+  );
+  assert.equal(kept.list.online, false);
+  assert.equal(offline.resolveChoice('default').builtin, true);
+  await assert.rejects(offline.prepare('7.0.7'), { code: 'ENGINE_OFFLINE' });
+  // Both sources down: the last list stays, with what failed.
+  served.state.github = 'down';
+  const failing = await engines.releases({ refresh: true });
+  assert.deepEqual(
+    failing.releases.map(item => item.version),
+    ['7.0.7', '7.0.6']
+  );
+  assert.match(failing.list.error, /npm.*GitHub/);
+});
+
+test('a release is downloaded from npm, checked, packed once, and its third-party package taken from Wing', async t => {
+  const served = await sources(t, [['7.9.0', {}]]);
+  const root = tempDir(t, 'engines');
+  const steps = [];
+  const engines = new EngineVersions({ root, sources: served.sources, onChange: job => steps.push(job.state) });
+  const [record, again] = await Promise.all([engines.prepare('7.9.0'), engines.prepare('7.9.0')]);
+  assert.equal(record, again, 'two who ask share one download');
+  assert.equal(record.source, 'npm');
+  assert.equal(record.verified, true);
+  assert.deepEqual(Object.keys(record.packages).sort(), [
+    '@egret/contracts',
+    '@egret/engine',
+    '@egret/project',
+    '@egret/runtime',
+    '@egret/spine'
+  ]);
+  for (const item of Object.values(record.packages)) assert.match(item.integrity, /^sha512-/);
+  assert.deepEqual(record.thirdParty, { 'robust-predicates': { version: '3.0.3', from: 'wing' } });
+  assert.equal(record.compatible, true);
+  assert.deepEqual(record.missingEntries, []);
+  assert.deepEqual([...new Set(steps)], ['downloading', 'verifying', 'building', 'ready']);
+  // The files Wing serves, their declarations, the guide and the licences.
+  const dir = path.join(root, '7.9.0');
+  for (const file of [
+    'egret2d/egret2d.js',
+    'egret2d/egret2d.mjs',
+    'egret2d/egret2d.d.ts',
+    'egret2d/egret2d.ambient.d.ts',
+    'egret2d/llms.txt',
+    'egret3d/egret3d.mjs',
+    'LICENSE',
+    'NOTICE',
+    'robust-predicates.LICENSE',
+    'packages/engine/package.json',
+    'packages/spine/package.json'
+  ])
+    assert.ok(fs.existsSync(path.join(dir, file)), file);
+  const packed = await import(pathToFileURL(path.join(dir, 'egret3d', 'egret3d.mjs')).href);
+  assert.equal(packed.standInMark, 'stand-in 7.9.0');
+  assert.equal(typeof packed.standInOrient, 'function');
+  assert.equal(packed.play3d(), 'play3d 7.9.0');
+  assert.match(
+    fs.readFileSync(path.join(dir, 'egret2d', 'egret2d.mjs'), 'utf8'),
+    /^\/\*! Egret engine 7\.9\.0, the 2D engine/
+  );
+  assert.match(fs.readFileSync(path.join(dir, 'egret2d', 'egret2d.d.ts'), 'utf8'), /standInMark/);
+  // Nothing is fetched again for the next game on it, and the work folders are gone.
+  const asked = served.requests.length;
+  assert.equal((await engines.prepare('7.9.0')).version, '7.9.0');
+  assert.equal(served.requests.length, asked);
+  assert.deepEqual(
+    fs.readdirSync(root).filter(name => name.startsWith('.work-')),
+    []
+  );
+  assert.ok(
+    served.requests.every(request => request.startsWith('/npm/')),
+    'GitHub is not asked while npm answers'
+  );
+});
+
+test('npm unreachable, a release comes from GitHub, checked by its digests or its release.json, or said unchecked', async t => {
+  const served = await sources(t, [
+    ['7.9.1', {}],
+    ['7.9.2', {}],
+    ['7.9.3', {}]
+  ]);
+  served.state.npm = 'down';
+  const engines = new EngineVersions({ root: tempDir(t, 'engines'), sources: served.sources });
+  const byDigest = await engines.prepare('7.9.1');
+  assert.equal(byDigest.source, 'github');
+  assert.equal(byDigest.verified, true);
+  assert.equal(byDigest.packages['@egret/engine'].by, 'github-digest');
+  assert.ok(!served.requests.some(request => request.endsWith('/release.json')), 'the digests suffice');
+  served.state.digest = false;
+  const byRecord = await engines.prepare('7.9.2');
+  assert.equal(byRecord.verified, true);
+  assert.equal(byRecord.packages['@egret/engine'].by, 'release.json');
+  served.state.releaseJson = false;
+  const unchecked = await engines.prepare('7.9.3');
+  assert.equal(unchecked.verified, false);
+  assert.deepEqual(unchecked.unverified, [
+    '@egret/contracts',
+    '@egret/runtime',
+    '@egret/engine',
+    '@egret/project',
+    '@egret/spine'
+  ]);
+  const listed = (await engines.releases()).releases.find(item => item.version === '7.9.3');
+  assert.equal(listed.verified, false);
+});
+
+test('a download that does not match its record is refused, and not fetched again elsewhere', async t => {
+  const served = await sources(t, [['7.9.4', {}]]);
+  served.state.tamper.add('@egret/runtime@7.9.4');
+  const root = tempDir(t, 'engines');
+  const engines = new EngineVersions({ root, sources: served.sources });
+  await assert.rejects(engines.prepare('7.9.4'), error => {
+    assert.equal(error.code, 'ENGINE_INTEGRITY');
+    assert.match(error.message, /@egret\/runtime@7\.9\.4 下载的内容与 npm 记录的校验值不符/);
+    return true;
+  });
+  assert.ok(!served.requests.some(request => request.startsWith('/github/')));
+  assert.equal(engines.readyRecord('7.9.4'), null);
+  assert.equal(engines.describe('7.9.4').state, 'failed');
+  assert.deepEqual(
+    fs.readdirSync(root).filter(name => name !== 'versions.json'),
+    []
+  );
+  // GitHub's digest refuses a file that does not match it, as npm's integrity does.
+  served.state.npm = 'down';
+  served.state.tamper.add('@egret/engine@7.9.4');
+  await assert.rejects(engines.prepare('7.9.4'), /与发布记录的 SHA-256 不符/);
+});
+
+test('a third-party package the engine needs and Wing lacks comes from npm, checked', async t => {
+  const served = await sources(t, [['7.9.5', { dependencies: { 'tiny-geometry': '1.2.3' } }]], {
+    'tiny-geometry': { '1.2.3': standInDependency('tiny-geometry', '1.2.3') }
+  });
+  const root = tempDir(t, 'engines');
+  const engines = new EngineVersions({ root, sources: served.sources });
+  const record = await engines.prepare('7.9.5');
+  assert.equal(record.thirdParty['tiny-geometry'].from, 'npm');
+  assert.match(record.thirdParty['tiny-geometry'].integrity, /^sha512-/);
+  assert.ok(fs.existsSync(path.join(root, '7.9.5', 'tiny-geometry.LICENSE')));
+  const packed = await import(pathToFileURL(path.join(root, '7.9.5', 'egret2d', 'egret2d.mjs')).href);
+  assert.equal(packed.standInExtra0, 'tiny-geometry 1.2.3');
+  assert.match(
+    fs.readFileSync(path.join(root, '7.9.5', 'egret2d', 'egret2d.js'), 'utf8'),
+    /Includes robust-predicates 3\.0\.3 \(Unlicense\), tiny-geometry 1\.2\.3 \(MIT\)/
+  );
+});
+
+test('an engine without an entry Wing packs is kept and called incompatible; one without a core entry fails', async t => {
+  const served = await sources(t, [
+    ['7.9.6', { drop: ['@egret/engine/ui'] }],
+    ['7.9.7', { drop: ['@egret/engine/play'] }]
+  ]);
+  const engines = new EngineVersions({ root: tempDir(t, 'engines'), sources: served.sources });
+  const lacking = await engines.prepare('7.9.6');
+  assert.deepEqual(lacking.missingEntries, ['@egret/engine/ui']);
+  assert.equal(lacking.compatible, false);
+  assert.equal(engines.resolveChoice('7.9.6').builtin, true);
+  assert.match(engines.resolveChoice('7.9.6').fallback, /@egret\/engine\/ui/);
+  await assert.rejects(engines.prepare('7.9.7'), error => {
+    assert.equal(error.code, 'ENGINE_BUILD');
+    assert.match(error.message, /@egret\/engine\/play is not in the engine 7\.9\.7/);
+    return true;
+  });
+  assert.equal(engines.readyRecord('7.9.7'), null);
+});
+
+/** A Wing with its own home, stand-in sources and copies of the given fixture games and templates. */
+async function wingWith(t, { served = null, games = [], templates = [] } = {}) {
+  const home = tempDir(t, 'engine-home');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  for (const [from, as] of games)
+    fs.cpSync(path.join(fixtureGames, from), path.join(gamesRoot, as), { recursive: true });
+  for (const [from, as] of games) {
+    const meta = path.join(gamesRoot, as, 'wing.project.json');
+    fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), id: as }, null, 2));
+  }
+  for (const template of templates)
+    fs.cpSync(path.join(wingDir, 'games', template), path.join(gamesRoot, template), { recursive: true });
+  const app = await createWingServer({
+    homeDir: home,
+    gamesRoot,
+    port: 0,
+    protectTemplates: true,
+    engineSources: served?.sources ?? null
+  });
+  t.after(async () => {
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
+  const api = async (pathname, body) => {
+    const res = await fetch(app.url + pathname, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const bootstrap = (await api('/api/bootstrap')).body;
+  return { app, api, home, gamesRoot, preview: bootstrap.previewOrigin };
+}
+
+test('each game keeps its own engine: its stage, exports and types follow it, and another game is untouched', async t => {
+  const served = await sources(t, [
+    ['7.0.6', null],
+    ['7.9.0', { engine: 'wing' }],
+    ['7.9.1', { drop: ['@egret/engine/play'] }]
+  ]);
+  const { app, api, gamesRoot, preview } = await wingWith(t, {
+    served,
+    games: [
+      ['catch-the-moon', 'moon-a'],
+      ['catch-the-moon', 'moon-b']
+    ]
+  });
+  // Game A's types follow its engine: it is a modular project.
+  upgradeProjectToModularTs(path.join(gamesRoot, 'moon-a'));
+  // B keeps Wing's own engine whatever comes out.
+  assert.equal((await api('/api/projects/moon-b/engine', { engine: 'builtin' })).status, 200);
+
+  const listed = (await api('/api/engines?project=moon-a')).body;
+  assert.deepEqual(
+    listed.releases.map(item => [item.version, item.compatible]),
+    [
+      ['7.9.1', true],
+      ['7.9.0', true],
+      ['7.0.6', false]
+    ]
+  );
+  assert.equal(listed.project.choice, 'default');
+  assert.equal(listed.builtin.version, builtinEngine().version);
+
+  // A greyed release cannot be chosen.
+  const refused = await api('/api/projects/moon-a/engine', { engine: '7.0.6' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'ENGINE_INCOMPATIBLE');
+  assert.match(refused.body.error, /低于 Wing 需要的 7\.0\.7/);
+  assert.equal((await api('/api/projects/moon-a/engine', { engine: '7.0.99' })).status, 404);
+
+  // A game that never chose follows the newest compatible release once it is here: 7.9.1 does not build, so 7.9.0.
+  // Asking for the list started their downloads.
+  await waitFor(async () => {
+    const now = (await api('/api/engines?project=moon-a')).body;
+    return now.releases.find(item => item.version === '7.9.1')?.state === 'failed' && now;
+  }, '7.9.1 to fail');
+  const followed = await waitFor(async () => {
+    const now = (await api('/api/engines?project=moon-a')).body;
+    return now.project.engine.version === '7.9.0' && now;
+  }, 'moon-a to follow 7.9.0');
+  assert.equal(followed.project.choice, 'default');
+  assert.match(followed.releases.find(item => item.version === '7.9.1').error, /@egret\/engine\/play/);
+
+  // Choosing it pins it.
+  const chosen = await api('/api/projects/moon-a/engine', { engine: '7.9.0' });
+  assert.equal(chosen.status, 200);
+  assert.equal(chosen.body.engine.version, '7.9.0');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(gamesRoot, 'moon-a', 'wing.project.json'), 'utf8')).engine,
+    '7.9.0'
+  );
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(gamesRoot, 'moon-b', 'wing.project.json'), 'utf8')).engine,
+    'builtin'
+  );
+  // An agent's task names the version its game runs on, and reads that engine's guide.
+  assert.equal(projectEngineVersion(path.join(gamesRoot, 'moon-a')), '7.9.0');
+  assert.equal(projectEngineVersion(path.join(gamesRoot, 'moon-b')), builtinEngine().version);
+  assert.match(engineGuideSection(path.join(gamesRoot, 'moon-a')), /<egret_engine_guide>/);
+
+  // Its stage loads the release's files in place of Wing's own; B's stage is the page as it is.
+  const stageA = await (await fetch(preview + '/stage.html?project=moon-a')).text();
+  assert.match(
+    stageA,
+    /<script type="importmap">\{"imports":\{"\/vendor\/egret\/egret2d\.mjs":"\/engines\/7\.9\.0\/egret2d\.mjs"/
+  );
+  const stageB = await (await fetch(preview + '/stage.html?project=moon-b')).text();
+  assert.doesNotMatch(stageB, /importmap/);
+  const served2d = Buffer.from(await (await fetch(preview + '/engines/7.9.0/egret2d.mjs')).arrayBuffer());
+  const home = path.join(gamesRoot, '..');
+  assert.ok(served2d.equals(fs.readFileSync(path.join(home, 'engines', '7.9.0', 'egret2d', 'egret2d.mjs'))));
+  assert.equal((await fetch(preview + '/engines/7.9.1/egret2d.mjs')).status, 404);
+
+  // Its types are the release's declarations.
+  assert.ok(
+    fs
+      .readFileSync(path.join(gamesRoot, 'moon-a', 'types', 'egret', 'egret2d.d.ts'))
+      .equals(fs.readFileSync(path.join(home, 'engines', '7.9.0', 'egret2d', 'egret2d.d.ts')))
+  );
+
+  // Its exports carry the release and its notices; B's carry Wing's own engine.
+  const download = async (id, kind) =>
+    Buffer.from(await (await fetch(`${app.url}/api/projects/${id}/export/${kind}`)).arrayBuffer());
+  const playableA = (await download('moon-a', 'playable.html')).toString('utf8');
+  // A modular game's page holds the file of either dimension, as its code reads.
+  const base = /Egret engine 7\.9\.0, the 2D and the 3D engine/.test(playableA) ? 'egret3d' : 'egret2d';
+  const releaseScript = fs.readFileSync(path.join(home, 'engines', '7.9.0', base, base + '.js'), 'utf8');
+  assert.match(playableA, /Egret engine 7\.9\.0, the 2D/);
+  assert.ok(playableA.includes(releaseScript.slice(-3000).replace(/<\/script>/gi, '<\\/script>')));
+  assert.match(playableA, /Apache License 2\.0 \(stand-in for a test\)/);
+  const playableB = (await download('moon-b', 'playable.html')).toString('utf8');
+  assert.match(playableB, /Egret engine 7\.0\.\d+, the 2D/);
+  assert.doesNotMatch(playableB, /stand-in for a test/);
+  const sourceA = unzipSync(await download('moon-a', 'source.zip'));
+  assert.ok(
+    Buffer.from(sourceA['vendor/egret/egret2d.mjs']).equals(
+      fs.readFileSync(path.join(home, 'engines', '7.9.0', 'egret2d', 'egret2d.mjs'))
+    )
+  );
+  assert.match(strFromU8(sourceA['vendor/egret/NOTICE']), /stand-in release/);
+  assert.ok(sourceA['vendor/egret/robust-predicates.LICENSE']);
+  assert.equal(JSON.parse(strFromU8(sourceA['wing.project.json'])).engine, '7.9.0');
+  const weappA = unzipSync(await download('moon-a', 'wechat-minigame.zip'));
+  assert.match(strFromU8(weappA['vendor/egret.js']), /^\/\*! Egret engine 7\.9\.0/);
+  assert.match(strFromU8(weappA['game.js']), /Egret Engine 7\.9\.0/);
+
+  // Wing's own engine is chosen at once, and the stage and the types go back to it.
+  const back = await api('/api/projects/moon-a/engine', { engine: 'builtin' });
+  assert.equal(back.status, 200);
+  assert.equal(back.body.engine.builtin, true);
+  assert.doesNotMatch(await (await fetch(preview + '/stage.html?project=moon-a')).text(), /importmap/);
+  assert.ok(
+    fs
+      .readFileSync(path.join(gamesRoot, 'moon-a', 'types', 'egret', 'egret2d.d.ts'))
+      .equals(fs.readFileSync(path.join(wingDir, 'vendor', 'egret2d', 'egret2d.d.ts')))
+  );
+});
+
+test('a release chosen before it is here is downloaded first; the game moves only when it is ready, and not on failure', async t => {
+  const served = await sources(t, [
+    ['7.9.2', {}],
+    ['7.9.3', {}]
+  ]);
+  const { api, gamesRoot, app } = await wingWith(t, { served, games: [['catch-the-moon', 'moon']] });
+  // The list is read first, as the workbench reads it; the game is pinned to Wing's own engine meanwhile.
+  await api('/api/projects/moon/engine', { engine: 'builtin' });
+  await api('/api/engines?project=moon');
+  served.state.tamper.add('@egret/engine@7.9.3');
+  const events = [];
+  const socket = new WebSocket(app.url.replace('http', 'ws') + '/ws');
+  await new Promise(resolve => socket.addEventListener('open', resolve));
+  socket.addEventListener('message', event => events.push(JSON.parse(event.data)));
+  t.after(() => socket.close());
+
+  const failing = await api('/api/projects/moon/engine', { engine: '7.9.3' });
+  assert.equal(failing.status, 202);
+  assert.equal(failing.body.pending, '7.9.3');
+  await waitFor(
+    () => events.some(event => event.event === 'engine-progress' && event.job.state === 'failed'),
+    'the failure'
+  );
+  const failed = events.find(event => event.event === 'engine-progress' && event.job.state === 'failed').job;
+  assert.match(failed.error, /校验值不符/);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(gamesRoot, 'moon', 'wing.project.json'), 'utf8')).engine,
+    'builtin'
+  );
+  assert.ok(!events.some(event => event.event === 'project-updated' && event.reason === 'engine-changed'));
+
+  const moving = await api('/api/projects/moon/engine', { engine: '7.9.2' });
+  assert.equal(moving.status, 202);
+  assert.equal(moving.body.engine.builtin, true, 'the game stays on its engine while the release is prepared');
+  await waitFor(
+    () =>
+      events.some(
+        event => event.event === 'project-updated' && event.projectId === 'moon' && event.reason === 'engine-changed'
+      ),
+    'the game to move'
+  );
+  const steps = events
+    .filter(event => event.event === 'engine-progress' && event.job.version === '7.9.2')
+    .map(event => event.job.state);
+  assert.deepEqual([...new Set(steps)], ['downloading', 'verifying', 'building', 'ready']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(gamesRoot, 'moon', 'wing.project.json'), 'utf8')).engine, '7.9.2');
+  const health = (await api('/api/projects/moon/health')).body.health;
+  assert.equal(health.engine.version, '7.9.2');
+});
+
+test('a template is copied before its engine changes, as every change of one is', async t => {
+  const served = await sources(t, [['7.9.4', {}]]);
+  const { api, gamesRoot } = await wingWith(t, { served, templates: ['five-lanterns'] });
+  // Listing the engines starts the download of the newest release, which the template then follows.
+  await waitFor(async () => {
+    const now = (await api('/api/engines?project=five-lanterns')).body;
+    return now.project.engine.version === '7.9.4';
+  }, 'the template to follow 7.9.4');
+  const chosen = await api('/api/projects/five-lanterns/engine', { engine: '7.9.4' });
+  assert.equal(chosen.status, 200);
+  assert.equal(chosen.body.autoForked, true);
+  assert.notEqual(chosen.body.projectId, 'five-lanterns');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'wing.project.json'), 'utf8')).engine,
+    undefined
+  );
+  const fork = (await api(`/api/engines?project=${chosen.body.projectId}`)).body.project;
+  assert.equal(fork.choice, '7.9.4');
+  assert.equal(fork.engine.version, '7.9.4');
+});
+
+test('offline with nothing kept, a game runs on the engine Wing ships, and says why', async t => {
+  const { api, gamesRoot, preview, app } = await wingWith(t, { games: [['catch-the-moon', 'moon']] });
+  const meta = path.join(gamesRoot, 'moon', 'wing.project.json');
+  fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), engine: '7.9.9' }, null, 2));
+  const listed = (await api('/api/engines?project=moon')).body;
+  assert.equal(listed.list.online, false);
+  assert.deepEqual(
+    listed.releases.map(item => item.version),
+    ['7.9.9'],
+    "the game's own choice is shown"
+  );
+  assert.equal(listed.project.choice, '7.9.9');
+  assert.equal(listed.project.engine.builtin, true);
+  assert.match(listed.project.engine.fallback, /7\.9\.9 还没有下载到这台电脑，暂用 Wing 自带引擎/);
+  assert.doesNotMatch(await (await fetch(preview + '/stage.html?project=moon')).text(), /importmap/);
+  const offline = await api('/api/projects/moon/engine', { engine: '7.9.9' });
+  assert.equal(offline.status, 409);
+  assert.equal(offline.body.code, 'ENGINE_OFFLINE');
+  const playable = Buffer.from(await (await fetch(`${app.url}/api/projects/moon/export/playable.html`)).arrayBuffer());
+  assert.match(playable.toString('utf8'), /Egret engine 7\.0\.\d+, the 2D engine in one file/);
+});
+
+test('Wing packs the repository built packages into the files the repository packer gives', {
+  skip:
+    !fs.existsSync(path.join(repoDir, 'packages', 'engine', 'dist', 'index.js')) &&
+    'Build the repository packages first'
+}, async t => {
+  const { packStudioEngine, PACKAGES_TSCONFIG } = await import('../server/engine-packer.mjs');
+  const esbuild = (await import('esbuild')).default;
+  const scratch = tempDir(t, 'engine-equal');
+  const packagesDir = path.join(scratch, 'packages');
+  for (const name of ['contracts', 'runtime', 'engine']) {
+    fs.cpSync(path.join(repoDir, 'packages', name, 'dist'), path.join(packagesDir, name, 'dist'), { recursive: true });
+    fs.copyFileSync(path.join(repoDir, 'packages', name, 'package.json'), path.join(packagesDir, name, 'package.json'));
+  }
+  fs.cpSync(
+    path.join(wingDir, 'node_modules', 'robust-predicates'),
+    path.join(packagesDir, 'node_modules', 'robust-predicates'),
+    {
+      recursive: true
+    }
+  );
+  fs.writeFileSync(path.join(packagesDir, 'tsconfig.json'), JSON.stringify(PACKAGES_TSCONFIG));
+  const report = await packStudioEngine({ packagesDir, out: path.join(scratch, 'wing'), version: '7.0.6', esbuild });
+  assert.deepEqual(report.missingEntries, []);
+  assert.deepEqual(report.missingExports, { egret2d: [], egret3d: [] });
+  const { spawnSync } = await import('node:child_process');
+  const packed = spawnSync(
+    process.execPath,
+    [
+      path.join(repoDir, 'tools', 'pack-single-file.mjs'),
+      '--esbuild',
+      path.join(wingDir, 'node_modules', 'esbuild'),
+      '--out',
+      path.join(scratch, 'repository'),
+      '--with',
+      'studio',
+      '--version',
+      '7.0.6'
+    ],
+    { encoding: 'utf8' }
+  );
+  assert.equal(packed.status, 0, packed.stderr);
+  // esbuild keeps or drops one `"use strict"` of the script files from run to run, the repository's packer too.
+  const same = text => text.replaceAll('"use strict";', '');
+  for (const base of ['egret2d', 'egret3d'])
+    for (const ext of ['.mjs', '.d.ts', '.ambient.d.ts', '.js']) {
+      const ours = fs.readFileSync(path.join(scratch, 'wing', base, base + ext), 'utf8');
+      const theirs = fs.readFileSync(path.join(scratch, 'repository', base + ext), 'utf8');
+      if (ext === '.js') assert.equal(same(ours), same(theirs), base + ext);
+      else assert.ok(ours === theirs || same(ours) === same(theirs), base + ext);
+    }
+});
+
+test('the engine menu lists the releases, greys those Wing cannot run, and moves the stage to the one chosen', {
+  skip: browserSkip
+}, async t => {
+  const served = await sources(t, [
+    ['7.0.4', null],
+    ['7.0.5', null],
+    ['7.0.6', null],
+    ['7.9.0', { engine: 'wing' }],
+    ['7.9.1', { engine: 'wing' }]
+  ]);
+  const { app, api } = await wingWith(t, { served, games: [['catch-the-moon', 'catch-the-moon']] });
+  // The game keeps Wing's own engine until the creator picks another, so nothing moves it meanwhile.
+  await api('/api/projects/catch-the-moon/engine', { engine: 'builtin' });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const posted = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/engine')) posted.push(request.postData());
+  });
+  await page.goto(app.url);
+  await page.getByTestId('project-select').selectOption('catch-the-moon');
+  await page.getByTestId('main-stage-iframe').waitFor();
+  const picker = page.getByTestId('engine-picker');
+  await page.waitForFunction(() =>
+    document.querySelector('[data-testid="engine-picker"]')?.textContent?.includes('自带')
+  );
+  await picker.click();
+  const panel = page.getByTestId('engine-picker-panel');
+  await panel.waitFor();
+  const options = await panel.locator('[role="option"]').evaluateAll(items =>
+    items.map(item => ({
+      id: item.dataset.testid,
+      disabled: item.getAttribute('aria-disabled') === 'true',
+      selected: item.getAttribute('aria-selected') === 'true',
+      title: item.getAttribute('title') || ''
+    }))
+  );
+  assert.deepEqual(
+    options.map(item => [item.id, item.disabled, item.selected]),
+    [
+      ['engine-option-7.9.1', false, false],
+      ['engine-option-7.9.0', false, false],
+      ['engine-option-7.0.6', true, false],
+      ['engine-option-7.0.5', true, false],
+      ['engine-option-7.0.4', true, false],
+      ['engine-option-builtin', false, true]
+    ]
+  );
+  for (const item of options.filter(option => option.disabled)) assert.match(item.title, /低于 Wing 需要的 7\.0\.7/);
+  assert.match(await panel.getByTestId('engine-option-7.0.6').innerText(), /不可选/);
+  assert.match(await panel.getByTestId('engine-option-builtin').innerText(), /Wing 自带引擎（7\.0\.\d+ 之后的开发版）/);
+  assert.match(await panel.getByTestId('engine-list-source').innerText(), /版本列表来自 npm/);
+
+  // A greyed release cannot be chosen: nothing is asked of the server.
+  await panel.getByTestId('engine-option-7.0.6').click({ force: true });
+  await page.waitForTimeout(300);
+  assert.deepEqual(posted, []);
+
+  // The release chosen is downloaded and packed; then the stage reloads on it.
+  await panel.getByTestId('engine-option-7.9.0').click();
+  assert.deepEqual(
+    posted.map(body => JSON.parse(body).engine),
+    ['7.9.0']
+  );
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="engine-picker"]')?.textContent?.includes('7.9.0'),
+    null,
+    {
+      timeout: 90_000
+    }
+  );
+  const stage = await waitFor(async () => {
+    const frame = page.frames().find(item => /\/stage\.html\?project=catch-the-moon/.test(item.url()));
+    if (!frame) return null;
+    try {
+      const engine = await frame.evaluate(async () => ({
+        meta: document.querySelector('meta[name="egret-engine"]')?.getAttribute('content') ?? null,
+        mark: (await import('/vendor/egret/egret2d.mjs')).standInMark ?? null,
+        error: window.__stageBootError ?? null,
+        canvas: document.querySelectorAll('canvas').length
+      }));
+      return engine.meta === '7.9.0' ? engine : null;
+    } catch {
+      return null;
+    }
+  }, 'the stage on 7.9.0');
+  assert.equal(stage.mark, 'stand-in 7.9.0');
+  assert.equal(stage.error, null);
+  assert.ok(stage.canvas > 0);
+  if (!(await panel.isVisible())) await picker.click();
+  await panel.getByTestId('engine-option-7.9.0').waitFor();
+  assert.equal(await panel.getByTestId('engine-option-7.9.0').getAttribute('aria-selected'), 'true');
+  assert.match(await panel.getByTestId('engine-option-7.9.0').innerText(), /已下载（来自 npm，已校验）/);
+});

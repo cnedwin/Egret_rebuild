@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { writeEngineKnowledge } from './engine-knowledge.mjs';
+import { projectEngineDir } from './engine-versions.mjs';
 import {
   designProblems,
   designPrompt,
@@ -1228,7 +1229,7 @@ export function prepareStudioWorkspace({
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-  writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief });
+  writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief, engineDir: projectEngineDir(dir) });
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
@@ -1407,7 +1408,11 @@ export async function prepareStudioEdit({
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   const studio = path.join(dir, STUDIO_DIR);
-  writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief: [brief, request].join('\n') });
+  writeEngineKnowledge(path.join(studio, 'engine'), {
+    mode,
+    brief: [brief, request].join('\n'),
+    engineDir: projectEngineDir(dir)
+  });
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);

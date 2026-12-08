@@ -57,6 +57,8 @@ export interface GameHealth {
     problems: { target: string; text: string }[];
   } | null;
   players: string[];
+  /** The engine the game runs on (`/api/engines` names the same), with why it fell back to Wing's own engine. */
+  engine?: { builtin: boolean; version: string | null; label: string; fallback: string };
 }
 
 const SEVERITY: Record<string, string> = { blocker: '阻断', major: '重要', minor: '次要' };
@@ -190,6 +192,12 @@ export function HealthPanel({
             ? '这是只读的官方模板。克隆为你的项目后，可以让 AI 补上缺的项目。'
             : '这个游戏还没有经过工作室构建；下面的结果按游戏文件判断，试玩相关的项目要等下次构建。'}
       </p>
+      {health.engine && (
+        <p className="health-muted" data-testid="health-engine">
+          {`引擎：${health.engine.builtin ? health.engine.label : `白鹭引擎 ${health.engine.version}`}`}
+          {health.engine.fallback ? ` · ${health.engine.fallback}` : ''}
+        </p>
+      )}
       <div className="health-actions">
         {missing.length > 0 && !isTemplate && (
           <button
