@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Play's music keeps playing over a long session",
+    "body": "A game that sets itself up again for every screen, as the games made in Egret Wing do, lost its music after about eight screens. Each setup made its effects again and each screen made its piece anew, and nothing made was given back, so the mixer reached its limit of 256 sounds. Before the first press the parts fading out held all 32 voices, because a fade ends by the clock of the output, which stands still while the output is locked. Play now makes an effect once for its recipe and keeps the three pieces asked for last; what it no longer keeps is given back once it is silent. When every place is taken, the mixer of @egret/engine/audio now takes a voice that is fading out before any other, the one nearest silence first, so the next piece finds its places and no effect is cut for it. In A Thousand Doors, every piece asked for over three and a half minutes of changing screens began."
+  },
+  "zh": {
+    "title": "Play 的音乐在长时间游玩中不再中断",
+    "body": "每换一个画面都重新执行一次 setup 的游戏（Egret Wing 做出的游戏都是这样）在大约第八个画面之后就没有音乐了。每次 setup 都重新生成音效，每个画面都重新生成乐曲，生成的声音从不释放，混音器很快达到 256 个声音的上限。首次按键之前，正在淡出的声部占满了全部 32 个发声位，因为淡出按输出的时钟结束，而输出锁定时这个时钟不走。现在 Play 对同一个配方只生成一次音效，并保留最近请求的三首乐曲，不再保留的声音在不再发声后释放。发声位全部占满时，@egret/engine/audio 的混音器先让正在淡出的发声位让位，离静音最近的先让，所以下一首乐曲有位置，音效也不会因此被挤掉。在《一响千门》中，连续切换画面三分半钟，请求的每一首乐曲都开始播放了。"
+  }
+}

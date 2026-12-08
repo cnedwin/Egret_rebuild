@@ -1,0 +1,1435 @@
+{
+ "schemaVersion": 1,
+ "date": "2026-12-08",
+ "sourceCommit": "6d9c69bc",
+ "baseCommit": "ced0be14",
+ "scope": "Cold start of the shared WebGL2 Host: where its program preparation regressed, the change to the sampled fragment stage, and its effect on program build time, Host startup, pixels and fill rate in fresh Edge profiles, followed by the shared-webgpu and resource-recovery gates on the change. Not a phone, other-GPU, other-browser, performance-acceptance or complete-engine result.",
+ "environment": {
+  "os": "Windows 11 x64",
+  "browser": "Installed Microsoft Edge 158.0.4370.61, default launch without extra flags; a fresh Playwright profile for every launch",
+  "node": "v26.7.0",
+  "playwright": "1.64.0",
+  "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU through ANGLE Direct3D 11 (vs_5_0 ps_5_0); KHR_parallel_shader_compile present",
+  "load": "Other agents shared the computer during every measurement; timings carry that noise."
+ },
+ "cause": {
+  "regressingCommit": {
+   "commit": "ffbfc913",
+   "date": "2026-11-20",
+   "subject": "Sample pictures drawn small from smaller copies of their page"
+  },
+  "explanation": "ANGLE translates each GLSL call inline, so every place in the sampled fragment stage that reads a page becomes its own texel fetch, and in the multi-page program its own switch over eight samplers. Smaller copies added deeper-level reads: 14 places became 26, a loop body counted once, and the build time of the multi-page program grew about eight times. The Host links every admitted program before it reports ready, so this time sits on every cold startup and restoration.",
+  "coldCompileMs": {
+   "method": "One program compiled and linked alone with KHR_parallel_shader_compile in a fresh Edge profile; time to COMPLETION_STATUS_KHR. Ranges over the launches made.",
+   "rows": [
+    {
+     "commit": "abc4a5ba",
+     "date": "2026-10-19",
+     "program": "sampled (one page)",
+     "ms": [
+      82,
+      108
+     ]
+    },
+    {
+     "commit": "e6423bee",
+     "date": "2026-11-13",
+     "program": "sampled (one page)",
+     "ms": [
+      81,
+      86
+     ]
+    },
+    {
+     "commit": "e6423bee",
+     "date": "2026-11-13",
+     "program": "multi-page",
+     "ms": [
+      210,
+      224
+     ]
+    },
+    {
+     "commit": "ffbfc913",
+     "date": "2026-11-20",
+     "program": "sampled (one page)",
+     "ms": [
+      363,
+      368
+     ]
+    },
+    {
+     "commit": "ffbfc913",
+     "date": "2026-11-20",
+     "program": "multi-page",
+     "ms": [
+      1826,
+      1843
+     ]
+    },
+    {
+     "commit": "ced0be14",
+     "date": "2026-12-08",
+     "program": "sampled (one page)",
+     "ms": [
+      359,
+      376
+     ]
+    },
+    {
+     "commit": "ced0be14",
+     "date": "2026-12-08",
+     "program": "multi-page",
+     "ms": [
+      1801,
+      1826
+     ]
+    },
+    {
+     "commit": "ced0be14",
+     "date": "2026-12-08",
+     "program": "solid, resolve",
+     "ms": [
+      7,
+      24
+     ]
+    },
+    {
+     "commit": "ced0be14",
+     "date": "2026-12-08",
+     "program": "all four of the default set together",
+     "ms": [
+      1809,
+      1827
+     ]
+    },
+    {
+     "commit": "6d9c69bc",
+     "date": "2026-12-08",
+     "program": "sampled (one page)",
+     "ms": [
+      194,
+      209
+     ]
+    },
+    {
+     "commit": "6d9c69bc",
+     "date": "2026-12-08",
+     "program": "multi-page",
+     "ms": [
+      406,
+      445
+     ]
+    },
+    {
+     "commit": "6d9c69bc",
+     "date": "2026-12-08",
+     "program": "all four of the default set together",
+     "ms": [
+      437,
+      448
+     ]
+    }
+   ]
+  }
+ },
+ "change": {
+  "file": "packages/engine/web/webgl2/sharedWebGL2Shaders.ts",
+  "summary": "A nearest and a linear read of the same texels share their taps (page reads and region reads), and each deeper level is read through one tap in a loop: 14 places instead of 26. Every read keeps its expressions and order of operations; the hardware-sampled stage, the program set, readiness, error order and restoration are unchanged.",
+  "rejectedAlternatives": [
+   {
+    "design": "Every read, level 0 included, through one tap in loops",
+    "multiPageCompileMs": [
+     66,
+     72
+    ],
+    "fillRate": "region reads about 2.1 to 2.3 times slower, page reads about 1.3 times slower"
+   },
+   {
+    "design": "Page reads and faded region edges sharing one set of taps",
+    "multiPageCompileMs": [
+     301,
+     337
+    ],
+    "fillRate": "faded region edges, the default region read, 8 to 18 percent slower"
+   },
+   {
+    "design": "The previous design with both deeper levels also read in one loop over levels",
+    "multiPageCompileMs": [
+     222,
+     247
+    ],
+    "pixels": "not bit-identical on deeper levels found by size (largest difference 1.2e-4 in RGBA32F)"
+   },
+   {
+    "design": "Both deeper levels placed first and read through one call in a loop",
+    "multiPageCompileMs": [
+     307,
+     316
+    ],
+    "pixels": "bit-identical",
+    "fillRate": "region reads without smaller copies 15 to 20 percent slower"
+   }
+  ]
+ },
+ "measurements": {
+  "hostStartup": {
+   "method": "createSharedWebGL2Host with the options of the resource-recovery cases, start(), then getStartupTiming(); one fresh Edge launch per row. \"before\" serves the previous sampled stage module with everything else equal.",
+   "before": {
+    "programPreparationMs": {
+     "min": 2044,
+     "median": 2115,
+     "max": 2208,
+     "n": 8
+    },
+    "totalMs": {
+     "min": 2071,
+     "median": 2156,
+     "max": 2259,
+     "n": 8
+    },
+    "parallelPrograms": true,
+    "launches": 8
+   },
+   "after": {
+    "programPreparationMs": {
+     "min": 422,
+     "median": 447,
+     "max": 556,
+     "n": 8
+    },
+    "totalMs": {
+     "min": 456,
+     "median": 520,
+     "max": 617,
+     "n": 8
+    },
+    "parallelPrograms": true,
+    "launches": 8
+   }
+  },
+  "pixels": {
+   "method": "Raw WebGL2 in Edge: the previous and current sampled stages draw the same random draws (eight pages with random bytes on every level, random regions, trims, quarter turns, address modes, filters, isolation, smaller copies, UV ranges and tints) into RGBA32F targets without blending; every float of every covered pixel is compared bit for bit. Assigned controls change one expression in a copy of the current stage.",
+   "oldNew": {
+    "coveredPixels": 37195232,
+    "comparedFloats": 148780928,
+    "differentFloats": 0,
+    "differentRoundedBytes": 0,
+    "samplingPaths": 32,
+    "programPairs": [
+     "false/false/false",
+     "false/false/true",
+     "true/true/false",
+     "true/true/true"
+    ]
+   },
+   "crossBatching": {
+    "coveredPixels": 7372424,
+    "comparedFloats": 29489696,
+    "differentFloats": 0,
+    "differentRoundedBytes": 0,
+    "samplingPaths": 32,
+    "programPairs": [
+     "false/true/false",
+     "false/true/true",
+     "true/false/false",
+     "true/false/true"
+    ]
+   },
+   "controls": {
+    "coverage-not-applied": {
+     "differentFloats": 702608,
+     "differentRoundedBytes": 631743
+    },
+    "halving-level-shift-1e-4": {
+     "differentFloats": 116895,
+     "differentRoundedBytes": 67
+    },
+    "page-shift-1e-5": {
+     "differentFloats": 1172541,
+     "differentRoundedBytes": 120
+    }
+   }
+  },
+  "fillRateMs": {
+   "method": "Minimum over seven rounds of 60 full 2048 x 2048 quads into an SRGB8_ALPHA8 target, per quad, in one Edge session; three sessions.",
+   "sessions": [
+    {
+     "regionCoverage": {
+      "previous": 0.063,
+      "current": 0.067,
+      "previousMultiPage": 0.072,
+      "currentMultiPage": 0.072
+     },
+     "regionNearest": {
+      "previous": 0.037,
+      "current": 0.035,
+      "previousMultiPage": 0.037,
+      "currentMultiPage": 0.037
+     },
+     "regionLinear": {
+      "previous": 0.073,
+      "current": 0.073,
+      "previousMultiPage": 0.08,
+      "currentMultiPage": 0.083
+     },
+     "pageRepeatLinear": {
+      "previous": 0.22,
+      "current": 0.218,
+      "previousMultiPage": 0.223,
+      "currentMultiPage": 0.222
+     },
+     "regionMipLinear": {
+      "previous": 0.057,
+      "current": 0.057,
+      "previousMultiPage": 0.057,
+      "currentMultiPage": 0.06
+     },
+     "pageMipLinear": {
+      "previous": 0.443,
+      "current": 0.45,
+      "previousMultiPage": 0.447,
+      "currentMultiPage": 0.458
+     }
+    },
+    {
+     "regionCoverage": {
+      "previous": 0.065,
+      "current": 0.065,
+      "previousMultiPage": 0.072,
+      "currentMultiPage": 0.072
+     },
+     "regionNearest": {
+      "previous": 0.035,
+      "current": 0.035,
+      "previousMultiPage": 0.037,
+      "currentMultiPage": 0.038
+     },
+     "regionLinear": {
+      "previous": 0.073,
+      "current": 0.073,
+      "previousMultiPage": 0.082,
+      "currentMultiPage": 0.083
+     },
+     "pageRepeatLinear": {
+      "previous": 0.22,
+      "current": 0.217,
+      "previousMultiPage": 0.223,
+      "currentMultiPage": 0.223
+     },
+     "regionMipLinear": {
+      "previous": 0.055,
+      "current": 0.06,
+      "previousMultiPage": 0.057,
+      "currentMultiPage": 0.06
+     },
+     "pageMipLinear": {
+      "previous": 0.447,
+      "current": 0.448,
+      "previousMultiPage": 0.445,
+      "currentMultiPage": 0.465
+     }
+    },
+    {
+     "regionCoverage": {
+      "previous": 0.063,
+      "current": 0.063,
+      "previousMultiPage": 0.072,
+      "currentMultiPage": 0.07
+     },
+     "regionNearest": {
+      "previous": 0.038,
+      "current": 0.037,
+      "previousMultiPage": 0.037,
+      "currentMultiPage": 0.04
+     },
+     "regionLinear": {
+      "previous": 0.073,
+      "current": 0.078,
+      "previousMultiPage": 0.085,
+      "currentMultiPage": 0.085
+     },
+     "pageRepeatLinear": {
+      "previous": 0.228,
+      "current": 0.232,
+      "previousMultiPage": 0.248,
+      "currentMultiPage": 0.225
+     },
+     "regionMipLinear": {
+      "previous": 0.063,
+      "current": 0.063,
+      "previousMultiPage": 0.067,
+      "currentMultiPage": 0.067
+     },
+     "pageMipLinear": {
+      "previous": 0.458,
+      "current": 0.485,
+      "previousMultiPage": 0.492,
+      "currentMultiPage": 0.488
+     }
+    }
+   ]
+  },
+  "mipmapsExample": {
+   "command": "node examples/mipmaps/verify.mjs <Playwright index.mjs> <output>",
+   "webgl2": {
+    "started": true,
+    "allChecks": true,
+    "copiesMean": 188,
+    "copiesSpread": 0,
+    "regionMean": 188,
+    "regionSpread": 0
+   },
+   "webgpu": {
+    "started": true,
+    "allChecks": true,
+    "copiesMean": 188,
+    "copiesSpread": 0,
+    "regionMean": 188,
+    "regionSpread": 0
+   }
+  }
+ },
+ "runs": [
+  {
+   "label": "after-1",
+   "sourceCommit": "6d9c69bc",
+   "suite": "shared-webgpu",
+   "status": "PASS",
+   "completion": {
+    "status": "PASS",
+    "browser": "158.0.4370.61",
+    "playwright": "1.64.0"
+   },
+   "completionError": null,
+   "node": "v26.7.0",
+   "playwright": "1.64.0",
+   "started": "2026-12-08T13:24:53.544Z",
+   "finished": "2026-12-08T13:27:11.521Z",
+   "exitCode": 0,
+   "stable": true,
+   "inputs": [
+    {
+     "path": "tools/browser-verify.mjs",
+     "bytes": 32635,
+     "sha256": "03a2ae774c5fdc291d113412edeab6884d556ca18ea494c6c1ffc4fb56ec0ddd"
+    },
+    {
+     "path": "tools/browser-tool-matrix.json",
+     "bytes": 477,
+     "sha256": "f25e74031ab45d06fb0a0584cca5236d49d4075e79804f71f3ff86b21eb4b60b"
+    },
+    {
+     "path": "tools/lib/tool-versions.mjs",
+     "bytes": 4983,
+     "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+    },
+    {
+     "path": "tools/verify-shared-webgpu.mjs",
+     "bytes": 215,
+     "sha256": "48cff5559704e42bfeab238e67eadd49e8235e5a4a8f2fb8ebe86cff7a863ca0"
+    }
+   ],
+   "browser": "158.0.4370.61",
+   "counts": {
+    "cases": 30,
+    "points": 321,
+    "controls": 11
+   },
+   "runs": 63,
+   "requests": 9604,
+   "inputClosure": {
+    "name": "input-closure.json",
+    "bytes": 480011,
+    "sha256": "0579caa0c8c00c496cb911223a7befce7b0dac8e879d8cfa8c882043c374d083"
+   },
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "blackwell",
+    "device": "",
+    "description": ""
+   },
+   "fallbackAdapter": null,
+   "cases": [
+    {
+     "id": "A00-endpoints",
+     "pass": true,
+     "raw": "aae483b3bf3a413441a0bc3b8a2fdc9457de690c6214c6bf80a1df1ac8b4f08c"
+    },
+    {
+     "id": "A01-alpha-flat",
+     "pass": true,
+     "raw": "8a129999c3c0e2cc5b6fdd8471b456f6d928639c30ce86ac164d9b82a27c1970"
+    },
+    {
+     "id": "A02-alpha-opaque",
+     "pass": true,
+     "raw": "3dcb944fd923ed81cd03773d93a9f408bf401488ad33c462477d7fa1f4587870"
+    },
+    {
+     "id": "B00-black-white",
+     "pass": true,
+     "raw": "4d630693e2f29ced06aa3d53b958687752af1e632a838ef96a1f9472df1e8181"
+    },
+    {
+     "id": "B01-nongray-equal-alpha",
+     "pass": true,
+     "raw": "0f0675a3de3cb7f81e9fc2bc34246f3e5a3da1eea78e1bb44f5482c4d219d637"
+    },
+    {
+     "id": "B02-nongray-vary-alpha",
+     "pass": true,
+     "raw": "a1d3f32bf939c9ac92fb75494a6de7ff948a8a73c07565c4909b497bb182d5f9"
+    },
+    {
+     "id": "B03-two-color-alpha",
+     "pass": true,
+     "raw": "cc66ef1f3cee7789e0364e5c9c5d255596c7978e09f06a4ed255cac9adaa238d"
+    },
+    {
+     "id": "C00-singleton-trim",
+     "pass": true,
+     "raw": "0d56b609de03ce45282179a85aacc9d4ecd96d1593ef1e4506da4479a2f1100b"
+    },
+    {
+     "id": "C01-one-by-five",
+     "pass": true,
+     "raw": "7a9378bd6f20229e0f11c522bbf69717c1b4dcb798f21047c4308af4add17ccf"
+    },
+    {
+     "id": "C02-odd-all-rotations",
+     "pass": true,
+     "raw": "4a48e74e5c43ed76bf3252e64a4aac13ecda9fb59fd9ef2780ccc996d27c38ea"
+    },
+    {
+     "id": "C03-opposite-contact",
+     "pass": true,
+     "raw": "b3ec47f18d3b4aede6867be03e58e8690b7029423ad23564ccbe9bfddceae49c"
+    },
+    {
+     "id": "D00-domain-choice",
+     "pass": true,
+     "raw": "85980b247cb9144eeff8e39dbe17cb3f74e947ed66b67db20b1241498a808478"
+    },
+    {
+     "id": "D01-address-seams",
+     "pass": true,
+     "raw": "9f7f87ffa6ba4a2ca10ac1b0082e18d2580fcfe110ab4077048b73f19320b76b"
+    },
+    {
+     "id": "D02-nearest-floor",
+     "pass": true,
+     "raw": "7cb86b690c3fa39b6996efa623e26584cbe701c39aed55f84a0f603aaf0a03d3"
+    },
+    {
+     "id": "E00-region-interpolation",
+     "pass": true,
+     "raw": "d259119975b597dc9306942d116ae021511d29e3e2a65a435d7810e4bf7c4187"
+    },
+    {
+     "id": "E01-page-seam-interpolation",
+     "pass": true,
+     "raw": "f9423e2224ed6d65132b967847de8dd8b72fd9b56538459fd74510b54ab480ab"
+    },
+    {
+     "id": "E02-nine-slice-seams",
+     "pass": true,
+     "raw": "2e394996548adb257c0ce31ac837153b23545a68dbc0099d8dd3f4231487bee2"
+    },
+    {
+     "id": "E03-nine-slice-zero-center",
+     "pass": true,
+     "raw": "81d51b6101378ff7da42941679057c90085392696e4000d3b2a9987bd3236ff3"
+    },
+    {
+     "id": "E04-clip-coverage",
+     "pass": true,
+     "raw": "d8e93a0be6bd0a1c5f33475cb5c3f727b7db8677d67a67a757f926955bfa1d2a"
+    },
+    {
+     "id": "F00-blends-transparent",
+     "pass": true,
+     "raw": "dbab4f9d3d7b710db1076018549d9bb48feb36199376ec6c76f9ae57041eaf9c"
+    },
+    {
+     "id": "F01-blends-opaque",
+     "pass": true,
+     "raw": "813bc70ffaa0d33e54ef4413dc5f5fe89ef0dea647a116a0a251d066e42cae7c"
+    },
+    {
+     "id": "F02-order-and-factor",
+     "pass": true,
+     "raw": "7b8f86b44d6ac62cc1519f2cad7590f4eb2b5881a5fd578cc1530d2a3e515834"
+    },
+    {
+     "id": "F03-mixed-opaque",
+     "pass": true,
+     "raw": "3410c1393482c2302cb90e43bd2ff74c662aee37e0ebdace62ae969a461cce10"
+    },
+    {
+     "id": "G00-world3d-layers0",
+     "pass": true,
+     "raw": "9402aaca288088610dc388142d9936e174c727f5e4d14d277e3b3efb231f7808"
+    },
+    {
+     "id": "G01-world3d-layers1",
+     "pass": true,
+     "raw": "acccce245ebde95a6a36dd75457178a447e18b429c5941ac8eb8993a53c710d4"
+    },
+    {
+     "id": "G02-world3d-layers2",
+     "pass": true,
+     "raw": "96339b935c1db38498e728c01dd05041e38055f3815081a9298e1d70d81c7b8f"
+    },
+    {
+     "id": "G03-world3d-layers3",
+     "pass": true,
+     "raw": "ddcc7765f576a5489fba35eb0fe47e7c13b9c421abf93163ffceffac0a4e6966"
+    },
+    {
+     "id": "H00-size-pair",
+     "pass": true,
+     "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+    },
+    {
+     "id": "H01-size-pair",
+     "pass": true,
+     "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+    },
+    {
+     "id": "H02-size-pair",
+     "pass": true,
+     "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+    }
+   ],
+   "controls": [
+    {
+     "id": "N01-encoded-average",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 16903,
+      "sha256": "906827b95a30db33e9bd7a2d17147100bfd72c07bc8730dc48fa2830e2a31294"
+     },
+     "witness": "wx0.5-wy0.5",
+     "channel": 0,
+     "observed": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N02-missing-source-decode",
+     "file": "packages/engine/dist/rendering/sharedColor2D.js",
+     "original": {
+      "bytes": 9764,
+      "sha256": "08151168dc00eb51a08fdfee8e4fee22806fe28be454d479d631df84b1e4332d"
+     },
+     "changed": {
+      "bytes": 9748,
+      "sha256": "34c67f64a8f8a1d69c61031a84d8498c5bb07eec3d95a66f9baaba7645c2cb65"
+     },
+     "witness": "nongray-a255",
+     "channel": 1,
+     "observed": [
+      99,
+      188,
+      241,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N03-missing-dark",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 15768,
+      "sha256": "9db821291af0c7b7c65a997b737e1bb77821e8bdb82bcf67939412c6b31eca33"
+     },
+     "witness": "dark-only-black",
+     "channel": 0,
+     "observed": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N04-double-pma",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 15779,
+      "sha256": "a23fbd4827c3b590bbb0981fd7bece467fbcfa1e9cd5c3fd1954de3fa1c257c1"
+     },
+     "witness": "white-a128",
+     "channel": 0,
+     "observed": [
+      94,
+      94,
+      94,
+      128
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N05-no-trim-coverage",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 15753,
+      "sha256": "18f28385ad4c31194a4362d07a854f960c03b001f66973bd2637649452d83415"
+     },
+     "witness": "single-bounded-left",
+     "channel": 3,
+     "observed": [
+      255,
+      0,
+      0,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N06-page-clamp-for-region",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 15715,
+      "sha256": "0f57d155df99a8ee776e614a2c768310c67f9fbbb575a727df5dc93bf5260924"
+     },
+     "witness": "H-16x16-bounded-left",
+     "channel": 2,
+     "observed": [
+      188,
+      0,
+      188,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N07-css-multiply",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+     "original": {
+      "bytes": 15775,
+      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+     },
+     "changed": {
+      "bytes": 15737,
+      "sha256": "f583283d03bd7175d540da9f0c33823c94646ebfa67333fe4d41c2cb1faac278"
+     },
+     "witness": "factor-transparent-white",
+     "channel": 0,
+     "observed": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N08-skip-transparent-resolve",
+     "file": "packages/engine/dist/web/webgpu/webgpuSharedResolvePass.js",
+     "original": {
+      "bytes": 4589,
+      "sha256": "8355cde143a291328b98aee0fef5275b52d8d7abbc7773ab246ec904e7b09d19"
+     },
+     "changed": {
+      "bytes": 4581,
+      "sha256": "b612c19cf36980505a3c0c035e98828fecb63af644e7560caab014485e59baa4"
+     },
+     "witness": "white-a128",
+     "channel": 0,
+     "observed": [
+      187,
+      187,
+      187,
+      128
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N09-world3d-flat-vertex-color",
+     "file": "packages/engine/dist/web/world3d/wgsl3D.js",
+     "original": {
+      "bytes": 40714,
+      "sha256": "161e0254a60b957369c8040cf4a3e470e540f685ec3d6e1ae12c970fddc7bc10"
+     },
+     "changed": {
+      "bytes": 40740,
+      "sha256": "f73e339795fbfc62136ca73d81f86f38e2cf7e12c7d40c45f38609d5194311b0"
+     },
+     "witness": "p0",
+     "channel": 0,
+     "observed": [
+      32,
+      223,
+      64,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N10-rgba-bgra-swap",
+     "file": "packages/engine/dist/web/webgpu/WebGPUHost.js",
+     "original": {
+      "bytes": 163571,
+      "sha256": "7c7a27b153d8efbb59e7ce2f4f4d2c09754fbaa7a4e518448d99961521065fb3"
+     },
+     "changed": {
+      "bytes": 163571,
+      "sha256": "6be7a8d0a808f916e584d76b5a6a503d5ede454194516ce390c638ec4420ed67"
+     },
+     "witness": "red",
+     "channel": 0,
+     "observed": [
+      0,
+      0,
+      255,
+      255
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    },
+    {
+     "id": "N11-painter-reorder",
+     "file": "packages/engine/dist/rendering/preparedSharedBatches2D.js",
+     "original": {
+      "bytes": 12185,
+      "sha256": "078eab3ac898b04ffa801fd8e2f71c3b5d4a5ee490e842a331e8fb8721907812"
+     },
+     "changed": {
+      "bytes": 12324,
+      "sha256": "e3de72cbb1c5e4ba81cb10c2b53780046ad9d748ff2295a1c36ce289445a1677"
+     },
+     "witness": "A-B-A",
+     "channel": 0,
+     "observed": [
+      153,
+      0,
+      174,
+      224
+     ],
+     "baseline": true,
+     "assignedFailure": true,
+     "restored": true
+    }
+   ],
+   "load": "Other agents shared the computer."
+  },
+  {
+   "label": "after-1",
+   "sourceCommit": "6d9c69bc",
+   "suite": "resource-recovery",
+   "status": "INCOMPLETE",
+   "completion": null,
+   "completionError": "Incomplete resource recovery receipt: status",
+   "node": "v26.7.0",
+   "playwright": "1.64.0",
+   "started": "2026-12-08T13:27:17.125Z",
+   "finished": "2026-12-08T13:30:14.472Z",
+   "exitCode": 1,
+   "stable": true,
+   "inputs": [
+    {
+     "path": "tools/browser-verify.mjs",
+     "bytes": 32635,
+     "sha256": "03a2ae774c5fdc291d113412edeab6884d556ca18ea494c6c1ffc4fb56ec0ddd"
+    },
+    {
+     "path": "tools/browser-tool-matrix.json",
+     "bytes": 477,
+     "sha256": "f25e74031ab45d06fb0a0584cca5236d49d4075e79804f71f3ff86b21eb4b60b"
+    },
+    {
+     "path": "tools/lib/tool-versions.mjs",
+     "bytes": 4983,
+     "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+    },
+    {
+     "path": "tools/verify-resource-recovery.mjs",
+     "bytes": 149,
+     "sha256": "1d29bdfda9eb364f1f71ecef2fe1dc4e18274af8ca4922344fb7790b8142002f"
+    }
+   ],
+   "browser": "158.0.4370.61",
+   "gpus": [
+    {
+     "device": "NVIDIA GeForce RTX 5090 Laptop GPU",
+     "driver": "32.0.16.2101"
+    },
+    {
+     "device": "Intel(R) Graphics",
+     "driver": "32.0.101.8826"
+    },
+    {
+     "device": "Microsoft Basic Render Driver",
+     "driver": "10.0.26100.9818"
+    }
+   ],
+   "reportStatus": "INCOMPLETE",
+   "acceptanceStatus": "OPEN",
+   "allJsGzipBytes": 436249,
+   "inputClosure": {
+    "name": "input-closure.json",
+    "bytes": 209468,
+    "sha256": "a7a5a14afa870d3945dde139262e0c436540bd17e96c3ed2447a3453a8319d9f"
+   },
+   "errors": [],
+   "cleanupFailures": [],
+   "coverageGaps": [
+    {
+     "id": "C-SOURCE-RETAINED-PEAK",
+     "status": "OPEN"
+    },
+    {
+     "id": "C-PRIVATE-RESIDENCY-PEAK",
+     "status": "OPEN"
+    }
+   ],
+   "cases": [
+    {
+     "id": "C01-gl-primary",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5085.60000000149,
+     "firstFrameMs": 4565.10000000149,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C02-gpu-primary",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5005,
+     "firstFrameMs": 4537,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    },
+    {
+     "id": "C03-gpu-borrowed",
+     "status": "INCOMPLETE",
+     "nativeStatus": null,
+     "failure": "C collector deadline: C03-gpu-borrowed:window-result",
+     "coldInteractionMs": null,
+     "firstFrameMs": null,
+     "cycles": null,
+     "losses": null,
+     "interactions": null,
+     "lossElapsedMs": null,
+     "foregroundMs": null,
+     "readbacks": 0,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    },
+    {
+     "id": "C04-gl-loss-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4727.70000000298,
+     "firstFrameMs": 4271.30000000447,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C05-gl-restore-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4700.10000000149,
+     "firstFrameMs": 4246.9000000059605,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C06-gpu-loss-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4975.79999999702,
+     "firstFrameMs": 4527.29999999702,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": null
+    },
+    {
+     "id": "C07-gpu-acquire-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4945.79999999702,
+     "firstFrameMs": 4489.39999999851,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": null
+    }
+   ],
+   "load": "Other agents shared the computer (their Wing servers, a test run before the gate, Codex). C03 lost its module requests to net::ERR_NETWORK_CHANGED, a change of the host network, and timed out waiting for its window result.",
+   "phasesMs": {
+    "C01-gl-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3155,
+     "caseStartedMs": 3267,
+     "manifestRequestedMs": 3658,
+     "hostAndEngineMs": 391,
+     "assetsReadyMs": 4019,
+     "firstFrameMs": 4565,
+     "interactionMs": 5086
+    },
+    "C02-gpu-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3204,
+     "caseStartedMs": 3317,
+     "manifestRequestedMs": 3657,
+     "hostAndEngineMs": 340,
+     "assetsReadyMs": 4029,
+     "firstFrameMs": 4537,
+     "interactionMs": 5005
+    },
+    "C03-gpu-borrowed": null,
+    "C04-gl-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3225,
+     "caseStartedMs": 3338,
+     "manifestRequestedMs": 3404,
+     "hostAndEngineMs": 66,
+     "assetsReadyMs": 3761,
+     "firstFrameMs": 4271,
+     "interactionMs": 4728
+    },
+    "C05-gl-restore-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3205,
+     "caseStartedMs": 3331,
+     "manifestRequestedMs": 3387,
+     "hostAndEngineMs": 56,
+     "assetsReadyMs": 3761,
+     "firstFrameMs": 4247,
+     "interactionMs": 4700
+    },
+    "C06-gpu-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3196,
+     "caseStartedMs": 3309,
+     "manifestRequestedMs": 3683,
+     "hostAndEngineMs": 374,
+     "assetsReadyMs": 4050,
+     "firstFrameMs": 4527,
+     "interactionMs": 4976
+    },
+    "C07-gpu-acquire-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3194,
+     "caseStartedMs": 3324,
+     "manifestRequestedMs": 3654,
+     "hostAndEngineMs": 330,
+     "assetsReadyMs": 4030,
+     "firstFrameMs": 4489,
+     "interactionMs": 4946
+    }
+   }
+  },
+  {
+   "label": "after-2",
+   "sourceCommit": "6d9c69bc",
+   "suite": "resource-recovery",
+   "status": "INCOMPLETE",
+   "completion": null,
+   "completionError": "Incomplete resource recovery receipt: status",
+   "node": "v26.7.0",
+   "playwright": "1.64.0",
+   "started": "2026-12-08T13:32:49.971Z",
+   "finished": "2026-12-08T14:03:43.096Z",
+   "exitCode": 1,
+   "stable": true,
+   "inputs": [
+    {
+     "path": "tools/browser-verify.mjs",
+     "bytes": 32635,
+     "sha256": "03a2ae774c5fdc291d113412edeab6884d556ca18ea494c6c1ffc4fb56ec0ddd"
+    },
+    {
+     "path": "tools/browser-tool-matrix.json",
+     "bytes": 477,
+     "sha256": "f25e74031ab45d06fb0a0584cca5236d49d4075e79804f71f3ff86b21eb4b60b"
+    },
+    {
+     "path": "tools/lib/tool-versions.mjs",
+     "bytes": 4983,
+     "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+    },
+    {
+     "path": "tools/verify-resource-recovery.mjs",
+     "bytes": 149,
+     "sha256": "1d29bdfda9eb364f1f71ecef2fe1dc4e18274af8ca4922344fb7790b8142002f"
+    }
+   ],
+   "browser": "158.0.4370.61",
+   "gpus": [
+    {
+     "device": "NVIDIA GeForce RTX 5090 Laptop GPU",
+     "driver": "32.0.16.2101"
+    },
+    {
+     "device": "Intel(R) Graphics",
+     "driver": "32.0.101.8826"
+    },
+    {
+     "device": "Microsoft Basic Render Driver",
+     "driver": "10.0.26100.9818"
+    }
+   ],
+   "reportStatus": "INCOMPLETE",
+   "acceptanceStatus": "OPEN",
+   "allJsGzipBytes": 436249,
+   "inputClosure": {
+    "name": "input-closure.json",
+    "bytes": 209468,
+    "sha256": "a7a5a14afa870d3945dde139262e0c436540bd17e96c3ed2447a3453a8319d9f"
+   },
+   "errors": [],
+   "cleanupFailures": [],
+   "coverageGaps": [
+    {
+     "id": "C-SOURCE-RETAINED-PEAK",
+     "status": "OPEN"
+    },
+    {
+     "id": "C-PRIVATE-RESIDENCY-PEAK",
+     "status": "OPEN"
+    }
+   ],
+   "cases": [
+    {
+     "id": "C01-gl-primary",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4952.5,
+     "firstFrameMs": 4508.29999999702,
+     "cycles": 100,
+     "losses": 10,
+     "interactions": 121,
+     "lossElapsedMs": [
+      719.6999999955297,
+      852.5999999940395,
+      715.2000000029802,
+      849.5,
+      712.6999999955297,
+      838,
+      766.2000000029802,
+      872.2000000029802,
+      757,
+      869.1000000014901
+     ],
+     "foregroundMs": 1800008.1999999955,
+     "readbacks": 337,
+     "presentations": 101,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C02-gpu-primary",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5071.79999999702,
+     "firstFrameMs": 4559.29999999702,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    },
+    {
+     "id": "C03-gpu-borrowed",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5022.0999999940395,
+     "firstFrameMs": 4519.39999999851,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    },
+    {
+     "id": "C04-gl-loss-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4745.5,
+     "firstFrameMs": 4197.20000000298,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C05-gl-restore-close",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5677.10000000149,
+     "firstFrameMs": 5089.70000000298,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C06-gpu-loss-close",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5050.5,
+     "firstFrameMs": 4544.10000000149,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    },
+    {
+     "id": "C07-gpu-acquire-close",
+     "status": "INCOMPLETE",
+     "nativeStatus": "INCOMPLETE",
+     "failure": "C_COLD_INTERACTION_TARGET",
+     "coldInteractionMs": 5177.20000000298,
+     "firstFrameMs": 4573.60000000149,
+     "cycles": 0,
+     "losses": 0,
+     "interactions": 1,
+     "lossElapsedMs": [],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": null,
+     "gl": null
+    }
+   ],
+   "load": "Other agents shared the computer throughout: another agent ran its own browser trace and its test files, and CPU load read 27 to 66 percent during the run.",
+   "phasesMs": {
+    "C01-gl-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3144,
+     "caseStartedMs": 3258,
+     "manifestRequestedMs": 3645,
+     "hostAndEngineMs": 387,
+     "assetsReadyMs": 4009,
+     "firstFrameMs": 4508,
+     "interactionMs": 4953
+    },
+    "C02-gpu-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3179,
+     "caseStartedMs": 3290,
+     "manifestRequestedMs": 3614,
+     "hostAndEngineMs": 325,
+     "assetsReadyMs": 3982,
+     "firstFrameMs": 4559,
+     "interactionMs": 5072
+    },
+    "C03-gpu-borrowed": {
+     "modules": 158,
+     "modulesLoadedMs": 3181,
+     "caseStartedMs": 3295,
+     "manifestRequestedMs": 3659,
+     "hostAndEngineMs": 365,
+     "assetsReadyMs": 4012,
+     "firstFrameMs": 4519,
+     "interactionMs": 5022
+    },
+    "C04-gl-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3167,
+     "caseStartedMs": 3280,
+     "manifestRequestedMs": 3296,
+     "hostAndEngineMs": 16,
+     "assetsReadyMs": 3661,
+     "firstFrameMs": 4197,
+     "interactionMs": 4746
+    },
+    "C05-gl-restore-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3174,
+     "caseStartedMs": 3287,
+     "manifestRequestedMs": 4138,
+     "hostAndEngineMs": 852,
+     "assetsReadyMs": 4506,
+     "firstFrameMs": 5090,
+     "interactionMs": 5677
+    },
+    "C06-gpu-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3186,
+     "caseStartedMs": 3298,
+     "manifestRequestedMs": 3640,
+     "hostAndEngineMs": 342,
+     "assetsReadyMs": 4004,
+     "firstFrameMs": 4544,
+     "interactionMs": 5051
+    },
+    "C07-gpu-acquire-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3172,
+     "caseStartedMs": 3285,
+     "manifestRequestedMs": 3640,
+     "hostAndEngineMs": 355,
+     "assetsReadyMs": 4006,
+     "firstFrameMs": 4574,
+     "interactionMs": 5177
+    }
+   }
+  }
+ ],
+ "comparison": {
+  "record": "verification/devices/browser-gates-world3d-20261208.json",
+  "before": {
+   "label": "main",
+   "sourceCommit": "3c8aa022",
+   "C01-gl-primary": {
+    "coldInteractionMs": 6431.4,
+    "firstFrameMs": 5960
+   },
+   "C04-gl-loss-close": {
+    "coldInteractionMs": 5469.3
+   },
+   "C05-gl-restore-close": {
+    "coldInteractionMs": 5425.4
+   }
+  }
+ },
+ "findings": [
+  "Cause: commit ffbfc913 (2026-11-20) added reads of deeper levels of smaller copies to the sampled fragment stage, raising the places that read a page from 14 to 26, a loop body counted once. ANGLE's Direct3D translation inlines every call, so each place is its own texel fetch, and in the multi-page program its own switch over eight samplers. The cold build of the multi-page program went from 210-224 ms to 1,826-1,843 ms and of the one-page program from 81-86 ms to 363-368 ms; the Host links every admitted program before it reports ready, so about 2.1 s was added to every cold WebGL2 startup and restoration. The October gate runs predate both the multi-page program (2026-11-13) and smaller copies.",
+  "Change (6d9c69bc): a nearest and a linear read of the same texels share their taps, and each deeper level is read through one tap in a loop, 14 places in all. Every read keeps its expressions and order of operations. Cold build: one-page program 194-209 ms, multi-page program 406-445 ms, the default set of four together 437-448 ms.",
+  "Host startup in fresh profiles, everything else equal: programPreparationMs 2,044-2,208 ms before and 422-556 ms after (eight launches each); totalMs 2,071-2,259 ms before and 456-617 ms after.",
+  "Pixels: the previous and current stages wrote bit-identical RGBA32F values for 44,567,656 covered pixels (178,270,624 floats) of random draws over all 32 sampling paths, both programs and both blend spaces, and across one-page and multi-page programs; three assigned one-expression controls each produced differences. The mipmaps example passed on WebGL2 and WebGPU with its copies at exact grey 188.",
+  "Fill rate matched the previous stage within session-to-session noise on every measured path. Of the rejected designs, reading level 0 through loops too built the multi-page program in 66-72 ms but drew region reads about twice as slowly, and two others cost 8 to 20 percent on default region reads.",
+  "shared-webgpu passed on 6d9c69bc: 30 cases, 11 controls, 63 runs.",
+  "resource-recovery run 1 was INCOMPLETE. C01-gl-primary reached its first verified interaction in 5,085.6 ms (6,431.4 ms on main in the earlier record) and C02-gpu-primary in 5,005.0 ms, both over the 5 s target. C03 lost its module requests to a host network change. C04-C07 completed; C04/C05 (WebGL2, warm program cache) took 4,700-4,728 ms against 5,425-5,469 ms on main.",
+  "resource-recovery run 2 was INCOMPLETE. C01-gl-primary completed: 4,953 ms to its first verified interaction, 100 resource cycles, ten native losses recovered in 713-872 ms, 30 minutes in the foreground and complete accounting. C04 completed in 4,746 ms. C05 reached 5,677 ms with Host and Engine creation at 852 ms, against 16-66 ms in the other warm WebGL2 cases. All four WebGPU cases, which this change does not touch, took 5,022-5,177 ms.",
+  "Phases in the 13 measured cases: the 158 JavaScript modules finished loading at 3.14-3.23 s; Host and Engine creation took 387-391 ms for WebGL2 with a cold program cache, 16-66 ms with a warm one (C05 of run 2 aside) and 325-374 ms for WebGPU; assets took about 0.36-0.50 s, the first verified frame 0.46-0.59 s and the verified interaction 0.45-0.60 s. The cold WebGL2 Host now costs about what the WebGPU Host does; what is left of the 5 s target is set by the module loading and observation transfer that both backends share.",
+  "Both resource-recovery runs had other agents' builds, tests and browser sessions on the computer, which the gate's contract asks to be reserved; the cold-target misses in them are recorded and are not a gate pass.",
+  "Not taken: making the Host ready before the multi-page program is linked would remove its build from readiness, but would move a link failure from startup to first use, which the contract does not allow."
+ ]
+}

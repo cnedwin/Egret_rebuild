@@ -1,0 +1,332 @@
+{
+ "schemaVersion": 1,
+ "date": "2026-12-08",
+ "sourceCommit": "6d9c69bc",
+ "scope": "A third resource-recovery gate run on the WebGL2 cold-start change, made when no other agent was building, testing or tracing on the computer. Not a phone, other-GPU, other-browser, performance-acceptance or complete-engine result.",
+ "environment": {
+  "os": "Windows 11 x64",
+  "browser": "Installed Microsoft Edge 158.0.4370.61, default launch without extra flags",
+  "node": "v26.7.0",
+  "playwright": "1.64.0",
+  "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU through ANGLE Direct3D 11 for WebGL2; WebGPU adapter nvidia/blackwell"
+ },
+ "precedingRecord": "verification/devices/webgl2-cold-start-20261208.json",
+ "runs": [
+  {
+   "label": "quiet",
+   "sourceCommit": "6d9c69bc",
+   "suite": "resource-recovery",
+   "status": "PASS",
+   "completion": {
+    "status": "COMPLETE",
+    "browser": "158.0.4370.61",
+    "playwright": "1.64.0"
+   },
+   "completionError": null,
+   "node": "v26.7.0",
+   "playwright": "1.64.0",
+   "started": "2026-12-08T14:26:20.871Z",
+   "finished": "2026-12-08T15:27:18.039Z",
+   "exitCode": 0,
+   "stable": true,
+   "inputs": [
+    {
+     "path": "tools/browser-verify.mjs",
+     "bytes": 32635,
+     "sha256": "03a2ae774c5fdc291d113412edeab6884d556ca18ea494c6c1ffc4fb56ec0ddd"
+    },
+    {
+     "path": "tools/browser-tool-matrix.json",
+     "bytes": 477,
+     "sha256": "f25e74031ab45d06fb0a0584cca5236d49d4075e79804f71f3ff86b21eb4b60b"
+    },
+    {
+     "path": "tools/lib/tool-versions.mjs",
+     "bytes": 4983,
+     "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+    },
+    {
+     "path": "tools/verify-resource-recovery.mjs",
+     "bytes": 149,
+     "sha256": "1d29bdfda9eb364f1f71ecef2fe1dc4e18274af8ca4922344fb7790b8142002f"
+    }
+   ],
+   "browser": "158.0.4370.61",
+   "gpus": [
+    {
+     "device": "NVIDIA GeForce RTX 5090 Laptop GPU",
+     "driver": "32.0.16.2101"
+    },
+    {
+     "device": "Intel(R) Graphics",
+     "driver": "32.0.101.8826"
+    },
+    {
+     "device": "Microsoft Basic Render Driver",
+     "driver": "10.0.26100.9818"
+    }
+   ],
+   "reportStatus": "COMPLETE",
+   "acceptanceStatus": "COMPLETE",
+   "allJsGzipBytes": 436249,
+   "inputClosure": {
+    "name": "input-closure.json",
+    "bytes": 209468,
+    "sha256": "a7a5a14afa870d3945dde139262e0c436540bd17e96c3ed2447a3453a8319d9f"
+   },
+   "errors": [],
+   "cleanupFailures": [],
+   "coverageGaps": [
+    {
+     "id": "C-SOURCE-RETAINED-PEAK",
+     "status": "CLOSED"
+    },
+    {
+     "id": "C-PRIVATE-RESIDENCY-PEAK",
+     "status": "CLOSED"
+    }
+   ],
+   "cases": [
+    {
+     "id": "C01-gl-primary",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4926.5,
+     "firstFrameMs": 4472,
+     "cycles": 100,
+     "losses": 10,
+     "interactions": 121,
+     "lossElapsedMs": [
+      751.0999999940395,
+      849.2999999970198,
+      744.1000000014901,
+      810.4000000059605,
+      745,
+      858.6000000014901,
+      753.1000000014901,
+      805.7000000029802,
+      762.2999999970198,
+      832.1999999955297
+     ],
+     "foregroundMs": 1800003.1000000015,
+     "readbacks": 337,
+     "presentations": 101,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C02-gpu-primary",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4858.69999999553,
+     "firstFrameMs": 4412.39999999851,
+     "cycles": 100,
+     "losses": 10,
+     "interactions": 121,
+     "lossElapsedMs": [
+      505.20000000298023,
+      576.2999999970198,
+      499.69999999552965,
+      579,
+      503.3999999985099,
+      596.3000000044703,
+      501.30000000447035,
+      590.1000000014901,
+      501.5,
+      578.5
+     ],
+     "foregroundMs": 1800014.8000000045,
+     "readbacks": 337,
+     "presentations": 101,
+     "accounting": "COMPLETE",
+     "gl": null
+    },
+    {
+     "id": "C03-gpu-borrowed",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4840.39999999851,
+     "firstFrameMs": 4408,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      469.69999999552965
+     ],
+     "foregroundMs": null,
+     "readbacks": 3,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": null
+    },
+    {
+     "id": "C04-gl-loss-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4655.70000000298,
+     "firstFrameMs": 4198.60000000149,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C05-gl-restore-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4605,
+     "firstFrameMs": 4147.69999999553,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": "WebKit WebGL"
+    },
+    {
+     "id": "C06-gpu-loss-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4822.10000000149,
+     "firstFrameMs": 4384.80000000447,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": null
+    },
+    {
+     "id": "C07-gpu-acquire-close",
+     "status": "COMPLETE",
+     "nativeStatus": "COMPLETE",
+     "failure": null,
+     "coldInteractionMs": 4876.29999999702,
+     "firstFrameMs": 4444.89999999851,
+     "cycles": 0,
+     "losses": 1,
+     "interactions": 1,
+     "lossElapsedMs": [
+      null
+     ],
+     "foregroundMs": null,
+     "readbacks": 2,
+     "presentations": 0,
+     "accounting": "COMPLETE",
+     "gl": null
+    }
+   ],
+   "phasesMs": {
+    "C01-gl-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3139,
+     "caseStartedMs": 3265,
+     "manifestRequestedMs": 3654,
+     "hostAndEngineMs": 389,
+     "assetsReadyMs": 4001,
+     "firstFrameMs": 4472,
+     "interactionMs": 4927
+    },
+    "C02-gpu-primary": {
+     "modules": 158,
+     "modulesLoadedMs": 3183,
+     "caseStartedMs": 3294,
+     "manifestRequestedMs": 3584,
+     "hostAndEngineMs": 290,
+     "assetsReadyMs": 3937,
+     "firstFrameMs": 4412,
+     "interactionMs": 4859
+    },
+    "C03-gpu-borrowed": {
+     "modules": 158,
+     "modulesLoadedMs": 3190,
+     "caseStartedMs": 3304,
+     "manifestRequestedMs": 3596,
+     "hostAndEngineMs": 292,
+     "assetsReadyMs": 3939,
+     "firstFrameMs": 4408,
+     "interactionMs": 4840
+    },
+    "C04-gl-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3204,
+     "caseStartedMs": 3317,
+     "manifestRequestedMs": 3334,
+     "hostAndEngineMs": 17,
+     "assetsReadyMs": 3698,
+     "firstFrameMs": 4199,
+     "interactionMs": 4656
+    },
+    "C05-gl-restore-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3188,
+     "caseStartedMs": 3301,
+     "manifestRequestedMs": 3316,
+     "hostAndEngineMs": 15,
+     "assetsReadyMs": 3664,
+     "firstFrameMs": 4148,
+     "interactionMs": 4605
+    },
+    "C06-gpu-loss-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3185,
+     "caseStartedMs": 3297,
+     "manifestRequestedMs": 3555,
+     "hostAndEngineMs": 258,
+     "assetsReadyMs": 3911,
+     "firstFrameMs": 4385,
+     "interactionMs": 4822
+    },
+    "C07-gpu-acquire-close": {
+     "modules": 158,
+     "modulesLoadedMs": 3200,
+     "caseStartedMs": 3311,
+     "manifestRequestedMs": 3606,
+     "hostAndEngineMs": 295,
+     "assetsReadyMs": 3973,
+     "firstFrameMs": 4445,
+     "interactionMs": 4876
+    }
+   },
+   "load": {
+    "method": "Before the run: three consecutive 20 s samples with no build, test, trace or metadata process of any agent and CPU load under 30 percent. During the run: CPU load and the count of such processes every 30 s.",
+    "samples": 116,
+    "cpuLoadPercent": {
+     "mean": 4.2,
+     "max": 26
+    },
+    "buildOrTestProcessesMax": 0
+   }
+  }
+ ],
+ "findings": [
+  "The resource-recovery gate passed on 6d9c69bc: all seven cases COMPLETE, both coverage gaps closed, acceptance COMPLETE.",
+  "C01-gl-primary reached its first verified interaction in 4,927 ms (6,431.4 ms on main in verification/devices/browser-gates-world3d-20261208.json), then completed 100 resource cycles, ten native losses recovered in 744-859 ms and 30 minutes in the foreground. C02-gpu-primary took 4,859 ms and recovered in 500-596 ms.",
+  "The other cases took 4,605-4,656 ms (WebGL2, warm program cache) and 4,822-4,876 ms (WebGPU).",
+  "Phases: the 158 modules finished loading at 3.14-3.20 s in every case; Host and Engine creation took 389 ms for WebGL2 with a cold program cache, 15-17 ms with a warm one, and 258-295 ms for WebGPU. The margin to the 5 s target was 73 ms for C01 and 124-178 ms for the WebGPU cases; it is set mostly by the module loading and observation transfer that both backends share.",
+  "The two earlier runs of the same build, made while other agents were building, testing and tracing on the computer, missed the cold target in several cases and are kept in the preceding record."
+ ]
+}

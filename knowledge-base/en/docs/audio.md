@@ -164,7 +164,7 @@ The mixer keeps nothing between visits. A game that lets a person choose volumes
 
 ## Limits
 
-At most `maxVoices` voices are not over at once (32 unless said otherwise, up to 256). When every place is taken, the oldest voice that is neither a loop nor the music gives its place and ends with `'stolen'`. When there is none, the new voice ends at once with `'limit'`. `maxInstances` does the same among the voices of one sound, loops included, the music never.
+At most `maxVoices` voices are not over at once (32 unless said otherwise, up to 256). When every place is taken, a voice that is fading out gives its place first, the one nearest the end of its fade, even a loop or a music that was stopped; when none is fading, the oldest voice that is neither a loop nor the music gives its place. The voice that gives its place ends with `'stolen'`. When there is none, the new voice ends at once with `'limit'`. A fade ends by the clock of the output, and that clock stands still while the output is locked or suspended: a game that changes its music before the first press, or faster than its music fades, still finds places for the next piece and keeps its effects. `maxInstances` keeps a number among the voices of one sound: the oldest gives its place, loops included, the music never.
 
 ## Ownership
 
@@ -201,7 +201,7 @@ Every error is an `EgretError` with one of these codes.
 
 | What | Where | Result |
 | --- | --- | --- |
-| The mixer against a recording backend, and a scope of a real Engine owning a mixer and a sound | Node, [`tests/media/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/audio-mixer.test.mjs) | 37 cases |
+| The mixer against a recording backend, and a scope of a real Engine owning a mixer and a sound; a session of 300 changes of music, locked and then running, that keeps its effects and stays within its voices | Node, [`tests/media/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/audio-mixer.test.mjs) | 38 cases |
 | The Web Audio adapter against a stand-in page and output, a media element of the page for a stream, a strict TypeScript consumer of both entries with eleven refused misuses, and the exports of both entries | Node, [`tests/media/browser-audio.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/browser-audio.test.mjs) | 31 cases |
 | Every comparison, boolean and logical operator of both modules changed one at a time | Node | 314 changes, 309 caught. The 5 left change nothing that can be observed: a voice that never started has nothing to silence, and a line of volume read exactly at one of its ends has the same value either way |
 | The [example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/audio-mixer/README.md): locked until the first press, key or tap; effects over music; two voices of one sound; volumes and mutes heard; one music giving way to the next; a paused game; long music from a stream that takes over across a fade, is held, stands still with a paused game and stops over a fade; a stream that waits for the first press; volumes kept for the next visit; a phone profile | Headless Chromium 153 | 10 scenarios |

@@ -900,10 +900,17 @@ test('AM19 when every place is taken the oldest voice that may go gives its plac
       // New music finds no place either, and the music there was stays.
       const other = mixer.playMusic(sound, { restart: true });
       assert.deepEqual([other.endReason, mixer.music, music.state], ['limit', music, 'playing']);
-      // A voice that is fading out or paused still holds its place and can be taken.
+      // A voice that is fading out is on its way: it gives its place first, a loop too.
       d.stop({ fade: 1 });
-      assert.equal(mixer.play(sound).endReason, 'limit');
-      e.stop();
+      const taking = mixer.play(sound);
+      assert.deepEqual([d.state, d.endReason, taking.state], ['ended', 'stolen', 'playing']);
+      assert.deepEqual(state.voices[5].calls, [
+        ['gain', 0, 1],
+        ['stop', 1],
+        ['stop', 0]
+      ]);
+      // A paused voice still holds its place and can be taken.
+      taking.stop();
       const g = mixer.play(sound);
       g.pause();
       const h = mixer.play(sound);
@@ -1593,3 +1600,87 @@ test('AM37 a host that reads a sound as it plays says where it is', async () =>
     last.pause();
     assert.deepEqual([last.state, last.endReason], ['ended', 'finished']);
   }));
+
+// Break caught: let a voice that is fading out hold its place, so that a game that changes its music faster than the
+// music fades, or while the output stands still, finds no place for the next piece, or has its effects taken for it.
+test('AM38 a long session of music changes keeps starting its parts, within the limit and without cutting an effect', async () =>
+  fixture(
+    async ({ state, mixer }) => {
+      state.duration = 12;
+      const pieces = [];
+      for (let piece = 0; piece < 3; piece++) {
+        const parts = [];
+        for (let part = 0; part < 4; part++) parts.push(await mixer.decode(bytes()));
+        pieces.push(parts);
+      }
+      state.duration = 3;
+      const effect = await mixer.decode(bytes());
+      // As an output that runs: the end of each fade is told once its clock has passed it.
+      const due = new Map();
+      const note = () => {
+        for (const raw of state.voices) {
+          const last = raw.calls.at(-1);
+          if (!due.has(raw) && last?.[0] === 'stop' && last[1] > 0) due.set(raw, state.time + last[1]);
+        }
+      };
+      const elapse = seconds => {
+        state.time += seconds;
+        for (const [raw, end] of due)
+          if (end <= state.time) {
+            due.delete(raw);
+            raw.ended();
+          }
+      };
+      const stopped = new Set(),
+        every = [];
+      let playing = [];
+      // A screen or a mood changes: the parts of the piece fade out and those of the next start, as play does.
+      const change = (round, fade) => {
+        for (const voice of playing) {
+          voice.stop({ fade });
+          stopped.add(voice);
+        }
+        note();
+        const started = state.voices.length;
+        playing = pieces[round % 3].map(sound =>
+          mixer.play(sound, { bus: 'music', loop: true, volume: 0.5, fadeIn: 1.2, whileSilent: 'start' })
+        );
+        every.push(...playing);
+        assert.deepEqual(
+          playing.map(voice => voice.state),
+          ['playing', 'playing', 'playing', 'playing'],
+          'the parts of round ' + round + ' started'
+        );
+        assert.equal(state.voices.length, started + 4);
+        assert.ok(mixer.snapshot().voices <= 32);
+      };
+      // Locked: the clock of the output stands still, so no fade ends. Each change ends the music over 0.3 s.
+      assert.equal(mixer.state, 'locked');
+      for (let round = 0; round < 60; round++) change(round, 0.3);
+      assert.deepEqual([mixer.snapshot().voices, mixer.bus('music').voices], [32, 32]);
+      // Running, with six long effects sounding: the music changes several times within one fade.
+      mixer.setLocked(false);
+      const effects = Array.from({ length: 6 }, () => mixer.play(effect));
+      for (let round = 60; round < 300; round++) {
+        change(round, 1.2);
+        elapse(0.13);
+        assert.deepEqual(
+          effects.map(voice => voice.state),
+          ['playing', 'playing', 'playing', 'playing', 'playing', 'playing'],
+          'no effect was cut by round ' + round
+        );
+      }
+      // Once every fade has ended, the effects and the last piece are what is left.
+      elapse(2);
+      assert.deepEqual([mixer.snapshot().voices, mixer.bus('music').voices, mixer.bus('effects').voices], [10, 4, 6]);
+      const taken = every.filter(voice => voice.endReason === 'stolen');
+      assert.ok(taken.length > 0);
+      assert.ok(
+        taken.every(voice => stopped.has(voice)),
+        'only voices that were fading out gave their places'
+      );
+      assert.equal(mixer.snapshot().dropped.limit, 0);
+      assert.equal(mixer.snapshot().started, 300 * 4 + 6);
+    },
+    { mixer: { locked: true } }
+  ));
