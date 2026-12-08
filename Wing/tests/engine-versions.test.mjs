@@ -665,7 +665,8 @@ test('Wing packs the repository built packages into the files the repository pac
 }, async t => {
   const { packStudioEngine, PACKAGES_TSCONFIG } = await import('../server/engine-packer.mjs');
   const esbuild = (await import('esbuild')).default;
-  const scratch = tempDir(t, 'engine-equal');
+  // esbuild uses the physical package root for configuration lookup. macOS may spell the temporary directory through /var.
+  const scratch = fs.realpathSync(tempDir(t, 'engine-equal'));
   const packagesDir = path.join(scratch, 'packages');
   for (const name of ['contracts', 'runtime', 'engine']) {
     fs.cpSync(path.join(repoDir, 'packages', name, 'dist'), path.join(packagesDir, name, 'dist'), { recursive: true });
@@ -679,7 +680,9 @@ test('Wing packs the repository built packages into the files the repository pac
     }
   );
   fs.writeFileSync(path.join(packagesDir, 'tsconfig.json'), JSON.stringify(PACKAGES_TSCONFIG));
-  const report = await packStudioEngine({ packagesDir, out: path.join(scratch, 'wing'), version: '7.0.6', esbuild });
+  const { builtinEngineVersion } = await import('../server/engine-versions.mjs');
+  const version = builtinEngineVersion();
+  const report = await packStudioEngine({ packagesDir, out: path.join(scratch, 'wing'), version, esbuild });
   assert.deepEqual(report.missingEntries, []);
   assert.deepEqual(report.missingExports, { egret2d: [], egret3d: [] });
   const { spawnSync } = await import('node:child_process');
@@ -694,7 +697,7 @@ test('Wing packs the repository built packages into the files the repository pac
       '--with',
       'studio',
       '--version',
-      '7.0.6'
+      version
     ],
     { encoding: 'utf8' }
   );
@@ -762,7 +765,7 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
   );
   for (const item of options.filter(option => option.disabled)) assert.match(item.title, /低于 Wing 需要的 7\.0\.7/);
   assert.match(await panel.getByTestId('engine-option-7.0.6').innerText(), /不可选/);
-  assert.match(await panel.getByTestId('engine-option-builtin').innerText(), /Wing 自带引擎（7\.0\.\d+ 之后的开发版）/);
+  assert.match(await panel.getByTestId('engine-option-builtin').innerText(), /Wing 自带引擎（7\.0\.7）/);
   assert.match(await panel.getByTestId('engine-list-source').innerText(), /版本列表来自 npm/);
 
   // A greyed release cannot be chosen: nothing is asked of the server.
