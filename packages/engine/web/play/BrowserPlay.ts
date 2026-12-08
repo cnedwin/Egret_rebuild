@@ -559,10 +559,14 @@ export interface PlayGame {
   request<A extends unknown[], R>(send: (...args: A) => R | Promise<R>): Request<A, R>;
   /**
    * A stick on the glass, near the bottom left unless placed, that counts in `keys.axis()`. It is shown once a finger
-   * has touched the stage, or at once with `always`. Set `floating.area` to start at each admitted fresh touch.
+   * has touched the stage, or at once with `always`. Set `floating.area` to start at each admitted fresh touch. While a
+   * modal view is open it is hidden and takes no touch.
    */
   touchStick(options?: PlayStickOptions): Sprite;
-  /** A round button on the glass that holds a key while a finger is on it: `keys.down('space')` sees it. */
+  /**
+   * A round button on the glass that holds a key while a finger is on it: `keys.down('space')` sees it. While a modal
+   * view is open it is hidden and takes no touch, and a finger on it lets its key go.
+   */
   touchButton(words: string, options: PlayTouchButtonOptions): Sprite;
   /** Music made in code, in a mood, whose parts come in as `intensity` rises. */
   readonly music: PlayMusic;
@@ -2612,6 +2616,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       return { x: box.width / browser.frame.width, y: box.height / browser.frame.height };
     },
     allowFloating: () => !disposed && !paused && !widgets.asking && !views.modalActive,
+    modal: () => !disposed && views.modalActive,
     failed: cause => {
       failure ??= { cause };
     },
