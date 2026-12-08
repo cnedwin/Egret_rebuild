@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Fix The Last Fogbell before release",
+    "body": "The credits sheet no longer comes up empty after a change of screen, and it credits the makers in both languages. The pendulum frame keeps its colours. English titles use a proportional serif, the fare-short line shows its count, and the ferry, the Mother Pendulum, the Timekeeper and the guards each keep one name. Maps, the ending painting and cargo pictures are no longer stretched. With a save, the title offers New run. The near-opaque backgrounds, the quay map and the gun plates are JPEGs and the HUD icons are drawn at their shown size, about 4.3 MiB less to download. The store page, design and guides now match the game."
+  },
+  "zh": {
+    "title": "《雾钟末班》发布前修正",
+    "body": "切换画面后再打开制作人员面板不再是空白，署名中英文齐全。母摆钟架的颜色恢复正常。英文标题改用比例衬线字体，船资不足的提示显示件数，渡口、母摆、倒悬司摆和守卫在英文里各只用一个名字。城图、复鸣旧画和物资图不再被拉伸。有存档时标题页提供「新的夜班」。近乎不透明的背景图、栈桥城图和枪械整备图改为 JPEG，HUD 图签按显示尺寸绘制，下载约少 4.3 MiB。商店页、设计文档和导读与游戏一致。"
+  }
+}
