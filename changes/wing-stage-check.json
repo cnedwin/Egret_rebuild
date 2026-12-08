@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing's stage check leaves the game as the creator left it, and a scene tab gives the keys to the game",
+    "body": "When a project opens, Wing's workbench plays its game four times with made-up input to brief its co-director. The game saved what that play did and stayed where it ended, so a template opened with a voyage the creator never began, a lost island's report under the title's buttons, or Wing's front row over the game's own. The stage now puts its storage back after the check and loads again, and each build is checked once. After a scene tab, 重开 or 完成编辑，继续玩, the keyboard goes to the game: the keys had stayed on the tab, and the game did not move."
+  },
+  "zh": {
+    "title": "Egret Wing 的舞台检查不再改动游戏，点画面标签后键盘交还给游戏",
+    "body": "打开项目时，Wing 的工作台会用编造的输入把游戏玩四遍，供副导演参考。游戏会保存这几遍玩出来的进度，也停在玩到的地方，所以打开模板时会出现创作者没开始过的航次、压在标题按钮下的失守战报，或是 Wing 的前台按钮行盖住游戏自己的按钮。现在检查结束后舞台会放回存储并重新载入，每次构建只检查一次。点画面标签、「重开」或「完成编辑，继续玩」之后，键盘交给游戏：之前按键留在标签上，游戏不动。"
+  }
+}
