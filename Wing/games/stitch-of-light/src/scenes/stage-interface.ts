@@ -6,7 +6,6 @@ import { W, H } from '../stage.ts';
 import { actionEdges } from '../action-edges.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { printLines, theme } from './chrome.ts';
-import { hideUnderSheets } from './shell-layout.ts';
 
 /** touchStick and touchButton own separate pointers. Wing routes their axis
  * and press edges into the same PlayKeys sample used by keyboard and pad. */
@@ -56,7 +55,6 @@ export function stageInputs(game:PlayGame, w:WingContext) {
     }, { name: w.text(def.text) });
     return {button,face,glyph,key:def.key};
   });
-  hideUnderSheets([stick,...buttons.map(item=>item.button)]);
   const trioButton=buttons[4].button;
   const tag=game.sprite(g=>g.beginFill(0x302026).drawRoundRect(-30,-14,60,28,4).endFill(),trioButton);
   tag.y=-56;

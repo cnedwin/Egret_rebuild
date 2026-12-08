@@ -1,4 +1,4 @@
-import { picture, placePicture, screenSetup } from '../art.ts';
+import { picture } from '../art.ts';
 import type { Play3DGame, PlayText, Sprite } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { session, setLoadout, getStats, startNew, equipRibbon, selectedTrack } from '../session.ts';
@@ -49,7 +49,7 @@ export function registerGarage(wing:Wing) {
   wing.scenes.register('garage',{
     label:wing.text('garage.pick'), pause:false,
     async setup(game,w) {
-      const live=screenSetup(w);
+      const screen=w.scenes.scope.signal;
       ready=false; stepSelection=undefined; launch=undefined; testWheel=undefined;
       changeRibbon=undefined;viewingTail=!!session.profile.equippedRibbon;ribbonHeld=Boolean(game.keys.gamepad()?.value(3));
       focused=0; padDirection=0; wheelInput=0; tapDirection=0; tapTime=0;displayTime=0;viewYaw=displayYaw;
@@ -102,8 +102,7 @@ export function registerGarage(wing:Wing) {
           const url=field==='driverId'?picture(w,'portrait-'+row['art']):
             field==='vehicleId'?picture(w,'card-'+row['art']):field==='partId'?picture(w,'badge-'+row['art']):undefined;
           if(!url)continue;
-          loads.push(placePicture(game,live,url,{x:118,y:y+40,width:58,height:58,layer:game.ui}).then(node=>{
-            if(!node)return;
+          loads.push(game.image(url,{x:118,y:y+40,width:58,height:58,layer:game.ui}).then(node=>{
             node.visible=session.loadout[field]===row.id;
             pictures.set(row.id,node);
           }).catch(()=>{}));
@@ -207,9 +206,9 @@ export function registerGarage(wing:Wing) {
         return true;
       };
       frameKart(game);
-      // The garage takes input once its pictures are in: a screen left while they load would get them afterwards.
+      // The garage takes input once its pictures are in, and not at all once the player has left it.
       await Promise.all(loads);
-      if(live())ready=true;
+      if(!screen.aborted)ready=true;
     },
     update(dt,game,w) {
       frameKart(game);

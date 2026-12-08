@@ -47,7 +47,8 @@ class PatternFolio {
   update(){
     if(this.wing.pause.paused || this.closed)return;
     const k=this.game.keys;
-    if(k.pressed('escape','g','pad:b')){this.close();return;}
+    // Escape and a pad's Start reach the folio through the screen's `wing.pause.back`, which closes it.
+    if(k.pressed('g','pad:b')){this.close();return;}
     if(document.activeElement?.closest('button,[role="button"]'))return;
     if(k.pressed('left','arrowleft','pad:left'))this.folioTurn?.(-1);
     if(k.pressed('right','arrowright','pad:right'))this.folioTurn?.(1);

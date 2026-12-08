@@ -54,14 +54,12 @@ function fitQuestions(game:PlayGame,wing:WingContext) {
   game.confirm=(message,options)=>{
     if(!options?.yes || !options.no)return native(message,options);
     if(questionOpen)return Promise.resolve(false);
-    const wasPausable=wing.pause.enabled;
     const {height,font,palette,radius}=wing.ui.tokens;
     const scope=paperSceneScope(game).signal;
     return new Promise<boolean>(resolve=>{
       function finish(answer:boolean) {
         scope.removeEventListener('abort',cancel);
         questionOpen=false;
-        wing.pause.enabled=wasPausable;
         view.close();
         resolve(answer);
       }
@@ -76,8 +74,8 @@ function fitQuestions(game:PlayGame,wing:WingContext) {
             {type:'button',name:'no',text:options.no,width:332,height:height.primary,size:font.body,
               color:palette.primary,textColor:palette.onPrimary}]}},
         {initialFocus:'no',dismiss:cancel,bind:{yes:{tap:()=>finish(true)},no:{tap:cancel}}});
+      // A modal view of the game's own: Escape is its own, and Wing's pause menu does not open over it.
       questionOpen=true;
-      wing.pause.enabled=false;
       scope.addEventListener('abort',cancel,{once:true});
     });
   };

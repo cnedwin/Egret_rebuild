@@ -81,7 +81,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       .moveTo(415, 244).lineTo(415, 249).lineTo(398, 249);
   }, root);
   const text = (words: string, x: number, y: number, size: number, color: number, layer = ledger) =>
-    game.text(words, { x, y, size, color, layer, align: 'center', baseline: 'middle', fontFamily: 'Georgia' });
+    game.text(words, { x, y, size, color, layer, align: 'center', baseline: 'middle', fontFamily: 'Georgia, "Times New Roman", serif' });
   text(opts.pattern, 225, 134, 21, colors.paper);
   const digits = game.sprite(undefined, ledger);
   digits.x = 163; digits.y = 179;

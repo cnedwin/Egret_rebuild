@@ -14,21 +14,6 @@ import { startCourseMusic } from '../course-music.ts';
 import { featuresFor } from '../course-features.ts';
 import { ensureItems } from '../items.ts';
 
-/**
- * Wing sets the whole game up again on every change of screen and on a restart (a change of language, a jump between
- * screens in the editor). It clears what the game made through `game`, and takes the meshes, water, trails and
- * particles the race adds to the scene itself out of the scene, but disposes none of them, nor ends the race's own
- * music: a race left that way had stood on under the next screen, and a race set up again over it was drawn twice.
- * `main.ts` takes it down before every setup, and its parts leave the scene by `removeFromParent`, which a part the
- * restart already took out allows.
- */
-let standingRace:(()=>void)|undefined;
-export function takeDownRace(){
-  const end=standingRace;
-  standingRace=undefined;
-  end?.();
-}
-
 export function registerRoad(wing: WingContext<Play3DGame>) {
   let world:ReturnType<typeof createRaceWorld>;
   let tools:ReturnType<typeof createItemWorld>;
@@ -67,8 +52,8 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   function cleanup() {
     if (cleared) return;
     cleared=true;
-    if(standingRace===cleanup)standingRace=undefined;
-    // After a restart some of these are already gone from the stage; each is taken down on its own.
+    // A restart that comes while the race is still being set up has taken some of these off the stage already; each
+    // is taken down on its own.
     for(const end of [()=>score?.dispose(),()=>skipButton?.remove(),()=>hud?.dispose(),()=>controls?.dispose(),
       ()=>tools?.dispose(),()=>world?.dispose(),()=>motor?.stop(0.08),()=>silkWind?.stop(.08),()=>skid?.stop(.08)]){
       try{end();}catch{/* already removed */}
@@ -78,9 +63,12 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   wing.scenes.register('road',{
     label:wing.text('race.title'),icon:'🏁',
     async setup(game,w) {
-      takeDownRace();
       finishAge=0;pendingUse=false;remainder=0;cleared=false;fastFinish=false;braking=false;
-      standingRace=cleanup;
+      // The race ends with its screen. Wing sets the whole game up again on every change of screen and on a restart
+      // (a change of language, a jump between screens in the editor): it ends the screen's scope first, and its
+      // restart then takes away what the game made through `game` and the nodes the race added to the scene itself,
+      // disposing none of them. The race disposes its meshes, water, trails, music, loops and listeners here.
+      w.scenes.scope.use({dispose:cleanup});
       const r=session.race;
       world=createRaceWorld(game,w,session.course,r.cars);
       if(r.cars[0].finishMs!==null)world.finish(0);

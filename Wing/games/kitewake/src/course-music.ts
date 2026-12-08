@@ -60,6 +60,7 @@ export function startCourseMusic(game:Play3DGame,w:WingContext<Play3DGame>,track
       audio.dispose();
     }
   };
-  game.scope.use(handle);
+  // It ends with the race's screen, as the race's own takedown ends it; the game's scope lasts as long as the game.
+  w.scenes.scope.use(handle);
   return handle;
 }

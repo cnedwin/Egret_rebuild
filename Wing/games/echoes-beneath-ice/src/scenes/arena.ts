@@ -4,7 +4,7 @@ import { combatSound,playEcho,score } from '../audio.ts';
 import { createControls } from '../controls.ts';
 import { catalog,rewardFor } from '../data.ts';
 import { createHud } from '../hud.ts';
-import { duelPauseItems,enter, go, persist, rewardCheckpoint, takeFirstInput, noteFirstDefense, trackBattleResult } from '../journey.ts';
+import { duelPauseItems,enter, go, persist, rewardCheckpoint, rewardPauseItems, takeFirstInput, noteFirstDefense, trackBattleResult } from '../journey.ts';
 import { command,shade,words,type Game,type Wing } from '../presentation.ts';
 import { step } from '../rules.ts';
 import { tune } from '../tuning.ts';
@@ -43,8 +43,8 @@ export function registerArena(w:Wing) {
         return;
       }
       if(dismissRetry){w.ui.toast(w.text('saveFailed'));return;}
-      // 保持倒地姿势，暂停菜单也不能绕过尚未写入的岸印。
-      w.pause.items([]);
+      // Hold the fallen pose. The pause menu cannot leave past the unwritten reward either: its one way back writes it.
+      w.pause.items(rewardPauseItems(g,w,reward));
       const panel=shade(g,290,326,640,184,.96);
       const reason=words(g,w.text('saveFailed'),609,343,24,undefined,false,'center');
       const button=command(g,w,'retryRewardSave',706,449,380,recordVictory,'primary');
