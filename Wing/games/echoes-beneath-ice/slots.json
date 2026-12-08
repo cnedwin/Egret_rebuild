@@ -61,32 +61,32 @@
       "label": "渡口漆画",
       "kind": "sprite2d",
       "prompt": "A narrow night-blue ice painting with copper ship nails, distant temple and reeds. Midnight teal and amber, original lacquer woodcut art.",
-      "url": "/games-live/echoes-beneath-ice/assets/front-wash.png",
-      "file": "assets/front-wash.png"
+      "url": "/games-live/echoes-beneath-ice/assets/front-wash.jpg",
+      "file": "assets/front-wash.jpg"
     },
     {
       "id": "lake-chart",
       "label": "渡湖图",
       "kind": "sprite2d",
       "prompt": "A hand-printed map of six named shores between a reed pier and the temple. Midnight teal and amber, original lacquer woodcut art.",
-      "url": "/games-live/echoes-beneath-ice/assets/lake-chart.png",
-      "file": "assets/lake-chart.png"
+      "url": "/games-live/echoes-beneath-ice/assets/lake-chart.jpg",
+      "file": "assets/lake-chart.jpg"
     },
     {
       "id": "score-paper",
       "label": "剑谱底纸",
       "kind": "sprite2d",
       "prompt": "A battered dark folding manuscript carrying a single sweeping sword trace. Midnight teal and amber, original lacquer woodcut art.",
-      "url": "/games-live/echoes-beneath-ice/assets/score-paper.png",
-      "file": "assets/score-paper.png"
+      "url": "/games-live/echoes-beneath-ice/assets/score-paper.jpg",
+      "file": "assets/score-paper.jpg"
     },
     {
       "id": "fallen-water",
       "label": "沉冰",
       "kind": "sprite2d",
       "prompt": "The copper hilt rising from a fissure, a torn oilcloth ribbon on the water. Midnight teal and amber, original lacquer woodcut art.",
-      "url": "/games-live/echoes-beneath-ice/assets/fallen-water.png",
-      "file": "assets/fallen-water.png"
+      "url": "/games-live/echoes-beneath-ice/assets/fallen-water.jpg",
+      "file": "assets/fallen-water.jpg"
     },
     {
       "id": "portrait-hero",
