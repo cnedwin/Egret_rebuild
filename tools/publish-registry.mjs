@@ -4,8 +4,9 @@
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
 // published every archive is held to the size and SHA-256 that release.json records, and its manifest to the release's
 // version. A package already on the registry at that version is not published again: its integrity must equal the
-// archive's. After publishing, the registry's integrity of each package is read back and compared. Publishing uses the
-// npm login of the person running it; with --dry-run npm only shows what it would send.
+// archive's. After publishing, the registry's integrity of each package is read back and compared, waiting up to five
+// minutes for the registry to serve the new version. Publishing uses the npm login of the person running it; with
+// --dry-run npm only shows what it would send.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -81,6 +82,21 @@ function publishedIntegrity(npm, name, version) {
   throw refuse('REGISTRY_VIEW', 'cannot read ' + name + '@' + version + ' from the registry: ' + seen.err.slice(-300));
 }
 
+/** Waits this many milliseconds without returning to the event loop. */
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * The integrity `view` reads for a version once a publish has been accepted. The registry can take a few minutes to
+ * serve a new version, so an absent one (undefined) is asked for again, `waitMs` apart, up to `attempts` times.
+ */
+export function readBack(view, attempts = 30, waitMs = 10000) {
+  for (let attempt = 1; ; attempt++) {
+    const integrity = view();
+    if (integrity !== undefined || attempt >= attempts) return integrity;
+    pause(waitMs);
+  }
+}
+
 export function publishRegistry({ release, dryRun = false, npm = 'npm' }) {
   const packages = checkRegistryRelease(release);
   if (!dryRun && !runNpm(npm, ['whoami']).ok) throw refuse('REGISTRY_LOGIN', 'run npm login first');
@@ -96,7 +112,7 @@ export function publishRegistry({ release, dryRun = false, npm = 'npm' }) {
     const args = ['publish', item.file, '--tag', item.tag, '--access', 'public', '--ignore-scripts'];
     if (dryRun) args.push('--dry-run');
     if (!runNpm(npm, args, true).ok) throw refuse('REGISTRY_PUBLISH', 'npm publish of ' + item.name + ' failed');
-    if (!dryRun && publishedIntegrity(npm, item.name, item.version) !== item.integrity)
+    if (!dryRun && readBack(() => publishedIntegrity(npm, item.name, item.version)) !== item.integrity)
       throw refuse('REGISTRY_READBACK', item.name + '@' + item.version + ' does not read back as the archive');
     done.push({ ...item, state: dryRun ? 'dry run' : 'published' });
   }
