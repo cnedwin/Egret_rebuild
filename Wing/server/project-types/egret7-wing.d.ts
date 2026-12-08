@@ -234,9 +234,10 @@ export interface WingUiTokens {
   readonly font: { readonly display: number; readonly title: number; readonly body: number; readonly caption: number };
   /**
    * The font of the game's words and of Wing's own screens, a CSS family list: Wing's sans faces for Latin letters
-   * and Chinese unless the game sets its own. It is the game's `fontFamily`.
+   * and Chinese unless the game sets its own. It is the game's `fontFamily`. `wing.ui.tokens` always gives it; a
+   * game's own tokens may leave it out.
    */
-  readonly fontFamily: string;
+  readonly fontFamily?: string;
   readonly radius: number;
   readonly height: { readonly primary: number; readonly secondary: number; readonly text: number };
 }
