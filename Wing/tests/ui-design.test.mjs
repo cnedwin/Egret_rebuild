@@ -399,7 +399,7 @@ await wingPlay({
       setup(g, w) {
         w.pause.items([
           { text: 'Save the voyage and return to the harbour', leave: true, tap() {} },
-          // Too long for one line on any face at the smallest size: it goes on two.
+          // Too long for one line on any face at the smallest size: it goes on more.
           { text: 'Write the voyage, the lanterns lit and the charts drawn into the harbour master’s ledger', tap() {} }
         ]);
       }
@@ -572,7 +572,8 @@ test("Wing's settings, credits and pause menu fit their words in English on a na
   const long = await page.evaluate(() =>
     globalThis.__views.at(-1).view.root.children[0].children.find(part => part.name === 'item1')
   );
-  assert.equal(long.text.split('\n').length, 2, JSON.stringify(long));
+  // Two lines in Windows' face, three in the wider one of Linux; every line fits, as the check above found.
+  assert.ok(long.text.split('\n').length >= 2, JSON.stringify(long));
   assert.ok(long.height > 44, JSON.stringify(long));
   assert.deepEqual(errors, []);
 });
