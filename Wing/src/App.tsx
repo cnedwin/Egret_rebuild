@@ -932,6 +932,10 @@ export default function App() {
   } | null>(null);
   const [customDevtoolsCli, setCustomDevtoolsCli] = useState<string>('');
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
+  // The stage the automatic check last ran on: once for each project and build, not again when the check reloads it.
+  const autoAuditedStageRef = useRef('');
+  // What the stage shows besides the game, so that a stage the check reloads comes back paused or guided as it was.
+  const stageViewRef = useRef({ paused: false, safeGuide: false });
 
   // P2-6: Native Desktop Shell, OS Dialogs, Crash Watchdog & OTA Hot-Update state
   const [desktopModal, setDesktopModal] = useState<boolean>(false);
@@ -958,6 +962,9 @@ export default function App() {
   const [compareRev, setCompareRev] = useState<number>(1);
   const [stageReloadToken, setStageReloadToken] = useState<number>(1);
   const [paused, setPaused] = useState<boolean>(false);
+  useEffect(() => {
+    stageViewRef.current = { paused, safeGuide: safeGuideVisible };
+  }, [paused, safeGuideVisible]);
   const [inspectMode, setInspectMode] = useState<boolean>(false);
   const [editTool, setEditTool] = useState<string>('move');
   const [scenes, setScenes] = useState<Array<{ id: string; label: string; icon: string }>>([]);
@@ -1305,6 +1312,16 @@ export default function App() {
   };
 
   const [previewOrigin, setPreviewOrigin] = useState('');
+
+  /** The keyboard to the game: after a control of the stage is used, the arrows and keys move the game, not the page. */
+  function focusStage() {
+    const frame = mainIframeRef.current;
+    if (!frame) return;
+    frame.focus();
+    try {
+      frame.contentWindow?.focus();
+    } catch {}
+  }
 
   function postToStage(msg: Record<string, any>, alsoCompare = false) {
     if (!previewOrigin) return;
@@ -1867,10 +1884,22 @@ export default function App() {
             }
           }, 120);
         }
-        // Automatically run non-intrusive 4-persona Co-Director audit once ready!
-        window.setTimeout(() => {
-          postToStage({ type: 'run-audit', requestId: 'auto-boot' });
-        }, 700);
+        // The keys go to the game when nothing else on the page has them.
+        if (
+          !document.activeElement ||
+          document.activeElement === document.body ||
+          document.activeElement === mainIframeRef.current
+        )
+          focusStage();
+        // The four-player check, once for each project and build. It plays the game with made-up input, so the stage
+        // puts its saves back and loads again after it; that load is not checked again.
+        const stageKey = `${activeId}:${bundle?.project?.revision ?? ''}:${mainIframeRef.current?.src ?? ''}`;
+        if (autoAuditedStageRef.current !== stageKey) {
+          autoAuditedStageRef.current = stageKey;
+          window.setTimeout(() => {
+            postToStage({ type: 'run-audit', requestId: 'auto-boot' });
+          }, 700);
+        }
       } else if (d.type === 'telemetry') {
         setTelemetry(d);
         if (Array.isArray(d.scenes)) setScenes(d.scenes);
@@ -1953,6 +1982,10 @@ export default function App() {
         }
       } else if (d.type === 'audit-completed' || d.type === 'audit-result') {
         setAuditing(false);
+        if (d.reloading) {
+          const view = stageViewRef.current;
+          if (view.paused || view.safeGuide) pendingForkUiRestoreRef.current = { ...view };
+        }
         if (d.report && activeId) {
           fetch(`/api/projects/${encodeURIComponent(activeId)}/audit`, {
             method: 'POST',
@@ -3269,7 +3302,10 @@ export default function App() {
                       type="button"
                       data-testid={`scene-pill-${sc.id}`}
                       className={`scene-pill ${currentScene === sc.id ? 'active' : ''}`}
-                      onClick={() => postToStage({ type: 'switch-scene', sceneId: sc.id })}
+                      onClick={() => {
+                        postToStage({ type: 'switch-scene', sceneId: sc.id });
+                        focusStage();
+                      }}
                     >
                       {sc.label}
                     </button>
@@ -3479,7 +3515,8 @@ export default function App() {
                   松开即可将本地美术 / Spine 骨骼 / 音效直接挂载上台
                 </strong>
                 <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                  支持 Spine (.json + .atlas + .png)、PNG 图集/序列帧、单张角色/道具贴图（直落当前坐标）、MP3/WAV 音频
+                  支持 Spine (.json + .atlas + .png)、PNG
+                  图集/序列帧、单张角色/道具贴图（直落当前坐标）、MP3/WAV/OGG/M4A 音频
                 </span>
               </div>
             )}
@@ -3565,6 +3602,7 @@ export default function App() {
                     if (!next) setActiveScrubIdx(null);
                     if (!next && hasMarks) notify('继续玩后画面变了，这一帧上的圈画和批注已清除');
                     postToStage({ type: 'set-paused', paused: next, inspect: next });
+                    if (!next) focusStage();
                   }}
                 >
                   {paused ? '完成编辑，继续玩' : '暂停并编辑画面'}
@@ -3579,6 +3617,7 @@ export default function App() {
                         setPaused(false);
                         setInspectMode(false);
                         postToStage({ type: 'restart' }, viewMode === 'split');
+                        focusStage();
                       }}
                     >
                       重开
@@ -4759,14 +4798,14 @@ export default function App() {
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                     {projectIs3d ? (
                       <>
-                        这是 3D 游戏：这里支持 <strong>MP3/WAV</strong> 音乐音效；3D 模型请在下方的 3D
+                        这是 3D 游戏：这里支持 <strong>MP3/WAV/OGG/M4A</strong> 音乐音效；3D 模型请在下方的 3D
                         模型槽位上用「本地上传」放入 <code>.glb</code> 文件。
                       </>
                     ) : (
                       <>
                         原生支持 <strong>Spine 骨骼</strong> (<code>.json + .atlas + .png</code>)、
                         <strong>TexturePacker 图集</strong>、编号 <strong>PNG 序列帧</strong>、单张贴图与{' '}
-                        <strong>MP3/WAV</strong> 音乐音效
+                        <strong>MP3/WAV/OGG/M4A</strong> 音乐音效
                       </>
                     )}
                   </span>

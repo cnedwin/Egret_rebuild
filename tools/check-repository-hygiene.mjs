@@ -33,9 +33,13 @@ const binary = new Set([
   '.rgba',
   '.glb',
   '.wav',
-  // Compressed audio, as a game's music: Egret Wing's official templates carry their tracks as Ogg Vorbis.
+  // Compressed audio, as a game's music: Egret Wing's official templates carry their tracks as Ogg Vorbis or MP3,
+  // and a game may carry AAC in an MP4 file, or Opus.
   '.ogg',
   '.mp3',
+  '.m4a',
+  '.aac',
+  '.opus',
   '.ttf',
   '.woff',
   '.woff2',

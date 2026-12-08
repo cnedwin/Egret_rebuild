@@ -11,7 +11,14 @@ import { zipSync, strToU8 } from 'fflate';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { projectOnly, shippedAssets } from './art-weight.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
-import { bootMeta, gameSlotKinds, normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
+import {
+  bootMeta,
+  gamePlaysMusic,
+  gameSlotKinds,
+  normalizeSlots,
+  slotSoundMap,
+  slotStageUrl
+} from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
@@ -118,6 +125,7 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     tuning: tuningMap,
     slots: inlineSlots,
     kinds: gameSlotKinds(projectDir),
+    gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc,
@@ -306,6 +314,7 @@ g.__WING_INLINE_BOOT__ = ${JSON.stringify(
       tuning: tuningMap,
       slots: weappSlotMap,
       kinds: gameSlotKinds(projectDir),
+      gameMusic: gamePlaysMusic(projectDir),
       sounds: slotSoundMap(slotsDoc.slots),
       tables: tablesDoc,
       layout: layoutDoc,
@@ -535,6 +544,7 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
     tuning: tuningMap,
     slots: pageSlots,
     kinds: gameSlotKinds(projectDir),
+    gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
     layout: layoutDoc,

@@ -1306,39 +1306,114 @@ function createWingController(mode, initialConfig, kit = null) {
   const FEEL_CALLS = { tween: 'tweens', burst: 'bursts', shake: 'shakes', flash: 'flashes', hitStop: 'hitStops' };
   /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
   const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
-  /** The music slot whose file plays as `bgmAudioEl`. */
+  /** The music slot whose file plays as `bgmAudioEl`, and the file. */
   let bgmSlotId = null;
+  let bgmUrl = null;
   /** Music files that could not be played, not tried again as the game's scenes set it up anew. */
   const failedBgm = new Set();
+  /**
+   * Whether a music slot's file stands in for the music the game writes, and so plays where the game plays its music:
+   * from `game.music.play` until `game.music.stop`, or until a screen is set up without music, as a restart ends the
+   * game's music. Filled, Kitewake's theme had looped on every screen and over each course's own recorded tracks. A
+   * game whose code writes no music (`gameMusic: false` in its boot) has none to follow, and hears the file throughout.
+   */
+  const musicFollowsGame = initialConfig.gameMusic !== false;
+  /** The piece the game asked for last and has not stopped since, `{ mood }`, or null. */
+  let musicAsked = null;
+  /** Whether the game asked for music while the screen now being set up was set up. */
+  let musicAskedInSetup = false;
+  /** The sounds the game loops (`game.sfx.loop`) and has not stopped, each from a slot's file or from the engine. */
+  const soundLoops = new Set();
 
-  /** A music slot's file pauses with the stage and goes on with it. */
-  function followStudioPause() {
-    if (!bgmAudioEl) return;
+  /** Whether the game's sound is held: the stage paused from the workbench, or the game paused, as by its pause menu. */
+  function soundHeld() {
+    return Boolean(runtime.pausedByStudio || runtime.rawGame?.paused);
+  }
+
+  /**
+   * Plays a slot's file. A browser lets a page make sound only after the player has touched it, so a file refused at
+   * first starts on the first click, touch or key, if it is still `wanted` then and the sound is not held.
+   */
+  function startClip(clip, wanted) {
     try {
-      if (runtime.pausedByStudio) bgmAudioEl.pause();
-      else bgmAudioEl.play().catch(() => {});
+      Promise.resolve(clip.play()).catch(() => {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        const start = () => {
+          window.removeEventListener('pointerdown', start, true);
+          window.removeEventListener('keydown', start, true);
+          if (wanted() && !soundHeld()) Promise.resolve(clip.play()).catch(() => {});
+        };
+        window.addEventListener('pointerdown', start, true);
+        window.addEventListener('keydown', start, true);
+      });
     } catch {}
   }
 
   /**
-   * Stops a music slot's file. The game's own music comes back, unless another music slot holds a file, which then
-   * plays.
+   * A music slot's file and the loops played from files are held while the stage or the game is paused, as the engine
+   * holds its own music and loops, and go on with it.
    */
-  function stopBgm() {
+  function followPause() {
+    const held = soundHeld();
+    const music = bgmAudioEl;
+    if (music) {
+      try {
+        if (held) music.pause();
+        else startClip(music, () => bgmAudioEl === music);
+      } catch {}
+    }
+    for (const loop of soundLoops) loop.follow(held);
+  }
+
+  /**
+   * The music slot whose file plays for the game's music: the first holding a file that can be played. A page without
+   * `Audio`, as a mini-game is, plays no file, and the game keeps its own music.
+   */
+  function musicSlot() {
+    if (typeof Audio === 'undefined') return null;
+    return [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url)) ?? null;
+  }
+
+  /** Whether a music slot's file is to be heard now: where the game plays its music, or throughout. */
+  function musicWanted() {
+    return !musicFollowsGame || musicAsked !== null;
+  }
+
+  /** Stops a music slot's file, with nothing in its place: the game's music has stopped too. */
+  function silenceBgm() {
     try {
       bgmAudioEl?.pause();
     } catch {}
     bgmAudioEl = null;
     bgmSlotId = null;
-    const other = [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url));
+    bgmUrl = null;
+  }
+
+  /**
+   * Stops a music slot's file that was emptied or cannot be played. Where music is to be heard, another music slot's
+   * file plays, or the game's own music comes back.
+   */
+  function stopBgm() {
+    silenceBgm();
+    if (!musicWanted()) return;
+    const other = musicSlot();
     if (other) playBgm(other[1], other[0]);
     else runtime.resumeGameMusic?.();
   }
 
+  /** Plays a music slot's file for the music the game asked for: a file already playing goes on where it is. */
+  function playMusicSlot([slotId, url]) {
+    const music = bgmAudioEl;
+    if (music && bgmSlotId === slotId && bgmUrl === url) {
+      if (!soundHeld()) startClip(music, () => bgmAudioEl === music);
+      return;
+    }
+    playBgm(url, slotId);
+  }
+
   /**
-   * Plays a music slot in a loop, in place of any music playing. A browser lets a page make sound only after the player
-   * has touched it, so music refused at first starts on the first click, touch or key. While the stage is paused, it
-   * waits for the stage to go on. A file that cannot be played gives the game its own music back.
+   * Plays a music slot's file in a loop, in place of any music playing. It waits while the sound is held, and for the
+   * player's first touch where the browser asks for one. A file that cannot be played gives the game its own music back.
    */
   function playBgm(url, slotId = null) {
     if (typeof Audio === 'undefined') return;
@@ -1353,24 +1428,147 @@ function createWingController(mode, initialConfig, kit = null) {
       music.volume = 0.42 * shellVolumes.music;
       bgmAudioEl = music;
       bgmSlotId = slotId;
+      bgmUrl = url;
       music.addEventListener?.('error', () => {
         if (bgmAudioEl !== music) return;
         failedBgm.add(url);
         audioSlotUrls.delete(slotId);
         stopBgm();
       });
-      if (runtime.pausedByStudio) return;
-      music.play().catch(() => {
-        if (typeof window === 'undefined') return;
-        const start = () => {
-          window.removeEventListener('pointerdown', start, true);
-          window.removeEventListener('keydown', start, true);
-          if (bgmAudioEl === music && !runtime.pausedByStudio) music.play().catch(() => {});
-        };
-        window.addEventListener('pointerdown', start, true);
-        window.addEventListener('keydown', start, true);
-      });
+      if (soundHeld()) return;
+      startClip(music, () => bgmAudioEl === music);
     } catch {}
+  }
+
+  /** The volume of a slot's file for a sound the game plays at `volume`, at the effects' volume the player set. */
+  function effectVolume(volume) {
+    if (runtime.rawGame?.sfx?.muted) return 0;
+    return Math.max(0, Math.min(1, 0.65 * volume * shellVolumes.sfx));
+  }
+
+  /** A slot's file played at a sound's pitch: 1 as recorded, 2 an octave up, its speed changing with it. */
+  function pitchClip(clip, pitch) {
+    try {
+      clip.preservesPitch = false;
+      clip.playbackRate = pitch;
+    } catch {}
+  }
+
+  /**
+   * A sound the game loops (`game.sfx.loop`), played from the file of the slot that replaces it, or by the engine while
+   * none does; it changes from one to the other when the slot is given a file or emptied as it plays. Kitewake had to
+   * drop the slots of its motor, drift and airflow loops, as only `game.sfx.play` was replaced. A file plays at the
+   * loop's volume and pitch, which the game may change, at the effects' volume the player set, and without its pan. It
+   * is held with the game, and ends when the game stops it or a restart ends the engine's loops.
+   */
+  function loopSound(name, options, engineLoop) {
+    const given = options && typeof options === 'object' ? options : {};
+    const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const range = (value, low, high) => Math.max(low, Math.min(high, value));
+    let volume = finite(given.volume) ? range(given.volume, 0, 1) : 1;
+    let pitch = finite(given.pitch) ? range(given.pitch, 0.25, 4) : 1;
+    let pan = finite(given.pan) ? range(given.pan, -1, 1) : 0;
+    let stopped = false;
+    let engine = null;
+    let clip = null;
+    let file = null;
+    const tune = () => {
+      if (!clip) return;
+      try {
+        clip.volume = effectVolume(volume);
+      } catch {}
+      pitchClip(clip, pitch);
+    };
+    const entry = {
+      /** Plays from the file that replaces the sound now, or from the engine without one; the first time as asked. */
+      attach(first = false) {
+        const url = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
+        if (!first && url === file) return;
+        file = url;
+        if (clip) {
+          try {
+            clip.pause();
+          } catch {}
+          clip = null;
+        }
+        if (engine) {
+          try {
+            engine.stop(0);
+          } catch {}
+          engine = null;
+        }
+        if (url) {
+          const made = new Audio(url);
+          clip = made;
+          made.loop = true;
+          tune();
+          if (!soundHeld()) startClip(made, () => clip === made);
+        } else if (first) {
+          // The game's own call, as it asked: an unknown name throws as before.
+          engine = engineLoop(name, options);
+        } else {
+          try {
+            engine = engineLoop(name, { volume, pitch, pan });
+          } catch {}
+        }
+      },
+      follow(held) {
+        const playing = clip;
+        if (!playing) return;
+        try {
+          if (held) playing.pause();
+          else startClip(playing, () => clip === playing);
+        } catch {}
+      },
+      tune
+    };
+    const loop = {
+      get volume() {
+        return volume;
+      },
+      set volume(value) {
+        if (!finite(value)) return;
+        volume = range(value, 0, 1);
+        if (engine) engine.volume = value;
+        tune();
+      },
+      get pitch() {
+        return pitch;
+      },
+      set pitch(value) {
+        if (!finite(value)) return;
+        pitch = range(value, 0.25, 4);
+        if (engine) engine.pitch = value;
+        tune();
+      },
+      get pan() {
+        return pan;
+      },
+      set pan(value) {
+        if (!finite(value)) return;
+        pan = range(value, -1, 1);
+        if (engine) engine.pan = value;
+      },
+      stop(seconds) {
+        if (stopped) return;
+        stopped = true;
+        soundLoops.delete(entry);
+        if (engine) engine.stop(seconds);
+        if (clip) {
+          try {
+            clip.pause();
+          } catch {}
+          clip = null;
+        }
+      },
+      get stopped() {
+        return stopped || Boolean(engine?.stopped);
+      }
+    };
+    entry.end = () => loop.stop(0);
+    entry.attach(true);
+    soundLoops.add(entry);
+    return loop;
   }
   const entities = new Map();
   const spawnedPropActors = [];
@@ -2115,19 +2313,21 @@ function createWingController(mode, initialConfig, kit = null) {
   async function applySlot2D(slotId, url) {
     const before = new Map([...slotHolders.keys()].map(id => [id, slotFile(id, false)]));
     slots[slotId] = url;
-    if (isAudioUrl(url) || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
+    if (isAudioUrl(url) || Array.isArray(slotSounds[slotId]) || /^(?:sfx|voice)-|-sfx$|-bgm$/.test(slotId)) {
       if (!url) {
         audioSlotUrls.delete(slotId);
         // Emptied, the music slot that plays gives way to another's file, or to the game's own music.
         if (slotId.endsWith('-bgm') && bgmAudioEl && bgmSlotId === slotId) stopBgm();
       } else {
         audioSlotUrls.set(slotId, url);
-        // A file the workbench gives again is tried again.
+        // A file the workbench gives again is tried again. It is heard at once where the game plays its music.
         if (slotId.endsWith('-bgm')) {
           failedBgm.delete(url);
-          playBgm(url, slotId);
+          if (musicWanted()) playBgm(url, slotId);
         }
       }
+      // A sound the game loops now plays from the slot's new file, or from the engine when the slot is emptied.
+      for (const loop of soundLoops) loop.attach();
       postToWorkbench('slot-applied', { slotId, url });
       return;
     }
@@ -3192,6 +3392,7 @@ function createWingController(mode, initialConfig, kit = null) {
       try {
         if (bgmAudioEl) bgmAudioEl.volume = 0.42 * values.music;
       } catch {}
+      for (const loop of soundLoops) loop.tune();
     }
   });
 
@@ -4270,41 +4471,81 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  /**
+   * After the game set up a screen: one set up without music stops a music slot's file that stands in for the game's
+   * music, as the restart before it ended the music the game writes.
+   */
+  function settleMusic() {
+    if (!musicFollowsGame || musicAskedInSetup) return;
+    musicAsked = null;
+    silenceBgm();
+  }
+
   function instrumentGame(rawGame) {
     runtime.rawGame = rawGame;
     const interceptor = createInputInterceptor(rawGame.keys, rawGame.pointer, runtime);
     runtime.inputInterceptor = interceptor;
 
+    // A restart ended the engine's loops, and ends those played from files too. The screen set up now has asked for no
+    // music yet.
+    for (const loop of [...soundLoops]) loop.end();
+    musicAskedInSetup = false;
     const origSfxPlay = rawGame.sfx.play.bind(rawGame.sfx);
-    // While a music slot plays its file, the music the game writes stays silent; emptied, the slot gives back the piece
-    // the game last asked for, unless the game has stopped it since. The game's music is wrapped once, however often a
-    // scene sets the game up again.
+    // A music slot's file stands in for the music the game writes, which stays silent while the file plays; emptied,
+    // the slot gives back the piece the game last asked for, unless the game has stopped it since. The game's music is
+    // wrapped once, however often a scene sets the game up again.
     const music = rawGame.music;
     if (music && typeof music.play === 'function' && !music.__wingMusicSlot) {
       const origMusicPlay = music.play.bind(music);
       const origMusicStop = typeof music.stop === 'function' ? music.stop.bind(music) : () => {};
-      let asked = null;
       music.play = mood => {
         feel.music += 1;
-        asked = { mood };
-        return bgmAudioEl ? Promise.resolve() : origMusicPlay(mood);
+        musicAsked = { mood };
+        musicAskedInSetup = true;
+        const slot = musicSlot();
+        if (!slot) return origMusicPlay(mood);
+        playMusicSlot(slot);
+        return Promise.resolve();
       };
       music.stop = seconds => {
-        asked = null;
+        musicAsked = null;
+        // Where the file stands in for the game's music, it stops with it.
+        if (musicFollowsGame) silenceBgm();
         return origMusicStop(seconds);
       };
       music.__wingMusicSlot = true;
       runtime.stopGameMusic = seconds => origMusicStop(seconds);
       runtime.resumeGameMusic = () => {
-        if (asked) Promise.resolve(origMusicPlay(asked.mood)).catch(() => {});
+        if (musicAsked) Promise.resolve(origMusicPlay(musicAsked.mood)).catch(() => {});
       };
     }
     for (const [initSlotId, initUrl] of Object.entries(slots)) {
       if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
-        // A game's music slot plays from the start, and goes on through the game's scenes.
-        if (initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) playBgm(initUrl, initSlotId);
+        // A game that writes no music of its own hears a music slot's file from the start, through all its scenes.
+        if (!musicFollowsGame && initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) {
+          playBgm(initUrl, initSlotId);
+        }
       }
+    }
+    // The file of a music slot and the loops played from files are held while the game is paused. The game is wrapped
+    // once; a game that cannot be wrapped holds them with the stage alone.
+    if (typeof rawGame.pause === 'function' && typeof rawGame.resume === 'function' && !rawGame.pause.__wingHeld) {
+      try {
+        const origPause = rawGame.pause.bind(rawGame);
+        const origResume = rawGame.resume.bind(rawGame);
+        rawGame.pause = (...args) => {
+          const result = origPause(...args);
+          followPause();
+          return result;
+        };
+        rawGame.resume = (...args) => {
+          const result = origResume(...args);
+          followPause();
+          return result;
+        };
+        rawGame.pause.__wingHeld = true;
+      } catch {}
     }
     // The game's sounds are wrapped once, however often a scene sets the game up again: wrapped again, each sound went
     // through every wrapper.
@@ -4315,10 +4556,13 @@ function createWingController(mode, initialConfig, kit = null) {
         try {
           const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
           if (replacement) {
-            // The slot's file plays in place of the game's own sound, at the volume the game asked for.
+            // The slot's file plays in place of the game's own sound, at the volume and pitch the game asked for.
             const clip = new Audio(replacement);
-            clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
-            clip.play().catch(() => {});
+            const volume = Number(opts?.volume ?? 1);
+            const pitch = Number(opts?.pitch ?? 1);
+            clip.volume = effectVolume(Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1);
+            pitchClip(clip, Number.isFinite(pitch) ? Math.max(0.25, Math.min(4, pitch)) : 1);
+            Promise.resolve(clip.play()).catch(() => {});
             return undefined;
           }
           return origSfxPlay(name, opts);
@@ -4327,6 +4571,16 @@ function createWingController(mode, initialConfig, kit = null) {
         }
       };
       rawGame.sfx.play.__wingSfx = true;
+    }
+    // A sound the game loops is replaced by a slot's file as a sound it plays is.
+    if (typeof rawGame.sfx.loop === 'function' && !rawGame.sfx.loop.__wingSfx) {
+      const origSfxLoop = rawGame.sfx.loop.bind(rawGame.sfx);
+      rawGame.sfx.loop = (name, opts) => {
+        feel.sounds += 1;
+        useName('sounds', name);
+        return loopSound(name, opts, origSfxLoop);
+      };
+      rawGame.sfx.loop.__wingSfx = true;
     }
 
     // The setup this game is handed to, and the methods it has set on the game since it began.
@@ -4988,6 +5242,7 @@ function createWingController(mode, initialConfig, kit = null) {
     beginRound,
     finishRound,
     instrumentGame,
+    settleMusic,
     stepInstrumentation,
     getEntityScreenBoxes,
     getButtonTargets,
@@ -5176,7 +5431,7 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
-      followStudioPause();
+      followPause();
       // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
       if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
         runtime.rawGame.resume();
@@ -5219,7 +5474,7 @@ function createWingController(mode, initialConfig, kit = null) {
       runtime.replayCursor = 0;
       runtime.replaying = true;
       runtime.pausedByStudio = false;
-      followStudioPause();
+      followPause();
       if (runtime.rawGame.paused) runtime.rawGame.resume();
       await restartGame();
       postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
@@ -5303,7 +5558,7 @@ function createWingController(mode, initialConfig, kit = null) {
       const results = [];
       runtime.replaying = true;
       runtime.pausedByStudio = false;
-      followStudioPause();
+      followPause();
       try {
         for (const p of personas) {
           await restartGame();
@@ -5338,7 +5593,7 @@ function createWingController(mode, initialConfig, kit = null) {
         runtime.currentRunInputs = savedInputs;
         await restartGame();
         runtime.pausedByStudio = wasStudioPaused;
-        followStudioPause();
+        followPause();
       }
 
       const skilledRun = results.find(r => r.id === 'skilled');
@@ -5447,7 +5702,11 @@ export async function wingPlay(options) {
       ctrl.runtime.latestEvent = null;
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
-      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      try {
+        if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      } finally {
+        ctrl.settleMusic();
+      }
       ctrl.spawnSavedLevelProps();
       ctrl.shell.afterSetup(g, { pauseButton });
       ctrl.finishRound();
@@ -5551,7 +5810,11 @@ export async function wingPlay3d(options) {
       ctrl.runtime.latestEvent = null;
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
-      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      try {
+        if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      } finally {
+        ctrl.settleMusic();
+      }
       ctrl.shell.afterSetup(g, { pauseButton });
       ctrl.finishRound();
     },

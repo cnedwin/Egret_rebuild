@@ -334,12 +334,14 @@ export function slotReached(slotId, call) {
  * such a name. A call given such a name in a variable shows a slot of one of them.
  */
 function joinedKinds(text) {
-  const kinds = new Set();
-  for (const match of text.matchAll(/(['"])([\w-]*\w[-_])\1|`([\w-]*\w[-_])\$\{/g)) {
-    const kind = bareSlot(match[2] ?? match[3]);
-    if (kind) kinds.add(kind);
-  }
-  return kinds;
+  return new Set([...joinedPrefixes(text)].map(bareSlot).filter(Boolean));
+}
+
+/** The starts of the names the code builds, as written: `army-` for `'army-' + unit.id` or `` `army-${unit.id}` ``. */
+function joinedPrefixes(text) {
+  const prefixes = new Set();
+  for (const match of text.matchAll(/(['"])([\w-]*\w[-_])\1|`([\w-]*\w[-_])\$\{/g)) prefixes.add(match[2] ?? match[3]);
+  return prefixes;
 }
 
 /** Every word the cells of a game's tables hold, at any depth; empty without tables. */
@@ -355,13 +357,33 @@ export function tableWords(tables) {
 }
 
 /**
+ * Whether a game's code plays a sound, by its name. A name the code writes out in quotes or a row of the `tables`
+ * holds is played. So is a name the code builds: a start it joins names to (`'sfx-' + name`, `` `sfx-${name}` ``) and
+ * a rest the code writes in quotes or as the key of an object, or a row of the tables holds. Lamplit Verse played
+ * `'sfx-' + name` with `sfx(game, 'open')`, and Wing had dropped the slots of 19 of its 20 sounds. A sound whose
+ * rest neither the code nor the tables name is not played, though the code builds names of its start.
+ */
+function soundNames(text, tabled) {
+  const prefixes = [...joinedPrefixes(text)];
+  const named = name => tabled.has(name) || new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
+  const keyed = name => /^[A-Za-z_$][\w$]*$/.test(name) && new RegExp(`[{,]\\s*${literal(name)}\\s*:`).test(text);
+  return sound =>
+    named(sound) ||
+    prefixes.some(prefix => {
+      const rest = sound.slice(prefix.length);
+      return sound.startsWith(prefix) && rest !== '' && (named(rest) || keyed(rest));
+    });
+}
+
+/**
  * The slots of a game an AI wrote, made to agree with its code. A picture or model slot takes the kind the code uses
  * it as, `wing.slot3d` a model and `wing.slot2d` a picture or a Spine skeleton; a slot the code draws through
  * `wing.asset`, by its id or through a helper that names it, keeps its kind. A slot is used by its own name, as the
  * slot of a kind whose things the code names (`city` for `'city-' + city.id`), or as one of the things of a kind the
  * code names. One the code never uses is dropped, as is a sound slot none of whose sounds the code or the game's
- * `tables` name, and a voice slot the code never says, by its name or by a name from a variable that a row of the
- * `tables` holds. A slot the code uses without declaring it is added, a kind's under the kind's name.
+ * `tables` name, written out or built (see `soundNames`), and a voice slot the code never says, by its name or by a
+ * name from a variable that a row of the `tables` holds. A slot the code uses without declaring it is added, a kind's
+ * under the kind's name.
  */
 export function reconcileSlots(slots, code, mode, tables = null) {
   // A sound a row of the tables names is played by that row: a night market's three preparers each had their own
@@ -370,6 +392,7 @@ export function reconcileSlots(slots, code, mode, tables = null) {
   // What a comment says is no use of a slot or a sound.
   const text = withoutComments(String(code ?? ''));
   const quoted = name => new RegExp(`['"\`]${literal(name)}['"\`]`).test(text);
+  const soundNamed = soundNames(text, tabled);
   const read = slotCalls(text);
   // A line said is no picture or model: it does not make a slot one.
   const calls = read.filter(call => !call.unread && call.call !== 'say');
@@ -411,7 +434,7 @@ export function reconcileSlots(slots, code, mode, tables = null) {
       }
     } else if (slot.kind === 'audio_sfx') {
       const sounds = slot.sounds?.length ? slot.sounds : slot.id.startsWith('sfx-') ? [slot.id.slice(4)] : [];
-      if (sounds.some(sound => quoted(sound) || tabled.has(sound))) kept.push(slot);
+      if (sounds.some(sound => soundNamed(String(sound)))) kept.push(slot);
     } else if (ICON_SLOT.test(slot.id) && slot.kind !== 'model3d') {
       // The store icon is the export's and the store page's, not the game's: a puzzle drew its icon and named it in
       // no code, and the slot that let the creator replace it had been dropped.
@@ -436,11 +459,30 @@ export function slotStageUrl(slot) {
 }
 
 /**
- * The kinds of a game's slots (see `slotKinds`), read from its code as written: `game.mjs`, or the revision's own,
- * and its modules under `src/`, each on its own. Links are not followed out of the project, and a file that goes
- * while an agent works is passed over.
+ * The kinds of a game's slots (see `slotKinds`), read from its code as written (`gameCode`).
  */
 export function gameSlotKinds(dir, revision) {
+  return [...new Set(gameCode(dir, revision).flatMap(slotKinds))];
+}
+
+/**
+ * Whether a game's code writes music of its own, `game.music.play(…)`. A music slot's file then stands in for that
+ * music and plays where it plays; in a game that writes none, the file plays throughout.
+ */
+export function playsMusic(code) {
+  return /\.\s*music\s*(?:\?\.|\.)\s*play\s*(?:\?\.\s*)?\(/.test(withoutComments(String(code ?? '')));
+}
+
+/** Whether a game's code, read as `gameCode` reads it, writes music of its own (`playsMusic`). */
+export function gamePlaysMusic(dir, revision) {
+  return gameCode(dir, revision).some(playsMusic);
+}
+
+/**
+ * The code of a game as written: `game.mjs`, or the revision's own, and its modules under `src/`, each on its own.
+ * Links are not followed out of the project, and a file that goes while an agent works is passed over.
+ */
+function gameCode(dir, revision) {
   const texts = [];
   const read = file => {
     try {
@@ -462,7 +504,7 @@ export function gameSlotKinds(dir, revision) {
       }
     }
   } catch {}
-  return [...new Set(texts.flatMap(slotKinds))];
+  return texts;
 }
 
 /** The sounds each audio slot names as the ones it replaces; a slot `sfx-<name>` that names none replaces `<name>`. */
@@ -537,6 +579,7 @@ export function projectBoot(dir, projectId, revision) {
       (slots.slots || []).filter(slot => slotStageUrl(slot)).map(slot => [slot.id, slotStageUrl(slot)])
     ),
     kinds: gameSlotKinds(dir, revision),
+    gameMusic: gamePlaysMusic(dir, revision),
     sounds: slotSoundMap(slots.slots),
     tables: read('tables.json', {}),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
