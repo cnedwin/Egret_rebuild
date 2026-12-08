@@ -4,7 +4,7 @@ import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} fro
 import {spawnSync} from 'node:child_process';import {createRequire} from 'node:module';
 import {fingerprintFile,samePhysicalPath,ownerRelativePath,canonicalTextBytes} from './lib/file-identity.mjs';
 import assert from 'node:assert/strict';
-import {validateRecoveryAccounting} from './shared-rendering/resource-recovery-collector.mjs';
+import {validateRecoveryAccounting,recoveryGpuAcceleration,recoveryHeadless} from './shared-rendering/resource-recovery-collector.mjs';
 import {compareRecoveryPixels,screenshotRGBA} from './shared-rendering/resource-recovery-oracle.mjs';
 import {MATRIX as matrix,MINIMUMS,NODE_RULE,isAllowedNode,isAllowedPlaywright,checkPlaywrightPackages} from './lib/tool-versions.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -174,7 +174,7 @@ function recoveryObservations(def){
  }else if(def.mode==='borrowed-retained')add('readback','loss-0-retained');
  return rows;
 }
-function resourceRecoveryCompletion(output){
+function resourceRecoveryCompletion(output,headless){
  const need=(value,label)=>{if(!value)throw Error('Incomplete resource recovery receipt: '+label);};
  const empty=value=>Array.isArray(value)&&value.length===0;
  const finite=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
@@ -183,7 +183,9 @@ function resourceRecoveryCompletion(output){
  const receipt=JSON.parse(read('report.json')),index=JSON.parse(read('artifacts.json'));
  need(receipt.schemaVersion===2&&receipt.status==='COMPLETE'&&receipt.acceptanceStatus==='COMPLETE'&&receipt.observedStatus==='COMPLETE','status');
  need(isAllowedNode(receipt.node)&&isAllowedPlaywright(receipt.playwright)&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment');
- assert.deepEqual(receipt.launch,{channel:matrix.channel,headless:false,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1});
+ assert.deepEqual(receipt.launch,{channel:matrix.channel,headless,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1});
+ // Headless is opt-in (EGRET_GATE_HEADLESS=1) and must have run on the hardware GPU process the browser reports.
+ if(headless){assert.deepEqual(receipt.gpuAcceleration,recoveryGpuAcceleration(receipt.nativeSystemInfo));need(receipt.gpuAcceleration.status==='HARDWARE','hardware GPU');}
  assert.deepEqual(receipt.cases,recoveryCases);need(Array.isArray(receipt.runs)&&receipt.runs.length===7,'seven runs');assert.deepEqual(receipt.runs.map(row=>row.id),recoveryCases.map(row=>row.id));
  need(empty(receipt.errors)&&empty(receipt.cleanupFailures)&&receipt.browserClosed===true&&receipt.serverClosed===true&&receipt.inputsStable===true&&!receipt.eventOverflow,'outer cleanup');
  need(Array.isArray(receipt.requests)&&receipt.requests.length>0&&receipt.requests.every(row=>row.status===200),'server receipts');need(Number.isSafeInteger(receipt.allJsGzipBytes)&&receipt.allJsGzipBytes>0&&receipt.allJsGzipBytes<=1048576,'gzip budget');
@@ -231,12 +233,13 @@ function resourceRecoveryCompletion(output){
   const bootstrap=JSON.parse(artifact(inventory.get(def.id+'-bootstrap.json'),def.id+'-bootstrap.json'));need(bootstrap.allJsGzipBytes===receipt.allJsGzipBytes&&Number.isSafeInteger(bootstrap.inlineJsGzipBytes)&&bootstrap.inlineJsGzipBytes>0&&bootstrap.allJsGzipBytes+bootstrap.inlineJsGzipBytes<=1048576,'bootstrap gzip');
  }
  for(const [name,pin]of inventory)artifact(pin,name);
- return {status:'COMPLETE',browser:receipt.browser,playwright:receipt.playwright};
+ return {status:'COMPLETE',browser:receipt.browser,playwright:receipt.playwright,...(headless?{headless:true}:{})};
 }
 
 /** A zero exit is necessary, but never substitutes for a suite completion receipt. */
-export function readCompletion(suite,output,stdout){
- if(suite==='resource-recovery')return resourceRecoveryCompletion(output);
+export function readCompletion(suite,output,stdout,{headless=false}={}){
+ if(typeof headless!=='boolean')throw Error('The requested launch mode must be a boolean');
+ if(suite==='resource-recovery')return resourceRecoveryCompletion(output,headless);
  if(suite==='shared-webgpu')return sharedCompletion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
  throw Error('Unknown completion suite');
 }
@@ -244,6 +247,8 @@ export function readCompletion(suite,output,stdout){
 export function runBrowser(args){
  assertBrowserEnvironment(process.env);
  const options=parseBrowserOptions(args);
+ // The resource-recovery collector inherits and checks the same environment.
+ const headless=options.suite==='resource-recovery'&&recoveryHeadless(process.env);
  if(!isAllowedNode(process.version)||process.execArgv.length||process.platform!==matrix.platform||process.arch!==matrix.architecture)throw Error('Selected Windows x64 / Node '+NODE_RULE+' without extra flags required; this is '+process.version);
  // .node-version stays the repository's default Node; the gate runs on any Node the minimum admits, and only
  // requires that default to be admitted too.
@@ -271,7 +276,7 @@ export function runBrowser(args){
  const result=spawnSync(process.execPath,childArgs,{cwd:root,windowsHide:true,encoding:'utf8',timeout:browserTimeoutForSuite(options.suite),maxBuffer:64*1024*1024});
  fs.writeFileSync(path.join(output,'stdout.log'),result.stdout??'');fs.writeFileSync(path.join(output,'stderr.log'),result.stderr??'');
  const stable=(!snapshotPin||JSON.stringify(fingerprintFile(path.dirname(options.snapshot),path.basename(options.snapshot)))===JSON.stringify(snapshotPin))&&pins.every(pin=>JSON.stringify(fingerprintFile(root,pin.path))===JSON.stringify(pin))&&JSON.stringify(fingerprintFile(installed,'package.json'))===JSON.stringify(packagePin)&&JSON.stringify(fingerprintFile(core,'package.json'))===JSON.stringify(corePin);
- let completion=null,completionError=null;try{completion=readCompletion(options.suite,childOutput,result.stdout??'');}catch(error){completionError=error.message;}
+ let completion=null,completionError=null;try{completion=readCompletion(options.suite,childOutput,result.stdout??'',{headless});}catch(error){completionError=error.message;}
  if(completion&&completion.playwright!==playwrightVersion){completionError='The suite recorded Playwright '+completion.playwright+', not the checked '+playwrightVersion;completion=null;}
  // Record the versions that ran, and the minimums they were admitted under.
  const report={snapshot:snapshotPin,completion,completionError,schemaVersion:1,suite:options.suite,node:process.version,playwright:playwrightVersion,minimums:MINIMUMS,channel:matrix.channel,started,finished:new Date().toISOString(),exitCode:result.status,signal:result.signal,error:result.error?.message??null,inputs:pins,stable,status:!result.error&&result.status===0&&stable&&completion?'PASS':'INCOMPLETE',limits:['Only the selected suite and its recorded domain.','No phone, performance, complete engine or independent OS process-retirement acceptance.','Advanced and historical collectors retain separate obligations.']};

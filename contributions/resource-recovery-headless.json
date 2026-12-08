@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/resource-recovery-headless.json",
+      "originRole": "First-party changelog entry for the opt-in headless launch of the resource recovery browser gate; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
