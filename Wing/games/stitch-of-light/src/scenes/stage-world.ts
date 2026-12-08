@@ -34,7 +34,7 @@ export async function warmStage(game: PlayGame, wing: WingContext) {
     wing.asset('cloth'), wing.asset('back-alley'), wing.asset('spark'), wing.asset('place-drying'),
     wing.asset('shuttle'), wing.asset('seam'), wing.asset('seed-shot'), wing.asset('shadow-atlas'),
     wing.asset('oil-lamp'), wing.asset('wick'), wing.asset('goal'), wing.asset('anchor'),
-    wing.asset('confetti'), wing.asset('rig-parts'),
+    wing.asset('confetti'), wing.asset('rig-parts'), wing.asset('ui-actions'), wing.asset('ui-marks'),
     ...content.acts.map(act => wing.asset('tiles-' + act.tiles)),
     ...content.ultimates.map(u => wing.asset('trail-' + u.trail.slice(6))),
     ...[...content.heroes, ...content.enemies].map(actor => puppetTextureUrl(wing, actor.slot))

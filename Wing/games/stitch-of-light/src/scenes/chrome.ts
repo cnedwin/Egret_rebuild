@@ -45,10 +45,13 @@ export function line(game: PlayGame, x1: number, y: number, x2: number, color = 
   return game.sprite(g => g.lineStyle(1, color, alpha).moveTo(x1, y).lineTo(x2, y), game.ui);
 }
 
-export function troupeName(game: PlayGame, wing: WingContext, y: number) {
+/** The company's name, its last line at `y`, so that a wrapped English name stays above the rule beneath it.
+ * It is left out where its first line would reach up to `clear`, the foot of a control above it. */
+export function troupeName(game: PlayGame, wing: WingContext, y: number, clear = 0) {
   const text=wing.text('company'), size=theme.font.caption;
   const lines=printLines(game,text,194,size);
-  lines.forEach((s,i)=>label(game,s,151,y+(i-(lines.length-1)/2)*24,size,gold,'center'));
+  if (y-(lines.length-1)*24-size/2 < clear) return;
+  lines.forEach((s,i)=>label(game,s,151,y-(lines.length-1-i)*24,size,gold,'center'));
 }
 
 export function box(game: PlayGame, x: number, y: number, w: number, h: number, color: number, alpha = 1) {
@@ -89,8 +92,8 @@ export function button(game: PlayGame, wing: WingContext, text: string, x: numbe
   return b;
 }
 
-export function sidebar(game: PlayGame, wing: WingContext, heading: string, sub: string) {
-  troupeName(game,wing,122);
+export function sidebar(game: PlayGame, wing: WingContext, heading: string, sub: string, clear = 0) {
+  troupeName(game,wing,122,clear);
   line(game, 66, 149, 235);
   const titleSize = wing.language === 'zh' ? 52 : heading.length > 15 ? 24 : 31;
   const lines = printLines(game,heading,226,titleSize,true);
