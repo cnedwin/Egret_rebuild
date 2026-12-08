@@ -1075,7 +1075,7 @@
         "bossId": "eave",
         "family": "leap",
         "nameZh": "坠瓦",
-        "nameEn": "Falling Tile",
+        "nameEn": "Plunging Tile",
         "windup": 52,
         "active": 5,
         "recovery": 34,
@@ -2253,7 +2253,7 @@
       {
         "id": "chapter",
         "zh": "第一声　白茭埠",
-        "en": "FIRST ECHO   ·   WHITE REED WHARF"
+        "en": "First Echo · White Reed Wharf"
       },
       {
         "id": "opening",
@@ -2388,7 +2388,7 @@
       {
         "id": "needQiShort",
         "zh": "渡音需 {n} 气",
-        "en": "Art needs {n} Qi"
+        "en": "Note needs {n} Qi"
       },
       {
         "id": "formQiGain",
@@ -2468,7 +2468,7 @@
       {
         "id": "sideDodgePad",
         "zh": "左摇杆 {arrow} + B · 侧闪",
-        "en": "Left stick {arrow} + B · Sidestep"
+        "en": "Left stick {arrow} + B · Dodge sideways"
       },
       {
         "id": "sideDodgeTouch",
@@ -2488,12 +2488,12 @@
       {
         "id": "exitDodgeTouch",
         "zh": "摇杆 {arrow} + 点闪步 · 闪出险区",
-        "en": "Stick {arrow} + tap Dodge"
+        "en": "Stick {arrow} + tap Dodge · Dodge out"
       },
       {
         "id": "beatDodge",
         "zh": "第{beat}拍 · {controls}",
-        "en": "{beat} · {controls}"
+        "en": "Beat {beat} · {controls}"
       },
       {
         "id": "leaveFan",
@@ -2513,7 +2513,7 @@
       {
         "id": "duelQi",
         "zh": "气",
-        "en": "QI"
+        "en": "Qi"
       },
       {
         "id": "phaseOne",
@@ -2588,7 +2588,7 @@
       {
         "id": "doubleRight",
         "zh": "第二点 · 避过再还击",
-        "en": "Second jab · Evade, then strike"
+        "en": "Second tap · Evade, then strike"
       },
       {
         "id": "learnOne",
@@ -2718,7 +2718,7 @@
       {
         "id": "echoes",
         "zh": "已还 {n} / 6 声",
-        "en": "Echoes restored  {n} / 6"
+        "en": "Echoes restored {n} / 6"
       },
       {
         "id": "executeCue",
@@ -2728,7 +2728,7 @@
       {
         "id": "swipeArt",
         "zh": "↑ 渡音",
-        "en": "↑ Art"
+        "en": "↑ Note"
       },
       {
         "id": "artTouch",
@@ -2738,12 +2738,12 @@
       {
         "id": "artPad",
         "zh": "气满 · RB 放渡音",
-        "en": "Qi full · RB for Resounding Cut"
+        "en": "Qi full · RB for Crossing Note"
       },
       {
         "id": "artKey",
         "zh": "气满 · U 放渡音",
-        "en": "Qi full · U for Resounding Cut"
+        "en": "Qi full · U for Crossing Note"
       },
       {
         "id": "crossFirst",
@@ -2773,12 +2773,12 @@
       {
         "id": "formStamina",
         "zh": "{name} · 体力 +{n}",
-        "en": "{name} · Stamina +{n}"
+        "en": "{name} · STA +{n}"
       },
       {
         "id": "formPosture",
         "zh": "{name} · 架势 +{n}",
-        "en": "{name} · Posture +{n}"
+        "en": "{name} · Poise +{n}"
       },
       {
         "id": "sheathe",
@@ -2812,8 +2812,8 @@
       },
       {
         "id": "stepTouch",
-        "zh": "推动左下摇杆迈步",
-        "en": "Drag the stick at the lower left"
+        "zh": "踏上冰面后，用左下摇杆迈步",
+        "en": "On the ice, drag the stick at the lower left"
       },
       {
         "id": "endingCredits",
@@ -3097,7 +3097,7 @@
         "node": "LH",
         "value": 7,
         "descZh": "顶篙命中多伤{value}点架势。",
-        "descEn": "Lift the Pole deals {value} extra posture.",
+        "descEn": "Lift the Pole deals {value} extra poise.",
         "bossId": "pole",
         "art": "form-nail"
       },
@@ -3157,7 +3157,7 @@
         "node": "riposte",
         "value": 8,
         "descZh": "回剑命中多伤{value}点架势。",
-        "descEn": "Ripostes deal {value} extra posture.",
+        "descEn": "Ripostes deal {value} extra poise.",
         "bossId": "winch",
         "art": "form-tow"
       },
@@ -3217,7 +3217,7 @@
         "node": "LLH",
         "value": 9,
         "descZh": "分汊多伤{value}点架势。",
-        "descEn": "Forkwater deals {value} extra posture.",
+        "descEn": "Forkwater deals {value} extra poise.",
         "bossId": "eave",
         "art": "form-tile"
       },
@@ -3307,7 +3307,7 @@
     ]
   },
   "soundCues": {
-    "label": "????",
+    "label": "合成音效",
     "rows": [
       {
         "id": "tap",

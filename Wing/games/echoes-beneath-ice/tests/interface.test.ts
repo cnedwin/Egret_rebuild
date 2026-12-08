@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog} from '../src/data.ts';
-import {duelButtonSize,phoneTheme,shoreLabelWidth} from '../src/interfaceLayout.ts';
+import {duelButtonSize,phoneTheme,shoreLabelWidth,wrapText} from '../src/interfaceLayout.ts';
 
 const phones=[[568,320],[667,375],[844,390]];
 type Target={x:number;y:number;width:number;height:number};
@@ -36,4 +36,28 @@ test('六岸的中英文标签和四个战斗热区在任一键领亮时均独�
       }),scale);
     }
   }
+});
+
+test('折行：中文行首不落句读，末行不剩一两个字；英文末行不只剩一个字母；每行不超过给定字数',()=>{
+  const forms=catalog.swordForms,shores=catalog.arenas;
+  // Each text with the widths the screens wrap it at: descriptions, names, chart notes and the chart's form + note.
+  const texts:[string,string,number[]][]=[
+    ...forms.map(f=>[f.descZh,f.descEn,[11,12,16,22,23,34]] as [string,string,number[]]),
+    ...forms.map(f=>[f.nameZh,f.nameEn,[12,18]] as [string,string,number[]]),
+    ...shores.map(s=>[s.noteZh,s.noteEn,[14,29]] as [string,string,number[]]),
+    ...shores.map(s=>[s.nameZh,s.nameEn,[12]] as [string,string,number[]]),
+    ...forms.flatMap(f=>shores.map(s=>[f.nameZh+' · '+s.noteZh,f.nameEn+' · '+s.noteEn,[14,29]] as [string,string,number[]]))
+  ];
+  for(const [zh,en,widths] of texts)for(const width of widths){
+    const lines=wrapText(zh,width,false).split('\n');
+    for(const line of lines)assert.ok(Array.from(line).length<=width,zh+' / '+width);
+    for(const line of lines.slice(1))assert.doesNotMatch(line,/^[，。、；：！？）」』》]/,zh);
+    if(lines.length>1)assert.ok(Array.from(lines.at(-1)!).length>=3,zh+' / '+width);
+    assert.equal(lines.join(''),zh);
+    const english=wrapText(en,width,true).split('\n');
+    for(const line of english)assert.ok(line.length<=width || !line.includes(' '),en+' / '+width);
+    assert.equal(english.join(' '),en);
+  }
+  assert.equal(wrapText('跨出积水尺线，等交叉的两刺落完。',14,false),'跨出积水尺线，等交叉的两刺\n落完。');
+  assert.equal(wrapText('Perfect parry (L) → J',19,true),'Perfect parry (L)\n→ J');
 });
