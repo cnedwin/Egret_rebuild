@@ -9,13 +9,16 @@ export const ink = 0x202b27, paper = 0xe9d9b7, gold = 0xf7c879, pale = 0xf5ebd7;
 export const muted = 0xc2c9bb, teal = 0x192e2d, hair = 0x897d5d;
 export const captionSize = 16;
 
-// The engine takes one font family a text, quoted, so a CSS list such as `KaiTi, serif` would name no font. The
-// calligraphy takes the first Kai (or Song) face the device has for Chinese and numbers, and a book serif for Latin
+// A line of calligraphy names one face, found on the device, so that `measure` measures it in the face it is drawn
+// with. It takes the first Kai (or Song) face the device has for Chinese and numbers, and a book serif for Latin
 // letters, whose KaiTi forms are half-width typewriter glyphs. Phones without KaiTi find another face this way.
 const hanFaces = ['KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'SimSun'];
 const latinFaces = ['Georgia', 'Palatino Linotype', 'Book Antiqua', 'Palatino', 'Times New Roman', 'Noto Serif'];
 let faces: { han: string, latin: string } | undefined;
 let language: 'zh'|'en' = 'zh';
+// The face of a line without calligraphy: the game's own font (`game.fontFamily`, Wing's sans list unless the game
+// sets one), which `main.ts` gives here so that a plain line is measured in the face it is drawn with.
+let plainFace = 'sans-serif';
 
 function installed(face: string, sample: string): boolean {
   const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
@@ -31,6 +34,9 @@ function installed(face: string, sample: string): boolean {
 /** The language the calligraphy of a text still empty is set for. */
 export function setLetteringLanguage(next: 'zh'|'en'): void { language = next; }
 
+/** The font the game draws a line without calligraphy in, a CSS family list. */
+export function setPlainFace(family: string): void { plainFace = family; }
+
 /** The calligraphy face for a line: Latin letters take the serif, Chinese and numbers the Kai face. */
 export function lettering(text: string): string {
   faces ??= {
@@ -40,12 +46,11 @@ export function lettering(text: string): string {
   return /[A-Za-z]/.test(text) || (!text && language === 'en') ? faces.latin : faces.han;
 }
 
-/** The width a line will take, measured before Egret lays it out: a new field reports its size only after its
- * first render, so reading `width` at once gives 0. Latin letters count at least .5 em and CJK 1 em. */
+/** The width a line will take, measured in the face it is drawn with before it is made, so that its size can be
+ * chosen first. Latin letters count at least .5 em and CJK 1 em. */
 export function measure(label: string, size: number, strong = false): number {
   const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  // As the engine writes it: the family quoted, so the plain face is the page's default font.
-  if (ruler) ruler.font = (strong ? 'bold ' : '') + size + 'px "' + (strong ? lettering(label) : 'sans-serif') + '"';
+  if (ruler) ruler.font = (strong ? 'bold ' : '') + size + 'px ' + (strong ? '"' + lettering(label) + '"' : plainFace);
   const approx = Array.from(label).reduce((sum, c) => sum + (c.charCodeAt(0) > 255 ? 1 : .5) * size, 0);
   return Math.max(ruler?.measureText(label).width ?? 0, approx);
 }
@@ -79,7 +84,7 @@ export function paragraph(game:PlayGame, layer:Sprite, text:string, x:number, y:
   const joiner=language==='zh'?'':' ';
   let line='', lineY=y;
   const measurement=document.createElement('canvas').getContext('2d');
-  if(measurement)measurement.font=size+'px sans-serif';
+  if(measurement)measurement.font=size+'px '+plainFace;
   for(const unit of units) {
     const candidate=line ? line+joiner+unit : unit;
     if(line && (measurement?.measureText(candidate).width??candidate.length*size)>width) {

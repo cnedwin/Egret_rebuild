@@ -545,7 +545,9 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   the others secondary; words and controls large enough for a phone. Read \`.wing/studio/engine/ui-patterns.md\` before
   you build a screen. Give \`wing.ui.theme\` the game's tokens in setup, drawn from its art, and use
   \`wing.ui.button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, tap)\`,
-  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. design.md's
+  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. Words are in
+  Wing's sans font unless \`wing.ui.theme({ fontFamily })\` names a CSS font list, a generic family last; a text's
+  \`width\` is its words' as soon as it is made, so fit one with \`text.scaleX = box / text.width\`. design.md's
   \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
 - **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
   a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`

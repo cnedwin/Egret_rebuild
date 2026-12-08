@@ -232,6 +232,11 @@ export interface WingUiTokens {
     readonly muted: number;
   };
   readonly font: { readonly display: number; readonly title: number; readonly body: number; readonly caption: number };
+  /**
+   * The font of the game's words and of Wing's own screens, a CSS family list: Wing's sans faces for Latin letters
+   * and Chinese unless the game sets its own. It is the game's `fontFamily`.
+   */
+  readonly fontFamily: string;
   readonly radius: number;
   readonly height: { readonly primary: number; readonly secondary: number; readonly text: number };
 }
@@ -240,6 +245,8 @@ export interface WingUiTokens {
 export interface WingUiTheme {
   readonly palette?: Partial<WingUiTokens['palette']>;
   readonly font?: Partial<WingUiTokens['font']>;
+  /** A CSS font family list, such as `'Georgia, "Times New Roman", serif'`. */
+  readonly fontFamily?: string;
   readonly radius?: number;
   readonly height?: Partial<WingUiTokens['height']>;
 }

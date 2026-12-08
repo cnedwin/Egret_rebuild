@@ -198,6 +198,19 @@ const SHELL_WORDS = {
 /** The languages a game is played in, by the column a `strings` row gives each. */
 const SHELL_LANGUAGES = ['zh', 'en'];
 
+/**
+ * The font of a game's words unless it sets its own: a sans face for Latin letters, then the Chinese faces of each
+ * system, then the browser's sans. Wing's own buttons, pause menu, settings, credits and hints draw in it, and so does
+ * every text the game makes without a `fontFamily`.
+ */
+const WING_FONT_FAMILY = '"Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+
+/** A font family a game gives Wing: a CSS family list of at most 256 characters, as the engine takes one. */
+const fontFamilyOf = value =>
+  typeof value === 'string' && value.trim() && value.length <= 256 && !/[\x00-\x1f\x7f]/.test(value)
+    ? value
+    : undefined;
+
 /** Storage for saves: the browser's, or one in memory where the page has none. */
 function shellStorage(kit) {
   try {
@@ -2697,8 +2710,18 @@ function createWingController(mode, initialConfig, kit = null) {
       muted: 0x8a94a6
     },
     font: { display: 44, title: 30, body: 22, caption: 16 },
+    /** The font of the game's words and of Wing's own: the game's `fontFamily` once it plays. */
+    fontFamily: WING_FONT_FAMILY,
     radius: 14,
     height: { primary: 64, secondary: 52, text: 44 }
+  };
+  /** The font of the tokens on the game, so that its views, buttons, hints and texts that name none take it. */
+  const applyFontFamily = () => {
+    const g = runtime.rawGame;
+    if (!g || !('fontFamily' in g) || g.fontFamily === uiTokens.fontFamily) return;
+    try {
+      g.fontFamily = uiTokens.fontFamily;
+    } catch {}
   };
   const UI_ROLES = ['primary', 'secondary', 'text', 'danger'];
   /** The role of each control the kit made, by the id of its node in the semantic tree; and Wing's own controls. */
@@ -3015,7 +3038,8 @@ function createWingController(mode, initialConfig, kit = null) {
     /**
      * The interface kit: the game's design tokens (`theme`), and controls that carry their place in a screen's
      * hierarchy: `button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, onTap)`,
-     * `panel({ x, y, width, height, tone })` and `toast(words)`. Wing's own screens take the palette.
+     * `panel({ x, y, width, height, tone })` and `toast(words)`. Wing's own screens take the palette. `fontFamily`, a
+     * CSS family list, is the font of the game's words and of Wing's own; Wing's sans list unless the game sets it.
      */
     ui: {
       theme(next = {}) {
@@ -3026,6 +3050,11 @@ function createWingController(mode, initialConfig, kit = null) {
           }
         }
         if (Number.isFinite(next.radius)) uiTokens.radius = next.radius;
+        const family = fontFamilyOf(next.fontFamily);
+        if (family) {
+          uiTokens.fontFamily = family;
+          applyFontFamily();
+        }
         shell.theme({
           panel: uiTokens.palette.surface,
           accent: uiTokens.palette.primary,
@@ -4681,6 +4710,15 @@ function createWingController(mode, initialConfig, kit = null) {
     shell,
     kit,
     live,
+    /** The font of the game and of Wing's own screens: the one given, when it is a family list, or the tokens' own. */
+    fontFamily(given) {
+      const family = fontFamilyOf(given);
+      if (family) {
+        uiTokens.fontFamily = family;
+        applyFontFamily();
+      }
+      return uiTokens.fontFamily;
+    },
     /** Whether the game reports to its maker, where, and how many batches it has sent. */
     getLiveReport: () => ({ on: live.on, url: live.url, batches: live.sent.length }),
     getShellReport: () => shell.report(),
@@ -5150,6 +5188,8 @@ export async function wingPlay(options) {
     const tree = wingSemanticsTree(ctrl.kit);
     if (tree) playOptions.semantics = tree;
   }
+  // The game's words are in Wing's font unless it names its own, which Wing's own screens then take as well.
+  playOptions.fontFamily = ctrl.fontFamily(options.fontFamily);
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
 
@@ -5257,6 +5297,8 @@ export async function wingPlay3d(options) {
     const tree = wingSemanticsTree(ctrl.kit);
     if (tree) playOptions.semantics = tree;
   }
+  // The game's words are in Wing's font unless it names its own, which Wing's own screens then take as well.
+  playOptions.fontFamily = ctrl.fontFamily(options.fontFamily);
   ctrl.runtime.designWidth = options.width || 960;
   ctrl.runtime.designHeight = options.height || 540;
   ctrl.runtime.project3D = egret3d.projectToViewport3D;

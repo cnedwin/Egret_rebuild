@@ -215,3 +215,169 @@ test('the kit draws a screen that leads, and the walk tells it from one that doe
   assert.ok(journeyLines(seen.journey).some(line => /`order`: 2 controls weigh the same/.test(line)));
   assert.match(journeyLine(seen), /1\/3 个画面的界面层次有问题（「order」/);
 });
+
+// Break caught: leave Wing's own words and a game's that name no font in the browser's default face, a serif on
+// Windows; or give a game no way to set its own; or let an empty or a numeric family through to the engine.
+test("Wing's own words and a game's that name no font are in Wing's sans list, and a game can set its own", async t => {
+  const previous = {
+    window: globalThis.window,
+    standalone: globalThis.__WING_STANDALONE_EGRET__,
+    egret: globalThis.Egret
+  };
+  t.after(() => {
+    globalThis.window = previous.window;
+    globalThis.__WING_STANDALONE_EGRET__ = previous.standalone;
+    globalThis.Egret = previous.egret;
+  });
+  const asked = [];
+  const made = () => {
+    let fontFamily;
+    return {
+      keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+      pointer: { x: 0, y: 0, down: false },
+      sfx: { play: () => {} },
+      time: 0,
+      sprite: () => ({ x: 0, y: 0, visible: true }),
+      remove: () => {},
+      get fontFamily() {
+        return fontFamily;
+      },
+      set fontFamily(value) {
+        fontFamily = value;
+      }
+    };
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: () => {} },
+    __WING_INLINE_BOOT__: { tuning: {}, slots: {}, tables: {}, layout: {} }
+  };
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  globalThis.Egret = {
+    async play(options) {
+      const game = made();
+      game.fontFamily = options.fontFamily;
+      asked.push(options.fontFamily);
+      await options.setup(game);
+      return game;
+    }
+  };
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  let seen;
+  const first = await wingPlay({
+    setup(game, wing) {
+      seen = { game: game.fontFamily, tokens: wing.ui.tokens.fontFamily };
+      // A theme sets the game's font as well as its own; what is not a family list is not taken.
+      wing.ui.theme({ fontFamily: '' });
+      wing.ui.theme({ fontFamily: 5 });
+      wing.ui.theme({ fontFamily: 'Arial\nserif' });
+      seen.kept = wing.ui.tokens.fontFamily;
+      seen.themed = wing.ui.theme({ fontFamily: 'Georgia, "Times New Roman", serif' }).fontFamily;
+    }
+  });
+  const wingFont = '"Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+  assert.deepEqual(asked, [wingFont]);
+  assert.deepEqual(seen, {
+    game: wingFont,
+    tokens: wingFont,
+    kept: wingFont,
+    themed: 'Georgia, "Times New Roman", serif'
+  });
+  assert.equal(first.fontFamily, 'Georgia, "Times New Roman", serif');
+  // A game may name its font as it starts: the engine and Wing's own screens take it.
+  let tokens;
+  await wingPlay({
+    fontFamily: '"Noto Serif SC", serif',
+    setup(game, wing) {
+      tokens = wing.ui.tokens.fontFamily;
+    }
+  });
+  assert.deepEqual(asked, [wingFont, '"Noto Serif SC", serif']);
+  assert.equal(tokens, '"Noto Serif SC", serif');
+});
+
+const SIZES = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+await wingPlay({
+  width: 450,
+  height: 800,
+  setup(game, wing) {
+    const button = wing.ui.button('Settings', { x: 225, y: 400, role: 'primary' }, () => {});
+    const label = button.sprite.label;
+    const panel = game.sprite();
+    panel.visible = false;
+    const later = game.text('Shown later', { x: 40, y: 600, size: 24, color: 0xffffff, layer: panel });
+    const outcome = text => text.ready.then(() => 'drawn', cause => cause.name);
+    globalThis.__sizes = {
+      family: game.fontFamily,
+      made: label.width,
+      size: label.size,
+      drawn: outcome(label).then(() => label.width),
+      hidden: outcome(later)
+    };
+  }
+});
+`;
+
+// Break caught: a text with no width until it is drawn, so that fitting it divides by 0; a hidden text not drawn, so
+// that a panel shows empty when it is shown; or Wing's button drawn in another face than Wing's own.
+test("Wing's button words are its font's and measured as they are made; a hidden text is drawn", { skip }, async t => {
+  const { chromium } = await import('playwright-core');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ui-sizes-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  const dir = path.join(gamesRoot, 'sizes');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'sizes', title: 'Sizes', mode: '2d', aspect: '9:16', width: 450, height: 800 })
+  );
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify({ strings: { rows: [] } }));
+  fs.writeFileSync(path.join(dir, 'game.mjs'), SIZES);
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const { previewOrigin } = await (await fetch(`${app.url}/api/bootstrap`)).json();
+  const page = await browser.newPage();
+  await page.goto(`${previewOrigin}/stage.html?project=sizes`);
+  await page.waitForFunction(() => globalThis.__sizes);
+  const seen = await page.evaluate(async () => {
+    const sizes = globalThis.__sizes;
+    const [drawn, hidden] = await Promise.all([sizes.drawn, sizes.hidden]);
+    // What the words of the label are wide in Wing's font, from the page's own canvas: their ink on the device's
+    // pixels and two clear pixels each side, as the engine plans a picture of them.
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ruler = document.createElement('canvas').getContext('2d');
+    if ('lang' in ruler) ruler.lang = 'en';
+    else ruler.canvas.lang = 'en';
+    const width = font => {
+      ruler.font = font;
+      const read = ruler.measureText('Settings');
+      return (
+        (Math.ceil(read.actualBoundingBoxRight * ratio) + 2 - (Math.floor(-read.actualBoundingBoxLeft * ratio) - 2)) /
+        ratio
+      );
+    };
+    return {
+      family: sizes.family,
+      made: sizes.made,
+      drawn,
+      hidden,
+      ratio,
+      wing: width('normal 700 ' + sizes.size + 'px ' + sizes.family)
+    };
+  });
+  assert.equal(seen.family, '"Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif');
+  assert.ok(seen.made > 0, 'a label has its width as it is made');
+  assert.ok(Math.abs(seen.made - seen.drawn) <= 1 / seen.ratio + 1e-6, JSON.stringify(seen));
+  assert.ok(Math.abs(seen.drawn - seen.wing) <= 1 / seen.ratio + 1e-6, JSON.stringify(seen));
+  assert.equal(seen.hidden, 'drawn');
+});
