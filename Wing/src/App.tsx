@@ -932,8 +932,6 @@ export default function App() {
   } | null>(null);
   const [customDevtoolsCli, setCustomDevtoolsCli] = useState<string>('');
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
-  // The stage the automatic check last ran on: once for each project and build, not again when the check reloads it.
-  const autoAuditedStageRef = useRef('');
   // What the stage shows besides the game, so that a stage the check reloads comes back paused or guided as it was.
   const stageViewRef = useRef({ paused: false, safeGuide: false });
 
@@ -1891,15 +1889,6 @@ export default function App() {
           document.activeElement === mainIframeRef.current
         )
           focusStage();
-        // The four-player check, once for each project and build. It plays the game with made-up input, so the stage
-        // puts its saves back and loads again after it; that load is not checked again.
-        const stageKey = `${activeId}:${bundle?.project?.revision ?? ''}:${mainIframeRef.current?.src ?? ''}`;
-        if (autoAuditedStageRef.current !== stageKey) {
-          autoAuditedStageRef.current = stageKey;
-          window.setTimeout(() => {
-            postToStage({ type: 'run-audit', requestId: 'auto-boot' });
-          }, 700);
-        }
       } else if (d.type === 'telemetry') {
         setTelemetry(d);
         if (Array.isArray(d.scenes)) setScenes(d.scenes);

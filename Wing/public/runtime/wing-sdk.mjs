@@ -607,7 +607,12 @@ function createWingShell(deps) {
   /** The size at which words fit `room`: `size`, or less, down to 12, for words that would run past it. */
   function sizeToFit(words, size, room, bold = false) {
     const width = wordsWidth(words, size, bold);
-    return width <= room ? size : Math.max(12, Math.floor((size * room) / width));
+    if (width <= room) return size;
+    // Words do not narrow in step with their size, as a face's hinting rounds each size its own way: on Linux a pause
+    // item scaled to its room was still 4% too wide. The size is measured again, a step smaller each time, until it fits.
+    let fitted = Math.max(12, Math.floor((size * room) / width));
+    while (fitted > 12 && wordsWidth(words, fitted, bold) > room) fitted -= 1;
+    return fitted;
   }
   /**
    * Words broken into lines that fit `room` at `size`: at a space, or between two wide characters, and not before a

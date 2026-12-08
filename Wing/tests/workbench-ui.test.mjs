@@ -347,33 +347,55 @@ test('the workbench fits a laptop in one row and keeps the stage on a phone', { 
   await page.getByTestId('project-hub').waitFor();
 });
 
-test('the stage check leaves no save and no stray screen, runs once, and a scene tab gives the keys to the game', {
+test('opening a project plays nothing; the stage check asked for leaves no save; a scene tab gives the keys to the game', {
   skip
 }, async t => {
   const { page } = await openWing(t, { templates: ['cloudlight-watch'], games: [] });
   const stageLoads = [];
+  const checks = [];
   page.on('framenavigated', frame => {
     if (/stage\.html/.test(frame.url())) stageLoads.push(frame.url());
   });
+  page.on('request', request => {
+    if (/\/audit$/.test(request.url()) && request.method() === 'POST') checks.push(request.url());
+  });
+  await page.getByTestId('project-select').selectOption('cloudlight-watch');
+  const stage = () => page.frames().find(frame => /stage\.html/.test(frame.url()));
+  const atTitle = () =>
+    page.waitForFunction(
+      () => {
+        const frame = document.querySelector('[data-testid="main-stage-iframe"]');
+        return frame && frame.src.includes('cloudlight-watch');
+      },
+      null,
+      { timeout: 30_000 }
+    );
+  await atTitle();
+  await page.waitForTimeout(8000);
+  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
+    timeout: 30_000
+  });
+  // Opening a project plays nothing of it: no check, no save the creator did not make.
+  assert.deepEqual(checks, []);
+  const saves = () => stage().evaluate(() => Object.keys(localStorage).filter(key => key.includes('cloudlight-watch')));
+  assert.deepEqual(await saves(), [], 'opening the project saved nothing');
+  const loadsBefore = stageLoads.length;
+
+  // The check the creator asks for plays the game with made-up input, then puts the storage back and loads again.
   const checked = page.waitForResponse(
     response => /\/audit$/.test(response.url()) && response.request().method() === 'POST',
     { timeout: 60_000 }
   );
-  await page.getByTestId('project-select').selectOption('cloudlight-watch');
+  await page.getByTestId('open-more-menu').click();
+  await page.getByRole('menuitem', { name: '快速试玩检查' }).click();
   await checked;
-  // The check played the game with made-up input; the stage then put its storage back and loaded again.
   await page.waitForTimeout(6000);
-  const stage = page.frames().find(frame => /stage\.html/.test(frame.url()));
-  await stage.waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
+  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
     timeout: 30_000
   });
-  assert.deepEqual(
-    await stage.evaluate(() => Object.keys(localStorage).filter(key => key.includes('cloudlight-watch'))),
-    [],
-    'the game saved nothing the creator played'
-  );
+  assert.deepEqual(await saves(), [], 'the check saved nothing the creator played');
   // The title as a first visit shows it: no voyage to continue, and none of Wing's buttons over the game's.
-  const labels = await stage.evaluate(() => {
+  const labels = await stage().evaluate(() => {
     const ui = window.__wingController.runtime.rawGame.ui;
     const found = [];
     for (let at = 0; at < ui.numChildren; at++) {
@@ -383,9 +405,7 @@ test('the stage check leaves no save and no stray screen, runs once, and a scene
     return found;
   });
   assert.ok(!labels.includes('继续守岛') && !labels.includes('继续'), labels.join(' / '));
-  // The stage of this build was loaded, checked and loaded again; the second load is not checked again.
-  await page.waitForTimeout(4000);
-  assert.equal(stageLoads.filter(url => url === stageLoads.at(-1)).length, 2, stageLoads.join(' | '));
+  assert.equal(stageLoads.length, loadsBefore + 1, stageLoads.join(' | '));
 
   await page.getByTestId('scene-pill-chart').click();
   assert.equal(await page.evaluate(() => document.activeElement?.dataset?.testid), 'main-stage-iframe');
