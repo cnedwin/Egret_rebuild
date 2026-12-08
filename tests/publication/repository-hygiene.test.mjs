@@ -292,6 +292,9 @@ test('compressed audio is binary, as a game carries its music', { concurrency: f
     assert.deepEqual((await inspect(gate, root)).issues, []);
     put(root, 'games/harbor/assets/theme.ogg', binaryBytes);
     put(root, 'games/harbor/assets/line.mp3', binaryBytes);
+    put(root, 'games/harbor/assets/tide.m4a', binaryBytes);
+    put(root, 'games/harbor/assets/gull.aac', binaryBytes);
+    put(root, 'games/harbor/assets/bell.opus', binaryBytes);
     assert.deepEqual((await inspect(gate, root)).issues, []);
   })
 );
