@@ -4,7 +4,7 @@
 
 The sky over the City of Seams is a bolt of white cloth. Every dawn the Lampfoot troupe must sew the last inch of daylight back onto the city walls. Tonight the three threads that run through the cloth have caught on the drum gate, the Dye Loft and the sky terrace. The player picks one of the troupe's three puppeteers and runs along the path on the cloth to the end of each scene, so that the people of the city have shadows again. Each of the three can clear all nine scenes alone; the other two appear only for the joint strike.
 
-**Raising and closing the show.** Landscape, 960×540. The title is the proscenium of the first scene: the three puppets already hang there at the opening; choose one with the directions, and one press of *Raise curtain* takes control of the chosen hero. The first jump is available from the first frame after the curtain rises. An ordinary scene starts from the white line at the left end and is won by lifting the curtain tassel at the right end; in a boss scene, first break the boss's control strings, then lift the tassel. A scene's first clear opens the next one, and clearing all nine brings down the final curtain of the whole play. When vitality reaches zero the attempt fails, and the scene can be replayed from its start at once, as often as wanted. A replay may change hero and keeps the best results of every earlier scene.
+**Raising and closing the show.** Landscape, 960×540. The title is the proscenium of the first scene: the three puppets already hang there at the opening; choose one with the directions, and one press of *Raise the curtain* takes control of the chosen hero. The first jump is available from the first frame after the curtain rises. An ordinary scene starts from the white line at the left end and is won by lifting the curtain tassel at the right end; in a boss scene, first break the boss's control strings, then lift the tassel. A scene's first clear opens the next one, and clearing all nine brings down the final curtain of the whole play. When vitality reaches zero the attempt fails, and the scene can be replayed from its start at once, as often as wanted. A replay may change hero and keeps the best results of every earlier scene.
 
 **Hands on the controls.** Every device submits the same direction, press and release actions. Menus are chosen with the directions and confirmed with Enter or gamepad A; tapping a puppet or a scene tag also works; Esc or gamepad B goes back. Combat uses the mapping below; the touch stick and the touch keys can be held at the same time.
 
@@ -14,7 +14,7 @@ The sky over the City of Seams is a bolt of white cloth. Every dawn the Lampfoot
 |Jump, double jump|W, ↑ or Space; release and press again|A; release and press again|*Jump* at the bottom right|
 |Drop through a one-way platform|S or ↓ plus jump|down plus A|stick down plus *Jump*|
 |Light, heavy strike|J, K|X, Y|the two keys, short carving knife and square mallet|
-|Slip, ultimate|L or Shift; I or U|RB, LB|the folded-sleeve key; the three-strand lamp-cord key|
+|Slip, ultimate|L or Shift; I or U|RB, LB|the slip key; the three-strand lamp-cord key|
 |Pause, resume|Esc|Start|the double bamboo tags at the top right; *Back on stage* in the menu|
 
 **Underfoot.** World units are stage pixels, and the rules run at a fixed 60 steps per second. Gravity is 1560, the fall speed is capped at 820, ground acceleration is 1850 and braking 2300 units/s², and steering acceleration in the air is 65% of that on the ground. The character's normal collision box is 24 wide and 48 tall, and it faces the direction of the last effective horizontal input. A jump takes off upward at 575, and the second jump in the air at 470. Within 0.10 s after leaving a ledge a ground jump is still available; jump pressed within 0.12 s before landing is buffered once. Walking off a ledge past the grace period leaves only the air jump; holding the button does not repeat jumps, and one press edge is settled only once. Dropping through a one-way platform ignores that platform for 0.18 s. The slip slides in the facing direction at 510 units/s for 0.22 s, invulnerable for the first 0.16 s; its cooldown of 0.84 s counts from the start; once only in the air, restored on landing; it stops at solid walls.
@@ -74,7 +74,7 @@ At run time content is read through `wing.table`, and the camera and hit feedbac
 |`bossMoves`|12|The twelve separate moves of the table above, each storing its form, tell, hit geometry, travel/projectile speed, active frames, the interval between consecutive hits and recovery.|
 |`hazards`|3|The shuttle, the press plate and the wind gate, storing each one's path, phase durations, damage and direction of effect.|
 |`levels`|9|The nine fixed tile maps of equal-width rows in the table below, with the scene size, materials, spawn, enemy puppets, mechanisms, lamp tag, open wicks, hidden route, exit and boss ID.|
-|`pickups`|1|The braided wick's bilingual name, pickup radius and energy; three are placed in each scene, 27 in the whole play.|
+|`pickups`|1|The wick's bilingual name, pickup radius and energy; three are placed in each scene, 27 in the whole play.|
 |`talents`|6|Two rows per hero, recording the total-star threshold, the hero who benefits, the attribute and the amount of change; see below.|
 |`ruleSets`|4|Footwork (body size, gravity, acceleration), the sleeve (slip, cooldown), combat (vitality, energy gain, injury and falls) and stage business (clearing and records), read alike by live play and the tests.|
 |`rigs`|12|For the three heroes and the four ground enemies (Skewer Sentry, Sheartail Hound, Seed Bowler and Foldgate Guard), one set each of rivet points, parent bones, bone-piece cuts, pivots and five-state poses (breathing, running, jumping, striking and being hit); for Notchwing and Crackle Tassel, only pieces cut by proportion from their own pictures, with pivots; for each of the three bosses, two forms (`forms`), each made of pieces cut from that form's picture, with pivots.|
@@ -126,7 +126,7 @@ Layout is on the 960×540 stage. The theme's display, title, body and caption si
 
 |Screen|Primary action|Other actions and feedback|
 |---|---|---|
-|Casting at the proscenium|Tap *Raise curtain* at the bottom right; when the saved lead is selected, this tag becomes *Continue*.|Tap the three puppets to change character, and the tag updates at once with vitality, run speed, trio and entrance line. The bottom bar also holds the playbill, settings and credits.|
+|Casting at the proscenium|Tap *Raise the curtain* at the bottom right; when the saved lead is selected, this tag becomes *Continue*.|Tap the three puppets to change character, and the tag updates at once with vitality, run speed, trio and entrance line. The bottom bar also holds the playbill, settings and credits.|
 |On stage|Head toward the tassel. The largest gold jump key at the bottom right is for getting up onto ledges, crossing gaps and the double jump.|The stick in the left hand; light and heavy strikes, the slip and the trio cut in the right. While the lamp is not full the trio key shows a percentage, and trying it says how much is missing. For a screen reader, activating run left or run right keeps moving, and activating the same direction again stops; dropping through a platform shares its check with down plus jump.|
 |Playbill|Tap the bright tag at the bottom right to enter or replay the selected scene.|Each scene shows star sockets, wick sockets or a lock; tapping a locked tag says how it opens. The bottom bar can change lead, view talents or return to the proscenium. Once all nine scenes are cleared, a tag at the top left plays the final curtain again.|
 |Talents|Tap the back tag at the bottom right to return to the playbill or the results page.|Three puppet tags at the top switch hero; the two tiers of patterns list their thresholds, the change in value and the value now in effect.|
@@ -144,7 +144,6 @@ The play is performed on lit cloth with thin hide dyed madder red, smoke blue an
 - style: the style master painted first, holding the three heroes, the drum gate, partial joints, danger tells and button colour samples, for production reference only.
 - title-stage: the empty stage shared by the casting screen, the playbill and the sheets; a jujube-red carved board on the left holds the title, and the gold lit cloth on the right is where the three real puppets wait.
 - stage-back: the whole lamp-lit curtain of Drying Alley, with the wooden frame, the oil lamp, the dark eaves and the plain silk painted together; the bamboo boards that can be stood on, the drying racks, the enemy puppets and the props are placed separately.
-- store-keyart: the three heroes rising together under the lamp for the trio cut, the drum wings casting long shadows behind them, for the store banner.
 - icon: a square emblem without text, a needle passing through a lamp flame with three paper notches.
 - hero-needle: Tassel Needle's madder-red, narrow-lapelled torso, three needle eyes letting light through on the chest, a long slender needle case hanging at the waist.
 - hero-anvil: Ink Anvil's square-shouldered, thickly clothed torso, a short indigo jacket cut with a square seal hole, standing low and steady.
@@ -193,8 +192,8 @@ As the paper alley passes the inner lanes, the lit cloth of Drying Alley gradual
 - window-family: an adult leading a child, pausing inside a window.
 - ending-city: the completed daylight and three lit windows; the transparent window pieces hold the silhouettes of residents cooking, lifting cloth and holding hands.
 - wick: the gold braided wick, its head ending in a bright knot that can be recognised at a glance.
-- anchor: the midstage lamp tag, hollow while unlit, showing an orange flame once crossed.
-- goal: the long tassel at the end of the scene, in two patterns, tied and untied.
+- anchor: the midstage lamp tag, an orange flame burning in its openwork medallion.
+- goal: the long tassel hanging from a carved post at the end of the scene, lifted when the scene is cleared.
 - seam: the pinholes of the hidden curtain and the stitched edge when it is lifted; the entrance lets through only one slanting line of light.
 - shuttle: the shuttle platform, with a wooden shuttle nose, an openwork deck and travel ropes on both sides.
 - press: the press plate, a heavy board with wooden teeth carrying a conspicuous reversed-out pressed pattern.
@@ -244,7 +243,7 @@ The seven original loops all contain the "short, short, long" threading motif. P
 - finish-hit: the third-hit finisher or the last pulse of an ultimate landing, a solid wooden thud.
 - hurt: the hero injured or losing vitality in a fall, a skin surface trembling.
 - block: a shield blocking a light strike, two layers of stiff paper clapping together.
-- dodge: the folded-sleeve slip, a narrow, quick slide of silk.
+- dodge: a narrow, quick slide of silk as the lead slips.
 - wick: a wick entering the lamp, a light crackle of open flame.
 - secret: entering the scene's hidden curtain for the first time, a fine thread lightly snapping.
 - anchor-lit: the midstage lamp tag lighting, sparks followed by a wooden knock.
@@ -281,7 +280,7 @@ Each item is checked from a screen that can be operated, and the following true 
 |The slip|Slip past when the tell lights, and get hurt if slightly late; a second slip in the air must wait for landing.|`dodgeCooldown` jumps from 0 to the effective cooldown and counts down; no damage in the first 0.16 s.|
 |Riding the mechanisms|Stand on a shuttle and move with it, wait for the press plate to rise and pass under it, and read the wind teeth to time a jump.|`ridingMechanismId` changes from empty to that shuttle while it actually bears the weight, and clears on leaving; the press plate and the wind gate are each checked for hits by phase.|
 |Hidden routes|Follow the leaking light to lift the curtain, take the hidden wick and return to the main path; the ground route also clears the scene.|`secretRouteId` changes from empty to the ID of the hidden route entered in the current scene.|
-|Gathering wicks|Touch a braided wick and watch it fly into the lamp; passing its place again does not collect it twice.|`wicksHeld` rises one by one from 0 to 3, and the energy difference before and after each rise is 14 or the remainder up to the cap.|
+|Gathering wicks|Touch a wick and watch it fly into the lamp; passing its place again does not collect it twice.|`wicksHeld` rises one by one from 0 to 3, and the energy difference before and after each rise is 14 or the remainder up to the cap.|
 |The trio cut|Fill the lamp through normal attacks and pickups, press the ultimate and watch the three shadows strike together, the cut pattern leave light and rank-and-file enemies shatter; all three leads can do it.|`lastUltimateId` changes from empty to this ultimate's ID when 100 points are actually paid; a press while not full changes nothing.|
 |The half-health turn|For each of the three bosses past half health, see the lamp swing, every shadow pull slanting and the boss turn over, then dodge two of its new moves.|`bossPhase` goes from 1 to 2, once per boss; the change-of-form protection, the change of moves and the light over the whole stage are synchronized.|
 |Stars at the curtain|Check the three results after a clear; a replay improves by a star, and a worse replay keeps the record.|`bestStarsTotal` adds only the difference in the scene's best stars; assert that meeting 0/1, 2 and 3 goals gives 1, 2 and 3 stars.|
