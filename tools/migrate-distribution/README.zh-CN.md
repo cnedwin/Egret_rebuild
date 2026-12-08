@@ -9,13 +9,13 @@
 从公共 npm 安装：
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.2
+npm install --save-exact @egret/migrate@1.0.3
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.2
+npm install --save-exact @cnedwin/egret-migrate@1.0.3
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：

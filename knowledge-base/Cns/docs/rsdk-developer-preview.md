@@ -1,10 +1,14 @@
-# Android、iOS 和 HarmonyOS RSDK 1.0.3 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.0.4 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.0.3** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.0.4** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.0.3 包含的内容
+## 1.0.4 包含的内容
+
+三个源码套件更新了共用引擎输入，包括音频混音器和浏览器 Play 兼容代码。Android 套件还更新了浏览器游戏导出器使用的迁移兼容适配器。各宿主的构建命令和可移植游戏契约沿用 1.0.3。每个归档都记录其源码提交与文件校验值。
+
+### 历史 1.0.3 收录内容
 
 与 RSDK 1.0.2 相比，1.0.3 源码套件新增商业化运行稳健性防护、跨端宿主能力扩容、持久 GPU 实例化缓冲及开发者调试接入：
 
@@ -25,11 +29,11 @@ RSDK **1.0.3** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 此前的[GitHub 发行 `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)保留三个不可变平台 ZIP 与校验清单。11 月 30 日公共读回复核了 `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.1`、GitHub Packages 对应的两个包、三个套件校验及 Android 套件解包／源码校验，均已通过。
 
-[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 归档已完成 `rsdk-release.json` 摘要核对并待维护者登录发布（此前公共 npm `latest` 继续提供已核验的 `1.0.2`）。发行产物验证不等同于新一轮签名应用真机或商店验收。
+[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 已在公共 npm 提供。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
-- [GitHub Release rsdk-v1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3)：下载三个平台归档及 SHA256SUMS。
-- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.3` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.3` 安装启动工具。
-- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.3` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.3` 安装启动工具。
+- [GitHub Release rsdk-v1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4)：下载三个平台归档及 SHA256SUMS。
+- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.4` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.4` 安装启动工具。
+- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.4` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.4` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 
@@ -59,7 +63,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.3.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.4.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

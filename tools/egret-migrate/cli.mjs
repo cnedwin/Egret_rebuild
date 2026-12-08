@@ -16,7 +16,7 @@ import { discoverEngineBundle, discoverModulePath, inspectEngineBundle, runDocto
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
-export const MIGRATE_CLI_VERSION = '1.0.2';
+export const MIGRATE_CLI_VERSION = '1.0.3';
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]

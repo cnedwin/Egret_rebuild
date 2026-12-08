@@ -9,13 +9,13 @@ English | [简体中文](README.zh-CN.md)
 Install from the public npm registry:
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.2
+npm install --save-exact @egret/migrate@1.0.3
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.2
+npm install --save-exact @cnedwin/egret-migrate@1.0.3
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):

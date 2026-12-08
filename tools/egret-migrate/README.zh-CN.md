@@ -95,10 +95,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从公共 npm（`@egret/migrate@1.0.2`）或 GitHub Packages（`@cnedwin/egret-migrate@1.0.2`）直接安装统一 CLI 与 AI 编码 Agent 技能包，并按需一键导出至 Codex、Claude Code 或 WorkBuddy 的技能目录：
+可从公共 npm（`@egret/migrate@1.0.3`）或 GitHub Packages（`@cnedwin/egret-migrate@1.0.3`）直接安装统一 CLI 与 AI 编码 Agent 技能包，并按需一键导出至 Codex、Claude Code 或 WorkBuddy 的技能目录：
 
 ```text
-npm install --save-exact @egret/migrate@1.0.2
+npm install --save-exact @egret/migrate@1.0.3
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,7 +106,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.2.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.3.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7.0 系列 `egret2d.mjs`、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
