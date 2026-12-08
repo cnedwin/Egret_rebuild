@@ -35,9 +35,10 @@ function textFiles(dir) {
 
 /**
  * How long a template's rule tests may run here. A whole-game balance test plays many seeded campaigns: The Last
- * Fogbell's took 32 seconds on a developer's machine and over the studio's minute on CI's runners.
+ * Fogbell's took 32 seconds on a developer's machine and over the studio's minute on CI's runners, and Kitewake's rule
+ * tests 58 seconds on the same machine.
  */
-const TEMPLATE_TESTS_TIMEOUT_MS = 3 * 60 * 1000;
+const TEMPLATE_TESTS_TIMEOUT_MS = 5 * 60 * 1000;
 
 for (const id of FEATURED_TEMPLATE_IDS) {
   test(`${id} meets Wing's template standard`, async () => {

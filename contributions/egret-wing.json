@@ -2426,6 +2426,590 @@
       "originRole": "Official Egret Wing template game Fogharbor Lamplighter, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) brought back the slot declarations an edit had not returned to the game's wing.game.json."
     },
     {
+      "path": "Wing/games/kitewake/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template Kitewake, written by Claude Code (Anthropic) from the template's files, each claim checked against them; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template Kitewake, written by Claude Code (Anthropic) from the template's files, each claim checked against them; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/back-atlas.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/back-grid.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/back-ledger.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/back-podium.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/badge-brace.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/badge-fin.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/badge-plain.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-cloud.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-fir.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-lamp.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-shuttle.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-silk.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/beat-tile.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/card-ferry.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/card-stave.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/control-brake.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/control-drift.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/control-empty.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/control-gas.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/control-pause.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/crest-first.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/crest-second.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/icon.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-bell.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-bobbin.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-crackle.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-ink.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-reed.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-seal.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-seeker.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/item-whorl.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-cloud.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-fir.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-lamp.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-shuttle.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-silk.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/map-tile.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/marker-kart.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-cloud.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-fir.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-lamp.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-shuttle.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-silk.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/music-tile.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-cen.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-ge.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-lin.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-lu.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-sui.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-tong.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-xiu.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/portrait-yan.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/signal-threat.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-bridge.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-copper.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-lotus.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-reed.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-slate.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/swatch-sun.png",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-cloud.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-fir.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-lamp.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-shuttle.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-silk.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/assets/whistle-tile.wav",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Kitewake, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/game.mjs",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/layout.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/plan.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/release.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/slots.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/ai.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/art.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/audio.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/banks.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/championship.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/controls.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/course-features.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/course-music.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/course.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/data.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/defaults.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/dusk-landmarks.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/festival-models.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/hud.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/item-data.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/item-view.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/items.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/kit/model3d.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/landscape.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/lessons.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/main.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/menu-navigation.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/models.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/physics.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/race-features.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/rules.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/scenes/cups.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/scenes/garage.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/scenes/menu-focus.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/scenes/road.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/session.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/shoreline.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/showcase.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/sightline.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/silk-wake.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/stage.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/state.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/touch-driving.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/src/world.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tables.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/championship.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/content.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/course-tour.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/cup-balance.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/difficulty.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/driving.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/glide.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/items.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/lessons.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/loadout.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/menu-navigation.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/race-features.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/race.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/rivals.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/road-contact.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/save.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/showcase.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/sightline.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/silk-wake.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/touch-driving.test.ts",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tsconfig.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/tuning.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/wing.game.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/kitewake/wing.project.json",
+      "originRole": "Official Egret Wing template game Kitewake, built in Wing's studio by OpenAI Codex CLI from a first-party brief and curated to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and two stray files left out (playtest-evidence/, store-kit.zip); Apache-2.0. Claude Code (Anthropic) wrote the request of its curation pass and pointed its design at the shrunk style picture."
+    },
+    {
       "path": "Wing/games/lamplit-verse/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game Lamplit Verse, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) completed its mount after a program the agent left running had locked its folder, and corrected statements of its design to match its code."
     },
@@ -8330,6 +8914,14 @@
     {
       "en": "Wing/games/last-fogbell/design.md",
       "zh": "Wing/games/last-fogbell/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/kitewake/GUIDE.md",
+      "zh": "Wing/games/kitewake/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/kitewake/design.md",
+      "zh": "Wing/games/kitewake/design.zh-CN.md"
     }
   ]
 }
