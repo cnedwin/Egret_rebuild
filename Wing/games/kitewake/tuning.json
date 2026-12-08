@@ -21,12 +21,12 @@
     },
     {
       "key": "lakeBloom",
-      "label": "湖岸暖光",
+      "label": "路面泛光",
       "value": 0.32,
       "min": 0,
       "max": 0.8,
       "step": 0.02,
-      "group": "照绢渡"
+      "group": "镜头"
     },
     {
       "key": "chaseFov",

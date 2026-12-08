@@ -1383,7 +1383,7 @@
       {
         "id": "grid.map",
         "zh": "赛程图",
-        "en": "Course guide"
+        "en": "Course atlas"
       },
       {
         "id": "grid.garage",
@@ -1531,6 +1531,11 @@
         "en": "{s}s left"
       },
       {
+        "id": "race.title",
+        "zh": "比赛",
+        "en": "Race"
+      },
+      {
         "id": "result.dnf",
         "zh": "未完赛",
         "en": "DNF"
@@ -1603,7 +1608,7 @@
       {
         "id": "autoThrottle",
         "zh": "触屏自动油门 · {mode}",
-        "en": "Touch throttle · {mode}"
+        "en": "Auto throttle (touch) · {mode}"
       },
       {
         "id": "on",
@@ -1614,11 +1619,6 @@
         "id": "off",
         "zh": "关",
         "en": "Off"
-      },
-      {
-        "id": "saved",
-        "zh": "已保存",
-        "en": "Saved"
       },
       {
         "id": "finish",
@@ -1641,11 +1641,6 @@
         "en": "Back on course"
       },
       {
-        "id": "roadStamp",
-        "zh": "照绢渡  /  递风杯",
-        "en": "SILKSHINE FERRY  /  WIND CUP"
-      },
-      {
         "id": "garage.driver",
         "zh": "车手",
         "en": "Driver"
@@ -1663,7 +1658,7 @@
       {
         "id": "garage.difficulty",
         "zh": "难度 · 追赶上限 +{bonus}%",
-        "en": "Wind · Catch-up +{bonus}%"
+        "en": "Difficulty · catch-up +{bonus}%"
       },
       {
         "id": "garage.compare",
@@ -1698,12 +1693,12 @@
       {
         "id": "garage.pick",
         "zh": "发车整备",
-        "en": "Race preparation"
+        "en": "Garage"
       },
       {
         "id": "cup.forkRisk",
         "zh": "{route} · {n} 道障",
-        "en": "{route} · {n} barriers"
+        "en": "{route} · barriers: {n}"
       },
       {
         "id": "cup.forkClear",
@@ -1716,14 +1711,19 @@
         "en": "Change ribbon · {name} [R]"
       },
       {
+        "id": "cup.wornRibbon",
+        "zh": "车尾绶带 · {name}",
+        "en": "Ribbon worn · {name}"
+      },
+      {
         "id": "cup.unbound",
         "zh": "未系带",
-        "en": "Untied"
+        "en": "None"
       },
       {
         "id": "cup.colorsKept",
         "zh": "本次达标的颜色均已收藏",
-        "en": "All qualifying colours already owned"
+        "en": "All qualifying colors already owned"
       },
       {
         "id": "cup.roundTotals",
@@ -1742,8 +1742,8 @@
       },
       {
         "id": "cup.itineraryGoal",
-        "zh": "三站累计积分，争夺杯赛名次。",
-        "en": "Earn points over three rounds."
+        "zh": "三站累计积分，争夺杯赛名次",
+        "en": "Earn points over three rounds"
       },
       {
         "id": "cup.stationLaps",
@@ -1838,7 +1838,7 @@
       {
         "id": "cup.delta",
         "zh": "较旧纪录 {time}",
-        "en": "Difference  {time}"
+        "en": "Vs. previous best  {time}"
       },
       {
         "id": "cup.tieWins",
@@ -1847,7 +1847,7 @@
       },
       {
         "id": "cup.tieTime",
-        "zh": "合计用时",
+        "zh": "总用时",
         "en": "Total time"
       },
       {
@@ -1861,14 +1861,19 @@
         "en": "Starting grid"
       },
       {
+        "id": "cup.tieNote",
+        "zh": "同分 · {rule} {mine}，上一名 {above}",
+        "en": "Tied · {rule} {mine}, above {above}"
+      },
+      {
         "id": "cup.history",
         "zh": "两杯成绩",
         "en": "Cup history"
       },
       {
         "id": "cup.atlas",
-        "zh": "山湖行程",
-        "en": "Circuit atlas"
+        "zh": "赛程图",
+        "en": "Course atlas"
       },
       {
         "id": "turnLeft",
@@ -1908,7 +1913,7 @@
       {
         "id": "reedRisk",
         "zh": "芦门近道 · 前方 {n} 道障",
-        "en": "Reed shortcut · {n} barriers"
+        "en": "Reed shortcut · barriers: {n}"
       },
       {
         "id": "reedClear",
@@ -1972,8 +1977,8 @@
       },
       {
         "id": "blocked",
-        "zh": "护符挡住了",
-        "en": "Guarded"
+        "zh": "合页符挡住了",
+        "en": "Folded Ward blocked it"
       },
       {
         "id": "spinHit",
@@ -2013,27 +2018,27 @@
       {
         "id": "emptyBox",
         "zh": "空风匣",
-        "en": "Empty box"
+        "en": "No item"
       },
       {
         "id": "decoyWorked",
-        "zh": "铜扣引走了线鸢",
-        "en": "Kite diverted"
+        "zh": "错音扣引走了线鸢",
+        "en": "Echo Clasps drew the kite away"
       },
       {
         "id": "guardReady",
-        "zh": "护页已展开",
-        "en": "Ward open"
+        "zh": "合页符已展开",
+        "en": "Folded Ward up"
       },
       {
         "id": "decoyReady",
-        "zh": "铜扣引鸢",
-        "en": "Decoy active"
+        "zh": "错音扣引鸢",
+        "en": "Echo Clasps active"
       },
       {
         "id": "reedBoost",
-        "zh": "苇囊送风",
-        "en": "Bellows boost"
+        "zh": "苇息囊送风",
+        "en": "Reed Bellows boost"
       },
       {
         "id": "frontLeft",
@@ -2192,8 +2197,8 @@
       },
       {
         "id": "guide.lakeApproach",
-        "zh": "近道省 {saved} 米  ·  末圈湖台在全程 {at}%",
-        "en": "Save {saved} m  ·  Final-lap ramp at {at}%"
+        "zh": "近道省 {saved} 米  ·  末圈湖台位于单圈 {at}% 处",
+        "en": "Save {saved} m  ·  Final-lap ramp at {at}% of the lap"
       },
       {
         "id": "singleGroup",
@@ -2211,8 +2216,14 @@
     "label": "制作名单",
     "rows": [
       {
+        "id": "credits-zh",
         "role": "策划、编写、绘制与作曲",
         "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "id": "credits-en",
+        "role": "Design, code, art & music",
+        "name": "Egret Wing Studio AI (OpenAI Codex)"
       }
     ]
   },

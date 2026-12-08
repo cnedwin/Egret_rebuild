@@ -20,6 +20,30 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
                  align:'left'|'right'|'center'='left') {
     return game.text(words,{x,y,size,color,bold,align,retainLastText:true,layer:game.ui});
   }
+  /**
+   * Shows or parks a text. A text hidden by `visible` or by alpha 0 is not drawn, and is drawn only once shown, so its
+   * plate would stand empty for the first frames. A parked text is kept at scale 0: drawn, but taking no room.
+   */
+  function park(text:ReturnType<typeof label>,shown:boolean){
+    text.scaleX=text.scaleY=shown?1:0;
+  }
+  /**
+   * Whether a text's plate is up. A text is drawn a frame or more after its words change, so a plate raised with new
+   * words would stand empty until then: a plate goes up once its words are drawn. While it is up, changed words keep
+   * it up, the last words drawn standing until the new ones are; empty words take it down at once.
+   */
+  function plateFor(text:ReturnType<typeof label>){
+    let drawn='',asked='',up=false;
+    return (wanted:boolean)=>{
+      if(text.text!==asked){
+        const words=asked=text.text;
+        if(!words)drawn='';
+        else text.ready.then(()=>{if(text.text===words)drawn=words;}).catch(()=>{});
+      }
+      up=wanted && !!text.text && (up || drawn===text.text);
+      return up;
+    };
+  }
   panel(129,54,228,78);
   game.rect(19,54,5,78,gold,game.ui);
   const place=game.text('—',{x:34,y:21,size:43,color:gold,bold:true,retainLastText:true,layer:game.ui});
@@ -47,16 +71,22 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const finishPlate=panel(480,105,bannerWidth,61);
   const finishEdge=game.rect(480,135,bannerWidth,3,gold,game.ui);
   finishPlate.visible=finishEdge.visible=false;
-  const count=label('',480,143,64,gold,true,'center');
-  const track=label(wing.text('roadStamp'),480,21,18,cream,true,'center');
+  const count=label('',480,143,64,gold,true,'center'),countPlate=plateFor(count);
+  const track=label('',480,21,18,cream,true,'center');
   type Sprite=ReturnType<Play3DGame['sprite']>;
   const artNodes=new Map<string,Sprite>();
   let active=true;
-  function icon(id:string,x:number,y:number,size:number){
-    void game.image(picture(wing,id),{x,y,width:size,height:size,layer:game.ui}).then(s=>{
+  // The race scene awaits these before it starts, so no picture is still loading when Wing sets a scene up again.
+  // One that arrives for a HUD already disposed is removed rather than left over the next screen.
+  const loads:Promise<void>[]=[];
+  function load(url:string,x:number,y:number,size:number,keep:(s:Sprite)=>void){
+    loads.push(game.image(url,{x,y,width:size,height:size,layer:game.ui}).then(s=>{
       if(!active){s.parent?.removeChild(s);return;}
-      s.visible=false;artNodes.set(id,s);
-    }).catch(()=>{});
+      s.visible=false;keep(s);
+    }).catch(()=>{}));
+  }
+  function icon(id:string,x:number,y:number,size:number){
+    load(picture(wing,id),x,y,size,s=>artNodes.set(id,s));
   }
   for(const [key,x] of [['gas',540],['drift',773],['brake',895]] as const)icon('control-'+key,x,446,34);
   icon('control-empty',655,450,38);
@@ -85,12 +115,23 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const modePanel=panel(112,518,196,28);
   const mode=label('',108,505,18,pale,true,'center');
   const toolBox=panel(655,463,108,76), tool=label('',655,451,18,cream,true,'center');
-  const waterAlert=panel(480,56,310,38);
+  /**
+   * The size at which a name fits the item key: 108 units wide on a touch screen, between the gas and drift keys, and
+   * about 156 at a keyboard. A Chinese character is about one size wide, a Latin letter about 0.56 of one.
+   */
+  function fitted(words:string,size:number,room:number){
+    let units=0;
+    for(const ch of words)units+=/[⺀-鿿＀-￯]/.test(ch)?1:.56;
+    return Math.max(11,Math.min(size,Math.floor(room/Math.max(1,units))));
+  }
+  // English lines run longer than Chinese ones: their plates are wider.
+  const english=wing.language==='en';
+  const waterAlert=panel(480,56,english?356:310,38);
   const waterWarning=label(wing.text('shortGlide'),480,43,21,0xffa36f,true,'center');
-  waterAlert.visible=waterWarning.visible=false;
-  const effectPlate=panel(480,98,252,36);
+  waterAlert.visible=false;park(waterWarning,false);
+  const effectPlate=panel(480,98,english?300:252,36);
   effectPlate.alpha=.82;effectPlate.visible=false;
-  const effect=label('',480,82,25,gold,true,'center');
+  const effect=label('',480,82,25,gold,true,'center'),effectPlateUp=plateFor(effect);
   function hazardRow(){
     const bg=panel(0,0,285,31),edge=game.rect(0,0,5,31,0xff875c,game.ui);
     const caption=label('',0,0,18,cream,true);
@@ -104,9 +145,11 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     const w=[22,12,28,15][i],mark=game.rect(side<0?0:960,186+i*69,w,80,0x25263c,game.ui);
     mark.rotation=side*(i%2?7:-5);mark.visible=false;return mark;
   }));
-  const forkPanel=panel(480,44,314,38),fork=label('',480,31,21,cream,true,'center');
+  const forkPanel=panel(480,44,wing.language==='en'?352:314,38),fork=label('',480,31,21,cream,true,'center');
+  const forkPlate=plateFor(fork);
+  forkPanel.visible=false;park(fork,false);
   const noticePanel=panel(480,46,178,40),notice=label(wing.text('lastLap'),480,32,24,gold,true,'center');
-  noticePanel.alpha=.78;noticePanel.visible=notice.visible=false;
+  noticePanel.alpha=.78;noticePanel.visible=false;park(notice,false);
   let noticeLeft=0,landingLeft=0,seenLandings=session.race.cars[0].feature.landingCount;
   const lessonKeys={
     throttle:['teachGas','w','r2','pedalLaunchHint'],steer:['steerLeft','left','left','teachTurn'],
@@ -117,10 +160,10 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     if(!practiced.has(id)){practiced.add(id);wing.save.set('practiced-tools',[...practiced]);}
   }
   let lastLesson='',bar:ReturnType<typeof game.hints>;
-  const icons=new Map<string,Awaited<ReturnType<Play3DGame['image']>>>();
+  const icons=new Map<string,Sprite>();
   for(const row of session.data.items) {
     const asset=picture(wing,'item-'+row.art);
-    if(asset) void game.image(asset,{x:655,y:455,width:46,height:46,layer:game.ui}).then(icon=>{icon.visible=false;icons.set(row.id,icon);}).catch(()=>{});
+    if(asset) load(asset,655,455,46,s=>icons.set(row.id,s));
   }
   const rays=Array.from({length:14},(_,i)=>{
     const side=i%2===0?-1:1,y=107+Math.floor(i/2)*47;
@@ -147,10 +190,10 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     const fill=Math.max(0.015,Math.min(1,car.speedMps/car.top));
     gauge.scaleX=fill; gauge.x=31+75*fill;
     count.y=car.finishMs!==null?80:143;
-    finishPlate.visible=finishEdge.visible=car.finishMs!==null&&showingFinish;
     count.size=car.finishMs!==null?48:64;
     count.text=race.countdownS>0 ? String(Math.ceil(race.countdownS/0.5)) :
       car.finishMs !== null ? (showingFinish?wing.text('finish'):'') : race.elapsedS<0.65 ? wing.text('countdownGo') : '';
+    finishPlate.visible=finishEdge.visible=countPlate(car.finishMs!==null&&showingFinish);
     if(count.text && count.text!==shownCount) accent(count,1.2);
     shownCount=count.text;
     track.visible=race.elapsedS<3;
@@ -171,7 +214,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     icons.forEach((ico,id)=>ico.visible=driving&&id===row?.id);
     tool.visible=toolBox.visible=driving;tool.text=row?row[wing.language]:wing.text('emptyBox')+(touch?'':controls.pad?' [X]':' [E]');
     const hasIcon=heldIcon||(!row&&artNodes.has('control-empty'));
-    tool.y=hasIcon?476:451;tool.size=hasIcon?17:20;
+    tool.y=hasIcon?476:451;tool.size=fitted(tool.text,hasIcon?17:20,touch?106:150);
     for(const key of ['gas','brake','drift','empty','pause']){
       const image=artNodes.get('control-'+key);
       if(!image)continue;
@@ -190,15 +233,16 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     }
     const layout=featuresFor(session.course);
     const toFork=layout.branchStart-wrap(car.stationM,session.course.lengthM);
-    forkPanel.visible=fork.visible=car.finishMs===null && noticeLeft<=0 && toFork>0 &&
+    // The fork's words are kept up to date while hidden, so that they are drawn when the fork comes into view.
+    const n=reedBarriersAhead(session.course,race.brokenObstacles);
+    const route=session.course.track.shortcutName?.[wing.language];
+    const caption=route?wing.text(n?'cup.forkRisk':'cup.forkClear',{route,n}):wing.text(n?'reedRisk':'reedClear',{n});
+    fork.text=layout.branchSide<0?'◀  '+caption:caption+'  ▶';
+    const forkAhead=car.finishMs===null && noticeLeft<=0 && toFork>0 &&
       toFork<=clamp(car.speedMps*1.8,20,48) && !f.branch;
-    if(fork.visible){
-      const n=reedBarriersAhead(session.course,race.brokenObstacles);
-      const route=session.course.track.shortcutName?.[wing.language];
-      const caption=route?wing.text(n?'cup.forkRisk':'cup.forkClear',{route,n}):wing.text(n?'reedRisk':'reedClear',{n});
-      fork.text=layout.branchSide<0?'◀  '+caption:caption+'  ▶';
-      track.visible=false;
-    }
+    forkPanel.visible=forkPlate(forkAhead);
+    park(fork,forkPanel.visible);
+    if(forkAhead)track.visible=false;
     const show=raceShowcase(race,game.reducedMotion);
     rays.forEach((line,i)=>{
       line.visible=show.speedLines;
@@ -258,21 +302,24 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     for(const edge of inkEdges){
       edge.visible=driving&&seat?.inkS>0;edge.alpha=Math.min(.86,(seat?.inkS??0)*4);
     }
-    waterAlert.visible=waterWarning.visible=driving&&f.gliding&&landing?.kind==='water';
+    waterAlert.visible=driving&&f.gliding&&landing?.kind==='water';
+    park(waterWarning,waterAlert.visible);
     effect.text=!driving?'':seat && seat.spinS>0?wing.text('spinHit'):
       f.gliding||landingLeft>0?wing.text(f.gliding?'flightMetres':'landedMetres',{n:Math.floor(f.glideDistanceM)}):best?wing.text('surge',{n:best}):
       seat?.shieldS>0?wing.text('guardReady'):seat?.decoyS>0?wing.text('decoyReady'):seat?.boostS>0?wing.text('reedBoost'):
       f?.driftTier?wing.text('charge',{n:f.driftTier}):f?.stripBoostS>0?wing.text('tailwind'):'';
     const flightReadout=f.gliding||landingLeft>0;
-    effectPlate.x=effect.x=flightReadout?145:480;
-    effectPlate.y=flightReadout?411:98;
+    effectPlate.x=effect.x=flightReadout?(english?163:145):480;
+    // In flight the readout sits over the speed panel; on a touch screen above the left turn key, not over it.
+    effectPlate.y=flightReadout?(touch?345:411):98;
     effect.y=effectPlate.y-16;
-    effectPlate.visible=!!effect.text;
+    effectPlate.visible=effectPlateUp(true);
+    park(effect,effectPlate.visible);
     const cup=session.run&&session.data.cups.find(c=>c.id===session.run?.cupId);
     const round=cup?wing.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):'';
     const limit=race.countdownS>0?wing.text('race.limit',{s:race.limitS}):'';
     track.text=[session.course.track[wing.language],round,limit].filter(Boolean).join(' · ');
-    noticePanel.visible=notice.visible=noticeLeft>0;
+    noticePanel.visible=noticeLeft>0;park(notice,noticeLeft>0);
     noticeLeft=Math.max(0,noticeLeft-realDt);
     const ahead=sampleCourse(session.course,car.stationM+Math.max(7,car.speedMps*.65));
     const bend=Math.abs(ahead.curvature);
@@ -299,5 +346,5 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
       if(bar)bar.set(list);else bar=game.hints(list);
     }
   }
-  return {draw,learnedCast,lastLap(){noticeLeft=.8;},dispose(){active=false;bar?.dispose();}};
+  return {draw,learnedCast,ready:Promise.all(loads).then(()=>{}),lastLap(){noticeLeft=.8;},dispose(){active=false;bar?.dispose();}};
 }

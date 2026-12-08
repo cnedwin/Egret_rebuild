@@ -17,16 +17,6 @@
       "url": null
     },
     {
-      "id": "sfx-glide",
-      "label": "风穿翼肋",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-airflow"
-      ],
-      "url": null,
-      "prompt": "风穿翼肋"
-    },
-    {
       "id": "wheel-tally",
       "label": "自车双羽燕尾横签",
       "kind": "model3d",
@@ -323,22 +313,6 @@
       ],
       "url": null,
       "prompt": "冲线扬弦"
-    },
-    {
-      "id": "sfx-motor",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-motor"
-      ],
-      "url": null,
-      "prompt": "sfx-motor"
-    },
-    {
-      "id": "theme-bgm",
-      "label": "霞渡放鸢组曲",
-      "kind": "audio_bgm",
-      "url": null,
-      "prompt": "霞渡放鸢组曲"
     },
     {
       "id": "portrait-yan",
@@ -921,16 +895,16 @@
       "label": "绘图台",
       "kind": "sprite2d",
       "prompt": "墨青木桌、竹笔与金线地图册",
-      "url": "/games-live/kitewake/assets/back-atlas.png",
-      "file": "assets/back-atlas.png"
+      "url": "/games-live/kitewake/assets/back-atlas.jpg",
+      "file": "assets/back-atlas.jpg"
     },
     {
       "id": "back-ledger",
       "label": "渡口成绩册",
       "kind": "sprite2d",
       "prompt": "夕照窗格、油灯、绶带与赛会账册",
-      "url": "/games-live/kitewake/assets/back-ledger.png",
-      "file": "assets/back-ledger.png"
+      "url": "/games-live/kitewake/assets/back-ledger.jpg",
+      "file": "assets/back-ledger.jpg"
     },
     {
       "id": "stand-bank",
@@ -1331,16 +1305,6 @@
       "prompt": "夕照木刻纸印风格的小地图车头，透明底，清晰剪影。",
       "url": "/games-live/kitewake/assets/marker-kart.png",
       "file": "assets/marker-kart.png"
-    },
-    {
-      "id": "sfx-drift",
-      "label": "后轮侧滑",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-drift"
-      ],
-      "prompt": "后轮侧滑",
-      "url": null
     },
     {
       "id": "sfx-spray",

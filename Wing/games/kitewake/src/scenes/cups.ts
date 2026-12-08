@@ -1,4 +1,4 @@
-import { picture } from '../art.ts';
+import { picture, placePicture, screenSetup } from '../art.ts';
 import type { Play3DGame, Sprite } from '@egret/3d';
 import type { WingContext, WingUiRole } from '@egret/wing/runtime';
 import { session, selectedTrack, startNew, equipRibbon } from '../session.ts';
@@ -26,6 +26,7 @@ export function courseBackdrop(g:Play3DGame,w:Wing,kind:'atlas'|'ledger',opacity
       if(w.scenes.current!==scene||wash.parent!==g.ui)return;
       const image=await g.image(path,{x:480,y:270,width:960,height:540,layer:g.ui});
       if(w.scenes.current===scene&&wash.parent===g.ui){g.ui.setChildIndex(image,0);wash.alpha=opacity;}
+      else image.parent?.removeChild(image);
     }finally{lease.release();}
   }).catch(()=>{});
 }
@@ -46,6 +47,7 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('courses',{
     label:wing.text('grid.map'),pause:false,icon:'🗺',
     async setup(g,w){
+      const live=screenSetup(w);
       held=padButtons(g);ready=false;playMood(g,'shed');courseBackdrop(g,w,'atlas');
       const data=session.data,groups=data.cups.map(c=>({title:c[w.language],tracks:data.tracks.filter(t=>t.cupId===c.id)}));
       const singles=data.tracks.filter(t=>!data.cups.some(c=>c.id===t.cupId));
@@ -64,7 +66,7 @@ export function registerCups(wing:Wing) {
       const pictures=tracks.map(async(t,i)=>{
         const url=picture(w,'map-'+t.art);
         if(!url)return;
-        const s=await g.image(url,{x:245.5,y:213,width:413,height:232,layer:g.ui}).catch(()=>undefined);
+        const s=await placePicture(g,live,url,{x:245.5,y:213,width:413,height:232,layer:g.ui}).catch(()=>undefined);
         if(s){maps[i]=s;s.visible=i===index;s.name=t[w.language];}
       });
       const overlay=g.sprite(()=>{},g.ui);
@@ -184,7 +186,9 @@ export function registerCups(wing:Wing) {
       button(g,w,w.text('guide.awards'),254,489,145,'secondary',()=>void w.scenes.goto('awards'));
       const singleButton=button(g,w,'',465,489,242,'secondary',()=>launch('single'));
       const cupButton=button(g,w,'',768,489,325,'primary',()=>launch('cup'),68,22);
-      selectIndex(index);await Promise.all(pictures);selectIndex(index);ready=true;
+      selectIndex(index);await Promise.all(pictures);
+      if(!live())return;
+      selectIndex(index);ready=true;
     },
     update(_dt,g,w){
       if(!ready||g.asking)return;
@@ -204,6 +208,7 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('awards',{
     label:wing.text('ribbon.title'),pause:false,icon:'🎗',
     async setup(g,w){
+      const live=screenSetup(w);
       held=padButtons(g);courseBackdrop(g,w,'ledger');playMood(g,'pier');
       label(g,w.text('ribbon.title'),36,27,40,paper,true);
       label(g,w.text('ribbon.rules'),37,84,19,muted);
@@ -223,7 +228,7 @@ export function registerCups(wing:Wing) {
       navigateRibbon=(horizontal,vertical)=>focus(ribbonNeighbour(choices,selected,horizontal,vertical));
       const badges:Promise<unknown>[]=[];
       const badge=(id:string,x:number,y:number,size:number)=>{
-        badges.push(g.image(picture(w,id),{x,y,width:size,height:size,layer:g.ui}));
+        badges.push(placePicture(g,live,picture(w,id),{x,y,width:size,height:size,layer:g.ui}).catch(()=>undefined));
       };
       const columns=session.data.cups.flatMap(cup=>{
         const rewards=session.data.cupRewards.filter(r=>r.cupId===cup.id);
@@ -243,7 +248,9 @@ export function registerCups(wing:Wing) {
         badge(cup.crest,x+30,166,42);
         label(g,cup[w.language],x+59,148,24,gold,true);
         const completed=session.profile.results[cup.id];
-        if(completed)label(g,w.text('result.rank',{rank:completed.rank})+'  ·  '+w.text('cup.points',{n:completed.points}),x+204,152,17,muted);
+        // Right-aligned to the panel's edge, clear of a cup name as long as "Wind Relay Cup".
+        if(completed)g.text(w.text('result.rank',{rank:completed.rank})+'  ·  '+w.text('cup.points',{n:completed.points}),
+          {x:x+412,y:152,size:17,color:muted,align:'right',retainLastText:true});
         rewards.forEach((r,j)=>{
           const y=206+j*74,owned=session.profile.ribbons.includes(r.id);
           badge('swatch-'+r.art,x+27,y+23,43);
@@ -284,6 +291,7 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('podium',{
     label:wing.text('cup.podium'),pause:false,icon:'🪁',
     async setup(g,w){
+      const live=screenSetup(w);
       podiumMenu=undefined;
       const run=session.run,receipt=run?.receipt;
       const cup=run && session.data.cups.find(c=>c.id===run.cupId);
@@ -293,16 +301,18 @@ export function registerCups(wing:Wing) {
       playMood(g,receipt.won?'pier':'reprise');g.sfx.play(receipt.won?'silk-win':'silk-lose');
       const rows=standings(run),player=rows[receipt.rank-1];
       panel(g,0,0,960,540,0x112831);
+      // An English cup name runs to about x 250 at this size; the place and points start after it.
+      const english=w.language==='en';
       label(g,cup[w.language],28,19,28,gold,true);
-      label(g,w.text('result.rank',{rank:receipt.rank}),212,20,29,paper,true);
-      label(g,w.text('cup.points',{n:receipt.points}),395,25,20,muted);
+      label(g,w.text('result.rank',{rank:receipt.rank}),english?272:212,20,29,paper,true);
+      label(g,w.text('cup.points',{n:receipt.points}),english?412:395,25,20,muted);
       const image=(slot:string,x:number,y:number,width:number,height:number)=>{
         const url=picture(w,slot);
-        return url?g.image(url,{x,y,width,height,layer:g.ui}):undefined;
+        return url?placePicture(g,live,url,{x,y,width,height,layer:g.ui}).catch(()=>undefined):undefined;
       };
       const painting=picture(w,'back-podium');
-      if(painting)await g.image(painting,{x:265,y:208,width:482,height:271,layer:g.ui});
-      if(w.scenes.current!=='podium')return;
+      if(painting)await placePicture(g,live,painting,{x:265,y:208,width:482,height:271,layer:g.ui}).catch(()=>undefined);
+      if(!live())return;
       const portraits=rows.slice(0,3).map(async (row,i)=>{
         const x=[300,214,389][i],floor=[259,278,290][i],size=[94,79,74][i];
         const portrait=await image('portrait-'+session.data.drivers.find(d=>d.id===row.driverId)!.art,x,floor-size/2,size,size);
@@ -321,7 +331,7 @@ export function registerCups(wing:Wing) {
         label(g,r[w.language],311,357+j*26,17,paper);
       });
       const worn=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon);
-      if(worn)label(g,w.text('cup.tailChoice',{name:worn[w.language]}),28,438,17,gold);
+      if(worn)label(g,w.text('cup.wornRibbon',{name:worn[w.language]}),28,438,17,gold);
       panel(g,521,15,414,441,ink);
       label(g,w.text('cup.scores'),538,28,25,gold,true);
       rows.forEach((r,i)=>{
@@ -333,8 +343,11 @@ export function registerCups(wing:Wing) {
         label(g,name,630,y,21,paper,me);
         label(g,w.text('cup.points',{n:r.points}),840,y,19,me?gold:paper);
         if(tie){
+          // The rule that ordered two drivers on equal points: this row's value, then the row above it. The line stays
+          // inside the row's 44-unit band.
           const value=(n:number)=>tie.field==='totalMs'?raceClock(n):String(n);
-          label(g,w.text(tie.label)+'  '+value(tie.first)+' / '+value(tie.second),630,y+23,18,muted);
+          label(g,w.text('cup.tieNote',{rule:w.text(tie.label),mine:value(tie.second),above:value(tie.first)}),
+            630,y+21,w.language==='en'?14:15,muted);
         }
         portraits.push((async()=>{
           const face=await image('portrait-'+session.data.drivers.find(d=>d.id===r.driverId)!.art,596,y+13,40,40);
