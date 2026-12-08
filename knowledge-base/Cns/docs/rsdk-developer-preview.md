@@ -32,7 +32,7 @@ RSDK **1.0.4** 是独立版本的 SDK 和构建工具包，由三个平台专用
 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 已在公共 npm 提供。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
 - [GitHub Release rsdk-v1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4)：下载三个平台归档及 SHA256SUMS。
-- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.4` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.4` 安装启动工具。
+- 公共 npm 提供 1.0.4 后，运行 `npm install --save-exact @egret/rsdk@1.0.4` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.4` 安装启动工具。
 - GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.4` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.4` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：

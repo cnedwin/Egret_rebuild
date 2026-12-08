@@ -6,7 +6,7 @@
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
-从公共 npm 安装：
+发行页提供 CLI 归档和便携技能 ZIP。对应版本在注册表上可用后，可按以下命令安装。[Migrate 1.0.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
 
 ```sh
 npm install --save-exact @egret/migrate@1.0.3

@@ -95,7 +95,7 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从公共 npm（`@egret/migrate@1.0.3`）或 GitHub Packages（`@cnedwin/egret-migrate@1.0.3`）直接安装统一 CLI 与 AI 编码 Agent 技能包，并按需一键导出至 Codex、Claude Code 或 WorkBuddy 的技能目录：
+可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.3`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.3`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
 
 ```text
 npm install --save-exact @egret/migrate@1.0.3

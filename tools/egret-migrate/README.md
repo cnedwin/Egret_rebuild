@@ -95,7 +95,7 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Install the published unified CLI and AI coding-agent skill from the public npm registry (`@egret/migrate@1.0.3`) or GitHub Packages (`@cnedwin/egret-migrate@1.0.3`), then optionally export its built-in skill into your Codex, Claude Code or WorkBuddy skills folder:
+Use the CLI archive from the release page, or install `@egret/migrate@1.0.3` from public npm or `@cnedwin/egret-migrate@1.0.3` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
 
 ```text
 npm install --save-exact @egret/migrate@1.0.3
