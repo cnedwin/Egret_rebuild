@@ -42,7 +42,7 @@ const softwareRenderer=/swiftshader|basic render|warp|llvmpipe|software/i;
 export function recoveryGpuAcceleration(info){
   const gpu=info?.gpu,aux=gpu?.auxAttributes??{},status=gpu?.featureStatus??{},text=value=>typeof value==='string'?value:null;
   const row={glRenderer:text(aux.glRenderer),glImplementationParts:text(aux.glImplementationParts),webgl:text(status.webgl),webgpu:text(status.webgpu),gpuCompositing:text(status.gpu_compositing)};
-  const hardware=row.glRenderer!==null&&row.glImplementationParts!==null&&!softwareRenderer.test(row.glRenderer)&&!softwareRenderer.test(row.glImplementationParts)&&row.webgl==='enabled'&&row.webgpu==='enabled'&&row.gpuCompositing==='enabled';
+  const hardware=Boolean(row.glRenderer?.trim())&&Boolean(row.glImplementationParts?.trim())&&!softwareRenderer.test(row.glRenderer)&&!softwareRenderer.test(row.glImplementationParts)&&row.webgl==='enabled'&&row.webgpu==='enabled'&&row.gpuCompositing==='enabled';
   return {status:hardware?'HARDWARE':'NOT-HARDWARE',...row};
 }
 async function bounded(label,operation,deadline){const remaining=deadline-performance.now();assert.ok(remaining>0,'C collector deadline: '+label);let timer;const work=Promise.resolve().then(operation);try{return await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('C collector deadline: '+label)),remaining);})]);}finally{clearTimeout(timer);}}

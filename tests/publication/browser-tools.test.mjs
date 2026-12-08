@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   parseBrowserOptions,
   assertBrowserEnvironment,
@@ -848,6 +850,10 @@ test('a headless resource recovery run counts only a browser that reports its ha
     ['software compositing', recoverySystemInfo({ gpu_compositing: 'disabled_software' })],
     ['no renderer', recoverySystemInfo({}, { glRenderer: undefined })],
     ['no implementation', recoverySystemInfo({}, { glImplementationParts: undefined })],
+    ['empty renderer', recoverySystemInfo({}, { glRenderer: '' })],
+    ['blank renderer', recoverySystemInfo({}, { glRenderer: '  \t' })],
+    ['empty implementation', recoverySystemInfo({}, { glImplementationParts: '' })],
+    ['blank implementation', recoverySystemInfo({}, { glImplementationParts: '  \t' })],
     ['no GPU record', {}],
     ['no system information', undefined]
   ])
@@ -866,6 +872,31 @@ test('resource recovery stays headed unless EGRET_GATE_HEADLESS=1 asks for headl
     { EGRET_GATE_HEADLESS: '1', egret_gate_headless: '1' }
   ])
     assert.throws(() => recoveryHeadless(env), /EGRET_GATE_HEADLESS accepts only 1/, JSON.stringify(env));
+});
+test('the headless opt-in environment variable belongs only to the resource recovery suite', () => {
+  const script = fileURLToPath(new URL('../../tools/browser-verify.mjs', import.meta.url));
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) =>
+        !['EGRET_GATE_HEADLESS', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_TEST_CONTEXT'].includes(name.toUpperCase())
+    )
+  );
+  env.EGRET_GATE_HEADLESS = '0';
+  const run = suite =>
+    spawnSync(
+      process.execPath,
+      [script, '--suite', suite, '--playwright', 'relative-package', '--output', 'relative-output'],
+      { encoding: 'utf8', env, timeout: 10_000 }
+    );
+  const recovery = run('resource-recovery');
+  assert.ifError(recovery.error);
+  assert.equal(recovery.status, 1, recovery.stderr);
+  assert.match(recovery.stderr, /EGRET_GATE_HEADLESS accepts only 1/);
+  const shared = run('shared-webgpu');
+  assert.ifError(shared.error);
+  assert.equal(shared.status, 1, shared.stderr);
+  assert.match(shared.stderr, /Selected Windows x64|Absolute installed package and fresh output paths required/);
+  assert.doesNotMatch(shared.stderr, /EGRET_GATE_HEADLESS accepts only 1/);
 });
 function recoveryCompletionFixture(dir, { headless = false } = {}) {
   const pins = new Map(),
@@ -1311,6 +1342,11 @@ test('the headless opt-in completes only with a headless receipt that ran on the
       'GPU reading not derived from the browser report',
       s => (s.report.nativeSystemInfo.gpu.featureStatus.webgpu = 'disabled_off')
     );
+    refuse('blank renderer and implementation do not establish hardware', s => {
+      s.report.nativeSystemInfo.gpu.auxAttributes.glRenderer = '';
+      s.report.nativeSystemInfo.gpu.auxAttributes.glImplementationParts = '  ';
+      s.report.gpuAcceleration = recoveryGpuAcceleration(s.report.nativeSystemInfo);
+    });
     refuse('no browser system information', s => delete s.report.nativeSystemInfo);
     refuse('no GPU reading', s => delete s.report.gpuAcceleration);
   } finally {

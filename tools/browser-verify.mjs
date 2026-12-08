@@ -246,9 +246,9 @@ export function readCompletion(suite,output,stdout,{headless=false}={}){
 
 export function runBrowser(args){
  assertBrowserEnvironment(process.env);
- // Read here and again by the collector, which inherits the environment; only resource-recovery has a headed default.
- const headless=recoveryHeadless(process.env);
  const options=parseBrowserOptions(args);
+ // The resource-recovery collector inherits and checks the same environment.
+ const headless=options.suite==='resource-recovery'&&recoveryHeadless(process.env);
  if(!isAllowedNode(process.version)||process.execArgv.length||process.platform!==matrix.platform||process.arch!==matrix.architecture)throw Error('Selected Windows x64 / Node '+NODE_RULE+' without extra flags required; this is '+process.version);
  // .node-version stays the repository's default Node; the gate runs on any Node the minimum admits, and only
  // requires that default to be admitted too.
