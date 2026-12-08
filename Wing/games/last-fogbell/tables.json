@@ -1,0 +1,4332 @@
+{
+  "salvagers": {
+    "label": "打捞者",
+    "rows": [
+      {
+        "id": "foldlamp",
+        "zh": "折灯",
+        "en": "Foldlamp",
+        "hp": 100,
+        "walk": 4.2,
+        "crouch": 1.8,
+        "accel": 18,
+        "brake": 24,
+        "radius": 0.36,
+        "roll": 2.7,
+        "rollSeconds": 0.42,
+        "rollCooldown": 2.8,
+        "immuneStart": 0.08,
+        "immuneEnd": 0.28,
+        "lightRange": 18,
+        "lightAngle": 36,
+        "cols": 4,
+        "rows": 3,
+        "capacity": 8000,
+        "interactRange": 1.7,
+        "stepMeters": 1.4,
+        "stepNoise": 9,
+        "crouchNoise": 3,
+        "rollNoise": 11,
+        "supply": 24,
+        "reserveLimit": 72,
+        "cardArt": "portrait-foldlamp",
+        "model": "salvager-foldlamp"
+      }
+    ]
+  },
+  "maps": {
+    "label": "城区",
+    "rows": [
+      {
+        "id": "quay",
+        "zh": "刻潮栈桥",
+        "en": "Tidecut Quay",
+        "seconds": 540,
+        "spawn": {
+          "x": 0,
+          "z": 6
+        },
+        "bounds": {
+          "left": -41,
+          "right": 199,
+          "top": -134,
+          "bottom": 58
+        },
+        "walls": [
+          {
+            "id": "scale",
+            "kind": "scale",
+            "x": -10,
+            "z": 1.5,
+            "w": 7,
+            "d": 9
+          },
+          {
+            "id": "ticket",
+            "kind": "ticket",
+            "x": 12,
+            "z": -15,
+            "w": 6,
+            "d": 8
+          },
+          {
+            "id": "bridge",
+            "kind": "spool",
+            "x": 7,
+            "z": -6,
+            "w": 2.1,
+            "d": 2.1
+          },
+          {
+            "id": "berth",
+            "kind": "berth",
+            "x": 24,
+            "z": 5,
+            "w": 7,
+            "d": 6
+          },
+          {
+            "id": "north",
+            "kind": "wall",
+            "x": -13,
+            "z": -25,
+            "w": 12,
+            "d": 2
+          },
+          {
+            "id": "tower",
+            "kind": "tower",
+            "x": 2,
+            "z": -29,
+            "w": 5,
+            "d": 5
+          },
+          {
+            "id": "coil",
+            "kind": "spool",
+            "x": -17,
+            "z": 9,
+            "w": 2.4,
+            "d": 2.4
+          },
+          {
+            "id": "west-store",
+            "kind": "shed",
+            "x": 9,
+            "z": -59.75,
+            "w": 15,
+            "d": 7.5
+          },
+          {
+            "id": "north-store",
+            "kind": "shed",
+            "x": 42,
+            "z": -68,
+            "w": 31,
+            "d": 21
+          },
+          {
+            "id": "ticket-house",
+            "kind": "ticket",
+            "x": 60,
+            "z": -8,
+            "w": 10,
+            "d": 8
+          },
+          {
+            "id": "tide-scale",
+            "kind": "gauge",
+            "x": 91,
+            "z": -64,
+            "w": 6,
+            "d": 13
+          },
+          {
+            "id": "mid-yard",
+            "kind": "shed",
+            "x": 80,
+            "z": -35,
+            "w": 23,
+            "d": 19
+          },
+          {
+            "id": "bond-yard",
+            "kind": "shed",
+            "x": 114.5,
+            "z": -35,
+            "w": 17,
+            "d": 17
+          },
+          {
+            "id": "slip-works",
+            "kind": "shed",
+            "x": 121,
+            "z": -71,
+            "w": 29,
+            "d": 14
+          },
+          {
+            "id": "old-berth",
+            "kind": "berth",
+            "x": 152,
+            "z": -89,
+            "w": 11,
+            "d": 8
+          },
+          {
+            "id": "west-floodwall",
+            "kind": "wall",
+            "x": -8,
+            "z": -69,
+            "w": 2,
+            "d": 31
+          },
+          {
+            "id": "rail-west",
+            "kind": "wall",
+            "x": 44,
+            "z": -50,
+            "w": 24,
+            "d": 1.2
+          },
+          {
+            "id": "rail-east",
+            "kind": "wall",
+            "x": 82,
+            "z": -83,
+            "w": 20,
+            "d": 1.2
+          },
+          {
+            "id": "yard-rail",
+            "kind": "wall",
+            "x": 138,
+            "z": -50,
+            "w": 1.2,
+            "d": 13
+          },
+          {
+            "id": "bond-annex",
+            "kind": "shed",
+            "x": 134,
+            "z": -35,
+            "w": 8,
+            "d": 17
+          },
+          {
+            "id": "west-shed",
+            "kind": "shed",
+            "x": 9,
+            "z": -42,
+            "w": 15,
+            "d": 11
+          }
+        ],
+        "crates": [
+          {
+            "id": "scale-drawer",
+            "kind": "drawer",
+            "x": 2,
+            "z": 2,
+            "guaranteed": [
+              "teeth",
+              "wrap"
+            ]
+          },
+          {
+            "id": "lane-locker",
+            "kind": "locker",
+            "x": 4,
+            "z": -10,
+            "guaranteed": []
+          },
+          {
+            "id": "east-husk",
+            "kind": "husk",
+            "x": 17,
+            "z": -3,
+            "guaranteed": []
+          },
+          {
+            "id": "north-drawer",
+            "kind": "drawer",
+            "x": -5,
+            "z": -19,
+            "guaranteed": [
+              "teeth",
+              "teeth",
+              "spring"
+            ]
+          },
+          {
+            "id": "yard-locker",
+            "kind": "locker",
+            "x": 22,
+            "z": -22,
+            "guaranteed": [
+              "key"
+            ]
+          },
+          {
+            "id": "salt-drawer",
+            "kind": "drawer",
+            "x": -19,
+            "z": 3,
+            "guaranteed": []
+          },
+          {
+            "id": "tally-vault",
+            "kind": "strongbox",
+            "x": 4,
+            "z": -4,
+            "guaranteed": [
+              "lens"
+            ]
+          },
+          {
+            "id": "ticket-drawer",
+            "kind": "drawer",
+            "x": 57,
+            "z": -15,
+            "guaranteed": []
+          },
+          {
+            "id": "ticket-husk",
+            "kind": "husk",
+            "x": 62,
+            "z": -3,
+            "guaranteed": []
+          },
+          {
+            "id": "ticket-vault",
+            "kind": "strongbox",
+            "x": 66,
+            "z": -7,
+            "guaranteed": [
+              "cell"
+            ]
+          },
+          {
+            "id": "bridge-drawer",
+            "kind": "drawer",
+            "x": 95,
+            "z": -62,
+            "guaranteed": []
+          },
+          {
+            "id": "bridge-drawer-north",
+            "kind": "drawer",
+            "x": 94,
+            "z": -77,
+            "guaranteed": []
+          },
+          {
+            "id": "bridge-husk",
+            "kind": "husk",
+            "x": 86,
+            "z": -58,
+            "guaranteed": []
+          },
+          {
+            "id": "bridge-locker",
+            "kind": "locker",
+            "x": 93,
+            "z": -54,
+            "guaranteed": []
+          },
+          {
+            "id": "berth-drawer",
+            "kind": "drawer",
+            "x": 145,
+            "z": -86,
+            "guaranteed": []
+          },
+          {
+            "id": "berth-drawer-east",
+            "kind": "drawer",
+            "x": 160,
+            "z": -90,
+            "guaranteed": []
+          },
+          {
+            "id": "berth-husk",
+            "kind": "husk",
+            "x": 150,
+            "z": -82,
+            "guaranteed": []
+          },
+          {
+            "id": "berth-locker",
+            "kind": "locker",
+            "x": 145,
+            "z": -96,
+            "guaranteed": []
+          },
+          {
+            "id": "berth-locker-east",
+            "kind": "locker",
+            "x": 162,
+            "z": -84,
+            "guaranteed": []
+          },
+          {
+            "id": "bridge-vault",
+            "kind": "strongbox",
+            "x": 97,
+            "z": -67,
+            "guaranteed": [
+              "lens"
+            ]
+          }
+        ],
+        "patrols": [
+          {
+            "id": "ticker-1",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 6,
+                "z": -4
+              },
+              {
+                "x": 4,
+                "z": -4
+              },
+              {
+                "x": 4,
+                "z": 0
+              },
+              {
+                "x": 9,
+                "z": 0
+              }
+            ]
+          },
+          {
+            "id": "ticker-2",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": -18,
+                "z": -20
+              },
+              {
+                "x": -22,
+                "z": -10
+              },
+              {
+                "x": -17,
+                "z": -9
+              },
+              {
+                "x": -15,
+                "z": -18
+              }
+            ]
+          },
+          {
+            "id": "ticker-3",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 22,
+                "z": -22
+              },
+              {
+                "x": 27,
+                "z": -18
+              },
+              {
+                "x": 28,
+                "z": -26
+              },
+              {
+                "x": 20,
+                "z": -27
+              }
+            ]
+          },
+          {
+            "id": "ticker-4",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 11,
+                "z": -29
+              },
+              {
+                "x": 17,
+                "z": -26
+              },
+              {
+                "x": 16,
+                "z": -21
+              },
+              {
+                "x": 9,
+                "z": -24
+              }
+            ]
+          },
+          {
+            "id": "cup-1",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 33,
+                "z": -18
+              },
+              {
+                "x": 42,
+                "z": -19
+              },
+              {
+                "x": 33,
+                "z": -28
+              },
+              {
+                "x": 28,
+                "z": -22
+              }
+            ]
+          },
+          {
+            "id": "cup-2",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 95,
+                "z": -44
+              },
+              {
+                "x": 96,
+                "z": -57
+              },
+              {
+                "x": 102,
+                "z": -55
+              },
+              {
+                "x": 105,
+                "z": -49
+              }
+            ]
+          },
+          {
+            "id": "quill-1",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 128,
+                "z": -63
+              },
+              {
+                "x": 140,
+                "z": -64
+              },
+              {
+                "x": 145,
+                "z": -76
+              },
+              {
+                "x": 135,
+                "z": -81
+              }
+            ]
+          },
+          {
+            "id": "mite-1",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 53,
+                "z": -87
+              },
+              {
+                "x": 60,
+                "z": -86
+              },
+              {
+                "x": 58,
+                "z": -94
+              }
+            ]
+          },
+          {
+            "id": "mite-2",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 54,
+                "z": -88
+              },
+              {
+                "x": 61,
+                "z": -87
+              },
+              {
+                "x": 59,
+                "z": -95
+              }
+            ]
+          },
+          {
+            "id": "mite-3",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 145,
+                "z": -26
+              },
+              {
+                "x": 150,
+                "z": -21
+              },
+              {
+                "x": 155,
+                "z": -28
+              }
+            ]
+          },
+          {
+            "id": "mite-4",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 146,
+                "z": -27
+              },
+              {
+                "x": 151,
+                "z": -22
+              },
+              {
+                "x": 156,
+                "z": -29
+              }
+            ]
+          }
+        ],
+        "sideDoors": [
+          {
+            "x": 4,
+            "z": -7
+          },
+          {
+            "x": 3,
+            "z": 6
+          },
+          {
+            "x": 35,
+            "z": -22
+          },
+          {
+            "x": 66,
+            "z": -47
+          },
+          {
+            "x": 100,
+            "z": -45
+          },
+          {
+            "x": 126,
+            "z": -47
+          },
+          {
+            "x": 142,
+            "z": -72
+          },
+          {
+            "x": 76,
+            "z": -85
+          },
+          {
+            "x": 42,
+            "z": -80
+          },
+          {
+            "x": 20,
+            "z": -51
+          },
+          {
+            "x": 126,
+            "z": -35
+          }
+        ],
+        "streets": [
+          [
+            {
+              "x": -2,
+              "z": -18
+            },
+            {
+              "x": 3,
+              "z": -21
+            },
+            {
+              "x": 19,
+              "z": -21
+            },
+            {
+              "x": 29,
+              "z": -18
+            },
+            {
+              "x": 62,
+              "z": -18
+            },
+            {
+              "x": 62,
+              "z": -51
+            },
+            {
+              "x": 96,
+              "z": -51
+            },
+            {
+              "x": 96,
+              "z": -86
+            },
+            {
+              "x": 62,
+              "z": -86
+            },
+            {
+              "x": 20,
+              "z": -86
+            },
+            {
+              "x": 20,
+              "z": -51
+            },
+            {
+              "x": -2,
+              "z": -51
+            },
+            {
+              "x": -2,
+              "z": -18
+            }
+          ],
+          [
+            {
+              "x": 62,
+              "z": -18
+            },
+            {
+              "x": 113,
+              "z": -18
+            },
+            {
+              "x": 151,
+              "z": -18
+            },
+            {
+              "x": 151,
+              "z": -81
+            },
+            {
+              "x": 96,
+              "z": -86
+            },
+            {
+              "x": 96,
+              "z": -51
+            },
+            {
+              "x": 62,
+              "z": -51
+            },
+            {
+              "x": 62,
+              "z": -18
+            }
+          ]
+        ],
+        "requireUpgrade": "",
+        "requireWin": "",
+        "berthWatch": {
+          "guard": "cup-2",
+          "exit": "q1",
+          "lead": 82,
+          "route": [
+            {
+              "x": 9,
+              "z": -22
+            },
+            {
+              "x": 12,
+              "z": -24
+            },
+            {
+              "x": 15,
+              "z": -22
+            },
+            {
+              "x": 10,
+              "z": -21
+            }
+          ]
+        },
+        "lamps": [
+          [
+            -6.85,
+            4.8,
+            0
+          ],
+          [
+            9.6,
+            -11.6,
+            180
+          ],
+          [
+            -17.5,
+            -23.9,
+            0
+          ],
+          [
+            20.8,
+            7.2,
+            0
+          ],
+          [
+            -2.48,
+            -20.1,
+            0
+          ],
+          [
+            6.9,
+            -6.05,
+            0
+          ],
+          [
+            62,
+            -88,
+            0
+          ],
+          [
+            135,
+            -60,
+            180
+          ],
+          [
+            112,
+            -13,
+            0
+          ],
+          [
+            63,
+            -48,
+            0
+          ],
+          [
+            94,
+            -65,
+            0
+          ],
+          [
+            151,
+            -82,
+            180
+          ],
+          [
+            38,
+            -18,
+            0
+          ]
+        ],
+        "clockWindow": {
+          "label": 223,
+          "x": 222,
+          "y": 178
+        },
+        "cardArt": "map-quay",
+        "model": "ground-quay"
+      },
+      {
+        "id": "arcade",
+        "zh": "折针廊市",
+        "en": "Bentneedle Arcade",
+        "seconds": 630,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "bounds": {
+          "left": -34.32,
+          "right": 229.68,
+          "top": -186.96,
+          "bottom": 41.04
+        },
+        "walls": [
+          {
+            "id": "cloth",
+            "kind": "cloth",
+            "x": 21.12,
+            "z": -22.8,
+            "w": 21.12,
+            "d": 11.4
+          },
+          {
+            "id": "arcade",
+            "kind": "arcade",
+            "x": 95.04,
+            "z": -45.6,
+            "w": 21.12,
+            "d": 11.4
+          },
+          {
+            "id": "sign",
+            "kind": "sign",
+            "x": 139.92,
+            "z": -100.32,
+            "w": 21.12,
+            "d": 11.4
+          },
+          {
+            "id": "tax",
+            "kind": "tax",
+            "x": 176.88,
+            "z": -145.92,
+            "w": 21.12,
+            "d": 11.4
+          },
+          {
+            "id": "bell",
+            "kind": "tower",
+            "x": 66,
+            "z": -134.52,
+            "w": 10.56,
+            "d": 9.12
+          },
+          {
+            "id": "mid-stall",
+            "kind": "wall",
+            "x": 68.64,
+            "z": -66.12,
+            "w": 34.32,
+            "d": 4.56
+          },
+          {
+            "id": "side-stall",
+            "kind": "wall",
+            "x": 68.64,
+            "z": -22.8,
+            "w": 34.32,
+            "d": 4.56
+          },
+          {
+            "id": "toll-screen",
+            "kind": "wall",
+            "x": 161.04,
+            "z": -127.68,
+            "w": 5.28,
+            "d": 15.96
+          },
+          {
+            "id": "awning-0",
+            "kind": "cloth",
+            "x": 42.24,
+            "z": -104.88,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-1",
+            "kind": "sign",
+            "x": 68.64,
+            "z": -100.32,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-2",
+            "kind": "cloth",
+            "x": 118.8,
+            "z": -100.32,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-3",
+            "kind": "sign",
+            "x": 50.16,
+            "z": -57,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-4",
+            "kind": "cloth",
+            "x": 129.36,
+            "z": -59.28,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-5",
+            "kind": "sign",
+            "x": 150.48,
+            "z": -57,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-6",
+            "kind": "cloth",
+            "x": 42.24,
+            "z": -13.68,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-7",
+            "kind": "sign",
+            "x": 110.88,
+            "z": -15.96,
+            "w": 13.2,
+            "d": 6.84
+          },
+          {
+            "id": "awning-8",
+            "kind": "cloth",
+            "x": 161.04,
+            "z": -22.8,
+            "w": 13.2,
+            "d": 6.84
+          }
+        ],
+        "crates": [
+          {
+            "id": "cloth-locker",
+            "kind": "locker",
+            "x": 7.92,
+            "z": -18.24,
+            "guaranteed": [
+              "plate"
+            ]
+          },
+          {
+            "id": "cloth-drawer",
+            "kind": "drawer",
+            "x": 31.68,
+            "z": -13.68,
+            "guaranteed": []
+          },
+          {
+            "id": "cloth-husk",
+            "kind": "husk",
+            "x": 10.56,
+            "z": -31.92,
+            "guaranteed": []
+          },
+          {
+            "id": "cloth-box",
+            "kind": "strongbox",
+            "x": 34.32,
+            "z": -25.08,
+            "guaranteed": []
+          },
+          {
+            "id": "cloth-tools",
+            "kind": "locker",
+            "x": 23.76,
+            "z": -13.68,
+            "guaranteed": []
+          },
+          {
+            "id": "arcade-locker",
+            "kind": "locker",
+            "x": 81.84,
+            "z": -41.04,
+            "guaranteed": [
+              "key"
+            ]
+          },
+          {
+            "id": "arcade-drawer",
+            "kind": "drawer",
+            "x": 105.6,
+            "z": -36.48,
+            "guaranteed": []
+          },
+          {
+            "id": "arcade-husk",
+            "kind": "husk",
+            "x": 84.48,
+            "z": -54.72,
+            "guaranteed": []
+          },
+          {
+            "id": "arcade-box",
+            "kind": "strongbox",
+            "x": 108.24,
+            "z": -47.88,
+            "guaranteed": []
+          },
+          {
+            "id": "arcade-tools",
+            "kind": "locker",
+            "x": 97.68,
+            "z": -36.48,
+            "guaranteed": []
+          },
+          {
+            "id": "sign-locker",
+            "kind": "locker",
+            "x": 126.72,
+            "z": -95.76,
+            "guaranteed": []
+          },
+          {
+            "id": "sign-drawer",
+            "kind": "drawer",
+            "x": 150.48,
+            "z": -91.2,
+            "guaranteed": []
+          },
+          {
+            "id": "sign-husk",
+            "kind": "husk",
+            "x": 129.36,
+            "z": -109.44,
+            "guaranteed": []
+          },
+          {
+            "id": "sign-box",
+            "kind": "strongbox",
+            "x": 153.12,
+            "z": -102.6,
+            "guaranteed": [
+              "lens"
+            ]
+          },
+          {
+            "id": "sign-tools",
+            "kind": "locker",
+            "x": 142.56,
+            "z": -91.2,
+            "guaranteed": []
+          },
+          {
+            "id": "tax-locker",
+            "kind": "locker",
+            "x": 163.68,
+            "z": -141.36,
+            "guaranteed": []
+          },
+          {
+            "id": "tax-drawer",
+            "kind": "drawer",
+            "x": 187.44,
+            "z": -136.8,
+            "guaranteed": []
+          },
+          {
+            "id": "tax-husk",
+            "kind": "husk",
+            "x": 166.32,
+            "z": -155.04,
+            "guaranteed": []
+          },
+          {
+            "id": "tax-box",
+            "kind": "strongbox",
+            "x": 190.08,
+            "z": -148.2,
+            "guaranteed": []
+          },
+          {
+            "id": "tax-tools",
+            "kind": "locker",
+            "x": 179.52,
+            "z": -136.8,
+            "guaranteed": []
+          }
+        ],
+        "patrols": [
+          {
+            "id": "ticker-1",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 34.32,
+                "z": -41.04
+              },
+              {
+                "x": 42.24,
+                "z": -50.16
+              },
+              {
+                "x": 50.16,
+                "z": -45.6
+              },
+              {
+                "x": 42.24,
+                "z": -38.76
+              }
+            ]
+          },
+          {
+            "id": "ticker-2",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 100.32,
+                "z": -75.24
+              },
+              {
+                "x": 108.24,
+                "z": -84.36
+              },
+              {
+                "x": 116.16,
+                "z": -79.8
+              },
+              {
+                "x": 108.24,
+                "z": -72.96
+              }
+            ]
+          },
+          {
+            "id": "ticker-3",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 179.52,
+                "z": -84.36
+              },
+              {
+                "x": 187.44,
+                "z": -93.48
+              },
+              {
+                "x": 195.36,
+                "z": -88.92
+              },
+              {
+                "x": 187.44,
+                "z": -82.08
+              }
+            ]
+          },
+          {
+            "id": "ticker-4",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 168.96,
+                "z": -152.76
+              },
+              {
+                "x": 176.88,
+                "z": -161.88
+              },
+              {
+                "x": 184.8,
+                "z": -157.32
+              },
+              {
+                "x": 176.88,
+                "z": -152.48
+              }
+            ]
+          },
+          {
+            "id": "cup-1",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 116.16,
+                "z": -54.72
+              },
+              {
+                "x": 124.08,
+                "z": -63.84
+              },
+              {
+                "x": 132,
+                "z": -64.28
+              },
+              {
+                "x": 124.08,
+                "z": -52.44
+              }
+            ]
+          },
+          {
+            "id": "cup-2",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 155.76,
+                "z": -109.44
+              },
+              {
+                "x": 163.68,
+                "z": -118.56
+              },
+              {
+                "x": 171.6,
+                "z": -114
+              },
+              {
+                "x": 163.68,
+                "z": -107.16
+              }
+            ]
+          },
+          {
+            "id": "quill-1",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 102.96,
+                "z": -107.16
+              },
+              {
+                "x": 110.88,
+                "z": -116.28
+              },
+              {
+                "x": 118.8,
+                "z": -111.72
+              },
+              {
+                "x": 110.88,
+                "z": -104.88
+              }
+            ]
+          },
+          {
+            "id": "quill-2",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 187.44,
+                "z": -118.56
+              },
+              {
+                "x": 195.36,
+                "z": -127.68
+              },
+              {
+                "x": 203.28,
+                "z": -123.12
+              },
+              {
+                "x": 195.36,
+                "z": -116.28
+              }
+            ]
+          },
+          {
+            "id": "quill-3",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 34,
+                "z": -25
+              },
+              {
+                "x": 34,
+                "z": -10
+              },
+              {
+                "x": 23,
+                "z": -13
+              },
+              {
+                "x": 10,
+                "z": -15
+              }
+            ]
+          },
+          {
+            "id": "mantle-1",
+            "kind": "mantle",
+            "route": [
+              {
+                "x": 11,
+                "z": -14
+              },
+              {
+                "x": 8,
+                "z": -17
+              },
+              {
+                "x": 5,
+                "z": -22
+              },
+              {
+                "x": 9,
+                "z": -21
+              }
+            ]
+          },
+          {
+            "id": "mite-1",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 102.96,
+                "z": -31.92
+              },
+              {
+                "x": 110.88,
+                "z": -41.04
+              },
+              {
+                "x": 118.8,
+                "z": -36.48
+              },
+              {
+                "x": 110.88,
+                "z": -29.64
+              }
+            ]
+          },
+          {
+            "id": "mite-2",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 105.6,
+                "z": -34.2
+              },
+              {
+                "x": 113.52,
+                "z": -43.32
+              },
+              {
+                "x": 121.44,
+                "z": -38.76
+              },
+              {
+                "x": 113.52,
+                "z": -31.92
+              }
+            ]
+          },
+          {
+            "id": "mite-3",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 110.88,
+                "z": -36.48
+              },
+              {
+                "x": 118.8,
+                "z": -45.6
+              },
+              {
+                "x": 126.72,
+                "z": -41.04
+              },
+              {
+                "x": 118.8,
+                "z": -34.2
+              }
+            ]
+          },
+          {
+            "id": "mite-4",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 168.96,
+                "z": -100.32
+              },
+              {
+                "x": 176.88,
+                "z": -109.44
+              },
+              {
+                "x": 184.8,
+                "z": -104.88
+              },
+              {
+                "x": 176.88,
+                "z": -98.04
+              }
+            ]
+          },
+          {
+            "id": "mite-5",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 171.6,
+                "z": -98.04
+              },
+              {
+                "x": 179.52,
+                "z": -107.16
+              },
+              {
+                "x": 187.44,
+                "z": -102.6
+              },
+              {
+                "x": 179.52,
+                "z": -95.76
+              }
+            ]
+          },
+          {
+            "id": "mite-6",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 176.88,
+                "z": -100.32
+              },
+              {
+                "x": 184.8,
+                "z": -109.44
+              },
+              {
+                "x": 192.72,
+                "z": -104.88
+              },
+              {
+                "x": 184.8,
+                "z": -98.04
+              }
+            ]
+          }
+        ],
+        "sideDoors": [
+          {
+            "x": 34.32,
+            "z": -29.64
+          },
+          {
+            "x": 92.4,
+            "z": -36.48
+          },
+          {
+            "x": 108.24,
+            "z": -52.44
+          },
+          {
+            "x": 158.4,
+            "z": -109.44
+          },
+          {
+            "x": 171.6,
+            "z": -125.4
+          },
+          {
+            "x": 190.08,
+            "z": -139.08
+          }
+        ],
+        "streets": [
+          [
+            {
+              "x": 0,
+              "z": 0
+            },
+            {
+              "x": 9.56,
+              "z": -20.52
+            },
+            {
+              "x": 10.56,
+              "z": -91.2
+            },
+            {
+              "x": 10.56,
+              "z": -143.64
+            },
+            {
+              "x": 108.24,
+              "z": -143.64
+            },
+            {
+              "x": 108.24,
+              "z": -134.52
+            },
+            {
+              "x": 190.08,
+              "z": -134.52
+            },
+            {
+              "x": 190.08,
+              "z": -143.64
+            },
+            {
+              "x": 190.08,
+              "z": -111.72
+            },
+            {
+              "x": 190.08,
+              "z": -2.28
+            },
+            {
+              "x": 134.64,
+              "z": -2.28
+            },
+            {
+              "x": 0,
+              "z": 0
+            }
+          ],
+          [
+            {
+              "x": 10.56,
+              "z": -84.36
+            },
+            {
+              "x": 100.32,
+              "z": -84.36
+            },
+            {
+              "x": 190.08,
+              "z": -84.36
+            }
+          ],
+          [
+            {
+              "x": 10.56,
+              "z": -36.48
+            },
+            {
+              "x": 110.88,
+              "z": -36.48
+            },
+            {
+              "x": 190.08,
+              "z": -36.48
+            }
+          ],
+          [
+            {
+              "x": 10.56,
+              "z": -116.28
+            },
+            {
+              "x": 108.24,
+              "z": -116.28
+            },
+            {
+              "x": 190.08,
+              "z": -116.28
+            }
+          ]
+        ],
+        "requireUpgrade": "bench1",
+        "requireWin": "quay",
+        "clockWindow": {
+          "label": 433,
+          "x": 441,
+          "y": 277
+        },
+        "cardArt": "map-arcade",
+        "model": "ground-arcade"
+      },
+      {
+        "id": "foundry",
+        "zh": "悬摆炉庭",
+        "en": "Pendulum Foundry",
+        "seconds": 720,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "bounds": {
+          "left": -43.2,
+          "right": 244.8,
+          "top": -209.16,
+          "bottom": 42.84
+        },
+        "walls": [
+          {
+            "id": "coal",
+            "kind": "coal",
+            "x": 23.04,
+            "z": -35.28,
+            "w": 23.04,
+            "d": 12.6
+          },
+          {
+            "id": "hoist",
+            "kind": "hoist",
+            "x": 80.64,
+            "z": -90.72,
+            "w": 23.04,
+            "d": 12.6
+          },
+          {
+            "id": "gauge",
+            "kind": "measure",
+            "x": 146.88,
+            "z": -55.44,
+            "w": 23.04,
+            "d": 12.6
+          },
+          {
+            "id": "cradle",
+            "kind": "cradle",
+            "x": 161.28,
+            "z": -143.64,
+            "w": 23.04,
+            "d": 12.6
+          },
+          {
+            "id": "bell",
+            "kind": "tower",
+            "x": 66.24,
+            "z": -151.2,
+            "w": 11.52,
+            "d": 10.08
+          },
+          {
+            "id": "mid-stall",
+            "kind": "wall",
+            "x": 69.12,
+            "z": -75.6,
+            "w": 37.44,
+            "d": 5.04
+          },
+          {
+            "id": "side-stall",
+            "kind": "wall",
+            "x": 69.12,
+            "z": -27.72,
+            "w": 37.44,
+            "d": 5.04
+          },
+          {
+            "id": "toll-screen",
+            "kind": "wall",
+            "x": 169.92,
+            "z": -143.64,
+            "w": 5.76,
+            "d": 17.64
+          }
+        ],
+        "crates": [
+          {
+            "id": "coal-locker",
+            "kind": "locker",
+            "x": 8.64,
+            "z": -30.24,
+            "guaranteed": [
+              "plate"
+            ]
+          },
+          {
+            "id": "coal-drawer",
+            "kind": "drawer",
+            "x": 34.56,
+            "z": -25.2,
+            "guaranteed": [
+              "teeth",
+              "wrap"
+            ]
+          },
+          {
+            "id": "coal-husk",
+            "kind": "husk",
+            "x": 11.52,
+            "z": -45.36,
+            "guaranteed": []
+          },
+          {
+            "id": "coal-box",
+            "kind": "strongbox",
+            "x": 37.44,
+            "z": -37.8,
+            "guaranteed": []
+          },
+          {
+            "id": "coal-tools",
+            "kind": "drawer",
+            "x": 25.92,
+            "z": -25.2,
+            "guaranteed": []
+          },
+          {
+            "id": "hoist-locker",
+            "kind": "locker",
+            "x": 66.24,
+            "z": -85.68,
+            "guaranteed": [
+              "key"
+            ]
+          },
+          {
+            "id": "hoist-drawer",
+            "kind": "drawer",
+            "x": 92.16,
+            "z": -80.64,
+            "guaranteed": []
+          },
+          {
+            "id": "hoist-husk",
+            "kind": "husk",
+            "x": 69.12,
+            "z": -100.8,
+            "guaranteed": []
+          },
+          {
+            "id": "hoist-box",
+            "kind": "strongbox",
+            "x": 95.04,
+            "z": -93.24,
+            "guaranteed": []
+          },
+          {
+            "id": "hoist-tools",
+            "kind": "drawer",
+            "x": 83.52,
+            "z": -80.64,
+            "guaranteed": []
+          },
+          {
+            "id": "gauge-locker",
+            "kind": "locker",
+            "x": 132.48,
+            "z": -50.4,
+            "guaranteed": []
+          },
+          {
+            "id": "gauge-drawer",
+            "kind": "drawer",
+            "x": 158.4,
+            "z": -45.36,
+            "guaranteed": []
+          },
+          {
+            "id": "gauge-husk",
+            "kind": "husk",
+            "x": 135.36,
+            "z": -65.52,
+            "guaranteed": []
+          },
+          {
+            "id": "gauge-box",
+            "kind": "strongbox",
+            "x": 161.28,
+            "z": -57.96,
+            "guaranteed": [
+              "lens"
+            ]
+          },
+          {
+            "id": "gauge-tools",
+            "kind": "drawer",
+            "x": 149.76,
+            "z": -45.36,
+            "guaranteed": []
+          },
+          {
+            "id": "cradle-locker",
+            "kind": "drawer",
+            "x": 146.88,
+            "z": -138.6,
+            "guaranteed": []
+          },
+          {
+            "id": "cradle-drawer",
+            "kind": "drawer",
+            "x": 172.8,
+            "z": -133.56,
+            "guaranteed": []
+          },
+          {
+            "id": "cradle-husk",
+            "kind": "husk",
+            "x": 149.76,
+            "z": -153.72,
+            "guaranteed": []
+          },
+          {
+            "id": "cradle-box",
+            "kind": "locker",
+            "x": 175.68,
+            "z": -146.16,
+            "guaranteed": []
+          },
+          {
+            "id": "cradle-tools",
+            "kind": "locker",
+            "x": 164.16,
+            "z": -133.56,
+            "guaranteed": []
+          }
+        ],
+        "patrols": [
+          {
+            "id": "ticker-1",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 31.68,
+                "z": -47.88
+              },
+              {
+                "x": 40.32,
+                "z": -57.96
+              },
+              {
+                "x": 48.96,
+                "z": -52.92
+              },
+              {
+                "x": 40.32,
+                "z": -45.36
+              }
+            ]
+          },
+          {
+            "id": "ticker-2",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 103.68,
+                "z": -85.68
+              },
+              {
+                "x": 112.32,
+                "z": -95.76
+              },
+              {
+                "x": 120.96,
+                "z": -90.72
+              },
+              {
+                "x": 112.32,
+                "z": -83.16
+              }
+            ]
+          },
+          {
+            "id": "ticker-3",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 190.08,
+                "z": -95.76
+              },
+              {
+                "x": 198.72,
+                "z": -105.84
+              },
+              {
+                "x": 207.36,
+                "z": -100.8
+              },
+              {
+                "x": 198.72,
+                "z": -93.24
+              }
+            ]
+          },
+          {
+            "id": "ticker-4",
+            "kind": "ticker",
+            "route": [
+              {
+                "x": 178.56,
+                "z": -171.36
+              },
+              {
+                "x": 187.2,
+                "z": -181.44
+              },
+              {
+                "x": 195.84,
+                "z": -176.4
+              },
+              {
+                "x": 187.2,
+                "z": -168.84
+              }
+            ]
+          },
+          {
+            "id": "cup-1",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 120.96,
+                "z": -63
+              },
+              {
+                "x": 129.6,
+                "z": -73.08
+              },
+              {
+                "x": 138.24,
+                "z": -68.04
+              },
+              {
+                "x": 129.6,
+                "z": -60.48
+              }
+            ]
+          },
+          {
+            "id": "cup-2",
+            "kind": "cup",
+            "route": [
+              {
+                "x": 164.16,
+                "z": -123.48
+              },
+              {
+                "x": 172.8,
+                "z": -133.56
+              },
+              {
+                "x": 181.44,
+                "z": -128.52
+              },
+              {
+                "x": 172.8,
+                "z": -120.96
+              }
+            ]
+          },
+          {
+            "id": "quill-1",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 106.56,
+                "z": -120.96
+              },
+              {
+                "x": 115.2,
+                "z": -131.04
+              },
+              {
+                "x": 123.84,
+                "z": -126
+              },
+              {
+                "x": 115.2,
+                "z": -118.44
+              }
+            ]
+          },
+          {
+            "id": "quill-2",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 198.72,
+                "z": -133.56
+              },
+              {
+                "x": 207.36,
+                "z": -143.64
+              },
+              {
+                "x": 216,
+                "z": -138.6
+              },
+              {
+                "x": 207.36,
+                "z": -131.04
+              }
+            ]
+          },
+          {
+            "id": "quill-3",
+            "kind": "quill",
+            "route": [
+              {
+                "x": 135.36,
+                "z": -78.12
+              },
+              {
+                "x": 144,
+                "z": -88.2
+              },
+              {
+                "x": 152.64,
+                "z": -83.16
+              },
+              {
+                "x": 144,
+                "z": -75.6
+              }
+            ]
+          },
+          {
+            "id": "mantle-1",
+            "kind": "mantle",
+            "route": [
+              {
+                "x": 25.92,
+                "z": -22.68
+              },
+              {
+                "x": 35.56,
+                "z": -32.76
+              },
+              {
+                "x": 43.2,
+                "z": -27.72
+              },
+              {
+                "x": 34.56,
+                "z": -20.16
+              }
+            ]
+          },
+          {
+            "id": "mite-1",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 106.56,
+                "z": -37.8
+              },
+              {
+                "x": 115.2,
+                "z": -47.88
+              },
+              {
+                "x": 123.84,
+                "z": -42.84
+              },
+              {
+                "x": 115.2,
+                "z": -35.28
+              }
+            ]
+          },
+          {
+            "id": "mite-2",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 109.44,
+                "z": -40.32
+              },
+              {
+                "x": 118.08,
+                "z": -50.4
+              },
+              {
+                "x": 126.72,
+                "z": -45.36
+              },
+              {
+                "x": 118.08,
+                "z": -37.8
+              }
+            ]
+          },
+          {
+            "id": "mite-3",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 115.2,
+                "z": -42.84
+              },
+              {
+                "x": 123.84,
+                "z": -52.92
+              },
+              {
+                "x": 132.48,
+                "z": -47.88
+              },
+              {
+                "x": 123.84,
+                "z": -40.32
+              }
+            ]
+          },
+          {
+            "id": "mite-4",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 178.56,
+                "z": -113.4
+              },
+              {
+                "x": 187.2,
+                "z": -123.48
+              },
+              {
+                "x": 195.84,
+                "z": -118.44
+              },
+              {
+                "x": 187.2,
+                "z": -110.88
+              }
+            ]
+          },
+          {
+            "id": "mite-5",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 181.44,
+                "z": -110.88
+              },
+              {
+                "x": 190.08,
+                "z": -120.96
+              },
+              {
+                "x": 198.72,
+                "z": -115.92
+              },
+              {
+                "x": 190.08,
+                "z": -108.36
+              }
+            ]
+          },
+          {
+            "id": "mite-6",
+            "kind": "mite",
+            "route": [
+              {
+                "x": 187.2,
+                "z": -113.4
+              },
+              {
+                "x": 195.84,
+                "z": -123.48
+              },
+              {
+                "x": 204.48,
+                "z": -118.44
+              },
+              {
+                "x": 195.84,
+                "z": -110.88
+              }
+            ]
+          },
+          {
+            "id": "warden-1",
+            "kind": "warden",
+            "route": [
+              {
+                "x": 159,
+                "z": -131
+              },
+              {
+                "x": 152,
+                "z": -127
+              },
+              {
+                "x": 157,
+                "z": -119
+              },
+              {
+                "x": 166,
+                "z": -124
+              }
+            ]
+          },
+          {
+            "id": "mantle-2",
+            "kind": "mantle",
+            "route": [
+              {
+                "x": 86,
+                "z": -82
+              },
+              {
+                "x": 94,
+                "z": -80
+              },
+              {
+                "x": 104,
+                "z": -87
+              },
+              {
+                "x": 96,
+                "z": -93
+              }
+            ]
+          }
+        ],
+        "sideDoors": [
+          {
+            "x": 35.68,
+            "z": -35.28
+          },
+          {
+            "x": 95.04,
+            "z": -42.84
+          },
+          {
+            "x": 112.32,
+            "z": -60.48
+          },
+          {
+            "x": 167.04,
+            "z": -123.48
+          },
+          {
+            "x": 181.44,
+            "z": -141.12
+          },
+          {
+            "x": 201.6,
+            "z": -156.24
+          }
+        ],
+        "streets": [
+          [
+            {
+              "x": -5.76,
+              "z": -2.52
+            },
+            {
+              "x": 5.76,
+              "z": -25.2
+            },
+            {
+              "x": 5.76,
+              "z": -103.32
+            },
+            {
+              "x": 5.76,
+              "z": -161.28
+            },
+            {
+              "x": 112.32,
+              "z": -161.28
+            },
+            {
+              "x": 201.6,
+              "z": -161.28
+            },
+            {
+              "x": 201.6,
+              "z": -126
+            },
+            {
+              "x": 201.6,
+              "z": -5.04
+            },
+            {
+              "x": 141.12,
+              "z": -5.04
+            },
+            {
+              "x": -5.76,
+              "z": -2.52
+            }
+          ],
+          [
+            {
+              "x": 5.76,
+              "z": -95.76
+            },
+            {
+              "x": 5.76,
+              "z": -105.84
+            },
+            {
+              "x": 103.68,
+              "z": -105.84
+            },
+            {
+              "x": 103.68,
+              "z": -95.76
+            },
+            {
+              "x": 201.6,
+              "z": -95.76
+            }
+          ],
+          [
+            {
+              "x": 5.76,
+              "z": -42.84
+            },
+            {
+              "x": 115.2,
+              "z": -42.84
+            },
+            {
+              "x": 201.6,
+              "z": -42.84
+            }
+          ],
+          [
+            {
+              "x": 5.76,
+              "z": -131.04
+            },
+            {
+              "x": 112.32,
+              "z": -131.04
+            },
+            {
+              "x": 201.6,
+              "z": -131.04
+            }
+          ]
+        ],
+        "requireUpgrade": "bench2",
+        "requireWin": "arcade",
+        "clockWindow": {
+          "label": 622,
+          "x": 600,
+          "y": 164
+        },
+        "cardArt": "map-foundry",
+        "model": "ground-foundry"
+      }
+    ]
+  },
+  "exits": {
+    "label": "渡口",
+    "rows": [
+      {
+        "id": "q1",
+        "zh": "秤盘吊篮",
+        "en": "Scale Lift",
+        "x": -2,
+        "z": -18,
+        "start": 480,
+        "end": 495,
+        "fee": "",
+        "radius": 2.4,
+        "district": "quay",
+        "shift": 1,
+        "quantity": 0
+      },
+      {
+        "id": "q2",
+        "zh": "票孔门",
+        "en": "Ticket Gate",
+        "x": 62,
+        "z": -90,
+        "start": 495,
+        "end": 510,
+        "fee": "key",
+        "radius": 2.4,
+        "district": "quay",
+        "shift": 2,
+        "quantity": 1
+      },
+      {
+        "id": "q3",
+        "zh": "油灯驳",
+        "en": "Lamplight Barge",
+        "x": 137,
+        "z": -61,
+        "start": 510,
+        "end": 525,
+        "fee": "cell",
+        "radius": 2.4,
+        "district": "quay",
+        "shift": 3,
+        "quantity": 1
+      },
+      {
+        "id": "q4",
+        "zh": "堤脚舱",
+        "en": "Levee Cage",
+        "x": 113,
+        "z": -15,
+        "start": 525,
+        "end": 540,
+        "fee": "",
+        "radius": 2.4,
+        "district": "quay",
+        "shift": 4,
+        "quantity": 0
+      },
+      {
+        "id": "a1",
+        "zh": "布卷驳",
+        "en": "Cloth Barge",
+        "x": 10.56,
+        "z": -91.2,
+        "start": 510,
+        "end": 540,
+        "fee": "",
+        "radius": 2.4,
+        "district": "arcade",
+        "shift": 1,
+        "quantity": 0
+      },
+      {
+        "id": "a2",
+        "zh": "暗扣梯",
+        "en": "Clasp Lift",
+        "x": 108.24,
+        "z": -143.64,
+        "start": 540,
+        "end": 570,
+        "fee": "key",
+        "radius": 2.4,
+        "district": "arcade",
+        "shift": 2,
+        "quantity": 1
+      },
+      {
+        "id": "a3",
+        "zh": "税盘车",
+        "en": "Tally Cart",
+        "x": 190.08,
+        "z": -111.72,
+        "start": 570,
+        "end": 600,
+        "fee": "teeth",
+        "radius": 2.4,
+        "district": "arcade",
+        "shift": 3,
+        "quantity": 2
+      },
+      {
+        "id": "a4",
+        "zh": "南缝吊台",
+        "en": "South Seam Hoist",
+        "x": 134.64,
+        "z": -2.28,
+        "start": 600,
+        "end": 630,
+        "fee": "",
+        "radius": 2.4,
+        "district": "arcade",
+        "shift": 4,
+        "quantity": 0
+      },
+      {
+        "id": "f1",
+        "zh": "灰篓舱",
+        "en": "Ash Basket",
+        "x": 2.88,
+        "z": -85.68,
+        "start": 540,
+        "end": 585,
+        "fee": "",
+        "radius": 2.4,
+        "district": "foundry",
+        "shift": 1,
+        "quantity": 0
+      },
+      {
+        "id": "f2",
+        "zh": "钥眼笼",
+        "en": "Keyhole Cage",
+        "x": 86.4,
+        "z": -166.32,
+        "start": 585,
+        "end": 630,
+        "fee": "key",
+        "radius": 2.4,
+        "district": "foundry",
+        "shift": 2,
+        "quantity": 1
+      },
+      {
+        "id": "f3",
+        "zh": "炉油轨",
+        "en": "Oil Rail",
+        "x": 181.44,
+        "z": -143.64,
+        "start": 630,
+        "end": 675,
+        "fee": "cell",
+        "radius": 2.4,
+        "district": "foundry",
+        "shift": 3,
+        "quantity": 2
+      },
+      {
+        "id": "f4",
+        "zh": "静摆台",
+        "en": "Still Hoist",
+        "x": 167.04,
+        "z": -12.6,
+        "start": 675,
+        "end": 720,
+        "fee": "",
+        "radius": 2.4,
+        "district": "foundry",
+        "shift": 4,
+        "quantity": 0
+      }
+    ]
+  },
+  "weapons": {
+    "label": "枪械",
+    "rows": [
+      {
+        "id": "pin",
+        "zh": "拨针器",
+        "en": "Needle Driver",
+        "damage": 22,
+        "interval": 0.34,
+        "clip": 8,
+        "reload": 1.4,
+        "range": 20,
+        "noise": 18,
+        "shotSound": "shot",
+        "cardArt": "weapon-pin",
+        "model": "gun-pin"
+      },
+      {
+        "id": "reed",
+        "zh": "簧梭枪",
+        "en": "Reed Shuttle",
+        "damage": 15,
+        "interval": 0.15,
+        "clip": 16,
+        "reload": 1.9,
+        "range": 18,
+        "noise": 25,
+        "shotSound": "reedShot",
+        "cardArt": "weapon-reed",
+        "model": "gun-reed"
+      },
+      {
+        "id": "dial",
+        "zh": "分盘铳",
+        "en": "Index Cannon",
+        "damage": 48,
+        "interval": 0.75,
+        "clip": 5,
+        "reload": 2.1,
+        "range": 28,
+        "noise": 34,
+        "shotSound": "dialShot",
+        "cardArt": "weapon-dial",
+        "model": "gun-dial"
+      }
+    ]
+  },
+  "enemies": {
+    "label": "守卫",
+    "rows": [
+      {
+        "id": "ticker",
+        "zh": "巡刻吏",
+        "en": "Tick Warden",
+        "hp": 52,
+        "speed": 2.4,
+        "sight": 14,
+        "fov": 85,
+        "hearing": 1,
+        "damage": 12,
+        "range": 1.6,
+        "windup": 0.55,
+        "cooldown": 1.7,
+        "knockback": 0.35,
+        "eyeHeight": 1.585,
+        "eyeFront": 0.21,
+        "model": "enemy-ticker"
+      },
+      {
+        "id": "cup",
+        "zh": "听盏犬",
+        "en": "Cup Hound",
+        "hp": 38,
+        "speed": 3.6,
+        "sight": 8,
+        "fov": 70,
+        "hearing": 2.2,
+        "damage": 9,
+        "range": 1.4,
+        "windup": 0.35,
+        "cooldown": 1.2,
+        "knockback": 0.35,
+        "eyeHeight": 0.78,
+        "eyeFront": 0.89,
+        "listenPause": 0.5,
+        "stepSound": "paw",
+        "model": "enemy-cup"
+      },
+      {
+        "id": "quill",
+        "zh": "投签架",
+        "en": "Quill Tripod",
+        "hp": 42,
+        "speed": 2.1,
+        "sight": 23,
+        "fov": 62,
+        "hearing": 0.9,
+        "damage": 15,
+        "range": 20,
+        "windup": 0.9,
+        "cooldown": 2.8,
+        "knockback": 0.35,
+        "eyeHeight": 1.81,
+        "eyeFront": 0.56,
+        "retreatDistance": 6,
+        "aimWidth": 0.42,
+        "model": "enemy-quill"
+      },
+      {
+        "id": "mite",
+        "zh": "绕齿蠹",
+        "en": "Gear Mite",
+        "hp": 12,
+        "speed": 3.3,
+        "sight": 9,
+        "fov": 100,
+        "hearing": 1.1,
+        "damage": 4,
+        "range": 0.9,
+        "windup": 0.3,
+        "cooldown": 1.3,
+        "knockback": 0.35,
+        "eyeHeight": 0.32,
+        "eyeFront": 0.5,
+        "flankDistance": 1.8,
+        "salvageCount": 1,
+        "stepSound": "scuttle",
+        "model": "enemy-mite"
+      },
+      {
+        "id": "mantle",
+        "zh": "罩炉卒",
+        "en": "Mantle Guard",
+        "hp": 120,
+        "speed": 1.65,
+        "sight": 12,
+        "fov": 95,
+        "hearing": 0.8,
+        "damage": 24,
+        "range": 2,
+        "windup": 1.1,
+        "cooldown": 3,
+        "knockback": 0.12,
+        "salvage": [
+          "plate"
+        ],
+        "strikeArc": 90,
+        "eyeHeight": 1.44,
+        "eyeFront": 0.5,
+        "model": "enemy-mantle"
+      },
+      {
+        "id": "warden",
+        "zh": "倒悬司摆",
+        "en": "Inverted Timekeeper",
+        "hp": 260,
+        "speed": 2,
+        "sight": 20,
+        "fov": 100,
+        "hearing": 1.2,
+        "damage": 22,
+        "range": 2.8,
+        "windup": 1.15,
+        "cooldown": 3.2,
+        "salvage": [
+          "lens"
+        ],
+        "strikeArc": 100,
+        "pulseEvery": 3,
+        "pulseRange": 4,
+        "pulseDamage": 28,
+        "pulseTell": 1.5,
+        "rearCargo": "heart",
+        "rearArc": 110,
+        "inspectionPause": 2.8,
+        "knockback": 0.35,
+        "eyeHeight": 1.585,
+        "eyeFront": 0.21,
+        "model": "enemy-warden"
+      }
+    ]
+  },
+  "loot": {
+    "label": "物资",
+    "rows": [
+      {
+        "id": "teeth",
+        "zh": "齿片",
+        "en": "Brass Teeth",
+        "w": 1,
+        "h": 1,
+        "grams": 350,
+        "cardArt": "item-teeth"
+      },
+      {
+        "id": "spring",
+        "zh": "回卷簧",
+        "en": "Coil Spring",
+        "w": 1,
+        "h": 2,
+        "grams": 550,
+        "cardArt": "item-spring"
+      },
+      {
+        "id": "plate",
+        "zh": "蓝钢壳",
+        "en": "Blued Shell",
+        "w": 2,
+        "h": 1,
+        "grams": 2600,
+        "cardArt": "item-plate"
+      },
+      {
+        "id": "wick",
+        "zh": "油帆布",
+        "en": "Oilcloth",
+        "w": 1,
+        "h": 2,
+        "grams": 300,
+        "cardArt": "item-wick"
+      },
+      {
+        "id": "cell",
+        "zh": "蓄灯芯",
+        "en": "Lamp Cell",
+        "w": 1,
+        "h": 1,
+        "grams": 450,
+        "cardArt": "item-cell"
+      },
+      {
+        "id": "rounds",
+        "zh": "针匣",
+        "en": "Needle Case",
+        "w": 1,
+        "h": 1,
+        "grams": 250,
+        "rounds": 12,
+        "cardArt": "item-rounds"
+      },
+      {
+        "id": "wrap",
+        "zh": "干绷带",
+        "en": "Dry Wrap",
+        "w": 1,
+        "h": 1,
+        "grams": 200,
+        "healing": 35,
+        "useSeconds": 2,
+        "cardArt": "item-wrap"
+      },
+      {
+        "id": "lens",
+        "zh": "月刻镜",
+        "en": "Lunar Lens",
+        "w": 1,
+        "h": 1,
+        "grams": 200,
+        "cardArt": "item-lens"
+      },
+      {
+        "id": "key",
+        "zh": "轴钥",
+        "en": "Spindle Key",
+        "w": 1,
+        "h": 1,
+        "grams": 150,
+        "cardArt": "item-key"
+      },
+      {
+        "id": "heart",
+        "zh": "母摆",
+        "en": "Mother Pendulum",
+        "w": 2,
+        "h": 2,
+        "grams": 2200,
+        "cardArt": "item-heart"
+      }
+    ]
+  },
+  "containers": {
+    "label": "搜查模板",
+    "rows": [
+      {
+        "id": "drawer",
+        "seconds": 1,
+        "min": 2,
+        "max": 3,
+        "weights": {
+          "teeth": 45,
+          "wick": 20,
+          "rounds": 20,
+          "wrap": 15
+        }
+      },
+      {
+        "id": "locker",
+        "seconds": 1.8,
+        "min": 2,
+        "max": 4,
+        "weights": {
+          "spring": 35,
+          "plate": 25,
+          "cell": 25,
+          "teeth": 15
+        }
+      },
+      {
+        "id": "husk",
+        "seconds": 1.2,
+        "min": 1,
+        "max": 3,
+        "weights": {
+          "wrap": 35,
+          "wick": 30,
+          "teeth": 20,
+          "rounds": 15
+        }
+      },
+      {
+        "id": "fallen",
+        "seconds": 0.8,
+        "min": 1,
+        "max": 2,
+        "weights": {
+          "teeth": 40,
+          "spring": 20,
+          "cell": 20,
+          "rounds": 20
+        }
+      },
+      {
+        "id": "strongbox",
+        "seconds": 2.4,
+        "min": 2,
+        "max": 3,
+        "weights": {
+          "lens": 30,
+          "key": 20,
+          "plate": 25,
+          "spring": 25
+        }
+      }
+    ]
+  },
+  "strings": {
+    "label": "界面文案",
+    "rows": [
+      {
+        "id": "dropNote",
+        "zh": "物资会留在脚边，可再次搜取。",
+        "en": "Dropped cargo stays here to collect again."
+      },
+      {
+        "id": "nothingStowed",
+        "zh": "随行包里还没有这件物资。",
+        "en": "None of this item is packed."
+      },
+      {
+        "id": "noStockLeft",
+        "zh": "仓里这一种物资已全部装包。",
+        "en": "All stock of this item is packed."
+      },
+      {
+        "id": "pocketTaken",
+        "zh": "保险袋已装有物资。",
+        "en": "The secure pocket is occupied."
+      },
+      {
+        "id": "fullHealth",
+        "zh": "生命已满，无需包扎。",
+        "en": "Health is full."
+      },
+      {
+        "id": "reserveFull",
+        "zh": "备弹带放不下一整匣。",
+        "en": "No room for a full ammo case."
+      },
+      {
+        "id": "clipFull",
+        "zh": "弹匣已满。",
+        "en": "The magazine is full."
+      },
+      {
+        "id": "noReserve",
+        "zh": "备弹已用完。",
+        "en": "No reserve rounds left."
+      },
+      {
+        "id": "rollCooling",
+        "zh": "翻滚还在恢复。",
+        "en": "Roll is recovering."
+      },
+      {
+        "id": "keepItem",
+        "zh": "保留物资",
+        "en": "Keep item"
+      },
+      {
+        "id": "onlyStockKind",
+        "zh": "仓里只有这一种物资。",
+        "en": "Only this item is in stock."
+      },
+      {
+        "id": "ringBearing",
+        "zh": "查看登舱方位",
+        "en": "Locate lift"
+      },
+      {
+        "id": "ringWait",
+        "zh": "查看登舱时间",
+        "en": "Check boarding time"
+      },
+      {
+        "id": "packingNow",
+        "zh": "正在包扎。",
+        "en": "Bandaging in progress."
+      },
+      {
+        "id": "stopToHeal",
+        "zh": "停步后才能包扎。",
+        "en": "Stand still to bandage."
+      },
+      {
+        "id": "drawerPocketRT",
+        "zh": "RT 扣入保险袋",
+        "en": "RT · Secure item"
+      },
+      {
+        "id": "frontDock",
+        "zh": "标题栈台",
+        "en": "Dock"
+      },
+      {
+        "id": "registry",
+        "zh": "铅汐城 · 打捞局",
+        "en": "LEADTIDE  /  SALVAGE OFFICE"
+      },
+      {
+        "id": "logLastEntry",
+        "zh": "上次停留",
+        "en": "LAST ENTRY"
+      },
+      {
+        "id": "shiftTicket",
+        "zh": "打捞局 · 出勤工票 {n}",
+        "en": "SALVAGE OFFICE  /  SHIFT {n}"
+      },
+      {
+        "id": "lastPosition",
+        "zh": "最后位置 · 距{name} {m} 米",
+        "en": "Last seen {m} m from {name}"
+      },
+      {
+        "id": "returnBerth",
+        "zh": "归舱渡口 · {name}",
+        "en": "Boarded at {name}"
+      },
+      {
+        "id": "lossManifest",
+        "zh": "失联清单",
+        "en": "Loss manifest"
+      },
+      {
+        "id": "lostImprints",
+        "zh": "浅印为遗失物，保险袋实物已入库。",
+        "en": "Faded cargo was lost. Secured cargo returned."
+      },
+      {
+        "id": "pocketEmpty",
+        "zh": "袋内无物",
+        "en": "Pocket empty"
+      },
+      {
+        "id": "sailAgain",
+        "zh": "再度出勤",
+        "en": "Sail again"
+      },
+      {
+        "id": "gameName",
+        "zh": "雾钟末班",
+        "en": "The Last Fogbell"
+      },
+      {
+        "id": "entryTag",
+        "zh": "第一航区",
+        "en": "DISTRICT  01"
+      },
+      {
+        "id": "frontGoal",
+        "zh": "搜取物资，在末班前归舱。",
+        "en": "Salvage cargo. Catch the last lift."
+      },
+      {
+        "id": "lampTip",
+        "zh": "移动准星，试试手中的灯。",
+        "en": "Move the aim to sweep your lamp."
+      },
+      {
+        "id": "depart",
+        "zh": "进城出勤",
+        "en": "Begin shift"
+      },
+      {
+        "id": "manifest",
+        "zh": "归舱货单",
+        "en": "Cargo manifest"
+      },
+      {
+        "id": "homeSafe",
+        "zh": "平安归舱",
+        "en": "Back on board"
+      },
+      {
+        "id": "contactLost",
+        "zh": "夜班失联",
+        "en": "Signal lost"
+      },
+      {
+        "id": "resultInPort",
+        "zh": "吊舱已靠岸，货物正在过秤。",
+        "en": "Docked. Your cargo is being weighed."
+      },
+      {
+        "id": "resultTimeout",
+        "zh": "错过末班，吊舱已离岸。",
+        "en": "The last lift left without you."
+      },
+      {
+        "id": "resultDown",
+        "zh": "{name}倒下，雾中只剩眼灯。",
+        "en": "{name} fell in the fog."
+      },
+      {
+        "id": "recoveredWeight",
+        "zh": "实际入库重量",
+        "en": "Recovered weight"
+      },
+      {
+        "id": "weightKg",
+        "zh": "{n} kg",
+        "en": "{n} kg"
+      },
+      {
+        "id": "runRecord",
+        "zh": "出勤 {t}　·　击倒 {n}",
+        "en": "Field time {t}  ·  Wardens down {n}"
+      },
+      {
+        "id": "resultCount",
+        "zh": "已入格 {n} / {total} 件",
+        "en": "Stowed {n} / {total}"
+      },
+      {
+        "id": "actualCells",
+        "zh": "按返航时的格位装入",
+        "en": "Stowed in their original positions"
+      },
+      {
+        "id": "toHome",
+        "zh": "回藏身处",
+        "en": "Return home"
+      },
+      {
+        "id": "retry",
+        "zh": "再次出勤",
+        "en": "Retry shift"
+      },
+      {
+        "id": "skipCargo",
+        "zh": "跳完清点",
+        "en": "Finish tally"
+      },
+      {
+        "id": "pinWarning",
+        "zh": "钉选的{name}可能赶不上，请查班表与船资。",
+        "en": "Pinned {name} may be out of reach. Check time and fare."
+      },
+      {
+        "id": "pinClosed",
+        "zh": "{name}已离岸，暂无可赶班次。",
+        "en": "{name} departed. No crossing in reach."
+      },
+      {
+        "id": "routeUpdated",
+        "zh": "改指可赶的{name}",
+        "en": "New reachable ferry · {name}"
+      },
+      {
+        "id": "pinLate",
+        "zh": "赶不上钉选班次",
+        "en": "Too far for pinned ferry"
+      },
+      {
+        "id": "autoGuide",
+        "zh": "恢复自动指路",
+        "en": "Use automatic route"
+      },
+      {
+        "id": "walkDrawerKeys",
+        "zh": "WASD / 方向键走向抽屉",
+        "en": "WASD / arrows to drawer"
+      },
+      {
+        "id": "walkDrawerTouch",
+        "zh": "推左摇杆走向抽屉",
+        "en": "Left stick to drawer"
+      },
+      {
+        "id": "walkDrawerPad",
+        "zh": "推左杆走向抽屉",
+        "en": "Left stick to drawer"
+      },
+      {
+        "id": "frameSweep",
+        "zh": "栈桥起点 · 扫灯",
+        "en": "Quay entrance · Lamp sweep"
+      },
+      {
+        "id": "framePosts",
+        "zh": "钟响前的两处岗哨",
+        "en": "Two posts before the bell"
+      },
+      {
+        "id": "frameStrike",
+        "zh": "第一声钟 · 两岗转向",
+        "en": "First strike · Both guards turn"
+      },
+      {
+        "id": "frameClosing",
+        "zh": "两路眼灯逼近吊篮",
+        "en": "Two approaches to the lift"
+      },
+      {
+        "id": "frameLift",
+        "zh": "冲入光柱 · 起吊",
+        "en": "Into the beam · Lift away"
+      },
+      {
+        "id": "frameCargo",
+        "zh": "归舱清点 · {n}/{total} 件",
+        "en": "Cargo tally · {n}/{total}"
+      },
+      {
+        "id": "replayCargo",
+        "zh": "重看清点",
+        "en": "Replay tally"
+      },
+      {
+        "id": "insuredPocket",
+        "zh": "保险袋",
+        "en": "Secured"
+      },
+      {
+        "id": "home",
+        "zh": "藏身处",
+        "en": "Clockmender’s Room"
+      },
+      {
+        "id": "homeRegistry",
+        "zh": "{name} · 私人工票",
+        "en": "{name}  /  PERSONAL LOG"
+      },
+      {
+        "id": "warehouse",
+        "zh": "已入库物资",
+        "en": "Warehouse"
+      },
+      {
+        "id": "emptyWarehouse",
+        "zh": "仓库还空着。去栈桥搜一只秤抽屉。",
+        "en": "The shelves are bare. Search the scale drawer."
+      },
+      {
+        "id": "warehouseRow",
+        "zh": "{item} × {n}",
+        "en": "{item} × {n}"
+      },
+      {
+        "id": "prepare",
+        "zh": "备航选区",
+        "en": "Prepare shift"
+      },
+      {
+        "id": "workbench",
+        "zh": "工台改造",
+        "en": "Workbench"
+      },
+      {
+        "id": "pendulum",
+        "zh": "母摆钟架",
+        "en": "Pendulum frame"
+      },
+      {
+        "id": "dispatch",
+        "zh": "打捞局 · 航区登记",
+        "en": "SALVAGE OFFICE  /  DISPATCH"
+      },
+      {
+        "id": "clockPlan",
+        "zh": "钟架中空，仍少一只母摆",
+        "en": "The pendulum mount is empty"
+      },
+      {
+        "id": "clockNote",
+        "zh": "在炉庭从司摆背后取摆，\n也可击倒它，再搜查残骸。",
+        "en": "Slip behind the Foundry keeper,\nor bring it down and search its remains."
+      },
+      {
+        "id": "aim",
+        "zh": "瞄准",
+        "en": "Aim"
+      },
+      {
+        "id": "move",
+        "zh": "移动",
+        "en": "Move"
+      },
+      {
+        "id": "bag",
+        "zh": "背包",
+        "en": "Pack"
+      },
+      {
+        "id": "timetable",
+        "zh": "渡口班表",
+        "en": "Lift schedule"
+      },
+      {
+        "id": "close",
+        "zh": "收起",
+        "en": "Close"
+      },
+      {
+        "id": "routeDistance",
+        "zh": "距所选渡口 {m} 米",
+        "en": "Selected lift: {m} m"
+      },
+      {
+        "id": "guide",
+        "zh": "指向渡口",
+        "en": "Set bearing"
+      },
+      {
+        "id": "container",
+        "zh": "搜得物资",
+        "en": "In reach"
+      },
+      {
+        "id": "bagGrid",
+        "zh": "随身格位",
+        "en": "Pack grid"
+      },
+      {
+        "id": "emptyCrate",
+        "zh": "已经搜空。",
+        "en": "Nothing left."
+      },
+      {
+        "id": "noCrate",
+        "zh": "附近没有打开的柜。",
+        "en": "No open cache nearby."
+      },
+      {
+        "id": "page",
+        "zh": "翻页",
+        "en": "Next page"
+      },
+      {
+        "id": "packLoad",
+        "zh": "负重 {n} / {max} kg",
+        "en": "Load {n} / {max} kg"
+      },
+      {
+        "id": "itemDetail",
+        "zh": "{item}　{w}×{h}　{n} kg",
+        "en": "{item}  {w}×{h}  {n} kg"
+      },
+      {
+        "id": "take",
+        "zh": "装入背包",
+        "en": "Take item"
+      },
+      {
+        "id": "insure",
+        "zh": "放入保险袋",
+        "en": "Secure item"
+      },
+      {
+        "id": "uninsure",
+        "zh": "移回背包",
+        "en": "Unsecure"
+      },
+      {
+        "id": "use",
+        "zh": "使用",
+        "en": "Use"
+      },
+      {
+        "id": "north",
+        "zh": "北",
+        "en": "N"
+      },
+      {
+        "id": "ne",
+        "zh": "东北",
+        "en": "NE"
+      },
+      {
+        "id": "east",
+        "zh": "东",
+        "en": "E"
+      },
+      {
+        "id": "se",
+        "zh": "东南",
+        "en": "SE"
+      },
+      {
+        "id": "south",
+        "zh": "南",
+        "en": "S"
+      },
+      {
+        "id": "sw",
+        "zh": "西南",
+        "en": "SW"
+      },
+      {
+        "id": "west",
+        "zh": "西",
+        "en": "W"
+      },
+      {
+        "id": "nw",
+        "zh": "西北",
+        "en": "NW"
+      },
+      {
+        "id": "hp",
+        "zh": "生命 {n}",
+        "en": "HP {n}"
+      },
+      {
+        "id": "reloading",
+        "zh": "换弹中",
+        "en": "Reloading"
+      },
+      {
+        "id": "ammo",
+        "zh": "弹药 {n} / {r}",
+        "en": "Ammo {n} / {r}"
+      },
+      {
+        "id": "loadShort",
+        "zh": "随身 {n} kg",
+        "en": "Cargo {n} kg"
+      },
+      {
+        "id": "auto",
+        "zh": "自动",
+        "en": "Auto"
+      },
+      {
+        "id": "manual",
+        "zh": "手动",
+        "en": "Manual"
+      },
+      {
+        "id": "aimDanger",
+        "zh": "{name} · 起势 · {n} 米",
+        "en": "{name} · winding up · {n} m"
+      },
+      {
+        "id": "aimTarget",
+        "zh": "{name} · {n} 米",
+        "en": "{name} · {n} m"
+      },
+      {
+        "id": "inspect",
+        "zh": "检视物资",
+        "en": "Inspect"
+      },
+      {
+        "id": "search",
+        "zh": "搜查",
+        "en": "Search"
+      },
+      {
+        "id": "walkHint",
+        "zh": "走向秤抽屉",
+        "en": "Reach the scale drawer"
+      },
+      {
+        "id": "takeHint",
+        "zh": "取走一件物资",
+        "en": "Take one item"
+      },
+      {
+        "id": "lastBell",
+        "zh": "末钟已响 · 守卫正在集结",
+        "en": "Final bell · Wardens converging"
+      },
+      {
+        "id": "searchProgress",
+        "zh": "搜查中　{n}%",
+        "en": "Searching  {n}%"
+      },
+      {
+        "id": "bandaging",
+        "zh": "正在包扎",
+        "en": "Bandaging"
+      },
+      {
+        "id": "deniedweight",
+        "zh": "超过负重，物资仍在原处。",
+        "en": "Too heavy. The item stays here."
+      },
+      {
+        "id": "deniedspace",
+        "zh": "背包里没有合适的空格。",
+        "en": "No space for this item."
+      },
+      {
+        "id": "deniedsize",
+        "zh": "保险袋只能放一件单格物资。",
+        "en": "The secure pocket holds one single-cell item."
+      },
+      {
+        "id": "deniedempty",
+        "zh": "这里已经搜空。",
+        "en": "This cache is empty."
+      },
+      {
+        "id": "deniedrange",
+        "zh": "靠近箱柜或遗骸再搜查。",
+        "en": "Move closer to a cache or remains."
+      },
+      {
+        "id": "deniedbusy",
+        "zh": "现在无法使用这件物资。",
+        "en": "This item cannot be used now."
+      },
+      {
+        "id": "aimHit",
+        "zh": "击中守卫",
+        "en": "Warden hit"
+      },
+      {
+        "id": "hpLost",
+        "zh": "打捞者受伤",
+        "en": "Salvager hurt"
+      },
+      {
+        "id": "cityClock",
+        "zh": "城区余时",
+        "en": "District time left"
+      },
+      {
+        "id": "keyLegend",
+        "zh": "空格 翻滚　C 蹲行　R 装填",
+        "en": "Space Roll   C Crouch   R Reload"
+      },
+      {
+        "id": "map",
+        "zh": "城图",
+        "en": "Map"
+      },
+      {
+        "id": "roll",
+        "zh": "翻滚",
+        "en": "Roll"
+      },
+      {
+        "id": "crouch",
+        "zh": "蹲行",
+        "en": "Crouch"
+      },
+      {
+        "id": "reload",
+        "zh": "换弹",
+        "en": "Reload"
+      },
+      {
+        "id": "fire",
+        "zh": "击发",
+        "en": "Fire"
+      },
+      {
+        "id": "lostCount",
+        "zh": "带回 {saved} 件　·　遗失 {lost} 件",
+        "en": "Recovered {saved}  ·  Lost {lost}"
+      },
+      {
+        "id": "saveExit",
+        "zh": "保存并回到栈台",
+        "en": "Save and return to dock"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "存档未写入，请再试一次",
+        "en": "Could not save. Please try again."
+      },
+      {
+        "id": "rotate",
+        "zh": "转向",
+        "en": "Rotate"
+      },
+      {
+        "id": "drop",
+        "zh": "放到脚边",
+        "en": "Drop"
+      },
+      {
+        "id": "dropConfirm",
+        "zh": "确认丢下",
+        "en": "Confirm drop"
+      },
+      {
+        "id": "cancel",
+        "zh": "取消",
+        "en": "Cancel"
+      },
+      {
+        "id": "packCell",
+        "zh": "第 {c} 列 · 第 {r} 行",
+        "en": "Column {c}, row {r}"
+      },
+      {
+        "id": "chooseCell",
+        "zh": "点空格放置 · 长件可转向",
+        "en": "Choose an empty cell to place"
+      },
+      {
+        "id": "loadout",
+        "zh": "随行备货",
+        "en": "Field supplies"
+      },
+      {
+        "id": "stow",
+        "zh": "装一件",
+        "en": "Pack one"
+      },
+      {
+        "id": "unstow",
+        "zh": "卸一件",
+        "en": "Unpack one"
+      },
+      {
+        "id": "stockLine",
+        "zh": "库存 {n}　已装 {k}",
+        "en": "Stock {n}   Packed {k}"
+      },
+      {
+        "id": "leftBehind",
+        "zh": "柜内余物 {n} 件",
+        "en": "Left in containers: {n}"
+      },
+      {
+        "id": "bagPlan",
+        "zh": "随行 {n} / {max} kg",
+        "en": "Packed {n} / {max} kg"
+      },
+      {
+        "id": "drawer",
+        "zh": "秤抽屉",
+        "en": "Scale drawer"
+      },
+      {
+        "id": "locker",
+        "zh": "工具柜",
+        "en": "Tool locker"
+      },
+      {
+        "id": "strongbox",
+        "zh": "封存柜",
+        "en": "Sealed coffer"
+      },
+      {
+        "id": "husk",
+        "zh": "搁浅旧骸",
+        "en": "Stranded hull"
+      },
+      {
+        "id": "fallen",
+        "zh": "新倒残骸",
+        "en": "Fallen warden"
+      },
+      {
+        "id": "groundBundle",
+        "zh": "地上物资",
+        "en": "Dropped cargo"
+      },
+      {
+        "id": "place",
+        "zh": "放置",
+        "en": "Place"
+      },
+      {
+        "id": "next",
+        "zh": "下一种",
+        "en": "Next"
+      },
+      {
+        "id": "supplyLimit",
+        "zh": "请检查库存、空格和剩余载重",
+        "en": "Check stock, free cells and capacity"
+      },
+      {
+        "id": "fareFree",
+        "zh": "免船资",
+        "en": "Free passage"
+      },
+      {
+        "id": "fareCost",
+        "zh": "船资 · {name} ×{n}",
+        "en": "Fare · {name} ×{n}"
+      },
+      {
+        "id": "fareAuthorize",
+        "zh": "确认船资",
+        "en": "Authorize fare"
+      },
+      {
+        "id": "fareRevoke",
+        "zh": "撤回授权",
+        "en": "Cancel fare"
+      },
+      {
+        "id": "boardNow",
+        "zh": "外环已开 · 进光登舱",
+        "en": "Ring open · step into the light"
+      },
+      {
+        "id": "shiftPassed",
+        "zh": "已离岸",
+        "en": "Departed"
+      },
+      {
+        "id": "fareHeld",
+        "zh": "已授权 · 登舱时交付",
+        "en": "Authorized · paid on boarding"
+      },
+      {
+        "id": "shiftRow",
+        "zh": "{n} · {name}\n{start}—{end}",
+        "en": "{n} · {name}\n{start}–{end}"
+      },
+      {
+        "id": "fareCanceled",
+        "zh": "已撤回船资授权",
+        "en": "Fare authorization canceled"
+      },
+      {
+        "id": "farePaid",
+        "zh": "已交船资 · {name} ×{n}",
+        "en": "Fare paid · {name} ×{n}"
+      },
+      {
+        "id": "nextFerry",
+        "zh": "查看下一班",
+        "en": "Find next lift"
+      },
+      {
+        "id": "aimHold",
+        "zh": "转灯 · 越线击发",
+        "en": "Aim · push past ring to fire"
+      },
+      {
+        "id": "guideChanged",
+        "zh": "{old}已离岸，改向{name}",
+        "en": "{old} departed · now guiding to {name}"
+      },
+      {
+        "id": "liveDock",
+        "zh": "靠岸中 · {name}",
+        "en": "Docked · {name}"
+      },
+      {
+        "id": "noLiveDock",
+        "zh": "当前无船靠岸",
+        "en": "No lift docked"
+      },
+      {
+        "id": "drawerObjective",
+        "zh": "教学秤抽屉",
+        "en": "Scale drawer"
+      },
+      {
+        "id": "guidePosition",
+        "zh": "{dir}　{m} 米",
+        "en": "{dir}   {m} m"
+      },
+      {
+        "id": "searchOnArrival",
+        "zh": "靠近后搜查",
+        "en": "Approach to search"
+      },
+      {
+        "id": "locateDrawer",
+        "zh": "标出秤抽屉",
+        "en": "Mark drawer"
+      },
+      {
+        "id": "boardIn",
+        "zh": "距登舱 {t}",
+        "en": "Board in {t}"
+      },
+      {
+        "id": "boardLeft",
+        "zh": "登舱剩 {t}",
+        "en": "Board now · {t}"
+      },
+      {
+        "id": "scheduleClock",
+        "zh": "城钟 {t}",
+        "en": "City time {t}"
+      },
+      {
+        "id": "bellAtDock",
+        "zh": "末钟 · {name} {t}",
+        "en": "Bell · {name} {t}"
+      },
+      {
+        "id": "boardInterval",
+        "zh": "登舱时段　{start}—{end}",
+        "en": "Boarding   {start}–{end}"
+      },
+      {
+        "id": "priceStatus",
+        "zh": "普通包 {n} 件　·　{status}",
+        "en": "In pack: {n}  ·  {status}"
+      },
+      {
+        "id": "approvedFare",
+        "zh": "已授权",
+        "en": "Authorized"
+      },
+      {
+        "id": "unapprovedFare",
+        "zh": "未授权",
+        "en": "Not authorized"
+      },
+      {
+        "id": "noConnection",
+        "zh": "已无可赶班次",
+        "en": "No reachable lift"
+      },
+      {
+        "id": "followLift",
+        "zh": "按方位赶往{name}",
+        "en": "Follow the bearing to {name}"
+      },
+      {
+        "id": "drawer-bench",
+        "zh": "台架",
+        "en": "Bench"
+      },
+      {
+        "id": "drawer-gun",
+        "zh": "枪械",
+        "en": "Arms"
+      },
+      {
+        "id": "drawer-armor",
+        "zh": "护具",
+        "en": "Armor"
+      },
+      {
+        "id": "drawer-bag",
+        "zh": "背具",
+        "en": "Pack"
+      },
+      {
+        "id": "install",
+        "zh": "安装蓝图",
+        "en": "Install plan"
+      },
+      {
+        "id": "installed",
+        "zh": "已安装",
+        "en": "Installed"
+      },
+      {
+        "id": "missingStock",
+        "zh": "可用材料不足",
+        "en": "More supplies needed"
+      },
+      {
+        "id": "needsPlans",
+        "zh": "前置 · {plans}",
+        "en": "Requires · {plans}"
+      },
+      {
+        "id": "readyPlan",
+        "zh": "材料齐备",
+        "en": "Ready to fit"
+      },
+      {
+        "id": "benchLevel",
+        "zh": "台架 {n} 级",
+        "en": "Bench tier {n}"
+      },
+      {
+        "id": "gunCount",
+        "zh": "可整备 {n} 种枪",
+        "en": "{n} arms available"
+      },
+      {
+        "id": "armorPercent",
+        "zh": "减伤 {n}%",
+        "en": "Armor {n}%"
+      },
+      {
+        "id": "bagSpec",
+        "zh": "{c}×{r} 格 · {kg} kg",
+        "en": "{c}×{r} · {kg} kg"
+      },
+      {
+        "id": "fitted",
+        "zh": "已装好{name}",
+        "en": "Fitted · {name}"
+      },
+      {
+        "id": "newRoute",
+        "zh": "已通航 · {name}",
+        "en": "Route open · {name}"
+      },
+      {
+        "id": "planStock",
+        "zh": "可用 / 所需",
+        "en": "Stock / cost"
+      },
+      {
+        "id": "fitGear",
+        "zh": "航区与装备",
+        "en": "Route & equipment"
+      },
+      {
+        "id": "chooseGun",
+        "zh": "切换枪械",
+        "en": "Cycle weapon"
+      },
+      {
+        "id": "gunNeeds",
+        "zh": "需安装{name}",
+        "en": "Fit {name} first"
+      },
+      {
+        "id": "gunStats",
+        "zh": "伤害 {d} · 弹匣 {c} · 装填 {t} 秒",
+        "en": "Hit {d} · Clip {c} · Reload {t}s"
+      },
+      {
+        "id": "loadoutStatus",
+        "zh": "改造随行 · 减伤 {a}%",
+        "en": "Field armor · {a}%"
+      },
+      {
+        "id": "openRoute",
+        "zh": "已通航 · {t}",
+        "en": "Open route · {t}"
+      },
+      {
+        "id": "gearReady",
+        "zh": "已整备",
+        "en": "Equipped"
+      },
+      {
+        "id": "toCargo",
+        "zh": "整备物资",
+        "en": "Pack supplies"
+      },
+      {
+        "id": "dispatchBlocked",
+        "zh": "请先满足通航与图纸条件",
+        "en": "Meet the route and weapon requirements"
+      },
+      {
+        "id": "nextPlan",
+        "zh": "翻看另一张",
+        "en": "Turn plan"
+      },
+      {
+        "id": "blueprintNo",
+        "zh": "蓝图 {n} / 8",
+        "en": "Plan {n} / 8"
+      },
+      {
+        "id": "cityStreet",
+        "zh": "城区出勤",
+        "en": "District patrol"
+      },
+      {
+        "id": "returnStamp",
+        "zh": "{map}撤离记录",
+        "en": "{map} return"
+      },
+      {
+        "id": "routeLocked",
+        "zh": "尚缺 · {needs}",
+        "en": "Needs · {needs}"
+      },
+      {
+        "id": "dispatchTimes",
+        "zh": "四班登舱时段 · 城钟",
+        "en": "Boarding windows · city time"
+      },
+      {
+        "id": "fitHeart",
+        "zh": "装回母摆",
+        "en": "Mount pendulum"
+      },
+      {
+        "id": "heartReady",
+        "zh": "母摆已入库，可以扣合摆杆。",
+        "en": "The recovered pendulum fits this frame."
+      },
+      {
+        "id": "chimeRestored",
+        "zh": "三城复鸣",
+        "en": "Three districts chime"
+      },
+      {
+        "id": "clockRunning",
+        "zh": "钟架已合，三城的钟又一起走了。",
+        "en": "All three district clocks are keeping time again."
+      },
+      {
+        "id": "lastCargo",
+        "zh": "末次货单 · {n} 千克",
+        "en": "Last manifest · {n} kg"
+      },
+      {
+        "id": "totalCargo",
+        "zh": "累计归舱 · {n} 千克",
+        "en": "Recovered to date · {n} kg"
+      },
+      {
+        "id": "cradleGoal",
+        "zh": "司摆背扣",
+        "en": "Keeper’s clasp"
+      },
+      {
+        "id": "northGoal",
+        "zh": "北岸秤抽屉",
+        "en": "North scale drawer"
+      },
+      {
+        "id": "northOffer",
+        "zh": "标记北岸台架材料",
+        "en": "Mark bench salvage"
+      },
+      {
+        "id": "northFollowing",
+        "zh": "循标记找台架材料",
+        "en": "Follow salvage marker"
+      },
+      {
+        "id": "cradleFollowing",
+        "zh": "循标记找司摆",
+        "en": "Track the keeper"
+      },
+      {
+        "id": "benchReceipt",
+        "zh": "台架备齐 · 齿片 ×2　回卷簧 ×1",
+        "en": "Bench ready · 2 brass teeth + 1 spring"
+      },
+      {
+        "id": "fitBench",
+        "zh": "安装一级台架",
+        "en": "Fit first bench"
+      },
+      {
+        "id": "fitSecondBench",
+        "zh": "安装二级台架",
+        "en": "Fit second bench"
+      },
+      {
+        "id": "routeNeedsReturn",
+        "zh": "通航仍需从{map}成功归舱",
+        "en": "Route needs {map} return"
+      },
+      {
+        "id": "sailArcade",
+        "zh": "备航折针廊市",
+        "en": "Prepare for Arcade"
+      },
+      {
+        "id": "ringApproach",
+        "zh": "进入登舱圈",
+        "en": "Enter boarding ring"
+      },
+      {
+        "id": "ringHold",
+        "zh": "留在圈内",
+        "en": "Hold position"
+      },
+      {
+        "id": "ringMeters",
+        "zh": "距圈 {m} 米",
+        "en": "{m} m to ring"
+      },
+      {
+        "id": "ringSeconds",
+        "zh": "{t} 秒后登舱",
+        "en": "Boards in {t}s"
+      },
+      {
+        "id": "trackedBearing",
+        "zh": "{name} · {dir} {m} 米",
+        "en": "{name} · {dir} · {m} m"
+      },
+      {
+        "id": "loosenClasp",
+        "zh": "解下母摆",
+        "en": "Unhook weight"
+      },
+      {
+        "id": "behindKeeper",
+        "zh": "蹲行绕到背后",
+        "en": "Crouch behind it"
+      },
+      {
+        "id": "wardenRemains",
+        "zh": "司摆残骸",
+        "en": "Keeper remains"
+      },
+      {
+        "id": "looseWeight",
+        "zh": "落下的母摆",
+        "en": "Dropped weight"
+      },
+      {
+        "id": "findWeight",
+        "zh": "循标记取摆",
+        "en": "Follow the weight"
+      },
+      {
+        "id": "heartAboard",
+        "zh": "母摆已装袋，赶渡口",
+        "en": "Weight secured · reach a ferry"
+      },
+      {
+        "id": "coalMark",
+        "zh": "煤签房",
+        "en": "Coal Kiln"
+      },
+      {
+        "id": "hoistMark",
+        "zh": "吊炉道",
+        "en": "Crucible Way"
+      },
+      {
+        "id": "measureMark",
+        "zh": "量规间",
+        "en": "Gauge Hall"
+      },
+      {
+        "id": "cradleMark",
+        "zh": "母摆座",
+        "en": "Weight Cradle"
+      },
+      {
+        "id": "fitOneHeart",
+        "zh": "取一件入库母摆，扣进钟架。",
+        "en": "Fit one recovered weight into the frame."
+      },
+      {
+        "id": "attackShort",
+        "zh": "守卫起势",
+        "en": "Incoming strike"
+      },
+      {
+        "id": "trackWeight",
+        "zh": "追踪母摆",
+        "en": "Track mother weight"
+      },
+      {
+        "id": "fareShort",
+        "zh": "船资缺 {name} ×{n}",
+        "en": "Need {n} ? {name}"
+      },
+      {
+        "id": "hurtShort",
+        "zh": "正在受击",
+        "en": "Taking damage"
+      },
+      {
+        "id": "noReceipt",
+        "zh": "归舱或失联后，在这里查看本次出勤的工票。",
+        "en": "Your shift ticket arrives when you return or lose contact."
+      }
+    ]
+  },
+  "credits": {
+    "label": "夜班工票",
+    "rows": [
+      {
+        "role": "策划与编写 · Design & Code",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "role": "绘制 · Art",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      },
+      {
+        "role": "作曲 · Music",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+      }
+    ]
+  },
+  "upgrades": {
+    "label": "检钟桌蓝图",
+    "rows": [
+      {
+        "id": "bench1",
+        "zh": "找平台脚",
+        "en": "Leveling Feet",
+        "group": "bench",
+        "requires": [],
+        "cost": {
+          "teeth": 2,
+          "spring": 1
+        },
+        "bench": 1,
+        "cardArt": "upgrade-bench1"
+      },
+      {
+        "id": "bench2",
+        "zh": "分度台面",
+        "en": "Indexing Table",
+        "group": "bench",
+        "requires": [
+          "bench1"
+        ],
+        "cost": {
+          "plate": 2,
+          "lens": 1
+        },
+        "bench": 2,
+        "cardArt": "upgrade-bench2"
+      },
+      {
+        "id": "gun1",
+        "zh": "并簧座",
+        "en": "Twin Spring Seat",
+        "group": "gun",
+        "requires": [
+          "bench1"
+        ],
+        "cost": {
+          "spring": 2,
+          "teeth": 1
+        },
+        "weapon": "reed",
+        "cardArt": "upgrade-gun1"
+      },
+      {
+        "id": "gun2",
+        "zh": "分盘膛",
+        "en": "Index Chamber",
+        "group": "gun",
+        "requires": [
+          "bench2",
+          "gun1"
+        ],
+        "cost": {
+          "plate": 2,
+          "lens": 1
+        },
+        "weapon": "dial",
+        "cardArt": "upgrade-gun2"
+      },
+      {
+        "id": "armor1",
+        "zh": "衬布背心",
+        "en": "Canvas Lining",
+        "group": "armor",
+        "requires": [],
+        "cost": {
+          "wick": 2,
+          "teeth": 1
+        },
+        "armor": 12,
+        "cardArt": "upgrade-armor1"
+      },
+      {
+        "id": "armor2",
+        "zh": "浮壳肩板",
+        "en": "Floating Pauldrons",
+        "group": "armor",
+        "requires": [
+          "bench2",
+          "armor1"
+        ],
+        "cost": {
+          "plate": 2,
+          "spring": 1
+        },
+        "armor": 25,
+        "cardArt": "upgrade-armor2"
+      },
+      {
+        "id": "bag1",
+        "zh": "风箱褶",
+        "en": "Bellows Gusset",
+        "group": "bag",
+        "requires": [],
+        "cost": {
+          "wick": 2,
+          "spring": 1
+        },
+        "cols": 4,
+        "rows": 4,
+        "capacity": 10000,
+        "cardArt": "upgrade-bag1"
+      },
+      {
+        "id": "bag2",
+        "zh": "负重梁",
+        "en": "Load Rails",
+        "group": "bag",
+        "requires": [
+          "bench2",
+          "bag1"
+        ],
+        "cost": {
+          "plate": 2,
+          "wick": 1
+        },
+        "cols": 5,
+        "rows": 4,
+        "capacity": 13000,
+        "cardArt": "upgrade-bag2"
+      }
+    ]
+  },
+  "streetRules": {
+    "label": "街巷警戒与打击",
+    "rows": [
+      {
+        "id": "standard",
+        "callInterval": 8,
+        "callRange": 16,
+        "nearSight": 2.1,
+        "nearNoticeRange": 4,
+        "nearNotice": 0.25,
+        "walkNotice": 0.65,
+        "crouchNotice": 1.3,
+        "occludedHearing": 0.5,
+        "searchSeconds": 6,
+        "patrolFactor": 0.58,
+        "searchFactor": 0.65,
+        "lostSightSeconds": 1,
+        "hitRadius": 0.63,
+        "searchNoise": 6,
+        "triggerDegrees": 6,
+        "drySeconds": 0.24,
+        "eyeRange": 20,
+        "rallyEyeRange": 25,
+        "nearBody": 5.5,
+        "fadeMeters": 2.5
+      }
+    ]
+  }
+}

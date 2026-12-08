@@ -1,0 +1,447 @@
+import {frontRowY} from './shell.ts';
+import {cargoCue} from '../sim/presentation.ts';
+import {feel} from '../sim/catalog.ts';
+import {registerWorkshop} from './workshop.ts';
+import {equipment,benchToInspect,planStatus,installHeart} from '../sim/workbench.ts';
+import {art,artReady,resetArt} from './paper.ts';
+import {stageCargo,unstageCargo,cargoWeight,stagingDenial} from '../sim/cargo.ts';
+import {manifestLayout} from '../sim/manifest.ts';
+import {captureDemoBeat,demoBlueprint,demoSeed} from '../autoplay.ts';
+import { state } from '../state.ts';
+import {content,lootKind} from '../data.ts';
+import { startRun } from '../rules.ts';
+import { checkpoint, resumeSession, titleSave, resumeAt } from '../persistence.ts';
+import { createStreet } from '../street.ts';
+import {playScore} from '../sound.ts';
+import {drawClockBench} from '../clockBench.ts';
+import { type Wing, type Game, group, plate, label, button, line, gold, mint, muted, brass, paper, pic, prepareArt, shade, grid, kilos, clock, seal } from './paper.ts';
+
+function launch(w: Wing) {
+  if(state.active)return;
+  startRun(state,w.autoplay?demoSeed(state):Math.max(1,state.record.runs+1));
+  if(!state.active)return;
+  checkpoint(w);
+  w.commercial.track('level_start',{level:content.maps.indexOf(content.map)+1,run:state.runId,seconds:state.elapsed,score:0});
+  void w.scenes.goto('mission');
+}
+function backcloth(g:Game,w:Wing,manifest=false) {
+  g.timeScale=1;
+  g.look('night');
+  const layer=group(g);
+  plate(g,0,0,960,540,0x123237,1,layer);
+  const ticketFallback=()=>layer.isDisposed?null:pic(g,art(w,'bg-front'),480,270,960,540,layer);
+  void pic(g,manifest?art(w,'bg-manifest'):art(w,'bg-home'),480,270,960,540,layer)
+    .then(image=>image??ticketFallback(),ticketFallback);
+  shade(g,730);
+}
+function header(g:Game,w:Wing,kicker:string,title:string) {
+  seal(g,48,45);
+  label(g,w.text(kicker,{name:content.salvager[w.language]}),78,33,17,gold);
+  line(g,30,75,390);
+  label(g,w.text(title),32,91,w.ui.tokens.font.display,paper,g.ui,true);
+}
+function comeHome(w:Wing){void w.scenes.goto('home');}
+
+let releaseMenuModels:(()=>void)|undefined;
+export function registerScreens(w:Wing) {
+  releaseMenuModels?.();
+  let street:ReturnType<typeof createStreet>|null=null;
+  let frontClock=0,walked=0,managed=false,frontWall=0;
+  const frontPose={x:0,z:6,angle:Math.PI};
+  let file: ReturnType<typeof titleSave> = null;
+  function disposeFront(){street?.dispose();street=null;}
+  function depart(){
+    if(managed)return;
+    managed=true;
+    disposeFront();
+    const destination=file && resumeAt(state,file);
+    if(destination)void w.scenes.goto(destination);
+    else launch(w);
+  }
+  w.scenes.register('title',{
+    label:w.text('frontDock'),pause:false,
+    front:{y:frontRowY,get resume(){return file?depart:undefined;}},
+    setup(g){
+      disposeFront();managed=false;frontClock=0;walked=0;g.timeScale=1;
+      Object.assign(frontPose,content.maps[0].spawn,{angle:Math.PI});
+      street=createStreet(g,w,true,frontPose);
+      shade(g,365);
+      seal(g,49,46);
+      label(g,w.text('registry'),80,35,16,gold);
+      line(g,32,77,253);
+      label(g,w.text('gameName'),30,97,w.ui.tokens.font.display,paper,g.ui,true);
+      file=w.autoplay?null:titleSave(w.progress);
+      const district=content.maps.find(m=>m.id===(file?.active?file.currentDistrictId:file?.selectedDistrictId))??content.maps[0];
+      const site=file&&!file.active?w.text('home'):district[w.language];
+      line(g,35,235,294);
+      label(g,w.text(file?'logLastEntry':'entryTag'),35,251,18,gold);
+      label(g,site,34,280,26,paper,g.ui,true);
+      label(g,w.text('frontGoal'),35,173,17,muted);
+      if(!file){
+        label(g,w.text('lampTip'),35,350,18,muted);
+        button(g,w,'depart',800,462,246,depart,'primary');
+      }
+      playScore(g,w,'front');
+      frontWall=performance.now();
+    },
+    update(dt,g){
+      const now=performance.now();
+      const advance=w.autoplay?(document.hidden?0:Math.max(0,Math.min(.5,(now-frontWall)/1000))):dt;
+      frontWall=now;frontClock+=advance;
+      const axis=g.keys.axis(),right=g.keys.look();
+      if(axis.x||axis.y){
+        const step=Math.min(dt,.08)*content.salvager.walk;
+        frontPose.x+=axis.x*step;frontPose.z+=axis.y*step;walked+=Math.hypot(axis.x,axis.y)*step;
+      }
+      if(Math.hypot(right.x,right.y)>.12)frontPose.angle=Math.atan2(right.x,right.y);
+      else if(g.pointer.dx||g.pointer.dy||g.pointer.down)frontPose.angle=street?.aimAt(g.pointer.x,g.pointer.y)??frontPose.angle;
+      else if(w.autoplay)frontPose.angle=Math.PI*.83+.4*Math.sin(frontClock*.69);
+      street?.update(dt);
+      if(walked>=2||g.keys.pressed('enter','pad:a')||(w.autoplay&&frontClock>.30))depart();
+    }
+  });
+
+  let resultClock=0,resultWall=0,shown=0,skip=false,leaving=false;
+  let count:ReturnType<typeof label>;
+  let manifest:ReturnType<typeof manifestLayout>,tiles:ReturnType<typeof group>[]=[];
+  let glints:ReturnType<typeof group>[]=[];
+  let tallyButton:ReturnType<typeof button>;
+  let tallyAction=()=>{};
+  let tallyDoneAt:number|null=null;
+  let tourDeadline=0;
+  function beginVisit(milliseconds=180){tourDeadline=performance.now()+milliseconds;}
+  function tourReady(){return w.autoplay&&performance.now()>tourDeadline;}
+  function exitResult(){if(leaving)return;leaving=true;comeHome(w);}
+  let clockAge=0;
+  function tickClock(g:Game,dt:number){
+    const beat=Math.floor(clockAge/.8);
+    clockAge+=dt;
+    if(Math.floor(clockAge/.8)!==beat)g.sfx.play('clockTick',{volume:.48,pitch:beat%2?.92:1.1});
+  }
+  for(const receipt of ['manifest','end'])w.scenes.register(receipt,{
+    label:w.text('manifest'),pause:false,
+    async setup(g){
+      await prepareArt(g,[art(w,'bg-manifest'),art(w,'hud-secure'),...state.lastManifest.concat(state.bag).map(it=>art(w,lootKind(it.kind).cardArt))]);
+      backcloth(g,w,true);resultWall=performance.now();resultClock=0;shown=0;tallyDoneAt=null;leaving=false;
+      if(!state.lastReceipt || state.active){
+        header(g,w,'registry','manifest');
+        label(g,w.text('noReceipt'),36,193,22,muted);
+        button(g,w,'toHome',801,461,242,()=>comeHome(w),'primary');
+        return;
+      }
+      const won=state.lastReceipt.outcome==='won';
+      manifest=manifestLayout(state);skip=!won;
+      const receipt=state.lastReceipt;
+      const district=content.maps.find(m=>m.id===state.currentDistrictId)??content.map;
+      const docks=content.exits.filter(e=>e.district===district.id);
+      const nearest=[...docks].sort((a,b)=>Math.hypot(a.x-state.player.x,a.z-state.player.z)-Math.hypot(b.x-state.player.x,b.z-state.player.z))[0];
+      const location=docks.find(e=>e.id===receipt?.exitId)??nearest;
+      seal(g,51,55);
+      label(g,w.text('shiftTicket',{n:String(state.runId).padStart(3,'0')}),79,43,18,gold);
+      line(g,35,82,369);
+      label(g,w.text(won?'homeSafe':'contactLost'),33,93,w.ui.tokens.font.display,paper,g.ui,true);
+      label(g,w.text(won?'resultInPort':state.reason==='timeout'?'resultTimeout':'resultDown',{name:content.salvager[w.language]}),36,156,20,won?mint:gold);
+      label(g,district[w.language],36,192,22,paper);
+      if(location)label(g,w.text(won?'returnBerth':'lastPosition',{name:location[w.language],m:Math.round(Math.hypot(location.x-state.player.x,location.z-state.player.z))}),36,220,18,muted);
+      line(g,36,254,370);
+      label(g,w.text('recoveredWeight'),36,267,18,muted);
+      label(g,w.text('weightKg',{n:kilos(state.lastRecoveredGrams)}),34,288,39,paper,g.ui,true);
+      const initialCount=won?w.text('resultCount',{n:0,total:manifest.items.length}):w.text('lostCount',{saved:manifest.items.length,lost:state.bag.length});
+      count=label(g,initialCount,36,342,18,won?mint:gold);
+      label(g,w.text('runRecord',{t:clock(state.elapsed),n:state.kills}),36,373,18,muted);
+      const paid=receipt?.paidItems??[];
+      const fee=paid.length?content.loot.find(row=>row.id===paid[0].kind):undefined;
+      if(fee)label(g,w.text('farePaid',{name:fee[w.language],n:paid.length}),36,399,18,gold);
+      else if(state.benchReceipt)label(g,w.text('benchReceipt'),36,399,18,gold);
+      else if(won)label(g,w.text('leftBehind',{n:state.crates.filter(c=>c.opened&&!c.carrierId).reduce((n,c)=>n+c.items.length,0)}),36,399,18,muted);
+      plate(g,445,61,479,338,0x12282c,.96);
+      label(g,w.text(won?'manifest':'lossManifest'),469,80,22,gold);
+      line(g,469,116,426);
+      grid(g,471,139,manifest.cell,g.ui,manifest.cols,manifest.rows);
+      if(!won){
+        for(const it of state.bag){
+          const shadow=group(g);shadow.alpha=.32;
+          const x=471+it.col*manifest.cell,y=139+it.row*manifest.cell;
+          plate(g,x,y,it.w*manifest.cell-4,it.h*manifest.cell-4,0x845c4d,.86,shadow);
+          const size=Math.min(73,it.w*manifest.cell-6,it.h*manifest.cell-6);
+          void pic(g,art(w,lootKind(it.kind).cardArt),x+it.w*manifest.cell/2,y+it.h*manifest.cell/2,size,size,shadow);
+        }
+      }
+      plate(g,770,139,67,64,0x3d3e2c);line(g,770,139,67,g.ui,gold);
+      void pic(g,art(w,'hud-secure'),865,166,32,32);
+      label(g,w.text('insuredPocket'),765,216,18,gold);
+      label(g,w.text(won?'actualCells':'lostImprints'),471,354,18,muted);
+      glints=[];
+      tiles=manifest.items.map(({item,x,y,width,height,secure})=>{
+        const tile=group(g);tile.x=x;tile.y=y;tile.visible=false;
+        plate(g,-width/2,-height/2,width,height,secure?0x685736:0x344b46,1,tile);
+        line(g,-width/2,-height/2,width,tile,secure?gold:mint);
+        const size=Math.min(82,width-4,height-4);
+        void pic(g,art(w,lootKind(item.kind).cardArt),0,0,size,size,tile).then(icon=>{
+          const original=content.loot.find(it=>it.id===item.kind);
+          if(icon && !icon.isDisposed && original && original.w!==item.w && item.w!==item.h)icon.rotation=90;
+        });
+        const glint=group(g,tile);glint.alpha=0;
+        plate(g,-width/2,-height/2,width,3,secure?gold:mint,1,glint);
+        plate(g,-width/2,-height/2,3,height,secure?gold:mint,1,glint);
+        glints.push(glint);
+        return tile;
+      });
+      const secured=manifest.items.find(entry=>entry.secure);
+      label(g,secured?content.loot.find(row=>row.id===secured.item.kind)![w.language]:w.text('pocketEmpty'),765,244,18,secured?paper:muted);
+      button(g,w,won?'toHome':'retry',801,461,242,won?exitResult:()=>launch(w),'primary');
+      tallyAction=won?()=>{
+        if(shown<tiles.length){skip=true;return;}
+        resultClock=0;shown=0;tallyDoneAt=null;skip=false;
+        for(const tile of tiles)tile.visible=false;
+        for(const glint of glints)glint.alpha=0;
+      }:exitResult;
+      tallyButton=button(g,w,won?'skipCargo':'toHome',561,461,170,tallyAction,'text');
+      if(won&&!tiles.length)tallyButton.sprite.visible=false;
+      if(!won&&!g.reducedMotion)g.flash(0xb54439,.18);
+      g.sfx.play(won?'returnChime':'lostChime');
+      playScore(g,w,won?'win':'loss');
+      w.emitEvent(won?'win':'fail',w.text(won?'homeSafe':'contactLost'));
+
+    },
+    update(dt,g){
+      const now=performance.now();
+      if(!state.lastReceipt || state.active){
+        if(g.keys.pressed('enter','pad:a','backspace','pad:b'))comeHome(w);
+        return;
+      }
+      resultClock+=w.autoplay?(document.hidden?0:Math.max(0,Math.min(.5,(now-resultWall)/1000))):dt;
+      resultWall=now;
+      const repeat=w.autoplay && state.runId>1;
+      const interval=feel('manifestInterval')*(repeat?.25:1),items=manifest.items;
+      for(let i=shown;i<items.length;i++){
+        const t=cargoCue(i,resultClock,interval,skip||g.reducedMotion);
+        if(t<0)break;
+        const tile=tiles[i],entry=items[i];
+        tile.visible=true;
+        tile.y=entry.y-(g.reducedMotion?0:34*(1-t*t));
+        tile.alpha=.45+.55*t;
+        if(t===1){
+          shown++;
+          if(!skip && (!g.reducedMotion||i===0))g.sfx.play('cargoDrop',{volume:.46,pitch:entry.secure?1.28:1.12-Math.min(.4,entry.item.grams/4000)});
+        }
+      }
+      for(let i=0;i<shown;i++){
+        const age=resultClock-i*interval-.22;
+        glints[i].alpha=skip||g.reducedMotion?0:Math.max(0,1-age/.26);
+      }
+      if(shown===items.length&&tallyDoneAt===null)tallyDoneAt=resultClock;
+      if(w.autoplay && state.runId===1 && shown>0)
+        captureDemoBeat(shown===items.length?'counted':'cargo',w.text('frameCargo',{n:shown,total:items.length}));
+      if(state.outcome==='won')tallyButton.text=w.text(shown===items.length?'replayCargo':'skipCargo');
+      count.text=state.outcome==='lost'?w.text('lostCount',{saved:items.length,lost:state.bag.length}):w.text('resultCount',{n:shown,total:items.length});
+      if(g.keys.pressed('enter','pad:a')){if(state.outcome==='won')exitResult();else launch(w);}
+      else if(g.keys.pressed('space','pad:x'))tallyAction();
+      else if(g.keys.pressed('backspace','pad:b'))exitResult();
+      if(w.autoplay&&tallyDoneAt!==null&&resultClock-tallyDoneAt>(state.outcome==='lost'?.95:repeat?.12:.45)){
+        if(state.outcome==='lost'){
+          if(!state.heartInstalled)launch(w);
+        }else exitResult();
+      }
+    }
+  });
+  function homeTarget(){
+    if(state.warehouse.heart>0&&!state.heartInstalled)return 'finale';
+    const bench=benchToInspect(state);
+    return bench&&planStatus(state,bench)==='readyPlan'?'workbench':'prepare';
+  }
+  let homeActions:{id:string,x:number,width:number}[]=[],homeIndex=0;
+  let homeFocus:ReturnType<typeof group>,homeSwing:ReturnType<typeof group>;
+  w.scenes.register('home',{
+    label:w.text('home'),
+    setup(g){
+      resetArt(g);
+      backcloth(g,w);header(g,w,'homeRegistry','home');
+      void pic(g,art(w,content.salvager.cardArt),800,132,172,172);
+      clockAge=0;
+      // The illustrated cabinet has a real empty cavity until its bob is installed.
+      plate(g,601,223,55,103,0x102729,1);
+      line(g,604,225,49,g.ui,brass);
+      homeSwing=group(g);homeSwing.x=630;homeSwing.y=228;
+      if(state.heartInstalled){
+        plate(g,-1,0,3,46,brass,1,homeSwing);
+        void pic(g,art(w,lootKind('heart').cardArt),0,67,40,40,homeSwing);
+      }
+      label(g,w.text('warehouse'),34,169,21,gold);
+      const entries=Object.entries(state.warehouse).filter(([,n])=>Number(n)>0);
+      if(!entries.length)label(g,w.text('emptyWarehouse'),34,214,18,muted);
+      entries.slice(0,10).forEach(([id,n],i)=>{
+        const x=35+(i%2)*202,y=211+Math.floor(i/2)*39;
+        void pic(g,art(w,lootKind(id).cardArt),x+14,y+12,28,28);
+        label(g,w.text('warehouseRow',{item:content.loot.find(r=>r.id===id)?.[w.language]??id,n:Number(n)}),x+32,y,15,paper);
+      });
+      const target=homeTarget();
+      const rooms=[
+        {id:'prepare',name:state.selectedDistrictId==='arcade'?'sailArcade':'prepare'},
+        {id:'workbench',name:target==='workbench'?(benchToInspect(state)?.bench===2?'fitSecondBench':'fitBench'):'workbench'},
+        {id:'finale',name:target==='finale'?'fitHeart':'pendulum'}];
+      const main=rooms.find(room=>room.id===target)!;
+      button(g,w,main.name,810,462,232,()=>void w.scenes.goto(main.id),'primary');
+      rooms.filter(room=>room!==main).forEach((room,i)=>button(g,w,room.name,128+i*209,460,196,()=>void w.scenes.goto(room.id),room.id==='finale'?'text':'secondary'));
+      button(g,w,'frontDock',555,462,145,()=>void w.scenes.goto('title'),'text');
+      homeActions=[...rooms.filter(room=>room!==main).map((room,i)=>({id:room.id,x:128+i*209,width:196})),
+        {id:'title',x:555,width:145},{id:main.id,x:810,width:232}];
+      homeIndex=homeActions.length-1;
+      homeFocus=plate(g,0,499,1,3,gold);
+      homeFocus.visible=false;
+      beginVisit();
+      playScore(g,w,'home');
+    },update(dt,g){
+      if(state.heartInstalled){
+        tickClock(g,dt);
+        if(!g.reducedMotion)homeSwing.rotation=Math.sin(clockAge*Math.PI/.8)*7;
+      }
+      const left=g.keys.pressed('left','pad:left'),right=g.keys.pressed('right','pad:right','tab');
+      if(left||right){
+        homeIndex=(homeIndex+homeActions.length+(left?-1:1))%homeActions.length;
+        const room=homeActions[homeIndex];
+        homeFocus.x=room.x-room.width/2;homeFocus.scaleX=room.width;homeFocus.visible=true;
+      }
+      if(tourReady()&&artReady(g)){tourDeadline=Infinity;void w.scenes.goto(homeTarget()==='prepare' && demoBlueprint(state)?'workbench':homeTarget());}
+      else if(g.keys.pressed('enter','pad:a'))void w.scenes.goto(homeActions[homeIndex].id);
+      else if(g.keys.pressed('backspace','pad:b'))void w.scenes.goto('title');
+    }
+  });
+  let supplyIndex=0,refreshSupplies=()=>{},changeSupply=(direction:number)=>{},editSupply=(add:boolean)=>{};
+  registerWorkshop(w,()=>launch(w));
+  w.scenes.register('supplies',{
+    label:w.text('toCargo'),
+    async setup(g){
+      playScore(g,w,'home');
+      const gear=equipment(state.installedUpgradeIds);
+      const stock=content.loot.filter(it=>(state.warehouse[it.id]??0)>0);
+      const district=content.maps.find(m=>m.id===state.selectedDistrictId)??content.maps[0];
+      const gun=content.weapons.find(gun=>gun.id===state.selectedWeaponId)??content.weapons[0];
+      await prepareArt(g,[art(w,'bg-home'),art(w,gun.cardArt),...stock.map(it=>art(w,lootKind(it.id).cardArt))]);
+      backcloth(g,w);header(g,w,'dispatch','toCargo');supplyIndex=0;
+      plate(g,493,64,419,76,0x152d30,.96);
+      label(g,district[w.language],510,70,18,mint);
+      label(g,gun[w.language],510,102,22,paper);
+      void pic(g,art(w,gun.cardArt),825,105,146,48);
+      if(stock.length){
+        let list:ReturnType<typeof group>|null=null;
+        refreshSupplies=()=>{
+          if(list)g.remove(list);list=group(g);
+          const it=stock[supplyIndex],n=state.loadout.filter(o=>o.kind===it.id).length;
+          plate(g,35,155,435,245,0x152d30,.96,list);
+          label(g,w.text('loadout'),53,164,22,gold,list);
+          void pic(g,art(w,lootKind(it.id).cardArt),101,251,77,77,list);
+          label(g,it[w.language],164,215,23,paper,list,true);
+          label(g,w.text('stockLine',{n:state.warehouse[it.id],k:n}),164,257,18,muted,list);
+          button(g,w,'next',106,350,118,()=>changeSupply(1),'text',list,undefined,stock.length===1?w.text('onlyStockKind'):'');
+          button(g,w,'unstow',239,350,120,()=>editSupply(false),'secondary',list,undefined,n?'':w.text('nothingStowed'));
+          const blocked=stagingDenial(state,it.id);
+          button(g,w,'stow',380,350,126,()=>editSupply(true),'secondary',list,undefined,blocked?w.text(blocked):'');
+          plate(g,493,146,419,254,0x152d30,.96,list);
+          label(g,w.text('bagPlan',{n:kilos(cargoWeight(state.loadout)),max:gear.capacity/1000}),518,159,20,mint,list);
+          grid(g,520,190,50,list,gear.cols,gear.rows);
+          for(const obj of state.loadout){const x=521+obj.col*50,y=191+obj.row*50;
+            plate(g,x,y,obj.w*50-5,obj.h*50-5,0x435a50,1,list);
+            void pic(g,art(w,lootKind(obj.kind).cardArt),x+obj.w*25,y+obj.h*25,Math.min(75,obj.w*45),Math.min(75,obj.h*45),list);
+          }
+        };
+        changeSupply=dir=>{supplyIndex=(supplyIndex+dir+stock.length)%stock.length;refreshSupplies();};
+        editSupply=add=>{const ok=(add?stageCargo:unstageCargo)(state,stock[supplyIndex].id);
+          if(ok){checkpoint(w);g.sfx.play('pack');refreshSupplies();}else{g.sfx.play('denied');w.ui.toast(w.text('supplyLimit'));}};
+        refreshSupplies();
+      }else{
+        changeSupply=()=>{};editSupply=()=>{};
+        label(g,w.text('emptyWarehouse'),36,207,21,paper);
+      }
+      button(g,w,'depart',808,461,232,()=>launch(w),'primary');
+      button(g,w,'fitGear',156,461,228,()=>void w.scenes.goto('prepare'));beginVisit(220);
+    },update(_dt,g){
+      if(g.keys.pressed('left','pad:left'))changeSupply(-1);
+      if(g.keys.pressed('right','pad:right'))changeSupply(1);
+      if(g.keys.pressed('e','pad:x'))editSupply(true);
+      if(g.keys.pressed('r','pad:y'))editSupply(false);
+      if(g.keys.pressed('backspace','pad:b'))void w.scenes.goto('prepare');
+      else if(g.keys.pressed('enter','pad:a')||tourReady()){tourDeadline=Infinity;launch(w);}
+    }
+  });
+  let clockAction=()=>{},closeClock=()=>{},pendulum:ReturnType<typeof group>;
+  let bench:ReturnType<typeof drawClockBench>|null=null;
+  let installing=false,firstChime=false,windowLamps:ReturnType<typeof group>[]=[];
+  function clearBench(){bench?.dispose();bench=null;}
+  releaseMenuModels=()=>{disposeFront();clearBench();};
+  w.scenes.register('finale',{label:w.text('pendulum'),pause:false,async setup(g){
+    const restored=state.heartInstalled,ready=!restored && state.warehouse.heart>0;
+    await prepareArt(g,[art(w,'bg-ending'),art(w,lootKind('heart').cardArt)]);
+    if(w.scenes.current!=='finale')return;
+    clearBench();g.timeScale=1;clockAge=0;installing=false;windowLamps=[];
+    closeClock=()=>{clearBench();firstChime=false;comeHome(w);};
+    if(restored){
+      void pic(g,art(w,'bg-ending'),480,270,960,540);
+      const panel=group(g);
+      plate(g,23,18,411,92,0x102327,.90,panel);
+      seal(g,57,61,panel);
+      label(g,w.text('chimeRestored'),85,36,w.language==='zh'?38:31,paper,panel,true);
+
+      for(const map of content.maps){
+        if(!map.clockWindow)continue;
+        const frame=map.clockWindow,x=frame.label,lamp=group(g);
+        const tagY=w.language==='en' && windowLamps.length%2?267:235;
+        for(let pane=0;pane<3;pane++){
+          const xx=frame.x+(pane-1)*5;
+          plate(g,xx-4,frame.y-8,8,16,gold,.15,lamp);
+          plate(g,xx-1,frame.y-6+Math.abs(pane-1)*2,2,12-Math.abs(pane-1)*2,gold,.76,lamp);
+        }
+        plate(g,x-104,tagY,208,35,0x102327,.92,lamp);
+        line(g,x-34,tagY,68,lamp,gold);
+        label(g,map[w.language],x,tagY+6,18,paper,lamp,false,'center');
+        lamp.alpha=firstChime?0:1;windowLamps.push(lamp);
+      }
+      pendulum=group(g);pendulum.x=778;pendulum.y=279;
+      plate(g,-2,0,4,37,brass,1,pendulum);
+      void pic(g,art(w,lootKind('heart').cardArt),0,53,54,54,pendulum);
+      plate(g,23,303,527,112,0x102327,.94);
+      label(g,w.text('clockRunning'),38,315,20,gold);
+      label(g,w.text('totalCargo',{n:kilos(state.totalRecoveredGrams)}),38,352,20,paper);
+      label(g,w.text('lastCargo',{n:kilos(state.lastRecoveredGrams)}),38,383,18,muted);
+      playScore(g,w,'restored');
+    }else{
+      playScore(g,w,'home');bench=drawClockBench(g,w);bench(false,0);
+      shade(g,575);header(g,w,'homeRegistry','pendulum');
+      line(g,34,173,390);
+      label(g,w.text(ready?'heartReady':'clockPlan'),35,191,21,gold);
+      label(g,w.text(ready?'fitOneHeart':'clockNote'),35,231,18,paper);
+      plate(g,36,297,290,114,brass,.70);
+      void pic(g,art(w,'bg-ending'),181,354,286,110);
+      if(ready)void pic(g,art(w,lootKind('heart').cardArt),385,349,84,84);
+    }
+    clockAction=()=>{
+      if(installing)return;
+      if(ready){
+        if(!installHeart(state))return;
+        checkpoint(w);g.sfx.play('restored');w.emitEvent('milestone',w.text('chimeRestored'));
+        w.emitEvent('win',w.text('chimeRestored'));
+        w.commercial.track('game_complete',{runs:state.record.runs});
+        firstChime=true;clockAge=0;installing=true;bench?.(true,0);return;
+      }
+      if(restored && w.autoplay)resumeSession(w);
+      clearBench();firstChime=false;void w.scenes.goto(restored?'prepare':'home');
+    };
+    button(g,w,ready?'fitHeart':restored?'sailAgain':'toHome',807,461,228,clockAction,'primary');
+    if(ready||restored)button(g,w,'toHome',151,461,200,closeClock,'text');
+    beginVisit(restored?560:180);
+  },update(dt,g){
+    if(installing){
+      tickClock(g,dt);bench?.(true,clockAge);
+      if(clockAge>=(g.reducedMotion?.12:.9)){clearBench();installing=false;void w.scenes.goto('finale');}
+      return;
+    }
+    if(state.heartInstalled){
+      tickClock(g,dt);
+      if(!g.reducedMotion)pendulum.rotation=Math.sin(clockAge*Math.PI/.8)*9;
+      if(firstChime)windowLamps.forEach((lamp,i)=>{lamp.alpha=Math.max(0,Math.min(1,(clockAge-i*.8)/.28));});
+    }
+    if(g.keys.pressed('pad:b','backspace'))closeClock();
+    else if(g.keys.pressed('enter','pad:a')||tourReady()){tourDeadline=Infinity;clockAction();}
+  }});
+  return depart;
+}

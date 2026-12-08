@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { game, searchFirst } from './fixtures.ts';
+import { step } from '../src/rules.ts';
+import { content } from '../src/data.ts';
+import {startRun, restoreSave} from '../src/rules.ts';
+import {settle} from '../src/sim/settlement.ts';
+import {manifestLayout} from '../src/sim/manifest.ts';
+test('收费交割保留实付编号，按原格逐件落物，保险另格，同一出勤只入库一次',()=>{
+  const s=game(),gate=content.exits.find(e=>e.district==='quay' && e.fee==='key')!;
+  const item=(id:string,kind:string,row:number,col:number,w:number,h:number,grams:number)=>
+    ({id,kind,row,col,w,h,grams,origin:'locker'});
+  s.bag=[item('spring','spring',1,0,2,1,450),item('fare','key',0,1,1,1,180),item('teeth','teeth',0,3,1,1,350)];
+  s.insured=item('safe','cell',0,0,1,1,260);
+  s.authorizedExitId=gate.id;s.carriedGrams=1240;
+  assert.ok(settle(s,'won','escaped',gate));
+  const layout=manifestLayout(s);
+  assert.deepEqual(layout.items.map(e=>[e.item.id,e.secure]),[['teeth',false],['spring',false],['safe',true]]);
+  assert.deepEqual(layout.items.map(e=>[e.item.row,e.item.col,e.item.w]),[[0,3,1],[1,0,2],[0,0,1]]);
+  assert.equal(layout.items[1].width,2*layout.cell-4);
+  assert.equal(s.lastRecoveredGrams,1060);assert.deepEqual(s.lastReceipt!.paidItems.map(i=>i.id),['fare']);
+  assert.deepEqual(s.lastReceipt!.warehouseDelta,{spring:1,teeth:1,cell:1});
+  const archive=structuredClone(s.lastReceipt);
+  assert.ok(restoreSave(s,structuredClone(s)));
+  assert.equal(settle(s,'won','escaped',gate),false);assert.equal(s.warehouse.spring,1);
+  startRun(s,2);assert.deepEqual(s.lastReceipt,archive);assert.deepEqual(manifestLayout(s),layout);
+});
+test('最后四秒入光柱提交真实货单，获得一次胜绩', () => {
+  const s = game();
+  searchFirst(s);
+  s.elapsed = 490.98;
+  Object.assign(s.player, { x: content.exits[0].x, z: content.exits[0].z });
+  step(s, {});
+  assert.equal(s.outcome, 'won');
+  assert.equal(s.record.wins, 1);
+  assert.equal(s.lastRecoveredGrams, 350);
+  assert.equal(s.lastManifest[0].kind, 'teeth');
+  step(s, {});
+  assert.equal(s.warehouse.teeth, 1);
+});

@@ -1,0 +1,1004 @@
+{
+  "title": "雾钟末班",
+  "subtitle": "钟响之前，把一包失物带回家。",
+  "controls": "WASD／方向键或左杆移动，鼠标指地或右杆独立瞄准。左键、J、RT 或触屏击发，V／RB 切射击模式，空格／B 翻滚，C／左杆按下蹲行，R／X 装填，E／A 交互。Tab 看背包，M 看班表。",
+  "genre": "action-3d",
+  "summary": "刻潮栈桥首晚可用键鼠、手柄或双摇杆出勤。循眼灯辨位，蹲行、贴墙翻滚和装填，搜柜投保，赶在末钟后登上吊舱，把货单送回藏身处。 栈桥的封存柜、长件转向、地面遗落与跨局备货现已开放。",
+  "genes": [
+    {
+      "id": "day-weather",
+      "why": "潮汐和雾层适合扩展成影响视距的天气。"
+    },
+    {
+      "id": "collection-book",
+      "why": "打捞到的钟械零件适合制成工票图鉴。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "salvager-foldlamp",
+      "kind": "model3d",
+      "label": "折灯",
+      "rig": true,
+      "prompt": "折灯，短身雨衣、斜挎抽屉包、黄围领，右手灯套与左肩盐渍醒目，正面略分双臂。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。正面站立，肢体略分开。"
+    },
+    {
+      "id": "enemy-ticker",
+      "kind": "model3d",
+      "label": "巡刻吏",
+      "rig": true,
+      "prompt": "巡刻吏，走针般细腿、两只平齐红眼与方尺臂。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。正面站立，肢体略分开。"
+    },
+    {
+      "id": "ground-quay",
+      "kind": "model3d",
+      "label": "连续的湿石、木栈与渠沿路面板组",
+      "rig": false,
+      "prompt": "连续的湿石、木栈与渠沿路面板组，局部藻渍标出潮位。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "wall-segment",
+      "kind": "model3d",
+      "label": "可连成长短街墙的盐蚀砖段",
+      "rig": false,
+      "prompt": "可连成长短街墙的盐蚀砖段，封头与转角同材。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "cover-spool",
+      "kind": "model3d",
+      "label": "掩体用卧式缆盘",
+      "rig": false,
+      "prompt": "掩体用卧式缆盘，轴心和木辐均可从俯视辨认。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "prop-drawer",
+      "kind": "model3d",
+      "label": "秤抽屉",
+      "rig": false,
+      "prompt": "秤抽屉，扁木身、铜拉手，拉开时露出浅色屉底。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "prop-locker",
+      "kind": "model3d",
+      "label": "带双门和上框的工具柜",
+      "rig": false,
+      "prompt": "带双门和上框的工具柜，开启后内衬翻亮。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "prop-husk",
+      "kind": "model3d",
+      "label": "旧骸",
+      "rig": false,
+      "prompt": "旧骸，伏在街边的废运载机，检修口标有布签。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "landmark-scale",
+      "kind": "model3d",
+      "label": "秤棚、配重梁和能遮住两人的石秤座",
+      "rig": false,
+      "prompt": "秤棚、配重梁和能遮住两人的石秤座。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "ferry-hoist",
+      "kind": "model3d",
+      "label": "四种班次共用的吊舱、绞盘和靠岸台",
+      "rig": false,
+      "prompt": "四种班次共用的吊舱、绞盘和靠岸台，缺口旗以班次参数裁切。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "city-belltower",
+      "kind": "model3d",
+      "label": "三区共见的钟楼",
+      "rig": false,
+      "prompt": "三区共见的钟楼，开窗外露摆锤，末钟时钟槌真实摆动。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "clock-hammer",
+      "kind": "model3d",
+      "label": "摆动的黄铜球钟槌",
+      "rig": false,
+      "prompt": "摆动的黄铜球钟槌，有铰链、带盐斑的锤杆和皮垫。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "landmark-crane",
+      "label": "旧港桁架吊车",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "铆接黄铜桁架吊车，透空交叉梁、六辐主轮、滑轮和垂落吊钩，盐蚀的靛青底座。"
+    },
+    {
+      "id": "quay-marking",
+      "kind": "model3d",
+      "label": "港口铺地的缺口旗章、磨白的行走刻度和黄铜导轨",
+      "rig": false,
+      "prompt": "港口铺地的缺口旗章、磨白的行走刻度和黄铜导轨。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "quay-lamppost",
+      "kind": "model3d",
+      "label": "青铜弧臂桅灯",
+      "rig": false,
+      "prompt": "青铜弧臂桅灯，铆在海港石阶上，灯罩泛蜜色。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "gun-pin",
+      "kind": "model3d",
+      "label": "拨针器",
+      "rig": false,
+      "prompt": "拨针器，短陶套和黄铜指盘。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。"
+    },
+    {
+      "id": "bg-home",
+      "kind": "sprite2d",
+      "label": "检钟桌",
+      "prompt": "夜班检钟桌的木纹、抽屉与蓝白工票，给背包、工台和署名共用。",
+      "file": "assets/bg-home.png"
+    },
+    {
+      "id": "bg-manifest",
+      "kind": "sprite2d",
+      "label": "归舱油布",
+      "prompt": "深灰油布展开成带扣货单，左边留一枚压扁的潮印。",
+      "file": "assets/bg-manifest.png"
+    },
+    {
+      "id": "portrait-foldlamp",
+      "kind": "sprite2d",
+      "label": "折灯工票照",
+      "prompt": "折灯扭头听钟的半身工票照，盐湿的黄领遮住半张脸。",
+      "file": "assets/portrait-foldlamp.png"
+    },
+    {
+      "id": "map-quay",
+      "kind": "sprite2d",
+      "label": "手绘栈桥图",
+      "prompt": "栈桥北向手绘图，双环街、一短桥、一条堤脚退路。",
+      "file": "assets/map-quay.png"
+    },
+    {
+      "id": "icon",
+      "kind": "sprite2d",
+      "label": "雾钟徽记",
+      "prompt": "无字方形徽记，裂开的暗色钟盘里穿过一束蜜黄灯光。",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "item-teeth",
+      "kind": "sprite2d",
+      "label": "齿片",
+      "prompt": "一片扇形铜齿，缺口朝右。",
+      "file": "assets/item-teeth.png"
+    },
+    {
+      "id": "item-wrap",
+      "kind": "sprite2d",
+      "label": "干绷带",
+      "prompt": "干绷带卷，布尾别一枚黄铜钩。",
+      "file": "assets/item-wrap.png"
+    },
+    {
+      "id": "item-spring",
+      "kind": "sprite2d",
+      "label": "回卷簧",
+      "prompt": "一道蓝灰回卷簧，拉直的长尾暗示双格。",
+      "file": "assets/item-spring.png"
+    },
+    {
+      "id": "item-cell",
+      "kind": "sprite2d",
+      "label": "蓄灯芯",
+      "prompt": "陶瓷蓄灯芯，有蜜色观察窗。",
+      "file": "assets/item-cell.png"
+    },
+    {
+      "id": "item-key",
+      "kind": "sprite2d",
+      "label": "轴钥",
+      "prompt": "一枚轴钥，齿端有两级台阶。",
+      "file": "assets/item-key.png"
+    },
+    {
+      "id": "item-plate",
+      "kind": "sprite2d",
+      "label": "蓝钢壳",
+      "prompt": "长方蓝钢壳，窄边磨出银白。",
+      "file": "assets/item-plate.png"
+    },
+    {
+      "id": "item-lens",
+      "kind": "sprite2d",
+      "label": "月刻镜",
+      "prompt": "拇指大的月刻镜，以小白点表玻璃反光。",
+      "file": "assets/item-lens.png"
+    },
+    {
+      "id": "item-rounds",
+      "kind": "sprite2d",
+      "label": "针匣",
+      "prompt": "十二枚并排短针装在纸匣里。",
+      "file": "assets/item-rounds.png"
+    },
+    {
+      "id": "item-wick",
+      "kind": "sprite2d",
+      "label": "油帆布",
+      "prompt": "折好的油帆布，缝线沿长轴绕两圈。",
+      "file": "assets/item-wick.png"
+    },
+    {
+      "id": "item-heart",
+      "kind": "sprite2d",
+      "label": "母摆",
+      "prompt": "母摆平放时完整的双格宽轮廓，有四个可见角标。",
+      "file": "assets/item-heart.png"
+    },
+    {
+      "id": "sfx-step",
+      "kind": "audio_sfx",
+      "sounds": [
+        "step"
+      ],
+      "prompt": "湿石靴声，盐蚀港区的机械声。",
+      "label": "湿石靴声"
+    },
+    {
+      "id": "sfx-softstep",
+      "kind": "audio_sfx",
+      "sounds": [
+        "softstep"
+      ],
+      "prompt": "蹲行擦盐，盐蚀港区的机械声。",
+      "label": "蹲行擦盐"
+    },
+    {
+      "id": "sfx-guardstep",
+      "kind": "audio_sfx",
+      "sounds": [
+        "guardstep",
+        "paw",
+        "scuttle"
+      ],
+      "prompt": "守卫机械步，盐蚀港区的机械声。",
+      "label": "守卫机械步"
+    },
+    {
+      "id": "sfx-roll",
+      "kind": "audio_sfx",
+      "sounds": [
+        "roll",
+        "stance"
+      ],
+      "prompt": "油衣翻滚，盐蚀港区的机械声。",
+      "label": "油衣翻滚"
+    },
+    {
+      "id": "sfx-pin",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shot"
+      ],
+      "prompt": "拨针器击发，盐蚀港区的机械声。",
+      "label": "拨针器击发"
+    },
+    {
+      "id": "sfx-impact",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit",
+        "wall"
+      ],
+      "prompt": "铁釉受击，盐蚀港区的机械声。",
+      "label": "铁釉受击"
+    },
+    {
+      "id": "sfx-fall",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fall"
+      ],
+      "prompt": "机械倒地，盐蚀港区的机械声。",
+      "label": "机械倒地"
+    },
+    {
+      "id": "sfx-hurt",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ],
+      "prompt": "折灯负伤，盐蚀港区的机械声。",
+      "label": "折灯负伤"
+    },
+    {
+      "id": "sfx-reload",
+      "kind": "audio_sfx",
+      "sounds": [
+        "reload",
+        "lock",
+        "selector"
+      ],
+      "prompt": "针匣装填，盐蚀港区的机械声。",
+      "label": "针匣装填"
+    },
+    {
+      "id": "sfx-search",
+      "kind": "audio_sfx",
+      "sounds": [
+        "search"
+      ],
+      "prompt": "抽屉搜查，盐蚀港区的机械声。",
+      "label": "抽屉搜查"
+    },
+    {
+      "id": "sfx-take",
+      "kind": "audio_sfx",
+      "sounds": [
+        "take"
+      ],
+      "prompt": "收取物资，盐蚀港区的机械声。",
+      "label": "收取物资"
+    },
+    {
+      "id": "sfx-pack",
+      "kind": "audio_sfx",
+      "sounds": [
+        "pack",
+        "fare"
+      ],
+      "prompt": "整包扣带，盐蚀港区的机械声。",
+      "label": "整包扣带"
+    },
+    {
+      "id": "sfx-denied",
+      "kind": "audio_sfx",
+      "sounds": [
+        "denied"
+      ],
+      "prompt": "双齿相抵，盐蚀港区的机械声。",
+      "label": "双齿相抵"
+    },
+    {
+      "id": "sfx-call",
+      "kind": "audio_sfx",
+      "sounds": [
+        "call"
+      ],
+      "prompt": "守卫呼号，盐蚀港区的机械声。",
+      "label": "守卫呼号"
+    },
+    {
+      "id": "sfx-dock",
+      "kind": "audio_sfx",
+      "sounds": [
+        "dock"
+      ],
+      "prompt": "渡口换班，盐蚀港区的机械声。",
+      "label": "渡口换班"
+    },
+    {
+      "id": "sfx-bell",
+      "kind": "audio_sfx",
+      "sounds": [
+        "bell"
+      ],
+      "prompt": "末班铜钟，盐蚀港区的机械声。",
+      "file": "assets/sfx-bell.wav",
+      "label": "末班铜钟"
+    },
+    {
+      "id": "sfx-settle",
+      "kind": "audio_sfx",
+      "sounds": [
+        "cargoDrop"
+      ],
+      "prompt": "归舱落格，盐蚀港区的机械声。",
+      "file": "assets/sfx-settle.wav",
+      "label": "归舱落格"
+    },
+    {
+      "id": "sfx-win",
+      "kind": "audio_sfx",
+      "sounds": [
+        "returnChime"
+      ],
+      "prompt": "归舱报平安，盐蚀港区的机械声。",
+      "file": "assets/sfx-return.wav",
+      "label": "归舱报平安"
+    },
+    {
+      "id": "sfx-loss",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lostChime"
+      ],
+      "prompt": "失联落闸，盐蚀港区的机械声。",
+      "file": "assets/sfx-lost.wav",
+      "label": "失联落闸"
+    },
+    {
+      "id": "sfx-click",
+      "kind": "audio_sfx",
+      "sounds": [
+        "paperClick"
+      ],
+      "prompt": "工票轻扣，盐蚀港区的机械声。",
+      "label": "工票轻扣"
+    },
+    {
+      "id": "sfx-opened",
+      "kind": "audio_sfx",
+      "sounds": [
+        "opened"
+      ],
+      "prompt": "sfx-opened"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "label": "夜班簧乐",
+      "prompt": "夜班簧乐"
+    },
+    {
+      "id": "sfx-shell",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shell"
+      ],
+      "prompt": "sfx-shell"
+    },
+    {
+      "id": "sfx-tell",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tell"
+      ],
+      "prompt": "sfx-tell"
+    },
+    {
+      "id": "prop-strongbox",
+      "label": "封存柜",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Low indigo enamel safe on bronze feet, ivory lid and two brass toggle clamps."
+    },
+    {
+      "id": "prop-bundle",
+      "label": "遗落包",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Small waxed teal canvas roll with two ochre straps on a flat leather base."
+    },
+    {
+      "id": "enemy-cup",
+      "kind": "model3d",
+      "label": "听盏犬",
+      "rig": true,
+      "prompt": "低伏四足铜犬，正面分腿，宽张扇形铜耳、青白双眼、陶足与油黑脊背。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "enemy-quill",
+      "kind": "model3d",
+      "label": "投签架",
+      "rig": true,
+      "prompt": "正面站立的三足高架，偏置黄铜卷尺轮、长投签槽与窄橙瞄灯。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "enemy-mite",
+      "kind": "model3d",
+      "label": "绕齿蠹",
+      "rig": true,
+      "prompt": "正面张开六只钩脚，拇指形铜绿陶腹，橙齿列沿脊背竖起。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "ferry-key",
+      "kind": "model3d",
+      "label": "票孔门",
+      "rig": false,
+      "prompt": "双柱吊舱框内有放大的轴钥锁盘、两齿号旗与黄铜验票牙口。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "ferry-barge",
+      "kind": "model3d",
+      "label": "油灯驳",
+      "rig": false,
+      "prompt": "扁宽的铆钉船壳，短烟囱、三盏油灯、三齿铜旗与擦亮的上船踏板。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "landmark-gaugebridge",
+      "kind": "model3d",
+      "label": "潮尺桥",
+      "rig": false,
+      "prompt": "潮尺桥侧的铁铆石基和双面高水标塔，青绿釉面、锈黄铜刻度。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "landmark-yard",
+      "kind": "model3d",
+      "label": "栈桥货场",
+      "rig": false,
+      "prompt": "成排盐仓的灰绿锯齿屋顶、夹道山墙、黄铜包边。 浸盐低多边形钟械港，沿用墨绿阴影与蜂蜜色金属高光。"
+    },
+    {
+      "id": "sfx-enemyshot",
+      "kind": "audio_sfx",
+      "label": "投签出槽",
+      "sounds": [
+        "enemyshot"
+      ],
+      "prompt": "投签出槽"
+    },
+    {
+      "id": "quay-route-rail",
+      "label": "环街黄铜嵌条",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "湿石上的两层扁平嵌条，墨绿底座压入细黄铜线，沿环街连续铺设。"
+    },
+    {
+      "id": "shift-flag-1",
+      "label": "1 班缺口旗",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "锈青短旗固定在黄铜杆上，旗边有1枚黄铜齿，旗面同数浅金条纹，浸盐铆钉低多边形港口器械。"
+    },
+    {
+      "id": "shift-flag-2",
+      "label": "2 班缺口旗",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "锈青短旗固定在黄铜杆上，旗边有2枚黄铜齿，旗面同数浅金条纹，浸盐铆钉低多边形港口器械。"
+    },
+    {
+      "id": "shift-flag-3",
+      "label": "3 班缺口旗",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "锈青短旗固定在黄铜杆上，旗边有3枚黄铜齿，旗面同数浅金条纹，浸盐铆钉低多边形港口器械。"
+    },
+    {
+      "id": "shift-flag-4",
+      "label": "4 班缺口旗",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "锈青短旗固定在黄铜杆上，旗边有4枚黄铜齿，旗面同数浅金条纹，浸盐铆钉低多边形港口器械。"
+    },
+    {
+      "id": "upgrade-bench1",
+      "label": "找平台脚工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的找平台脚，无字。",
+      "file": "assets/upgrade-bench1.png"
+    },
+    {
+      "id": "upgrade-bench2",
+      "label": "分度台面工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的分度台面，无字。",
+      "file": "assets/upgrade-bench2.png"
+    },
+    {
+      "id": "upgrade-gun1",
+      "label": "并簧座工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的并簧座，无字。",
+      "file": "assets/upgrade-gun1.png"
+    },
+    {
+      "id": "upgrade-gun2",
+      "label": "分盘膛工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的分盘膛，无字。",
+      "file": "assets/upgrade-gun2.png"
+    },
+    {
+      "id": "upgrade-armor1",
+      "label": "衬布背心工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的衬布背心，无字。",
+      "file": "assets/upgrade-armor1.png"
+    },
+    {
+      "id": "upgrade-armor2",
+      "label": "浮壳肩板工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的浮壳肩板，无字。",
+      "file": "assets/upgrade-armor2.png"
+    },
+    {
+      "id": "upgrade-bag1",
+      "label": "风箱褶工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的风箱褶，无字。",
+      "file": "assets/upgrade-bag1.png"
+    },
+    {
+      "id": "upgrade-bag2",
+      "label": "负重梁工图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的负重梁，无字。",
+      "file": "assets/upgrade-bag2.png"
+    },
+    {
+      "id": "map-arcade",
+      "label": "折针廊市街图",
+      "kind": "sprite2d",
+      "prompt": "俯视廊市，灯布棚与两条长街三条穿堂，铜绿刻版，旧纸前景。",
+      "file": "assets/map-arcade.png"
+    },
+    {
+      "id": "enemy-mantle",
+      "label": "罩炉卒",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "厚重的蓝钢炉罩、两块黄铜肩铰与发光面缝，正面站立，双臂分开。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "ground-arcade",
+      "label": "廊市长砖",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "连续潮湿长砖，墨青泥缝压一线黄铜。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "gun-reed",
+      "label": "簧梭枪",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "一对并列黄铜簧筒包在蓝钢短座里，褐色帆布托。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "gun-dial",
+      "label": "分盘铳",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "阔大的分度铜鼓、深蓝长管和铜口箍。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "landmark-cloth",
+      "label": "灯布行",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "锈青廊檐，交替垂下赭黄和灰绿的粗帆布，台面摆布卷。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "landmark-arcade",
+      "label": "空心廊",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "蓝灰色拱花厚檐和三根铜柱，石台和前檐之间幽暗通透。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "landmark-sign",
+      "label": "翻牌铺",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "一排下悬翻动的黄铜方牌罩在旧货摊上。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "landmark-tax",
+      "label": "北税亭",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "双层青黑税桌，窄铜栅与小秤盘。盐蚀低多边形，深青阴影与旧黄铜暖光。"
+    },
+    {
+      "id": "sfx-rivet",
+      "label": "工台铆合",
+      "kind": "audio_sfx",
+      "sounds": [
+        "rivet"
+      ],
+      "prompt": "工台铆合",
+      "file": "assets/sfx-rivet.wav"
+    },
+    {
+      "id": "sfx-reedShot",
+      "label": "簧梭连声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "reedShot"
+      ],
+      "prompt": "簧梭连声"
+    },
+    {
+      "id": "sfx-dialShot",
+      "label": "分盘重响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "dialShot"
+      ],
+      "prompt": "分盘重响"
+    },
+    {
+      "id": "weapon-pin",
+      "label": "拨针器整备图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工票上黄铜雕版绘制的拨针器侧影，孤立完整，无字。",
+      "file": "assets/weapon-pin.png"
+    },
+    {
+      "id": "weapon-reed",
+      "label": "簧梭枪整备图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工票上黄铜雕版绘制的簧梭枪侧影，孤立完整，无字。",
+      "file": "assets/weapon-reed.png"
+    },
+    {
+      "id": "weapon-dial",
+      "label": "分盘铳整备图",
+      "kind": "sprite2d",
+      "prompt": "墨绿工票上黄铜雕版绘制的分盘铳侧影，孤立完整，无字。",
+      "file": "assets/weapon-dial.png"
+    },
+    {
+      "id": "enemy-warden",
+      "kind": "model3d",
+      "rig": true,
+      "label": "倒悬司摆",
+      "prompt": "两腿宽短的倒钟架守卫，铆铁支架夹住象牙白黄铜摆锤；双臂张开，琥珀眼灯正面朝向玩家。"
+    },
+    {
+      "id": "landmark-coal",
+      "label": "煤签房",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "煤签房，八角煤炉、黄铜烟囱与三道炽色炉缝。雾绿湿石基座，氧化黄铜，暖灯细边。"
+    },
+    {
+      "id": "landmark-hoist",
+      "label": "吊炉道",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "吊炉道，铆铁门架下垂吊沉黑坩埚。雾绿湿石基座，氧化黄铜，暖灯细边。"
+    },
+    {
+      "id": "landmark-measure",
+      "label": "量规间",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "量规间，青钢平顶矮屋与三面象牙白量表。雾绿湿石基座，氧化黄铜，暖灯细边。"
+    },
+    {
+      "id": "landmark-cradle",
+      "label": "母摆座",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "母摆座，双柱检修座、折叉吊架和空摆床。雾绿湿石基座，氧化黄铜，暖灯细边。"
+    },
+    {
+      "id": "sfx-pulse",
+      "label": "司摆齿汽爆震",
+      "kind": "audio_sfx",
+      "sounds": [
+        "pulse"
+      ],
+      "prompt": "司摆齿汽爆震"
+    },
+    {
+      "id": "sfx-restored",
+      "label": "三城复鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "restored"
+      ],
+      "prompt": "三城复鸣",
+      "file": "assets/sfx-restored.wav"
+    },
+    {
+      "id": "map-foundry",
+      "kind": "sprite2d",
+      "label": "炉庭航区图签",
+      "prompt": "四处炉庭地标的横幅铜版画，八角煤炉、吊炉、量规表盘和空摆架立在雾绿运河之间。",
+      "file": "assets/map-foundry.png"
+    },
+    {
+      "id": "sfx-clock-tick",
+      "kind": "audio_sfx",
+      "label": "旧钟擒纵走时",
+      "sounds": [
+        "clockTick"
+      ],
+      "prompt": "旧钟擒纵走时",
+      "file": "assets/sfx-tick.wav"
+    },
+    {
+      "id": "prop-heart",
+      "kind": "model3d",
+      "rig": false,
+      "label": "背扣母摆",
+      "prompt": "背负的母摆。粗铸黄铜扣夹住一枚乳金色有孔八角摆盘，中央一条暗绿釉嵌线，冷雾中露出暖金边缘。"
+    },
+    {
+      "id": "ground-foundry",
+      "kind": "model3d",
+      "label": "炉庭铸板吊轨",
+      "prompt": "煤灰色成排压铸板，刻开排水缝、两条磨亮的铁轨与六角铆头。 浸盐铜与墨青铸铁，低多边形石版画。",
+      "rig": false
+    },
+    {
+      "id": "landmark-ticket",
+      "kind": "model3d",
+      "label": "验票小屋",
+      "prompt": "青铜百叶小窗口、验票横柜和侧面挑出的黄铜有孔檐牌。 浸盐铜与墨青铸铁，低多边形石版画。",
+      "rig": false
+    },
+    {
+      "id": "landmark-berth",
+      "kind": "model3d",
+      "label": "旧泊位桩房",
+      "prompt": "低窄缆棚和被盐擦白的双系缆桩，大缆绕在半藏的横向绞盘。 浸盐铜与墨青铸铁，低多边形石版画。",
+      "rig": false
+    },
+    {
+      "id": "bench-clock",
+      "kind": "model3d",
+      "label": "检钟桌",
+      "prompt": "旧黄铜座钟压住一张湿木工台，盐白十二刻面、两侧铜绿支柱架起中部留空的摆室。 浸盐铜与墨青铸铁，低多边形石版画。",
+      "rig": false
+    },
+    {
+      "id": "clock-rod",
+      "kind": "model3d",
+      "label": "旧钟摆杆",
+      "prompt": "一根狭长的黄铜扁摆杆，顶部是一枚连接轴销的圆眼。 浸盐铜与墨青铸铁，低多边形石版画。",
+      "rig": false
+    },
+    {
+      "id": "bg-ending",
+      "kind": "sprite2d",
+      "label": "报时厂三扇窗",
+      "prompt": "钟面、摆室、报时厂墙上的三扇可点亮小窗。墨青底、暖铜边的工票版画。",
+      "file": "assets/bg-ending.png"
+    },
+    {
+      "id": "hud-exit",
+      "kind": "sprite2d",
+      "label": "渡口开口吊环",
+      "prompt": "渡口开口吊环，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-exit.png"
+    },
+    {
+      "id": "hud-secure",
+      "kind": "sprite2d",
+      "label": "保险袋双孔扣",
+      "prompt": "保险袋双孔扣，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-secure.png"
+    },
+    {
+      "id": "hud-roll",
+      "kind": "sprite2d",
+      "label": "翻滚",
+      "prompt": "翻滚，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-roll.png"
+    },
+    {
+      "id": "hud-crouch",
+      "kind": "sprite2d",
+      "label": "蹲行",
+      "prompt": "蹲行，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-crouch.png"
+    },
+    {
+      "id": "hud-fire",
+      "kind": "sprite2d",
+      "label": "击发",
+      "prompt": "击发，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-fire.png"
+    },
+    {
+      "id": "hud-reload",
+      "kind": "sprite2d",
+      "label": "装填",
+      "prompt": "装填，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-reload.png"
+    },
+    {
+      "id": "hud-use",
+      "kind": "sprite2d",
+      "label": "交互",
+      "prompt": "交互，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-use.png"
+    },
+    {
+      "id": "hud-bag",
+      "kind": "sprite2d",
+      "label": "背包",
+      "prompt": "背包，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-bag.png"
+    },
+    {
+      "id": "hud-chart",
+      "kind": "sprite2d",
+      "label": "城图",
+      "prompt": "城图，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-chart.png"
+    },
+    {
+      "id": "hud-pause",
+      "kind": "sprite2d",
+      "label": "暂停",
+      "prompt": "暂停，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/hud-pause.png"
+    },
+    {
+      "id": "decal-step",
+      "kind": "sprite2d",
+      "label": "盐靴底印",
+      "prompt": "盐靴底印，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/decal-step.png"
+    },
+    {
+      "id": "decal-hole",
+      "kind": "sprite2d",
+      "label": "裂釉弹孔",
+      "prompt": "裂釉弹孔，适合缩小辨认的单个透明底纹样。",
+      "file": "assets/decal-hole.png"
+    },
+    {
+      "id": "music-streets",
+      "kind": "audio_bgm",
+      "label": "巡街七拍木轮",
+      "prompt": "巡街七拍木轮，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-streets.wav"
+    },
+    {
+      "id": "music-alert",
+      "kind": "audio_bgm",
+      "label": "守卫追索",
+      "prompt": "守卫追索，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-alert.wav"
+    },
+    {
+      "id": "music-bell",
+      "kind": "audio_bgm",
+      "label": "末班低脉冲",
+      "prompt": "末班低脉冲，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-bell.wav"
+    },
+    {
+      "id": "music-manifest",
+      "kind": "audio_bgm",
+      "label": "归舱两支簧音",
+      "prompt": "归舱两支簧音，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-manifest.wav"
+    },
+    {
+      "id": "music-loss",
+      "kind": "audio_bgm",
+      "label": "失联低簧",
+      "prompt": "失联低簧，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-loss.wav"
+    },
+    {
+      "id": "music-restored",
+      "kind": "audio_bgm",
+      "label": "三城应答",
+      "prompt": "三城应答，旧铜、低簧和木轮组成的原创循环。",
+      "file": "assets/music-restored.wav"
+    },
+    {
+      "id": "sfx-dry",
+      "kind": "audio_sfx",
+      "label": "空匣咬针",
+      "prompt": "针匣射空后扣动得到干脆的机械轻响。",
+      "sounds": [
+        "dry"
+      ]
+    },
+    {
+      "id": "sfx-lift",
+      "kind": "audio_sfx",
+      "label": "绞索起舱",
+      "prompt": "绞索先拉紧，齿轮接续咬合，宽低音随舱升起。",
+      "sounds": [
+        "lift"
+      ],
+      "file": "assets/sfx-lift.wav"
+    },
+    {
+      "id": "bg-front",
+      "kind": "sprite2d",
+      "label": "栈台工票原画",
+      "file": "assets/bg-front.png",
+      "prompt": "雾青与蜜黄色石版印刷的栈台横幅。"
+    }
+  ]
+}

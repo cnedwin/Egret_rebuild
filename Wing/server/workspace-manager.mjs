@@ -24,7 +24,8 @@ export const FEATURED_TEMPLATE_IDS = [
   'thousand-doors',
   'lamplit-verse',
   'stitch-of-light',
-  'echoes-beneath-ice'
+  'echoes-beneath-ice',
+  'last-fogbell'
 ];
 
 /** Every official template, in the order the hub lists them. */
