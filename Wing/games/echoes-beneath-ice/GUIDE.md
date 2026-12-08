@@ -78,7 +78,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/keeper.ts` | The keepers: `advanceKeeper` (choosing a move, windup, active, recovery, beats), `insideKeeperStrike`, `keeperContact`, `keeperDamage`, `advanceShot`, `crossedRuler`, `cupLanding` |
 | `src/phase.ts` | `touchMidpoint`, `advanceSubmersion`, `advanceFlood`, `floodFor`, `floodBounds`, `floodGeometry`, `floodPush`, `clearFlood`, `lakeFrame`, `keeperImmersion` |
 | `src/campaign.ts` | `clearChapter`, `formChoices`, `chooseForm`, `enterNextDuel`, `retryDuel`, `beginPractice` |
-| `src/journey.ts` | The way between screens and the saves: `go`, `enter`, `persist`, `begin`, `resume`, `retry`, `fightNext`, `learnAndSave`, `rewardCheckpoint`, `duelPauseItems`, `readPage`, `noteFirstDefense`, `trackBattleResult`, `shoreCount` |
+| `src/journey.ts` | The way between screens and the saves: `go`, `enter`, `persist`, `begin`, `resume`, `retry`, `fightNext`, `learnAndSave`, `rewardCheckpoint`, `rewardPauseItems`, `duelPauseItems`, `readPage`, `noteFirstDefense`, `trackBattleResult`, `shoreCount` |
 | `src/autoplay.ts` | `chooseInput` (the policy of the demo and the balance tests), `previewInput`, `previewRate`, `previewBattleClock`, `previewOutro`, `autoForm` |
 | `src/actionBindings.ts` | `moveFromCamera`, `projectGuide`, `dodgePrompt`, `ultimateInput`, `formButtons`, `recoveryPrompt` |
 | `src/duelGuide.ts` | `primaryAction` (the one action to light), `guidedStep` (the safe step), `guardCue`, `shotArrival`, `guideDevice`, `compactLandscape` |
@@ -135,7 +135,7 @@ Each screen has one primary action:
 | --- | --- | --- |
 | Title (the landing) | *Step onto the ice*, or *Continue journey* with a save | *Lake chart*, *Sword folds*, *Settings*, *Credits*; *Start anew* with a save |
 | Duel | the one key or the stick that `primaryAction` lights for the moment | the other keys, the look drag, *Pause* |
-| Shore seal not saved | *Retry save & choose a form* | |
+| Shore seal not saved | *Retry save & choose a form* | *Save and return* in the pause menu, which writes the seal first |
 | Three folds | *Learn this form*, disabled until a fold is chosen (*Select a sword fold first*) | the three folds, *Back to shore* |
 | Lake chart | *Cross to the next shore* on the way, otherwise *Return* | the six shores; *Back to shore* and *Sword folds* on the way |
 | Folio | *Return* | *Previous*, *Next* |
@@ -143,7 +143,7 @@ Each screen has one primary action:
 | Ending | *Skip echoes to closing verse* while the shores answer, then *Sheathe and return* | *Try the final form*, *Sword folds* |
 | Sunken ice | *Try the crossing again* | *Back to shore* |
 | Practice result | *Back to shore* after a win, *Retry practice* after a loss | the other of the two |
-| Pause (Wing's sheet) | Wing's resume button | *Save and return* or *Leave practice*, *Lake chart*, Wing's settings |
+| Pause (Wing's sheet) | Wing's resume button | *Save and return* or *Leave practice*, *Lake chart*, Wing's settings; while a shore seal is not saved, Wing's settings and *Save and return* alone, which writes the seal before it leaves and in place of Wing's *Title screen*, which would leave without it |
 
 A key that cannot act says why: *Wait for the ice to settle.*, *Regain your footing first.*, *Let this swing finish.*, *Let your guard reset.*, *Your dodge is recovering.*, *Low stamina · Rest* or *Release guard to strike.* (`unavailable` in `controls.ts:138–160`); a Crossing Note short of qi shows *Note needs 100 Qi*, and a failed save *Save unavailable. Your duel is still open.*
 
@@ -166,7 +166,7 @@ Test files are in `tests/`.
 | 蓄气渡音, qi and the Crossing Note (`qi`) | `collectQi`, `spendFullQi`, `drawSword('ultimate')`; `ultimateInput`; `crossingNote` | `playerStats.qi`, `duelRules` (`lightQi`, `heavyQi`, `blockQi`, `parryQi`, `ultimateInvFrames`, `carryQi`), the `ultimate` row, `inputFeel.swipeDistance` | `ultimate.test.ts`, `actionBindings.test.ts` |
 | 三折习剑, learning from three folds (`learnedFormCount`) | `formChoices`, `chooseForm`, `offeredForms`, `formValue`; `learnAndSave`; the `reward` and `folio` screens | `swordForms`, `rewards`, `choicePositions` | `forms.test.ts`, `campaign.test.ts`, `content.test.ts` |
 | 六关还声, six shores, six echoes (`clearedBosses`) | `clearChapter`, `enterNextDuel`, `retryDuel`, `beginPractice`; `returnEchoes`, `playEcho`; the `chart` and `end` screens | the order of `bosses`, `rewards`, `arenas` | `campaign.test.ts`, `journey.test.ts`, `eaves-hall.test.ts`, `echoes.test.ts`, `balance.test.ts` |
-| 行程续接, resuming the journey (`resumePoint`) | `snapshot`, `restore`; `persist`, `resume`, `rewardCheckpoint`, `duelPauseItems` | (the save, version 1) | `save.test.ts`, `journey.test.ts`, `crossmark.test.ts` |
+| 行程续接, resuming the journey (`resumePoint`) | `snapshot`, `restore`; `persist`, `resume`, `rewardCheckpoint`, `rewardPauseItems`, `duelPauseItems` | (the save, version 1) | `save.test.ts`, `journey.test.ts`, `crossmark.test.ts` |
 
 Each check key is sent every frame through `wing.state` by `main.ts:36–40`: `report()` in `state.ts` (which also carries `playerHp`, `bossHp`, `bossId`, `bossStage`, `campaignStage`, `learnedForms` and the shore's and journey's seconds), plus `scene`, `phase` and `outcome`. `outcome` is `playing` while the duel is on screen and while a score or a crossing waits; on the pages that follow it is `won` once the sixth form is chosen and `lost` after a defeat. `phase` is the screen's name, except on `end`, where it reads `journey` for the listening page on the way and `results` for the ending, defeat and practice pages. Wing's playtests check that each key changes or increases as `plan.json` expects.
 
@@ -323,7 +323,7 @@ How the rows connect: a keeper's `arenaId` and an arena's `bossId` name each oth
 | `forms.test.ts` | 22 | each of the 18 forms through the real rules; a new form row; two forms adding up; Reed Pith's notice and its record |
 | `input-guide.test.ts` | 11 | the lit primary and the stick's arrow against sweeps, charges, thrusts, Twin Ferry Tap, floods and low stamina; device detection |
 | `interface.test.ts` | 3 | landscape type sizes in CSS pixels; shore labels and the four keys separately tappable; wrapped lines within their width, no Chinese line opening with a closing mark and no last line of one or two characters |
-| `journey.test.ts` | 7 | seeds 1–12 in turn; saving from the pause; practice keeping the ending; failed saves at the win, the score and the crossing; two segments before a seal; a double knockout lost |
+| `journey.test.ts` | 8 | seeds 1–12 in turn; saving from the pause; practice keeping the ending; failed saves at the win, the score and the crossing; the pause menu's one way back while the seal is unsaved; two segments before a seal; a double knockout lost |
 | `keeper.test.ts` | 15 | the taught sweep; every family's area and timing; choosing, paying and cooldowns; the flying shot; Twin Ferry Tap's beats, parry and resume; all 42 moves drawable |
 | `media.test.ts` | 2 | every picture slot a decodable PNG or JPEG; the six echoes stereo 44.1 kHz WAVs, the bell over two seconds |
 | `parry.test.ts` | 5 | the riposte bar over 32 and 44 frames; frames 0 and 7 parry, 8 blocks; the riposte from a held or released guard; the window's edges; no second parry from one press |
