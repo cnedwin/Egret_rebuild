@@ -27,9 +27,17 @@ const cases=Object.freeze([{id:'C01-gl-primary',backend:'gl',mode:'sustained'},{
   {id:'C03-gpu-borrowed',backend:'gpu',mode:'borrowed-retained'},{id:'C04-gl-loss-close',backend:'gl',mode:'loss-close'},
   {id:'C05-gl-restore-close',backend:'gl',mode:'restore-close'},{id:'C06-gpu-loss-close',backend:'gpu',mode:'loss-close'},
   {id:'C07-gpu-acquire-close',backend:'gpu',mode:'restore-close'}]);
-// The browser runs headless, so no window takes the screen. Headless Chromium has
-// fallen back to software rendering before; the gate measures only the hardware
-// GPU process, as the browser itself reports it.
+// The browser runs headed by default. EGRET_GATE_HEADLESS=1 asks for headless, so that
+// no window takes the screen; the wrapper reads the same variable, and the collector
+// it spawns inherits it. Any other value is refused rather than read as headed.
+export function recoveryHeadless(env){
+  const values=Object.keys(env).filter(key=>key.toUpperCase()==='EGRET_GATE_HEADLESS').map(key=>env[key]).filter(value=>value!==undefined&&value!=='');
+  if(values.length===0)return false;
+  if(values.length===1&&values[0]==='1')return true;
+  throw Error('EGRET_GATE_HEADLESS accepts only 1 (headless); leave it unset for the headed default');
+}
+// Headless Chromium has fallen back to software rendering before; a headless run
+// measures only the hardware GPU process, as the browser itself reports it.
 const softwareRenderer=/swiftshader|basic render|warp|llvmpipe|software/i;
 export function recoveryGpuAcceleration(info){
   const gpu=info?.gpu,aux=gpu?.auxAttributes??{},status=gpu?.featureStatus??{},text=value=>typeof value==='string'?value:null;
@@ -149,7 +157,7 @@ export function validateRecoveryAccounting(native,def){
   return {status:'COMPLETE',samples:accounting.samples.length,sourceHighWater:after.source.highWater,providerHighWater:after.provider.highWater,hostHighWater:after.resources.highWater,hostTotals:after.resources.totals,applicationHighWater:accounting.applicationHighWater,scope:'Exact per-owner lifetime maxima and synchronous current projections at retained checkpoints. Maxima from unrelated instants are not added. Caller readback/geometry/asset bytes and overlapping reusable return-capacity credit remain separate; no native physical-memory claim.'};
 }
 export async function main(args){
-  const opt=options(args);checkNodeVersion();assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.equal(process.execArgv.length,0);for(const key of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase()))assert.ok(!process.env[key]);
+  const opt=options(args),headless=recoveryHeadless(process.env);checkNodeVersion();assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.equal(process.execArgv.length,0);for(const key of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase()))assert.ok(!process.env[key]);
   const selection=selectBrowser(opt);
   const installed=fs.realpathSync(opt['--playwright']),output=path.resolve(opt['--output']);assert.ok(!fs.existsSync(output));assert.ok(samePhysicalPath(path.dirname(output),fs.realpathSync(path.dirname(output))));
   const require=createRequire(path.join(installed,'package.json')),core=fs.realpathSync(path.dirname(require.resolve('playwright-core/package.json'))),dependencyPins=[];
@@ -159,7 +167,7 @@ export async function main(args){
   const input=collectRecoveryNativeInputs(root);validateCatalog(input.catalog);for(const owner of [root,installed,core,...Object.values(input.owners)]){assert.ok(!samePhysicalPath(owner,output));let contained=false;try{ownerRelativePath(owner,output);contained=true;}catch{}assert.equal(contained,false);}
   fs.mkdirSync(output);const artifacts=[];let artifactBytes=0,sealed=false;
   function save(name,value){assert.ok(!sealed&&namePattern.test(name));const bytes=encodeRecoveryArtifact(value,artifactBytes);fs.writeFileSync(path.join(output,name),bytes,{flag:'wx'});artifactBytes+=bytes.length;const row={name,bytes:bytes.length,sha256:hash(bytes)};artifacts.push(row);return row;}
-  const report={schemaVersion:2,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,playwright:playwrightVersion,launch:{...selection.record,headless:true,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1},
+  const report={schemaVersion:2,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,playwright:playwrightVersion,launch:{...selection.record,headless,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1},
     scope:'Fixed combined genuine scene; native resource/staging cycles, loss/reload, pressure and foreground duration. No physical memory/GC or M1.2 FPS claim.',
     inputs:save('input-closure.json',input.record),catalog:save('fixed-catalog.json',input.catalog),cases,dependencies:dependencyPins,runs:[],errors:[],cleanupFailures:[],requests:[],coverageGaps:[
       {id:'C-SOURCE-RETAINED-PEAK',status:'OPEN',reason:'Requires successful validation of actual source/provider owner snapshots and bounded application retention in every native case.'},
@@ -176,9 +184,9 @@ export async function main(args){
     server=createServer((request,response)=>{if(report.requests.length===65536){report.eventOverflow=true;response.writeHead(429);response.end();return;}const url=new URL(request.url,'http://127.0.0.1');const item=request.method==='GET'&&!url.search&&!url.pathname.includes('%')?served.get(url.pathname):undefined;
       report.requests.push({path:request.url,at:Date.now(),status:item?200:404,bodyBytes:item?.body.length??0,rawBytes:item?.raw.length??0});response.writeHead(item?200:404,{'content-type':item?.type??'text/plain','cache-control':'no-store','content-length':item?.body.length??9,...(item?.gzip?{'content-encoding':'gzip'}:{})});response.end(item?.body??'not found');});
     await bounded('server',()=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);}),deadline);origin='http://127.0.0.1:'+server.address().port;
-    const {chromium}=await import(pathToFileURL(path.join(installed,'index.mjs')).href);input.verifyStable();selection.verifyStable();browser=await bounded('browser',()=>chromium.launch({...selection.launch,headless:true,timeout:20000}).then(value=>{if(ending){const p=value.close();p.catch(()=>undefined);lateClosures.push(p);}return value;}),deadline);report.browser=browser.version();
+    const {chromium}=await import(pathToFileURL(path.join(installed,'index.mjs')).href);input.verifyStable();selection.verifyStable();browser=await bounded('browser',()=>chromium.launch({...selection.launch,headless,timeout:20000}).then(value=>{if(ending){const p=value.close();p.catch(()=>undefined);lateClosures.push(p);}return value;}),deadline);report.browser=browser.version();
     const browserSession=await browser.newBrowserCDPSession();try{report.nativeSystemInfo=await browserSession.send('SystemInfo.getInfo');report.browserVersion=await browserSession.send('Browser.getVersion');}catch(cause){report.nativeSystemInfoUnavailable=errorRecord(cause);}finally{await browserSession.detach();}
-    report.gpuAcceleration=recoveryGpuAcceleration(report.nativeSystemInfo);assert.equal(report.gpuAcceleration.status,'HARDWARE','C requires the browser to report its hardware GPU process');
+    if(headless){report.gpuAcceleration=recoveryGpuAcceleration(report.nativeSystemInfo);assert.equal(report.gpuAcceleration.status,'HARDWARE','C headless requires the browser to report its hardware GPU process');}
     for(const def of cases){input.verifyStable();const run={id:def.id,status:'INCOMPLETE',observations:[],presentations:[],checkpoints:[],network:[],console:[],pageErrors:[],samples:[],cleanup:[]};report.runs.push(run);let context,page,cdp,processSession,native,sampleTimer,sampleWork,runEnding=false,requestSerial=0,observationIndex=0,inputIndex=0;const requestIds=new Map(),until=Math.min(deadline,performance.now()+(def.mode==='sustained'?2020000:140000)),pendingBindings=new Set(),expected=expectedObservations(def,input.catalog);
       const step=(label,operation)=>bounded(def.id+':'+label,operation,until);
       const emit=(list,value,limit)=>{if(list.length<limit)list.push(value);else run.overflow=true;};

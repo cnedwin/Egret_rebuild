@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "The resource-recovery gate can run headless, as an opt-in",
+    "body": "By default the resource-recovery browser gate keeps a visible Edge window in front for more than an hour, and the computer cannot be used while it runs. Setting EGRET_GATE_HEADLESS=1 for `node tools/browser-verify.mjs --suite resource-recovery` launches the same browser headless instead, with no extra flags, so the screen stays free. A headless run reads the browser's own GPU report and runs no case unless WebGL, WebGPU and GPU compositing run on a hardware GPU process, so software rendering cannot pass; its receipt records the headless launch, and the wrapper refuses a receipt whose launch mode differs from the one asked for. Without the variable the launch, the receipt and every check are unchanged. The headless launch is not yet verified to pass: its first run, on 2026-12-08 on Windows with Edge 158 and an RTX 5090 Laptop GPU, did not complete, one WebGL2 case missing its 5 s cold-start target while other work shared the computer. The headed launch remains the verified default."
+  },
+  "zh": {
+    "title": "资源恢复门禁可选择无头运行",
+    "body": "资源恢复浏览器门禁默认让一个可见的 Edge 窗口在前台停留一个多小时，运行期间电脑无法使用。现在为 `node tools/browser-verify.mjs --suite resource-recovery` 设置 EGRET_GATE_HEADLESS=1，即以无头方式启动同一浏览器，不加额外参数，屏幕保持空闲。无头运行读取浏览器自己的 GPU 报告，只有当 WebGL、WebGPU 和 GPU 合成运行在硬件 GPU 进程上时才运行用例，因此软件渲染无法通过；回执记录无头启动方式，包装入口会拒绝启动方式与所请求方式不一致的回执。未设置该变量时，启动方式、回执和每项检查均不变。无头启动尚未验证能够通过：2026-12-08 在 Windows、Edge 158 与 RTX 5090 Laptop GPU 上的首次运行未能完成，其中一个 WebGL2 用例在其他工作共用电脑时超出 5 s 冷启动目标。有界面的启动仍是经过验证的默认方式。"
+  }
+}

@@ -15,7 +15,8 @@ import {
 import {
   validateRecoveryAccounting,
   encodeRecoveryArtifact,
-  recoveryGpuAcceleration
+  recoveryGpuAcceleration,
+  recoveryHeadless
 } from '../../tools/shared-rendering/resource-recovery-collector.mjs';
 import { compareRecoveryPixels } from '../../tools/shared-rendering/resource-recovery-oracle.mjs';
 import {
@@ -804,7 +805,7 @@ function recoverySystemInfo(status = {}, aux = {}) {
     }
   };
 }
-test('resource recovery runs only on a browser that reports its hardware GPU process', () => {
+test('a headless resource recovery run counts only a browser that reports its hardware GPU process', () => {
   const hardware = recoveryGpuAcceleration(
     recoverySystemInfo(
       {},
@@ -852,7 +853,21 @@ test('resource recovery runs only on a browser that reports its hardware GPU pro
   ])
     assert.equal(recoveryGpuAcceleration(info).status, 'NOT-HARDWARE', label);
 });
-function recoveryCompletionFixture(dir) {
+test('resource recovery stays headed unless EGRET_GATE_HEADLESS=1 asks for headless', () => {
+  for (const env of [{}, { PATH: 'C:/bin' }, { EGRET_GATE_HEADLESS: '' }, { EGRET_GATE_HEADLESS: undefined }])
+    assert.equal(recoveryHeadless(env), false, JSON.stringify(env));
+  for (const env of [{ EGRET_GATE_HEADLESS: '1' }, { egret_gate_headless: '1' }])
+    assert.equal(recoveryHeadless(env), true, JSON.stringify(env));
+  for (const env of [
+    { EGRET_GATE_HEADLESS: '0' },
+    { EGRET_GATE_HEADLESS: 'true' },
+    { EGRET_GATE_HEADLESS: 'headless' },
+    { EGRET_GATE_HEADLESS: ' 1' },
+    { EGRET_GATE_HEADLESS: '1', egret_gate_headless: '1' }
+  ])
+    assert.throws(() => recoveryHeadless(env), /EGRET_GATE_HEADLESS accepts only 1/, JSON.stringify(env));
+});
+function recoveryCompletionFixture(dir, { headless = false } = {}) {
   const pins = new Map(),
     put = (name, value) => {
       const bytes = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value));
@@ -873,13 +888,15 @@ function recoveryCompletionFixture(dir) {
     browser: 'explicit-synthetic-protocol-fixture',
     launch: {
       channel: 'msedge',
-      headless: true,
+      headless,
       additionalFlags: [],
       viewport: { width: 256, height: 256 },
       deviceScaleFactor: 1
     },
-    nativeSystemInfo: recoverySystemInfo(),
-    gpuAcceleration: recoveryGpuAcceleration(recoverySystemInfo()),
+    // A headless receipt adds the browser's GPU report and the collector's reading of it.
+    ...(headless
+      ? { nativeSystemInfo: recoverySystemInfo(), gpuAcceleration: recoveryGpuAcceleration(recoverySystemInfo()) }
+      : {}),
     cases: recoveryDefs,
     inputs: put('input-closure.json', {
       structuralFixture: true,
@@ -1106,6 +1123,12 @@ test('resource recovery completion rejects false accounting, incomplete schedule
       });
     };
     baseline();
+    // The headed default is the same check whether the mode is left out or named.
+    assert.deepEqual(readCompletion('resource-recovery', dir, '', { headless: false }), {
+      status: 'COMPLETE',
+      browser: 'explicit-synthetic-protocol-fixture',
+      playwright: '1.62.1'
+    });
     assert.notStrictEqual(
       fixture.state.report.runs[0].accounting.hostTotals,
       fixture.state.natives[0].accounting.samples.at(-1).resources.totals
@@ -1142,18 +1165,8 @@ test('resource recovery completion rejects false accounting, incomplete schedule
     refuse('no recorded Playwright', s => delete s.report.playwright);
     refuse('not accepted', s => (s.report.acceptanceStatus = 'OPEN'));
     refuse('missing seventh case', s => s.report.cases.pop());
-    refuse('headed launch', s => (s.report.launch.headless = false));
+    refuse('headless launch when headed was asked for', s => (s.report.launch.headless = true));
     refuse('extra launch flag', s => s.report.launch.additionalFlags.push('--use-angle=swiftshader'));
-    refuse('software renderer', s => {
-      s.report.nativeSystemInfo.gpu.auxAttributes.glRenderer =
-        'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)';
-      s.report.gpuAcceleration = recoveryGpuAcceleration(s.report.nativeSystemInfo);
-    });
-    refuse(
-      'GPU record not read from the browser',
-      s => (s.report.nativeSystemInfo.gpu.featureStatus.webgpu = 'disabled_off')
-    );
-    refuse('no browser system information', s => delete s.report.nativeSystemInfo);
     refuse('duplicate case identity', s => (s.report.runs[1].id = s.report.runs[0].id));
     refuse('outer browser not closed', s => (s.report.browserClosed = false));
     refuse('unstable source inputs', s => (s.report.inputsStable = false));
@@ -1241,6 +1254,70 @@ test('resource recovery completion rejects false accounting, incomplete schedule
       parent = path.resolve(os.tmpdir());
     assert.equal(path.dirname(target), parent);
     assert.ok(path.basename(target).startsWith('egret-recovery-structural-'));
+    fs.rmSync(target, { recursive: true, force: true });
+    assert.equal(fs.existsSync(target), false);
+  }
+});
+
+test('the headless opt-in completes only with a headless receipt that ran on the hardware GPU process', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-recovery-headless-'));
+  try {
+    const fixture = recoveryCompletionFixture(dir, { headless: true }),
+      asked = { headless: true };
+    const baseline = () => {
+      fixture.write(fixture.state);
+      assert.deepEqual(readCompletion('resource-recovery', dir, '', asked), {
+        status: 'COMPLETE',
+        browser: 'explicit-synthetic-protocol-fixture',
+        playwright: '1.62.1',
+        headless: true
+      });
+    };
+    baseline();
+    // Every assigned mutant has its own complete baseline and verified restoration.
+    const refuse = (label, change, options = asked) => {
+      baseline();
+      const failures = [];
+      try {
+        const state = structuredClone(fixture.state);
+        change(state);
+        fixture.write(state);
+        assert.throws(() => readCompletion('resource-recovery', dir, '', options), undefined, label);
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        baseline();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, label);
+    };
+    refuse('headless receipt read with the headed default', () => {}, {});
+    refuse('headless receipt read with headed asked for', () => {}, { headless: false });
+    refuse('launch mode that is not a boolean', () => {}, { headless: 'true' });
+    refuse('headed receipt when headless was asked for', s => (s.report.launch.headless = false));
+    refuse('extra launch flag', s => s.report.launch.additionalFlags.push('--use-angle=swiftshader'));
+    refuse('software renderer', s => {
+      s.report.nativeSystemInfo.gpu.auxAttributes.glRenderer =
+        'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)';
+      s.report.gpuAcceleration = recoveryGpuAcceleration(s.report.nativeSystemInfo);
+    });
+    refuse('hardware kept for a software implementation', s => {
+      s.report.nativeSystemInfo.gpu.auxAttributes.glImplementationParts = '(gl=egl-angle,angle=swiftshader)';
+    });
+    refuse(
+      'GPU reading not derived from the browser report',
+      s => (s.report.nativeSystemInfo.gpu.featureStatus.webgpu = 'disabled_off')
+    );
+    refuse('no browser system information', s => delete s.report.nativeSystemInfo);
+    refuse('no GPU reading', s => delete s.report.gpuAcceleration);
+  } finally {
+    const target = path.resolve(dir),
+      parent = path.resolve(os.tmpdir());
+    assert.equal(path.dirname(target), parent);
+    assert.ok(path.basename(target).startsWith('egret-recovery-headless-'));
     fs.rmSync(target, { recursive: true, force: true });
     assert.equal(fs.existsSync(target), false);
   }

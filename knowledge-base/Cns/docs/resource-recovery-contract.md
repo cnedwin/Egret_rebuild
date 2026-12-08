@@ -114,7 +114,7 @@ Stage 选项接受既有取消信号。信号及监听方法只捕获一次；�
 node tools/browser-verify.mjs --suite resource-recovery --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>
 ~~~
 
-固定七项案例覆盖 WebGL2 与自有设备 WebGPU 的持续恢复、借用设备 WebGPU 的恢复，以及四项丢失或恢复期间关闭的案例。两个主要后端的页面各需在前台保持可见并获得焦点 30 分钟，并接收可信指针交互。浏览器以 headless 模式运行（见 [Headless 启动](#headless-启动)），不会出现窗口，约 65 至 70 分钟的运行期间屏幕仍可正常使用。构建、基准测试或其他浏览器门禁等繁重的并行工作仍可能推迟固定的 15 s 时段以及恢复和冷启动目标，运行期间应避免。包装入口为该套件设置 82 分钟上限，采集器另有更早的工作和清理截止时间。截止时间是上限，不代表预计耗时或验证成功。
+固定七项案例覆盖 WebGL2 与自有设备 WebGPU 的持续恢复、借用设备 WebGPU 的恢复，以及四项丢失或恢复期间关闭的案例。两个主要后端各需在前台持续运行 30 分钟，并接收可信指针交互。运行期间请保持机器空闲，避免并行构建、修改源码、运行其他基准或切换浏览器焦点。默认启动会打开一个可见的浏览器窗口，并在整个运行期间保持在前台；无头启动是一项可选功能，尚未完整跑通过一次（见[无头启动](#无头启动)）。包装入口为该套件设置 82 分钟上限，采集器另有更早的工作和清理截止时间。截止时间是上限，不代表预计耗时或验证成功。
 
 采集器仅提供已评审的本地模块和素材，使用项目自制 PNG，并记录离线资源清单构建器的来源。实际网络按 10 Mbit/s、80 ms 整形，保留原始像素回读和显示截图，检查原资源所有者的清理结果。浏览器产物保存在外部输出目录。请同时查看包装入口的 `result.json`、`artifacts/report.json` 及索引列出的原始文件。七项案例、输入稳定性、数值基准、资源计数和清理必须全部通过；缺少原生能力或存在未完成项时，验收继续保持开放。合成完成记录测试只验证回执校验逻辑，不能代替本浏览器运行或独立的 M1.2 性能验收。
 
@@ -130,15 +130,17 @@ node tools/browser-verify.mjs --suite resource-recovery --playwright <absolute-i
 
 原因在于共享 WebGL2 Host 在全新浏览器中的启动。在全新 Edge 实例中单独测量：默认多页合批时程序准备需 1.9–2.1 s，单页合批时约 0.5 s，浏览器编译过这些程序后约 0.02 s。WebGPU 用例在 4.8–5.0 s 内完成首次经验证的交互。程序缓存已预热时，单独运行的 C01 和 C04 均完成：C01 运行了 100 个周期、10 次丢失（每次 724–825 ms），并在前台持续 30 分钟。这些运行不算门禁通过，门禁保留其目标。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json)保留了相关回执。
 
-### Headless 启动
+### 无头启动
 
-2026-12-08 之前，采集器在整个运行期间打开一个可见的 Edge 窗口，占用电脑屏幕一个多小时。现在它以 Playwright 的 `headless: true` 启动同一浏览器。对于 `msedge` 这类已安装通道，这是 Chromium 当前的 headless 模式，即不带窗口的完整浏览器，而不是单独的 headless shell。采集器不添加任何启动参数。Playwright 自带的 headless 默认设置会隐藏滚动条、静音，并报告可悬停的精确指针。
+默认启动会让一个可见的浏览器窗口在整个运行期间保持在前台，持续一个多小时，其间电脑无法使用。为同一命令将环境变量 `EGRET_GATE_HEADLESS` 设为 `1`，即改为无头启动，屏幕保持空闲。包装入口在创建任何输出之前读取该变量；它启动的采集器继承同一环境并以相同方式读取，直接运行的采集器也是如此。其他任何非空值都会被拒绝。未设置该变量时，启动方式、回执和每项检查都与有界面的默认启动相同。
 
-Headless Chromium 过去曾回退到软件渲染。启动后，采集器读取浏览器的 `SystemInfo.getInfo`；只有当浏览器报告 WebGL、WebGPU 和 GPU 合成均为 `enabled`，且 GL 渲染器与实现都不是 SwiftShader、WARP、Microsoft Basic Render Driver 或 llvmpipe 时，才运行用例。回执将这一结果保存为 `gpuAcceleration`，包装入口会根据保留的系统信息重新推导一次。该检查只读取浏览器自己的报告，页面仍不读取适配器描述。
+启用后，采集器以 Playwright 的 `headless: true` 启动同一浏览器。对于 `msedge` 这类已安装通道，这是 Chromium 当前的无头模式，即不带窗口的完整浏览器，而不是单独的 headless shell。采集器不添加任何启动参数。Playwright 自带的无头默认设置会隐藏滚动条、静音，并报告可悬停的精确指针。
 
-页面侧检查保持不变。每个用例记录 `document.visibilityState` 与 `document.hasFocus()`，持续用例的每个时段都要求页面可见且获得焦点。指针输入通过 Playwright 派发，必须以可信事件到达。设备丢失仍来自真实的 `WEBGL_lose_context` 扩展和真实的 `GPUDevice.prototype.destroy`，显示检查仍读取 Playwright 对合成后页面的截图。
+无头 Chromium 过去曾回退到软件渲染。启动后，无头采集器读取浏览器的 `SystemInfo.getInfo`；只有当浏览器报告 WebGL、WebGPU 和 GPU 合成均为 `enabled`，且 GL 渲染器与实现都不是 SwiftShader、WARP、Microsoft Basic Render Driver 或 llvmpipe 时，才运行用例。回执记录 `launch.headless: true`，并将这一判断保存为 `gpuAcceleration`。包装入口只接受启动方式与所请求方式一致的回执；对于无头运行，它根据保留的系统信息重新推导 `gpuAcceleration` 并要求其为 `HARDWARE`，因此软件渲染无法通过。该检查只读取浏览器自己的报告，页面仍不读取适配器描述。
 
-RESULT-PLACEHOLDER
+两种方式的页面侧检查相同。每个用例记录 `document.visibilityState` 与 `document.hasFocus()`，持续用例的每个时段都要求页面可见且获得焦点。指针输入通过 Playwright 派发，必须以可信事件到达。设备丢失来自真实的 `WEBGL_lose_context` 扩展和真实的 `GPUDevice.prototype.destroy`，显示检查读取 Playwright 对合成后页面的截图。
+
+2026-12-08，参考机器上的首次无头运行未能完成（Windows、Edge 158.0.4370.61、经 ANGLE Direct3D 11 使用的 NVIDIA GeForce RTX 5090 Laptop GPU、Node 26.7.0 和 Playwright 1.64.0）。浏览器报告了其硬件 GPU 进程，六个用例完成，包括两个 30 分钟的主要用例。C04-gl-loss-close 在 5,395 ms 时达到首次经验证的交互，超出 5 s 目标；当时电脑上正在运行其他工作的构建和测试。第二次运行在 C01 进行约十分钟后被停止，没有结果。仓库中没有保存这两次运行的记录。有界面的启动仍是经过验证的默认方式；在记录到一次完整的无头运行之前，无头启动保持为可选功能。
 
 ### 隔离选择浏览器
 
@@ -148,7 +150,7 @@ RESULT-PLACEHOLDER
 node tools/verify-resource-recovery.mjs --playwright <absolute-installed-playwright-package> --executable <absolute-browser-executable> --output <absolute-fresh-directory-outside-repository>
 ~~~
 
-继续使用 Windows x64 环境和现有锁定版本的 Node、Playwright。采集器不安装或更新浏览器，以 headless 模式启动所选浏览器且不接受额外启动参数，并拒绝未知、重复、混用或相对路径的浏览器选择。报告记录所选可执行文件的规范路径、原始字节长度及 SHA-256，在启动前和清理后核对同一身份，同时保留实际启动的浏览器版本及可取得的 CDP 版本信息。身份发生变化时，运行保持未完成。该指纹只覆盖所选可执行文件，不代表整个浏览器发行包的所有文件。
+继续使用 Windows x64 环境和现有锁定版本的 Node、Playwright。采集器不安装或更新浏览器，不接受额外启动参数，并拒绝未知、重复、混用或相对路径的浏览器选择。报告记录所选可执行文件的规范路径、原始字节长度及 SHA-256，在启动前和清理后核对同一身份，同时保留实际启动的浏览器版本及可取得的 CDP 版本信息。身份发生变化时，运行保持未完成。该指纹只覆盖所选可执行文件，不代表整个浏览器发行包的所有文件。
 
 直接采集入口将 `report.json` 和索引中的原始产物直接写入输出目录，不生成外层包装入口的 `result.json`；原有工作与清理截止时间继续生效。七项案例、每个主要后端的 100 次资源循环、十次实际设备丢失、30 分钟前台持续运行、网络断言、参考像素和清理要求全部保留。结果只适用于实际验证的浏览器版本、操作系统和设备。选择另一可执行文件或发现上游浏览器修复，不等于已有新的通过结果，也不能消除历史失败；未测浏览器版本仍属未验证。
 
