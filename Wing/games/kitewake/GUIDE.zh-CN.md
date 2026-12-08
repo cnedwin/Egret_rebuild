@@ -17,15 +17,15 @@
 | 飞行与落点 | `airborneStep`（`race-features.ts:189–227`）：`wingOpen` 在 `glideUnfoldS` 内从 0 到 1；高度为起跳高度加 `glideKick`·t 减 ½·`glideGravity`·t²（2 与 5）；方向按 `glideSideMps`（2.5）横移；累计真实水平航程 `glideDistanceM`；两轮落到栈板即着陆，落到水面以下 1.5 米则回到最近的合法门（`rules.ts:105–107`）。`predictLakeLanding`（`race-features.ts:230–238`）按同样的固定步在副本上重演出落点 |
 | 纸鸢张开 | `createKart`（`src/world.ts:22–117`）为每位车手占用 `kite-folded-<车手>` 和 `kite-open-<车手>` 两个槽（`:40–42`）；`pose` 按 `wingOpen` 切换显示，展开的纸鸢从 0.31 倍放大到原大（`:65–69`）；起飞时车手 `wing.act(…, 'jump')`（`:265`） |
 | 掠湖镜头 | `raceShowcase`（`src/showcase.ts:4–12`）只在末圈的湖线上打开 `lakeCamera`；`world.ts:383–389` 在离坡唇 40 米处开始把 `lakeFraming` 推到 1；镜头转向栈桥方位（`:181`、`:398`），侧移到临水一侧（`:401–402`），拉远（`:404`），升到车上 7.4 米（`:409`），视野插值到 68°（`:422`）；`framePair`（`src/sightline.ts:38–43`）同时框住车手和栈桥鼻（`world.ts:440–442`），飞行中为倒影留出画面（`:443–453`）；泛光随之减弱（`:474`） |
-| 落点环与读数 | 黄色空心环和深色描边（`world.ts:238–251`），只在湖景中显示在预测落点上（`:429–433`）；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:307–317`） |
+| 落点环与读数 | 黄色空心环和深色描边（`world.ts:238–251`），只在湖景中显示在预测落点上（`:429–433`）；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:308–318`） |
 | 晚霞与倒影 | `paintSky`（`src/landscape.ts:31–96`）画出朝向本站跳台方位的晚霞穹顶、落日和绢云；`createWater3D` 铺一片 460 米水面，镜像贴图 768 像素（`:344–345`）；自定义 GLSL/WGSL 片元只在落日方向留一条金色碎光带（`:357–377`）；反射强度 0.76，湖景时升到 0.91（`:378–381`、`:407`）；平时每 5 帧重绘一次镜像，湖景时每帧重绘（`:406–411`）。`world.ts` 在画镜像前同步原生相机（`:470–473`），把为看清路面而淡化的对手车恢复为实体，让镜中是整个车队（`:476`），落点环不进入镜像（`:477–480`） |
 | 水花与声音 | 低空飞越湖面时，后轮的 GPU 粒子在水面高度喷出水雾（`world.ts:282–283`、`:293–300`）；离台播放 `silk-glide`，飞行中 `silk-airflow` 循环按车速变调（`scenes/road.ts:220–227`），着陆播放 `silk-land` 和 `silk-spray`（`:228–231`）；末圈纸哨分轨淡入，湖台前和飞行中拍节分轨静音（`road.ts:186–188`；`src/course-music.ts:50–54`） |
 | 漂移蓄势 | `driftStep`（`race-features.ts:12–32`）：按住漂移、转向不小于 `driftSteer`（0.25）、车速不低于 `driftMinSpeed`（12 米/秒）、至少两轮着地时累计 `chargeS`，达到 `driftTiers` 的阈值（0.55、1.15、1.85 秒）即为 1、2、3 级；换向清零；松手兑现该级的 `durationS` |
 | 加速 | `boostEnvelope`（`race-features.ts:6–11`）取漂移、顺风带和苇息囊中最大的极速倍率与推力；`advanceVehicle`（`rules.ts:110–118`）把它加进加速度和速度上限。蓄势时后轮抓地乘 `driftRearGrip`（0.68），车身横滑（`rules.ts:121–122`；`physics.ts:114–118`），车身最多倾斜 9°（`world.ts:275`） |
 | 彩尾 | 每级、每个后轮一条 `createTrail3D`，颜色取自 `driftTiers.color`（`world.ts:210–216`）；蓄势时只亮当前一级（`:339`、`:353–356`）；三级释放期间（`showcase.ts:7` 的 `surge`），三种颜色沿 `createSilkWake`（`src/silk-wake.ts`）记下的真实行驶线展开成扇形（`world.ts:342–352`）；点火瞬间两侧各迸一团火星（`:326–334`），之后每 0.12 秒补洒同色火星（`:357–359`） |
 | 视野与后拉 | 视野为 `chaseFov`（57°）加 19°×车速/34，三级释放时再加 10°（`world.ts:421`）；镜头距离为 `cameraDistance`（5.8 米）加 0.69×速度比，三级释放时再加 1.05 米（`:404`） |
-| 速度线 | HUD 的 14 条斜线（`hud.ts:168–172`）只在 `speedLines` 为真时从画面中心向两边拉出（`:246–254`） |
-| 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:212–219`）；蓄势时 `silk-drift` 循环（`:209–211`）；HUD 的三格火量条（`hud.ts:63–69`、`:227–233`） |
+| 速度线 | HUD 的 14 条斜线（`hud.ts:169–173`）只在 `speedLines` 为真时从画面中心向两边拉出（`:247–255`） |
+| 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:212–219`）；蓄势时 `silk-drift` 循环（`:209–211`）；HUD 的三格火量条（`hud.ts:63–69`、`:228–234`） |
 | 冲线 | `crossGate` 在最后一道门记下 `finishMs`（`rules.ts:47–51`）；`scenes/road.ts:184` 调用 `world.finish(0)`，并播放 `silk-finish`（`:256–260`） |
 | 满天纸鸢 | `finish`（`world.ts:513–541`）：车手 `wing.act(…, 'cheer')`；按场上车手从 `festival-sail-<车手>` 槽取 36 只纸鸢，两岸各四排，顶上四只，终点视角正中留出横幅位置；每只按自己的延迟升起（`:360–381`），速度为滑杆 `festivalLift`（2.8，`:208`） |
 | 终点镜头 | `world.ts:456–464`：先用终点侧的固定机位 `finishEye`、视野 58°，`finishShotS`（2.8 秒）后平滑交还追车镜头 |
@@ -234,14 +234,14 @@
 
 1. 在 `items` 中加一行。`effect` 决定规则，必须是已有的八种之一：`straight`（向前直飞）、`ink`（向后留墨）、`lane`（横扫车道）、`shield`（挡一次）、`homing`（追踪前车）、`boost`（加速）、`tripwire`（向后绊线）、`decoy`（骗开追踪）。新的效果要在 `items.ts` 的 `useItem`（`:109–128`）、`stepTool`（`:152` 起）、`applyHit`（`:129–138`）和电脑的 `itemDecision`（`:69–92`）中各写一处。
 2. `weights` 是前段、中段、后段三组的抽取权重（按名次 1–2、3–5、6–8，`item-data.ts:7–11`）；`speed`、`range`、`duration`、`radius`、`delay` 是飞行与作用范围，`topFactor`、`extraAccel` 用于加速类，`splashS` 是墨迹遮挡时长。
-3. 外观与声音：图标槽 `item-<art>`（`hud.ts:163–167`）；三维模型要加进 `item-view.ts` 的 `models` 和 `sizes`（`:24–79`），槽名为 `tool-<id>`，不在其中的道具不会画出；出手声是 `sounds` 中的 `silk-<art>`，再加一个 `sfx-<art>` 槽；`action` 指向教学提示的 `strings` 行。
+3. 外观与声音：图标槽 `item-<art>`（`hud.ts:164–168`）；三维模型要加进 `item-view.ts` 的 `models` 和 `sizes`（`:24–79`），槽名为 `tool-<id>`，不在其中的道具不会画出；出手声是 `sounds` 中的 `silk-<art>`，再加一个 `sfx-<art>` 槽；`action` 指向教学提示的 `strings` 行。
 4. `items.test.ts` 检查抽取、单格携带、预警、命中、格挡和续存。
 
 ### 调整漂移与加速
 
 1. 三级的门槛和收益在 `driftTiers`：`thresholdS`（0.55、1.15、1.85 秒）、`durationS`（0.6、1.0、1.6 秒）、`topFactor`（1.12、1.22、1.36）、`extraAccel`（5、8、11）、`color`（彩尾和火星的颜色）。
 2. 何时能漂、漂起来什么手感在 `raceRules`：`driftMinSpeed`（12 米/秒）、`driftSteer`（0.25）、`driftGraceS`（0.18 秒，转向短暂回正时保留蓄势）、`driftRearGrip`（0.68）、`driftSlide`（0.13）。顺风带是 `stripDurationS`、`stripTop`、`stripAccel`；苇息囊是 `items` 中 `reed` 行的 `duration`、`topFactor`、`extraAccel`。三者同时生效时取最大值（`boostEnvelope`）。
-3. 表现：彩尾的宽度、长度和扇形在 `world.ts:336–359`；视野和后拉的加成在 `:404`、`:421`；速度线在 `hud.ts:246–254`。
+3. 表现：彩尾的宽度、长度和扇形在 `world.ts:336–359`；视野和后拉的加成在 `:404`、`:421`；速度线在 `hud.ts:247–255`。
 4. `race-features.test.ts`、`showcase.test.ts` 和 `road-contact.test.ts` 检查蓄势、释放和演出时机；改了门槛之后再看平衡测试的用时。
 
 ### 调整电脑对手与追赶
@@ -273,7 +273,7 @@
 1. 键盘和手柄在 `input`（`controls.ts:84–115`）中读取：转向 `a`/`d`/`left`/`right` 与 `game.keys.axis()`，油门 `up`/`w`，刹车 `down`/`s`，漂移 `space`，道具 `e`，环视 `q`/`r`；手柄左摇杆 `axis(0)`、右摇杆 `axis(2)`、`r2`/`l2` 踏板、`value(5)` 漂移、`value(2)` 道具。把新键加进对应的 `game.keys.down` 或 `pressed` 调用；`:72–76` 的列表决定按下哪些键时切回键盘布局。
 2. 触屏分区在 `down`（`controls.ts:61–62`）；新分区要在 `Finger` 的 `role` 中加一项，并在 `hud.ts` 中画出它的按键和图片。
 3. 新动作要在 `Drive`（`rules.ts:9`）中加一个字段，并写它的规则；电脑和测试会看到同一个字段。
-4. 按法写在好几处，要保持一致：HUD 的提示文字（`lookKeys`、`lookPad`、`lookTouch` 等 `strings` 行和道具格的 `[E]`/`[X]`，`hud.ts:215`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作说明。`touch-driving.test.ts` 和 `menu-navigation.test.ts` 检查触屏转向和菜单移动。
+4. 按法写在好几处，要保持一致：HUD 的提示文字（`lookKeys`、`lookPad`、`lookTouch` 等 `strings` 行和道具格的 `[E]`/`[X]`，`hud.ts:216`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作说明。`touch-driving.test.ts` 和 `menu-navigation.test.ts` 检查触屏转向和菜单移动。
 
 ## 质量标准
 

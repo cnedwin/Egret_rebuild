@@ -25,7 +25,7 @@ The brief in `wing.project.json` names three moments and asks for all of them in
 | Charging the drift | `driftStep` (`src/race-features.ts:12–32`) charges `chargeS` while drift is held on the ground above `driftMinSpeed` with steering beyond `driftSteer`, resets on a change of side or after `driftGraceS`, sets `driftTier` from the `driftTiers` thresholds, and on release stores `lastTier`, `driftBoostS` and `driftReleased`. While charging, the rear tyres hold `driftRearGrip` (`physics.ts:114–118`, `rules.ts:121–122`) and the body leans up to 9° (`world.ts:275`) |
 | The boost | `boostEnvelope` (`src/race-features.ts:6–11`) takes the largest of the drift tier, the wind strip and the Reed Bellows item for both the top-speed factor and the push; `advanceVehicle` applies it (`rules.ts:110–118`) |
 | The coloured tail | `world.ts:210–216` makes one `createTrail3D` per tier per rear wheel (six). While charging or boosting, the trail of the current tier follows each wheel (`:336–358`); in the tier-three showcase (`raceShowcase`, `src/showcase.ts:4–12`) all three colours fan out from each tyre along the poses `createSilkWake` records (`src/silk-wake.ts`, `world.ts:342–353`), a burst marks ignition (`:331–334`) and small sparks pulse every 0.12 s (`:357–359`) |
-| Wider view and speed lines | The boom lengthens by 1.05 m and the field of view by 10° on top of the speed term `19 × speed/34` (`world.ts:404`, `:421`). `createHud` makes 14 lines (`src/hud.ts:168`) that sweep outwards on both sides while `speedLines` holds (`hud.ts:246–253`) |
+| Wider view and speed lines | The boom lengthens by 1.05 m and the field of view by 10° on top of the speed term `19 × speed/34` (`world.ts:404`, `:421`). `createHud` makes 14 lines (`src/hud.ts:169`) that sweep outwards on both sides while `speedLines` holds (`hud.ts:247–254`) |
 | Drift sound and events | `scenes/road.ts:209–219`: the `silk-drift` loop while charging, a rising cue per tier, `silk-boost` and a `milestone` `drift` event on release, and the first release tracked as `tutorial_step` |
 | The finish | `crossGate` records `finishMs` on the third lap (`rules.ts:47–51`); `scenes/road.ts:184` calls `world.finish(0)` |
 | The festival | `finish` (`world.ts:513–541`) places 36 `festival-sail-<art>` kites in four rows on both banks plus a crest of four, coloured after the field's drivers, each with its own delay and rise; `render` lifts them at the `festivalLift` slider's rate with a sway (`:360–381`) and the driver plays `cheer` (`:514`) |
@@ -238,7 +238,7 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 1. The tiers are the `driftTiers` rows: `thresholdS` (0.55, 1.15, 1.85), `durationS` (0.6, 1, 1.6), `topFactor` (1.12, 1.22, 1.36), `extraAccel` (5, 8, 11) and the trail `color`.
 2. Charging is in `raceRules`: `driftMinSpeed` (12 m/s), `driftSteer` (0.25), `driftGraceS` (0.18 s to straighten without losing the charge), `driftRearGrip` (0.68) and `driftSlide` (0.13). The other boosts sharing `boostEnvelope` are the wind strips (`stripTop` 1.18, `stripAccel` 7, `stripDurationS` 0.9) and Reed Bellows.
-3. The presentation follows: the camera's growth in `world.ts:404` and `:421`, the speed lines in `hud.ts:246–253`, and the demo's slow motion in `autoplay.ts`.
+3. The presentation follows: the camera's growth in `world.ts:404` and `:421`, the speed lines in `hud.ts:247–254`, and the demo's slow motion in `autoplay.ts`.
 4. `tests/race-features.test.ts` pins the thresholds and the three boost sources, `tests/road-contact.test.ts` the charge through a real bend, `tests/showcase.test.ts` when the tail and lines show; update them and the design's *Acceptance* line together.
 
 ### Tune the AI rivals and catch-up
@@ -307,7 +307,7 @@ Measured by Wing on 2026-12-08:
 | `wing.table`, `wing.tune`, `wing.text`, `wing.language` | tables, sliders, two languages | `src/data.ts`, `src/world.ts`, `src/controls.ts`, everywhere |
 | `wing.act`, `wing.tag`, `wing.asset` | driver actions, the tagged player kart, replaceable pictures and stems | `src/world.ts:230`, `:265`, `:511–514`; `src/art.ts`; `src/course-music.ts:24` |
 | `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | `level_start`, `level_win`/`level_lose`, `tutorial_step`, `tutorial_complete`, `upgrade`, `cup_finish`; events; per-frame values; the demo | `src/session.ts:37`, `:94`, `:170–198`; `src/scenes/road.ts:208–250`; `src/main.ts:31`; `src/autoplay.ts` |
-| `game.keys`, `game.hints`, `wing.pause`, `wing.ui` | keys and pad, the lesson bar, the pause menu, toasts and buttons | `src/controls.ts`, `src/hud.ts:162`, `:346`, `src/scenes/road.ts:60`, `:98–108` |
+| `game.keys`, `game.hints`, `wing.pause`, `wing.ui` | keys and pad, the lesson bar, the pause menu, toasts and buttons | `src/controls.ts`, `src/hud.ts:163`, `:347`, `src/scenes/road.ts:60`, `:98–108` |
 
 ## How it was made
 

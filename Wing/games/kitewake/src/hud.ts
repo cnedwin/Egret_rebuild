@@ -117,12 +117,13 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const toolBox=panel(655,463,108,76), tool=label('',655,451,18,cream,true,'center');
   /**
    * The size at which a name fits the item key: 108 units wide on a touch screen, between the gas and drift keys, and
-   * about 156 at a keyboard. A Chinese character is about one size wide, a Latin letter about 0.56 of one.
+   * about 156 at a keyboard. As the engine draws them, a Chinese character is about one size wide and a Latin letter
+   * about half of one ("Wayfinding Kite" is 126 units at 17).
    */
   function fitted(words:string,size:number,room:number){
     let units=0;
-    for(const ch of words)units+=/[⺀-鿿＀-￯]/.test(ch)?1:.56;
-    return Math.max(11,Math.min(size,Math.floor(room/Math.max(1,units))));
+    for(const ch of words)units+=/[\u2e80-\u9fff\uff00-\uffef]/.test(ch)?1:.5;
+    return Math.max(12,Math.min(size,Math.floor(room/Math.max(1,units))));
   }
   // English lines run longer than Chinese ones: their plates are wider.
   const english=wing.language==='en';
@@ -214,7 +215,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     icons.forEach((ico,id)=>ico.visible=driving&&id===row?.id);
     tool.visible=toolBox.visible=driving;tool.text=row?row[wing.language]:wing.text('emptyBox')+(touch?'':controls.pad?' [X]':' [E]');
     const hasIcon=heldIcon||(!row&&artNodes.has('control-empty'));
-    tool.y=hasIcon?476:451;tool.size=fitted(tool.text,hasIcon?17:20,touch?106:150);
+    tool.y=hasIcon?476:451;tool.size=fitted(tool.text,hasIcon?17:20,touch?104:150);
     for(const key of ['gas','brake','drift','empty','pause']){
       const image=artNodes.get('control-'+key);
       if(!image)continue;
