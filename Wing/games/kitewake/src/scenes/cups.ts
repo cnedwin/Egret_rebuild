@@ -1,4 +1,4 @@
-import { picture, placePicture, screenSetup } from '../art.ts';
+import { picture } from '../art.ts';
 import type { Play3DGame, Sprite } from '@egret/3d';
 import type { WingContext, WingUiRole } from '@egret/wing/runtime';
 import { session, selectedTrack, startNew, equipRibbon } from '../session.ts';
@@ -18,15 +18,15 @@ function button(g:Play3DGame,w:Wing,s:string,x:number,y:number,width:number,role
 }
 export function courseBackdrop(g:Play3DGame,w:Wing,kind:'atlas'|'ledger',opacity=.72){
   const path=kind==='atlas'?picture(w,'back-atlas'):picture(w,'back-ledger');
-  const scene=w.scenes.current,wash=panel(g,0,0,960,540,0x10242c);
-  // A driver can advance as soon as the scores appear. Decode first, then attach
-  // the cached image only if the same sheet is still on the stage.
+  const screen=w.scenes.scope.signal,wash=panel(g,0,0,960,540,0x10242c);
+  // A driver can advance as soon as the scores appear. Decode first, then attach the cached image while the same
+  // sheet is still shown; Wing places a picture whose screen has ended on no layer.
   if(path)void g.browser.loadTexture(path).then(async lease=>{
     try{
-      if(w.scenes.current!==scene||wash.parent!==g.ui)return;
+      if(screen.aborted)return;
       const image=await g.image(path,{x:480,y:270,width:960,height:540,layer:g.ui});
-      if(w.scenes.current===scene&&wash.parent===g.ui){g.ui.setChildIndex(image,0);wash.alpha=opacity;}
-      else image.parent?.removeChild(image);
+      if(screen.aborted)return;
+      g.ui.setChildIndex(image,0);wash.alpha=opacity;
     }finally{lease.release();}
   }).catch(()=>{});
 }
@@ -47,7 +47,7 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('courses',{
     label:wing.text('grid.map'),pause:false,icon:'🗺',
     async setup(g,w){
-      const live=screenSetup(w);
+      const screen=w.scenes.scope.signal;
       held=padButtons(g);ready=false;playMood(g,'shed');courseBackdrop(g,w,'atlas');
       const data=session.data,groups=data.cups.map(c=>({title:c[w.language],tracks:data.tracks.filter(t=>t.cupId===c.id)}));
       const singles=data.tracks.filter(t=>!data.cups.some(c=>c.id===t.cupId));
@@ -66,7 +66,7 @@ export function registerCups(wing:Wing) {
       const pictures=tracks.map(async(t,i)=>{
         const url=picture(w,'map-'+t.art);
         if(!url)return;
-        const s=await placePicture(g,live,url,{x:245.5,y:213,width:413,height:232,layer:g.ui}).catch(()=>undefined);
+        const s=await g.image(url,{x:245.5,y:213,width:413,height:232,layer:g.ui}).catch(()=>undefined);
         if(s){maps[i]=s;s.visible=i===index;s.name=t[w.language];}
       });
       const overlay=g.sprite(()=>{},g.ui);
@@ -187,7 +187,8 @@ export function registerCups(wing:Wing) {
       const singleButton=button(g,w,'',465,489,242,'secondary',()=>launch('single'));
       const cupButton=button(g,w,'',768,489,325,'primary',()=>launch('cup'),68,22);
       selectIndex(index);await Promise.all(pictures);
-      if(!live())return;
+      // A screen left while its maps loaded takes no input: `ready` is the next one's.
+      if(screen.aborted)return;
       selectIndex(index);ready=true;
     },
     update(_dt,g,w){
@@ -208,7 +209,6 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('awards',{
     label:wing.text('ribbon.title'),pause:false,icon:'🎗',
     async setup(g,w){
-      const live=screenSetup(w);
       held=padButtons(g);courseBackdrop(g,w,'ledger');playMood(g,'pier');
       label(g,w.text('ribbon.title'),36,27,40,paper,true);
       label(g,w.text('ribbon.rules'),37,84,19,muted);
@@ -228,7 +228,7 @@ export function registerCups(wing:Wing) {
       navigateRibbon=(horizontal,vertical)=>focus(ribbonNeighbour(choices,selected,horizontal,vertical));
       const badges:Promise<unknown>[]=[];
       const badge=(id:string,x:number,y:number,size:number)=>{
-        badges.push(placePicture(g,live,picture(w,id),{x,y,width:size,height:size,layer:g.ui}).catch(()=>undefined));
+        badges.push(g.image(picture(w,id),{x,y,width:size,height:size,layer:g.ui}).catch(()=>undefined));
       };
       const columns=session.data.cups.flatMap(cup=>{
         const rewards=session.data.cupRewards.filter(r=>r.cupId===cup.id);
@@ -291,7 +291,7 @@ export function registerCups(wing:Wing) {
   wing.scenes.register('podium',{
     label:wing.text('cup.podium'),pause:false,icon:'🪁',
     async setup(g,w){
-      const live=screenSetup(w);
+      const screen=w.scenes.scope.signal;
       podiumMenu=undefined;
       const run=session.run,receipt=run?.receipt;
       const cup=run && session.data.cups.find(c=>c.id===run.cupId);
@@ -308,11 +308,11 @@ export function registerCups(wing:Wing) {
       label(g,w.text('cup.points',{n:receipt.points}),english?412:395,25,20,muted);
       const image=(slot:string,x:number,y:number,width:number,height:number)=>{
         const url=picture(w,slot);
-        return url?placePicture(g,live,url,{x,y,width,height,layer:g.ui}).catch(()=>undefined):undefined;
+        return url?g.image(url,{x,y,width,height,layer:g.ui}).catch(()=>undefined):undefined;
       };
       const painting=picture(w,'back-podium');
-      if(painting)await placePicture(g,live,painting,{x:265,y:208,width:482,height:271,layer:g.ui}).catch(()=>undefined);
-      if(!live())return;
+      if(painting)await g.image(painting,{x:265,y:208,width:482,height:271,layer:g.ui}).catch(()=>undefined);
+      if(screen.aborted)return;
       const portraits=rows.slice(0,3).map(async (row,i)=>{
         const x=[300,214,389][i],floor=[259,278,290][i],size=[94,79,74][i];
         const portrait=await image('portrait-'+session.data.drivers.find(d=>d.id===row.driverId)!.art,x,floor-size/2,size,size);

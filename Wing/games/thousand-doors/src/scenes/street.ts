@@ -51,6 +51,6 @@ export function drawStreet(game:PlayGame,wing:WingContext) {
   mountStreetPrint(game,printUrl,backing,live);
   // Screen-space type remains sharp over the carved picture and changes with the language.
   wing.slot2d('title-plaque',{x:225,y:47,width:255,height:84,layer:game.ui,role:'plaque'});
-  game.text(wing.text('title'),{x:225,y:47,size:wing.language==='zh'?39:24,fontFamily:wing.language==='zh'?'KaiTi':'Georgia',
+  game.text(wing.text('title'),{x:225,y:47,size:wing.language==='zh'?39:24,fontFamily:wing.language==='zh'?'"KaiTi", "STKaiti", "Kaiti SC", serif':'Georgia, "Times New Roman", serif',
     bold:true,align:'center',baseline:'middle',color:cream});
 }

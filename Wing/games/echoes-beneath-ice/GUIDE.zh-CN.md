@@ -35,7 +35,7 @@
 
 **减少动态效果。** 打开 Wing 的「减少晃动和闪光」（`wing.settings.values.calm`）或系统偏好（`game.reducedMotion`）时，弹反的弧线和裂纹一出现就是完整的，颜色更淡，没有火花、铜星和灯光（`riposteIce.ts:71–113`）；刀光拖尾、命中停顿和震屏都省去（`world.ts:237`、`:270`），受击闪白也一并省去。裂湖保留各个环节，只收小动作：冰板散开和倾斜得更少，浪峰 0.20 米而不是 0.48 米，没有碎冰，水墙更低且不旋转，水珠由 30 颗减为 8 颗（`splitLake.ts:131–151`，`surgingWater.ts:84`、`:108`、`:130`）。处决改用一个固定的侧面机位，碎冰由 96 片减为 28 片，模糊半径不超过 2.6 像素（`executionView.ts:51–57`、`:69`、`:78`）。泛光降到原值的 0.42（`world.ts:149`），跳劈的守关者只升起 0.38 米而不是 1.20 米（`lockCamera.ts:59–62`）。规则、奖励和输入窗口都不变。
 
-**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，标题停留 `previewPageSeconds`（0.32 秒）后用种子 17 开始一趟行程（`src/scenes/screens.ts:78–81`；`src/journey.ts:125`）。对决中，`previewBattleClock`（`src/autoplay.ts:66–99`）按实际经过的秒数推进真实的规则步，输入来自 `previewInput`（`:115–161`），与玩家发出的是同一种 `CombatInput`。`previewRate`（`:34–52`）决定速度：普通交锋 64 倍（`previewCombatRate`）；首岸的开场横扫和第一道浪 3 倍，气满及渡音期间 4 倍，处决 1 倍，沉湖 1.8 倍、守关者破水时 0.75 倍；首岸第一次弹反按 0.06 倍停留 0.36 秒，之后的弹反停留 `repeatParryHoldSeconds`（0.08 秒）；后面各岸的沉湖用 10 倍，独招的每一拍都会放慢，直到看完一式独招的最后一拍。从第三岸起，试玩在第二阶段守在中距观看独招（`:118–140`）。命中停顿只在首岸出现（`world.ts:237`）。每张剑谱页上，它用 `autoForm`（`autoplay.ts:101–107`）选一式，0.32 秒后确认；学得第一式后先翻开剑谱，此后每次打开渡湖图并按「前往下一岸」（`screens.ts:181`、`:254`、`:265–269`）。按这些规则，`tests/preview.test.ts` 在每秒 6、15、60 个显示帧下，都在 18 秒内跑完含六次选谱和五次渡湖的整趟规则和页面（分别为 16.5、14 和 12.73 秒）；渲染和加载另计，Wing 自己运行一次试玩约用 27 秒（见「质量标准」）。
+**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，标题停留 `previewPageSeconds`（0.32 秒）后用种子 17 开始一趟行程（`src/scenes/screens.ts:78–81`；`src/journey.ts:136`）。对决中，`previewBattleClock`（`src/autoplay.ts:66–99`）按实际经过的秒数推进真实的规则步，输入来自 `previewInput`（`:115–161`），与玩家发出的是同一种 `CombatInput`。`previewRate`（`:34–52`）决定速度：普通交锋 64 倍（`previewCombatRate`）；首岸的开场横扫和第一道浪 3 倍，气满及渡音期间 4 倍，处决 1 倍，沉湖 1.8 倍、守关者破水时 0.75 倍；首岸第一次弹反按 0.06 倍停留 0.36 秒，之后的弹反停留 `repeatParryHoldSeconds`（0.08 秒）；后面各岸的沉湖用 10 倍，独招的每一拍都会放慢，直到看完一式独招的最后一拍。从第三岸起，试玩在第二阶段守在中距观看独招（`:118–140`）。命中停顿只在首岸出现（`world.ts:237`）。每张剑谱页上，它用 `autoForm`（`autoplay.ts:101–107`）选一式，0.32 秒后确认；学得第一式后先翻开剑谱，此后每次打开渡湖图并按「前往下一岸」（`screens.ts:181`、`:254`、`:265–269`）。按这些规则，`tests/preview.test.ts` 在每秒 6、15、60 个显示帧下，都在 18 秒内跑完含六次选谱和五次渡湖的整趟规则和页面（分别为 16.5、14 和 12.73 秒）；渲染和加载另计，Wing 自己运行一次试玩约用 27 秒（见「质量标准」）。
 
 ## 试玩与克隆
 
@@ -78,7 +78,7 @@
 | `src/keeper.ts` | 守关者：`advanceKeeper`（择招、前摇、有效、收势、分拍）、`insideKeeperStrike`、`keeperContact`、`keeperDamage`、`advanceShot`、`crossedRuler`、`cupLanding` |
 | `src/phase.ts` | `touchMidpoint`、`advanceSubmersion`、`advanceFlood`、`floodFor`、`floodBounds`、`floodGeometry`、`floodPush`、`clearFlood`、`lakeFrame`、`keeperImmersion` |
 | `src/campaign.ts` | `clearChapter`、`formChoices`、`chooseForm`、`enterNextDuel`、`retryDuel`、`beginPractice` |
-| `src/journey.ts` | 画面之间的去向与存档：`go`、`enter`、`persist`、`begin`、`resume`、`retry`、`fightNext`、`learnAndSave`、`rewardCheckpoint`、`duelPauseItems`、`readPage`、`noteFirstDefense`、`trackBattleResult`、`shoreCount` |
+| `src/journey.ts` | 画面之间的去向与存档：`go`、`enter`、`persist`、`begin`、`resume`、`retry`、`fightNext`、`learnAndSave`、`rewardCheckpoint`、`rewardPauseItems`、`duelPauseItems`、`readPage`、`noteFirstDefense`、`trackBattleResult`、`shoreCount` |
 | `src/autoplay.ts` | `chooseInput`（自动试玩和平衡测试共用的策略）、`previewInput`、`previewRate`、`previewBattleClock`、`previewOutro`、`autoForm` |
 | `src/actionBindings.ts` | `moveFromCamera`、`projectGuide`、`dodgePrompt`、`ultimateInput`、`formButtons`、`recoveryPrompt` |
 | `src/duelGuide.ts` | `primaryAction`（此刻点亮的唯一动作）、`guidedStep`（安全的一步）、`guardCue`、`shotArrival`、`guideDevice`、`compactLandscape` |
@@ -135,7 +135,7 @@
 | --- | --- | --- |
 | 标题（渡口） | 「踏上冰面」，有存档时为「续行」 | 「渡湖图」「三折剑谱」「设置」「制作人员」；有存档时另有「重新启程」 |
 | 对决 | `primaryAction` 此刻点亮的那个键或摇杆 | 其余按键、环视拖动、暂停 |
-| 岸印未能保存 | 「重新保存并选谱」 | |
+| 岸印未能保存 | 「重新保存并选谱」 | 暂停菜单的「保存并回渡口」，先写入岸印 |
 | 三折剑谱 | 「习得此式」，未选一折时不可用（「先点选一折剑谱。」） | 三折剑谱、「返回渡口」 |
 | 渡湖图 | 途中为「前往下一岸」，否则为「返回」 | 六处岸标；途中另有「返回渡口」和「三折剑谱」 |
 | 已学剑谱 | 「返回」 | 「上一页」「下一页」 |
@@ -143,7 +143,7 @@
 | 结局 | 各岸回应时为「跳过回声，展开归岸诗」，之后为「收剑归岸」 | 「试末式」「三折剑谱」 |
 | 沉冰 | 「重走此冰」 | 「返回渡口」 |
 | 试剑结果 | 胜后为「返回渡口」，败后为「再试一场」 | 两者中的另一个 |
-| 暂停（Wing 的面板） | Wing 的继续按钮 | 「保存并回渡口」或「离开试剑」、「渡湖图」、Wing 的设置 |
+| 暂停（Wing 的面板） | Wing 的继续按钮 | 「保存并回渡口」或「离开试剑」、「渡湖图」、Wing 的设置；岸印未能保存时只有 Wing 的设置和「保存并回渡口」，后者先写入岸印再离开，并取代不写盘就离开的 Wing「回到标题」 |
 
 按键此刻不能动作时会说明原因：「等冰面落定再出招。」「站稳后才能出招。」「等这一剑收势。」「收稳剑身才能再格挡。」「闪步尚在恢复。」「体力不足 · 收剑调息」或「松开格挡再出剑。」（`controls.ts:138–160` 的 `unavailable`）；气不足时渡音显示「渡音需 100 气」，保存失败时提示「未能保存，仍在当前对决。」
 
@@ -166,7 +166,7 @@
 | 蓄气渡音（`qi`） | `collectQi`、`spendFullQi`、`drawSword('ultimate')`；`ultimateInput`；`crossingNote` | `playerStats.qi`、`duelRules`（`lightQi`、`heavyQi`、`blockQi`、`parryQi`、`ultimateInvFrames`、`carryQi`）、`ultimate` 行、`inputFeel.swipeDistance` | `ultimate.test.ts`、`actionBindings.test.ts` |
 | 三折习剑（`learnedFormCount`） | `formChoices`、`chooseForm`、`offeredForms`、`formValue`；`learnAndSave`；`reward` 和 `folio` 画面 | `swordForms`、`rewards`、`choicePositions` | `forms.test.ts`、`campaign.test.ts`、`content.test.ts` |
 | 六关还声（`clearedBosses`） | `clearChapter`、`enterNextDuel`、`retryDuel`、`beginPractice`；`returnEchoes`、`playEcho`；`chart` 和 `end` 画面 | `bosses` 的顺序、`rewards`、`arenas` | `campaign.test.ts`、`journey.test.ts`、`eaves-hall.test.ts`、`echoes.test.ts`、`balance.test.ts` |
-| 行程续接（`resumePoint`） | `snapshot`、`restore`；`persist`、`resume`、`rewardCheckpoint`、`duelPauseItems` | （存档，版本 1） | `save.test.ts`、`journey.test.ts`、`crossmark.test.ts` |
+| 行程续接（`resumePoint`） | `snapshot`、`restore`；`persist`、`resume`、`rewardCheckpoint`、`rewardPauseItems`、`duelPauseItems` | （存档，版本 1） | `save.test.ts`、`journey.test.ts`、`crossmark.test.ts` |
 
 每个检查键都由 `main.ts:36–40` 经 `wing.state` 逐帧上报：`state.ts` 的 `report()`（另带 `playerHp`、`bossHp`、`bossId`、`bossStage`、`campaignStage`、`learnedForms` 以及本岸和整趟的秒数），加上 `scene`、`phase` 和 `outcome`。对决在屏幕上、以及待领剑谱或待渡湖时，`outcome` 都是 `playing`；在之后的页面上，选定第六式后为 `won`，落败后为 `lost`。`phase` 就是画面名，只有在 `end` 上不同：途中听钟页为 `journey`，结局、沉冰和试剑结果页为 `results`。Wing 的试玩按 `plan.json` 的约定检查每个键是否变化或增加。
 
@@ -323,7 +323,7 @@
 | `forms.test.ts` | 22 | 18 式逐一经真实规则验证；新增一行剑式；两式相加；挑芯的提示及其记录 |
 | `input-guide.test.ts` | 11 | 面对横扫、蓄力、突刺、双点渡、水势和低体力时点亮的主操作与摇杆箭头；设备判断 |
 | `interface.test.ts` | 3 | 横屏字号的 CSS 像素；岸标标签和四个键各自可点；折行不超出宽度，中文行首不落句读，末行不只剩一两个字 |
-| `journey.test.ts` | 7 | 种子 1–12 轮换；从暂停保存；试剑保留结局；胜关、领谱和渡湖时保存失败；两段生命都打完才盖岸印；同时倒下判负 |
+| `journey.test.ts` | 8 | 种子 1–12 轮换；从暂停保存；试剑保留结局；胜关、领谱和渡湖时保存失败；岸印未写入时暂停菜单唯一的回程；两段生命都打完才盖岸印；同时倒下判负 |
 | `keeper.test.ts` | 15 | 教学横扫；每类招形的区域和时序；择招、付体和冷却；飞弹；双点渡的分拍、弹反与续行；42 招都能抽到 |
 | `media.test.ts` | 2 | 每个图片槽都是可解码的 PNG 或 JPEG；六段还声为 44.1 kHz 立体声 WAV，铜钟超过两秒 |
 | `parry.test.ts` | 5 | 回剑条在 32 和 44 帧内收短；第 0、7 帧弹反，第 8 帧普通格挡；按住或松开格挡都能回剑；窗口边界；一次按下不能弹反两次 |

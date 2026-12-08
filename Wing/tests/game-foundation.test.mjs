@@ -309,3 +309,144 @@ test('a game has its words in two languages, settings, versioned saves, a pause 
   await open('&lang=zh');
   assert.equal(await run(() => window.__wingController.wing.text('start')), '开始游戏');
 });
+
+const MIXED = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+import { createBrowserAudio } from '/vendor/egret/egret2d.mjs';
+/** A WAV of one tone, as a file of music, an effect or a line would be. */
+function tone(seconds, hertz) {
+  const rate = 8000;
+  const count = Math.round(seconds * rate);
+  const bytes = new DataView(new ArrayBuffer(44 + count * 2));
+  const text = (at, words) => [...words].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  bytes.setUint32(4, 36 + count * 2, true);
+  text(8, 'WAVEfmt ');
+  bytes.setUint32(16, 16, true);
+  bytes.setUint16(20, 1, true);
+  bytes.setUint16(22, 1, true);
+  bytes.setUint32(24, rate, true);
+  bytes.setUint32(28, rate * 2, true);
+  bytes.setUint16(32, 2, true);
+  bytes.setUint16(34, 16, true);
+  text(36, 'data');
+  bytes.setUint32(40, count * 2, true);
+  for (let i = 0; i < count; i++) bytes.setInt16(44 + i * 2, Math.round(Math.sin((i / rate) * hertz * 2 * Math.PI) * 6000), true);
+  return bytes.buffer;
+}
+const heard = {};
+window.__heard = heard;
+await wingPlay({
+  width: 960,
+  height: 540,
+  async setup(game, wing) {
+    // The game's own mixer, as A Stitch of Light makes one for its scores and its lines.
+    const audio = createBrowserAudio({ buses: ['music', 'voice'] });
+    const [track, hit, line] = await Promise.all([
+      audio.mixer.decode(tone(5, 220)),
+      audio.mixer.decode(tone(0.3, 880)),
+      audio.mixer.decode(tone(6, 440))
+    ]);
+    const [file, next] = [330, 392].map(hertz => URL.createObjectURL(new Blob([tone(5, hertz)], { type: 'audio/wav' })));
+    Object.assign(heard, { game, mixer: audio.mixer, track, hit, line, file, next });
+    game.text('hall', { x: 480, y: 200 });
+  }
+});
+`;
+
+// A Stitch of Light plays its scores through a mixer of its own, and its playtest counted no music: Wing counted only
+// `game.music.play`.
+test('a playtest counts the music a game begins however it plays it, and no effect or line as music', {
+  skip
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  const home = tempDir(t, 'music-home');
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const dir = path.join(home, 'games', 'mixed');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'mixed', title: '回音', mode: '2d' }));
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify({}));
+  fs.writeFileSync(path.join(dir, 'game.mjs'), MIXED);
+  const app = await createWingServer({ gamesRoot: path.join(home, 'games'), port: 0 });
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
+  const { previewOrigin } = await (await fetch(`${app.url}/api/bootstrap`)).json();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error?.message || error)));
+  await page.goto(`${previewOrigin}/stage.html?project=mixed`);
+  await page.waitForFunction(() => window.__heard?.mixer && window.__wingController?.runtime?.rawGame);
+  // Each step, and then the count once the sounds it began have started.
+  const music = async step => {
+    await page.evaluate(step);
+    await page.waitForTimeout(250);
+    return page.evaluate(() => window.__wingController.getFeelReport().music);
+  };
+
+  // Effects and a line: the engine's sound and its loop, and a hit and a six-second line on the game's mixer.
+  assert.equal(
+    await music(() => {
+      const { game, mixer, hit, line } = window.__heard;
+      game.sfx.play('click');
+      game.sfx.loop('hum');
+      mixer.play(hit);
+      mixer.play(line, { bus: 'voice' });
+    }),
+    0
+  );
+  // The game's own mixer begins its score.
+  assert.equal(await music(() => window.__heard.mixer.playMusic(window.__heard.track)), 1);
+  // The score held and let go, or asked for again while it plays, is the same music.
+  assert.equal(
+    await music(() => {
+      const { mixer, track } = window.__heard;
+      mixer.music.pause();
+      mixer.music.resume();
+      mixer.playMusic(track);
+    }),
+    1
+  );
+  // The engine's music: its parts begin together, one piece.
+  assert.equal(await music(() => void window.__heard.game.music.play('calm')), 2);
+  // Held while the game is paused, and going on when it resumes, it is not begun again.
+  assert.equal(
+    await music(() => {
+      window.__heard.game.pause();
+      window.__heard.game.resume();
+    }),
+    2
+  );
+  // A file the game loops in an element of the page; played again where it stopped, it goes on.
+  assert.equal(
+    await music(() => {
+      const element = new Audio(window.__heard.file);
+      element.loop = true;
+      window.__heard.element = element;
+      element.play().catch(() => {});
+    }),
+    3
+  );
+  assert.equal(
+    await music(() => {
+      window.__heard.element.pause();
+      window.__heard.element.play().catch(() => {});
+    }),
+    3
+  );
+  // The same element given the next file, as Lamplit Verse plays each screen's theme, begins another piece.
+  assert.equal(
+    await music(() => {
+      const { element, next } = window.__heard;
+      element.src = next;
+      element.play().catch(() => {});
+    }),
+    4
+  );
+  assert.deepEqual(errors, []);
+});

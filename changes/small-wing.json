@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Wing's pause menu answers Escape during a hit stop, a character's line ends with its screen, and playtests count every game's music",
+    "body": "Escape and a pad's Start open Egret Wing's pause menu, or first close a game's overlay that asked for them, also in the frames of a hit stop or of a time scale of 0, which the engine runs without the game's update: Wing reads them again at the end of every frame, and the menu opens once. Echoes Beneath the Ice had listened for Escape on the page itself through its slow parries. A line said with `wing.say`, or one still loading, ends when Wing sets the game up again for another screen and when the game is torn down, and no longer goes on under the next screen. A playtest counts music as it begins, however the game plays it: through `game.music`, a mixer of its own, Web Audio of its own, a media element or a music slot's file, and counts no effect or line as music. A Stitch of Light, whose scores play through its own mixer, had been reported to have no music."
+  },
+  "zh": {
+    "title": "Wing 的暂停菜单在顿帧期间也响应 Esc，角色台词随画面结束，试玩统计每款游戏的音乐",
+    "body": "顿帧期间或时间缩放为 0 时，引擎运行的帧里没有游戏的 update；现在这些帧里的 Esc 和手柄 Start 也能打开 Egret Wing 的暂停菜单，或先关掉游戏登记过的叠层：Wing 在每一帧结束时再读一次这两个键，菜单只打开一次。此前 Echoes Beneath the Ice 只好在慢动作招架期间自己在页面上监听 Esc。用 `wing.say` 说的台词或还在加载的台词，会在 Wing 为另一个画面重新布置游戏时和游戏被拆除时结束，不再在下一个画面里继续说。试玩在音乐开始响起时计数，不论游戏通过 `game.music`、自己的混音器、自己的 Web Audio、媒体元素还是音乐槽位的文件播放，音效和台词不算音乐。A Stitch of Light 的配乐经由它自己的混音器播放，此前被报告为没有音乐。"
+  }
+}

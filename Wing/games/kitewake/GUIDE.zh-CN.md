@@ -17,23 +17,23 @@
 | 飞行与落点 | `airborneStep`（`race-features.ts:189–227`）：`wingOpen` 在 `glideUnfoldS` 内从 0 到 1；高度为起跳高度加 `glideKick`·t 减 ½·`glideGravity`·t²（2 与 5）；方向按 `glideSideMps`（2.5）横移；累计真实水平航程 `glideDistanceM`；两轮落到栈板即着陆，落到水面以下 1.5 米则回到最近的合法门（`rules.ts:105–107`）。`predictLakeLanding`（`race-features.ts:230–238`）按同样的固定步在副本上重演出落点 |
 | 纸鸢张开 | `createKart`（`src/world.ts:22–117`）为每位车手占用 `kite-folded-<车手>` 和 `kite-open-<车手>` 两个槽（`:40–42`）；`pose` 按 `wingOpen` 切换显示，展开的纸鸢从 0.31 倍放大到原大（`:65–69`）；起飞时车手 `wing.act(…, 'jump')`（`:265`） |
 | 掠湖镜头 | `raceShowcase`（`src/showcase.ts:4–12`）只在末圈的湖线上打开 `lakeCamera`；`world.ts:383–389` 在离坡唇 40 米处开始把 `lakeFraming` 推到 1；镜头转向栈桥方位（`:181`、`:398`），侧移到临水一侧（`:401–402`），拉远（`:404`），升到车上 7.4 米（`:409`），视野插值到 68°（`:422`）；`framePair`（`src/sightline.ts:38–43`）同时框住车手和栈桥鼻（`world.ts:440–442`），飞行中为倒影留出画面（`:443–453`）；泛光随之减弱（`:474`） |
-| 落点环与读数 | 黄色空心环和深色描边（`world.ts:238–251`），只在湖景中显示在预测落点上（`:429–433`）；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:308–318`） |
+| 落点环与读数 | 黄色空心环和深色描边（`world.ts:238–251`），只在湖景中显示在预测落点上（`:429–433`）；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:301–310`） |
 | 晚霞与倒影 | `paintSky`（`src/landscape.ts:31–96`）画出朝向本站跳台方位的晚霞穹顶、落日和绢云；`createWater3D` 铺一片 460 米水面，镜像贴图 768 像素（`:344–345`）；自定义 GLSL/WGSL 片元只在落日方向留一条金色碎光带（`:357–377`）；反射强度 0.76，湖景时升到 0.91（`:378–381`、`:407`）；平时每 5 帧重绘一次镜像，湖景时每帧重绘（`:406–411`）。`world.ts` 在画镜像前同步原生相机（`:470–473`），把为看清路面而淡化的对手车恢复为实体，让镜中是整个车队（`:476`），落点环不进入镜像（`:477–480`） |
-| 水花与声音 | 低空飞越湖面时，后轮的 GPU 粒子在水面高度喷出水雾（`world.ts:282–283`、`:293–300`）；离台播放 `silk-glide`，飞行中 `silk-airflow` 循环按车速变调（`scenes/road.ts:220–227`），着陆播放 `silk-land` 和 `silk-spray`（`:228–231`）；末圈纸哨分轨淡入，湖台前和飞行中拍节分轨静音（`road.ts:186–188`；`src/course-music.ts:50–54`） |
+| 水花与声音 | 低空飞越湖面时，后轮的 GPU 粒子在水面高度喷出水雾（`world.ts:282–283`、`:293–300`）；离台播放 `silk-glide`，飞行中 `silk-airflow` 循环按车速变调（`scenes/road.ts:210–217`），着陆播放 `silk-land` 和 `silk-spray`（`:218–221`）；末圈纸哨分轨淡入，湖台前和飞行中拍节分轨静音（`road.ts:176–178`；`src/course-music.ts:50–54`） |
 | 漂移蓄势 | `driftStep`（`race-features.ts:12–32`）：按住漂移、转向不小于 `driftSteer`（0.25）、车速不低于 `driftMinSpeed`（12 米/秒）、至少两轮着地时累计 `chargeS`，达到 `driftTiers` 的阈值（0.55、1.15、1.85 秒）即为 1、2、3 级；换向清零；松手兑现该级的 `durationS` |
 | 加速 | `boostEnvelope`（`race-features.ts:6–11`）取漂移、顺风带和苇息囊中最大的极速倍率与推力；`advanceVehicle`（`rules.ts:110–118`）把它加进加速度和速度上限。蓄势时后轮抓地乘 `driftRearGrip`（0.68），车身横滑（`rules.ts:121–122`；`physics.ts:114–118`），车身最多倾斜 9°（`world.ts:275`） |
 | 彩尾 | 每级、每个后轮一条 `createTrail3D`，颜色取自 `driftTiers.color`（`world.ts:210–216`）；蓄势时只亮当前一级（`:339`、`:353–356`）；三级释放期间（`showcase.ts:7` 的 `surge`），三种颜色沿 `createSilkWake`（`src/silk-wake.ts`）记下的真实行驶线展开成扇形（`world.ts:342–352`）；点火瞬间两侧各迸一团火星（`:326–334`），之后每 0.12 秒补洒同色火星（`:357–359`） |
 | 视野与后拉 | 视野为 `chaseFov`（57°）加 19°×车速/34，三级释放时再加 10°（`world.ts:421`）；镜头距离为 `cameraDistance`（5.8 米）加 0.69×速度比，三级释放时再加 1.05 米（`:404`） |
-| 速度线 | HUD 的 14 条斜线（`hud.ts:169–173`）只在 `speedLines` 为真时从画面中心向两边拉出（`:247–255`） |
-| 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:212–219`）；蓄势时 `silk-drift` 循环（`:209–211`）；HUD 的三格火量条（`hud.ts:63–69`、`:228–234`） |
-| 冲线 | `crossGate` 在最后一道门记下 `finishMs`（`rules.ts:47–51`）；`scenes/road.ts:184` 调用 `world.finish(0)`，并播放 `silk-finish`（`:256–260`） |
+| 速度线 | HUD 的 14 条斜线（`hud.ts:163–167`）只在 `speedLines` 为真时从画面中心向两边拉出（`:240–248`） |
+| 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:202–209`）；蓄势时 `silk-drift` 循环（`:199–201`）；HUD 的三格火量条（`hud.ts:57–63`、`:222–228`） |
+| 冲线 | `crossGate` 在最后一道门记下 `finishMs`（`rules.ts:47–51`）；`scenes/road.ts:174` 调用 `world.finish(0)`，并播放 `silk-finish`（`:246–250`） |
 | 满天纸鸢 | `finish`（`world.ts:513–541`）：车手 `wing.act(…, 'cheer')`；按场上车手从 `festival-sail-<车手>` 槽取 36 只纸鸢，两岸各四排，顶上四只，终点视角正中留出横幅位置；每只按自己的延迟升起（`:360–381`），速度为滑杆 `festivalLift`（2.8，`:208`） |
 | 终点镜头 | `world.ts:456–464`：先用终点侧的固定机位 `finishEye`、视野 58°，`finishShotS`（2.8 秒）后平滑交还追车镜头 |
 | 上报 | `reportRace`（`src/state.ts:124–137`）经 `wing.state` 上报 `lakeGlide`、`lakeAirS`、`openKites`、`glidePhase`、`glideDistanceM`、`lakeRampRaised`、`landings`、`driftTier`、`lastReleasedTier`、`driftChargeS`、`driftBoostS` 和 `finishMs` |
 
-**减少动态效果。** 打开 Wing 的减少动态（`game.reducedMotion`）时，`raceShowcase` 关掉速度线、掠湖镜头和移动的纸鸢（`showcase.ts:10–11`）：湖台直接升起（`world.ts:261`），三级释放只亮当前一级的单条彩尾、不洒火星（`:339`、`:357`），镜头不随车速拉远或放宽视野（`:404`、`:421`），环视幅度减小（`:399`），冲线时只静止显示六分之一的纸鸢，终点保持固定机位（`:363–368`、`:458`、`:533`），碰撞和受击震屏减小（`road.ts:208`、`:238`）。滑翔、落点环和规则不变（`tests/showcase.test.ts`）。
+**减少动态效果。** 打开 Wing 的减少动态（`game.reducedMotion`）时，`raceShowcase` 关掉速度线、掠湖镜头和移动的纸鸢（`showcase.ts:10–11`）：湖台直接升起（`world.ts:261`），三级释放只亮当前一级的单条彩尾、不洒火星（`:339`、`:357`），镜头不随车速拉远或放宽视野（`:404`、`:421`），环视幅度减小（`:399`），冲线时只静止显示六分之一的纸鸢，终点保持固定机位（`:363–368`、`:458`、`:533`），碰撞和受击震屏减小（`road.ts:198`、`:228`）。滑翔、落点环和规则不变（`tests/showcase.test.ts`）。
 
-**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，`autoplay`（`src/autoplay.ts:57–106`）从标题依次打开赛程图和杯赛绶带，进入整备棚，翻三次车手、各翻一次车架、配件和难度，左右各试转一次前轮，然后发车（`:89–105`）。比赛中玩家的车由 `selfDrive`（`:9–21`）驾驶：它就是电脑车手的 `driveAI`，按标准难度的瞄点和弯速行驶，只在第一次蓄满三级时多按住一会儿漂移。首站平时 8 倍速，第一次蓄火和进入岔路时 2.8 倍，末圈过线、接近坡唇、着陆和拾取风匣时 1 倍，三级释放 0.48 倍，飞湖 0.38 倍，冲线后先以 0.9 倍放完 2.8 秒的终点镜头（`:76–81`）；后两站一律 8 倍速，每帧最多补跑 8 秒的固定步（`:53–56`）。批量快进会恰好停在进入岔路、蓄火、风匣、坡唇、起飞、三级释放和冲线的那一步（`scenes/road.ts:175–181`），让下一帧从动作起点开始显示。成绩页停留 1.35 秒后继续。
+**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，`autoplay`（`src/autoplay.ts:57–106`）从标题依次打开赛程图和杯赛绶带，进入整备棚，翻三次车手、各翻一次车架、配件和难度，左右各试转一次前轮，然后发车（`:89–105`）。比赛中玩家的车由 `selfDrive`（`:9–21`）驾驶：它就是电脑车手的 `driveAI`，按标准难度的瞄点和弯速行驶，只在第一次蓄满三级时多按住一会儿漂移。首站平时 8 倍速，第一次蓄火和进入岔路时 2.8 倍，末圈过线、接近坡唇、着陆和拾取风匣时 1 倍，三级释放 0.48 倍，飞湖 0.38 倍，冲线后先以 0.9 倍放完 2.8 秒的终点镜头（`:76–81`）；后两站一律 8 倍速，每帧最多补跑 8 秒的固定步（`:53–56`）。批量快进会恰好停在进入岔路、蓄火、风匣、坡唇、起飞、三级释放和冲线的那一步（`scenes/road.ts:165–171`），让下一帧从动作起点开始显示。成绩页停留 1.35 秒后继续。
 
 ## 试玩与克隆
 
@@ -47,7 +47,7 @@
 | 环视 | Q/R | 右摇杆 | 在顶部环视区左右拖动 |
 | 暂停 | Esc | Start | 右上角的暂停键 |
 
-触屏的分区写在 `controls.ts:61–62`（舞台坐标，底部 y≥405：x≥835 刹车，715–835 漂移，598–715 道具，关闭自动油门时 483–598 油门；顶部 x 706–866、y≤75 环视）。触屏键在触屏设备或横屏小窗口中出现；按下驾驶键后改为键盘布局，再次触屏时恢复。手柄开始驾驶后接管踏板，触屏按下时交还（`src/touch-driving.ts` 的 `DrivingSource`）。暂停菜单提供「保存并回棚」和「触屏自动油门」开关（`scenes/road.ts:98–108`）。
+触屏的分区写在 `controls.ts:53–54`（舞台坐标，底部 y≥405：x≥835 刹车，715–835 漂移，598–715 道具，关闭自动油门时 483–598 油门；顶部 x 706–866、y≤75 环视）。触屏键在触屏设备或横屏小窗口中出现；按下驾驶键后改为键盘布局，再次触屏时恢复。手柄开始驾驶后接管踏板，触屏按下时交还（`src/touch-driving.ts` 的 `DrivingSource`）。暂停菜单提供「保存并回棚」和「触屏自动油门」开关（`scenes/road.ts:88–98`）。
 
 标题页是发车棚：显示当前杯赛和本站、所选车手，主操作是「发车」，有存档时为「继续比赛」（杯赛中为本站的开赛或续赛，已结算时为成绩单或领奖台）；旁边是「赛程图」「整备赛车」，有存档时另有「重新发车」，以及 Wing 的设置和制作人员。整备棚里可以换车手、车架、配件和难度，对照极速、加速、转角和质量四项数值，并试转前轮。
 
@@ -57,7 +57,7 @@
 
 | 模块 | 内容 |
 | --- | --- |
-| `src/main.ts` | 入口：在 960×540 上调用 `wingPlay3d`，暂停键在 (917, 34)；只做一次 `initialize`（读启动数据、建会话）；每次 `setup`（Wing 每换一次画面就重启一次游戏）先 `releaseDrivingInputs`、`takeDownRace`，再套用主题、定义音效、注册画面、进入 `title`。每帧：`wing.scenes.step`、`autoplay`，以及带 `scene`、`reportRace` 和 `reportChampionship` 的 `wing.state` |
+| `src/main.ts` | 入口：在 960×540 上调用 `wingPlay3d`，暂停键在 (917, 34)；只做一次 `initialize`（读启动数据、建会话）；每次 `setup`（Wing 每换一次画面就重启一次游戏）套用主题、定义音效、注册画面、进入 `title`。每帧：`wing.scenes.step`、`autoplay`，以及带 `scene`、`reportRace` 和 `reportChampionship` 的 `wing.state` |
 | `src/stage.ts` | `W`、`H`（960、540） |
 | `src/data.ts` | `readRacePackage`（导出包内嵌的启动数据，或 Wing 实时舞台的 `boot.json`）、`loadData`（每张表经 `wing.table` 读取，按 id 合并实时行；杯赛的分站由 `tracks.cupId` 按表中顺序得出） |
 | `src/defaults.ts` | 各表行的类型（`DriverRow`、`TrackRow`、`DriftTier`、`RaceData` 等），规则与测试共用 |
@@ -75,7 +75,7 @@
 | `src/items.ts` | `itemBoxLayout`、`ensureItems`、`stepItems`、`itemDecision`、`itemLane`、`frontTarget`、`rearPursuer`；道具飞行、预警、命中与格挡 |
 | `src/lessons.ts` | `lessonFor`（油门、转向、漂移、刹车、道具五步教学的下一步）、`finishedLessons` |
 | `src/autoplay.ts` | `selfDrive`、`autoplay`、`selfPlayStepTime` 和各演示时刻的判断 |
-| `src/controls.ts` | `createControls`：键盘、手柄、多指触屏分区，自动油门，教学记录；`releaseDrivingInputs` |
+| `src/controls.ts` | `createControls`：键盘、手柄、多指触屏分区，自动油门，教学记录 |
 | `src/touch-driving.ts` | `thumbSteer`、`DrivingSource`（手柄与触屏谁掌握踏板） |
 | `src/menu-navigation.ts` | `nextMenuTarget`：菜单中按方向找下一个按钮 |
 | `src/showcase.ts` | `raceShowcase`：彩火、湖景、飞行、放鸢各演出何时出现 |
@@ -89,25 +89,25 @@
 | `src/dusk-landmarks.ts` | 归霞杯三站的计时门与地标模型 |
 | `src/item-view.ts` | 风匣与八件道具的模型，`createItemWorld` 每帧画出风匣、飞行中的道具和地面标记 |
 | `src/hud.ts` | `createHud`：名次、圈数、门数、计时、速度表、火量条、道具格、触屏键、岔路提示、来袭方向、小地图、速度线、教学提示、航程读数 |
-| `src/art.ts` | `picture`：槽位图片优先，回退到 `assets/` 中随附的图片（四张背景和六张赛道图是 JPEG，其余是 PNG）；`screenSetup`、`placePicture`：画面已离开后才到的图片会被移除 |
+| `src/art.ts` | `picture`：槽位图片优先，回退到 `assets/` 中随附的图片（四张背景和六张赛道图是 JPEG，其余是 PNG）。画面用 `game.image` 取图，并留着 `wing.scenes.scope` 的 signal：画面已离开后才到的图片，Wing 不放到任何层上，signal 则告诉画面它已离开 |
 | `src/audio.ts` | `configureAudio`（按 `sounds` 表定义音色）、`playMood`（菜单曲） |
-| `src/course-music.ts` | `startCourseMusic`：三段 WAV 分轨按赛道拍速同步循环，按末圈和飞湖调各轨音量 |
+| `src/course-music.ts` | `startCourseMusic`：三段 WAV 分轨按赛道拍速同步循环，按末圈和飞湖调各轨音量，随比赛画面结束 |
 | `src/scenes/screens.ts` | 注册 `title` 和 `end`（成绩单）；`applyRaceTheme`、`startFromGrid`、`continueResult` |
 | `src/scenes/garage.ts` | 注册 `garage`：四项选择、试转前轮、挂绶带尾 |
 | `src/scenes/cups.ts` | 注册 `courses`（赛程图）、`awards`（杯赛绶带）和 `podium`（领奖台） |
 | `src/scenes/menu-focus.ts` | `createMenuFocus`：触屏、十字键和摇杆共用的菜单焦点 |
-| `src/scenes/road.ts` | 注册 `road`：从累加器推进固定步，把规则的变化转成声音、事件、提示和存档；`takeDownRace` 拆掉重启后遗留的比赛（Wing 只清除经 `game` 创建的对象，比赛直接加进场景的网格、水面、拖尾和粒子不在其内） |
+| `src/scenes/road.ts` | 注册 `road`：从累加器推进固定步，把规则的变化转成声音、事件、提示和存档。比赛交给画面的作用域（`wing.scenes.scope`），Wing 在换画面或重新搭建画面时结束它：比赛释放自己直接加进场景的网格、水面、拖尾和粒子，以及配乐、循环音和监听，Wing 的重启再把它们移出场景 |
 | `src/kit/model3d.ts` | Wing 的建模工具（第 2 版）：`defineModel`、部件构建器、`worldLook`；Wing 会把它写进自己的 3D 游戏 |
 
 `game.mjs` 只导入 `src/main.ts`。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里。下文的模块路径均从 `src/` 算起。
 
 **画面。** 共七个：`title`、`courses`、`awards`、`garage`、`road`、`end` 和 `podium`。标题可打开赛程图（选杯赛或单站）、杯赛绶带和整备棚，从标题或整备棚发车进入 `road`。一站结束进入 `end` 的成绩单；杯赛中「继续」进入下一站，三站之后进入 `podium` 领奖。
 
-**状态与存档。** 一场比赛的全部数据在 `RaceState` 中（`state.ts:38–47`）：赛道、难度、种子与随机游标、时间、倒数、阶段与结果、八辆车（位置、速度、圈数与门序、合法里程、名次、漂移与滑翔状态、悬挂积分器）、已撞碎的路障、道具状态。`session.ts` 经 `wing.progress` 把 `{stage, race, run, choice, previousBestMs}` 存入存档位 `auto`（版本 1）：每站发车时、每完成一圈时（`road.ts:252–254`）、从暂停菜单「保存并回棚」时、一站结算时和进入领奖台时。保存失败会提示并留在原处。`resumeSaved` 对照数据逐项校验，不一致的存档不予恢复。个人档案（纪录、绶带、挂上的颜色、领奖回执）存在 `wing.save` 的 `ferry-almanac`，装配、赛事选择、教学进度和自动油门另有各自的键。
+**状态与存档。** 一场比赛的全部数据在 `RaceState` 中（`state.ts:38–47`）：赛道、难度、种子与随机游标、时间、倒数、阶段与结果、八辆车（位置、速度、圈数与门序、合法里程、名次、漂移与滑翔状态、悬挂积分器）、已撞碎的路障、道具状态。`session.ts` 经 `wing.progress` 把 `{stage, race, run, choice, previousBestMs}` 存入存档位 `auto`（版本 1）：每站发车时、每完成一圈时（`road.ts:242–244`）、从暂停菜单「保存并回棚」时、一站结算时和进入领奖台时。保存失败会提示并留在原处。`resumeSaved` 对照数据逐项校验，不一致的存档不予恢复。个人档案（纪录、绶带、挂上的颜色、领奖回执）存在 `wing.save` 的 `ferry-almanac`，装配、赛事选择、教学进度和自动油门另有各自的键。
 
 **规则与表现。** 所有输入、自动试玩和测试都走 `stepRace`（`rules.ts:233–268`），每步 `fixedStepS`（1/60 秒）。顺序是：倒数；按领先距离算出电脑车的追赶系数；玩家输入和七个 `driveAI`；道具；每辆车的 `advanceVehicle` 与赛段触发；路障；车间碰撞；过门；排名；时限或全员冲线时结束，玩家冲线且名次不低于 `podiumRank`（3）为胜。`scenes/road.ts` 在游戏中把 `createVehicleContactProvider` 作为第六个参数传入，车辆由引擎的四轮物理解算；测试不传它，走同一套规则里的几何近似，因此可以在没有引擎的 Node 中运行。`world.ts`、`item-view.ts` 和 HUD 只读状态。
 
-**界面。** `applyRaceTheme`（`scenes/screens.ts:21–30`）把设计令牌交给 `wing.ui.theme`；主按钮高 68，次要按钮 64。按钮用 `wing.ui.button`，提示用 `wing.ui.toast`；菜单可用触屏、十字键或摇杆操作（`menu-focus.ts`）。
+**界面。** `applyRaceTheme`（`scenes/screens.ts:27–36`）把设计令牌交给 `wing.ui.theme`；主按钮高 68，次要按钮 64。按钮用 `wing.ui.button`，提示用 `wing.ui.toast`；菜单可用触屏、十字键或摇杆操作（`menu-focus.ts`）。
 
 ## 系统
 
@@ -129,7 +129,7 @@
 | 杯赛授色（`ownedRibbonCount`） | `grantCup`、`equipRibbon`；`awards`、`podium` 和整备棚 | `cupRewards` | `championship.test.ts`、`cup-balance.test.ts` |
 | 赛道纪录（`bestTrackMs`） | `recordRace`、`recordKey`；成绩单读取开赛前的 `previousBestMs` | （个人档案 `ferry-almanac`） | `championship.test.ts` |
 
-每个检查键都由 `main.ts:25–32` 经 `wing.state` 逐帧上报：`reportRace()`（`state.ts:124–137`）给出比赛的各键，`reportChampionship()`（`session.ts:201–211`）给出 `cupPoints`、`ownedRibbonCount`、`bestTrackMs`、杯赛进度，以及 `phase` 和 `outcome`；在标题和整备棚上，`gridMassKg` 取当前装配的质量。Wing 的试玩按 `plan.json` 的约定检查每个键是否变化、增加或减少。
+每个检查键都由 `main.ts:22–29` 经 `wing.state` 逐帧上报：`reportRace()`（`state.ts:124–137`）给出比赛的各键，`reportChampionship()`（`session.ts:201–211`）给出 `cupPoints`、`ownedRibbonCount`、`bestTrackMs`、杯赛进度，以及 `phase` 和 `outcome`；在标题和整备棚上，`gridMassKg` 取当前装配的质量。Wing 的试玩按 `plan.json` 的约定检查每个键是否变化、增加或减少。
 
 ## 内容即数据
 
@@ -196,9 +196,9 @@
 
 | 分组 | 键（默认值） | 读取位置 |
 | --- | --- | --- |
-| 驾驶 | `steerResponse`（7，触控转向的跟手速度） | `controls.ts:102` |
-| 镜头 | `chaseFov`（57）、`cameraDistance`（5.8）、`impactShake`（0.2） | `world.ts:421`、`:404`；`scenes/road.ts:238` |
-| 镜头 | `lakeBloom`（0.32，标签「路面泛光」：六站共用的泛光强度，湖景时减弱） | `world.ts:126`、`:474`；`scenes/road.ts:91` |
+| 驾驶 | `steerResponse`（7，触控转向的跟手速度） | `controls.ts:94` |
+| 镜头 | `chaseFov`（57）、`cameraDistance`（5.8）、`impactShake`（0.2） | `world.ts:421`、`:404`；`scenes/road.ts:228` |
+| 镜头 | `lakeBloom`（0.32，标签「路面泛光」：六站共用的泛光强度，湖景时减弱） | `world.ts:126`、`:474`；`scenes/road.ts:81` |
 | 放鸢礼 | `festivalLift`（2.8，冲线纸鸢升空速度） | `world.ts:208` |
 
 **数据从哪里来。** `readRacePackage`（`data.ts:10–21`）取导出包内嵌的启动数据，或游戏在 Wing 实时舞台上运行时的 `boot.json`；`loadData`（`data.ts:23–40`）以这些行为回退向 `wing.table` 索取每张表，并按 id 把在 Wing 中编辑过的行合并上去。测试经 `tests/content.ts` 读同样的 `tables.json` 和 `tuning.json`，走同一个 `loadData`。
@@ -234,14 +234,14 @@
 
 1. 在 `items` 中加一行。`effect` 决定规则，必须是已有的八种之一：`straight`（向前直飞）、`ink`（向后留墨）、`lane`（横扫车道）、`shield`（挡一次）、`homing`（追踪前车）、`boost`（加速）、`tripwire`（向后绊线）、`decoy`（骗开追踪）。新的效果要在 `items.ts` 的 `useItem`（`:109–128`）、`stepTool`（`:152` 起）、`applyHit`（`:129–138`）和电脑的 `itemDecision`（`:69–92`）中各写一处。
 2. `weights` 是前段、中段、后段三组的抽取权重（按名次 1–2、3–5、6–8，`item-data.ts:7–11`）；`speed`、`range`、`duration`、`radius`、`delay` 是飞行与作用范围，`topFactor`、`extraAccel` 用于加速类，`splashS` 是墨迹遮挡时长。
-3. 外观与声音：图标槽 `item-<art>`（`hud.ts:164–168`）；三维模型要加进 `item-view.ts` 的 `models` 和 `sizes`（`:24–79`），槽名为 `tool-<id>`，不在其中的道具不会画出；出手声是 `sounds` 中的 `silk-<art>`，再加一个 `sfx-<art>` 槽；`action` 指向教学提示的 `strings` 行。
+3. 外观与声音：图标槽 `item-<art>`（`hud.ts:158–162`）；三维模型要加进 `item-view.ts` 的 `models` 和 `sizes`（`:23–74`），槽名为 `tool-<id>`，不在其中的道具不会画出；出手声是 `sounds` 中的 `silk-<art>`，再加一个 `sfx-<art>` 槽；`action` 指向教学提示的 `strings` 行。
 4. `items.test.ts` 检查抽取、单格携带、预警、命中、格挡和续存。
 
 ### 调整漂移与加速
 
 1. 三级的门槛和收益在 `driftTiers`：`thresholdS`（0.55、1.15、1.85 秒）、`durationS`（0.6、1.0、1.6 秒）、`topFactor`（1.12、1.22、1.36）、`extraAccel`（5、8、11）、`color`（彩尾和火星的颜色）。
 2. 何时能漂、漂起来什么手感在 `raceRules`：`driftMinSpeed`（12 米/秒）、`driftSteer`（0.25）、`driftGraceS`（0.18 秒，转向短暂回正时保留蓄势）、`driftRearGrip`（0.68）、`driftSlide`（0.13）。顺风带是 `stripDurationS`、`stripTop`、`stripAccel`；苇息囊是 `items` 中 `reed` 行的 `duration`、`topFactor`、`extraAccel`。三者同时生效时取最大值（`boostEnvelope`）。
-3. 表现：彩尾的宽度、长度和扇形在 `world.ts:336–359`；视野和后拉的加成在 `:404`、`:421`；速度线在 `hud.ts:247–255`。
+3. 表现：彩尾的宽度、长度和扇形在 `world.ts:336–359`；视野和后拉的加成在 `:404`、`:421`；速度线在 `hud.ts:240–248`。
 4. `race-features.test.ts`、`showcase.test.ts` 和 `road-contact.test.ts` 检查蓄势、释放和演出时机；改了门槛之后再看平衡测试的用时。
 
 ### 调整电脑对手与追赶
@@ -270,10 +270,10 @@
 
 ### 新增按键绑定
 
-1. 键盘和手柄在 `input`（`controls.ts:84–115`）中读取：转向 `a`/`d`/`left`/`right` 与 `game.keys.axis()`，油门 `up`/`w`，刹车 `down`/`s`，漂移 `space`，道具 `e`，环视 `q`/`r`；手柄左摇杆 `axis(0)`、右摇杆 `axis(2)`、`r2`/`l2` 踏板、`value(5)` 漂移、`value(2)` 道具。把新键加进对应的 `game.keys.down` 或 `pressed` 调用；`:72–76` 的列表决定按下哪些键时切回键盘布局。
-2. 触屏分区在 `down`（`controls.ts:61–62`）；新分区要在 `Finger` 的 `role` 中加一项，并在 `hud.ts` 中画出它的按键和图片。
+1. 键盘和手柄在 `input`（`controls.ts:76–107`）中读取：转向 `a`/`d`/`left`/`right` 与 `game.keys.axis()`，油门 `up`/`w`，刹车 `down`/`s`，漂移 `space`，道具 `e`，环视 `q`/`r`；手柄左摇杆 `axis(0)`、右摇杆 `axis(2)`、`r2`/`l2` 踏板、`value(5)` 漂移、`value(2)` 道具。把新键加进对应的 `game.keys.down` 或 `pressed` 调用；`:64–68` 的列表决定按下哪些键时切回键盘布局。
+2. 触屏分区在 `down`（`controls.ts:53–54`）；新分区要在 `Finger` 的 `role` 中加一项，并在 `hud.ts` 中画出它的按键和图片。
 3. 新动作要在 `Drive`（`rules.ts:9`）中加一个字段，并写它的规则；电脑和测试会看到同一个字段。
-4. 按法写在好几处，要保持一致：HUD 的提示文字（`lookKeys`、`lookPad`、`lookTouch` 等 `strings` 行和道具格的 `[E]`/`[X]`，`hud.ts:216`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作说明。`touch-driving.test.ts` 和 `menu-navigation.test.ts` 检查触屏转向和菜单移动。
+4. 按法写在好几处，要保持一致：HUD 的提示文字（`lookKeys`、`lookPad`、`lookTouch` 等 `strings` 行和道具格的 `[E]`/`[X]`，`hud.ts:210`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作说明。`touch-driving.test.ts` 和 `menu-navigation.test.ts` 检查触屏转向和菜单移动。
 
 ## 质量标准
 
@@ -297,22 +297,22 @@
 | `createWater3D` 及其镜像 | 湖面：460 米水面，波纹，镜像贴图 768 像素；自定义 GLSL/WGSL 片元画出落日方向的金色碎光；湖景时加强反射、每帧重绘 | `src/landscape.ts:344–382`、`:406–411`；`src/world.ts:470–480` |
 | `createTrail3D` | 车尾彩尾：三级各一色、每个后轮一条，三级释放时沿行驶线展开成扇形 | `src/world.ts:210–216`、`:336–359` |
 | `createGpuParticles3D` | GPU 粒子：每辆车四个轮下水雾（湿石和飞湖时）和一个后轴尘土（上草时），远车停发 | `src/world.ts:218–227`、`:280–300` |
-| `game.burst` | 撞碎路障的碎片、三级点火和蓄火的火星、碰撞火花 | `src/world.ts:311`、`:333`、`:357`；`src/scenes/road.ts:237` |
-| `renderer.postProcess`（泛光）、`worldLook` | 泛光强度取滑杆 `lakeBloom`，湖景时减弱；建模工具的调色（泛光、环境光遮蔽、暗角、饱和度、对比度） | `src/world.ts:122`、`:474`；`src/scenes/road.ts:91` |
+| `game.burst` | 撞碎路障的碎片、三级点火和蓄火的火星、碰撞火花 | `src/world.ts:311`、`:333`、`:357`；`src/scenes/road.ts:227` |
+| `renderer.postProcess`（泛光）、`worldLook` | 泛光强度取滑杆 `lakeBloom`，湖景时减弱；建模工具的调色（泛光、环境光遮蔽、暗角、饱和度、对比度） | `src/world.ts:122`、`:474`；`src/scenes/road.ts:81` |
 | `game.look` | 低角度暖色夕阳、天空与地面颜色、雾 | `src/world.ts:120–121` |
 | 接地影、`Mesh3D` | 每辆车下的半透明接地影（不依赖阴影贴图），湖上飞行时隐藏；带光照的网格和人群实例设为接收阴影 | `src/world.ts:231–237`、`:252`、`:303`；`src/landscape.ts:22`；`src/banks.ts:49` |
-| 追车镜头 | 跟随车身方位，车速越快视野越宽、距离越远；车群中抬高；Q/R、右摇杆或拖动环视；末圈掠湖构图；冲线固定机位 | `src/world.ts:383–473`；`src/sightline.ts:5–13`、`:38–43`；`src/controls.ts:94–95` |
+| 追车镜头 | 跟随车身方位，车速越快视野越宽、距离越远；车群中抬高；Q/R、右摇杆或拖动环视；末圈掠湖构图；冲线固定机位 | `src/world.ts:383–473`；`src/sightline.ts:5–13`、`:38–43`；`src/controls.ts:86–87` |
 | `Raycaster3D` | 挡住车手、落点或前方车道的对手车临时变成半透明；挡住视线的地标和树隐藏 | `src/world.ts:82–108`、`:229`、`:466–469`、`:481–507` |
 | `InstancedMesh3D` | 观众和树：每组按材质各一次实例化绘制，观众逐个改色 | `src/banks.ts:27–60` |
-| `game.shake`、`game.hitStop` | 撞墙和撞车时震屏、撞墙停顿 0.045 秒，被道具击中时震屏 | `src/scenes/road.ts:208`、`:235–241` |
-| `game.sfx`、`game.music`、`createBrowserAudio` | 43 个合成音色；引擎循环音（引擎、侧滑、风声）随车速变调、道具出手声按方位声像；三段 WAV 分轨按拍速同步循环，末圈和飞湖时调轨；菜单曲由引擎生成 | `src/audio.ts:4–14`；`src/course-music.ts:7–65`；`src/scenes/road.ts:96`、`:199–234` |
-| `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:13–33` |
-| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:135`、`:230`；`src/scenes/garage.ts:49`；`src/scenes/cups.ts:47`、`:208`、`:291`；`src/scenes/road.ts:76` |
-| `wing.table`、`wing.tune` | 表格与滑杆 | `src/data.ts:23–40`；`src/world.ts:126`、`:208`、`:404`、`:421`；`src/controls.ts:102`；`src/scenes/road.ts:91`、`:238` |
+| `game.shake`、`game.hitStop` | 撞墙和撞车时震屏、撞墙停顿 0.045 秒，被道具击中时震屏 | `src/scenes/road.ts:198`、`:225–231` |
+| `game.sfx`、`game.music`、`createBrowserAudio` | 43 个合成音色；引擎循环音（引擎、侧滑、风声）随车速变调、道具出手声按方位声像；三段 WAV 分轨按拍速同步循环，末圈和飞湖时调轨；菜单曲由引擎生成 | `src/audio.ts:4–14`；`src/course-music.ts:7–66`；`src/scenes/road.ts:86`、`:189–224` |
+| `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:12–30` |
+| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:141`、`:240`；`src/scenes/garage.ts:49`；`src/scenes/cups.ts:47`、`:209`、`:291`；`src/scenes/road.ts:63` |
+| `wing.table`、`wing.tune` | 表格与滑杆 | `src/data.ts:23–40`；`src/world.ts:126`、`:208`、`:404`、`:421`；`src/controls.ts:94`；`src/scenes/road.ts:81`、`:228` |
 | `wing.progress`、`wing.save` | 带版本的比赛存档，个人档案与偏好 | `src/session.ts:63–200` |
-| `wing.state`、`wing.emitEvent`、`wing.commercial.track` | 逐帧状态，过门、漂移、滑翔、碰撞、胜负事件，`level_start`、`level_win`、`level_lose`、`tutorial_step`、`tutorial_complete`、`upgrade`、`cup_finish` 统计 | `src/main.ts:25–32`；`src/scenes/road.ts:208–250`；`src/session.ts:28–40`、`:94`、`:170–198` |
+| `wing.state`、`wing.emitEvent`、`wing.commercial.track` | 逐帧状态，过门、漂移、滑翔、碰撞、胜负事件，`level_start`、`level_win`、`level_lose`、`tutorial_step`、`tutorial_complete`、`upgrade`、`cup_finish` 统计 | `src/main.ts:22–29`；`src/scenes/road.ts:198–240`；`src/session.ts:28–40`、`:94`、`:170–198` |
 | `wing.tag` | 给玩家的车加标记，并关联镜头滑杆 | `src/world.ts:230` |
-| `wing.ui`、`game.keys`、指针事件 | 主题、按钮、提示；键盘与手柄；多指触屏 | `src/scenes/screens.ts:21–30`；`src/scenes/road.ts:60`、`:158`；`src/controls.ts:72–115` |
+| `wing.ui`、`game.keys`、指针事件 | 主题、按钮、提示；键盘与手柄；多指触屏 | `src/scenes/screens.ts:27–36`；`src/scenes/road.ts:47`、`:148`；`src/controls.ts:64–107` |
 
 ## 制作过程
 

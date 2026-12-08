@@ -21,16 +21,9 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     return game.text(words,{x,y,size,color,bold,align,retainLastText:true,layer:game.ui});
   }
   /**
-   * Shows or parks a text. A parked text is kept at scale 0: on the stage and drawn, but taking no room, so its plate
-   * shows its words on the frame it comes up. The engine keeps a text hidden by `visible` or alpha drawn as well, within
-   * what it keeps for all hidden texts; a parked one takes none of that.
-   */
-  function park(text:ReturnType<typeof label>,shown:boolean){
-    text.scaleX=text.scaleY=shown?1:0;
-  }
-  /**
    * Whether a text's plate is up. A text is drawn a frame or more after its words change, so a plate raised with new
-   * words would stand empty until then: a plate goes up once its words are drawn. While it is up, changed words keep
+   * words would stand empty until then: a plate goes up once its words are drawn. The engine draws the words of a text
+   * hidden on the stage too, so the words of a plate still down are ready on the frame it comes up. While it is up, changed words keep
    * it up, the last words drawn standing until the new ones are; empty words take it down at once.
    */
   function plateFor(text:ReturnType<typeof label>){
@@ -77,12 +70,12 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   type Sprite=ReturnType<Play3DGame['sprite']>;
   const artNodes=new Map<string,Sprite>();
   let active=true;
-  // The race scene awaits these before it starts, so no picture is still loading when Wing sets a scene up again.
-  // One that arrives for a HUD already disposed is taken off its layer; Wing places one whose screen ended nowhere.
+  // The race scene awaits these before it starts. One that arrives for a HUD already disposed is not kept, and Wing
+  // places one whose screen has ended on no layer.
   const loads:Promise<void>[]=[];
   function load(url:string,x:number,y:number,size:number,keep:(s:Sprite)=>void){
     loads.push(game.image(url,{x,y,width:size,height:size,layer:game.ui}).then(s=>{
-      if(!active){s.parent?.removeChild(s);return;}
+      if(!active)return;
       s.visible=false;keep(s);
     }).catch(()=>{}));
   }
@@ -130,7 +123,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const english=wing.language==='en';
   const waterAlert=panel(480,56,english?356:310,38);
   const waterWarning=label(wing.text('shortGlide'),480,43,21,0xffa36f,true,'center');
-  waterAlert.visible=false;park(waterWarning,false);
+  waterAlert.visible=waterWarning.visible=false;
   const effectPlate=panel(480,98,english?300:252,36);
   effectPlate.alpha=.82;effectPlate.visible=false;
   const effect=label('',480,82,25,gold,true,'center'),effectPlateUp=plateFor(effect);
@@ -149,9 +142,9 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   }));
   const forkPanel=panel(480,44,wing.language==='en'?352:314,38),fork=label('',480,31,21,cream,true,'center');
   const forkPlate=plateFor(fork);
-  forkPanel.visible=false;park(fork,false);
+  forkPanel.visible=fork.visible=false;
   const noticePanel=panel(480,46,178,40),notice=label(wing.text('lastLap'),480,32,24,gold,true,'center');
-  noticePanel.alpha=.78;noticePanel.visible=false;park(notice,false);
+  noticePanel.alpha=.78;noticePanel.visible=notice.visible=false;
   let noticeLeft=0,landingLeft=0,seenLandings=session.race.cars[0].feature.landingCount;
   const lessonKeys={
     throttle:['teachGas','w','r2','pedalLaunchHint'],steer:['steerLeft','left','left','teachTurn'],
@@ -242,8 +235,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     fork.text=layout.branchSide<0?'◀  '+caption:caption+'  ▶';
     const forkAhead=car.finishMs===null && noticeLeft<=0 && toFork>0 &&
       toFork<=clamp(car.speedMps*1.8,20,48) && !f.branch;
-    forkPanel.visible=forkPlate(forkAhead);
-    park(fork,forkPanel.visible);
+    fork.visible=forkPanel.visible=forkPlate(forkAhead);
     if(forkAhead)track.visible=false;
     const show=raceShowcase(race,game.reducedMotion);
     rays.forEach((line,i)=>{
@@ -305,7 +297,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
       edge.visible=driving&&seat?.inkS>0;edge.alpha=Math.min(.86,(seat?.inkS??0)*4);
     }
     waterAlert.visible=driving&&f.gliding&&landing?.kind==='water';
-    park(waterWarning,waterAlert.visible);
+    waterWarning.visible=waterAlert.visible;
     effect.text=!driving?'':seat && seat.spinS>0?wing.text('spinHit'):
       f.gliding||landingLeft>0?wing.text(f.gliding?'flightMetres':'landedMetres',{n:Math.floor(f.glideDistanceM)}):best?wing.text('surge',{n:best}):
       seat?.shieldS>0?wing.text('guardReady'):seat?.decoyS>0?wing.text('decoyReady'):seat?.boostS>0?wing.text('reedBoost'):
@@ -315,13 +307,12 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     // In flight the readout sits over the speed panel; on a touch screen above the left turn key, not over it.
     effectPlate.y=flightReadout?(touch?345:411):98;
     effect.y=effectPlate.y-16;
-    effectPlate.visible=effectPlateUp(true);
-    park(effect,effectPlate.visible);
+    effect.visible=effectPlate.visible=effectPlateUp(true);
     const cup=session.run&&session.data.cups.find(c=>c.id===session.run?.cupId);
     const round=cup?wing.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):'';
     const limit=race.countdownS>0?wing.text('race.limit',{s:race.limitS}):'';
     track.text=[session.course.track[wing.language],round,limit].filter(Boolean).join(' · ');
-    noticePanel.visible=noticeLeft>0;park(notice,noticeLeft>0);
+    noticePanel.visible=notice.visible=noticeLeft>0;
     noticeLeft=Math.max(0,noticeLeft-realDt);
     const ahead=sampleCourse(session.course,car.stationM+Math.max(7,car.speedMps*.65));
     const bend=Math.abs(ahead.curvature);

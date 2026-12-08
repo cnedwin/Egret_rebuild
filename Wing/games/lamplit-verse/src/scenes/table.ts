@@ -14,6 +14,7 @@ import { fitLine } from './chapter-paper.ts';
 import { revealWindow } from './window-weather.ts';
 import { paperBacking, paperSceneScope } from './desk-paper.ts';
 import { openPatternFolio } from './pattern-folio.ts';
+import { readingQuestion } from './shell-layout.ts';
 import { cardDetail, cardName, cardOf, draftPoint, gold, hair, handPoint, ink, localized, measure, muted,
   pale, paper, paragraph, plate, seal, sealPoint, sealWidth, slip, squeeze, teal, words, type Point } from './desk-art.ts';
 
@@ -165,7 +166,6 @@ class Desk {
     canvas.addEventListener('pointerdown',mouseKind);
     canvas.addEventListener('pointerleave',leave);
     paperSceneScope(game).use({dispose:()=>{
-      wing.pause.enabled=true;
       this.hint?.dispose();
       this.stopRecital();
       this.show?.dispose();
@@ -497,8 +497,6 @@ class Desk {
 
   modal():Sprite {
     this.selectionHint(false);
-    // Escape closes the sheet; Wing's pause menu would otherwise open over it on the same key.
-    this.wing.pause.enabled=false;
     // Wing publishes named controls which are visible on stage. Hide the actual
     // desk (including its semantic controls) while a sheet takes input.
     this.layer.visible=false;
@@ -515,7 +513,6 @@ class Desk {
     if(this.popup)this.game.remove(this.popup);
     this.popup=undefined;
     this.readingHost=false;
-    this.wing.pause.enabled=true;
     this.layer.visible=true;
     this.selectionHint(true);
     // Hiding a held object also hides it from the captured pointer-up. Rebuild
@@ -684,10 +681,8 @@ class Desk {
     sfx(this.game,'read');
     this.layer.visible=false;
     this.selectionHint(false);
-    this.wing.pause.enabled=false;
     this.folio=openPatternFolio(this.game,this.wing,this.sheets,()=>{
       this.folio=undefined;
-      this.wing.pause.enabled=true;
       this.selectionHint(true);
       this.layer.visible=true;
       this.focusMarker();
@@ -731,6 +726,17 @@ class Desk {
     this.pageButton(pane,wing.text('desk_close'),71,286,232,()=>this.closePopup(),true);
   }
 
+  /**
+   * Escape and a pad's Start close the open sheet or the folio first (`wing.pause.back`): Wing's pause menu opens only
+   * over the desk itself, and a question of the game's own keeps the key.
+   */
+  back():boolean {
+    if(active!==this||readingQuestion())return false;
+    if(this.folio){this.folio.close();return true;}
+    if(this.popup){this.closePopup();return true;}
+    return false;
+  }
+
   update(dt:number) {
     if(this.leaving)return;
     if(this.show) {this.show.update(dt);return;}
@@ -740,7 +746,7 @@ class Desk {
     const nativeFocus=typeof document!=='undefined' && document.activeElement?.closest('button,[role="button"]');
     if(this.folio){this.folio.update();return;}
     if(this.popup) {
-      if(k.pressed('escape','g','pad:b'))this.closePopup();
+      if(k.pressed('g','pad:b'))this.closePopup();
       else if(k.pressed('r','pad:y') && this.readingHost)this.recite();
       return;
     }
@@ -805,6 +811,7 @@ export function registerTable(wing:WingContext) {
         await Promise.allSettled(urls.map(url=>game.browser.loadTexture(url)));
         if(scope.signal.aborted)return;
         active=new Desk(game,w);
+        w.pause.back(()=>active?.back()??false);
         game.remove(arrival);
       } else {
         viewArt(wing, currentStage().view, {x:225,y:400,width:450,height:800,role:'backdrop'});

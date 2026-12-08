@@ -4,17 +4,14 @@ import { W, H } from './stage.ts';
 import { initialize, session, getStats, reportChampionship } from './session.ts';
 import { reportRace } from './state.ts';
 import { autoplay } from './autoplay.ts';
-import { registerRoad, takeDownRace } from './scenes/road.ts';
+import { registerRoad } from './scenes/road.ts';
 import { registerScreens, applyRaceTheme } from './scenes/screens.ts';
 import { configureAudio } from './audio.ts';
-import { releaseDrivingInputs } from './controls.ts';
 
 let initialized = false;
 await wingPlay3d({
   width: W, height: H, background: 0x172e38, pauseButton: { x: 917, y: 34 },
   async setup(game, wing) {
-    releaseDrivingInputs();
-    takeDownRace();
     if (!initialized) { initialize(wing,await readRacePackage()); initialized = true; }
     applyRaceTheme(wing);
     configureAudio(game);

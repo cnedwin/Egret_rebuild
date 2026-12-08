@@ -64,15 +64,11 @@ function shellLayout(view:ViewDescription):ViewDescription {
     buttonText:palette.onSecondary,track:palette.secondary,accent:palette.primary,radius,size:font.body},root:{...veil,children:[sheet]}};
 }
 
-// Wing restarts the game for every change of screen, and setup runs again on the same game. Each setup's wrapper
-// calls the engine's own show, kept from the first: a wrapper of a wrapper reflowed the credits twice and lost their lines.
-const engineShows=new WeakMap<object,Game['show']>();
+// Wing restarts the game for every change of screen, and setup runs again on the same game. Wing hands each setup the
+// game's own show to wrap, so a view is reflowed once.
 export function styleShellViews(g:Game){
-  let show=engineShows.get(g.canvas);
-  if(!show){show=g.show;engineShows.set(g.canvas,show);}
-  const engineShow=show;
-  g.show=(view,options)=>engineShow(shellLayout(view),options);
-  g.scope.use({dispose(){g.show=engineShow;}});
+  const show=g.show;
+  g.show=(view,options)=>show(shellLayout(view),options);
 }
 
 // Wing mounts the native footer and pause control after scene setup. Keep their
