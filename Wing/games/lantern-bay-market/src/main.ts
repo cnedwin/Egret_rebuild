@@ -375,7 +375,8 @@ await wingPlay({
       tick(state,data,time(wing),false);
       const ok=save(wing);
       game.toast(wing.text(ok?'savedMarket':'saveFailed'));
-    }},{text:wing.text('billCloseShop'),tap:()=>{
+    }},{text:wing.text('billCloseShop'),leave:true,tap:()=>{
+      // The market's own way back to the front, in place of Wing's: the front saves the open market as it arrives.
       wing.pause.close();
       go(wing,'title');
     }}]);

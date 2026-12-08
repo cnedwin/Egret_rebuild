@@ -15,7 +15,7 @@ import { ticketTheme } from './theme.ts';
 const { palette, font, height: buttonHeight } = ticketTheme;
 export const ink = 0x091a20, gold = palette.primary, paper = palette.onSurface, muted = palette.muted, brass = 0xa07f51, mint = 0x8ed6c1;
 // Titles take a serif face. SimSun's Latin letters are monospaced, so English titles take Times New Roman.
-// A text takes one family, so the face follows the language; every setup, which a change of language runs, sets it.
+// The face follows the language, and every setup, which a change of language runs, sets it.
 let serifFace='SimSun';
 export function useLanguage(language:string){serifFace=language==='zh'?'SimSun':'Times New Roman';}
 export function group(g: Game, parent = g.ui) { return g.sprite(undefined, parent); }

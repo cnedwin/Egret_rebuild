@@ -3,6 +3,24 @@ import type {Game,Wing} from './presentation.ts';
 type View = Parameters<Game['show']>[0];
 type Part = View['root'];
 const fittedMarker=Symbol('lakeMenuLayout');
+
+/** Wing sets a credit's role, smaller, over its name where the two would not fit its own card on one line. This card
+ * is wider: a role and its name share a line again, as a row of the credits table has them, where the line fits
+ * `room` at `size` (a Chinese character about one size wide, any other about half of one). */
+function joinRoles(parts:Part[],room:number,size:number):Part[] {
+  const wide=(text:string)=>[...text].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?1:.5),0)*size;
+  const joined:Part[]=[];
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i], next=parts[i+1];
+    const text=part.type==='text' && next?.type==='text'?String(part.text)+String.fromCharCode(0x3000)+String(next.text):'';
+    if(part.type==='text' && next?.type==='text' && (part.size??0)<(next.size??0) && wide(text)<=room){
+      joined.push({...next,text});
+      i++;
+    }else joined.push(part);
+  }
+  return joined;
+}
+
 const confirming=new WeakSet<object>();
 export const choosingDeparture=(game:Game)=>confirming.has(game.canvas);
 
@@ -34,7 +52,7 @@ export function fitWingMenus(game:Game,wing:Wing) {
         if(part.type==='panel'){
           const children=part.children?.map(p=>
             p.type==='button'?{...p,width:height.secondary,size:font.body}:
-            p.type==='text'?{...p,width:isVolume?104:88,size:font.caption}:p);
+            p.type==='text'?{...p,width:isVolume?136:100,size:font.caption}:p);
           body.push({...part,children,x:isVolume?24:488,y:isVolume?76+volume++*(height.secondary+8):76,
             width:isVolume?434:362,height:height.secondary});
         }else body.push({...part,x:488,y:76+height.secondary+8,width:362,height:height.secondary});
@@ -55,7 +73,7 @@ export function fitWingMenus(game:Game,wing:Wing) {
       rows.forEach((p,i)=>body.push({...p,x:24+(i%2)*420,y:78+Math.floor(i/2)*(height.secondary+12),width:400,height:height.secondary}));
     }else{
       body.push({type:'panel',x:24,y:68,width:824,height:254,layout:'column',scroll:'vertical',gap:4,
-        children:rows.map(p=>p.type==='text'?{...p,size:font.caption,align:'left',height:42}:p)});
+        children:joinRoles(rows,800,font.caption).map(p=>p.type==='text'?{...p,size:font.caption,align:'left',height:42}:p)});
     }
     body.push({...primary,x:518,y:448-height.primary,width:332,height:height.primary,size:font.body});
     return show.call(game,{...view,area:'safe',uiScale:false,skin:{...view.skin,panel:palette.surface,text:palette.onSurface,
@@ -85,7 +103,7 @@ export function fitWingMenus(game:Game,wing:Wing) {
         root:{type:'panel',card:true,anchor:'center',width:790,height:320,layout:'free',children:[
           {type:'text',name:'heading',text:options.title,x:28,y:20,width:734,height:46,size:font.title,color:palette.onSurface,bold:true},
           {type:'text',name:'question',text:question,x:28,y:82,width:734,height:96,size:font.body,color:palette.onSurface,
-            paragraph:{fontFamilies:['Microsoft YaHei UI','sans-serif']}},
+            paragraph:{fontFamilies:['Microsoft YaHei UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC','sans-serif']}},
           {type:'button',name:'leave',text:options.yes,x:28,y:284-height.secondary,width:270,height:height.secondary,
             color:palette.danger,textColor:palette.onDanger,size:font.caption},
           {type:'button',name:'stay',text:options.no,x:412,y:284-height.primary,width:350,height:height.primary,

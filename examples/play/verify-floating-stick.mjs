@@ -54,6 +54,7 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
       menuChoice,
       modal,
       control,
+      okButton,
       hero;
     const game = await play({
       canvas,
@@ -84,7 +85,7 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
         g.button('Mark', { x: 512, y: 230, width: 90, height: 38 }, () => {
           outsideTaps++;
         });
-        g.touchButton('OK', { x: 548, y: 128, key: 'enter', always: true });
+        okButton = g.touchButton('OK', { x: 548, y: 128, key: 'enter', always: true });
         control = g.touchStick({
           radius: 72,
           floating: {
@@ -153,6 +154,8 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
         asking: game.asking,
         menuChoice,
         visible: !control.isDisposed && control.visible,
+        okVisible: !okButton.isDisposed && okButton.visible,
+        enterHeld: game.keys.down('enter'),
         detached: control.isDisposed || control.parent === null,
         centre: control.isDisposed ? null : { x: control.x, y: control.y },
         hero: { x: hero.x, y: hero.y },
@@ -404,6 +407,19 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
     await touch('touchMove', shifted(modalOwner, 0, 44));
     await check('closing a modal cannot restore its old touch', neutral);
     await touch('touchEnd');
+
+    // A fixed touch button gives way to a modal view: hidden, it takes no touch, and it comes back after.
+    await page.evaluate(() => globalThis.__egretFloatingStickFixture.openModal());
+    await settle();
+    await check('a modal hides the fixed touch button', state => assert.equal(state.okVisible, false));
+    await touch('touchStart', finger(56, confirm));
+    await check('a hidden touch button takes no touch under a modal', state => assert.equal(state.enterHeld, false));
+    await touch('touchEnd');
+    await page.evaluate(() => globalThis.__egretFloatingStickFixture.closeModal());
+    await settle();
+    await check('the fixed touch button comes back when the modal closes', state =>
+      assert.equal(state.okVisible, true)
+    );
 
     const menuOwner = finger(54, fresh),
       menuDrag = shifted(menuOwner, 0, 40);

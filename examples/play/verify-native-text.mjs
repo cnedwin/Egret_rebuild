@@ -151,6 +151,7 @@ try {
         const resized = direct.ready;
         const styled = [latest !== recolored, recolored !== resized, await expectAbort(recolored)];
         await deadline(resized);
+        // A hidden text keeps its words drawn, ready for the frame it is shown again.
         direct.visible = false;
         await nextFrame();
         const hidden = await expectAbort(direct.ready);
@@ -204,7 +205,7 @@ try {
       assert.equal(data.canvas.height, ratio * 360);
       assert.deepEqual(data.pendingOld, [true, true, 'AbortError', 'AbortError']);
       assert.deepEqual(data.styled, [true, true, 'AbortError']);
-      assert.equal(data.hidden, 'AbortError');
+      assert.equal(data.hidden, 'resolved');
       assert.equal(data.disposed, 'AbortError');
       assert.equal(data.latestPosition.visible, true);
       assert.equal(data.revealed.visible, true);

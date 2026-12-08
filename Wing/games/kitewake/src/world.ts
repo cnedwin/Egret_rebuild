@@ -539,7 +539,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         festival.push({kite:k,x,y,z,delay,rise,bank});
       }
     },
-    dispose(){banks.dispose();for(const {kite} of festival)game.remove(kite);for(const n of [...exhaust.map(e=>e.trail),...wheelEffects.flatMap(e=>[...e.mist,e.dust])]){game.scene.removeChild(n);n.dispose();}for(const k of team)k.dispose();for(const p of props)game.remove(p);
-      for(const s of shadows)game.scene.removeChild(s);game.scene.removeChild(sight);sightGeo.dispose();sightInk.dispose();sightBorder.dispose();shadowGeometry.dispose();shadowMaterial.dispose();landscape.dispose();}
+    dispose(){banks.dispose();for(const {kite} of festival)game.remove(kite);for(const n of [...exhaust.map(e=>e.trail),...wheelEffects.flatMap(e=>[...e.mist,e.dust])]){n.removeFromParent();n.dispose();}for(const k of team)k.dispose();for(const p of props)game.remove(p);
+      for(const s of shadows)s.removeFromParent();sight.removeFromParent();sightGeo.dispose();sightInk.dispose();sightBorder.dispose();shadowGeometry.dispose();shadowMaterial.dispose();landscape.dispose();}
   };
 }

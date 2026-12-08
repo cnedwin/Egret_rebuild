@@ -11,6 +11,7 @@ import type {
 } from '@egret/engine/text';
 
 import type { CanvasWorkSchedule } from './browserTextWork.js';
+import { cssFontFamilies, firstCssFontFamily } from './cssFontFamilies.js';
 
 // This adapter owns transient surfaces only. The existing cache remains the
 // authority for requests, plan issuance, generations, budgets and image delivery.
@@ -28,10 +29,14 @@ function cancelled(signal: CancellationSignal): void {
   if (signal.aborted) throw new EgretError('WEB_TEXT_CANCELLED', { cause: signal.reason });
 }
 
-function fontFor(request: TextRasterRequest): string {
-  // T1 excludes control characters. Quote one literal family, never a CSS list.
-  const family = request.fontFamily.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return `${request.fontStyle} ${request.fontWeight} ${request.fontSize}px "${family}"`;
+function fontFor(request: TextRasterRequest, families = cssFontFamilies(request.fontFamily)): string {
+  // T1 excludes control characters. The family is a CSS list: its names are quoted, its generic families are not.
+  return `${request.fontStyle} ${request.fontWeight} ${request.fontSize}px ${families}`;
+}
+/** The font of the list's first family alone, for a canvas that takes no list; undefined for a list of one family. */
+function firstFontFor(request: TextRasterRequest): string | undefined {
+  const first = firstCssFontFamily(request.fontFamily);
+  return first === undefined ? undefined : fontFor(request, first);
 }
 
 function ready(document: Document, font: string, request: TextRasterRequest): void {
@@ -95,10 +100,14 @@ function drawingState(context: TextContext, request: TextRasterRequest, font: st
   if (!('font' in context)) throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
   context.font = '0.5px serif';
   const sentinel = context.font;
+  const refused = (): boolean =>
+    typeof context.font !== 'string' || context.font.length === 0 || context.font === sentinel;
   context.font = font;
-  if (typeof context.font !== 'string' || context.font.length === 0 || context.font === sentinel) {
-    throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
-  }
+  // A game label on a canvas that takes no family list keeps the list's first family, the one family it always drew
+  // with. Measure and raster make the same choice on the same canvas, so the plan and the pixels agree.
+  const first = compatible && refused() ? firstFontFor(request) : undefined;
+  if (first !== undefined) context.font = first;
+  if (refused()) throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
   defaultState('lang', request.locale);
   setState(context, 'direction', request.direction);
   setState(context, 'textAlign', 'left');

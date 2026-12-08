@@ -198,6 +198,9 @@ wing.ui.theme({
   paper tone of the world. Every screen uses these, and Wing's own pause, settings and credits take them too.
 - Sizes are in the stage's units: a stage 450 wide shows a unit at about 0.87 CSS pixels on a phone, so body words of
   22 read at 19 pixels. Wing reports words and controls that come out too small.
+- The words are in Wing's sans font for Latin letters and Chinese unless the tokens name the game's own, a CSS font
+  list with a generic family last: \`fontFamily: '"LXGW WenKai", KaiTi, serif'\`. A text's \`width\` is its words' as
+  soon as it is made, so a label is fitted to its box at once: \`label.scaleX = Math.min(1, box / label.width)\`.
 - Buttons drawn as the game's own art are welcome: keep the primary the largest and brightest, and give each
   \`game.onTap(sprite, tap, { name: wing.text('…') })\` so that it is a control a player and a screen reader find.
 

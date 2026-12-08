@@ -517,7 +517,12 @@ ${
     : ''
 }- Sound slots: \`{ "id": "sfx-<sound>", "kind": "audio_sfx", "sounds": ["<a sound the code plays>"] }\` and
   \`{ "id": "theme-bgm", "kind": "audio_bgm" }\`; the creator can replace them. Until then \`game.sfx\` and
-  \`game.music\` make the sound.
+  \`game.music\` make the sound. A file in a sound slot replaces its sounds wherever the code plays them with
+  \`game.sfx.play\` or loops them with \`game.sfx.loop\`, and stops with the loop. Write a sound's name in quotes,
+  or build it from a string ending in \`-\` and a name written in quotes (\`'sfx-' + name\` with
+  \`sfx(game, 'open')\`), or take it from a row of tables.json. A file in \`theme-bgm\` plays in place of
+  \`game.music\` where the game plays its music and stops where the game stops it, so play each screen's music
+  with \`game.music.play\` and stop it with \`game.music.stop\` where a screen plays music of its own.
 - Characters who speak have a voice slot for each line they say at its moments (a greeting, a call such as 碰 or
   将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
   "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
@@ -545,10 +550,15 @@ milestone; Wing checks for each and asks for what is missing (see Checks).
   the others secondary; words and controls large enough for a phone. Read \`.wing/studio/engine/ui-patterns.md\` before
   you build a screen. Give \`wing.ui.theme\` the game's tokens in setup, drawn from its art, and use
   \`wing.ui.button(words, { x, y, role: 'primary' | 'secondary' | 'text' | 'danger', disabled, why }, tap)\`,
-  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. design.md's
+  \`wing.ui.panel\` and \`wing.ui.toast\`, or the game's own drawn buttons that keep the same order. Words are in
+  Wing's sans font unless \`wing.ui.theme({ fontFamily })\` names a CSS font list, a generic family last; a text's
+  \`width\` is its words' as soon as it is made, so fit one with \`text.scaleX = box / text.width\`. design.md's
   \`## 界面\` names the tokens and each screen's primary action; Wing measures each screen as it walks through the game.
 - **Pause.** Escape and a pad's Start open Wing's pause menu on every screen not registered with \`pause: false\`, such as
-  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the game's own choices, such as 保存. Give \`wingPlay\`
+  a title or an end; \`wing.pause.items([{ text, tap }])\` adds the screen's own choices, such as 保存. Mark the one that
+  saves and goes back to the title \`leave: true\`, and Wing leaves out its own way back, which does not save. A screen
+  with an overlay of its own (a sheet, a map) gives \`wing.pause.back(() => { if (!open) return false; close(); return
+  true; })\`, and Escape closes the overlay first; a modal \`game.show\` view has Escape already. Give \`wingPlay\`
   \`pauseButton: true\` so a phone can pause.
 - **Saves.** A game longer than one sitting saves with \`wing.progress.save('auto', state)\` at the moments a player
   expects (a turn, a level, a day), and continues with \`wing.progress.load('auto')\`. When its state changes shape,
@@ -576,6 +586,13 @@ const HOOKS_SECTION = `## Wing's hooks
 thing attacks, is hit, dies, jumps or cheers, \`wing.tag(node, { id, label, role, tunableKeys })\` for what the creator
 may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
 \`wing.emitEvent('hit' | 'miss' | 'win' | 'fail' | 'milestone', label)\` at its moments.
+
+Wing sets the whole game up again for every screen (\`wing.scenes.goto\`), language and restart: \`setup\` runs again, and
+what the screen made through \`game\` goes with it, its timers, tweens, music and \`sfx.loop\` sounds, and the nodes it
+added to \`game.scene\`. Give \`wing.scenes.scope\` what a screen starts beside the engine, so that it ends with the
+screen: \`wing.scenes.scope.use({ dispose: stop })\` for its own audio or a timer of the page, and
+\`{ signal: wing.scenes.scope.signal }\` to \`wing.settings.onChange\`, \`wing.onTune\` and \`wing.onTable\` for a
+listener of the screen. \`game.scope\` lasts as long as the whole game.
 
 ## Playing itself
 

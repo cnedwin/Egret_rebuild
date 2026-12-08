@@ -80,7 +80,7 @@ description.set({ width: 120 });
 await description.ready;
 ```
 
-每个候选项是一个字体名称，而非 CSS 表达式；使用有顺序的 `fontFamilies` 数组或者单名称 `fontFamily`，不可同时提供两者。原来的 `createLabel`、`createAtlasLabel` 仍将 `fontFamily` 当作字面字体名称，包括其中的逗号。字体选择依赖浏览器实际字体系统；不证明字形覆盖情况，也不代替应用加载字体。采用本方式时浏览器 import map 增加 `@egret/engine/paragraph` 和 `@egret/runtime/paragraph`；首次请求段落标签才加载提供者和缓存。
+每个候选项是一个字体名称，而非 CSS 表达式；使用有顺序的 `fontFamilies` 数组或者单名称 `fontFamily`，不可同时提供两者。`createLabel`、`createAtlasLabel` 的 `fontFamily` 则是 CSS 字体族列表，例如 `'Georgia, "Times New Roman", serif'`：其中的字体名称按画布的要求加上引号，`sans-serif` 这样的通用字体族仍是浏览器自己的字体；不含逗号的单个名称和以前一样就是那一个字体族。字体选择依赖浏览器实际字体系统；不证明字形覆盖情况，也不代替应用加载字体。采用本方式时浏览器 import map 增加 `@egret/engine/paragraph` 和 `@egret/runtime/paragraph`；首次请求段落标签才加载提供者和缓存。
 
 **变动数字不用重做字体纹理。** 初始化时生成一张固定字宽、可复用的字形图页，然后使用常规[位图字体](bitmap-font.md)。在选中的浏览器字体中测量每个字形，绘制一次白色填充、可选描边，并留透明边距。允许 1～64 个互异的 Unicode 码点、1～128 像素的字号，及可选的 `fontFamilies` 候选名单、`fontWeight`、`italic`、`strokeWidth` 和 `strokeColor`；重复字符或超限图页会被拒绝。独立码点适合数字、计时器和短符号，不用于需要上下文整形的文字。返回的 `font` 与 `pages` 可直接传给 `createBitmapText`。更新文字时只构建原有位图文字的网格几何，不需要重新光栅化字体或创建新的字体纹理；多个计数器共用这一不可变图页。图页归指定 scope（默认 game.scope）所有，先结束全部借用它的位图文字，再通过 `dispose()` 释放字体或结束其 scope。位图文字的颜色也会乘到描边上。像素字号是图页分辨率，可将显示节点缩放到需要的舞台尺寸。
 

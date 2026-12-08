@@ -71,7 +71,7 @@
 | `src/button-keys.ts` | `routeButtonKeys`：焦点在按钮上时，回车和空格在切换画面前后都只作用于那个按钮 |
 | `src/scenes/table.ts` | 注册 `table`：`Desk`（顶栏、主人栏、印匣、句稿、手笺、按钮；点按、长按、拖动、悬停和按键；详情页、主人示句页、笺谱；`play` 进入计分演出）、`tableActions` |
 | `src/scenes/score-show.ts` | `createScoreShow`、`prepareScoreShow`：案上的逐拍计分演出 |
-| `src/scenes/desk-art.ts` | 配色；一行字的书法字体（`lettering`、`setLetteringLanguage`）和在 Egret 排版之前让一行字放进框里的量度（`measure`、`squeeze`、`fitted`）；`words`、`paragraph`、`plate`，各位置（`handPoint`、`draftPoint`、`sealPoint`、`sealWidth`），`slip`、`seal`、`cardName`、`cardDetail`、`localized` |
+| `src/scenes/desk-art.ts` | 配色；一行字的书法字体（`lettering`、`setLetteringLanguage`）、普通一行字的字体（`setPlainFace`）和在创建之前让一行字放进框里的量度（`measure`、`squeeze`、`fitted`）；`words`、`paragraph`、`plate`，各位置（`handPoint`、`draftPoint`、`sealPoint`、`sealWidth`），`slip`、`seal`、`cardName`、`cardDetail`、`localized` |
 | `src/scenes/desk-paper.ts` | `paperSceneScope`（归画面所有的作用域）、`paperBacking`（九宫格纸边）、`cacheFace` 与 `Face`（以纹理共享的笺面，横竖同比例缩放） |
 | `src/scenes/face-renderer.ts` | `renderFace`：截取一张笺面，交给常驻的 WebGL2 图层宿主烘焙并读回 |
 | `src/scenes/art-slots.ts` | `cardArt`、`sealArt`、`editArt`、`bookArt`、`viewArt`、`hostArt`：有单件原画就用自己的槽，否则用同类的通用槽 |
@@ -93,7 +93,7 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`toggleCard`、`moveCard`、`moveSeal`、`discardSelected`、`submitSelected`、`enterShop`、`leaveShop`、`buySeal`、`buyMaterial`、`buyBook`）。`evaluateVerse` 是唯一的计分器：案上的预计分、正式出牌、主人示句、小铺的预览和试印、笺谱、印谱、搁笔页的换序建议以及两种策略都调用它，各画面只是重放它返回的账单。规则模块（`data.ts`、`state.ts`、`verse.ts`、`rules.ts`、`host.ts`、`market.ts`、`recital.ts`、`impressions.ts`、`inscriptions.ts`、`turn-policy.ts`、`shop-policy.ts`、`tuning.ts`）都不加载引擎的值，测试可以直接导入。
 
-**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以金色的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），引擎每段文字只接受一个字体族，并且加引号使用，所以 CSS 的字体列表会指不到任何字体：`lettering` 让含拉丁字母的一行用设备上第一个可用的书籍衬线体（Georgia、Palatino Linotype、Book Antiqua、Palatino、Times New Roman、Noto Serif），中文和数字用第一个可用的楷体或宋体（KaiTi、STKaiti、Kaiti SC、KaiTi_GB2312、Noto Serif CJK SC、Source Han Serif SC、Songti SC、SimSun）。新建的 Egret 文字要到第一次绘制后才报告尺寸，所以每一行需要放进框里的字都先按引擎的画法量好（`measure`），再缩小字号或压窄（`fitLine`、`fitted`、`squeeze`）后显示。案面或小铺上打开叠页时，Esc 关闭叠页，Wing 的暂停菜单暂不响应（`wing.pause.enabled`）。
+**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以金色的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），书法字的一行只写一个在设备上找到的字体，好按画出来的字体量它的尺寸：`lettering` 让含拉丁字母的一行用设备上第一个可用的书籍衬线体（Georgia、Palatino Linotype、Book Antiqua、Palatino、Times New Roman、Noto Serif），中文和数字用第一个可用的楷体或宋体（KaiTi、STKaiti、Kaiti SC、KaiTi_GB2312、Noto Serif CJK SC、Source Han Serif SC、Songti SC、SimSun）。每一行需要放进框里的字都先按引擎的画法量好，普通的字用游戏自己的字体（`setPlainFace`、`measure`），再缩小字号或压窄（`fitLine`、`fitted`、`squeeze`）后才创建。案面或小铺上打开叠页时，Esc 关闭叠页，Wing 的暂停菜单暂不响应（`wing.pause.enabled`）。
 
 | 令牌 | 值 |
 | --- | --- |

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Controls on the glass for a game played by keys: a stick that counts in `keys.axis()`, and buttons that hold keys.
 // A game written for the keyboard is played on a phone by adding them. They are drawn over the ui layer once a finger
-// has touched the stage, or at once with `always`. Each finger keeps the control it started on until it lifts.
+// has touched the stage, or at once with `always`. Each finger keeps the control it started on until it lifts. While a
+// modal view is open they are hidden and take no touch.
 import { Sprite } from '@egret/engine';
 import type { DisplayObject } from '@egret/runtime';
 import { claimBrowserPointerBegin, wasBrowserPointerDownClaimed } from '../input/BrowserPointerInput.js';
@@ -51,6 +52,8 @@ export interface PlayTouchPort {
   /** CSS pixels per frame unit, independently for each axis. */
   cssScale(): { x: number; y: number };
   allowFloating(): boolean;
+  /** Whether a modal view is open: it takes the input, so the controls give way to it until it closes. */
+  modal(): boolean;
   failed(cause: unknown): void;
   /** The layer the controls are drawn on: over the ui, so a box of words does not hide them. */
   readonly layer: Sprite;
@@ -113,9 +116,27 @@ export function createPlayTouch(
     | undefined;
   let bound = false;
   let seen = false;
+  // A modal view over the stage, such as a pause menu, takes the input: the controls are hidden under it and take no
+  // touch, so that none covers one of its buttons and takes its tap. They come back when it closes.
+  let covered = false;
   const pointer = game.browser.pointer;
   const show = (): void => {
-    for (const control of controls) control.node.visible = seen || control.always;
+    for (const control of controls) control.node.visible = !covered && (seen || control.always);
+  };
+  const letGoAll = (): void => {
+    for (const control of controls) {
+      if (control.owner === undefined) continue;
+      control.owner = undefined;
+      if (!control.node.isDisposed) control.release();
+    }
+  };
+  const followModal = (): void => {
+    const now = port.modal();
+    if (now === covered) return;
+    covered = now;
+    // A finger on a control when a modal opens lets it go, as a key held is let go: the modal has the input now.
+    if (covered) letGoAll();
+    show();
   };
   const notice = (): void => {
     if (seen) return;
@@ -371,8 +392,10 @@ export function createPlayTouch(
     },
     claim(event: PointerEvent): boolean {
       if (event.pointerType !== 'touch') return false;
+      followModal();
       notice();
       if (wasBrowserPointerDownClaimed(event)) return true;
+      if (covered) return false;
       const at = port.toStage(event.clientX, event.clientY);
       controls = controls.filter(control => !control.node.isDisposed);
       for (const control of controls) {
@@ -402,17 +425,14 @@ export function createPlayTouch(
       return owned;
     },
     sync(): void {
+      followModal();
       if (active === undefined) return;
       if (!attached(active.stick)) finishFloating('owner');
       else if (!port.allowFloating()) finishFloating('suspended');
     },
     cancel(): void {
       // A window can lose focus before the browser sends the last pointer event.
-      for (const control of controls) {
-        if (control.owner === undefined) continue;
-        control.owner = undefined;
-        if (!control.node.isDisposed) control.release();
-      }
+      letGoAll();
     },
     cancelFloating(reason: PointerCancelReason = 'suspended'): void {
       finishFloating(reason);
@@ -424,6 +444,7 @@ export function createPlayTouch(
       floating = [];
       captureTarget = undefined;
       pending = undefined;
+      covered = false;
     }
   };
   return touch;

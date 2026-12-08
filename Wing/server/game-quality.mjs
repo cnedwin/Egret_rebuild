@@ -729,7 +729,7 @@ export function consistencyPrompt({ facts = [] } = {}) {
 
 /** A file named in a reviewer's fix: a path with an extension, and a line after it. */
 const FILE_REF =
-  /`?((?:\.\/)?(?:[\w@.-]+\/)*[\w@-][\w@.-]*\.(?:md|json|ts|mts|tsx|js|mjs|png|jpe?g|webp|svg|wav|mp3|ogg|atlas|glb|gltf))(?::(\d+))?`?/;
+  /`?((?:\.\/)?(?:[\w@.-]+\/)*[\w@-][\w@.-]*\.(?:md|json|ts|mts|tsx|js|mjs|png|jpe?g|webp|svg|wav|mp3|ogg|m4a|atlas|glb|gltf))(?::(\d+))?`?/;
 
 /** The reviewer's answer, read: `{ fixes: [{ file, line, text }] }`, empty for NONE, null when it gave neither. */
 export function readConsistency(text) {

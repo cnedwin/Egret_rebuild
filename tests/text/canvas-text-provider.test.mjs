@@ -719,3 +719,65 @@ test('game-label compatibility still rejects explicitly non-sRGB or opaque Canva
   const base = await setup(t, (await factory())({ compatibility: 'game-labels' }));
   await rejected(base.cache.acquire(wcRequest()), 'TEXT_MEASURE_FAILED');
 });
+
+// Break caught: quote a whole family list as one name, so `sans-serif` and `Georgia, serif` name no font and the browser
+// draws its default face (a serif on Windows); or quote a generic family; or let a canvas without lists draw nothing.
+test('WC02: a family list keeps its names quoted and its generic families as keywords, in measure and raster', async (t) => {
+  const rows = [
+    ['sans-serif', 'sans-serif'],
+    ['  SANS-SERIF ', 'sans-serif'],
+    ['Microsoft YaHei', '"Microsoft YaHei"'],
+    ['Georgia, "Times New Roman" , serif', '"Georgia", "Times New Roman", serif'],
+    ["'Segoe UI',system-ui,  Noto   Sans CJK SC ,sans-serif", '"Segoe UI", system-ui, "Noto Sans CJK SC", sans-serif'],
+    ['"serif", monospace', '"serif", monospace'],
+    ['"A, B", "C\\"D"', '"A, B", "C\\"D"'],
+    ['Q"\\Z', '"Q\\"\\\\Z"'],
+    [', ,', '", ,"']
+  ];
+  for (const [fontFamily, families] of rows) {
+    await t.test(fontFamily, async sub => {
+      const native = realm(sub), base = await setup(sub, (await factory())());
+      const result = await base.cache.acquire(wcRequest({ fontFamily }));
+      const font = 'normal 400 20px ' + families;
+      assert.deepEqual(native.measurements.map(call => call.state.font), [font]);
+      assert.deepEqual(native.fills.map(call => call.state.font), [font]);
+      assert.deepEqual(native.checks.map(row => row[0]), [font, font]);
+      release(result);
+      await base.cache.whenIdle();
+      retired(native);
+    });
+  }
+});
+
+test('WC06: a canvas that takes no family list draws game labels in the first family, and refuses strict text', async (t) => {
+  // The native setter ignores a font with a comma, as a canvas without lists would.
+  const listless = () => {
+    let list = false;
+    return {
+      state: (context, key, value) => {
+        list = key === 'font' && value.includes(',');
+      },
+      get denyState() {
+        return list ? 'font' : undefined;
+      }
+    };
+  };
+  await t.test('game labels', async sub => {
+    const native = realm(sub, listless());
+    const base = await setup(sub, (await factory())({ compatibility: 'game-labels' }));
+    const result = await base.cache.acquire(wcRequest({ fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif' }));
+    assert.equal(result.kind, 'image');
+    assert.deepEqual(native.measurements.map(call => call.state.font), ['normal 400 20px "Segoe UI"']);
+    assert.deepEqual(native.fills.map(call => call.state.font), ['normal 400 20px "Segoe UI"']);
+    release(result);
+    await base.cache.whenIdle();
+  });
+  await t.test('strict', async sub => {
+    const native = realm(sub, listless());
+    const base = await setup(sub, (await factory())());
+    const failure = await rejected(base.cache.acquire(wcRequest({ fontFamily: 'Georgia, serif' })), 'TEXT_MEASURE_FAILED');
+    errorIs('WEB_TEXT_STATE_UNSUPPORTED')(failure.cause);
+    assert.equal(native.measurements.length, 0);
+    retired(native);
+  });
+});

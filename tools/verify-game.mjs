@@ -60,7 +60,8 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg'
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4'
 };
 export const browserBuildTypes = Object.freeze({
   ...TYPES,

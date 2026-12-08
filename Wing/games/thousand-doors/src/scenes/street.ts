@@ -8,7 +8,9 @@ export const ink = 0x172235;
 export const cream = 0xfff0cf;
 export const gold = 0xffca63;
 /** The one family of every game label; the plaque's title alone is set in a display face. */
-export const uiFont = 'Microsoft YaHei';
+// Microsoft YaHei first, as the game was drawn with it, then the Chinese sans faces of other systems, so that a phone
+// without it still shows a sans face rather than the browser's default.
+export const uiFont = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif';
 export const theme = {
   palette: { primary: gold, onPrimary: 0x29180f, secondary: 0x303d56, onSecondary: cream,
     danger: 0xa92c38, onDanger: 0xfff5de, surface: ink, onSurface: cream, muted: 0xc8b99f },

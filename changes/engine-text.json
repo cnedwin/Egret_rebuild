@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "A text's font list, its size as it is made, and a hidden text ready to show",
+    "body": "A text's fontFamily was quoted whole as one name, so a list such as 'Georgia, serif' and even 'sans-serif' named no font, and the browser drew its default face, a serif on Windows. The Canvas text provider now quotes each name of a CSS font family list and keeps generic families such as sans-serif as the browser's own faces; one name without a comma is the family it always was, and a mini-game canvas that takes no list keeps the first family. play takes a fontFamily option, and game.fontFamily, for every text that names none, the game's buttons, views, hints and questions included. A text's width and height are its words' as soon as it is made, measured in its font as they will be drawn, so a label is fitted at once. A text hidden on the stage by visible or alpha keeps its words drawn, within 4 MiB of words for all hidden texts, so a panel shows them on the frame it is shown; one taken off the stage gives them back. Egret Wing draws its own buttons, pause menu, settings, credits and hints, and every text a game makes without a font, in a sans list for Latin letters with each system's Chinese faces, which a game sets with wing.ui.theme({ fontFamily }) or wingPlay({ fontFamily }); its engine files are packed again."
+  },
+  "zh": {
+    "title": "文字的字体列表、创建时的尺寸，以及隐藏后随时可显示的文字",
+    "body": "文字的 fontFamily 原先被整个加上引号当作一个名称，所以 'Georgia, serif' 这样的列表，甚至 'sans-serif'，都指不到任何字体，浏览器改用默认字体，在 Windows 上是衬线体。现在 Canvas 文字提供者给 CSS 字体族列表里的每个名称分别加引号，sans-serif 这样的通用字体族保持为浏览器自己的字体；不含逗号的单个名称仍是原来的那个字体族，不接受列表的小游戏画布则用第一个字体族。play 新增 fontFamily 选项和 game.fontFamily，作为所有未指定字体的文字的字体，游戏的按钮、视图、提示和询问框也用它。文字一创建，width 和 height 就是按字体、以将要绘制的样子量出的尺寸，标签可以立即适配。在舞台上被 visible 或 alpha 隐藏的文字仍保留画好的文字，所有被隐藏文字合计最多 4 MiB，面板显示的那一帧就能看到；从舞台上移开的文字会交还文字图像。Egret Wing 自己的按钮、暂停菜单、设置、制作人员和提示，以及游戏中没有指定字体的文字，都用拉丁字母无衬线、并带各系统中文字体的字体列表，游戏可以用 wing.ui.theme({ fontFamily }) 或 wingPlay({ fontFamily }) 设定；Wing 所带的引擎文件已重新打包。"
+  }
+}

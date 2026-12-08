@@ -2,7 +2,8 @@
 // The workbench as a creator meets it: the hub the first time, with what Wing found to make games with, and the last
 // project after that; a build that shows its stage and step, is still there after a reload and stops on the creator's
 // word; a project deleted only after asking, and back from the recycle bin; a game's health in one tab; Chinese typed
-// with an input method not sent half-way; and a layout that fits a laptop and keeps the stage on a phone.
+// with an input method not sent half-way; a layout that fits a laptop and keeps the stage on a phone; and a stage check
+// that leaves the game as the creator left it, with the keys going to the game after a scene tab.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -344,4 +345,68 @@ test('the workbench fits a laptop in one row and keeps the stage on a phone', { 
   // The project hub is reached by its own button, not by another one lying over it.
   await page.getByTestId('open-project-hub').click();
   await page.getByTestId('project-hub').waitFor();
+});
+
+test('opening a project plays nothing; the stage check asked for leaves no save; a scene tab gives the keys to the game', {
+  skip
+}, async t => {
+  const { page } = await openWing(t, { templates: ['cloudlight-watch'], games: [] });
+  const stageLoads = [];
+  const checks = [];
+  page.on('framenavigated', frame => {
+    if (/stage\.html/.test(frame.url())) stageLoads.push(frame.url());
+  });
+  page.on('request', request => {
+    if (/\/audit$/.test(request.url()) && request.method() === 'POST') checks.push(request.url());
+  });
+  await page.getByTestId('project-select').selectOption('cloudlight-watch');
+  const stage = () => page.frames().find(frame => /stage\.html/.test(frame.url()));
+  const atTitle = () =>
+    page.waitForFunction(
+      () => {
+        const frame = document.querySelector('[data-testid="main-stage-iframe"]');
+        return frame && frame.src.includes('cloudlight-watch');
+      },
+      null,
+      { timeout: 30_000 }
+    );
+  await atTitle();
+  await page.waitForTimeout(8000);
+  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
+    timeout: 30_000
+  });
+  // Opening a project plays nothing of it: no check, no save the creator did not make.
+  assert.deepEqual(checks, []);
+  const saves = () => stage().evaluate(() => Object.keys(localStorage).filter(key => key.includes('cloudlight-watch')));
+  assert.deepEqual(await saves(), [], 'opening the project saved nothing');
+  const loadsBefore = stageLoads.length;
+
+  // The check the creator asks for plays the game with made-up input, then puts the storage back and loads again.
+  const checked = page.waitForResponse(
+    response => /\/audit$/.test(response.url()) && response.request().method() === 'POST',
+    { timeout: 60_000 }
+  );
+  await page.getByTestId('open-more-menu').click();
+  await page.getByRole('menuitem', { name: '快速试玩检查' }).click();
+  await checked;
+  await page.waitForTimeout(6000);
+  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
+    timeout: 30_000
+  });
+  assert.deepEqual(await saves(), [], 'the check saved nothing the creator played');
+  // The title as a first visit shows it: no voyage to continue, and none of Wing's buttons over the game's.
+  const labels = await stage().evaluate(() => {
+    const ui = window.__wingController.runtime.rawGame.ui;
+    const found = [];
+    for (let at = 0; at < ui.numChildren; at++) {
+      const node = ui.getChildAt(at);
+      if (node.label?.text && node.visible !== false) found.push(node.label.text);
+    }
+    return found;
+  });
+  assert.ok(!labels.includes('继续守岛') && !labels.includes('继续'), labels.join(' / '));
+  assert.equal(stageLoads.length, loadsBefore + 1, stageLoads.join(' | '));
+
+  await page.getByTestId('scene-pill-chart').click();
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.testid), 'main-stage-iframe');
 });

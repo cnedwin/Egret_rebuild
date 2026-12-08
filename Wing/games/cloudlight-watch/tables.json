@@ -3954,18 +3954,22 @@
     "rows": [
       {
         "id": "creators",
-        "role": "策划、编写、绘制与作曲 / Design, code, art & music",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+        "role": "策划、编写、绘制与作曲",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleEn": "Design, code, art & music",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
       },
       {
         "id": "engine",
-        "role": "引擎 / Engine",
-        "name": "Egret Engine 7"
+        "role": "引擎",
+        "name": "Egret Engine 7",
+        "roleEn": "Engine"
       },
       {
         "id": "studio",
-        "role": "制作环境 / Studio",
-        "name": "Egret Wing"
+        "role": "制作环境",
+        "name": "Egret Wing",
+        "roleEn": "Studio"
       }
     ]
   }

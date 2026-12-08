@@ -149,7 +149,7 @@
 | `loot` | 10 | 一种物资 | `id`、`zh`、`en`、`w`、`h`、`grams`、`cardArt`；`rounds`（针匣）；`healing`、`useSeconds`（干绷带） | `makeCrate`、`packing`、`cargo.ts`、`payFare`、`installPlan`、`settle`、背包和货单 |
 | `containers` | 5 | 一种搜查模板 | `id`、`seconds`、`min`、`max`、`weights` | `makeCrate`、`packing` |
 | `strings` | 246 | 一条界面文字 | `id`、`zh`、`en` | `wing.text` |
-| `credits` | 2 | 一行署名（中文一行、英文一行） | `role`、`name` | Wing 的制作人员面板，两种语言下都显示全部行 |
+| `credits` | 1 | 一行署名，英文写在 `roleEn`、`nameEn` | `role`、`name`、`roleEn`、`nameEn` | Wing 的制作人员面板，按玩家选的语言显示 |
 | `upgrades` | 8 | 一张检钟桌蓝图 | `id`、`zh`、`en`、`group`、`requires`、`cost`、`cardArt`；效果列 `bench`、`weapon`、`armor`、`cols`、`rows`、`capacity` | `sim/workbench.ts`、`settle`、`workbench` 画面、`demoBlueprint` |
 | `streetRules` | 1 | 街巷警戒与打击的规则 | `id`、`callInterval`、`callRange`、`nearSight`、`nearNoticeRange`、`nearNotice`、`walkNotice`、`crouchNotice`、`occludedHearing`、`searchSeconds`、`patrolFactor`、`searchFactor`、`lostSightSeconds`、`hitRadius`、`searchNoise`、`triggerDegrees`、`drySeconds`、`eyeRange`、`rallyEyeRange`、`nearBody`、`fadeMeters` | `guardStep`、`hear`、`fight`、`shotRay`、`fogSight` |
 

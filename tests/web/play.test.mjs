@@ -62,16 +62,23 @@ test('PL02 options that cannot make a game are refused before a page is touched,
     [{ width: 480, height: 270, webgl2Sampling: null }, 'webgl2Sampling'],
     [{ width: 480, height: 270, uiScale: 1 }, 'uiScale'],
     [{ width: 480, height: 270, uiScale: { min: 0 } }, 'uiScale'],
-    [{ width: 480, height: 270, uiScale: { min: 2, max: 1 } }, 'uiScale']
+    [{ width: 480, height: 270, uiScale: { min: 2, max: 1 } }, 'uiScale'],
+    [{ width: 480, height: 270, fontFamily: '' }, 'fontFamily'],
+    [{ width: 480, height: 270, fontFamily: '  ' }, 'fontFamily'],
+    [{ width: 480, height: 270, fontFamily: 7 }, 'fontFamily'],
+    [{ width: 480, height: 270, fontFamily: 'Arial\nserif' }, 'fontFamily'],
+    [{ width: 480, height: 270, fontFamily: 'x'.repeat(257) }, 'fontFamily']
   ]) {
     const error = await refusal(() => play(options));
     assert.equal(error?.code, 'PLAY_OPTIONS_INVALID', JSON.stringify(options));
     assert.match(error.message, new RegExp('Cause: Error: .*' + word), error.message);
   }
-  // Valid options get as far as needing a page, which a test in Node does not have.
-  const error = await refusal(() => play({ width: 480, height: 270 }));
-  assert.equal(error?.code, 'PLAY_OPTIONS_INVALID');
-  assert.match(error.message, /needs a page$/);
+  // Valid options get as far as needing a page, which a test in Node does not have: a font list is one.
+  for (const fontFamily of [undefined, 'sans-serif', '"Segoe UI", "Microsoft YaHei", sans-serif']) {
+    const error = await refusal(() => play({ width: 480, height: 270, fontFamily }));
+    assert.equal(error?.code, 'PLAY_OPTIONS_INVALID');
+    assert.match(error.message, /needs a page$/);
+  }
 });
 
 test('PL03 every preset is a recipe, lasts as long as its tones and stays within -1 and 1', () => {

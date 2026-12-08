@@ -10,7 +10,7 @@ import { fitPauseCorner, fitShellSheets, pauseAt } from './scenes/shell-layout.t
 import { H, W } from './stage.ts';
 import { prepareSceneMusic } from './scene-music.ts';
 import { routeButtonKeys } from './button-keys.ts';
-import { setLetteringLanguage } from './scenes/desk-art.ts';
+import { setLetteringLanguage, setPlainFace } from './scenes/desk-art.ts';
 
 let loaded = false;
 
@@ -26,6 +26,7 @@ await wingPlay({
       loaded = true;
     }
     setLetteringLanguage(wing.language);
+    setPlainFace(game.fontFamily);
     wing.ui.theme({
       palette: {
         primary: 0xf7c879, onPrimary: 0x231b14, secondary: 0x304746, onSecondary: 0xf4eee0,
@@ -38,7 +39,7 @@ await wingPlay({
     game.scope.use(routeButtonKeys());
     registerScreens(wing);
     registerTable(wing);
-    wing.pause.items([{ text: wing.text('saveExit'), tap: () => {
+    wing.pause.items([{ text: wing.text('saveExit'), leave: true, tap: () => {
       checkpoint(wing);
       wing.pause.close();
       navigate(wing, 'title');

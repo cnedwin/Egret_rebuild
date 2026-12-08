@@ -278,7 +278,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     {text:w.text('workshop'),tap(){
       save(w,'level');w.pause.close();dispose();void w.scenes.goto('workshop');
     }},
-    {text:w.text('leaveSaved'),tap(){
+    {text:w.text('leaveSaved'),leave:true,tap(){
       if(save(w,'level')) {w.pause.close();dispose();void w.scenes.goto('title');}
     }}
   ]);

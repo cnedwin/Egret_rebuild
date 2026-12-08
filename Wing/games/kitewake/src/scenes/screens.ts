@@ -197,7 +197,9 @@ export function registerScreens(wing: Wing): void {
       words(game, w.text('grid.drivenBy', { name: nameOf(w, session.loadout.driverId) }), 119, 400, 21, color.paper, { bold: true });
       const frame=session.data.vehicles.find(r=>r.id===session.loadout.vehicleId);
       const part=session.data.parts.find(r=>r.id===session.loadout.partId);
-      words(game, [frame?.[w.language],part?.[w.language]].join(' · '), 119, 432, w.language==='zh'?18:15, color.mist);
+      // The kart's line ends before the garage key (from x 316): a longer one is drawn smaller, its size known as made.
+      const kart=words(game, [frame?.[w.language],part?.[w.language]].join(' · '), 119, 432, w.language==='zh'?18:15, color.mist);
+      if(kart.width>188)kart.scaleX=kart.scaleY=188/kart.width;
       titleMenu.button(w.text('grid.garage'),{x:399,y:429,width:165,height:64,role:'secondary',size:20},()=>openGarage(w));
       if (saved) {
         titleMenu.button(w.text('grid.restart'),{x:591,y:429,width:151,height:64,role:'secondary',size:20},()=>void replaceRace(game,w));
