@@ -98,30 +98,35 @@ jobs:
           import { createWingServer } from './server/index.mjs';
           import { builtinEngineVersion } from './server/engine-versions.mjs';
 
-          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          assert.equal(manifest.version, process.env.WING_VERSION);
-          assert.equal(process.version, 'v' + manifest.engines.node);
-          assert.equal(process.arch, 'x64');
-          assert.ok(fs.statSync('EgretWing.exe').size > 0);
-          assert.equal(builtinEngineVersion(), '7.0.7');
-          assert.equal((await import('esbuild')).transformSync('const n: number = 1', { loader: 'ts' }).code.trim(), 'const n = 1;');
-          const app = await createWingServer({ port: 0, protectTemplates: true });
           try {
-            const page = await fetch(app.url);
-            assert.equal(page.status, 200);
-            assert.match(await page.text(), /<div id="root">/);
-            const fork = await fetch(app.url + '/api/projects/five-lanterns/fork', { method: 'POST' });
-            assert.equal(fork.status, 200);
-            const { project } = await fork.json();
-            assert.notEqual(project.id, 'five-lanterns');
-            const exported = await fetch(app.url + '/api/projects/' + project.id + '/export/source.zip');
-            assert.equal(exported.status, 200);
-            const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
-            assert.ok(files['vendor/egret/NOTICE']);
-            assert.match(new TextDecoder().decode(files['vendor/egret/egret2d.mjs']), /^\/\*! Egret engine 7\.0\.7/);
-            console.log('Windows x64 installer, bundled Node and esbuild, project copy and source export verified');
-          } finally {
-            await app.close();
+            const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            assert.equal(manifest.version, process.env.WING_VERSION);
+            assert.equal(process.version, 'v' + manifest.engines.node);
+            assert.equal(process.arch, 'x64');
+            assert.ok(fs.statSync('EgretWing.exe').size > 0);
+            assert.equal(builtinEngineVersion(), '7.0.7');
+            assert.equal((await import('esbuild')).transformSync('const n: number = 1', { loader: 'ts' }).code.trim(), 'const n = 1;');
+            const app = await createWingServer({ port: 0, protectTemplates: true });
+            try {
+              const page = await fetch(app.url);
+              assert.equal(page.status, 200);
+              assert.match(await page.text(), /<div id="root">/);
+              const fork = await fetch(app.url + '/api/projects/five-lanterns/fork', { method: 'POST' });
+              assert.equal(fork.status, 200);
+              const { project } = await fork.json();
+              assert.notEqual(project.id, 'five-lanterns');
+              const exported = await fetch(app.url + '/api/projects/' + project.id + '/export/source.zip');
+              assert.equal(exported.status, 200);
+              const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+              assert.ok(files['vendor/egret/NOTICE']);
+              assert.match(new TextDecoder().decode(files['vendor/egret/egret2d.mjs']), /^\/\*! Egret engine 7\.0\.7/);
+              console.log('Windows x64 installer, bundled Node and esbuild, project copy and source export verified');
+            } finally {
+              await app.close();
+            }
+          } catch (error) {
+            console.error(error);
+            process.exitCode = 1;
           }
           '@
           Push-Location $install
