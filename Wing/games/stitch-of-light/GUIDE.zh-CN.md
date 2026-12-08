@@ -282,7 +282,7 @@
 
 1. 图片是 `wing.game.json` 中的 74 个 `sprite2d` 槽，PNG 文件放在 `assets/`；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。每个槽都保留着绘制时用的 `prompt`。
 2. `prepareCurtain` 和 `warmStage` 在画面出现之前解码图片；槽位接上之前，`curtainPrint` 先画出已解码的原画。
-3. 三位侠客和四种地面敌偶只有在原画字节与骨架的 `sourceSignature`（文件大小和 FNV-1a 哈希，每 0.3 秒检查一次）相符时，才用 `rig-parts` 的关节骨片绘制；替换后的原画整张显示，仍经 `wing.act` 做动作。缺口蛾、爆穗团和每位首领的两种形态按比例矩形从各自原画上切出，所以布局相同的替换图仍带关节。
+3. 三位侠客和四种地面敌偶只有在原画字节与骨架的 `sourceSignature`（文件大小和 FNV-1a 哈希，每 0.3 秒检查一次）相符时，才用 `rig-parts` 的关节骨片绘制；替换后的原画整张显示，仍经 `wing.act` 做动作。这项检查比对的是字节，不是像素：图片哪怕像素不变、只是重新存储，也需要换上新的签名，`tests/rig-signatures.test.ts` 会算出它。2026 年 12 月 8 日缩小图片时没有同步签名，七具纸偶因此失去了关节和受击闪白，直到签名刷新为止。缺口蛾、爆穗团和每位首领的两种形态按比例矩形从各自原画上切出，所以布局相同的替换图仍带关节。
 4. 图集保持原有的格子：`tiles-<幕>` 是三格 32×32（台面、土层、单向板），`ui-actions` 和 `ui-marks` 是 3×3 网格，`missiles` 是 2×2 网格，`shadow-atlas` 和 `rig-parts` 按 `shadowParts` 与 `rigs` 中的矩形裁切。
 5. 音效是 `sounds` 表中的 24 个配方（`game.sfx.define`）。每个都有一个 `audio_sfx` 槽 `sfx-<id>`（不随附文件），其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。
 6. 配乐：七行 `music` 各有一个 `audio_bgm` 槽 `score-<id>`，带一段由 `tools/render-score.mjs` 根据该行 `parts` 渲染的 WAV。`audio.ts` 的 `music` 解码它，在引擎混音器的音乐总线上以 0.2 秒交叉淡入播放（`boss-second` 不淡入，从留白的第一拍直接开始）；没有混音器或文件时，`game.music.play` 按该行的 `play` 生成一首。标题、幕表、天赋谱和失手的结算播放 `overture`，台上播放本幕的配乐，首领登场为 `boss-first`、之后为 `boss-second`，过关的结算和终幕为 `curtain`。唯一的 `theme-bgm` 槽放入文件后替换全部配乐，游戏随即停掉自己的音乐。要改一首配乐，就编辑 `parts` 并运行 `node tools/render-score.mjs`。
