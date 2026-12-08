@@ -5,6 +5,8 @@ import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from 
 import { BuildNotices, BuildQueueView, useBuildQueue } from './BuildQueue';
 import type { BuildList, BuildSnapshot } from './BuildPanel';
 import { ConfirmDialog } from './ConfirmDialog';
+import { EngineVersionPicker } from './EngineVersionPicker';
+import type { EngineJob } from './EngineVersionPicker';
 import type { ConfirmRequest } from './ConfirmDialog';
 import { HealthPanel } from './HealthPanel';
 import { ProjectHub } from './ProjectHub';
@@ -959,6 +961,8 @@ export default function App() {
   const [viewMode, setViewMode] = useState<'landscape' | 'portrait' | 'split'>('landscape');
   const [compareRev, setCompareRev] = useState<number>(1);
   const [stageReloadToken, setStageReloadToken] = useState<number>(1);
+  // The latest step of an engine download the server told: the engine menu follows it.
+  const [engineEvent, setEngineEvent] = useState<{ job: EngineJob; at: number } | null>(null);
   const [paused, setPaused] = useState<boolean>(false);
   useEffect(() => {
     stageViewRef.current = { paused, safeGuide: safeGuideVisible };
@@ -2040,6 +2044,8 @@ export default function App() {
           void loadProject(curId, msg.reason !== 'tuning-updated');
         } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
           postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
+        } else if (msg.event === 'engine-progress' && msg.job?.version) {
+          setEngineEvent({ job: msg.job, at: Date.now() });
         } else if (msg.event === 'build-updated' && msg.build?.id) {
           // Where every build is: its view here, the topbar's sign, the hub's cards. A new game another window or an
           // earlier page started is told when it is made.
@@ -3037,6 +3043,14 @@ export default function App() {
               );
             })()}
           </select>
+
+          <EngineVersionPicker
+            projectId={activeId}
+            event={engineEvent}
+            reloadKey={stageReloadToken}
+            onAutoFork={syncAutoFork}
+            onEngineChanged={() => void loadProject(activeId, true)}
+          />
 
           <BuildsChip
             running={builds.running}

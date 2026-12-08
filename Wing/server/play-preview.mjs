@@ -695,6 +695,26 @@ async function bindPreview(server, hosts, record, workbenchPort) {
   }
 }
 
+/** The two files of an engine a stage loads, as the game and Wing's runtime import them. */
+const ENGINE_MODULES = ['egret2d.mjs', 'egret3d.mjs'];
+
+/**
+ * The stage page for a game that runs on a release Wing downloaded: an import map sends the engine's two addresses,
+ * which the game and Wing's runtime import, to that release's files under `/engines/<version>/`. The page is otherwise
+ * the same; a game on the engine Wing ships gets the page as it is.
+ */
+export function stagePageFor(html, version) {
+  if (!version) return html;
+  const imports = Object.fromEntries(
+    ENGINE_MODULES.map(name => ['/vendor/egret/' + name, `/engines/${version}/${name}`])
+  );
+  const head =
+    `<meta name="egret-engine" content="${version}" />\n  <script type="importmap">` +
+    JSON.stringify({ imports }) +
+    '</script>';
+  return html.replace(/<head>/i, match => match + '\n  ' + head);
+}
+
 export async function startPreview({
   hosts,
   originFile,
@@ -704,7 +724,10 @@ export async function startPreview({
   withHistory = false,
   frameAncestors = () => [],
   serveStaticFile,
-  sendJson
+  sendJson,
+  // The release a game's stage loads (null for the engine Wing ships), and the file of a release kept here.
+  stageEngine = () => null,
+  engineFile = () => null
 }) {
   const server = http.createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -721,7 +744,26 @@ export async function startPreview({
       }
       const url = new URL(req.url, 'http://localhost');
       const route = decodeURIComponent(url.pathname).slice(1);
+      if (route === 'stage.html') {
+        // The stage reads `five-lanterns` when no game is named, as the page itself does.
+        const id = url.searchParams.get('project') || 'five-lanterns';
+        const dir = validSegment(id) ? resolveProject(id) : null;
+        const version = dir ? stageEngine(dir) : null;
+        if (version) {
+          const html = stagePageFor(fs.readFileSync(path.join(publicDir, route), 'utf8'), version);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(req.method === 'HEAD' ? undefined : html);
+          return;
+        }
+      }
       if (stageFiles.has(route)) return serveStaticFile(res, path.join(publicDir, route));
+      const engineRoute = /^engines\/(\d+\.\d+\.\d+)\/(egret[23]d\.mjs)$/.exec(route);
+      if (engineRoute) {
+        const file = engineFile(engineRoute[1], engineRoute[2]);
+        if (file) return serveStaticFile(res, file);
+        res.writeHead(404).end();
+        return;
+      }
       const [prefix, id, ...parts] = route.split('/');
       if (prefix === 'play' && !parts.length && validSegment(id) && resolveProject(id)) {
         return serveStaticFile(res, path.join(publicDir, 'mobile-play.html'));

@@ -28,6 +28,7 @@ import { reconcileSlots, slotCalls, slotReached, slotServes } from './play-previ
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { engineKnowledgeSection } from './engine-knowledge.mjs';
+import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
 import { classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
 import {
   JOURNAL_FILE,
@@ -96,21 +97,23 @@ import {
   writerName
 } from './studio-replies.mjs';
 
-/** Egret Engine 7's own guide to writing games with it, shipped with the engine Wing serves. */
-const ENGINE_GUIDE_FILES = ['egret3d', 'egret2d'].map(bundle =>
-  path.resolve(import.meta.dirname, '..', 'vendor', bundle, 'llms.txt')
-);
-let engineGuide;
+/** Egret Engine 7's own guide to writing games with it, read once from each engine a game runs on. */
+const engineGuides = new Map();
 
 /**
- * The engine's guide as a part of a prompt. Models know three.js and other engines far better than Egret 7, and fill
- * what they do not know with those habits; the guide is the authority for every engine call.
+ * The engine's guide as a part of a prompt, from the engine the game in `projectDir` runs on (new games' default
+ * engine when there is no game yet). Models know three.js and other engines far better than Egret 7, and fill what
+ * they do not know with those habits; the guide is the authority for every engine call.
  */
-export function engineGuideSection() {
-  if (engineGuide === undefined) {
-    const file = ENGINE_GUIDE_FILES.find(candidate => fs.existsSync(candidate));
-    engineGuide = file ? fs.readFileSync(file, 'utf8').trim() : '';
+export function engineGuideSection(projectDir = null) {
+  const engineDir = projectEngineDir(projectDir || '');
+  if (!engineGuides.has(engineDir)) {
+    const file = ['egret3d', 'egret2d']
+      .map(bundle => path.join(engineDir, bundle, 'llms.txt'))
+      .find(candidate => fs.existsSync(candidate));
+    engineGuides.set(engineDir, file ? fs.readFileSync(file, 'utf8').trim() : '');
   }
+  const engineGuide = engineGuides.get(engineDir);
   return engineGuide
     ? `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${engineGuide}\n</egret_engine_guide>`
     : '';
@@ -197,7 +200,15 @@ function engineNotice(written) {
 const LOOK_3D_RULE =
   "`game.look('day'|'dusk'|'night'|'fog'|'snow')` or `game.look({ background, sky, ground, light, sun, sunIntensity, sunFrom: [x, y, z], fog })`, and nothing else: colours as 0xRRGGBB, `light` (0.9 by day) and `sunIntensity` (2.4 by day) from 0 to 16, and `fog` the thickness of the air, 0 clear, 0.02 a haze, 0.06 a fog, never a colour, near or far: the fog takes the `background` colour. `game.ground(size, color, y)` is a floor whose top is at `y` (0 unless given); what lies below it is hidden.";
 
-const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine 7.0.6).
+/** Where a contract names the engine: `forEngine` puts the version the game runs on there. */
+const ENGINE_VERSION_MARK = '{egret-engine-version}';
+
+/** A contract naming the engine as the version the game in `projectDir` runs on, or new games' default engine. */
+function forEngine(contract, projectDir = null) {
+  return contract.replaceAll(ENGINE_VERSION_MARK, projectEngineVersion(projectDir));
+}
+
+const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine ${ENGINE_VERSION_MARK}).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
 The modules import Wing's runtime from '@egret/wing/runtime' and the engine from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`) or from any entry the engine's documents name ('@egret/engine/ui', '@egret/engine/input', …): Wing serves them all from one engine. A colour is a number, 0xRRGGBB; a duration is in seconds.
 In 3D: ${LOOK_3D_RULE}
@@ -214,7 +225,7 @@ Return ONLY a single \`\`\`json ... \`\`\` block with:
   "tuning": { "parameters": [...] } // optional if tuning changed
 }`;
 
-const EGRET7_SYSTEM_CONTRACT = `You are the game's developer inside **Egret Wing**, the official workbench of **Egret Engine 7.0.6**. A creator described a game: build it as a complete small game, one that a player can start, play through and finish.
+const EGRET7_SYSTEM_CONTRACT = `You are the game's developer inside **Egret Wing**, the official workbench of **Egret Engine ${ENGINE_VERSION_MARK}**. A creator described a game: build it as a complete small game, one that a player can start, play through and finish.
 
 THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, its controls and every system it names (for example sailing and netting fish, catch rarity tiers, a collection book, achievements). Never replace it with another genre. When it names a kind of game or an existing game (仿…, 像…, like …), build an original game of that kind with the systems such games are made of, at a small scale: a strategy game has its map, turns, economy, people and battles, not a battle alone. Take no names, words, characters, pictures or data from a named game; history and legend are free to use.
 
@@ -227,7 +238,7 @@ WHAT DONE MEANS:
 6. Sound effects for the main actions and fitting music. Words the player reads are in Chinese unless the description says otherwise.
 7. NOTHING LAID ON TOP: beyond the description and what its kind of game is made of, no boss, wave counter, pick-of-three cards, score rank or combo pop-ups unless the description names them. Instead list in \`genes\` the 2 to 4 of Wing's gameplay genes that fit this game, each as \`{ "id", "why": "一句中文" }\`, from: perfect-parry, graze, three-acts, boss-finale, pick-of-three, combo-fever, ricochet-chain, telegraphs, vision-lure, orbit-synergy, collection-book, rarity-tiers, achievements, upgrade-shop, day-weather, precision-timing, level-progression, score-rank, quests, branching-choices, economy-loop, companion, hazards, impact-feel, hints-undo. The creator decides which to add. \`wing.juice\` (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore) is there for the moments that need it.
 
-CRITICAL EGRET 7.0.6 & WING SDK RULES:
+CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
 1. Every game MUST be a complete ES module (\`game.mjs\`) importing ONLY \`{ wingPlay }\` or \`{ wingPlay3d }\` from \`'/runtime/wing-sdk.mjs'\`.
 2. Colours MUST be hex numbers (\`0xffd54f\`), NEVER CSS strings (\`'#ffd54f'\`) in Egret draw/shape calls.
 3. Declare all game state variables ABOVE \`await wingPlay({ ... })\` and initialize ALL of them inside \`setup(game, wing)\` so \`game.restart()\` resets cleanly.
@@ -1223,11 +1234,13 @@ export class AgentOrchestrator {
         picked.prompt,
         guided?.prompt || '',
         attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
-        '忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，做成一局能从开始玩到结束的小而完整的游戏；描述点名某类游戏或某款游戏时，做出这类游戏应有的系统（规模可以小），不要换成别的玩法，也不要另外叠加描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 7.0.6 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots, genre, genes）。'
+        '忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，做成一局能从开始玩到结束的小而完整的游戏；描述点名某类游戏或某款游戏时，做出这类游戏应有的系统（规模可以小），不要换成别的玩法，也不要另外叠加描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 ' +
+          projectEngineVersion() +
+          ' 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots, genre, genes）。'
       ]
         .filter(Boolean)
         .join('\n\n');
-      const knowledge = engineKnowledgeSection({ brief, mode: studioMode });
+      const knowledge = engineKnowledgeSection({ brief, mode: studioMode, engineDir: projectEngineDir('') });
       written = await runAiAttempts({
         byok: this.byok,
         status,
@@ -1235,9 +1248,9 @@ export class AgentOrchestrator {
         cliTried: studioPick.all.length > 0,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(progressId, phase, detail, extra),
-        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${knowledge}\n\n${fullUserPrompt}`,
+        cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT)}${knowledge}\n\n${fullUserPrompt}`,
         cwd: this.gamesRoot,
-        systemPrompt: EGRET7_SYSTEM_CONTRACT + knowledge,
+        systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT) + knowledge,
         userPrompt: fullUserPrompt,
         attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
         images: guided?.images || [],
@@ -1416,7 +1429,7 @@ export class AgentOrchestrator {
       genes: readGeneChoice(spec.genes),
       brief,
       controls: spec.controls || '方向键 / WASD 或触屏操作',
-      engineVersion: '7.0.6',
+      engineVersion: projectEngineVersion(),
       synthesizedBy: engineUsed,
       ...(studio ? { playtestRounds: studio.rounds } : {}),
       // The agent's plan: the systems of the game and its milestones, built or still to come.
@@ -1861,9 +1874,9 @@ export class AgentOrchestrator {
         cliTried: studioPick.all.length > 0,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${MODULAR_PATCH_CONTRACT}${engineGuideSection()}\n\n${modularPrompt}`,
+        cliPrompt: `${forEngine(MODULAR_PATCH_CONTRACT, dir)}${engineGuideSection(dir)}\n\n${modularPrompt}`,
         cwd: dir,
-        systemPrompt: MODULAR_PATCH_CONTRACT + engineGuideSection(),
+        systemPrompt: forEngine(MODULAR_PATCH_CONTRACT, dir) + engineGuideSection(dir),
         userPrompt: modularPrompt,
         attachments,
         images,
@@ -1886,7 +1899,7 @@ export class AgentOrchestrator {
             [
               ENGINE_REPAIR_CONTRACT +
                 ' Answer with ONLY one ```json block: { "patches": [ { "file": "src/…", "search": "exact existing text of that file", "replace": "the corrected text" } ] }.' +
-                engineGuideSection(),
+                engineGuideSection(dir),
               `PROBLEMS:\n${describeEngineProblems(problems)}`,
               ...[...new Set(problems.map(found => found.file))].map(file => {
                 let content = '';
@@ -1966,9 +1979,9 @@ export class AgentOrchestrator {
         localClis,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${EGRET7_SYSTEM_CONTRACT}${engineGuideSection()}\n\n${editPrompt}`,
+        cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT, dir)}${engineGuideSection(dir)}\n\n${editPrompt}`,
         cwd: dir,
-        systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
+        systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + engineGuideSection(dir),
         userPrompt: editPrompt,
         attachments,
         images,
@@ -2473,7 +2486,7 @@ export class AgentOrchestrator {
     if (healedCode === brokenCode && this.byok.pickAvailableLlm()) {
       try {
         const llmFix = await this.byok.generateMultimodalText({
-          systemPrompt: EGRET7_SYSTEM_CONTRACT + engineGuideSection(),
+          systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + engineGuideSection(dir),
           userPrompt: `以下代码在舞台运行时抛出错误：\n${errorMessage}\n\n请只修复该报错并保持所有玩法与 @pinned 参数不变，返回完整 JSON：\n\`\`\`js\n${brokenCode}\n\`\`\``
         });
         const parsed = extractJsonFence(llmFix?.text);

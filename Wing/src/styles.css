@@ -3189,6 +3189,172 @@ input[type="range"] {
   flex-shrink: 0;
 }
 
+/* The engine menu beside the project switcher: each game's own engine version. */
+.engine-picker-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.engine-picker-flag {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold-pin);
+}
+
+.engine-picker-flag.busy {
+  background: var(--cyan-primary);
+  animation: agentRunDot 1.6s ease-in-out infinite;
+}
+
+.engine-picker-panel {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  background: var(--bg-modal);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12.5px;
+}
+
+.engine-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.engine-picker-refresh {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.engine-picker-note,
+.engine-picker-foot {
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.engine-picker-foot {
+  font-size: 11.5px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+.engine-picker-warn {
+  color: var(--gold-text);
+  background: var(--gold-glow);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  line-height: 1.5;
+}
+
+.engine-picker-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.engine-picker-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.engine-picker-option:hover:not(.disabled),
+.engine-picker-option:focus-visible {
+  background: var(--bg-hover);
+  border-color: var(--border-bright);
+  outline: none;
+}
+
+.engine-picker-option.current {
+  background: var(--cyan-glow);
+  border-color: var(--border-bright);
+  cursor: default;
+}
+
+.engine-picker-option.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.engine-picker-check {
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.engine-picker-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.engine-picker-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.engine-picker-sub {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.engine-picker-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--cyan-glow);
+  color: var(--accent-text);
+}
+
+.engine-picker-message {
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  line-height: 1.5;
+}
+
+.engine-picker-message.info {
+  background: var(--cyan-glow);
+  color: var(--accent-text);
+}
+
+.engine-picker-message.ok {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--emerald-ok);
+}
+
+.engine-picker-message.error {
+  background: rgba(251, 113, 133, 0.12);
+  color: var(--rose-alert);
+}
+
 /* A laptop: the least used controls move into the menu. */
 @media (max-width: 1180px) {
   .tb-optional,

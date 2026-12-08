@@ -27,7 +27,10 @@ const FILE_SECONDS = {
   // Estimated, not yet measured on the runner: two turns wait out the three seconds after their agent exits.
   'agent-processes.test.mjs': 11,
   // Estimated from a Windows run of 31 s: stand-in agents, engine checks, a JPEG decoded and two builds in the browser.
-  'studio-reliability.test.mjs': 30
+  'studio-reliability.test.mjs': 30,
+  // Estimated from a Windows run of 42 s, of which 15 s compare packers on built packages, which a runner has not:
+  // stand-in releases downloaded and packed, a stage and three exports on one, and the engine menu in the browser.
+  'engine-versions.test.mjs': 27
 };
 const OTHER_FILE_SECONDS = 4;
 

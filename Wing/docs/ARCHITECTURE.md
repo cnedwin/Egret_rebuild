@@ -60,6 +60,8 @@ Wing/
 │   ├── studio-pictures.mjs       # The pictures an agent is shown, made small JPEGs (jpeg-encoder.mjs)
 │   ├── skeletons/                # The skeleton a new game starts from, one for each kind of game
 │   ├── engine-knowledge.mjs      # The engine's documents, guide cards and example games an AI reads
+│   ├── engine-versions.mjs       # Each game's engine version: the releases offered, downloaded, checked and kept
+│   ├── engine-packer.mjs         # Packs a release's packages into the 2D and 3D files Wing serves (esbuild)
 │   ├── gameplay-genes.mjs        # Gameplay genes: mechanics tied to the kinds of game they suit, offered to the creator
 │   ├── playtest.mjs              # Plays a game in a headless Edge or Chrome and keeps pictures of it
 │   ├── graphics-info.mjs         # A browser's version, WebGL renderers and WebGPU, told when its graphics refuse a game
@@ -77,6 +79,7 @@ Wing/
 │   ├── App.tsx                   # React theater UI (stage, co-director's desk, director's desk, hub, desktop modal)
 │   ├── ReleasePanel.tsx          # The publish panel's store page, version, icon and platform ids
 │   ├── BuildQueue.tsx            # The build queue across projects, and the notices of builds that end or stall
+│   ├── EngineVersionPicker.tsx   # The engine menu beside the project switcher
 │   ├── main.tsx                  # Frontend mount entry
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
@@ -85,7 +88,7 @@ Wing/
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
 ├── games/                        # 5 read-only protected official showcase projects
-├── vendor/egret2d/               # Egret Engine 7.0.6 runtime, type declarations & llms.txt
+├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.0.6 and the fixes after it): files, declarations, llms.txt
 ├── desktop/
 │   ├── win32/                    # Native Win64 launcher (EgretWingLauncher.cs) & Setup (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)
@@ -122,6 +125,7 @@ Wing/
 | Workspace & Hub | `GET /api/bootstrap`, `POST /api/projects/:id/fork`, `open-external`, `rename`, `POST /api/workspace/opened` | Manage user workspace, fork templates, mount disk folders, remember the project opened last |
 | Recycle bin | `POST /api/projects/:id/delete`, `GET /api/trash`, `POST /api/trash/:entry/restore`, `purge` | Move a project to the bin, put it back or empty it |
 | Builds | `GET /api/builds`, `POST /api/builds/:id/stop`, `POST /api/builds/:id/resume`, `GET /api/build-queue` | The builds under way and those that ended; stop one; resume a paused one, or take up a new game's build that did not finish; every build of the home in one list |
+| Engine versions | `GET /api/engines?project=:id`, `POST /api/projects/:id/engine` | The releases a game can run on and its own choice; choose a release or Wing's own engine |
 | Health | `GET /api/projects/:id/health`, `POST /api/projects/:id/health/check`, `GET /api/health-summary` | A game's readiness, steps, last playtest and review, stores and players; the hub's summaries |
 | New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
 | Guided creation | `POST /api/guided`, `GET`/`DELETE /api/guided/:id`, `POST /api/guided/:id/generate`, `upload`, `pick`, `build`, `GET /api/guided/:id/files/:name` | Settle a new game step by step, then write it |
@@ -145,11 +149,25 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { DisplayObject, PlayGame } from '@egret/2d';
 ```
 
-- `types/egret/` holds the engine's own declarations, copied from the `egret2d` and `egret3d` bundles Wing serves. Wing keeps them as that engine and does not list them among the project's files; the source ZIP carries them.
+- `types/egret/` holds the engine's own declarations, copied from the `egret2d` and `egret3d` files of the engine the game runs on (see [A game's engine version](#a-games-engine-version)). Wing keeps them as that engine and does not list them among the project's files; the source ZIP carries them.
 - `types/egret7-wing.d.ts` declares Wing's runtime: `wingPlay`, `wingPlay3d` and `WingContext`, typed with the engine's `PlayGame`, `Play3DGame`, `DisplayObject` and `Graphics`. `tsconfig.json` maps `@egret/wing/runtime`, `@egret/2d` and `@egret/3d` to these files, so `tsc --noEmit` checks a project against the engine it runs on.
-- On the stage, Wing loads `@egret/wing/runtime` from `/runtime/wing-sdk.mjs`, and a value imported from `@egret/2d` or `@egret/3d` from its own copy of the engine. A project that imports `/runtime/wing-sdk.mjs` keeps working.
+- On the stage, Wing loads `@egret/wing/runtime` from `/runtime/wing-sdk.mjs`, and a value imported from `@egret/2d` or `@egret/3d` from the engine the game runs on. A project that imports `/runtime/wing-sdk.mjs` keeps working.
 - Wing's runtime follows the engine's terms. A colour is a number, `0xRRGGBB`; a duration is in seconds. `onTune` and `onTable` return a function that ends the subscription and accept `{ signal }`, as the engine's subscriptions do.
 - A project made by an earlier Wing gets these files when it is next opened, unless its `types/egret7-wing.d.ts` or `tsconfig.json` was edited. `EgretGraphics`, `EgretDisplayObject` and `EgretGameHandle` remain as deprecated names for `Graphics`, `DisplayObject` and `PlayGame`.
+
+### A game's engine version
+
+Each game runs on an engine version of its own, chosen in the workbench's engine menu beside the project switcher. The menu lists the five newest releases of Egret Engine, newest first, and the engine Wing ships. A choice changes that game alone.
+
+- **The choice.** `engine` in `wing.project.json` is a release such as `"7.0.7"`, or `"builtin"` for the engine Wing ships in `vendor/`. A game without it runs on the newest compatible release this Wing has ready, and on the engine Wing ships until there is one; asking for the menu starts the download of a newer compatible release. A copy of a game keeps its choice. Choosing for a read-only template first copies it into the creator's workspace, as every change of a template does.
+- **The minimum.** `ENGINE_MINIMUM` in `server/engine-versions.mjs` is the oldest release Wing's runtime works with, 7.0.7: `public/runtime/wing-sdk.mjs` relies on CSS font lists and `game.fontFamily`, `afterFrame`, touch controls that give way to a modal view, the sweep of a 3D game's scene on restart and the music fixes, merged after 7.0.6. Older releases are listed greyed with that reason and cannot be chosen; the server refuses them as well. Once packed, a release must also give every entry Wing packs and every name Wing's runtime reads (`WING_ENGINE_EXPORTS` in `server/engine-packer.mjs`), or it is called incompatible for what it lacks.
+- **The list.** Read from the npm registry's document of `@egret/engine`: release versions only, no prereleases. When npm cannot be reached, from the GitHub releases of the repository: tags `v<version>` with the npm package of the engine attached; other products' tags are not engine releases. The list is kept in `<Wing home>/engines/versions.json` for six hours and, offline, used however old.
+- **A download.** The five packages of the release (`@egret/contracts`, `runtime`, `engine`, `project`, `spine`) come from npm, each checked against npm's `dist.integrity`. When npm cannot be reached, they come from the GitHub release's `npm-egret-*.tgz` files, each checked against the SHA-256 digest GitHub gives it, or else against the release's `release.json`; a file neither lists is kept and marked unchecked, and the menu says so. A file that does not match its record is refused, and is not fetched again elsewhere. Archives are unpacked without running anything: no lifecycle script, no link, no path outside the package. A third-party package the engine imports (robust-predicates 3.0.3) is Wing's own copy at that exact version, or else comes from npm, checked the same way.
+- **Packing.** `server/engine-packer.mjs` runs in a process of its own and makes, from `contracts`, `runtime` and `engine`, the files Wing serves: `egret2d/` and `egret3d/` with the script, the module, the declarations and the guide, as `tools/pack-single-file.mjs --with studio` makes Wing's own engine. The packages are unpacked as the repository holds them (`packages/<name>/`, with a `tsconfig.json` in strict mode), so that the module files and the declarations are the bytes the repository's packer gives for the same sources; a test holds the two packers to that. The bundler is `esbuild`, a dependency of Wing pinned exactly to 0.25.12, the version Wing's own engine files were packed with; the desktop package carries it and its program for the platform. The guide beside each file is Wing's own `llms.txt`: the packages do not carry one.
+- **The cache.** One copy of each release, `<Wing home>/engines/<version>/`: the five packages, the packed files, the engine's licence and notice and the third-party licences, and `engine.json`, which says where each package came from, how it was checked and what the release lacks. A release is kept only once it is whole: the work is done in a `.work-` folder and moved into place at the end. Every game on that release uses the copy.
+- **Progress and failure.** Every step is told to the open workbenches (`engine-progress`): downloading, checking, building, ready, or failed with the reason. A game moves to a release only when it is ready, and its stage reloads on it; a failure leaves the game on the engine it had.
+- **What follows the choice.** The stage page of a game on a release carries an import map that sends `/vendor/egret/egret2d.mjs` and `egret3d.mjs` to `/engines/<version>/`, so that the game and Wing's runtime load the release; a game on Wing's own engine gets the page as it is. The single-file page, the WeChat and Douyin package and the source package carry the game's engine and its notices. `types/egret/`, and so the engine check of generated code, follow it, as do the version an agent's task names and the guide it reads. The game's health view and `GET /api/engines` name it, with the reason when the game falls back to Wing's own engine.
+- **Where releases are read from.** `bin/egret-wing.mjs`, `server/index.mjs` and the Electron shell read the sources from the environment: `EGRET_WING_NPM_REGISTRY` names another npm registry (a mirror), `EGRET_WING_ENGINE_RELEASES` another GitHub releases address, and `EGRET_WING_ENGINE_OFFLINE=1` none. A server created without `engineSources`, as Wing's tests create one, reads nothing from the network. The tests serve stand-in releases from a stand-in npm and GitHub on the machine (`tests/fixtures/engine-releases.mjs`).
 
 ## 5. Errors
 

@@ -36,6 +36,17 @@ import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
 import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
 import {
+  ENGINE_MINIMUM,
+  ENGINE_MINIMUM_REASON,
+  EngineVersions,
+  builtinEngine,
+  compatibilityOf,
+  engineChoiceOf,
+  isRelease,
+  useEngineVersions
+} from './engine-versions.mjs';
+import {
+  ensureTsToolingFiles,
   refreshTsToolingFiles,
   upgradeProjectToModularTs,
   validateTypeScriptSyntax,
@@ -180,6 +191,11 @@ function serveStaticFile(res, filePath, cacheControl = 'no-store') {
     .pipe(res);
 }
 
+/**
+ * Egret Wing's server. Beyond its folders and port, `options.engineSources` names where the engine's releases are read
+ * from (`engineSourcesFromEnvironment()` gives npm and GitHub); without it Wing reads none and offers the engine it
+ * ships and the releases its home keeps, as Wing's tests run.
+ */
 export async function createWingServer(options = {}) {
   const gamesRoot = options.gamesRoot || path.join(ROOT_DIR, 'games');
   const vendorDir = path.join(ROOT_DIR, 'vendor');
@@ -223,6 +239,42 @@ export async function createWingServer(options = {}) {
   const homeDir = options.homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
   const desktop = createDesktopRuntimeManager({ rootDir: ROOT_DIR, homeDir });
+  // The engine each game runs on: the releases this home keeps, one copy of each, and where new ones are read from.
+  // Every step of a download is told to the open workbenches.
+  const engines = new EngineVersions({
+    root: path.join(homeDir, 'engines'),
+    sources: options.engineSources ?? null,
+    onChange: job => broadcast('engine-progress', { job })
+  });
+  useEngineVersions(engines);
+  /** The folder of the engine the game in `dir` runs on, for its exports. */
+  const engineDirOf = dir => engines.resolveProject(dir).dir;
+  /** The release a creator chose for a game and Wing is still downloading: the latest choice of each game. */
+  const pendingEngine = new Map();
+
+  /** What a game's engine is, as the workbench shows it. */
+  function engineOf(dir) {
+    const { dir: _served, ...engine } = engines.resolveProject(dir);
+    return engine;
+  }
+
+  /** Starts the download of a release a game needs, unless it failed already: the creator retries by choosing it. */
+  function prepareWanted(engine) {
+    if (engine?.wants && engines.sources && !engines.failures.has(engine.wants))
+      engines.prepare(engine.wants).catch(() => {});
+  }
+
+  /** Writes a game's choice of engine, brings its declarations to it and reloads its stage. */
+  function setEngineChoice(projectId, dir, choice) {
+    const metaPath = path.join(dir, 'wing.project.json');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    if (choice === 'default') delete meta.engine;
+    else meta.engine = choice;
+    meta.updatedAt = new Date().toISOString();
+    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) ensureTsToolingFiles(dir);
+    broadcast('project-updated', { projectId, reason: 'engine-changed' });
+  }
 
   const resolveProjectDir = projectId => workspace.resolveProjectDir(projectId);
   const getCreateRootDir = () => (isDefaultGamesRoot ? workspace.getUserWorkspaceRoot() : gamesRoot);
@@ -396,7 +448,16 @@ export async function createWingServer(options = {}) {
     .update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry]))
     .digest('hex');
   const originDir = path.join(homeDir, 'preview-origins');
-  const previewOptions = { workbenchPort: port, publicDir, serveStaticFile, sendJson };
+  const previewOptions = {
+    workbenchPort: port,
+    publicDir,
+    serveStaticFile,
+    sendJson,
+    // A game on a release Wing downloaded loads that release's files; one on Wing's own engine, the files in public/.
+    stageEngine: dir => engines.resolveProject(dir).version,
+    engineFile: (version, name) =>
+      engines.readyRecord(version) ? path.join(engines.versionDir(version), name.replace(/\.mjs$/, ''), name) : null
+  };
   const server = http.createServer();
   async function handleWorkbenchRequest(req, res) {
     try {
@@ -457,7 +518,8 @@ export async function createWingServer(options = {}) {
         const ds = desktop.getStatus();
         sendJson(res, 200, {
           ok: true,
-          engineVersion: '7.0.6',
+          // The engine Wing ships; each game may run on a release of its own choosing (`/api/engines`).
+          engineVersion: builtinEngine().version,
           appVersion: ds.appVersion,
           pid: process.pid,
           isDesktopShell: ds.isDesktopShell,
@@ -1110,7 +1172,115 @@ export async function createWingServer(options = {}) {
         const health = healthMatch[2]
           ? await recheckHealth(resolved.dir, project, { keep: !resolved.isTemplate })
           : gameHealth(resolved.dir, project);
-        sendJson(res, 200, { projectId: project.id, isTemplate: Boolean(resolved.isTemplate), health });
+        sendJson(res, 200, {
+          projectId: project.id,
+          isTemplate: Boolean(resolved.isTemplate),
+          health: { ...health, engine: engineOf(resolved.dir) }
+        });
+        return;
+      }
+
+      // The releases a game can run on, newest first, the engine Wing ships, and the game's own choice: the
+      // workbench's engine menu. A release the game needs and this Wing has not got is downloaded meanwhile.
+      if (pathname === '/api/engines' && req.method === 'GET') {
+        const projectId = parsedUrl.searchParams.get('project') || '';
+        const resolved = projectId ? workspace.resolveProject(projectId) : null;
+        let choice = 'default';
+        try {
+          if (resolved)
+            choice = engineChoiceOf(JSON.parse(fs.readFileSync(path.join(resolved.dir, 'wing.project.json'), 'utf8')));
+        } catch {}
+        const pending = pendingEngine.get(projectId) ?? null;
+        const { releases, list } = await engines.releases({
+          refresh: parsedUrl.searchParams.get('refresh') === '1',
+          also: [choice, pending]
+        });
+        const engine = resolved ? engineOf(resolved.dir) : engines.resolveChoice('default');
+        prepareWanted(engine);
+        sendJson(res, 200, {
+          minimum: ENGINE_MINIMUM,
+          minimumReason: ENGINE_MINIMUM_REASON,
+          builtin: builtinEngine(),
+          releases,
+          list,
+          project: resolved
+            ? { id: projectId, isTemplate: Boolean(resolved.isTemplate), choice, engine, pending }
+            : null,
+          jobs: engines.snapshot()
+        });
+        return;
+      }
+
+      // The creator picks the engine a game runs on: a release or the engine Wing ships. A release not kept here is
+      // downloaded and packed first, and the game moves to it only once it is ready; until then, and when it fails,
+      // the game stays on the engine it had. A template is copied first, as every change of one is.
+      const engineMatch = /^\/api\/projects\/([^/]+)\/engine$/.exec(pathname);
+      if (engineMatch && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        const wanted = String(body.engine ?? '');
+        if (wanted !== 'builtin' && wanted !== 'default' && !isRelease(wanted)) {
+          sendJson(res, 400, { code: 'ENGINE_VERSION', error: `不是可选的引擎版本：${wanted}` });
+          return;
+        }
+        if (isRelease(wanted)) {
+          const record = engines.readyRecord(wanted);
+          const compatibility = compatibilityOf(wanted, record);
+          if (!compatibility.compatible) {
+            sendJson(res, 409, {
+              code: 'ENGINE_INCOMPATIBLE',
+              error: `不能选择 ${wanted}：${compatibility.reason}`,
+              reason: compatibility.reason
+            });
+            return;
+          }
+          if (!record && !engines.sources) {
+            sendJson(res, 409, {
+              code: 'ENGINE_OFFLINE',
+              error: `${wanted} 还没有下载到这台电脑，Wing 现在没有可用的下载来源。`
+            });
+            return;
+          }
+          if (!record && !(engines.cachedList()?.versions ?? []).includes(wanted)) {
+            sendJson(res, 404, { code: 'ENGINE_UNKNOWN', error: `版本列表里没有 ${wanted}` });
+            return;
+          }
+        }
+        if (!workspace.resolveProject(engineMatch[1])) {
+          sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '项目不存在' });
+          return;
+        }
+        const target = ensureWritableTarget(engineMatch[1]);
+        const reply = (status, extra) =>
+          sendJson(res, status, {
+            projectId: target.id,
+            autoForked: target.autoForked,
+            ...(target.autoForked
+              ? {
+                  projects: listAllProjects(),
+                  workspace: workspace.listCatalog(),
+                  bundle: loadProjectBundle(target.id)
+                }
+              : {}),
+            ...extra
+          });
+        if (!isRelease(wanted) || engines.readyRecord(wanted)) {
+          pendingEngine.delete(target.id);
+          setEngineChoice(target.id, target.dir, wanted);
+          reply(200, { state: 'ready', engine: engineOf(target.dir) });
+          return;
+        }
+        pendingEngine.set(target.id, wanted);
+        engines.prepare(wanted).then(
+          () => {
+            if (pendingEngine.get(target.id) !== wanted) return;
+            pendingEngine.delete(target.id);
+            setEngineChoice(target.id, target.dir, wanted);
+          },
+          () => {
+            if (pendingEngine.get(target.id) === wanted) pendingEngine.delete(target.id);
+          }
+        );
+        reply(202, { state: 'preparing', pending: wanted, engine: engineOf(target.dir), jobs: engines.snapshot() });
         return;
       }
 
@@ -1601,7 +1771,7 @@ export async function createWingServer(options = {}) {
         const projectId = verifyWeappMatch[1];
         const zipBuf = exportWechatMiniGameZip({
           projectDir: resolveProjectDir(projectId),
-          vendorDir,
+          vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
         });
         const report = await verifyWeappBundleInJsvmSandbox(zipBuf);
@@ -1621,7 +1791,7 @@ export async function createWingServer(options = {}) {
         const platform = body.platform === 'douyin' ? 'douyin' : 'wechat';
         const zipBuf = exportWechatMiniGameZip({
           projectDir: resolveProjectDir(projectId),
-          vendorDir,
+          vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
           platform
         });
@@ -1641,7 +1811,7 @@ export async function createWingServer(options = {}) {
         const projectId = exportHtmlMatch[1];
         const html = exportPlayableHtml({
           projectDir: resolveProjectDir(projectId),
-          vendorDir,
+          vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
         });
         res.writeHead(200, {
@@ -1657,7 +1827,7 @@ export async function createWingServer(options = {}) {
         const projectId = exportWechatMatch[1];
         const zipBuf = exportWechatMiniGameZip({
           projectDir: resolveProjectDir(projectId),
-          vendorDir,
+          vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
         });
         res.writeHead(200, {
@@ -1673,7 +1843,7 @@ export async function createWingServer(options = {}) {
         const projectId = exportZipMatch[1];
         const zipBuf = exportProjectSourceZip({
           projectDir: resolveProjectDir(projectId),
-          vendorDir,
+          vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
         });
         res.writeHead(200, {
@@ -1955,6 +2125,10 @@ export async function createWingServer(options = {}) {
 
 // Direct CLI execution support
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const instance = await createWingServer({ devProxy: process.argv.includes('--dev') });
+  const { engineSourcesFromEnvironment } = await import('./engine-versions.mjs');
+  const instance = await createWingServer({
+    devProxy: process.argv.includes('--dev'),
+    engineSources: engineSourcesFromEnvironment()
+  });
   console.log(`\n🪽 Egret Wing Core Server ready at ${instance.url} (MCP: ${instance.url}/mcp)\n`);
 }
