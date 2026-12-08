@@ -181,7 +181,7 @@ export function registerArena(w: Wing) {
             const call = action(g,w, w.text('startWave'), 845, 466, 186, sendWave, 'primary');
             const defend = action(g,w, w.text('focusPlot'), 845, 466, 186, () => cycle(1), 'primary');
             const drawBoss = bossHud(g,w,c,r);
-            w.pause.items([{ text: w.text('saveRun'), tap: () => { if (saveGame()) {
+            w.pause.items([{ text: w.text('saveRun'), leave: true, tap: () => { if (saveGame()) {
                         g.sfx.play('save');
                         w.pause.close();
                         void w.scenes.goto('title');

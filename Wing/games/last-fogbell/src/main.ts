@@ -34,7 +34,7 @@ await wingPlay3d({
     wing.ui.theme(ticketTheme);
     styleShellViews(game);
     shellPending=true;
-    wing.pause.items([{ text: wing.text('saveExit'), tap() {
+    wing.pause.items([{ text: wing.text('saveExit'), leave: true, tap() {
       if (!checkpoint(wing)) {
         wing.ui.toast(wing.text('saveFailed'));
         return;

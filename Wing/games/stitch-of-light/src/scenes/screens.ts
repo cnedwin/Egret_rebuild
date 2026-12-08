@@ -49,7 +49,7 @@ export function saveGame(w: WingContext): boolean {
 }
 
 export function setupPause(w: WingContext, game: PlayGame) {
-  w.pause.items([{ text: w.text('saveExit'), tap() {
+  w.pause.items([{ text: w.text('saveExit'), leave: true, tap() {
     if (!saveGame(w)) return;
     w.pause.close();
     go(w, 'title');

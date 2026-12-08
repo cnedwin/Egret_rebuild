@@ -99,7 +99,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       if(r.cars[0].finishMs!==null)offerResults(w);
       function menu() {
         w.pause.items([
-          {text:w.text('saveExit'),tap:()=>{
+          {text:w.text('saveExit'),leave:true,tap:()=>{
             if(saveRace(w)){game.sfx.play('silk-save');w.pause.close();cleanup();void w.scenes.goto('title');}
           }},
           {text:w.text('autoThrottle',{mode:w.text(controls.automatic?'on':'off')}),tap:()=>{

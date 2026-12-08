@@ -39,7 +39,7 @@ await wingPlay({
     game.scope.use(routeButtonKeys());
     registerScreens(wing);
     registerTable(wing);
-    wing.pause.items([{ text: wing.text('saveExit'), tap: () => {
+    wing.pause.items([{ text: wing.text('saveExit'), leave: true, tap: () => {
       checkpoint(wing);
       wing.pause.close();
       navigate(wing, 'title');
