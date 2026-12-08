@@ -116,7 +116,19 @@ export async function buildWindowsDesktopPackages() {
     }
   };
   // `playwright-core` drives the installed Edge or Chrome to play a game an AI wrote and keep pictures of it.
-  for (const name of ['ws', 'fflate', 'acorn', 'sucrase', 'typescript', 'playwright-core']) copyRuntimePackage(name);
+  // `esbuild`, with its program for this platform, packs an engine release a game chooses into the files Wing serves,
+  // and `robust-predicates` is the engine's own third-party package that goes into those files.
+  for (const name of [
+    'ws',
+    'fflate',
+    'acorn',
+    'sucrase',
+    'typescript',
+    'playwright-core',
+    'esbuild',
+    'robust-predicates'
+  ])
+    copyRuntimePackage(name);
 
   // Bundle portable `runtime/node.exe` so target users need ZERO Node.js installed!
   const runtimeDir = path.join(stageDir, 'runtime');

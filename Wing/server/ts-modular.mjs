@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { transform } from 'sucrase';
+import { projectEngineDir } from './engine-versions.mjs';
 
 const transpileCache = new Map();
 
@@ -38,11 +39,11 @@ function transpileTypeScript(sourceText, fileName) {
 
 /**
  * The types Wing writes into a project as `types/egret7-wing.d.ts`: Wing's runtime, typed against the engine's own
- * declarations, which Wing copies from its vendored engine into `types/egret/`.
+ * declarations, which Wing copies from the engine the game runs on into `types/egret/`.
  */
 export const EGRET7_WING_DTS = fs.readFileSync(new URL('./project-types/egret7-wing.d.ts', import.meta.url), 'utf8');
 
-/** The engine's declarations a project's types read, from the bundles Wing serves. */
+/** The engine's declarations a project's types read, from the files of the engine the game runs on. */
 export const ENGINE_DECLARATIONS = [
   'egret2d/egret2d.d.ts',
   'egret2d/egret2d.ambient.d.ts',
@@ -176,14 +177,16 @@ const toolingChecked = new Set();
 
 /**
  * Ensures `tsconfig.json`, `types/egret7-wing.d.ts` and the engine's declarations in `types/egret/` are current in a
- * project directory. The engine's declarations always follow the engine Wing serves; the other two are written when
- * missing and replaced only while they are as an earlier Wing wrote them.
+ * project directory. The engine's declarations always follow the engine the game runs on, its chosen release or the
+ * engine Wing ships; the other two are written when missing and replaced only while they are as an earlier Wing wrote
+ * them.
  */
 export function ensureTsToolingFiles(projectDir) {
   const engineDir = path.join(projectDir, 'types', 'egret');
+  const served = projectEngineDir(projectDir);
   fs.mkdirSync(engineDir, { recursive: true });
   for (const file of ENGINE_DECLARATIONS) {
-    const source = fs.readFileSync(new URL('../vendor/' + file, import.meta.url));
+    const source = fs.readFileSync(path.join(served, file));
     const target = path.join(engineDir, path.basename(file));
     if (!fs.existsSync(target) || !fs.readFileSync(target).equals(source)) fs.writeFileSync(target, source);
   }

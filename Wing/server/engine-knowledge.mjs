@@ -174,12 +174,13 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   for (const area of CARD_AREAS) copy(path.join('guide', 'cards', area));
 }
 
-/** The engine's llms.txt for a game of this dimension, as Wing serves the engine. */
-export function engineGuidePath(mode = '2d') {
+/**
+ * The engine's llms.txt for a game of this dimension, from the engine the game runs on (`engineDir`, the engine Wing
+ * ships unless the game chose a release).
+ */
+export function engineGuidePath(mode = '2d', engineDir = path.join(WING_DIR, 'vendor')) {
   const bundles = mode === '3d' ? ['egret3d', 'egret2d'] : ['egret2d', 'egret3d'];
-  return (
-    bundles.map(bundle => path.join(WING_DIR, 'vendor', bundle, 'llms.txt')).find(file => fs.existsSync(file)) || null
-  );
+  return bundles.map(bundle => path.join(engineDir, bundle, 'llms.txt')).find(file => fs.existsSync(file)) || null;
 }
 
 function frontMatter(text) {
@@ -283,7 +284,10 @@ ${
  * the game's dimension, the guide's cards and the example games. `brief` picks the recipes named in the index.
  * Returns what was written; with no knowledge found, only the llms.txt and the index.
  */
-export function writeEngineKnowledge(dir, { mode = '2d', brief = '', root = engineKnowledgeRoot() } = {}) {
+export function writeEngineKnowledge(
+  dir,
+  { mode = '2d', brief = '', root = engineKnowledgeRoot(), engineDir = undefined } = {}
+) {
   fs.mkdirSync(dir, { recursive: true });
   const written = [];
   const copy = (from, to) => {
@@ -293,7 +297,7 @@ export function writeEngineKnowledge(dir, { mode = '2d', brief = '', root = engi
     written.push(path.relative(dir, to).split(path.sep).join('/'));
     return true;
   };
-  copy(engineGuidePath(mode), path.join(dir, 'llms.txt'));
+  copy(engineGuidePath(mode, engineDir), path.join(dir, 'llms.txt'));
   const docs = root
     ? ENGINE_DOCS[mode === '3d' ? '3d' : '2d'].filter(name =>
         copy(path.join(root, 'knowledge-base', 'en', 'docs', name), path.join(dir, 'docs', name))
@@ -337,8 +341,8 @@ export function writeEngineKnowledge(dir, { mode = '2d', brief = '', root = engi
  * The engine as a part of a prompt for a model without file tools: the llms.txt, then the recipe closest to the
  * description and the cards it says to read first, within `budget` characters.
  */
-export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 60000 } = {}) {
-  const guideFile = engineGuidePath(mode);
+export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 60000, engineDir = undefined } = {}) {
+  const guideFile = engineGuidePath(mode, engineDir);
   const guide = guideFile ? fs.readFileSync(guideFile, 'utf8').trim() : '';
   const parts = [];
   if (guide) {

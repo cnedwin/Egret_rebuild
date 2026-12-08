@@ -5,6 +5,7 @@ import path from 'node:path';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+import { engineSourcesFromEnvironment } from '../server/engine-versions.mjs';
 
 const distIndex = path.join(ROOT_DIR, 'dist', 'index.html');
 if (!fs.existsSync(distIndex)) {
@@ -18,7 +19,9 @@ const noOpen = args.includes('--no-open');
 const portArg = args.find(a => a.startsWith('--port='));
 const port = portArg ? Number(portArg.split('=')[1]) : Number(process.env.PORT || 4777);
 
-const app = await createWingServer({ port });
+// The engine's releases are read from npm, and from GitHub when npm cannot be reached (`EGRET_WING_ENGINE_OFFLINE=1`
+// reads neither).
+const app = await createWingServer({ port, engineSources: engineSourcesFromEnvironment() });
 console.log(`\n========================================================`);
 console.log(`🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏工作台已就绪`);
 console.log(`   本机浏览器打开: ${app.url}`);

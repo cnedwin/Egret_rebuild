@@ -60,6 +60,8 @@ Wing/
 │   ├── studio-pictures.mjs       # 发给 Agent 的图片先缩成小 JPEG（jpeg-encoder.mjs）
 │   ├── skeletons/                # 新游戏起步用的骨架，每类游戏一个
 │   ├── engine-knowledge.mjs      # 交给 AI 阅读的引擎文档、指南卡片和示例游戏
+│   ├── engine-versions.mjs       # 每个游戏的引擎版本：可选的发布版，下载、校验与缓存
+│   ├── engine-packer.mjs         # 把发布版的软件包打包成 Wing 提供的 2D、3D 文件（esbuild）
 │   ├── gameplay-genes.mjs        # 玩法基因：按适合的游戏类型分类的机制，作为建议提供给创作者
 │   ├── playtest.mjs              # 在无界面的 Edge 或 Chrome 中试玩游戏并截图
 │   ├── graphics-info.mjs         # 浏览器的版本、WebGL 渲染器和 WebGPU，在图形层拒绝启动游戏时报告
@@ -77,6 +79,7 @@ Wing/
 │   ├── App.tsx                   # React 剧场主界面（舞台、副导演台、导播台、项目主页、桌面中心）
 │   ├── ReleasePanel.tsx          # 发布面板里的商店介绍、版本号、图标和平台编号
 │   ├── BuildQueue.tsx            # 跨项目的构建队列，以及构建结束或停滞时的提醒
+│   ├── EngineVersionPicker.tsx   # 项目切换框旁的引擎菜单
 │   ├── main.tsx                  # 前端挂载入口
 │   └── styles.css                # 遵循《白鹭引擎 7 视觉规范 v1.0》的深/浅双主题样式表
 ├── public/
@@ -85,7 +88,7 @@ Wing/
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
 ├── games/                        # 5 款只读保护的官方 2D/3D/竖屏标杆样板工程
-├── vendor/egret2d/               # Egret Engine 7.0.6 运行时、类型声明与 llms.txt
+├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.0.6 及其后的修复）：引擎文件、类型声明与 llms.txt
 ├── desktop/
 │   ├── win32/                    # 原生 Win64 启动器 (EgretWingLauncher.cs) 与安装器 (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 跨平台桌面壳（支持 Windows NSIS & macOS Universal .dmg）
@@ -125,6 +128,7 @@ Wing/
 | | `POST /api/workspace/opened` | 记住最后打开的项目 |
 | 回收站 | `POST /api/projects/:id/delete`、`GET /api/trash`、`POST /api/trash/:entry/restore`、`purge` | 把项目移入回收站、恢复或彻底删除 |
 | 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`POST /api/builds/:id/resume`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；让暂停的构建继续，或接管没做完的新游戏构建；这个主目录的全部构建列表 |
+| 引擎版本 | `GET /api/engines?project=:id`、`POST /api/projects/:id/engine` | 游戏可用的发布版与它自己的选择；选择一个发布版或 Wing 自带引擎 |
 | 体检 | `GET /api/projects/:id/health`、`POST /api/projects/:id/health/check`、`GET /api/health-summary` | 游戏的上线准备、搭建步骤、最近的试玩与评审、商店与玩家数据；项目主页的摘要 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 分步创作 | `POST /api/guided`、`GET`/`DELETE /api/guided/:id`、`POST /api/guided/:id/generate`、`upload`、`pick`、`build`、`GET /api/guided/:id/files/:name` | 一步步确定新游戏的设定，再写出游戏 |
@@ -153,11 +157,25 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { DisplayObject, PlayGame } from '@egret/2d';
 ```
 
-- `types/egret/` 存放引擎自己的类型声明，复制自 Wing 所用的 `egret2d` 和 `egret3d` 发行包。Wing 让它们始终与该版本引擎一致，不把它们列为项目文件；导出源码 ZIP 时会一并带上。
+- `types/egret/` 存放引擎自己的类型声明，复制自游戏所用引擎的 `egret2d` 和 `egret3d` 文件（见[游戏的引擎版本](#游戏的引擎版本)）。Wing 让它们始终与该版本引擎一致，不把它们列为项目文件；导出源码 ZIP 时会一并带上。
 - `types/egret7-wing.d.ts` 声明 Wing 运行时：`wingPlay`、`wingPlay3d` 和 `WingContext`，类型基于引擎的 `PlayGame`、`Play3DGame`、`DisplayObject` 和 `Graphics`。`tsconfig.json` 把 `@egret/wing/runtime`、`@egret/2d` 和 `@egret/3d` 映射到这些文件，所以 `tsc --noEmit` 检查的就是项目实际运行的那个引擎。
-- 在舞台上，Wing 从 `/runtime/wing-sdk.mjs` 加载 `@egret/wing/runtime`，从自带的引擎副本加载从 `@egret/2d` 或 `@egret/3d` 导入的值。仍然导入 `/runtime/wing-sdk.mjs` 的项目照常可用。
+- 在舞台上，Wing 从 `/runtime/wing-sdk.mjs` 加载 `@egret/wing/runtime`，从游戏所用的引擎加载从 `@egret/2d` 或 `@egret/3d` 导入的值。仍然导入 `/runtime/wing-sdk.mjs` 的项目照常可用。
 - Wing 运行时沿用引擎的约定：颜色是数字 `0xRRGGBB`，时长以秒计。`onTune` 和 `onTable` 返回结束订阅的函数，并接受 `{ signal }`，与引擎的订阅一致。
 - 旧版 Wing 创建的项目会在下次打开时补上这些文件；如果它的 `types/egret7-wing.d.ts` 或 `tsconfig.json` 被改过，则保持原样。`EgretGraphics`、`EgretDisplayObject` 和 `EgretGameHandle` 作为已弃用的名称保留，分别对应 `Graphics`、`DisplayObject` 和 `PlayGame`。
+
+### 游戏的引擎版本
+
+每个游戏使用自己的引擎版本，在工作台项目切换框旁的引擎菜单里选择。菜单列出白鹭引擎最新的五个发布版（新版在前）和 Wing 自带的引擎。更换只影响这一个游戏。
+
+- **选择。** `wing.project.json` 里的 `engine` 是一个发布版，例如 `"7.0.7"`，或者 `"builtin"`，即 `vendor/` 里 Wing 自带的引擎。没有这一项的游戏使用这台 Wing 已准备好的最新兼容发布版；在有这样的版本之前使用 Wing 自带引擎。打开引擎菜单时，如果有更新的兼容发布版，Wing 开始下载它。游戏的副本保留原来的选择。为只读模板选择引擎时，Wing 先把它复制到创作者的工作区，和修改模板的其他操作一样。
+- **最低版本。** `server/engine-versions.mjs` 里的 `ENGINE_MINIMUM` 是 Wing 运行时能用的最早发布版，即 7.0.7：`public/runtime/wing-sdk.mjs` 用到 7.0.6 之后才合并的 CSS 字体列表与 `game.fontFamily`、`afterFrame`、模态界面下让位的触屏按键、3D 游戏重开时清理场景和音乐修复。更早的发布版以灰色列出并写明原因，不能选择，服务端也拒绝它们。打包之后，发布版还必须提供 Wing 打包的每个入口和 Wing 运行时读取的每个名称（`server/engine-packer.mjs` 里的 `WING_ENGINE_EXPORTS`），否则按缺少的部分判为不兼容。
+- **版本列表。** 读取 npm 仓库里 `@egret/engine` 的文档，只取正式发布版，不取预发布版。连不上 npm 时，读取本仓库在 GitHub 上的发布：标签为 `v<版本>` 且附有引擎 npm 包的发布；其他产品的标签不算引擎发布。列表保存在 `<Wing 主目录>/engines/versions.json`，六小时内不重读；离线时无论多旧都照用。
+- **下载。** 发布版的五个软件包（`@egret/contracts`、`runtime`、`engine`、`project`、`spine`）从 npm 下载，逐个按 npm 的 `dist.integrity` 校验。连不上 npm 时，从 GitHub 发布的 `npm-egret-*.tgz` 文件下载，逐个按 GitHub 给出的 SHA-256 摘要校验，没有摘要时按该发布的 `release.json` 校验；两者都没有列出的文件照常保留并标为未校验，菜单会说明。与记录不符的文件被拒绝，也不会改从别处再取。解包时不运行任何东西：没有生命周期脚本，不接受链接，不接受软件包以外的路径。引擎导入的第三方包（robust-predicates 3.0.3）使用 Wing 自己同一确切版本的副本，没有时从 npm 下载并同样校验。
+- **打包。** `server/engine-packer.mjs` 在独立进程中运行，用 `contracts`、`runtime` 和 `engine` 生成 Wing 提供的文件：`egret2d/` 和 `egret3d/`，各含脚本、模块、类型声明和指南，与 `tools/pack-single-file.mjs --with studio` 生成 Wing 自带引擎的方式一致。软件包按仓库的结构解包（`packages/<名称>/`，并带一个严格模式的 `tsconfig.json`），因此同样的源码打包出的模块文件和类型声明与仓库打包工具逐字节相同；有测试保证两者一致。打包工具是 `esbuild`，作为 Wing 的依赖精确固定为 0.25.12，也就是打包 Wing 自带引擎文件时用的版本；桌面安装包带上它和对应平台的程序。每个文件旁的指南是 Wing 自己的 `llms.txt`：软件包里没有。
+- **缓存。** 每个发布版保存一份，位于 `<Wing 主目录>/engines/<版本>/`：五个软件包、打包出的文件、引擎的许可证和声明、第三方许可证，以及 `engine.json`，记录每个软件包的来源、校验方式和发布版缺少的部分。发布版完整之后才保留：工作在 `.work-` 文件夹里进行，最后移到位。使用该发布版的所有游戏共用这一份。
+- **进度与失败。** 每一步都通知打开的工作台（`engine-progress`）：下载中、校验中、构建中、已就绪，或失败及原因。发布版准备好之后游戏才换用它，舞台随之重新加载；失败时游戏保留原来的引擎。
+- **随选择变化的部分。** 使用发布版的游戏，舞台页面带一个导入映射，把 `/vendor/egret/egret2d.mjs` 和 `egret3d.mjs` 指向 `/engines/<版本>/`，游戏和 Wing 运行时因而加载该发布版；使用 Wing 自带引擎的游戏得到原样的页面。单文件页面、微信和抖音小游戏包以及源码包都带上游戏所用的引擎及其声明。`types/egret/`（因而还有对生成代码的引擎检查）、Agent 任务里写的引擎版本和它阅读的指南也随之变化。游戏的体检页和 `GET /api/engines` 写明所用引擎，回退到 Wing 自带引擎时写明原因。
+- **读取发布版的来源。** `bin/egret-wing.mjs`、`server/index.mjs` 和 Electron 外壳从环境变量读取来源：`EGRET_WING_NPM_REGISTRY` 指定另一个 npm 仓库（镜像），`EGRET_WING_ENGINE_RELEASES` 指定另一个 GitHub 发布地址，`EGRET_WING_ENGINE_OFFLINE=1` 表示不读取任何来源。不带 `engineSources` 创建的服务端（Wing 的测试就是这样创建的）不从网络读取任何东西。测试由本机上的替身 npm 和 GitHub 提供替身发布版（`tests/fixtures/engine-releases.mjs`）。
 
 ## 5. 错误码
 
