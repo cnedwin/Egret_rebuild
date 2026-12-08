@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Publishing to npm waits for the registry to serve the new version",
+    "body": "After publishing a release's packages, tools/publish-registry.mjs reads each package's integrity back from the registry. A version the registry did not serve yet failed the check at once; it is now asked for again every ten seconds for up to five minutes."
+  },
+  "zh": {
+    "title": "发布到 npm 时，等注册表能取到新版本再核对",
+    "body": "tools/publish-registry.mjs 发布完一个版本的各个包后，会从注册表读回每个包的完整性校验值。注册表还没提供新版本时，原先会立刻判为不符；现在每 10 秒再取一次，最多等 5 分钟。"
+  }
+}
