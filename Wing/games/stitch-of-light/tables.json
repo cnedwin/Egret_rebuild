@@ -325,7 +325,7 @@
     "rows": [
       {
         "id": "hero-anvil",
-        "sourceSignature": "461149-1c9ed38d",
+        "sourceSignature": "424037-7724b0ca",
         "style": "weight",
         "width": 99,
         "height": 104,
@@ -562,7 +562,7 @@
       },
       {
         "id": "hero-needle",
-        "sourceSignature": "333906-57e01f17",
+        "sourceSignature": "304127-33186e84",
         "style": "sew",
         "width": 85,
         "height": 104,
@@ -799,7 +799,7 @@
       },
       {
         "id": "hero-reed",
-        "sourceSignature": "280070-32fdc014",
+        "sourceSignature": "261044-21dc6fbe",
         "style": "sweep",
         "width": 86,
         "height": 104,
@@ -1036,7 +1036,7 @@
       },
       {
         "id": "foe-peg",
-        "sourceSignature": "69750-21c7ef20",
+        "sourceSignature": "66548-989cbbc5",
         "style": "sweep",
         "width": 81,
         "height": 76,
@@ -1273,7 +1273,7 @@
       },
       {
         "id": "foe-fold",
-        "sourceSignature": "188125-8b1cba4d",
+        "sourceSignature": "169085-2fbfdcf5",
         "style": "guard",
         "width": 96,
         "height": 93,
@@ -1510,7 +1510,7 @@
       },
       {
         "id": "foe-seed",
-        "sourceSignature": "142866-6cd2d562",
+        "sourceSignature": "137132-ac8c69f8",
         "style": "cast",
         "width": 81,
         "height": 76,
@@ -1747,7 +1747,7 @@
       },
       {
         "id": "foe-shear",
-        "sourceSignature": "82499-8dfd1d55",
+        "sourceSignature": "80546-7ee02218",
         "style": "hound",
         "width": 84,
         "height": 60,

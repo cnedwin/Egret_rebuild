@@ -23,11 +23,17 @@ test('三地图签、工票、复鸣旧画、十枚操作图签与装备蓝图�
 });
 
 // Wing 的隔离副本只分发规则与配置。完整工程中仍逐件读取原画，缺少任何一张都会报错。
-test('随工程分发的原画使用 Wing 可读取的八位非交错 PNG',{
+test('随工程分发的原画使用 Wing 可读取的八位非交错 PNG 或基线 JPEG',{
   skip:existsSync(new URL('../assets/',import.meta.url))?false:'规则副本不含原画目录'
 },()=>{
   for(const slot of slots){
     const data=readFileSync(new URL('../'+slot.file,import.meta.url));
+    // 不透明的大图存成 JPEG：文件头 FF D8 FF，结尾 FF D9。
+    if(slot.file.endsWith('.jpg')){
+      assert.deepEqual([...data.subarray(0,3)],[0xff,0xd8,0xff],slot.id);
+      assert.deepEqual([...data.subarray(-2)],[0xff,0xd9],slot.id);
+      continue;
+    }
     assert.equal(data.readUInt32BE(0),0x89504e47,slot.id);
     if(slot.id==='icon')assert.equal(data.readUInt32BE(16),data.readUInt32BE(20));
     assert.equal(data[24],8,slot.id);

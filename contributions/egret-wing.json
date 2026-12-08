@@ -5674,6 +5674,10 @@
       "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
     },
     {
+      "path": "Wing/games/stitch-of-light/tests/rig-signatures.test.ts",
+      "originRole": "Rule test of the official Egret Wing template A Stitch of Light, written by Claude Code (Anthropic) after its pictures were stored again on 2026-12-08: each jointed puppet's picture matches the byte signature its rig is cut for; Apache-2.0."
+    },
+    {
       "path": "Wing/games/stitch-of-light/tests/ratings.test.ts",
       "originRole": "Official Egret Wing template game A Stitch of Light, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) mounted its finished studio folder after Wing hung at the build's end, made its release check accept the template's file names, and corrected statements of its design to match its code."
     },
