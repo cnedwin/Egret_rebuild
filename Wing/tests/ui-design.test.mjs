@@ -412,6 +412,44 @@ await wingPlay({
  * Where the words of each named part of the view shown last run past their part, or a part past the card: the words
  * as the engine drew them, a switch's words before the switch, and the card on the screen.
  */
+/** How the words of the view part `name` were drawn, and how the game and a canvas of the page measure them. */
+async function measuredAndDrawn(page, name) {
+  return page.evaluate(async name => {
+    const { handle } = globalThis.__views.at(-1);
+    const node = handle.get(name);
+    let words = null;
+    for (let at = 0; at < node.numChildren; at++) {
+      const child = node.getChildAt(at);
+      if (typeof child.text === 'string' && typeof child.size === 'number') words = child;
+    }
+    const g = window.__wingController.runtime.rawGame;
+    const probe = g.text(words.text, { size: words.size, bold: true });
+    const atMade = probe.width;
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const later = probe.width;
+    g.remove?.(probe);
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `normal 700 ${words.size}px ${g.fontFamily}`;
+    const listFont = pen.font;
+    const listWidth = pen.measureText(words.text).width;
+    pen.font = `normal 700 ${words.size}px sans-serif`;
+    const sansWidth = pen.measureText(words.text).width;
+    return {
+      text: words.text,
+      size: words.size,
+      drawn: words.width,
+      atMade,
+      later,
+      family: g.fontFamily,
+      listFont,
+      listWidth,
+      sansWidth,
+      density: [g.uiScale, devicePixelRatio],
+      platform: navigator.userAgent
+    };
+  }, name);
+}
+
 async function overflowsOf(page) {
   return page.evaluate(async () => {
     const { view, handle } = globalThis.__views.at(-1);
@@ -521,7 +559,9 @@ test("Wing's settings, credits and pause menu fit their words in English on a na
   await page.waitForTimeout(200);
   await page.evaluate(() => window.__wingController.wing.pause.open());
   const pause = await overflowsOf(page);
-  assert.deepEqual(pause.found, [], JSON.stringify(pause));
+  // Words that overflow say how they were measured and drawn, as a face Linux falls back to may differ from Windows'.
+  const how = pause.found.length ? await measuredAndDrawn(page, pause.found[0].split(' ')[0]) : null;
+  assert.deepEqual(pause.found, [], JSON.stringify({ pause, how }));
   assert.ok(pause.names.includes('item0') && !pause.names.includes('title'), JSON.stringify(pause));
   assert.deepEqual(errors, []);
 });
