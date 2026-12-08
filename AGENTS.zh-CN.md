@@ -179,7 +179,7 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 <!-- M15-NATIVE-RECOVERY-POLICY-BEGIN -->
 ## 资源恢复原生观察边界
 
-可选的固定 `tools/verify-resource-recovery.mjs` 采集器在隔离的前台浏览器 context 中使用真实已构建公开 SDK 入口。七个用例覆盖两个持续资源／恢复场景、手动借用设备恢复，以及四个真实失效／关闭或恢复／关闭竞争。保留既定计划、独立参考像素、原始读回与截图字节、源码身份、实际原生完成与清理证据。不支持的能力和未解决的观察保持未执行或不完整。逻辑计数、原生调用已发出、像素匹配、计时与物理内存分别取证。用例使用 `createSharedWebGL2Host` 与 `createSharedWebGPUHost`，并采用目录的 32 MiB READY 上限；B1 三角形已随 scene3d 移除，World3D 不属于本套件。
+可选的固定 `tools/verify-resource-recovery.mjs` 采集器以 headless 模式启动浏览器，不加额外参数，在隔离的浏览器 context 中使用真实已构建公开 SDK 入口，页面始终保持可见并获得焦点。仅当浏览器报告其 GPU 进程运行在硬件 GPU 上时才运行。七个用例覆盖两个持续资源／恢复场景、手动借用设备恢复，以及四个真实失效／关闭或恢复／关闭竞争。保留既定计划、独立参考像素、原始读回与截图字节、源码身份、实际原生完成与清理证据。不支持的能力和未解决的观察保持未执行或不完整。逻辑计数、原生调用已发出、像素匹配、计时与物理内存分别取证。用例使用 `createSharedWebGL2Host` 与 `createSharedWebGPUHost`，并采用目录的 32 MiB READY 上限；B1 三角形已随 scene3d 移除，World3D 不属于本套件。
 
 仅 `tools/shared-rendering/resource-recovery-observations.mjs` 可在这些隔离 context 内、Host 捕获原生方法之前安装以下有限观察：
 

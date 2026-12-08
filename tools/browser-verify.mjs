@@ -4,7 +4,7 @@ import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} fro
 import {spawnSync} from 'node:child_process';import {createRequire} from 'node:module';
 import {fingerprintFile,samePhysicalPath,ownerRelativePath,canonicalTextBytes} from './lib/file-identity.mjs';
 import assert from 'node:assert/strict';
-import {validateRecoveryAccounting} from './shared-rendering/resource-recovery-collector.mjs';
+import {validateRecoveryAccounting,recoveryGpuAcceleration} from './shared-rendering/resource-recovery-collector.mjs';
 import {compareRecoveryPixels,screenshotRGBA} from './shared-rendering/resource-recovery-oracle.mjs';
 import {MATRIX as matrix,MINIMUMS,NODE_RULE,isAllowedNode,isAllowedPlaywright,checkPlaywrightPackages} from './lib/tool-versions.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -183,7 +183,8 @@ function resourceRecoveryCompletion(output){
  const receipt=JSON.parse(read('report.json')),index=JSON.parse(read('artifacts.json'));
  need(receipt.schemaVersion===2&&receipt.status==='COMPLETE'&&receipt.acceptanceStatus==='COMPLETE'&&receipt.observedStatus==='COMPLETE','status');
  need(isAllowedNode(receipt.node)&&isAllowedPlaywright(receipt.playwright)&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment');
- assert.deepEqual(receipt.launch,{channel:matrix.channel,headless:false,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1});
+ assert.deepEqual(receipt.launch,{channel:matrix.channel,headless:true,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1});
+ assert.deepEqual(receipt.gpuAcceleration,recoveryGpuAcceleration(receipt.nativeSystemInfo));need(receipt.gpuAcceleration.status==='HARDWARE','hardware GPU');
  assert.deepEqual(receipt.cases,recoveryCases);need(Array.isArray(receipt.runs)&&receipt.runs.length===7,'seven runs');assert.deepEqual(receipt.runs.map(row=>row.id),recoveryCases.map(row=>row.id));
  need(empty(receipt.errors)&&empty(receipt.cleanupFailures)&&receipt.browserClosed===true&&receipt.serverClosed===true&&receipt.inputsStable===true&&!receipt.eventOverflow,'outer cleanup');
  need(Array.isArray(receipt.requests)&&receipt.requests.length>0&&receipt.requests.every(row=>row.status===200),'server receipts');need(Number.isSafeInteger(receipt.allJsGzipBytes)&&receipt.allJsGzipBytes>0&&receipt.allJsGzipBytes<=1048576,'gzip budget');

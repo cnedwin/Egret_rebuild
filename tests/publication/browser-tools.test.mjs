@@ -14,7 +14,8 @@ import {
 } from '../../tools/browser-verify.mjs';
 import {
   validateRecoveryAccounting,
-  encodeRecoveryArtifact
+  encodeRecoveryArtifact,
+  recoveryGpuAcceleration
 } from '../../tools/shared-rendering/resource-recovery-collector.mjs';
 import { compareRecoveryPixels } from '../../tools/shared-rendering/resource-recovery-oracle.mjs';
 import {
@@ -790,6 +791,67 @@ function syntheticAccounting(primary) {
     after
   };
 }
+// What SystemInfo.getInfo reports for a browser whose GPU process runs on a hardware adapter.
+function recoverySystemInfo(status = {}, aux = {}) {
+  return {
+    gpu: {
+      featureStatus: { webgl: 'enabled', webgpu: 'enabled', gpu_compositing: 'enabled', ...status },
+      auxAttributes: {
+        glRenderer: 'ANGLE (Explicit synthetic hardware fixture, Direct3D11 vs_5_0 ps_5_0, D3D11)',
+        glImplementationParts: '(gl=egl-angle,angle=d3d11)',
+        ...aux
+      }
+    }
+  };
+}
+test('resource recovery runs only on a browser that reports its hardware GPU process', () => {
+  const hardware = recoveryGpuAcceleration(
+    recoverySystemInfo(
+      {},
+      {
+        glRenderer:
+          'ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)'
+      }
+    )
+  );
+  assert.deepEqual(hardware, {
+    status: 'HARDWARE',
+    glRenderer:
+      'ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)',
+    glImplementationParts: '(gl=egl-angle,angle=d3d11)',
+    webgl: 'enabled',
+    webgpu: 'enabled',
+    gpuCompositing: 'enabled'
+  });
+  for (const [label, info] of [
+    [
+      'SwiftShader',
+      recoverySystemInfo(
+        {},
+        {
+          glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+          glImplementationParts: '(gl=egl-angle,angle=swiftshader)'
+        }
+      )
+    ],
+    [
+      'Basic Render Driver',
+      recoverySystemInfo(
+        {},
+        { glRenderer: 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)' }
+      )
+    ],
+    ['WARP', recoverySystemInfo({}, { glImplementationParts: '(gl=egl-angle,angle=d3d11-warp)' })],
+    ['software WebGPU', recoverySystemInfo({ webgpu: 'unavailable_software' })],
+    ['software WebGL', recoverySystemInfo({ webgl: 'enabled_readback' })],
+    ['software compositing', recoverySystemInfo({ gpu_compositing: 'disabled_software' })],
+    ['no renderer', recoverySystemInfo({}, { glRenderer: undefined })],
+    ['no implementation', recoverySystemInfo({}, { glImplementationParts: undefined })],
+    ['no GPU record', {}],
+    ['no system information', undefined]
+  ])
+    assert.equal(recoveryGpuAcceleration(info).status, 'NOT-HARDWARE', label);
+});
 function recoveryCompletionFixture(dir) {
   const pins = new Map(),
     put = (name, value) => {
@@ -811,11 +873,13 @@ function recoveryCompletionFixture(dir) {
     browser: 'explicit-synthetic-protocol-fixture',
     launch: {
       channel: 'msedge',
-      headless: false,
+      headless: true,
       additionalFlags: [],
       viewport: { width: 256, height: 256 },
       deviceScaleFactor: 1
     },
+    nativeSystemInfo: recoverySystemInfo(),
+    gpuAcceleration: recoveryGpuAcceleration(recoverySystemInfo()),
     cases: recoveryDefs,
     inputs: put('input-closure.json', {
       structuralFixture: true,
@@ -1078,6 +1142,18 @@ test('resource recovery completion rejects false accounting, incomplete schedule
     refuse('no recorded Playwright', s => delete s.report.playwright);
     refuse('not accepted', s => (s.report.acceptanceStatus = 'OPEN'));
     refuse('missing seventh case', s => s.report.cases.pop());
+    refuse('headed launch', s => (s.report.launch.headless = false));
+    refuse('extra launch flag', s => s.report.launch.additionalFlags.push('--use-angle=swiftshader'));
+    refuse('software renderer', s => {
+      s.report.nativeSystemInfo.gpu.auxAttributes.glRenderer =
+        'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)';
+      s.report.gpuAcceleration = recoveryGpuAcceleration(s.report.nativeSystemInfo);
+    });
+    refuse(
+      'GPU record not read from the browser',
+      s => (s.report.nativeSystemInfo.gpu.featureStatus.webgpu = 'disabled_off')
+    );
+    refuse('no browser system information', s => delete s.report.nativeSystemInfo);
     refuse('duplicate case identity', s => (s.report.runs[1].id = s.report.runs[0].id));
     refuse('outer browser not closed', s => (s.report.browserClosed = false));
     refuse('unstable source inputs', s => (s.report.inputsStable = false));
