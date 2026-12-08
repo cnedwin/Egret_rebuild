@@ -6,7 +6,7 @@ import { sfx } from '../sound.ts';
 import { state } from '../state.ts';
 import { evaluateVerse, patternStats } from '../verse.ts';
 import { text } from '../words.ts';
-import { cardOf, gold, hair, ink, localized, pale, paper, paragraph, plate, slip, teal, words } from './desk-art.ts';
+import { cardOf, gold, hair, ink, localized, pale, paper, paragraph, plate, slip, squeeze, teal, words } from './desk-art.ts';
 import { paperBacking } from './desk-paper.ts';
 import { showSealIndex } from './seal-book.ts';
 
@@ -68,7 +68,7 @@ class PatternFolio {
   fit(layer:Sprite,label:string,x:number,y:number,maxWidth:number,size:number,color=ink,
     align:'left'|'center'|'right'='left',strong=false){
     const field=words(this.game,layer,label,x,y,size,color,align,strong);
-    field.scaleX=Math.min(1,maxWidth/Math.max(1,field.width));
+    squeeze(field,label,maxWidth,size,strong);
     return field;
   }
   exampleRack(pane:Sprite,ids:readonly string[],y:number,edits:Record<string,string>={}){

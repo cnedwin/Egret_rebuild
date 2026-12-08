@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beginRun, chooseHand, discardSelected, moveCard, moveSeal, restore, submitSelected, toggleCard } from '../src/rules.ts';
+import { beginRun, chooseHand, discardSelected, isRestorable, moveCard, moveSeal, restore, submitSelected, toggleCard } from '../src/rules.ts';
 import { state, report } from '../src/state.ts';
 import { data } from '../src/data.ts';
 import { loadTestTables } from './catalog.ts';
@@ -91,6 +91,23 @@ test('rehydrating preserves selection, order, resources and an already awarded b
   assert.equal(restore(completed),false);
   assert.equal(restore({hands:[[],[]]}),false);
   assert.equal(report().lastInscriptionId,'v01');
+});
+
+test('a save written for other tables is refused before the title reads it, and the check changes nothing', () => {
+  beginRun(41);
+  toggleCard(state.hand[0]);
+  const saved = JSON.parse(JSON.stringify(state));
+  assert.ok(isRestorable(saved));
+  beginRun(42);
+  const current = JSON.parse(JSON.stringify(state));
+  // A clone with fewer seats, a renamed slip and a save that is no run at all.
+  const beyond = {...saved, encounterIndex: data.encounters.length};
+  const renamed = {...saved, hand: saved.hand.map((id: string, i: number) => i ? id : 'retired-slip')};
+  for (const snapshot of [beyond, renamed, {phase: 'table', hand: null}, null, 'auto']) {
+    assert.equal(isRestorable(snapshot), false);
+    assert.equal(restore(snapshot), false);
+  }
+  assert.deepEqual(state, current);
 });
 
 test('the opening receipt pays six on all twelve public seeds', () => {

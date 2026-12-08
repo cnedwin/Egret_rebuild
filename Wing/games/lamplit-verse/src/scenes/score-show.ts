@@ -8,6 +8,7 @@ import type { Bill, ScoreStep } from '../state.ts';
 import { scoreRecital, type RecitalBeat } from '../recital.ts';
 import { scoreTone, sfx } from '../sound.ts';
 import { text as phrase } from '../words.ts';
+import { folioStrip } from './chapter-paper.ts';
 
 export interface ScoreAnchor { id: string; x: number; y: number; node?: DisplayObject }
 export interface ScoreShowOptions {
@@ -25,6 +26,9 @@ export interface ScoreShowOptions {
 export interface ScoreShow { update(seconds: number): void; dispose(): void }
 
 const colors = { ink: 0x142322, paper: 0xffe4ac, gold: 0xf9bd66, fire: 0xf07535, red: 0xac3327 };
+/** The rim of the inkstone on the desk top (the `table-desk` picture's top right, beside *Forms*): the ink bloom
+ * spreads from here. */
+const inkstone = { x: 431, y: 352 };
 const frames = Object.fromEntries(Array.from('0123456789+×=', (ch, i) =>
   [ch, { x: i * 48, y: 0, w: 48, h: 68, offX: 0, offY: 0, sourceW: 48, sourceH: 68 }]));
 const scoreFont = parseBitmapFont({ file: 'score-glyphs.png', frames });
@@ -62,7 +66,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     }
     g.endFill();
   }, root);
-  inkMask.x = 65; inkMask.y = 369;
+  inkMask.x = inkstone.x; inkMask.y = inkstone.y;
   wash.mask = inkMask;
   let maskBitmap: Bitmap | undefined;
   let bigText: BitmapText | undefined;
@@ -196,7 +200,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     wash.visible = true;
     wash.alpha = calm() ? .32 : .78;
     status.text = phrase(wing, 'recital_ink');
-    burst('ink', 65, 369, 13);
+    burst('ink', inkstone.x, inkstone.y, 13);
     sfx(game, 'bloom');
   }
 
@@ -291,7 +295,8 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
         .lineTo(180, 248).lineTo(88, 250).lineTo(42, 248).endFill();
       g.lineStyle(1, 0xad6b3a, .55).moveTo(51, 245).lineTo(401, 244);
     }, poem);
-    wing.slot2d('folio', { x: 225, y: 230, width: 368, height: 39, layer: paper, fallbackDraw: () => {} });
+    // The folio as a nine-slice, so its corners keep their shape on so thin a strip.
+    folioStrip(game, wing, paper, 225, 230, 368, 39);
     // 英译按词分成两行，避免把七言诗的长译文缩成手机上无法读的小字。
     const words = opts.verse.split(' ');
     let splitAt = 0;
@@ -412,7 +417,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
         if (maskBitmap) {
           wash.mask = null;
           inkMask.visible = false;
-          wash.renderEffect = { alphaMask: maskBitmap, maskRect: { x: 65 - radius, y: 369 - radius, width: 2 * radius, height: 2 * radius } };
+          wash.renderEffect = { alphaMask: maskBitmap, maskRect: { x: inkstone.x - radius, y: inkstone.y - radius, width: 2 * radius, height: 2 * radius } };
         } else {
           inkMask.scaleX = inkMask.scaleY = radius / 43;
         }

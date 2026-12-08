@@ -255,8 +255,17 @@ function completeDeck(piles: unknown[], cards: Set<string>): boolean {
   return inPlay.length === cards.size && new Set(inPlay).size === cards.size;
 }
 
-/** Rehydrate row ids and immutable receipts. Never award, reselect a model line or open another desk on load. */
-export function restore(snapshot: unknown): boolean {
+/** Whether a save holds together against the tables loaded now, without touching the run in progress. The title
+ * reads a save only after this check, so a save written by another edition of the tables cannot break it. */
+export function isRestorable(snapshot: unknown): snapshot is GameState {
+  try {
+    return holdsTogether(snapshot);
+  } catch {
+    return false;
+  }
+}
+
+function holdsTogether(snapshot: unknown): boolean {
   if (!isObject(snapshot)) return false;
   const saved = snapshot as unknown as GameState;
   if (!Number.isFinite(saved.seatSeconds) || saved.seatSeconds < 0) return false;
@@ -302,7 +311,12 @@ export function restore(snapshot: unknown): boolean {
     || !validUpgrades(sample.cardEdits,sample.bookLevels,cards) || !allIds(sample.sealOrder,seals) || !natural(sample.playsLeft) || !natural(sample.discardsLeft)
     || sample.discardBatches.length + sample.discardsLeft !== allowance
     || !validBill(sample.bill,cards,seals) || sample.bill.cardIds[0] !== sample.clueId) return false;
-  if (!validMarket(saved)) return false;
-  Object.assign(state, JSON.parse(JSON.stringify(saved)) as GameState);
+  return validMarket(saved);
+}
+
+/** Rehydrate row ids and immutable receipts. Never award, reselect a model line or open another desk on load. */
+export function restore(snapshot: unknown): boolean {
+  if (!isRestorable(snapshot)) return false;
+  Object.assign(state, JSON.parse(JSON.stringify(snapshot)) as GameState);
   return true;
 }

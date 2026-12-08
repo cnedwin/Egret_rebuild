@@ -161,7 +161,7 @@ class Face {
         old?.release();
       }).catch((error)=>{
         if(this.stopped||error?.name==='AbortError')return;
-        console.debug('Slip render target unavailable',error);
+        // Without a render target the slip keeps its live picture and lettering; no texture is retried.
         this.failed=true;
       }).finally(()=>{this.busy=false;});
     }
@@ -189,7 +189,8 @@ export function cacheFace(game:PlayGame,outer:Sprite,key:string,width:number,hei
     c.faces.set(key,face);
   }
   const view=new FaceView(face);
-  view.scaleX=displayWidth/width;view.scaleY=displayHeight/height;
+  // One scale both ways, so the picture and the lettering keep their shape on a shorter rack or draft slip.
+  view.scaleX=view.scaleY=Math.min(displayWidth/width,displayHeight/height);
   outer.addChild(view);
   face.mount(view);
 }
