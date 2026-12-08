@@ -164,7 +164,7 @@ mixer.master.setVolume(0.8);
 
 ## 上限
 
-同一时间最多有 `maxVoices` 个尚未结束的发声位（默认 32，最多 256）。位置全部占满时，最早的那个既不是循环也不是音乐的发声位让位，并以 `'stolen'` 结束。没有这样的发声位时，新的发声位立刻以 `'limit'` 结束。`maxInstances` 在同一个声音的发声位之间做同样的事，循环也会让位，音乐永远不会。
+同一时间最多有 `maxVoices` 个尚未结束的发声位（默认 32，最多 256）。位置全部占满时，正在淡出的发声位先让位，其中离淡出结束最近的先让，循环或已被停下的音乐也不例外；没有正在淡出的发声位时，由最早的那个既不是循环也不是音乐的发声位让位。让位的发声位以 `'stolen'` 结束。没有这样的发声位时，新的发声位立刻以 `'limit'` 结束。淡出按输出的时钟结束，而输出被锁定或挂起时这个时钟不走：游戏在首次按键之前换曲，或换曲比淡出还快，下一首乐曲仍有位置，音效也不会被挤掉。`maxInstances` 限定同一个声音的发声位数量：最早的让位，循环也会让位，音乐永远不会。
 
 ## 所有权
 
@@ -201,7 +201,7 @@ mixer.master.setVolume(0.8);
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 用一个记录请求的后端验证混音器，以及真实引擎的 scope 拥有一个混音器和一个声音 | Node，[`tests/media/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/audio-mixer.test.mjs) | 37 个用例 |
+| 用一个记录请求的后端验证混音器，以及真实引擎的 scope 拥有一个混音器和一个声音；先锁定、后运行的 300 次换曲，音效不被挤掉，发声位不超上限 | Node，[`tests/media/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/audio-mixer.test.mjs) | 38 个用例 |
 | 用替身页面和替身输出验证 Web Audio 适配器，用于流的页面媒体元素，两个入口的严格 TypeScript 使用方（含十一处被拒绝的误用），以及两个入口的导出 | Node，[`tests/media/browser-audio.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/browser-audio.test.mjs) | 31 个用例 |
 | 把两个模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 314 处改动，309 处被发现。剩下的 5 处不会改变任何可观察的行为：从未开始的发声位没有什么可以静音的；恰好在音量直线的端点读取时，两种写法得到的值相同 |
 | [示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/audio-mixer/README.zh-CN.md)：第一次点击、按键或轻触之前保持锁定；音效叠加在音乐上；同一个声音只占两个发声位；能听出音量和静音的变化；一首音乐让位给下一首；游戏暂停；以流播放的长音乐以渐变接替、被按住、随游戏暂停而停住并渐出停止；等待第一次点击的流；音量保留到下次访问；手机配置 | 无头 Chromium 153 | 10 个场景 |
