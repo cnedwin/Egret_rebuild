@@ -1770,11 +1770,13 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /** Whether a modal view of the game's own is open now. */
   function gameModalOpen() {
+    // A view hidden for a while is still the game's, and has Escape again when it shows.
     for (const view of gameModals) {
       try {
         if (view.visible !== false) return true;
-      } catch {}
-      gameModals.delete(view);
+      } catch {
+        gameModals.delete(view);
+      }
     }
     return false;
   }
