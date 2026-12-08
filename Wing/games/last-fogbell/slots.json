@@ -132,17 +132,17 @@
       "id": "bg-home",
       "kind": "sprite2d",
       "label": "检钟桌",
-      "prompt": "夜班检钟桌的木纹、抽屉与蓝白工票，给背包、工台和署名共用。",
-      "url": "/games-live/last-fogbell/assets/bg-home.png",
-      "file": "assets/bg-home.png"
+      "prompt": "夜班检钟桌的木纹、抽屉与蓝白工票，给藏身处、工台、备航选区和整备物资作底。",
+      "url": "/games-live/last-fogbell/assets/bg-home.jpg",
+      "file": "assets/bg-home.jpg"
     },
     {
       "id": "bg-manifest",
       "kind": "sprite2d",
       "label": "归舱油布",
       "prompt": "深灰油布展开成带扣货单，左边留一枚压扁的潮印。",
-      "url": "/games-live/last-fogbell/assets/bg-manifest.png",
-      "file": "assets/bg-manifest.png"
+      "url": "/games-live/last-fogbell/assets/bg-manifest.jpg",
+      "file": "assets/bg-manifest.jpg"
     },
     {
       "id": "portrait-foldlamp",
@@ -157,8 +157,8 @@
       "kind": "sprite2d",
       "label": "手绘栈桥图",
       "prompt": "栈桥北向手绘图，双环街、一短桥、一条堤脚退路。",
-      "url": "/games-live/last-fogbell/assets/map-quay.png",
-      "file": "assets/map-quay.png"
+      "url": "/games-live/last-fogbell/assets/map-quay.jpg",
+      "file": "assets/map-quay.jpg"
     },
     {
       "id": "icon",
@@ -787,24 +787,24 @@
       "label": "拨针器整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的拨针器侧影，孤立完整，无字。",
-      "url": "/games-live/last-fogbell/assets/weapon-pin.png",
-      "file": "assets/weapon-pin.png"
+      "url": "/games-live/last-fogbell/assets/weapon-pin.jpg",
+      "file": "assets/weapon-pin.jpg"
     },
     {
       "id": "weapon-reed",
       "label": "簧梭枪整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的簧梭枪侧影，孤立完整，无字。",
-      "url": "/games-live/last-fogbell/assets/weapon-reed.png",
-      "file": "assets/weapon-reed.png"
+      "url": "/games-live/last-fogbell/assets/weapon-reed.jpg",
+      "file": "assets/weapon-reed.jpg"
     },
     {
       "id": "weapon-dial",
       "label": "分盘铳整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的分盘铳侧影，孤立完整，无字。",
-      "url": "/games-live/last-fogbell/assets/weapon-dial.png",
-      "file": "assets/weapon-dial.png"
+      "url": "/games-live/last-fogbell/assets/weapon-dial.jpg",
+      "file": "assets/weapon-dial.jpg"
     },
     {
       "id": "enemy-warden",
@@ -1112,8 +1112,8 @@
       "kind": "sprite2d",
       "label": "栈台工票原画",
       "prompt": "雾青与蜜黄色石版印刷的栈台横幅。",
-      "url": "/games-live/last-fogbell/assets/bg-front.png",
-      "file": "assets/bg-front.png"
+      "url": "/games-live/last-fogbell/assets/bg-front.jpg",
+      "file": "assets/bg-front.jpg"
     }
   ]
 }

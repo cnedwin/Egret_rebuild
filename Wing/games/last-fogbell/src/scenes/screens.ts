@@ -7,14 +7,14 @@ import {art,artReady,resetArt} from './paper.ts';
 import {stageCargo,unstageCargo,cargoWeight,stagingDenial} from '../sim/cargo.ts';
 import {manifestLayout} from '../sim/manifest.ts';
 import {captureDemoBeat,demoBlueprint,demoSeed} from '../autoplay.ts';
-import { state } from '../state.ts';
+import { state, createState } from '../state.ts';
 import {content,lootKind} from '../data.ts';
 import { startRun } from '../rules.ts';
 import { checkpoint, resumeSession, titleSave, resumeAt } from '../persistence.ts';
 import { createStreet } from '../street.ts';
 import {playScore} from '../sound.ts';
 import {drawClockBench} from '../clockBench.ts';
-import { type Wing, type Game, group, plate, label, button, line, gold, mint, muted, brass, paper, pic, prepareArt, shade, grid, kilos, clock, seal } from './paper.ts';
+import { type Wing, type Game, group, plate, label, button, line, gold, mint, muted, brass, paper, pic, cargoPic, prepareArt, shade, grid, kilos, clock, seal } from './paper.ts';
 
 function launch(w: Wing) {
   if(state.active)return;
@@ -41,6 +41,11 @@ function header(g:Game,w:Wing,kicker:string,title:string) {
   label(g,w.text(title),32,91,w.ui.tokens.font.display,paper,g.ui,true);
 }
 function comeHome(w:Wing){void w.scenes.goto('home');}
+/** What a blueprint costs, by the names of its materials: 齿片 ×2　回卷簧 ×1 / Brass Teeth ×2 + Coil Spring ×1. */
+function recipe(w:Wing,id:string){
+  const plan=content.upgrades.find(p=>p.id===id);
+  return Object.entries(plan?.cost??{}).map(([kind,n])=>lootKind(kind)[w.language]+' ×'+n).join(w.language==='zh'?'　':' + ');
+}
 
 let releaseMenuModels:(()=>void)|undefined;
 export function registerScreens(w:Wing) {
@@ -58,8 +63,17 @@ export function registerScreens(w:Wing) {
     if(destination)void w.scenes.goto(destination);
     else launch(w);
   }
+  // A save, the self-play's included, is resumed by Continue; a new run starts again from an empty warehouse once asked.
+  async function freshStart(g:Game){
+    if(managed||g.asking)return;
+    const {palette}=w.ui.tokens;
+    if(!await g.confirm(w.text('newRunAsk'),{title:w.text('newRun'),yes:w.text('newRun'),no:w.text('keepRun'),
+      skin:{panel:palette.surface,text:palette.onSurface,button:palette.danger,buttonText:palette.onDanger},noColor:palette.secondary}))return;
+    if(managed||w.scenes.current!=='title')return;
+    Object.assign(state,createState());file=null;depart();
+  }
   w.scenes.register('title',{
-    label:w.text('frontDock'),pause:false,
+    label:w.text('gameName'),pause:false,
     front:{y:frontRowY,get resume(){return file?depart:undefined;}},
     setup(g){
       disposeFront();managed=false;frontClock=0;walked=0;g.timeScale=1;
@@ -80,11 +94,12 @@ export function registerScreens(w:Wing) {
       if(!file){
         label(g,w.text('lampTip'),35,350,18,muted);
         button(g,w,'depart',800,462,246,depart,'primary');
-      }
+      }else button(g,w,'newRun',125,352,182,()=>void freshStart(g),'text');
       playScore(g,w,'front');
       frontWall=performance.now();
     },
     update(dt,g){
+      if(g.asking)return;
       const now=performance.now();
       const advance=w.autoplay?(document.hidden?0:Math.max(0,Math.min(.5,(now-frontWall)/1000))):dt;
       frontWall=now;frontClock+=advance;
@@ -152,7 +167,7 @@ export function registerScreens(w:Wing) {
       const paid=receipt?.paidItems??[];
       const fee=paid.length?content.loot.find(row=>row.id===paid[0].kind):undefined;
       if(fee)label(g,w.text('farePaid',{name:fee[w.language],n:paid.length}),36,399,18,gold);
-      else if(state.benchReceipt)label(g,w.text('benchReceipt'),36,399,18,gold);
+      else if(state.benchReceipt)label(g,w.text('benchReceipt',{items:recipe(w,'bench1')}),36,399,18,gold);
       else if(won)label(g,w.text('leftBehind',{n:state.crates.filter(c=>c.opened&&!c.carrierId).reduce((n,c)=>n+c.items.length,0)}),36,399,18,muted);
       plate(g,445,61,479,338,0x12282c,.96);
       label(g,w.text(won?'manifest':'lossManifest'),469,80,22,gold);
@@ -164,7 +179,7 @@ export function registerScreens(w:Wing) {
           const x=471+it.col*manifest.cell,y=139+it.row*manifest.cell;
           plate(g,x,y,it.w*manifest.cell-4,it.h*manifest.cell-4,0x845c4d,.86,shadow);
           const size=Math.min(73,it.w*manifest.cell-6,it.h*manifest.cell-6);
-          void pic(g,art(w,lootKind(it.kind).cardArt),x+it.w*manifest.cell/2,y+it.h*manifest.cell/2,size,size,shadow);
+          void cargoPic(g,w,it,x+it.w*manifest.cell/2,y+it.h*manifest.cell/2,size,shadow);
         }
       }
       plate(g,770,139,67,64,0x3d3e2c);line(g,770,139,67,g.ui,gold);
@@ -283,7 +298,7 @@ export function registerScreens(w:Wing) {
       const main=rooms.find(room=>room.id===target)!;
       button(g,w,main.name,810,462,232,()=>void w.scenes.goto(main.id),'primary');
       rooms.filter(room=>room!==main).forEach((room,i)=>button(g,w,room.name,128+i*209,460,196,()=>void w.scenes.goto(room.id),room.id==='finale'?'text':'secondary'));
-      button(g,w,'frontDock',555,462,145,()=>void w.scenes.goto('title'),'text');
+      button(g,w,'toDock',555,462,145,()=>void w.scenes.goto('title'),'text');
       homeActions=[...rooms.filter(room=>room!==main).map((room,i)=>({id:room.id,x:128+i*209,width:196})),
         {id:'title',x:555,width:145},{id:main.id,x:810,width:232}];
       homeIndex=homeActions.length-1;
@@ -342,7 +357,7 @@ export function registerScreens(w:Wing) {
           grid(g,520,190,50,list,gear.cols,gear.rows);
           for(const obj of state.loadout){const x=521+obj.col*50,y=191+obj.row*50;
             plate(g,x,y,obj.w*50-5,obj.h*50-5,0x435a50,1,list);
-            void pic(g,art(w,lootKind(obj.kind).cardArt),x+obj.w*25,y+obj.h*25,Math.min(75,obj.w*45),Math.min(75,obj.h*45),list);
+            void cargoPic(g,w,obj,x+obj.w*25,y+obj.h*25,Math.min(75,Math.max(obj.w,obj.h)*45,Math.min(obj.w,obj.h)*50-6),list);
           }
         };
         changeSupply=dir=>{supplyIndex=(supplyIndex+dir+stock.length)%stock.length;refreshSupplies();};
@@ -354,7 +369,7 @@ export function registerScreens(w:Wing) {
         label(g,w.text('emptyWarehouse'),36,207,21,paper);
       }
       button(g,w,'depart',808,461,232,()=>launch(w),'primary');
-      button(g,w,'fitGear',156,461,228,()=>void w.scenes.goto('prepare'));beginVisit(220);
+      button(g,w,'prepare',156,461,228,()=>void w.scenes.goto('prepare'));beginVisit(220);
     },update(_dt,g){
       if(g.keys.pressed('left','pad:left'))changeSupply(-1);
       if(g.keys.pressed('right','pad:right'))changeSupply(1);
@@ -411,7 +426,7 @@ export function registerScreens(w:Wing) {
       label(g,w.text(ready?'heartReady':'clockPlan'),35,191,21,gold);
       label(g,w.text(ready?'fitOneHeart':'clockNote'),35,231,18,paper);
       plate(g,36,297,290,114,brass,.70);
-      void pic(g,art(w,'bg-ending'),181,354,286,110);
+      void pic(g,art(w,'bg-ending'),181,354,286,110,g.ui,'cover');
       if(ready)void pic(g,art(w,lootKind('heart').cardArt),385,349,84,84);
     }
     clockAction=()=>{

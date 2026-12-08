@@ -51,7 +51,7 @@ test('每次末钟指向当班渡口，换班解除，下一班重新从原地�
   }
 });
 
-test('灯照铜犬会显示它的实体，秤棚拦住光线便失去标记',()=>{
+test('灯照听盏犬会显示它的实体，秤棚拦住光线便失去标记',()=>{
   const s=game(),dog=s.guards.find(g=>g.kind==='cup')!;
   s.guards=[dog];s.autoFire=false;
   Object.assign(s.player,{x:-17,z:-5});Object.assign(dog,{x:-17,z:4});

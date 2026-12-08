@@ -3,7 +3,7 @@
   "subtitle": "钟响之前，把一包失物带回家。",
   "controls": "WASD／方向键或左杆移动，鼠标指地或右杆独立瞄准。左键、J、RT 或触屏击发，V／RB 切射击模式，空格／B 翻滚，C／左杆按下蹲行，R／X 装填，E／A 交互。Tab 看背包，M 看班表。",
   "genre": "action-3d",
-  "summary": "刻潮栈桥首晚可用键鼠、手柄或双摇杆出勤。循眼灯辨位，蹲行、贴墙翻滚和装填，搜柜投保，赶在末钟后登上吊舱，把货单送回藏身处。 栈桥的封存柜、长件转向、地面遗落与跨局备货现已开放。",
+  "summary": "提灯搜过三座雾城，在末钟最后四秒登舱，把母摆带回家。",
   "genes": [
     {
       "id": "day-weather",
@@ -131,15 +131,15 @@
       "id": "bg-home",
       "kind": "sprite2d",
       "label": "检钟桌",
-      "prompt": "夜班检钟桌的木纹、抽屉与蓝白工票，给背包、工台和署名共用。",
-      "file": "assets/bg-home.png"
+      "prompt": "夜班检钟桌的木纹、抽屉与蓝白工票，给藏身处、工台、备航选区和整备物资作底。",
+      "file": "assets/bg-home.jpg"
     },
     {
       "id": "bg-manifest",
       "kind": "sprite2d",
       "label": "归舱油布",
       "prompt": "深灰油布展开成带扣货单，左边留一枚压扁的潮印。",
-      "file": "assets/bg-manifest.png"
+      "file": "assets/bg-manifest.jpg"
     },
     {
       "id": "portrait-foldlamp",
@@ -153,7 +153,7 @@
       "kind": "sprite2d",
       "label": "手绘栈桥图",
       "prompt": "栈桥北向手绘图，双环街、一短桥、一条堤脚退路。",
-      "file": "assets/map-quay.png"
+      "file": "assets/map-quay.jpg"
     },
     {
       "id": "icon",
@@ -712,21 +712,21 @@
       "label": "拨针器整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的拨针器侧影，孤立完整，无字。",
-      "file": "assets/weapon-pin.png"
+      "file": "assets/weapon-pin.jpg"
     },
     {
       "id": "weapon-reed",
       "label": "簧梭枪整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的簧梭枪侧影，孤立完整，无字。",
-      "file": "assets/weapon-reed.png"
+      "file": "assets/weapon-reed.jpg"
     },
     {
       "id": "weapon-dial",
       "label": "分盘铳整备图",
       "kind": "sprite2d",
       "prompt": "墨绿工票上黄铜雕版绘制的分盘铳侧影，孤立完整，无字。",
-      "file": "assets/weapon-dial.png"
+      "file": "assets/weapon-dial.jpg"
     },
     {
       "id": "enemy-warden",
@@ -997,7 +997,7 @@
       "id": "bg-front",
       "kind": "sprite2d",
       "label": "栈台工票原画",
-      "file": "assets/bg-front.png",
+      "file": "assets/bg-front.jpg",
       "prompt": "雾青与蜜黄色石版印刷的栈台横幅。"
     }
   ]

@@ -52,7 +52,8 @@ const shaft=defineModel('clock-rod',m=>{
 export function drawClockBench(game:Play3DGame,wing:WingContext<Play3DGame>){
   game.follow();
   game.look({background:0x10282b,sky:0xc2d0b3,ground:0x65786d,light:.65,sun:0xffdc99,sunIntensity:1.04,sunFrom:[-4,6,5],fog:.019});
-  worldLook(game,{exposure:1.1,bloom:.19,occlusion:game.app.quality==='low'?0:.19,vignette:.16});
+  // The whole look is set here: the street's contrast left on would crush this darker room to black and green.
+  worldLook(game,{exposure:1.1,bloom:.19,occlusion:game.app.quality==='low'?0:.19,vignette:.16,contrast:1,saturation:1});
   game.camera.fov=36;game.camera.x=-1.58;game.camera.y=3.55;game.camera.z=7.6;
   game.camera.lookAt(-1.72,1.91,0);
   const [width,height,depth]=clockBench.size;

@@ -17,7 +17,7 @@ async function readCatalog(): Promise<Catalog> {
   const url = new URL('../../boot.json', import.meta.url);
   if (query.has('rev')) url.searchParams.set('rev', query.get('rev')!);
   const response = await fetch(url);
-  if (!response.ok) throw new Error('无法读取雾城班表');
+  if (!response.ok) throw new Error('无法读取雾城班表 · Could not read the fog city timetable');
   return response.json();
 }
 export const catalog = await readCatalog();

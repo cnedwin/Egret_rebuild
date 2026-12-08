@@ -37,6 +37,11 @@ export function containerKind(id: string) {
   return content.containers.find(entry => entry.id === id)!;
 }
 
+/** The picture a slot ships with: the opaque families (backgrounds, maps, blueprints and gun plates) are JPEGs. */
+export function packagedArt(id:string) {
+  return 'assets/'+id+(/^(?:bg|map|upgrade|weapon)-/.test(id)?'.jpg':'.png');
+}
+
 export function enemyKind(id:string) {
   return content.enemies.find(row=>row.id===id) ?? content.enemies[0];
 }

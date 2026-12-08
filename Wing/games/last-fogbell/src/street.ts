@@ -381,7 +381,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     if(e.type==='enemyshot')game.burst(e.x,1.8,e.z,{color:0xffa75c,count:5,speed:2,gravity:4,life:.14,size:.055});
     if(e.type==='call')game.burst(e.x,1.6,e.z,{color:0xe4b852,count:4,speed:1.4,gravity:1,life:.30,size:.075});
     if(e.type==='fall'&&e.id)fall(e.id);
-    if(e.type==='pulse'){if(!game.reducedMotion&&Math.hypot(e.x-state.player.x,e.z-state.player.z)<10)game.shake(.13,.18);}
+    if(e.type==='pulse'&&!game.reducedMotion){const d=Math.hypot(e.x-state.player.x,e.z-state.player.z),keeper=state.guards.find(g=>g.id===e.id);if(d<10)game.shake(.13,.18);if(keeper&&d<=enemyKind(keeper.kind).pulseRange)game.hitStop(.045);}
     if(e.type==='tell'&&e.id){clearSector(e.id);const actor=guardBodies.get(e.id);if(actor)wing.act(actor,'attack');}
     if(e.type==='hurt'){wing.act(player,'hit');game.flash(0xa13f31,.085);if(!game.reducedMotion)game.shake(feel('hurtShake'),.17);}
     if(e.type==='roll')wing.act(player,'jump');
