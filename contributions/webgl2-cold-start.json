@@ -8,6 +8,10 @@
     {
       "path": "verification/devices/webgl2-cold-start-20261208.json",
       "originRole": "First-party sanitized projection of actual Edge measurements of the shared WebGL2 Host cold start before and after the sampled-stage change, with the shared-webgpu and resource-recovery gate receipts and their retained failures; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/webgl2-cold-start-quiet-20261208.json",
+      "originRole": "First-party sanitized projection of an actual Edge resource-recovery gate run on the WebGL2 cold-start change, made on a computer without other build or test work, with its load samples; AI-assisted; Apache-2.0."
     }
   ],
   "documents": []
