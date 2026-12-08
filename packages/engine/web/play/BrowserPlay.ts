@@ -17,7 +17,7 @@ import type { ScreenPin } from '../screen.js';
 import { createBrowserFrameLoop } from '../loop.js';
 import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from '../game.js';
 import { createPlayWidgets } from './playWidgets.js';
-import { createPlayTexts, PlayText } from './playText.js';
+import { createPlayTexts, PlayText, playFontFamily } from './playText.js';
 import type { PlayTextOptions } from './playText.js';
 import { prefersReducedMotion, watchReducedMotion } from '../platform/BrowserPreferences.js';
 import { createPlayTouch } from './playTouch.js';
@@ -154,6 +154,12 @@ export interface PlayOptions {
   readonly textWorkBudgetMs?: number;
   /** With a text budget, pace new Canvas jobs only while this predicate returns true. */
   readonly textWorkBudgetWhen?: () => boolean;
+  /**
+   * The font of the texts that name none, the game's own buttons, views, hints and questions included: a CSS font
+   * family list, such as `'"Segoe UI", "Microsoft YaHei", sans-serif'`, in which a generic family is the browser's own
+   * face. `'sans-serif'` unless given; `game.fontFamily` changes it.
+   */
+  readonly fontFamily?: string;
   /** Told of what stopped the game. Without it the failure is thrown where the console shows it. */
   readonly onError?: (error: unknown) => void;
   /**
@@ -396,6 +402,11 @@ export interface PlayGame {
   readonly random: Random;
   /** 1 as played; 0.5 is slow motion. */
   timeScale: number;
+  /**
+   * The font of the texts made from now on that name none, as the option `fontFamily` gives it: a CSS font family
+   * list. A text keeps the font it was made with. What is not a list of at most 256 characters is refused.
+   */
+  fontFamily: string;
   /** A new sprite in the world (or in `layer`), with what `draw` draws in it. */
   sprite(draw?: (graphics: Graphics) => void, layer?: Sprite): Sprite;
   /** A filled rectangle whose middle is at (x, y), in the world or in `layer`. */
@@ -406,7 +417,10 @@ export interface PlayGame {
   button(words: string, options: PlayButtonOptions, onTap: () => void): PlayButton;
   /** Puts a sprite in front of the others of its layer. Sprites are otherwise drawn in the order they were made. */
   toFront(node: DisplayObject): void;
-  /** A line of text. It appears a moment after it is made; nothing has to wait for it. */
+  /**
+   * A line of text. Its size is known as soon as it is made, measured in its font; its words appear a moment after,
+   * and nothing has to wait for them.
+   */
   text(text: string | number, options?: PlayTextOptions): PlayText;
   /** Takes a sprite off the stage and ends it. */
   remove(node: DisplayObject): void;
@@ -722,6 +736,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     throw invalid('reducedMotion is true or false');
   const blendSpace = options.blendSpace ?? 'srgb';
   if (blendSpace !== 'linear' && blendSpace !== 'srgb') throw invalid("blendSpace is 'srgb' or 'linear'");
+  let fontFamily = options.fontFamily === undefined ? 'sans-serif' : playFontFamily(options.fontFamily);
   const page = options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document;
   if (page === undefined) throw invalid('play needs a page');
   const win = page.defaultView ?? (globalThis as unknown as Window);
@@ -1726,6 +1741,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   };
   const texts = createPlayTexts({
     browser,
+    page,
+    fontFamily: () => fontFamily,
     density: playDensity,
     scope,
     stage,
@@ -2067,6 +2084,12 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     },
     set timeScale(value: number) {
       if (finite(value) && value >= 0) timeScale = Math.min(value, 8);
+    },
+    get fontFamily() {
+      return fontFamily;
+    },
+    set fontFamily(value: string) {
+      fontFamily = playFontFamily(value);
     },
     sprite(draw, into = world) {
       made('game.sprite');

@@ -209,6 +209,7 @@ try {
     state.value = 125;
     view.refresh();
     const superseded = await rejected(old);
+    // A hidden view's texts keep their words drawn, ready for the frame it is shown again.
     view.hide();
     await frame();
     await frame();
@@ -333,8 +334,8 @@ try {
   assert.equal(report.rapid.superseded, 'AbortError');
   assert.deepEqual(report.lifecycle, {
     superseded: 'AbortError',
-    hidden: 'AbortError',
-    invisible: true,
+    hidden: 'resolved',
+    invisible: false,
     revealed: true,
     disposed: 'AbortError',
     directKept: true,

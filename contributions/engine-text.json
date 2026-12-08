@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/text/cssFontFamilies.ts",
+      "originRole": "First-party family part of a canvas font from a CSS font family list: names quoted, generic families kept as keywords, and the first family alone for a canvas without lists; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/play/verify-text-size.mjs",
+      "originRole": "First-party actual browser regression of play texts: the size of a text as it is made and drawn, font family lists and generic families, a text fitted as it is made, hidden texts shown on their first frame, the budget of hidden texts and a text taken off the stage; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -8,6 +8,7 @@ import type { PlayView, PlayViewBinding, PlayViewOptions } from './playView.js';
 import type { ViewDescription, ViewPart, ViewSkin } from '../view.js';
 import { keyCap } from './viewParts.js';
 import { planConfirmLayout, prepareConfirmCopy } from './playConfirm.js';
+import { cssFontFamilies } from '../text/cssFontFamilies.js';
 
 /** A valued item in a native, scrollable selection dialog. */
 export interface PlaySelectChoice<T extends string | number = string> {
@@ -122,8 +123,8 @@ export function createPlayDialogs(context: PlayDialogsContext): PlayDialogs {
     confirmMeasure ??= game.canvas.ownerDocument.createElement('canvas').getContext('2d') ?? undefined;
     if (confirmMeasure === undefined)
       throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'confirm requires canvas text measurement' });
-    // Match the normal PlayText rasterizer: one literal sans-serif family and weights 400/700.
-    confirmMeasure.font = `normal ${bold ? 700 : 400} ${size}px "sans-serif"`;
+    // Match the normal PlayText rasterizer: the game's font family and weights 400/700.
+    confirmMeasure.font = `normal ${bold ? 700 : 400} ${size}px ${cssFontFamilies(game.fontFamily)}`;
     return confirmMeasure.measureText(words).width;
   };
   const confirm = (message: string, options: PlayConfirmOptions = {}): Promise<boolean> => {

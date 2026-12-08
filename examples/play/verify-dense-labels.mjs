@@ -242,10 +242,10 @@ export async function verifyDenseLabels(page, backend = 'webgl2') {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     await fixture.evaluate(fixture => fixture.switchSheet(false));
     const latestPrices = await census(false);
-    // The 48 texts shown are drawn on shared pages and hold no place in the text cache; the hidden sheet's texts gave
-    // back their places on the pages.
+    // The 48 texts shown are drawn on shared pages and hold no place in the text cache; the hidden sheet's texts keep
+    // their places on the pages, within the budget of hidden texts, ready for the sheet to be shown again.
     assert.equal(craft.budget.cache.activeCallerLeases, 0);
-    assert.equal(craft.budget.atlasLabels, 48);
+    assert.equal(craft.budget.atlasLabels, 96);
     assert.ok(craft.budget.atlasPages <= 4, 'the words share a few pages: ' + craft.budget.atlasPages);
     assert.equal(latestPrices.budget.refusals, 0);
     assert.equal(latestPrices.buttonName, 'Next wave $49');
