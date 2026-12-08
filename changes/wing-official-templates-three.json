@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing gains three official templates: A Thousand Doors, Lamplit Verse and A Stitch of Light",
+    "body": "Three whole games built in Wing's studio and polished to its template standard join the project hub, each with a guide in two languages and an English design. A Thousand Doors is a portrait physics launcher roguelike at a temple fair, Lamplit Verse a portrait roguelike scoring deck of verse slips and seals and A Stitch of Light a landscape 2D shadow-puppet action platformer. Each is the example of a skeleton (levels, tabletop and levels), which a new game of its kind reads as a whole game; each passed its rule and balance tests, readiness and Wing's playtest, and an independent review before its final pass."
+  },
+  "zh": {
+    "title": "Egret Wing 新增三个官方模板：一响千门、灯痕诗社、一灯缀夜",
+    "body": "三款在 Wing 工作室里完整做出、并按模板标准打磨过的游戏加入项目主页，每款都配有中英文导读和英文版设计文档。《一响千门》是竖屏物理弹射肉鸽，场景是庙会；《灯痕诗社》是竖屏肉鸽计分牌组，用诗笺与印章计分；《一灯缀夜》是横屏 2D 皮影动作闯关。每款都是一种骨架的范例（依次为 levels、tabletop、levels），同类的新游戏会把它当作一款完整游戏来参考。每款都通过了自己的规则和平衡测试、上线准备检查和 Wing 的试玩，并在最后一轮修正前经过一次独立评审。"
+  }
+}
