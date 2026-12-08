@@ -174,46 +174,63 @@ export const sharedWebGL2SolidFragmentSource = sharedWebGL2SolidFragment(false);
  * same bilinear rule on that level's texels, and two levels next to each other are blended. Word 9 of the
  * block is the deepest level the draw may read and word 10 how it finds its texels there: by the size of the
  * level (1), or, for a region on a page shared with others, by halving every edge of the region (0).
+ *
+ * The four taps of a deeper level are read in one loop through one tap: a compiler that inlines every call, as
+ * ANGLE's Direct3D translation does, then holds a single fetch for every deeper read, or a single choice among the
+ * eight units in the program of several pages.
  */
-const MIPMAPPED = `vec4 levelPage(vec2 q, int level, uvec2 modes) {
-    ivec2 size = max(ivec2(1), ivec2(pageOfRegion.yz) >> level);
-    vec2 shifted = q * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);
-    ivec2 base = ivec2(floor(shifted));
-    vec2 weight = fract(shifted);
-    vec4 taps[4];
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = base + ivec2(i & 1, i >> 1);
-        taps[i] = decodedLevelTap(ivec2(addressed(at.x, size.x, modes.x), addressed(at.y, size.y, modes.y)), level);
+const MIPMAPPED = `// One texel at (at, level): of the page, addressed by modes on a level of size texels; or, of a region, its logical
+// texel on that level, clamped to its logical extent, turned as it is packed and transparent outside its content.
+vec4 levelTap(ivec2 at, int level, bool region, ivec2 size, uvec2 modes) {
+    ivec2 index;
+    if (region) {
+        ivec2 clamped = clamp(at, ivec2(0), (ivec2(logicalTrim.xy) >> level) - ivec2(1));
+        ivec2 local = clamped - (ivec2(logicalTrim.zw) >> level);
+        ivec2 content = ivec2(contentOrigin.xy) >> level;
+        if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, content))) { return vec4(0.0); }
+        ivec2 packedCoordinate = local;
+        switch (quarterTurn) {
+            case 1u: packedCoordinate = ivec2(content.y - 1 - local.y, local.x); break;
+            case 2u: packedCoordinate = content - ivec2(1) - local; break;
+            case 3u: packedCoordinate = ivec2(local.y, content.x - 1 - local.x); break;
+            default: break;
+        }
+        index = (ivec2(contentOrigin.zw) >> level) + packedCoordinate;
+    } else {
+        index = ivec2(addressed(at.x, size.x, modes.x), addressed(at.y, size.y, modes.y));
     }
-    return mix(mix(taps[0], taps[1], weight.x), mix(taps[2], taps[3], weight.x), weight.y);
-}
-
-vec4 levelRegionTap(ivec2 logical, int level) {
-    ivec2 extent = ivec2(logicalTrim.xy) >> level;
-    ivec2 index = clamp(logical, ivec2(0), extent - ivec2(1));
-    ivec2 local = index - (ivec2(logicalTrim.zw) >> level);
-    ivec2 size = ivec2(contentOrigin.xy) >> level;
-    if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, size))) { return vec4(0.0); }
-    ivec2 packedCoordinate = local;
-    switch (quarterTurn) {
-        case 1u: packedCoordinate = ivec2(size.y - 1 - local.y, local.x); break;
-        case 2u: packedCoordinate = size - ivec2(1) - local; break;
-        case 3u: packedCoordinate = ivec2(local.y, size.x - 1 - local.x); break;
-        default: break;
-    }
-    return decodedLevelTap((ivec2(contentOrigin.zw) >> level) + packedCoordinate, level);
+    return decodedLevelTap(index, level);
 }
 
 vec4 atLevel(vec2 coordinate, int level) {
-    if (domain.w == 1u) { return levelPage(coordinate * vec2(pageOfRegion.yz), level, samplerPolicy.xy); }
+    ivec2 size = max(ivec2(1), ivec2(pageOfRegion.yz) >> level);
     vec2 extent = vec2(logicalTrim.xy);
     vec2 q = clamp(coordinate * extent, vec2(0.0), extent);
-    if (domain.z == 1u) { return levelPage(q, level, uvec2(0u)); }
-    vec2 shifted = q / float(1 << level) - vec2(0.5);
+    vec2 shifted;
+    bool region = false;
+    uvec2 modes = uvec2(0u);
+    if (domain.w == 1u) {
+        vec2 position = coordinate * vec2(pageOfRegion.yz);
+        shifted = position * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);
+        modes = samplerPolicy.xy;
+    } else if (domain.z == 1u) {
+        shifted = q * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);
+    } else {
+        shifted = q / float(1 << level) - vec2(0.5);
+        region = true;
+    }
     ivec2 base = ivec2(floor(shifted));
     vec2 weight = fract(shifted);
-    return mix(mix(levelRegionTap(base, level), levelRegionTap(base + ivec2(1, 0), level), weight.x),
-        mix(levelRegionTap(base + ivec2(0, 1), level), levelRegionTap(base + ivec2(1, 1), level), weight.x), weight.y);
+    // The two taps of each row are mixed first, then the rows, in the order the separate taps were mixed.
+    vec4 top = vec4(0.0), bottom = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec4 value = levelTap(base + ivec2(i & 1, i >> 1), level, region, size, modes);
+        if (i == 0) { top = value; }
+        else if (i == 1) { top = mix(top, value, weight.x); }
+        else if (i == 2) { bottom = value; }
+        else { bottom = mix(bottom, value, weight.x); }
+    }
+    return mix(top, bottom, weight.y);
 }
 
 vec4 mipmapped(vec4 top, vec2 coordinate, float rho) {
@@ -228,10 +245,18 @@ vec4 mipmapped(vec4 top, vec2 coordinate, float rho) {
 }`;
 
 /**
- * The fragment stage of a sampled draw. The program of a batch of one page has one page sampler and reads it
- * directly; the program of a batch of several pages has eight and selects by the unit of the region's page.
+ * The fragment stage of a sampled draw, of one page or several, for a target that mixes light or codes. The program
+ * of a batch of one page has one page sampler and reads it directly; the program of a batch of several pages has
+ * eight and selects by the unit of the region's page.
+ *
+ * ANGLE's Direct3D translation inlines every call, so each place that reads a page becomes its own fetch, and in the
+ * program of several pages its own choice among eight units; the time to build the program grows faster than the
+ * number of those places. A nearest and a linear read of the same texels therefore share their taps, and every
+ * deeper level is read through one tap in a loop: 14 reads instead of 26, a loop body counted once. Each read keeps
+ * the expressions and the order of operations it had, so the values drawn are the same; on a cold browser cache the
+ * program of several pages builds in about 0.4 s instead of 1.8 s. Level 0 keeps its straight reads: looping over
+ * them too would build in well under 0.1 s, and draw the default region reads about twice as slowly on the same GPU.
  */
-/** The fragment stage of a sampled draw, of one page or several, for a target that mixes light or codes. */
 export const sampledFragmentSource = (paged: boolean, srgb: boolean): string => `#version 300 es
 precision highp float;
 precision highp int;
@@ -287,12 +312,15 @@ vec4 pageTap(ivec2 index, uvec2 modes) {
         addressed(index.y, int(pageOfRegion.z), modes.y)));
 }
 
-vec4 linearPage(vec2 positionInTexels, uvec2 modes) {
-    vec2 shifted = positionInTexels - vec2(0.5);
+// The texel of the page at shifted, or, when linear, the four from shifted on, mixed by its fraction: a linear read
+// has shifted its position by half a texel. Decode each integer tap before interpolation, including at repeat/mirror
+// seams.
+vec4 pageTaps(vec2 shifted, bool linear, uvec2 modes) {
     ivec2 base = ivec2(floor(shifted));
+    vec4 top = pageTap(base, modes);
+    if (!linear) { return top; }
     vec2 weight = fract(shifted);
-    // Decode each integer tap before interpolation, including at repeat/mirror seams.
-    return mix(mix(pageTap(base, modes), pageTap(base + ivec2(1, 0), modes), weight.x),
+    return mix(mix(top, pageTap(base + ivec2(1, 0), modes), weight.x),
         mix(pageTap(base + ivec2(0, 1), modes), pageTap(base + ivec2(1, 1), modes), weight.x), weight.y);
 }
 
@@ -311,23 +339,31 @@ vec4 regionTap(ivec2 logical) {
     return decodedPageTap(ivec2(contentOrigin.zw) + packedCoordinate);
 }
 
+// The same for the logical texels of the region.
+vec4 regionTaps(vec2 shifted, bool linear) {
+    ivec2 base = ivec2(floor(shifted));
+    vec4 top = regionTap(base);
+    if (!linear) { return top; }
+    vec2 weight = fract(shifted);
+    return mix(mix(top, regionTap(base + ivec2(1, 0)), weight.x),
+        mix(regionTap(base + ivec2(0, 1)), regionTap(base + ivec2(1, 1)), weight.x), weight.y);
+}
+
 vec4 sampled(vec2 coordinate) {
+    // A nearest read and a linear read of the same texels share their taps, and each shifts its position in the
+    // expression that computes it.
     if (domain.w == 1u) {
         // Existing preparation bounds these interpolated texel coordinates to 8192 or 2^20.
         vec2 q = coordinate * vec2(pageOfRegion.yz);
-        if (samplerPolicy.z == 1u) { return linearPage(q, samplerPolicy.xy); }
-        return pageTap(ivec2(floor(q)), samplerPolicy.xy);
+        bool linear = samplerPolicy.z == 1u;
+        return pageTaps(linear ? q - vec2(0.5) : q, linear, samplerPolicy.xy);
     }
     vec2 extent = vec2(logicalTrim.xy);
     // Clamp after fragment interpolation, before integer conversion.
     vec2 q = clamp(coordinate * extent, vec2(0.0), extent);
-    if (samplerPolicy.z == 0u) { return regionTap(ivec2(floor(q))); }
-    if (samplerPolicy.w == 1u) {
-        vec2 shifted = q - vec2(0.5);
-        ivec2 base = ivec2(floor(shifted));
-        vec2 weight = fract(shifted);
-        return mix(mix(regionTap(base), regionTap(base + ivec2(1, 0)), weight.x),
-            mix(regionTap(base + ivec2(0, 1)), regionTap(base + ivec2(1, 1)), weight.x), weight.y);
+    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u) {
+        bool linear = samplerPolicy.z != 0u;
+        return regionTaps(linear ? q - vec2(0.5) : q, linear);
     }
     vec2 r = clamp(q, vec2(0.5), extent - vec2(0.5));
     vec2 trim = vec2(logicalTrim.zw);
@@ -343,7 +379,7 @@ vec4 sampled(vec2 coordinate) {
         case 3u: packedCoordinate = vec2(local.y, size.x - local.x); break;
         default: break;
     }
-    return linearPage(vec2(contentOrigin.zw) + packedCoordinate, uvec2(0u)) * (coverage.x * coverage.y);
+    return pageTaps(vec2(contentOrigin.zw) + packedCoordinate - vec2(0.5), true, uvec2(0u)) * (coverage.x * coverage.y);
 }
 
 ${MIPMAPPED}

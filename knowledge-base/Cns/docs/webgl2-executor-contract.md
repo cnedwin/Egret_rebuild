@@ -133,6 +133,8 @@ Engine 在调用 Host 前提交真实帧与 frame ID。因此 GL 的同步拒绝
 
 宿主可设 `pageBatching: 'single-page'`；即使有并行扩展，也从准入的启动/恢复程序集合中省掉昂贵的多页源码。同页相邻兼容绘制仍合并，换页则按顺序拆批。默认 `'multi-page'` 保持原行为，两者沿用相同的准备、存储和读回约束。`getStartupTiming()` 报告成功的原生代各准备阶段墙钟耗时；parallelPrograms 为 true 时，独立程序值属于共同 programPreparationMs 之后的绑定/取回，并非独立编译耗时。单页模式不会延迟创建多页程序。
 
+采样程序按多种方式读取页面：按页面或按区域、最近邻或线性、区域边缘淡出，以及较小副本的更深层级。ANGLE 的 Direct3D 转换会内联所有调用，因此源码中每一处读取页面的位置都会成为一次独立取样，在多页程序中还会成为一次八个纹理单元之间的独立选择；程序构建时间的增长快于这些位置数量的增长。加入较小副本（2026-11-20）后，这些位置（循环体只计一次）从 14 处增至 26 处；在全新 Edge 配置文件中，多页程序随后需要约 1.8 s 构建，而每次启动和恢复都要等待它。现在的片元阶段让同一组纹素的最近邻读取与线性读取共用采样点，并在一个循环中通过同一个采样点读取每个更深层级，共 14 处读取；每次读取都保留原有表达式和运算顺序。在 Windows Edge 158、ANGLE Direct3D 11、RTX 5090 Laptop GPU 上，各启动八次全新配置文件，`programPreparationMs` 从 2,044–2,208 ms 降至 422–556 ms。在全部 32 条采样路径、两种程序和两种混合空间下，新旧片元阶段对随机绘制覆盖的 4,460 万个像素写出逐位相同的 RGBA32F 值，填充率在测量噪声范围内一致。程序集合、就绪、错误顺序和恢复均未改变。如果第 0 层也改为循环读取，构建时间可低于 0.1 s，但默认区域读取的绘制速度约慢一倍，因此第 0 层保留直接读取。本次运行记录在 `verification/devices/webgl2-cold-start-20261208.json`。
+
 共享 WebGL2 Host 的 `prepareLayerPrograms: true` 把普通缓存图层合成程序，以及 `enableEffects` 为 true 时的特效变体纳入同一启动／恢复集合。直接创建 Host 默认值为 false，沿用原先按需合成路径。`createBrowserGame({ staticLayers: true })` 自动选择预准备。没有 `KHR_parallel_shader_compile` 时，准入程序逐个链接和检查，中间让出线程，并在 Host 报告就绪前全部完成；有扩展时则纳入完成屏障。多页阶段后的绑定取回与回退准备计入 `finishMs`，`totalMs` 包括整个初始化。图层程序属于对应图形代际，恢复时重新准备而保持图层准入不变，首次放置无需再次链接。[真机观察](november-29-claude-hardware.md)。
 
 同步 render 调用内，在上传/绘制/resolve 后，为 ticket owner 发出 `readPixels` 到其专用 PIXEL_PACK_BUFFER，再 fence 与 flush。复制命令必须先于返回或 yield；后续 extraction 读取该 PBO，不重新读取当前 canvas。一个有界退休 pump 为至多两个已接受 record 拥有至多一个 timer，在之后的 event-loop task 用零 timeout 查询 fence，并在没有后续 render 时继续推进。不使用自旋或 glFinish。Fence 超时或无法证明清理时保留所有权并以 unsafe 失败；单独 fence 不授权复用。

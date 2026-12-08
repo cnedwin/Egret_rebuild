@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/webgl2-cold-start.json",
+      "originRole": "First-party changelog entry for the faster cold build of the shared WebGL2 Host sampled programs; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

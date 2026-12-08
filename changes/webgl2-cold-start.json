@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "The shared WebGL2 Host is ready sooner on a cold browser",
+    "body": "Since pictures could be drawn from smaller copies of their page, the sampled fragment stage read a page in 26 places, counting a loop body once. ANGLE on Direct3D builds each place as its own fetch, and in the multi-page program as its own choice among eight units, so in a fresh Edge profile that program took about 1.8 s to build, and the Host waited about 2 s for its programs before it was ready. A nearest and a linear read of the same texels now share their taps, and each deeper level is read through one tap in a loop: 14 places. Every read keeps its expressions and order, and on Windows Edge with an RTX 5090 Laptop GPU the previous and current stages wrote bit-identical values over 44.6 million pixels of random draws on every sampling path, with fill rate unchanged. Program preparation in fresh profiles fell from 2,044–2,208 ms to 422–556 ms. Readiness, errors and restoration are unchanged."
+  },
+  "zh": {
+    "title": "共享 WebGL2 Host 在冷启动浏览器中更快就绪",
+    "body": "自从图片可以从页面的较小副本绘制以来，采样片元阶段有 26 处读取页面（循环体只计一次）。Direct3D 上的 ANGLE 会把每一处构建为独立取样，在多页程序中还构建为八个纹理单元之间的独立选择，因此在全新 Edge 配置文件中，该程序需要约 1.8 s 构建，Host 就绪前要等待其程序约 2 s。现在，同一组纹素的最近邻读取与线性读取共用采样点，每个更深层级在一个循环中通过同一个采样点读取，共 14 处。每次读取都保留原有表达式和顺序；在 Windows Edge 与 RTX 5090 Laptop GPU 上，新旧片元阶段在所有采样路径的随机绘制中对 4,460 万个像素写出逐位相同的值，填充率不变。全新配置文件中的程序准备时间从 2,044–2,208 ms 降至 422–556 ms。就绪、错误和恢复行为均未改变。"
+  }
+}
