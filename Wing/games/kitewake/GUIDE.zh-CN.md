@@ -265,8 +265,8 @@
 1. **模型**是 83 个没有文件的 `model3d` 槽：代码里的模型就是槽位的替身（每次 `wing.slot3d` 调用的 `fallback`，在 `world.ts`、`item-view.ts` 和 `banks.ts` 中）。放进槽里的 `.glb` 或 `.gltf` 会替换它，并适配到调用给出的尺寸框中。八个 `driver-` 槽标为 `rig: true`。观赛席 `stand-bank` 和林带 `grove-bank` 一个槽就是一整组；替身用 `InstancedMesh3D` 绘制，换成文件后整组只是一个模型。名字里不带车手的 `kite-folded` 槽是八个 `kite-folded-<车手>` 槽的类槽：放进模型后，凡是自己的槽为空的车手，折起的纸鸢都换成它。
 2. 要在代码里改模型，编辑 `models.ts`、`festival-models.ts`、`dusk-landmarks.ts` 或 `item-view.ts`；部件都用建模工具贴着另一个部件放（`.on`、`.beside`、`.sink`、`m.mirror`），说明在 `kit/model3d.ts` 的开头。每次试玩后，Wing 会把模型画在一张图上（`.wing/shots/6-models.png`）。
 3. **图片**是 47 个 `sprite2d` 槽，文件在 `assets/`：四张背景（`back-grid`、`back-atlas`、`back-ledger`、`back-podium`）和六张赛道图是 JPEG，其余是透明底抠好的 PNG，每张按显示的最大尺寸约两倍保存；`picture`（`art.ts:9–11`）优先用槽位文件，回退到随附的文件。按数据成系列的有 `portrait-<车手>`、`card-<车架>`、`badge-<配件>`、`item-<道具>`、`map-<赛道>`、`swatch-<绶带>` 和两个杯赛纹章；固定的有四张背景（`back-grid`、`back-atlas`、`back-ledger`、`back-podium`）、五个触屏键图、来袭旗、小地图车头和 `icon`。`assets/style.jpg` 是绘制美术所依据的风格图，没有槽位使用它，游戏也从不加载它。
-4. **音效**是 `sounds` 的 43 个配方，用 `game.sfx.define` 定义（`audio.ts:4–8`）；40 个 `audio_sfx` 槽各列出一个配方，槽里放进文件就会替换合成音效。Wing 只替换游戏单次播放（`game.sfx.play`）的声音：引擎声 `silk-motor`、漂移侧滑 `silk-drift` 和飞行风声 `silk-airflow` 是循环音（`game.sfx.loop`），所以没有槽位，要改就改 `sounds` 表中的对应行。
-5. **配乐**：每条赛道三个 `audio_bgm` 槽（`music-`、`beat-`、`whistle-<赛道>`，共 18 个），文件随附在 `assets/`，由 `startCourseMusic` 用网页的音频按拍速对齐循环；放进新文件即可替换。菜单曲由引擎按 `menuMusic` 生成。没有贯穿全作的主题曲槽：Wing 会在每个画面播放这种槽的文件，盖在各站分轨上。
+4. **音效**是 `sounds` 的 43 个配方，用 `game.sfx.define` 定义（`audio.ts:4–8`）；40 个 `audio_sfx` 槽各列出一个配方，槽里放进文件就会替换合成音效，无论游戏是单次播放（`game.sfx.play`）还是循环播放（`game.sfx.loop`）。三个循环音，引擎声 `silk-motor`、漂移侧滑 `silk-drift` 和飞行风声 `silk-airflow`，没有槽位：要改就改 `sounds` 表中的对应行，或加一个列出它们的 `audio_sfx` 槽，让它们可以替换。
+5. **配乐**：每条赛道三个 `audio_bgm` 槽（`music-`、`beat-`、`whistle-<赛道>`，共 18 个），文件随附在 `assets/`，由 `startCourseMusic` 用网页的音频按拍速对齐循环；放进新文件即可替换。菜单曲由引擎按 `menuMusic` 生成。没有主题曲槽（`…-bgm`）：这种槽里的文件会在游戏播放自己音乐（`game.music.play`）的地方播放，代替菜单的生成音乐，到赛道上就停下，由各站分轨播放。
 
 ### 新增按键绑定
 

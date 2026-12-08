@@ -27,7 +27,8 @@ function fitDialog(view:ViewDescription,en:boolean,title:{zh:string;en:string}):
       width:part.width===44?height.secondary:part.width,color:palette.secondary,textColor:palette.onSecondary};
     if(part.type==='toggle') return {...part,height:height.secondary,size:inRow?font.caption:font.body,fontFamily:uiFont};
     if(part.type==='text') {
-      // Wing heads its credits card with the title it was registered under; show the one of the language in play.
+      // Wing heads its credits card with the game's name in the language shown. A heading that is either name of the
+      // title row takes the row's word for the language in play, as the plaque does.
       const heading=part.text===title.zh||part.text===title.en?{text:en?title.en:title.zh}:{};
       if(part.name==='heading') return {...part,...heading,size:font.title,height:48,color:palette.primary,fontFamily:uiFont};
       const room=inRow&&typeof part.width==='number'?{width:Math.max(part.width,122)}:{};
