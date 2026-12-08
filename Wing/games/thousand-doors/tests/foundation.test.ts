@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('首版换皮画槽和店铺图标均声明本地 PNG 资源', () => {
+test('首版换皮画槽和店铺图标均声明本地 PNG 或 JPEG 资源', () => {
   const manifest = JSON.parse(read('wing.game.json'));
   const art = manifest.slots.filter((row: {kind: string}) => row.kind === 'sprite2d');
   for (const id of ['icon', 'hero-he', 'imp-j', 'bg-alley', 'tube-twin', 'dawn-gates', 'torn-gates']) {
     assert.ok(art.some((row: {id: string}) => row.id === id), id);
   }
-  for (const row of art) assert.equal(row.file, 'assets/' + row.id + '.png');
+  for (const row of art) assert.match(row.file, new RegExp('^assets/' + row.id + '\\.(?:png|jpg)$'));
 });
 
 test('界面字纸有中英文，六首场景曲齐备，三项制作分工均有署名', () => {

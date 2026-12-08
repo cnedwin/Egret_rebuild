@@ -105,7 +105,7 @@
       "label": "三岛破晓",
       "kind": "sprite2d",
       "prompt": "横幅云海远景，折帆岬、断潮环与长夜灯冠在黎明连成航线，三座深青色切面岩岛上的暖金岸灯同时点亮，无文字。",
-      "file": "assets/voyage-dawn.png"
+      "file": "assets/voyage-dawn.jpg"
     },
     {
       "id": "result-dawn",
@@ -324,7 +324,7 @@
       "label": "岛下云海",
       "kind": "sprite2d",
       "prompt": "俯视靛蓝云海，微青的夜光描出低多边形云层的边缘。",
-      "file": "assets/cloud-sea.png"
+      "file": "assets/cloud-sea.jpg"
     },
     {
       "id": "tower-cannon",
@@ -447,28 +447,28 @@
       "label": "冰针塔卡",
       "kind": "sprite2d",
       "prompt": "冰针塔卡 · 夜蓝底上的青晶冰针与三叶铜座。",
-      "file": "assets/card-ice.png"
+      "file": "assets/card-ice.jpg"
     },
     {
       "id": "card-support",
       "label": "支援灯卡",
       "kind": "sprite2d",
       "prompt": "支援灯卡 · 黄绿镜光落在三脚黄铜台上。",
-      "file": "assets/card-support.png"
+      "file": "assets/card-support.jpg"
     },
     {
       "id": "portrait-flier",
       "label": "剪翼鳐图鉴",
       "kind": "sprite2d",
       "prompt": "剪翼鳐图鉴 · 展开的青蓝翼膜、朱红翼尖和剪形轮廓。",
-      "file": "assets/portrait-flier.png"
+      "file": "assets/portrait-flier.jpg"
     },
     {
       "id": "portrait-splitter",
       "label": "裂壳蛛图鉴",
       "kind": "sprite2d",
       "prompt": "裂壳蛛图鉴 · 外张的紫色背壳中央裂出橙金光线。",
-      "file": "assets/portrait-splitter.png"
+      "file": "assets/portrait-splitter.jpg"
     },
     {
       "id": "sfx-ice",

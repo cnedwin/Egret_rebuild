@@ -141,8 +141,8 @@
       "label": "雾堤潮外远景",
       "kind": "sprite2d",
       "prompt": "折尺雾堤的远景，靛蓝雾里露出几根断掉的灯塔烟管。",
-      "url": "/games-live/fogharbor-lamplighter/assets/bank-sky.png",
-      "file": "assets/bank-sky.png"
+      "url": "/games-live/fogharbor-lamplighter/assets/bank-sky.jpg",
+      "file": "assets/bank-sky.jpg"
     },
     {
       "id": "mark-ruler",
@@ -277,8 +277,8 @@
       "label": "渡船迷航",
       "kind": "sprite2d",
       "prompt": "船头灯依然明亮，渡船驶过被浓雾淹没的岸标。",
-      "url": "/games-live/fogharbor-lamplighter/assets/end-lostcourse.png",
-      "file": "assets/end-lostcourse.png"
+      "url": "/games-live/fogharbor-lamplighter/assets/end-lostcourse.jpg",
+      "file": "assets/end-lostcourse.jpg"
     },
     {
       "id": "evolve-print",
@@ -600,24 +600,24 @@
       "label": "船坞俯视纸图",
       "kind": "sprite2d",
       "prompt": "船坞俯视纸图，两道弯轨围住倒扣的钟形坞池。",
-      "url": "/games-live/fogharbor-lamplighter/assets/chart-dock.png",
-      "file": "assets/chart-dock.png"
+      "url": "/games-live/fogharbor-lamplighter/assets/chart-dock.jpg",
+      "file": "assets/chart-dock.jpg"
     },
     {
       "id": "dock-floor",
       "label": "干坞双弧轨、排水纹和露铜钢板",
       "kind": "sprite2d",
       "prompt": "干坞双弧轨、排水纹和露铜钢板，留宽中央通路。",
-      "url": "/games-live/fogharbor-lamplighter/assets/dock-floor.png",
-      "file": "assets/dock-floor.png"
+      "url": "/games-live/fogharbor-lamplighter/assets/dock-floor.jpg",
+      "file": "assets/dock-floor.jpg"
     },
     {
       "id": "dock-sky",
       "label": "倒钟船坞的远景",
       "kind": "sprite2d",
       "prompt": "倒钟船坞的远景，炉塔、悬索与倒挂钟壳剪影。",
-      "url": "/games-live/fogharbor-lamplighter/assets/dock-sky.png",
-      "file": "assets/dock-sky.png"
+      "url": "/games-live/fogharbor-lamplighter/assets/dock-sky.jpg",
+      "file": "assets/dock-sky.jpg"
     },
     {
       "id": "gear-bell",

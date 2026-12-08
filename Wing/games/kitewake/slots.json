@@ -47,8 +47,8 @@
       "label": "发车棚",
       "kind": "sprite2d",
       "prompt": "夕照下的发车棚，左侧暗靛竹架留出题字空间，右侧停着背折鸢的竹车，门外湖面映着霞光。",
-      "url": "/games-live/kitewake/assets/back-grid.png",
-      "file": "assets/back-grid.png"
+      "url": "/games-live/kitewake/assets/back-grid.jpg",
+      "file": "assets/back-grid.jpg"
     },
     {
       "id": "portrait-sui",
@@ -63,8 +63,8 @@
       "label": "照绢渡赛道图",
       "kind": "sprite2d",
       "prompt": "照绢渡手绘地图，按「晒绢棚直道 → 内抱的晒场左长弯 → 双堤 S 弯 → 水台 → 渡棚」布局；虚线标出 22–36% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-silk.png",
-      "file": "assets/map-silk.png"
+      "url": "/games-live/kitewake/assets/map-silk.jpg",
+      "file": "assets/map-silk.jpg"
     },
     {
       "id": "kart-front-wheel",
@@ -881,40 +881,40 @@
       "label": "折杉坳",
       "kind": "sprite2d",
       "prompt": "折杉坳手绘地图，按「林口上坡 → 折尺双回头 → 山塘长右弯 → 溢洪台 → 松门」布局；虚线标出 31–45% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-fir.png",
-      "file": "assets/map-fir.png"
+      "url": "/games-live/kitewake/assets/map-fir.jpg",
+      "file": "assets/map-fir.jpg"
     },
     {
       "id": "map-lamp",
       "label": "簇灯埠",
       "kind": "sprite2d",
       "prompt": "簇灯埠手绘地图，按「染巷出棚 → 灯廊直角弯 → 码头外绕长弧 → 石埠台 → 灯市」布局；虚线标出 42–57% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-lamp.png",
-      "file": "assets/map-lamp.png"
+      "url": "/games-live/kitewake/assets/map-lamp.jpg",
+      "file": "assets/map-lamp.jpg"
     },
     {
       "id": "map-tile",
       "label": "瓦雨巷",
       "kind": "sprite2d",
       "prompt": "瓦雨巷手绘地图，按「桥头上街 → 高低双巷 → 瓦窑连弯 → 河口湖台 → 廊桥」布局；虚线标出 18–33% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-tile.png",
-      "file": "assets/map-tile.png"
+      "url": "/games-live/kitewake/assets/map-tile.jpg",
+      "file": "assets/map-tile.jpg"
     },
     {
       "id": "map-shuttle",
       "label": "悬梭岭",
       "kind": "sprite2d",
       "prompt": "悬梭岭手绘地图，按「索棚爬坡 → 之字落差 → 盘山大弯 → 堰湖挑台 → 山口」布局；虚线标出 48–64% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-shuttle.png",
-      "file": "assets/map-shuttle.png"
+      "url": "/games-live/kitewake/assets/map-shuttle.jpg",
+      "file": "assets/map-shuttle.jpg"
     },
     {
       "id": "map-cloud",
       "label": "合霞浦",
       "kind": "sprite2d",
       "prompt": "合霞浦手绘地图，按「苇田对弯 → 双堤汇流 → 半环长滩 → 开阔湖心台 → 万鸢渡」布局；虚线标出 35–51% 的岔路，并画出起终点与临水挑台。",
-      "url": "/games-live/kitewake/assets/map-cloud.png",
-      "file": "assets/map-cloud.png"
+      "url": "/games-live/kitewake/assets/map-cloud.jpg",
+      "file": "assets/map-cloud.jpg"
     },
     {
       "id": "back-atlas",
@@ -1065,8 +1065,8 @@
       "label": "渡口放鸢领奖台",
       "kind": "sprite2d",
       "prompt": "金色湖光中的三级木台，竹架垂下六色绶带，群鸢随晚风升空。",
-      "url": "/games-live/kitewake/assets/back-podium.png",
-      "file": "assets/back-podium.png"
+      "url": "/games-live/kitewake/assets/back-podium.jpg",
+      "file": "assets/back-podium.jpg"
     },
     {
       "id": "music-silk",

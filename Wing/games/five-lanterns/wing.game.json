@@ -20,7 +20,7 @@
       "label": "炉桥夜景",
       "prompt": "夜色中的砖拱炉桥与河心火光。",
       "kind": "sprite2d",
-      "file": "assets/bg-furnace.png"
+      "file": "assets/bg-furnace.jpg"
     },
     {
       "id": "actor-keeper",
@@ -111,7 +111,7 @@
       "label": "榆木棋匣",
       "prompt": "铜钉黑木棋匣。",
       "kind": "sprite2d",
-      "file": "assets/board-tray.png"
+      "file": "assets/board-tray.jpg"
     },
     {
       "id": "card-back",
@@ -473,21 +473,21 @@
       "label": "叠瓦关",
       "prompt": "灰紫夜色间的弧形瓦墙与石闸。",
       "kind": "sprite2d",
-      "file": "assets/bg-tilegate.png"
+      "file": "assets/bg-tilegate.jpg"
     },
     {
       "id": "bg-ferry",
       "label": "无月渡",
       "prompt": "墨蓝夜水、系缆木桩与候渡乌篷船。",
       "kind": "sprite2d",
-      "file": "assets/bg-ferry.png"
+      "file": "assets/bg-ferry.jpg"
     },
     {
       "id": "bg-arrival",
       "label": "三灯靠岸",
       "prompt": "三盏引航灯沿岸排列，照亮回航的渡舟。",
       "kind": "sprite2d",
-      "file": "assets/bg-arrival.png"
+      "file": "assets/bg-arrival.jpg"
     },
     {
       "id": "actor-mason",

@@ -703,8 +703,8 @@
       "label": "破晓后进水的空殿",
       "kind": "sprite2d",
       "prompt": "破晓后进水的空殿，檐下有六条相接的倒影，作听钟底画。",
-      "url": "/games-live/echoes-beneath-ice/assets/thawed-hall.png",
-      "file": "assets/thawed-hall.png"
+      "url": "/games-live/echoes-beneath-ice/assets/thawed-hall.jpg",
+      "file": "assets/thawed-hall.jpg"
     },
     {
       "id": "boss-heron",

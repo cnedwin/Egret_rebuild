@@ -31,14 +31,14 @@
       "label": "镜港夜色",
       "kind": "sprite2d",
       "prompt": "9:16 镜港远景，靛青山湾和月下水线之间，一盏遮风灯引船归港。",
-      "file": "assets/harbor-night.png"
+      "file": "assets/harbor-night.jpg"
     },
     {
       "id": "glass-desk",
       "label": "青铜灯桌",
       "kind": "sprite2d",
       "prompt": "方形烟青玻璃棋盘，五行五列，细铜丝封边，海雾的蚀痕透在玻璃深处。",
-      "file": "assets/glass-desk.png"
+      "file": "assets/glass-desk.jpg"
     },
     {
       "id": "light-source",
@@ -80,7 +80,7 @@
       "label": "月下引灯全画",
       "kind": "sprite2d",
       "prompt": "三比五港景玻璃画，天光、灯塔、帆船与波纹相接，整幅以夜蓝和琥珀绘成。",
-      "file": "assets/plate-moon.png"
+      "file": "assets/plate-moon.jpg"
     },
     {
       "id": "ui-star",
@@ -150,7 +150,7 @@
       "label": "海图玻璃",
       "kind": "sprite2d",
       "prompt": "刻有潮线的平面玻璃，按关卡方阵覆上格线。",
-      "file": "assets/glass-blank.png"
+      "file": "assets/glass-blank.jpg"
     },
     {
       "id": "sfx-tap",
@@ -887,42 +887,42 @@
       "label": "玻璃花房",
       "kind": "sprite2d",
       "prompt": "玻璃花房，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/plate-bloom.png"
+      "file": "assets/plate-bloom.jpg"
     },
     {
       "id": "plate-return",
       "label": "晨船归港",
       "kind": "sprite2d",
       "prompt": "晨船归港，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/plate-return.png"
+      "file": "assets/plate-return.jpg"
     },
     {
       "id": "plate-sail",
       "label": "张帆出坞",
       "kind": "sprite2d",
       "prompt": "张帆出坞，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/plate-sail.png"
+      "file": "assets/plate-sail.jpg"
     },
     {
       "id": "sail-dock",
       "label": "风帆坞远景",
       "kind": "sprite2d",
       "prompt": "风帆坞远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/sail-dock.png"
+      "file": "assets/sail-dock.jpg"
     },
     {
       "id": "salt-garden",
       "label": "盐花圃远景",
       "kind": "sprite2d",
       "prompt": "盐花圃远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/salt-garden.png"
+      "file": "assets/salt-garden.jpg"
     },
     {
       "id": "tide-station",
       "label": "潮门台远景",
       "kind": "sprite2d",
       "prompt": "潮门台远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
-      "file": "assets/tide-station.png"
+      "file": "assets/tide-station.jpg"
     }
   ]
 }

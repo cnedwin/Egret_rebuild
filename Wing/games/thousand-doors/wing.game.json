@@ -35,28 +35,28 @@
       "label": "庙会场景 · 缝灯巷夜景",
       "kind": "sprite2d",
       "prompt": "原创除夕庙会年画木版剪纸，缝灯巷夜景，靛蓝、朱砂、米白与旧金四色套印。",
-      "file": "assets/bg-alley.png"
+      "file": "assets/bg-alley.jpg"
     },
     {
       "id": "bg-workshop",
       "label": "庙会场景 · 纸匠花坊",
       "kind": "sprite2d",
       "prompt": "原创除夕庙会年画木版剪纸，纸匠花坊，靛蓝、朱砂、米白与旧金四色套印。",
-      "file": "assets/bg-workshop.png"
+      "file": "assets/bg-workshop.jpg"
     },
     {
       "id": "dawn-gates",
       "label": "天明开门",
       "kind": "sprite2d",
       "prompt": "原创除夕庙会年画木版剪纸，天明开门，靛蓝、朱砂、米白与旧金四色套印。",
-      "file": "assets/dawn-gates.png"
+      "file": "assets/dawn-gates.jpg"
     },
     {
       "id": "torn-gates",
       "label": "门纸破晓",
       "kind": "sprite2d",
       "prompt": "原创除夕庙会年画木版剪纸，门纸破晓，靛蓝、朱砂、米白与旧金四色套印。",
-      "file": "assets/torn-gates.png"
+      "file": "assets/torn-gates.jpg"
     },
     {
       "id": "title-plaque",
@@ -592,7 +592,7 @@
       "label": "庙会场景 · 翻花埠",
       "kind": "sprite2d",
       "prompt": "河阶边的染布篷、舟影和右牌坊。",
-      "file": "assets/bg-quay.png"
+      "file": "assets/bg-quay.jpg"
     },
     {
       "id": "craft-door",

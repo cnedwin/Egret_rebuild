@@ -620,72 +620,72 @@
       "label": "找平台脚工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的找平台脚，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-bench1.png",
-      "file": "assets/upgrade-bench1.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-bench1.jpg",
+      "file": "assets/upgrade-bench1.jpg"
     },
     {
       "id": "upgrade-bench2",
       "label": "分度台面工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的分度台面，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-bench2.png",
-      "file": "assets/upgrade-bench2.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-bench2.jpg",
+      "file": "assets/upgrade-bench2.jpg"
     },
     {
       "id": "upgrade-gun1",
       "label": "并簧座工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的并簧座，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-gun1.png",
-      "file": "assets/upgrade-gun1.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-gun1.jpg",
+      "file": "assets/upgrade-gun1.jpg"
     },
     {
       "id": "upgrade-gun2",
       "label": "分盘膛工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的分盘膛，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-gun2.png",
-      "file": "assets/upgrade-gun2.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-gun2.jpg",
+      "file": "assets/upgrade-gun2.jpg"
     },
     {
       "id": "upgrade-armor1",
       "label": "衬布背心工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的衬布背心，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-armor1.png",
-      "file": "assets/upgrade-armor1.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-armor1.jpg",
+      "file": "assets/upgrade-armor1.jpg"
     },
     {
       "id": "upgrade-armor2",
       "label": "浮壳肩板工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的浮壳肩板，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-armor2.png",
-      "file": "assets/upgrade-armor2.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-armor2.jpg",
+      "file": "assets/upgrade-armor2.jpg"
     },
     {
       "id": "upgrade-bag1",
       "label": "风箱褶工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的风箱褶，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-bag1.png",
-      "file": "assets/upgrade-bag1.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-bag1.jpg",
+      "file": "assets/upgrade-bag1.jpg"
     },
     {
       "id": "upgrade-bag2",
       "label": "负重梁工图",
       "kind": "sprite2d",
       "prompt": "墨绿工图纸上的黄铜色雕版插画，单件居中的负重梁，无字。",
-      "url": "/games-live/last-fogbell/assets/upgrade-bag2.png",
-      "file": "assets/upgrade-bag2.png"
+      "url": "/games-live/last-fogbell/assets/upgrade-bag2.jpg",
+      "file": "assets/upgrade-bag2.jpg"
     },
     {
       "id": "map-arcade",
       "label": "折针廊市街图",
       "kind": "sprite2d",
       "prompt": "俯视廊市，灯布棚与两条长街三条穿堂，铜绿刻版，旧纸前景。",
-      "url": "/games-live/last-fogbell/assets/map-arcade.png",
-      "file": "assets/map-arcade.png"
+      "url": "/games-live/last-fogbell/assets/map-arcade.jpg",
+      "file": "assets/map-arcade.jpg"
     },
     {
       "id": "enemy-mantle",
@@ -872,8 +872,8 @@
       "kind": "sprite2d",
       "label": "炉庭航区图签",
       "prompt": "四处炉庭地标的横幅铜版画，八角煤炉、吊炉、量规表盘和空摆架立在雾绿运河之间。",
-      "url": "/games-live/last-fogbell/assets/map-foundry.png",
-      "file": "assets/map-foundry.png"
+      "url": "/games-live/last-fogbell/assets/map-foundry.jpg",
+      "file": "assets/map-foundry.jpg"
     },
     {
       "id": "sfx-clock-tick",
@@ -939,8 +939,8 @@
       "kind": "sprite2d",
       "label": "报时厂三扇窗",
       "prompt": "钟面、摆室、报时厂墙上的三扇可点亮小窗。墨青底、暖铜边的工票版画。",
-      "url": "/games-live/last-fogbell/assets/bg-ending.png",
-      "file": "assets/bg-ending.png"
+      "url": "/games-live/last-fogbell/assets/bg-ending.jpg",
+      "file": "assets/bg-ending.jpg"
     },
     {
       "id": "hud-exit",

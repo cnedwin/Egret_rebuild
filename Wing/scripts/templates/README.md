@@ -8,7 +8,7 @@ The scripts that run an agent spend its quota and are not part of the test suite
 | --- | --- | --- |
 | `template-polish.mjs` | Runs a list of requests on a game in Wing's studio, one edit after another, then plays it, runs its rule tests and reads its readiness | yes |
 | `curate-requests.json` | The curation request (1) and the interface request (2), in Chinese, as Wing's agents are asked | — |
-| `shrink-art.mjs` | Turns the style picture of a staged game into a JPEG 1024 pixels wide and shrinks an icon over 600 KB to 512 pixels | no |
+| `shrink-art.mjs` | Makes a game's art smaller without changing what a player sees: the style picture becomes a JPEG 1024 pixels wide, an icon over 600 KB shrinks to 512 pixels, an opaque picture over 300 KB becomes a JPEG of the same size with every mention of its file name following it, and every other PNG is stored again without loss | no |
 | `check-template.mjs` | Checks a staged or imported game against the template standard, apart from its guide and English design | no |
 | `import-template.mjs` | Imports a staged game into `Wing/games/<id>/` with its English design, guides and declarations; `--dry-run` writes nothing | no |
 | `example-config.json` | The import config of Tidelight, as an example | — |
@@ -79,6 +79,8 @@ node Wing/scripts/templates/check-template.mjs --dir <work>/stage/<id>
 ```
 
 The importer takes only the game's own files from the staging folder: its top files, `src/`, `tests/`, `assets/`, `tools/`, `checks/`, `scripts/` and the pictures of its play in `.wing/shots/`. `check-template.mjs` prints what it found as JSON and exits with 1 when the game misses part of the standard.
+
+The studio agents draw every picture as a PNG, which keeps every stroke of painted art losslessly: a 1360×765 background took 2.8 MB. On 8 December 2026 `shrink-art.mjs` took the eleven official templates from 247.6 MB to 163.4 MB: 72 opaque pictures became JPEGs, and 342 other PNGs were stored again with the same pixels. A picture `release.json` names stays a PNG, as the stores take PNGs. After it, run the game's tests: a test that held a picture to `.png` now finds `.jpg`.
 
 ### 7. English design and guides
 

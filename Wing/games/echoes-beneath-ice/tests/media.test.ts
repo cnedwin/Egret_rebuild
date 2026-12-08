@@ -8,14 +8,19 @@ const root = new URL('../', import.meta.url);
 // Wing 的规则副本只携带源码、测试和根目录 JSON；完整工程还须校验素材本体。
 const rulesOnly = !['assets/', 'design.md', 'game.mjs'].some(path => existsSync(new URL(path, root)));
 
-test('画作槽关联 PNG，完整工程中的原图符合 Wing 解码格式', () => {
+test('画作槽关联 PNG 或 JPEG，完整工程中的 PNG 原图符合 Wing 解码格式', () => {
     const game = JSON.parse(readFileSync(new URL('wing.game.json', root), 'utf8'));
     const chunks = new Set(['IHDR','IDAT','IEND','sRGB','gAMA','cHRM']);
     for (const slot of game.slots) {
         if (slot.kind !== 'sprite2d') continue;
-        assert.match(slot.file, /^assets\/.+\.png$/, slot.id);
+        assert.match(slot.file, /^assets\/.+\.(?:png|jpg)$/, slot.id);
         if (rulesOnly) continue;
         const png = readFileSync(new URL(slot.file, root));
+        // A full-screen scene with no transparency is kept as a JPEG.
+        if (slot.file.endsWith('.jpg')) {
+            assert.ok(png[0] === 0xff && png[1] === 0xd8, slot.id);
+            continue;
+        }
         assert.equal(png.subarray(1,4).toString(),'PNG',slot.id);
         assert.ok(png[24] === 8 && [2,6].includes(png[25]) && png[28] === 0, slot.id);
         let offset = 8;

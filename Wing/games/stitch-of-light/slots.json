@@ -524,16 +524,16 @@
       "label": "天台绷布",
       "kind": "sprite2d",
       "prompt": "Daybreak through stretched translucent silk.",
-      "url": "/games-live/stitch-of-light/assets/back-sky.png",
-      "file": "assets/back-sky.png"
+      "url": "/games-live/stitch-of-light/assets/back-sky.jpg",
+      "file": "assets/back-sky.jpg"
     },
     {
       "id": "ending-city",
       "label": "天白城景",
       "kind": "sprite2d",
       "prompt": "Three sewn cloth panels show a riverside town at dawn.",
-      "url": "/games-live/stitch-of-light/assets/ending-city.png",
-      "file": "assets/ending-city.png"
+      "url": "/games-live/stitch-of-light/assets/ending-city.jpg",
+      "file": "assets/ending-city.jpg"
     },
     {
       "id": "window-cook",
@@ -580,24 +580,24 @@
       "label": "灯幕后绢",
       "kind": "sprite2d",
       "prompt": "A translucent warm woven silk with running stitches at the edge.",
-      "url": "/games-live/stitch-of-light/assets/cloth.png",
-      "file": "assets/cloth.png"
+      "url": "/games-live/stitch-of-light/assets/cloth.jpg",
+      "file": "assets/cloth.jpg"
     },
     {
       "id": "back-alley",
       "label": "巷后远景",
       "kind": "sprite2d",
       "prompt": "A dark paper alley of drying racks and distant rooflines.",
-      "url": "/games-live/stitch-of-light/assets/back-alley.png",
-      "file": "assets/back-alley.png"
+      "url": "/games-live/stitch-of-light/assets/back-alley.jpg",
+      "file": "assets/back-alley.jpg"
     },
     {
       "id": "ui-ledger",
       "label": "朱边折页",
       "kind": "sprite2d",
       "prompt": "Handmade cream paper, brass edge and cinnabar corner lattice.",
-      "url": "/games-live/stitch-of-light/assets/ui-ledger.png",
-      "file": "assets/ui-ledger.png"
+      "url": "/games-live/stitch-of-light/assets/ui-ledger.jpg",
+      "file": "assets/ui-ledger.jpg"
     },
     {
       "id": "ui-actions",
@@ -748,8 +748,8 @@
       "kind": "sprite2d",
       "label": "夹染廊",
       "prompt": "Deep indigo resist-dyed cloth held by bamboo clamps in a gold-lit theatre.",
-      "url": "/games-live/stitch-of-light/assets/place-clamp.png",
-      "file": "assets/place-clamp.png"
+      "url": "/games-live/stitch-of-light/assets/place-clamp.jpg",
+      "file": "assets/place-clamp.jpg"
     },
     {
       "id": "place-drum",
@@ -764,32 +764,32 @@
       "kind": "sprite2d",
       "label": "碎星檐",
       "prompt": "Perforated star eaves above the city.",
-      "url": "/games-live/stitch-of-light/assets/place-eave.png",
-      "file": "assets/place-eave.png"
+      "url": "/games-live/stitch-of-light/assets/place-eave.jpg",
+      "file": "assets/place-eave.jpg"
     },
     {
       "id": "place-register",
       "kind": "sprite2d",
       "label": "对色厅",
       "prompt": "A carved printing hall framed with red and blue stencil wheels.",
-      "url": "/games-live/stitch-of-light/assets/place-register.png",
-      "file": "assets/place-register.png"
+      "url": "/games-live/stitch-of-light/assets/place-register.jpg",
+      "file": "assets/place-register.jpg"
     },
     {
       "id": "place-well",
       "kind": "sprite2d",
       "label": "挑线井",
       "prompt": "A recessed thread well with tiers of lifting poles and hanging rope.",
-      "url": "/games-live/stitch-of-light/assets/place-well.png",
-      "file": "assets/place-well.png"
+      "url": "/games-live/stitch-of-light/assets/place-well.jpg",
+      "file": "assets/place-well.jpg"
     },
     {
       "id": "place-wind",
       "kind": "sprite2d",
       "label": "逆风栈",
       "prompt": "Windblown silk bridges against distant mountains.",
-      "url": "/games-live/stitch-of-light/assets/place-wind.png",
-      "file": "assets/place-wind.png"
+      "url": "/games-live/stitch-of-light/assets/place-wind.jpg",
+      "file": "assets/place-wind.jpg"
     },
     {
       "id": "seam-clamp",
