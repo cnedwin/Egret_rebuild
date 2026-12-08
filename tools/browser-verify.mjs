@@ -33,8 +33,8 @@ const sharedCaseIds=['A00-endpoints','A01-alpha-flat','A02-alpha-opaque','B00-bl
  'C01-one-by-five','C02-odd-all-rotations','C03-opposite-contact','D00-domain-choice','D01-address-seams',
  'D02-nearest-floor','E00-region-interpolation','E01-page-seam-interpolation','E02-nine-slice-seams',
  'E03-nine-slice-zero-center','E04-clip-coverage','F00-blends-transparent','F01-blends-opaque',
- 'F02-order-and-factor','F03-mixed-opaque','G00-linear-b1-ui0','G01-linear-b1-ui1','G02-linear-b1-ui2',
- 'G03-linear-b1-ui3','H00-size-pair','H01-size-pair','H02-size-pair'];
+ 'F02-order-and-factor','F03-mixed-opaque','G00-world3d-layers0','G01-world3d-layers1','G02-world3d-layers2',
+ 'G03-world3d-layers3','H00-size-pair','H01-size-pair','H02-size-pair'];
 const sharedControls=[
  ['N01-encoded-average','B00-black-white','wx0.5-wy0.5',0],
  ['N02-missing-source-decode','A01-alpha-flat','nongray-a255',1],
@@ -44,7 +44,7 @@ const sharedControls=[
  ['N06-page-clamp-for-region','H00-size-pair','H-16x16-bounded-left',2],
  ['N07-css-multiply','F02-order-and-factor','factor-transparent-white',0],
  ['N08-skip-transparent-resolve','A01-alpha-flat','white-a128',0],
- ['N09-b1-decode-after-interpolation','G00-linear-b1-ui0','p0',0],
+ ['N09-world3d-flat-vertex-color','G00-world3d-layers0','p0',0],
  ['N10-rgba-bgra-swap','A00-endpoints','red',0],
  ['N11-painter-reorder','F02-order-and-factor','A-B-A',0],
 ];
@@ -72,13 +72,25 @@ function sharedCompletion(receipt,output){
  need(Array.isArray(receipt.runs)&&same(receipt.runs.map(row=>[row.mode,row.caseId]),schedule),'63-run schedule');
  need(Array.isArray(receipt.controls)&&same(receipt.controls.map(row=>row.id),sharedControls.map(row=>row[0])),'11 assigned controls');
  artifact(receipt.input,'input-closure.json');
- function idle(value,closed,scene){
+ function idle(value,closed){
   const host=value?.hostStatus,shared=value?.sharedStatus;
   need(host?.state===(closed?'closed':'active')&&host.lastSerial===1&&host.pendingFrames===0&&host.pendingUploadBytes===0
    &&host.pendingReadbackBytes===0&&host.firstFailure===null&&host.callbackFailureCount===0&&host.lastCallbackFailure===null
    &&host.cleanupOutcome===(closed?'safe':'not-started'),'Host pending/cleanup');
   need(shared?.pendingGeometryBytes===0&&shared.pendingColorBytes===0&&shared.pendingCanonicalBytes===0&&same(shared.host,host),'shared pending');
-  if(scene){const s=value.sceneStatus;need(s?.pendingSceneBytes===0&&s.pendingUniformBytes===0&&s.pendingDepthBytes===0&&same(s.host,host),'B1 pending');}
+ }
+ // A G case draws through the World3D WebGPU renderer, which borrows the case's device: the two meshes and every
+ // screen layer are submitted, nothing is culled, and every resource, the renderer and the device are retired.
+ function world3d(native,def){
+  const w=def.world3d,layers=w.layers.length,cleanup=native.cleanup;
+  need(native.kind==='world3d'&&empty(native.rendererDeviceLost)&&native.beforeObservation?.rendererDeviceLost===0&&native.beforeObservation.uncaptured===0,'World3D native errors');
+  need(same(native.inputs?.meshes?.map(row=>[row.id,row.renderOrder]),w.meshes.map(row=>[row.id,row.renderOrder]))
+   &&same(native.inputs.layers?.map(row=>[row.id,row.rgba,row.opacity,row.renderOrder]),w.layers.map(row=>[row.id,row.rgba,row.opacity,row.renderOrder])),'World3D inputs');
+  const info=native.render?.targetInfo;
+  need(same(native.render?.target,w.renderer.target)&&info?.frame===1&&info.drawCalls===2+layers&&info.triangles===2+2*layers&&info.culled===0,'World3D target draw');
+  const labels=['material',...w.meshes.map(row=>'geometry:'+row.id),...w.layers.map(row=>'layer:'+row.id),'target'];
+  need(cleanup?.resourcesDisposed===true&&same(cleanup.resources?.map(row=>row.label),labels)&&cleanup.resources.every(row=>row.disposed===true)
+   &&cleanup.rendererDisposed===true&&cleanup.deviceDestroyed===true&&cleanup.lossSettled===true&&empty(cleanup.pendingActors)&&empty(cleanup.failures),'World3D retirement');
  }
  for(const [index,row] of receipt.runs.entries()){
   const def=manifest.cases.find(value=>value.id===row.caseId),native=row.native,cleanup=native?.cleanup;
@@ -86,21 +98,25 @@ function sharedCompletion(receipt,output){
   need(row.contextClosed===true&&row.failure===null&&empty(row.errors),'run/context failure');
   need(native?.caseId===row.caseId&&native.status==='COMPLETE'&&native.failure===null&&native.deviceAcquired===true
    &&native.adapter&&native.adapter.isFallbackAdapter!==true&&native.device&&native.observationRetained===true,'actual native completion');
-  need(native.unexpectedDeviceLoss===false&&native.overflow===false&&empty(native.uncaptured)&&empty(native.hostDiagnostics)&&empty(native.engineDiagnostics),'native errors');
+  need(native.unexpectedDeviceLoss===false&&native.overflow===false&&empty(native.uncaptured),'native errors');
   need(native.deviceLoss?.reason==='destroyed'&&native.deviceLoss.destroyRequested===true,'expected device loss');
-  need(cleanup?.scopeClosed===true&&cleanup.engineClosed===true&&cleanup.hostClosed===true&&cleanup.deviceDestroyed===true
-   &&cleanup.lossSettled===true&&empty(cleanup.pendingActors)&&empty(cleanup.failures),'native retirement');
-  idle(native.beforeObservation,false,def.scene);idle(cleanup,true,def.scene);
-  const regions=[...new Set(def.draws.map(draw=>draw.regionId).filter(id=>id!==undefined))];
-  need(same(native.inputs?.regions?.map(value=>value.id),regions)&&same(cleanup.textures?.map(value=>value.id),regions)
-   &&cleanup.textures.every(value=>value.disposed===true&&value.providerDisposals===1),'resource retirement');
-  need(native.frame?.frameId===1&&native.frame.profile==='egret.shared-frame2d/1'&&native.frame.width===256
-   &&native.frame.height===256&&native.frame.outputAlpha===def.outputAlpha,'captured frame');
+  if(def.world3d)world3d(native,def);
+  else{
+   need(empty(native.hostDiagnostics)&&empty(native.engineDiagnostics),'Host diagnostics');
+   need(cleanup?.scopeClosed===true&&cleanup.engineClosed===true&&cleanup.hostClosed===true&&cleanup.deviceDestroyed===true
+    &&cleanup.lossSettled===true&&empty(cleanup.pendingActors)&&empty(cleanup.failures),'native retirement');
+   idle(native.beforeObservation,false);idle(cleanup,true);
+   const regions=[...new Set(def.draws.map(draw=>draw.regionId).filter(id=>id!==undefined))];
+   need(same(native.inputs?.regions?.map(value=>value.id),regions)&&same(cleanup.textures?.map(value=>value.id),regions)
+    &&cleanup.textures.every(value=>value.disposed===true&&value.providerDisposals===1),'resource retirement');
+   need(native.frame?.frameId===1&&native.frame.profile==='egret.shared-frame2d/1'&&native.frame.width===256
+    &&native.frame.height===256&&native.frame.outputAlpha===def.outputAlpha,'captured frame');
+  }
   need(Array.isArray(row.observations)&&row.observations.length===1,'one raw observation');
   const observation=row.observations[0],readback=observation.readback;
   need(readback?.width===256&&readback.height===256&&readback.format==='rgba8unorm'&&readback.colorSpace==='srgb'
-   &&readback.alphaMode===def.outputAlpha&&readback.serial===1&&readback.frameId===native.frame.frameId
-   &&['rgba8unorm','bgra8unorm'].includes(readback.sourceFormat),'readback');
+   &&readback.alphaMode===def.outputAlpha&&(def.world3d?readback.sourceFormat==='rgba8unorm-srgb'&&readback.renderFrame===1
+    :readback.serial===1&&readback.frameId===native.frame.frameId&&['rgba8unorm','bgra8unorm'].includes(readback.sourceFormat)),'readback');
   const prefix=String(index+1).padStart(3,'0')+'-'+row.mode+'-'+row.caseId;
   need(observation.raw?.bytes===262144,'raw extent');artifact(observation.raw,prefix+'.rgba');
   need(Array.isArray(observation.pngs)&&observation.pngs.length===2,'background screenshots');
@@ -184,7 +200,7 @@ function resourceRecoveryCompletion(output){
  assert.deepEqual(catalog.references?.base,[{id:'resource-0',x:24,y:24,key:'resource0'},{id:'resource-1',x:72,y:24,key:'resource1'},
   {id:'mesh',x:136,y:24,rgba:[0,255,255,255]},{id:'atlas',x:200,y:24,key:'atlas'},{id:'clip-inside',x:24,y:88,rgba:[0,0,255,255]},
   {id:'clip-outside',x:64,y:88,rgba:[0,0,0,255]},{id:'transparent-order',x:120,y:88,rgba:[188,0,188,255],tolerance:1},
-  {id:'b1',x:136,y:152,rgba:[255,0,255,255]},{id:'text-block',x:18,y:212,rgba:[255,255,255,255]},{id:'text-space',x:38,y:212,rgba:[0,0,0,255]},
+  {id:'text-block',x:18,y:212,rgba:[255,255,255,255]},{id:'text-space',x:38,y:212,rgba:[0,0,0,255]},
   {id:'interaction',x:208,y:216,key:'interaction'},{id:'clear',x:248,y:248,rgba:[0,0,0,255]}]);
  need(Array.isArray(catalog.slots)&&catalog.slots.length===120,'slot count');for(let i=0;i<120;i++){const within=i%11,round=Math.floor(i/11),expected=i>=110?{index:i,atMs:i*15000,kind:'interaction'}:within===10?{index:i,atMs:i*15000,kind:'loss',lossIndex:round,reload:round%2===1}:{index:i,atMs:i*15000,kind:'cycle',cycleIndex:round*10+within,mode:recoveryCycleModes[(round*10+within)%5]};assert.deepEqual(catalog.slots[i],expected);}
  for(const [i,run]of receipt.runs.entries()){

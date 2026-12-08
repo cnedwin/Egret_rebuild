@@ -37,8 +37,10 @@ function options(args){
 function compareCase(definition,readback){
   assert.deepEqual([readback.width,readback.height,readback.format,readback.colorSpace,readback.alphaMode],
     [definition.width,definition.height,'rgba8unorm','srgb',definition.outputAlpha]);
-  assert.ok(['rgba8unorm','bgra8unorm'].includes(readback.sourceFormat));
-  assert.ok(Number.isSafeInteger(readback.serial)&&readback.serial>0&&Number.isSafeInteger(readback.frameId)&&readback.frameId>0);
+  // A World3D case reads its sRGB render target, which stores the encoded bytes it is compared on.
+  if(definition.world3d){assert.equal(readback.sourceFormat,'rgba8unorm-srgb');assert.ok(Number.isSafeInteger(readback.renderFrame)&&readback.renderFrame>0);}
+  else{assert.ok(['rgba8unorm','bgra8unorm'].includes(readback.sourceFormat));
+    assert.ok(Number.isSafeInteger(readback.serial)&&readback.serial>0&&Number.isSafeInteger(readback.frameId)&&readback.frameId>0);}
   assert.ok(Array.isArray(readback.bytes)&&readback.bytes.length===4*definition.width*definition.height);
   assert.ok(readback.bytes.every(value=>Number.isInteger(value)&&value>=0&&value<=255));
   const bytes=Buffer.from(readback.bytes),samples=[],representationFailures=[];
@@ -86,7 +88,7 @@ function validateManifest(manifest,controls){
   assert.deepEqual([...negatives.keys()].sort(),controls.map(row=>row.id).sort());
   for(const control of controls){
     assert.ok(idPattern.test(control.id));assert.ok(ids.has(control.caseId));
-    assert.ok(typeof control.file==='string'&&/^packages\/engine\/dist\/(?:web|rendering)\/[A-Za-z0-9]+\.js$/.test(control.file),'control must alter a product emission');
+    assert.ok(typeof control.file==='string'&&/^packages\/engine\/dist\/(?:web|rendering)\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9]+\.js$/.test(control.file),'control must alter a product emission');
     assert.ok(typeof control.from==='string'&&control.from.length>0&&typeof control.to==='string'&&control.to!==control.from);
     const witness=negatives.get(control.id),def=manifest.cases.find(row=>row.id===control.caseId);
     assert.equal(witness.caseId,control.caseId);assert.equal(witness.pointId,control.pointId);
@@ -189,7 +191,10 @@ export async function main(args){
           {def,pages:input.manifest.pages,regions:input.manifest.regions}));
         assert.equal(observations.length,1,'one retained native observation');
         assert.equal(native.status,'COMPLETE');assert.equal(native.caseId,def.id);
-        assert.equal(native.cleanup.hostClosed,true);assert.equal(native.cleanup.deviceDestroyed,true);assert.equal(native.cleanup.lossSettled,true);
+        if(def.world3d){assert.equal(native.kind,'world3d');assert.equal(native.cleanup.resourcesDisposed,true);
+          assert.equal(native.cleanup.rendererDisposed,true);assert.deepEqual(native.rendererDeviceLost,[]);}
+        else assert.equal(native.cleanup.hostClosed,true);
+        assert.equal(native.cleanup.deviceDestroyed,true);assert.equal(native.cleanup.lossSettled,true);
         assert.deepEqual(native.cleanup.failures,[]);assert.deepEqual(native.uncaptured,[]);assert.equal(native.unexpectedDeviceLoss,false);
         assert.deepEqual(errors,[]);input.verifyStable();
       }catch(error){primary=error;}

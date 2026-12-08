@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/browser-gates-world3d.json",
+      "originRole": "First-party changelog entry for the repaired shared WebGPU and resource recovery browser gates, with the 3D cases on World3D; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

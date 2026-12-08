@@ -65,6 +65,35 @@ test('native import reader keeps exact private-alias lexical and resolver bounda
   );
 });
 
+test('native import reader admits a further private alias only when the collector names it', () => {
+  assert.throws(
+    () => literalImports("import '#egret-pointer-input';"),
+    e => e.reason === 'MODULE_PRIVATE_ALIAS_UNKNOWN'
+  );
+  assert.deepEqual(literalImports("import '#egret-pointer-input';", ['#egret-pointer-input']), [
+    '#egret-pointer-input'
+  ]);
+  assert.throws(
+    () => literalImports("import '#egret-keyboard-input';", ['#egret-pointer-input']),
+    e => e.reason === 'MODULE_PRIVATE_ALIAS_UNKNOWN'
+  );
+});
+test('native import reader skips a method named import and still reads or refuses every load', () => {
+  assert.deepEqual(
+    literalImports("const store = { import(imported) { return read(imported); } };\nimport './after.js';"),
+    ['./after.js']
+  );
+  // A dynamic import of a name followed by a block on the next line is still an unread load.
+  assert.throws(
+    () => literalImports('import(name)\n{ run(); }'),
+    e => e.reason === 'MODULE_IMPORT_LITERAL'
+  );
+  assert.throws(
+    () => literalImports('const value = { import(a, b) { return a; } };'),
+    e => e.reason === 'MODULE_IMPORT_LITERAL'
+  );
+  assert.deepEqual(literalImports("const store = { import(x) {} }; import('./late.js');"), ['./late.js']);
+});
 test('native import reader accepts actual offline project path validation source', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../../packages/project/dist/paths.js', import.meta.url), 'utf8');

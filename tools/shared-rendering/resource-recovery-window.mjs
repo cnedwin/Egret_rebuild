@@ -4,9 +4,8 @@ import * as sdk from '@egret/engine';
 import { admitResourceManifest } from '@egret/contracts/resources';
 import { createManifestAssetBinding } from '@egret/engine/resources';
 import { createManifestByteSource, createManifestTextureProvider } from '@egret/engine/web/resources';
-import { createSharedSceneWebGL2Host } from '@egret/engine/webgl2/scene3d';
-import { createSharedSceneWebGPUHost } from '@egret/engine/webgpu/scene3d';
-import { createSceneFrame3D, createMeshGeometry3D, createMatrix4 } from '@egret/engine/scene3d';
+import { createSharedWebGL2Host } from '@egret/engine/webgl2';
+import { createSharedWebGPUHost } from '@egret/engine/webgpu';
 import { createTextRasterCache, createTextField } from '@egret/engine/text';
 import { createCanvasTextRasterProvider } from '@egret/engine/web/text';
 import { createNativePngObservation, installOwnedRequestDeviceObservation, installGLPressureObservation, installGPUPressureObservation } from './resource-recovery-observations.mjs';
@@ -21,7 +20,6 @@ const observed=p=>{p.catch(()=>undefined);return p;};
 const fault=value=>({name:value?.name??'Error',code:value?.code??null,message:String(value?.message??value).slice(0,4000)});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const material=color=>sdk.createSharedMaterial2D({light:[...color,1],dark:[0,0,0],blend:'normal',samplingDomain:'region',filter:'nearest',addressU:'clamp-to-edge',addressV:'clamp-to-edge',regionIsolation:'bounded',mipLevel:0,minFilter:'nearest',magFilter:'nearest',maxAnisotropy:1});
-function sceneFrame(){return createSceneFrame3D({projection:{kind:'orthographic',left:-1,right:1,bottom:-1,top:1,near:1,far:3},draws:[{geometry:createMeshGeometry3D({positions:[0,0,-2,.375,0,-2,0,-.375,-2],colors:[1,0,1,1,0,1,1,0,1],indices:[0,1,2]}),modelView:createMatrix4([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])}]});}
 function scalarStatus(value){const result={};for(const [key,item]of Object.entries(value)){if(item===null||['string','number','boolean'].includes(typeof item))result[key]=item;else if(key==='retention')result[key]={...item};else if(key.endsWith('Failure'))result[key]=item?{code:item.code,phase:item.phase,serial:item.serial}:null;}return result;}
 
 export async function runRecoveryCase(def,catalog){
@@ -29,12 +27,12 @@ export async function runRecoveryCase(def,catalog){
   const deadline=performance.now()+(def.mode==='sustained'?1980000:90000),pending=new Map();let actor=0,overflow=false,closing=false;
   let host,engine,scope,source,provider,png,nativePressure,acquisitions,gl,extension,cache,field,face,sampleTimer;
   let currentGroup,currentTicket,currentVariant='a',resources,staticGroup,animation,sequence,inputShape,inputWork,sequenceTime=10,interactionOn=false;
-  let scene,canvas,selectedFrame,liveNodes=[],closedHost,closedEngine,borrowedDevice,borrowedReplacement,borrowedNative,borrowedLost,borrowedReplacementLost,borrowedInitialDestroyed=false,borrowedReplacementDestroyed=false;
+  let canvas,selectedFrame,liveNodes=[],closedHost,closedEngine,borrowedDevice,borrowedReplacement,borrowedNative,borrowedLost,borrowedReplacementLost,borrowedInitialDestroyed=false,borrowedReplacementDestroyed=false;
   const groups=new Set(),tickets=new Set(),stages=new Set(),loads=new Set(),textureIds=new WeakMap(),imageIds=new WeakMap(),liveTextures=new Map();
   // This finite application archive really owns these objects until final safe
   // Host settlement. Its references are included, never hidden observer holds.
   const appImages=new Map(),appFrames=new Map(),appGeometry=new Map(),appReadbacks=new Map(),appArrays=new Map();
-  const appHigh={imageBytes:0,images:0,frames:0,frameReferences:0,frameCommands:0,sceneFrames:0,sceneDraws:0,geometryBytes:0,geometries:0,readbackBytes:0,readbackArrays:0,serializationValues:0,assetBytes:0};
+  const appHigh={imageBytes:0,images:0,frames:0,frameReferences:0,frameCommands:0,geometryBytes:0,geometries:0,readbackBytes:0,readbackArrays:0,serializationValues:0,assetBytes:0};
   let nextGeometry=0,readbackSerial=0,accountingReleased=false;
   report.accounting={schemaVersion:2,samples:[],applicationHighWater:appHigh,scope:'Logical owner snapshots and same-task current projections; independent highWater values are never summed. Native physical storage and JS object/number-array overhead are unmeasured.'};
   // A committed candidate is retained with the old group on a later native
@@ -49,11 +47,11 @@ export async function runRecoveryCase(def,catalog){
   const closeHost=()=>closedHost??=track('host.close',host.close());
   const closeEngine=()=>closedEngine??=track('engine.dispose',engine.dispose());
   function ownImage(image,kind){let row=appImages.get(image);if(!row){requireValue(appImages.size<1024,'C_IMAGE_IDENTITY_LIMIT');let id=imageIds.get(image);if(!id){id=++nextImage;imageIds.set(image,id);}row={id,bytes:image.byteLength,kind};appImages.set(image,row);}return row.id;}
-  function ownGeometry(geometry,kind){let row=appGeometry.get(geometry);if(!row){requireValue(appGeometry.size<128,'C_GEOMETRY_IDENTITY_LIMIT');row={id:++nextGeometry,kind,bytes:kind==='scene3d'?geometry.logicalBytes:geometry.logicalByteLength};appGeometry.set(geometry,row);}return row.id;}
+  function ownGeometry(geometry,kind){let row=appGeometry.get(geometry);if(!row){requireValue(appGeometry.size<128,'C_GEOMETRY_IDENTITY_LIMIT');row={id:++nextGeometry,kind,bytes:geometry.logicalByteLength};appGeometry.set(geometry,row);}return row.id;}
   function ownFrame(frame,category){let row=appFrames.get(frame);if(!row){requireValue(appFrames.size<1024,'C_FRAME_IDENTITY_LIMIT');row={frameId:frame.frameId,category,archiveReferences:1,commands:frame.commands.length,imageIds:frame.pages.map(page=>ownImage(page.source,'frame-text')),geometryIds:frame.geometries.map(value=>ownGeometry(value,'shared2d'))};appFrames.set(frame,row);}return frame;}
   function captureFrame(category,ticket){return ownFrame(ticket?engine.capturePreparedSharedFrame(ticket,OPTIONS):engine.captureSharedFrame(OPTIONS),category);}
   function applicationStatus(){
-    const current={imageBytes:0,images:appImages.size,frames:appFrames.size,frameReferences:appFrames.size+(selectedFrame?1:0),frameCommands:0,sceneFrames:scene?1:0,sceneDraws:scene?.draws.length??0,geometryBytes:0,geometries:appGeometry.size,readbackBytes:0,readbackArrays:appReadbacks.size,serializationValues:0,assetBytes:0};
+    const current={imageBytes:0,images:appImages.size,frames:appFrames.size,frameReferences:appFrames.size+(selectedFrame?1:0),frameCommands:0,geometryBytes:0,geometries:appGeometry.size,readbackBytes:0,readbackArrays:appReadbacks.size,serializationValues:0,assetBytes:0};
     let textImageBytes=0;for(const row of appImages.values()){current.imageBytes+=row.bytes;if(row.kind==='frame-text')textImageBytes+=row.bytes;}for(const row of appFrames.values())current.frameCommands+=row.commands;
     for(const row of appGeometry.values())current.geometryBytes+=row.bytes;for(const row of appReadbacks.values()){current.readbackBytes+=row.bytes.byteLength;current.serializationValues+=row.values?.length??0;}for(const value of appArrays.values())current.assetBytes+=value.byteLength;
     for(const key of Object.keys(current)){requireValue(Number.isSafeInteger(current[key])&&current[key]>=0,'C_APPLICATION_COUNTER');appHigh[key]=Math.max(appHigh[key],current[key]);}
@@ -61,7 +59,7 @@ export async function runRecoveryCase(def,catalog){
   }
   function counters(label){if(!host||!source||!provider)return null;
     // No await or external callback between these public immutable reads.
-    const hs=host.getStatus(),shared=host.getSharedStatus(),ss=host.getSceneStatus(),sourceStatus=source.getStatus(),providerStatus=provider.getStatus(),hr=shared.resources,ts=cache?.getStatus(),application=applicationStatus();
+    const hs=host.getStatus(),shared=host.getSharedStatus(),sourceStatus=source.getStatus(),providerStatus=provider.getStatus(),hr=shared.resources,ts=cache?.getStatus(),application=applicationStatus();
     requireValue(hr&&sourceStatus&&providerStatus&&!hr.saturated&&!sourceStatus.saturated&&!providerStatus.saturated,'C_RESOURCE_DIAGNOSTICS_REQUIRED');
     const s=sourceStatus.current,p=providerStatus.current,h=hr.current;
     const textUnaliasedBytes=Math.max(0,(ts?.liveImageBytes??0)-application.textImageBytes);
@@ -78,9 +76,9 @@ export async function runRecoveryCase(def,catalog){
     requireValue(h.images.readyBytes<=33554432&&h.images.readyEntries<=256&&h.images.pinnedReadyBytes<=h.images.readyBytes&&h.images.pinnedReadyEntries<=h.images.readyEntries,'C_READY_CAPS');
     requireValue(sameTask.reusablePolicyBytes<=33554432&&sameTask.decodedCpuBytes<=134217728,'C_REUSABLE_AND_DECODED_CAPS');
     requireValue(report.accounting.samples.length<4096,'C_ACCOUNTING_SAMPLE_LIMIT');const sample={id:report.accounting.samples.length,label,at:performance.now(),source:sourceStatus,provider:providerStatus,resources:hr,textCacheImageBytes:ts?.liveImageBytes??0,application,sameTask};report.accounting.samples.push(sample);
-    return {label,accountingSample:sample.id,at:sample.at,session:scalarStatus(host.getSessionStatus()),host:scalarStatus(hs),shared:scalarStatus(shared),scene:scalarStatus(ss),text:ts?{...ts}:null,providerLiveValues:liveTextures.size,providerLiveImageBytes:[...liveTextures.values()].reduce((sum,row)=>sum+row.bytes,0)};
+    return {label,accountingSample:sample.id,at:sample.at,session:scalarStatus(host.getSessionStatus()),host:scalarStatus(hs),shared:scalarStatus(shared),text:ts?{...ts}:null,providerLiveValues:liveTextures.size,providerLiveImageBytes:[...liveTextures.values()].reduce((sum,row)=>sum+row.bytes,0)};
   }
-  function stageFrame(label,frame,options){const upload=host.stageSceneSharedFrame(scene,frame,options);stages.add(upload);counters(label+'-admitted');return upload;}
+  function stageFrame(label,frame,options){const upload=host.stageSharedFrame(frame,options);stages.add(upload);counters(label+'-admitted');return upload;}
   function resourceSample(row){return report.accounting.samples[row.accountingSample];}
   async function cancelledUploadRetirement(label,cause,controller){
     const code=def.backend==='gl'?'WEBGL2_UPLOAD_ABORTED':'WEBGPU_UPLOAD_ABORTED';
@@ -112,7 +110,7 @@ export async function runRecoveryCase(def,catalog){
     const operation=Promise.resolve(globalThis.__retainRecoveryObservation({caseId:def.id,label,kind,state,pageIds,readback:{...metadata,bytes:values}}));
     const completed=operation.then(value=>{appReadbacks.delete(bytes);counters(label+'-serialized');return value;},cause=>{appReadbacks.delete(bytes);counters(label+'-serialization-failed');throw cause;});
     const checked=await wait('retain:'+label,completed);check('C_REFERENCE_MATCH',checked.pass===true);return {label,at:performance.now(),...metadata,reference:checked};}
-  async function draw(label,frame=captureFrame('draw'),kind='scene',pageIds=[]){ownFrame(frame,'draw');const rb=requestReadback('readback:'+label);host.renderSceneSharedFrame(scene,frame);const result=await wait('pixels:'+label,rb);await wait('idle:'+label,host.whenIdle());const retained=await retain(label,result,kind,expected(),pageIds);if(kind==='scene')selectedFrame=frame;return retained;}
+  async function draw(label,frame=captureFrame('draw'),kind='scene',pageIds=[]){ownFrame(frame,'draw');const rb=requestReadback('readback:'+label);host.renderSharedFrame(frame);const result=await wait('pixels:'+label,rb);await wait('idle:'+label,host.whenIdle());const retained=await retain(label,result,kind,expected(),pageIds);if(kind==='scene')selectedFrame=frame;return retained;}
   async function submit(label,upload,ticket,group,variant,frame,trace,verifyOld=true){await wait('upload-ready:'+label,upload.ready);trace.readyAt=performance.now();trace.readyCounters=counters(label+'-ready');if(verifyOld)await presentation(label+'-before-commit');const rb=requestReadback('readback:'+label);trace.commitStartedAt=performance.now();
     // No await or callback between genuine commit and submission.
     ticket.commit();committedTickets.add(ticket);committedGroups.add(group);currentVariant=variant;selectedFrame=frame;const submission=upload.submit();trace.submittedAt=performance.now();trace.generation=submission.generation;trace.serial=submission.serial;trace.frameId=submission.frameId;await wait('native-completion:'+label,submission.completed);trace.completedAt=performance.now();const result=await wait('submission-pixels:'+label,rb);const retained=await retain(label,result);trace.matchedAt=retained.at;await wait('retire:'+label,host.whenIdle());
@@ -189,10 +187,11 @@ export async function runRecoveryCase(def,catalog){
     document.addEventListener('visibilitychange',visibility);window.addEventListener('focus',visibility);window.addEventListener('blur',visibility);visibility();
     png=createNativePngObservation();nativePressure=def.backend==='gl'?installGLPressureObservation():installGPUPressureObservation();if(def.backend==='gpu'&&def.mode!=='borrowed-retained')acquisitions=installOwnedRequestDeviceObservation();
     if(def.mode==='borrowed-retained'){borrowedNative={destroy:GPUDevice.prototype.destroy,lost:Object.getOwnPropertyDescriptor(GPUDevice.prototype,'lost').get};const adapter=await wait('borrowed-requestAdapter',navigator.gpu.requestAdapter());check('C_BORROWED_REAL_ADAPTER',adapter);await wait('borrowed-requestDevice',adapter.requestDevice().then(value=>{borrowedDevice=value;borrowedLost=Reflect.apply(borrowedNative.lost,value,[]);if(closing){borrowedInitialDestroyed=true;Reflect.apply(borrowedNative.destroy,value,[]);observed(borrowedLost);}return value;}));}
-    const hostOptions={canvas,pixelRatio:1,outputAlpha:'opaque',enableReadback:true,onDiagnostic:value=>record(report.diagnostics,{...scalarStatus(value),at:performance.now()},128)};
-    if(def.backend==='gl'){canvas.addEventListener('webglcontextlost',contextEvent);canvas.addEventListener('webglcontextrestored',contextEvent);host=createSharedSceneWebGL2Host(hostOptions);}
-    else host=createSharedSceneWebGPUHost({...hostOptions,...(borrowedDevice?{device:{kind:'borrow',device:borrowedDevice},recovery:{mode:'manual'}}:{recovery:{mode:'automatic'}})});
-    await wait('genuine-engine',sdk.createEngineForProfile({host,shutdownTimeoutMs:20000,onDiagnostic:value=>record(report.engineDiagnostics,{...scalarStatus(value),at:performance.now()},128)},PROFILE).then(value=>{engine=value;if(closing)observed(closeEngine());return value;}));scope=engine.createScope();scene=sceneFrame();for(const geometry of scene.geometries)ownGeometry(geometry,'scene3d');check('C_GENUINE_LONG_LIVED_OWNERS',engine instanceof sdk.Engine&&engine.stage instanceof sdk.Stage&&scope.state==='open');
+    // Both Hosts keep 128 MiB of READY pages unless told; the fixed catalog's 32 MiB READY policy is the one tested.
+    const hostOptions={canvas,pixelRatio:1,outputAlpha:'opaque',enableReadback:true,maxReadyPageBytes:catalog.policy.maxReadyBytes,onDiagnostic:value=>record(report.diagnostics,{...scalarStatus(value),at:performance.now()},128)};
+    if(def.backend==='gl'){canvas.addEventListener('webglcontextlost',contextEvent);canvas.addEventListener('webglcontextrestored',contextEvent);host=createSharedWebGL2Host(hostOptions);}
+    else host=createSharedWebGPUHost({...hostOptions,...(borrowedDevice?{device:{kind:'borrow',device:borrowedDevice},recovery:{mode:'manual'}}:{recovery:{mode:'automatic'}})});
+    await wait('genuine-engine',sdk.createEngineForProfile({host,shutdownTimeoutMs:20000,onDiagnostic:value=>record(report.engineDiagnostics,{...scalarStatus(value),at:performance.now()},128)},PROFILE).then(value=>{engine=value;if(closing)observed(closeEngine());return value;}));scope=engine.createScope();check('C_GENUINE_LONG_LIVED_OWNERS',engine instanceof sdk.Engine&&engine.stage instanceof sdk.Stage&&scope.state==='open');
     if(def.backend==='gl'){gl=canvas.getContext('webgl2');check('C_REAL_GL',gl&&!gl.isContextLost());extension=gl.getExtension('WEBGL_lose_context');check('C_REAL_GL_LOSS_EXTENSION',extension);report.environment.gl={version:gl.getParameter(gl.VERSION),vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),attributes:gl.getContextAttributes()};}
     const manifestResponse=await wait('manifest-fetch',fetch(ASSETS+'manifest.json'));check('C_MANIFEST_HTTP',manifestResponse.ok);const manifestValue=await wait('manifest-body',manifestResponse.json()),admitted=admitResourceManifest(manifestValue);check('C_ADMITTED_MANIFEST',admitted.ok,admitted.diagnostics);
     requireValue(admitted.value.entries.every(entry=>entry.dependencies.length===0),'C_FIXED_RESOURCE_DEPENDENCIES');
@@ -232,11 +231,11 @@ export async function runRecoveryCase(def,catalog){
     report.cleanup.pending=[...pending.values()].map(value=>value.label);report.cleanup.providerPending=loads.size;report.cleanup.liveProviderValues=liveTextures.size;report.cleanup.disposalExactlyOnce=report.loads.filter(value=>value.fulfilled).every(value=>value.disposed===1);report.cleanup.nativeObserverValid=[report.cleanup.png,report.cleanup.pressure,report.cleanup.acquisitions].filter(Boolean).every(value=>!value.overflow&&!value.untracked&&value.failures.length===0);report.cleanup.finalDiagnosticsValid=report.engineDiagnostics.length===0&&host?.getStatus().callbackFailureCount===0&&report.diagnostics.every(value=>value.code===(def.backend==='gl'?'WEBGL2_CONTEXT_LOST':'WEBGPU_DEVICE_LOST'));report.cleanup.safe=report.cleanup.finalDiagnosticsValid&&!!hostSafe&&report.cleanup.errors.length===0&&report.cleanup.pending.length===0&&loads.size===0&&liveTextures.size===0&&report.cleanup.disposalExactlyOnce&&report.cleanup.nativeObserverValid;
     await clean('application-accounting-release',()=>{
       report.accounting.beforeRelease=counters('application-before-release');
-      report.accounting.inventory={images:[...appImages.values()].map(row=>({...row})),geometries:[...appGeometry.values()].map(row=>({...row})),frames:[...appFrames.entries()].map(([frame,row])=>({...row,selectedReferences:frame===selectedFrame?1:0})),scene:scene?{draws:scene.draws.length,geometryIds:scene.geometries.map(geometry=>appGeometry.get(geometry).id)}:null};
+      report.accounting.inventory={images:[...appImages.values()].map(row=>({...row})),geometries:[...appGeometry.values()].map(row=>({...row})),frames:[...appFrames.entries()].map(([frame,row])=>({...row,selectedReferences:frame===selectedFrame?1:0}))};
       requireValue(report.cleanup.safe&&appReadbacks.size===0,'C_APPLICATION_RELEASE_REQUIRES_ACTUAL_DRAIN');
       // Every deliberate archive/root is released only after actual owner drain.
       // Metadata above contains numbers and IDs, never retained source objects.
-      appImages.clear();appFrames.clear();appGeometry.clear();appArrays.clear();selectedFrame=undefined;scene=undefined;liveNodes=[];groups.clear();tickets.clear();stages.clear();committedGroups.clear();committedTickets.clear();currentGroup=undefined;currentTicket=undefined;staticGroup=undefined;resources=undefined;animation=undefined;sequence=undefined;inputShape=undefined;field=undefined;cache=undefined;scope=undefined;engine=undefined;accountingReleased=true;
+      appImages.clear();appFrames.clear();appGeometry.clear();appArrays.clear();selectedFrame=undefined;liveNodes=[];groups.clear();tickets.clear();stages.clear();committedGroups.clear();committedTickets.clear();currentGroup=undefined;currentTicket=undefined;staticGroup=undefined;resources=undefined;animation=undefined;sequence=undefined;inputShape=undefined;field=undefined;cache=undefined;scope=undefined;engine=undefined;accountingReleased=true;
       report.accounting.afterRelease=counters('application-after-release');report.accounting.released=accountingReleased;
     });
     report.cleanup.safe=report.cleanup.safe&&report.cleanup.errors.length===0&&accountingReleased;if(report.accountingFailure)report.status='INCOMPLETE';

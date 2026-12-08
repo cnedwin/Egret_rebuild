@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "The two required browser gates run again, with the 3D cases on World3D",
+    "body": "The shared WebGPU and resource recovery gates had stopped before launching a browser since scene3d was removed, because they still loaded its entries. The four 3D cases of the shared WebGPU gate now draw through World3D's public entries: a vertex-coloured triangle, a hidden triangle the depth test must reject and zero to three screen layers, read back from an sRGB render target and compared with references from the same scalar oracle. Their nested clips were dropped, since a screen layer has none. The eleven assigned controls are anchored again on the current emitted source, and control N09 now makes World3D's vertex colours flat; each failed as assigned with a healthy run before and after. The resource recovery gate uses the plain shared WebGL2 and WebGPU Hosts, drops its B1 triangle and passes its frozen 32 MiB READY limit to both Hosts, which now default to 128 MiB."
+  },
+  "zh": {
+    "title": "两个必需的浏览器门禁恢复运行，三维用例改用 World3D",
+    "body": "自 scene3d 移除后，共享 WebGPU 门禁和资源恢复门禁仍加载其入口，因此在启动浏览器之前就会停止。共享 WebGPU 门禁的四个三维用例现在通过 World3D 公开入口绘制：一个顶点着色三角形、一个必须被深度测试拒绝的被遮挡三角形，以及零至三个屏幕层；结果从 sRGB 渲染目标读回，并与同一标量颜色参考得出的参考值比较。屏幕层没有裁切，因此去掉了原有的嵌套裁切。十一个指定对照已按当前编译产物重新定位锚点，对照 N09 改为让 World3D 顶点颜色按 flat 插值；每个对照都按指定方式失败，前后各有一次健康运行。资源恢复门禁改用普通共享 WebGL2 与 WebGPU Host，去掉 B1 三角形，并向两个 Host 传入冻结的 32 MiB READY 上限，因为两者默认值现为 128 MiB。"
+  }
+}
