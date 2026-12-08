@@ -1,10 +1,16 @@
 import type { Play3DGame, Sprite } from '@egret/3d';
-/** 绑定图优先，开发与离线导出用同槽 PNG。场景已退场就丢弃异步解码结果。 */
+/** The picture slots shipped as JPEGs: opaque scenes that fill the stage, and the landing's lacquer plate. */
+const JPEG_SLOTS = new Set(['front-wash', 'lake-chart', 'score-paper', 'fallen-water', 'thawed-hall']);
+/** The file shipped in `assets/` for a picture slot, shown when the slot has no bound picture. */
+export function slotFile(slot: string) {
+    return 'assets/' + slot + (JPEG_SLOTS.has(slot) ? '.jpg' : '.png');
+}
+/** 绑定图优先，开发与离线导出用同槽文件。场景已退场就丢弃异步解码结果。 */
 export function installArt(game: Play3DGame, owner: Sprite, url: string | null, slot: string, x: number, y: number, width: number, height = width, onShown?:()=>void) {
     const layer = game.sprite(undefined, owner);
     layer.touchEnabled = false;
     layer.touchChildren = false;
-    const file = url || new URL('../assets/' + slot + '.png', import.meta.url).href;
+    const file = url || new URL('../' + slotFile(slot), import.meta.url).href;
     void (async () => {
         let texture: Awaited<ReturnType<typeof game.browser.loadTexture>> | undefined;
         try {

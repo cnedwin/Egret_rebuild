@@ -1,6 +1,6 @@
 # 一灯缀夜 · Egret Wing 模板
 
-《一灯缀夜》（A Stitch of Light）是一款横屏 2D 皮影动作闯关游戏。整个世界是一出演在灯照白布上的皮影戏：玩家从灯脚班的三位皮影侠客中挑一位登台，跑、二段跳、折袖闪身，用轻重交替的连击打过一场场由固定瓦片地图搭成的幕景，在每场尽头挑起幕穗；另两位侠客只在灯能蓄满、放出合击大招时登场。每一幕的最后一场由首领用提线拴住幕穗，首领血量降到一半时换成第二形态，布后的油灯同时被风吹得摇晃。梭台、压花板和风口闸挡在路上，每场都有一道暗帘通向第三枚灯芯，每次过关按用时、受伤和拾芯评一到三星，剧团的最佳星数解锁六项被动天赋。按文件清点：3 幕各 3 场（62 到 90 列、18 行的瓦片地图）、3 位侠客与 3 种合击大招、6 种敌偶、3 位首领（各有两形四招，共 12 招）、3 类机关（共摆放梭台 5 座、压花板 5 块、风口闸 5 道）、9 条暗线、27 枚灯芯、27 颗星、6 项天赋、20 张内容表、74 个图片槽、7 首配乐、24 个音效、6 句双语声口，以及 `plan.json` 中的 15 个系统。舞台为 960×540 横屏，支持触屏、键盘和手柄。
+《一灯缀夜》（A Stitch of Light）是一款横屏 2D 皮影动作闯关游戏。整个世界是一出演在灯照白布上的皮影戏：玩家从灯脚班的三位皮影侠客中挑一位登台，跑、二段跳、折袖闪身，用轻重交替的连击打过一场场由固定瓦片地图搭成的幕景，在每场尽头挑起幕穗；另两位侠客只在灯能蓄满、放出合击大招时登场。每一幕的最后一场由首领用提线拴住幕穗，首领血量降到一半时换成第二形态，布后的油灯同时被风吹得摇晃。梭台、压花板和风口闸挡在路上，每场都有一道暗帘通向第三枚灯芯，每次过关按用时、受伤和拾芯评一到三星，剧团的最佳星数解锁六项被动天赋。按文件清点：3 幕各 3 场（62 到 90 列、18 行的瓦片地图）、3 位侠客与 3 种合击大招、6 种敌偶、3 位首领（各有两形四招，共 12 招）、3 类机关（共摆放梭台 5 座、压花板 5 块、风口闸 5 道）、9 条暗线、27 枚灯芯、27 颗星、6 项天赋、20 张内容表、73 个图片槽、7 首配乐、24 个音效、6 句双语声口，以及 `plan.json` 中的 15 个系统。舞台为 960×540 横屏，支持触屏、键盘和手柄。
 
 ## 高光时刻
 
@@ -38,7 +38,7 @@
 | 跳、二段跳 | 右下角最大的金色「跳」键；空中松开再按 | W、↑ 或空格 | A |
 | 穿过单向板 | 摇杆向下加「跳」 | S 或 ↓ 加跳 | 下加 A |
 | 轻击、重击 | 「轻」「重」 | J、K | X、Y |
-| 折袖闪身 | 「闪」 | L 或 Shift | RB |
+| 闪身 | 「闪」 | L 或 Shift | RB |
 | 合剪 | 「合剪」，灯能未满时显示百分比 | I 或 U | LB |
 | 暂停 | 右上角「暂停」 | Esc | Start |
 | 菜单 | 点纸偶、幕签或按钮 | ← →（幕表上另有 ↑ ↓）选择，回车或空格确认，Esc 或退格返回，Tab 在底部按钮间移动 | 十字键、A、B；RB 和 LB 在按钮间移动 |
@@ -58,7 +58,7 @@
 | `src/data.ts` | 各行的类型；`content`；`loadTables`（为各表建索引，从幕景行取出评星和暗线，读出跳跃初速；检查首领招式编排、大招时序、幕的布景、评星目标、网格、敌偶、灯芯、暗线和机关）；`loadData`；查询函数 `actOf`、`actLabel`、`heroOf`、`bossOf`、`bossMoveOf`、`ultimateOf`、`enemyOf`、`strikeOf`；`gridQuery` |
 | `src/state.ts` | `GameState`：剧团账本和台上这一次尝试放在同一个对象里；`startRun`、`selectHero`、`currentLevel`、`snapshot`、`restore`（存档校验；旧 `revision` 从关头重开）、`report` |
 | `src/rules.ts` | `step(state, input, query)`，一个固定步：合击、移动、挥击、安全落脚、坠落、最远列、竞技台、出招（`advanceAttack`）、合击各拍、敌偶（`advanceFoe`）、籽弹、首领、压花板、风牙、拾取与暗线（`collect`）、灯签和幕穗；`hurt`；`Input`、`FrameEvent` |
-| `src/movement.ts` | `DT`（1/60 秒）；`movePlayer`（加速、土狼时间、跳跃缓冲、二段跳、下穿、折袖、梭台承载与落台、舞台边距）、`moveBody`（以脚点为原点的包围盒对瓦片的扫掠碰撞）、`floorAhead`、`shuttleAt`、`toward` |
+| `src/movement.ts` | `DT`（1/60 秒）；`movePlayer`（加速、土狼时间、跳跃缓冲、二段跳、下穿、闪身、梭台承载与落台、舞台边距）、`moveBody`（以脚点为原点的包围盒对瓦片的扫掠碰撞）、`floorAhead`、`shuttleAt`、`toward` |
 | `src/opponents.ts` | `mothTactics`、`tasselTactics`、`seedTactics`、`foldTactics`、`meetsShield`、`advanceProjectiles` |
 | `src/boss.ts` | `enterArena`、`damageBoss`（半血门槛）、`advanceBoss`（预兆、有效、收势，以及双拍招式的第二拍）、风纹与折回染、`validBossSnapshot` |
 | `src/ultimate.ts` | `startUltimate`、`advanceUltimate`、`trioMotion` |
@@ -91,7 +91,7 @@
 | `src/scenes/curtain-art.ts` | `prepareCurtain`、`curtainPrint`（槽位接上之前先画已解码的原画）、`puppetTextureUrl` |
 | `src/scenes/shell-layout.ts` | `fitShellControls`、`fitShellSheet`：按主题重排 Wing 的暂停、设置和制作人员面板 |
 
-`game.mjs` 只导入 `src/main.ts`。`tools/render-score.mjs` 根据 `music` 各行写出 `assets/` 中的七段配乐 WAV，`tools/render-calls.mjs` 根据 `voices` 各行写出十二段离线声口，`tools/verify-release.mjs` 是一个发布检查，模板中没有其他地方调用它（见「质量标准」）。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里；`store/` 存放三张商店截图。下文的模块路径均从 `src/` 算起。
+`game.mjs` 只导入 `src/main.ts`。`tools/render-score.mjs` 根据 `music` 各行写出 `assets/` 中的七段配乐 WAV，`tools/render-calls.mjs` 根据 `voices` 各行写出十二段离线声口，`tools/verify-release.mjs` 是一个发布检查，模板中没有其他地方调用它（见「质量标准」）。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里；`store/` 存放商店横幅和三张商店截图，由 `release.json` 指定，游戏本身从不加载。下文的模块路径均从 `src/` 算起。
 
 **画面。** `title`（选角台口，带 `front` 及其 `resume`，不可暂停）经「开演」或「续演」进入 `level`，也可进入 `map`（幕表）。幕表进入选中幕景的 `level`、打开 `talents`、返回标题，九场全通后还可进入 `end`（终幕）。一场胜负已分后 0.75 秒进入 `result`；在那里「下一场」回到幕表并选中下一场，第九场的同一按钮打开 `end`，旁边是「重演」「幕表」「天赋谱」。`talents` 回到打开它的地方。暂停菜单里的「保存离台」存档并回到标题。首领场仍是 `level`，首领、油灯和合击都是其中的画面。
 
@@ -122,7 +122,7 @@
 | 终幕 | 「幕表」 | 「回台口」 |
 | 暂停（Wing 的面板） | Wing 的继续按钮 | 「保存离台」、Wing 的设置 |
 
-按钮不可用时会说明原因。幕表上，锁住的场的「入关」不可用，写明「先过上一场」，新一幕的第一场则写「先破前幕首领」。台上此刻不能动作的键会变暗，按下时提示原因：「再攒 {n} 点灯能可合剪」「折袖尚在回气」「落地后可再次折袖」「收招后可再出手」或「合剪收势后可再行动」。
+按钮不可用时会说明原因。幕表上，锁住的场的「入关」不可用，写明「先过上一场」，新一幕的第一场则写「先破前幕首领」。台上此刻不能动作的键会变暗，按下时提示原因：「再攒 {n} 点灯能可合剪」「闪身尚在回气」「落地后可再次闪身」「收招后可再出手」或「合剪收势后可再行动」。
 
 ## 系统
 
@@ -137,7 +137,7 @@
 | 敌偶攻防（`foeIntent`） | `advanceFoe`；`opponents.ts`；`makePuppet`、`dyePuppet` | `enemies`、`levels.foes` | `opponents.test.ts`、`combat-projectiles-and-shields.test.ts`、`combat-flight-and-fuses.test.ts` |
 | 挑穗接幕（`clearedLevels`） | `step` 中的幕穗判定；`scenes/screens.ts` 的 `openRun`、`advanceResult` 和幕表的 `availability` | `levels.goal`、`levels.arena`、`ruleSets.stage.goalRadius` | `curtain.test.ts`、`routes-campaign.test.ts`、`routes-arena.test.ts` |
 | 灯签续演（`savedAnchorId`） | `step` 中的灯签；`snapshot`、`restore`、`validBossSnapshot`；`saveGame`、`resume`、`setupPause` | `levels.anchor`、`levels.revision` | `checkpoint.test.ts`、`ratings.test.ts`、`combat-projectiles-and-shields.test.ts` |
-| 折袖闪身（`dodgeCooldown`） | `movePlayer` 中的折袖；`hurt` 中的护身 | `ruleSets.dodge`；弦苇的「藏袖」 | `acrobatic-movement.test.ts`、`talents.test.ts`、`hazards-wind.test.ts` |
+| 折袖闪身（`dodgeCooldown`） | `movePlayer` 中的闪身；`hurt` 中的护身 | `ruleSets.dodge`；弦苇的「藏袖」 | `acrobatic-movement.test.ts`、`talents.test.ts`、`hazards-wind.test.ts` |
 | 机关借道（`ridingMechanismId`） | `shuttleAt` 和 `movePlayer` 中的登梭；`pressAt`、`advancePress`；`ventAt`、`ventDrift`、`advanceVentTeeth`；`hangVent` 和 `hangStage` 中的画面 | `hazards`；`levels.shuttles`、`presses`、`vents` | `routes-shuttle.test.ts`、`hazards-press.test.ts`、`hazards-wind.test.ts` |
 | 帘里藏路（`secretRouteId`） | `collect`；`hangStage` 中的暗帘；`stageHud` 中的提示 | `levels.secret` | `routes-shuttle.test.ts`、`routes-campaign.test.ts`、`ratings.test.ts` |
 | 拾芯聚灯（`wicksHeld`） | `collect`；`recordVictory` 中的 `wickBook`；`wickSockets` | `pickups`、`levels.wicks` | `wicks.test.ts`、`ratings.test.ts` |
@@ -190,7 +190,7 @@
 | `rating` | `seconds`、`damage`、`twoGoals`、`threeGoals` |
 | `secret` | `id`、`wickId`、`entry`（`x`、`y`、`width`、`height`）、`exit`；可选 `slot`（`seam-<name>`）、`hintZh`、`hintEn` |
 | `clearZh`、`clearEn`、`lossZh`、`lossEn` | 过关或失手后结算页上的一句话 |
-| `showOpening`、`showDodge` | 自动试玩放慢展示第一次空中跳（晾签巷）和第一次折袖（翻花桥） |
+| `showOpening`、`showDodge` | 自动试玩放慢展示第一次空中跳（晾签巷）和第一次闪身（翻花桥） |
 
 遇到含其他字符或各行不等长的地图、未知种类的敌偶、重复的灯芯 ID、暗芯不在本场的暗线、未知 `kind` 的机关、`dir` 或 `offset` 不合法的风口闸、未知的首领、缺少幕的图集或配乐、超出范围的评星目标时，`loadTables` 会报错停止。
 
@@ -258,7 +258,7 @@
 ### 新增一项天赋
 
 1. 天赋是 `talents` 的一行：`id`、`heroId`、名称、`statZh` 和 `statEn`（卡片上的属性名）、`stat`、`from`（用于显示）、`to`（解锁后的数值）、`stars`（解锁它所需的剧团最佳总星）和 `slot`（一枚 `thread-` 纹样）。
-2. `stat` 取 `light`、`heavy`、`heavyEnergy`、`hp`、`speed`、`dodgeCooldown` 之一。`talentStats`（`talents.ts`）以侠客行、重击的 `energy` 和闪避冷却为起点，把每个已解锁行的 `stat` 设为它的 `to`，所以同一属性靠后的行生效。总星在尝试开始时冻结为 `runStars`，因此一次过关解锁的天赋从下一次尝试起生效。
+2. `stat` 取 `light`、`heavy`、`heavyEnergy`、`hp`、`speed`、`dodgeCooldown` 之一。`talentStats`（`talents.ts`）以侠客行、重击的 `energy` 和闪身冷却为起点，把每个已解锁行的 `stat` 设为它的 `to`，所以同一属性靠后的行生效。总星在尝试开始时冻结为 `runStars`，因此一次过关解锁的天赋从下一次尝试起生效。
 3. 天赋谱每页列两项，某位侠客的天赋更多时出现「上一页」「下一页」；结算页列出新穿线的天赋，`talent_unlock` 会自动上报。`unlockedTalentCount` 数已达到门槛的行。
 4. 新的属性需要写代码：`TalentStat` 联合类型（`data.ts`）、`talentStats` 中的基础值，以及读取它的规则。
 5. `tests/talents.test.ts` 锁定了每一项现有天赋，`tests/trio-showcase.test.ts` 要求整剧连演中天赋数达到 6。调大 `plan.json` 中的 `talents`。
@@ -280,7 +280,7 @@
 
 ### 替换图片或声音
 
-1. 图片是 `wing.game.json` 中的 74 个 `sprite2d` 槽，PNG 文件放在 `assets/`；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。每个槽都保留着绘制时用的 `prompt`。
+1. 图片是 `wing.game.json` 中的 73 个 `sprite2d` 槽，PNG 或 JPEG 文件放在 `assets/`；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。每个槽都保留着绘制时用的 `prompt`。
 2. `prepareCurtain` 和 `warmStage` 在画面出现之前解码图片；槽位接上之前，`curtainPrint` 先画出已解码的原画。
 3. 三位侠客和四种地面敌偶只有在原画字节与骨架的 `sourceSignature`（文件大小和 FNV-1a 哈希，每 0.3 秒检查一次）相符时，才用 `rig-parts` 的关节骨片绘制；替换后的原画整张显示，仍经 `wing.act` 做动作。这项检查比对的是字节，不是像素：图片哪怕像素不变、只是重新存储，也需要换上新的签名，`tests/rig-signatures.test.ts` 会算出它。2026 年 12 月 8 日缩小图片时没有同步签名，七具纸偶因此失去了关节和受击闪白，直到签名刷新为止。缺口蛾、爆穗团和每位首领的两种形态按比例矩形从各自原画上切出，所以布局相同的替换图仍带关节。
 4. 图集保持原有的格子：`tiles-<幕>` 是三格 32×32（台面、土层、单向板），`ui-actions` 和 `ui-marks` 是 3×3 网格，`missiles` 是 2×2 网格，`shadow-atlas` 和 `rig-parts` 按 `shadowParts` 与 `rigs` 中的矩形裁切。
@@ -292,12 +292,12 @@
 ### 运行 `tools/verify-release.mjs`
 
 1. 在模板文件夹中用 Node 26 运行 `node --test tools/verify-release.mjs`。它是发布检查：Wing 的测试运行器只跑 `tests/`，不运行它。
-2. 它做四项检查。`release.json` 指定的商店图片都是 PNG，图标为正方形，横幅和截图宽至少 960、比例 16:9。`assets/` 中每个 PNG 和 WAV 都在 `wing.game.json` 和 `slots.json` 中登记，风格母图（`style.jpg`，或工作室游戏中的 `style.png`）不登记；每个槽的文件都存在；每个图片槽都写在中文设计文档（模板中是 `design.zh-CN.md`，克隆出的游戏中是 `design.md`）的美术清单里，每首配乐、每个音效和每句台词都写在声音清单里。七段配乐 WAV 能由各自的 `music` 行逐字节重制，`boss-second` 的第一拍为静音。十二段离线声口能由各自的 `voices` 行逐字节重制。
+2. 它做四项检查。`release.json` 指定的商店图片都是 PNG，图标为正方形，横幅和截图宽至少 960、比例 16:9。`assets/` 中每个 PNG、JPEG 和 WAV 都在 `wing.game.json` 和 `slots.json` 中登记，风格母图（`style.jpg`，或工作室游戏中的 `style.png`）不登记；每个槽的文件都存在；每个图片槽都写在中文设计文档（模板中是 `design.zh-CN.md`，克隆出的游戏中是 `design.md`）的美术清单里，每首配乐、每个音效和每句台词都写在声音清单里。七段配乐 WAV 能由各自的 `music` 行逐字节重制，`boss-second` 的第一拍为静音。十二段离线声口能由各自的 `voices` 行逐字节重制。
 3. 改了 `music` 或 `voices` 的行，要先运行对应的 `tools/render-*.mjs` 再检查；加了图片，要在两份清单中声明它的槽，并写进设计文档。在当前版本，四项检查全部通过。
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 30 个测试文件、90 个测试和夹具 `tests/fixture.ts`，夹具安装 `tables.json` 并保存平衡策略。测试导入规则模块和数据文件，另外导入 `voice.ts` 和 `content.ts`。在当前版本，用 Wing 的运行器在 Node 26 下 90 个测试全部通过；`node --test` 运行它们用时不到一秒。
+**规则测试。** `tests/` 中有 31 个测试文件、91 个测试和夹具 `tests/fixture.ts`，夹具安装 `tables.json` 并保存平衡策略。测试导入规则模块和数据文件，另外导入 `voice.ts` 和 `content.ts`。在当前版本，在模板文件夹中用 Node 26 运行 `node --test`，91 个测试全部通过，用时不到一秒。Wing 的运行器在不带 `assets/` 的副本上运行，因此通过 90 个，并跳过需要读取图片的 `rig-signatures.test.ts`。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
@@ -319,8 +319,9 @@
 | `lamp-motion.test.ts` | 2 | 鼓囊守的灯摆两次换向，峰值 13°，影长 1.65 倍，倾斜 19°；减少动态效果时保留固定的长影 |
 | `movement.test.ts` | 2 | 晾签巷 62×18 的地图上，侠客在第 7 列矮垛前停住，能跳上去；下穿单向板，坠落扣 18 血并回到安全落脚点 |
 | `opponents.test.ts` | 2 | 剪尾犬 220 内追击、0.35 秒预兆、11 伤；戳签卒的巡走，伤害按实际扣除计，侠客倒下后规则时钟停止 |
-| `production.test.ts` | 6 | 每幕三场及其瓦片图集槽；每张表的行数等于 `plan.json` 且编号不重复，每条文字都有两种语言且占位符相同；商店页；每个图片槽有文件，每首配乐有 `audio_bgm` 槽，每个音效有 `audio_sfx` 槽 |
+| `production.test.ts` | 6 | 每幕三场及其瓦片图集槽；每张表的行数等于 `plan.json` 且编号不重复，每条文字都有两种语言且占位符相同；商店页：图标取自 `icon` 槽，横幅和截图放在 `store/`，不属于任何槽；每个图片槽和配乐槽指向的文件都存在，每个音效有 `audio_sfx` 槽 |
 | `ratings.test.ts` | 5 | 经暗帘重演晾签巷只补一枚星印；三项目标的八种组合；只记差额；进入暗帘后暗芯才算数；布景版本改变时保留星印和灯芯 |
+| `rig-signatures.test.ts` | 1 | 七具关节纸偶的原画，大小和 FNV-1a 哈希都与骨架的 `sourceSignature` 相符（没有 `assets/` 时跳过） |
 | `routes-arena.test.ts` | 2 | 鼓腹门的六条路线（三位侠客，明暗两线），经过翻面、对第二名缚线卒合剪和鼓囊守倒下；第一幕轮换领演 |
 | `routes-campaign.test.ts` | 3 | 54 条路线：三位零天赋侠客走完九场的明暗两线，三位首领全部击败；整剧连演收齐 27 枚不同的灯芯；处处三星时共 27 星、六项天赋 |
 | `routes-dye.test.ts` | 2 | 每位侠客走完染楼各场的路线、暗井梭台和折染婆；从空档连演六场开启第二层天赋 |
@@ -367,7 +368,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 规则测试 | 30 个文件，90 个通过 |
+| 规则测试 | 31 个文件，90 个通过（Wing 的副本不带 `assets/`，跳过 `rig-signatures.test.ts`） |
 | 商业化就绪 | 17 项全部满足 |
 | 系统运转 | 自动试玩中 15 个系统全部出现：挑偶登台、踏布行走、借线二跳、轻重合拍、敌偶攻防、挑穗接幕、灯签续演、折袖闪身、机关借道、帘里藏路、拾芯聚灯、三影合剪、半灯翻相、幕尾评星、星纹入骨 |
 | 自动试玩 | 28 秒演到结局，没有报错；每分钟 1641 次反馈效果、677 个音效 |
@@ -392,7 +393,7 @@
 | 音乐与音效 | 七段录制的配乐（可由表格重制）、24 个各有槽位的合成音效、六句带字幕的双语台词，可用本地语音或十二段离线录音 |
 | 减少动态效果 | `game.reducedMotion`：半血用固定长影，合击剪影定格，纸屑 6 片，没有火星、震屏、命中停顿、闪屏、推镜和受击闪白 |
 | 制作人员 | `credits` 表按四个职责用两种语言写明 AI；创作者可替换 `name` 和 `nameEn` |
-| 商店页 | `release.json`：版本 1.0.0、名称、简介、正文、每种语言六个关键词，图标、横幅和 `store/` 中的三张截图 |
+| 商店页 | `release.json`：版本 1.0.0、名称、简介、正文、每种语言六个关键词，图标（`assets/icon.png`），以及 `store/` 中的横幅和三张截图 |
 | 统计 | 见下表 |
 
 | 事件 | 时机 | 位置 |
@@ -414,14 +415,14 @@
 | `createCamera2D` | 跟随领演前方 108 处的点（`cameraLead`），转身时在 0.22 秒内移过去（`cameraTurn`），平滑 0.18，死区 96×54，以地图为边界 | `src/scenes/stage-world.ts:85–93`、`:209–211` |
 | `camera.zoomTo`、`camera.worldToScreen` | 命中推镜（重击 1.045、轻击 1.019，0.07 秒推近，停 0.11 秒，0.16 秒回正）；伤害数字和合击的屏幕空间入场按世界坐标定位 | `src/scenes/level.ts:57`、`:155–160`、`:236`；`src/scenes/trio.ts:44–45` |
 | 代码搭建的皮影骨架 | `rigActor` 由 `rigs` 的一行搭出关节树（先是髋，再把每块骨头按支点挂在父骨下），每块骨片是一个取 `rig-parts` 中 `sourceRect` 的 `Bitmap`；受击时所有骨片换到象牙色的一组（`flashOffset`） | `src/scenes/puppet-rig.ts:74–103`、`:130–148`、`:175–179` |
-| 纸偶身段 | `pose` 按呼吸、步态、起跳收膝、落地、出招的蓄与放、受击后仰、举盾和折袖，转动髋、躯干、头、上臂、前臂、手以及每条腿的大腿、小腿和脚；剪尾犬用四条腿走 | `src/scenes/puppets.ts:74–143` |
+| 纸偶身段 | `pose` 按呼吸、步态、起跳收膝、落地、出招的蓄与放、受击后仰、举盾和闪身，转动髋、躯干、头、上臂、前臂、手以及每条腿的大腿、小腿和脚；剪尾犬用四条腿走 | `src/scenes/puppets.ts:74–143` |
 | 铰接与双形态纸偶 | 缺口蛾和爆穗团从各自原画上切出 `left`、`right`、`core`；每位首领的两种形态切成六个关节，按招式摆出身段 | `src/scenes/dye-puppets.ts:37–57`、`:85–88`；`src/scenes/drum.ts:18–38`、`:194–226` |
 | `wing.act` | 向槽位演员派发攻击、跳、受击、落败、庆贺和闪身 | `src/scenes/puppets.ts:71`；`src/scenes/dye-puppets.ts:62`；`src/scenes/drum.ts:193`、`:286` |
 | `createParticleEmitter`（`@egret/2d`） | 受重力的纸屑（120）、`spark` 纹理上的加色火星（120）、合击碎纸（每种敌偶一个 `confetti` 发射器，按 `paperInk` 着色，18 或 6 片）和风口闸的碎屑（20）；在事件处迸发，随画面更新，随作用域释放 | `src/scenes/stage-world.ts:161–169`、`:174–191`、`:253–255`；`src/scenes/vent.ts:28–33`、`:48–52` |
 | 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光） | `src/scenes/trio.ts:27–28`；`src/scenes/drum.ts:159–160`、`:205`；`src/scenes/dye-puppets.ts:60`、`:89–90` |
 | 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:161`、`:250–251`；`src/scenes/dye-puppets.ts:59`、`:89–90` |
 | 带 `shapeMask` 的 `renderEffect` | 油灯的光圈：一片暖色径向渐变，由 270×168 的椭圆裁切，轻轻闪动，并随灯摆移动 | `src/scenes/stage-world.ts:69–76`、`:213`；`src/scenes/lamp.ts:68–69` |
-| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:14–18`、`:36–56`、`:64–75`、`:80–87` |
+| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:16–20`、`:38–58`、`:67–78`、`:83–90` |
 | `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:28–50`、`:87–107`、`:120–146` |
 | `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:74`、`:79`、`:132–137`；`src/scenes/seals.ts:38` |
 | `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`wing.juice.popup` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:58–73`、`:97–100`、`:150–161`、`:166–170`、`:191` |
@@ -442,4 +443,4 @@
 
 ## 制作过程
 
-《一灯缀夜》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6。智能体用中文编写了设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`），并把八个里程碑全部建成（在 `wing.project.json` 中均已标记完成）。随后构建在最后一个里程碑之后挂起：在那一轮收尾时，Wing 一次性读取智能体 604 MB 的会话日志，始终没有结束；Wing 此后已修复这一问题。Claude Code（Anthropic）把建成的工作室文件夹作为项目挂载，之后同一个智能体在 Wing 工作室中做了几轮打磨，各轮需求均由 Claude Code 撰写：按模板标准整理；界面层级，这一轮被损坏的 Codex 沙箱打断，还使各幕的瓦片图集无法访问；修复图集（Wing 此后会保留表格中指名的图片槽）；根据独立复核所做的最终一致性检查，去掉了存档版本梯，按熟练和休闲两种策略平衡整剧并收紧用时星，更正了文档，并把常量移入 `tuning.json`；以及最后一轮，让自动试玩恢复乘坐机关。Wing 的试玩截图在 `.wing/shots/`。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格母图压缩成 JPEG（`assets/style.jpg`），让 `tools/verify-release.mjs` 接受模板的文件名（`style.jpg`、`design.zh-CN.md`），按代码更正了设计文档中的三处说法（HUD 显示什么、首领两形在 `rigs` 中裁切、哪些骨架带身段姿势），并撰写了本导读和设计文档的英文版。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+《一灯缀夜》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6。智能体用中文编写了设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`），并把八个里程碑全部建成（在 `wing.project.json` 中均已标记完成）。随后构建在最后一个里程碑之后挂起：在那一轮收尾时，Wing 一次性读取智能体 604 MB 的会话日志，始终没有结束；Wing 此后已修复这一问题。Claude Code（Anthropic）把建成的工作室文件夹作为项目挂载，之后同一个智能体在 Wing 工作室中做了几轮打磨，各轮需求均由 Claude Code 撰写：按模板标准整理；界面层级，这一轮被损坏的 Codex 沙箱打断，还使各幕的瓦片图集无法访问；修复图集（Wing 此后会保留表格中指名的图片槽）；根据独立复核所做的最终一致性检查，去掉了存档版本梯，按熟练和休闲两种策略平衡整剧并收紧用时星，更正了文档，并把常量移入 `tuning.json`；以及最后一轮，让自动试玩恢复乘坐机关。Wing 的试玩截图在 `.wing/shots/`。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格母图压缩成 JPEG（`assets/style.jpg`），让 `tools/verify-release.mjs` 接受模板的文件名（`style.jpg`、`design.zh-CN.md`），按代码更正了设计文档中的三处说法（HUD 显示什么、首领两形在 `rigs` 中裁切、哪些骨架带身段姿势），并撰写了本导读和设计文档的英文版。2026 年 12 月 8 日，Claude Code 在不改变像素的前提下缩小了图片，七具关节纸偶因此失去了关节，直到骨架签名刷新为止（见「替换图片或声音」）。同日的发布审查之后，Claude Code 又做了一轮修正：只有边缘一圈像素半透明的四张大背景改存为 JPEG，`ui-marks` 缩小一半；原商店横幅把弦苇画成持弓的射手，又放在 `assets/` 里随包发给每位玩家，现由用游戏自身图片合成的 `store/banner.png` 取代，三张商店截图在 Edge 中取自游戏及其自动试玩；Wing 的暂停和设置面板上不再压着触控键；英文的标题、幕表、天赋谱和终幕不再溢出；闪身、合剪和灯芯在每种语言里各只有一个叫法。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。

@@ -4,6 +4,7 @@ import { content } from '../data.ts';
 import { enemyPoint } from '../rules.ts';
 import { state, type Enemy } from '../state.ts';
 import { sound } from '../audio.ts';
+import { uiFont } from './street.ts';
 
 const ivory=0xffe7bc, jade=0x8ee6cd, amber=0xffc36e, ink=0x182337, vermilion=0xe78772;
 
@@ -103,9 +104,9 @@ export function makeEnemySigns(game:PlayGame,w:WingContext) {
   const b=boss.graphics;
   b.beginFill(ink,.99).lineStyle(2,0xb78050).drawRoundRect(14,10,358,72,9).endFill()
     .lineStyle(1,0x836543).drawRoundRect(18,14,350,64,7);
-  const title=game.text('',{x:27,y:31,size:18,bold:true,color:amber,layer:boss,baseline:'middle'});
-  const condition=game.text('',{x:355,y:31,size:18,color:ivory,align:'right',baseline:'middle',layer:boss});
-  const vitals=game.text('',{x:27,y:60,size:18,color:ivory,layer:boss,baseline:'middle'});
+  const title=game.text('',{x:27,y:31,size:18,bold:true,color:amber,layer:boss,baseline:'middle',fontFamily:uiFont});
+  const condition=game.text('',{x:355,y:31,size:18,color:ivory,align:'right',baseline:'middle',layer:boss,fontFamily:uiFont});
+  const vitals=game.text('',{x:27,y:60,size:18,color:ivory,layer:boss,baseline:'middle',fontFamily:uiFont});
   const meter=game.sprite(undefined,boss);
   const armorSeal=w.slot2d('ui-armor',{x:222,y:62,width:14,height:14,layer:boss,role:'boss-armor'});
   let last='',announced='';

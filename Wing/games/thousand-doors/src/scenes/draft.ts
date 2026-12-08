@@ -33,13 +33,20 @@ function effectComparison(id:string,w:WingContext,brief=false):string {
   return compare(kinds[item.effect],before,before+item.value);
 }
 
+/** The width of a label's words in its own face, estimated where no canvas can measure them. */
+let pen:CanvasRenderingContext2D|null|undefined;
+export function textWidth(text:string,size:number,bold=false):number {
+  pen??=typeof document!=='undefined'?document.createElement('canvas').getContext('2d'):null;
+  if(!pen) return Array.from(text).reduce((sum,c)=>sum+size*(c.charCodeAt(0)<0x2e80?.54:1),0);
+  pen.font=(bold?'bold ':'')+size+'px Microsoft YaHei, sans-serif';
+  return pen.measureText(text).width;
+}
+
 /** Wrap the localized text against the same font width as the printed label. */
-export function printedLines(text:string,en:boolean,size:number,width:number):string[] {
-  const pen=typeof document!=='undefined'?document.createElement('canvas').getContext('2d'):null;
-  if(pen) pen.font=size+'px Microsoft YaHei, sans-serif';
-  const measure=(s:string)=>pen?pen.measureText(s).width:Array.from(s).length*size*(en?.54:1);
-  // Keep numerical comparisons and Chinese sentence endings attached to their values.
-  const words=en?text.split(/\s+/):text.match(/\d+(?:\.\d+)?(?:\s*→\s*\d+(?:\.\d+)?)?[。文度]?|[^\d][，。；、！？]?/gu)??[];
+export function printedLines(text:string,en:boolean,size:number,width:number,bold=false):string[] {
+  const measure=(s:string)=>textWidth(s,size,bold);
+  // Keep numerical comparisons ("0 → 3"), Latin words and Chinese sentence endings whole.
+  const words=en?text.split(/(?<!→)\s+(?!→)/):text.match(/[A-Za-z][\w'’.-]*|\d+(?:\.\d+)?(?:\s*→\s*\d+(?:\.\d+)?)?[。文度]?|[^\d][，。；、！？]?/gu)??[];
   const lines:string[]=[];
   let line='';
   for(const word of words) {
@@ -48,7 +55,8 @@ export function printedLines(text:string,en:boolean,size:number,width:number):st
     else line=next;
   }
   if(line) lines.push(line);
-  return lines;
+  // A break at a space leaves it at neither end of a centred line.
+  return lines.map(row=>row.trim()).filter(Boolean);
 }
 
 export function mountSlips(g:PlayGame,w:WingContext) {
@@ -95,10 +103,11 @@ export function mountSlips(g:PlayGame,w:WingContext) {
         p.beginFill(gold).drawRect(-12,-13,24,4).drawRect(-12,10,24,4).endFill();
         p.lineStyle(2,ink).moveTo(0,-19).lineTo(4,-25).lineTo(9,-26);
       }});
-    const names=printedLines(card.name,en,18,116);
-    names.forEach((name,line)=>label(g,name,x,332+(line-(names.length-1)/2)*20,en?18:20,ink,true));
-    label(g,card.summary,x,377,18,ruby,true);
-    label(g,card.change,x,402,18,ink);
+    const names=printedLines(card.name,en,18,96,true);
+    // The words stay on the paper, above the printed band at the foot of the slip.
+    names.forEach((name,line)=>label(g,name,x,324+(line-(names.length-1)/2)*20,en?18:20,ink,true));
+    label(g,card.summary,x,356,18,ruby,true);
+    label(g,card.change,x,378,18,ink);
   }
   // Mark selection with both a bright outline and a check in the margin.
   const tick=g.sprite(v=>{
@@ -111,9 +120,11 @@ export function mountSlips(g:PlayGame,w:WingContext) {
   const partnerText=label(g,'',225,596,16,cream);
   const seals=cards.map(card=>card.partners.map((partner,i)=>{
     const x=card.partners.length===1?225:i===0?139:311;
-    const icon=mountPrint(g,w,partner.slot,{x:x-62,y:595,width:23,height:23,layer:g.ui,
+    // The partner's picture and name are centred together, the picture just before the name.
+    const words=en?partner.en:partner.zh,left=x-(31+textWidth(words,18))/2;
+    const icon=mountPrint(g,w,partner.slot,{x:left+11.5,y:595,width:23,height:23,layer:g.ui,
       fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,2).endFill();}});
-    const text=label(g,en?partner.en:partner.zh,x+13,595,15,cream);
+    const text=label(g,words,left+31+textWidth(words,18)/2,595,18,cream);
     return {icon,text};
   }));
   const partnerCaption=label(g,w.text('draftMateCaption'),225,570,18,gold);

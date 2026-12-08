@@ -273,7 +273,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
 export function registerLevel(w:WingContext) {
   let frame:((seconds:number)=>void)|undefined;
   w.scenes.register('level',{
-    label:'当场',pause:true,
+    label:w.text('onStage'),pause:true,
     async setup(game,wing) {
       frame=undefined;
       if(!state.heroId || !state.levelId || state.outcome!=='playing')

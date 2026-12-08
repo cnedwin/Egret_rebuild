@@ -25,7 +25,7 @@ test('点桩侧闪随锁敌镜头和落脚侧切换方向键，三种设备指�
                 .replace(/\{(\w+)\}/g,(_:string,k:string)=>vars[k]);
             const prompts=(['keyboard','gamepad','touch'] as const).map(device=>dodgePrompt(device,'line',0,guide,text));
             assert.deepEqual(prompts,lang==='en'?
-                [keys+' + Space · Dodge sideways','Left stick '+arrow+' + B · Sidestep','Stick '+arrow+' + tap Dodge']:
+                [keys+' + Space · Dodge sideways','Left stick '+arrow+' + B · Dodge sideways','Stick '+arrow+' + tap Dodge']:
                 [keys+' + 空格 · 侧闪','左摇杆 '+arrow+' + B · 侧闪','摇杆 '+arrow+' + 点闪步']);
         }
         const right=Number(keys.includes('D'))-Number(keys.includes('A'));
@@ -46,9 +46,9 @@ test('双点渡第二点提示拍数和侧闪键，末响落环提示向外闪�
     const t=(key:string,vars:Record<string,string>={})=>rows.find((row:{id:string})=>row.id===key).en
         .replace(/\{(\w+)\}/g,(_:string,name:string)=>vars[name]);
     const guide=projectGuide({x:0,z:-1},0);
-    assert.equal(dodgePrompt('gamepad','line',2,guide,t),'2 · Left stick ↑ + B · Sidestep');
-    assert.equal(dodgePrompt('keyboard','circle',3,guide,t),'3 · W + Space · Dodge out');
-    assert.equal(dodgePrompt('touch','circle',3,guide,t),'3 · Stick ↑ + tap Dodge');
+    assert.equal(dodgePrompt('gamepad','line',2,guide,t),'Beat 2 · Left stick ↑ + B · Dodge sideways');
+    assert.equal(dodgePrompt('keyboard','circle',3,guide,t),'Beat 3 · W + Space · Dodge out');
+    assert.equal(dodgePrompt('touch','circle',3,guide,t),'Beat 3 · Stick ↑ + tap Dodge · Dodge out');
 });
 
 for (const source of ['U','RB','swipe'] as const) {

@@ -27,7 +27,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const boss = sprite(root), tell = sprite(root);
     function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false) {
         return game.text(text, { x, y, size: Math.max(23, size), color, bold, align, baseline: 'middle', layer: parent,
-            locale: wing.language, retainLastText: true });
+            locale: wing.language, retainLastText: true, fontFamily: 'Microsoft YaHei UI' });
     }
     function rect(parent: Sprite, x: number, y: number, w: number, h: number, color: number, alpha = 1) {
         const r = game.rect(x + w / 2, y + h / 2, w, h, color, parent);
@@ -62,34 +62,37 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         installArt(game, parent, url, id, x, y, size);
     };
     // 一条生命线上两段相连，中刻标出不可跨越的换相点。
-    plate(boss, 410, 86);
+    // English keeper and move names run longer ("Cup-Swallow Crone", "Temper the Glaze"): the plate widens for them.
+    const english=wing.language==='en';
+    const plateWidth=english?530:410, bossBarWidth=plateWidth-265;
+    plate(boss, plateWidth, 86);
     portrait(boss, wing.asset('portrait-'+initial.bossId), 'portrait-'+initial.bossId, 32, 32, 49);
     words(boss, names(bossFor(initial.bossId)), 70, 19, 24, fg, 'left', true);
-    const moveName=words(boss, wing.text('phaseOne'), 396, 18, 16, muted, 'right');
+    const moveName=words(boss, wing.text('phaseOne'), plateWidth-14, 18, 16, muted, 'right');
     words(boss,wing.text('duelVital'),70,42,19,fg);
-    const bossBarWidth=145;
     const bossHp = meter(boss, 136, 39, bossBarWidth, 7, 0xe6a578);
     // 中央刻痕与换相裁决共用生命比例。
     const split=phaseFor(initial.bossId,1).hpFraction;
     rect(boss,136+bossBarWidth*split-1,37,3,11,0xffe1aa);
-    const health = words(boss, '', 397, 42, 18, muted, 'right');
+    const health = words(boss, '', plateWidth-13, 42, 18, muted, 'right');
     words(boss, wing.text('poiseLabel'), 70, 68, 19, hudCopper);
     const poise = meter(boss,136,65,bossBarWidth,6,hudCopper);
-    const poiseValue=words(boss,'',397,68,18,hudCopper,'right');
+    const poiseValue=words(boss,'',plateWidth-13,68,18,hudCopper,'right');
     // 横屏上沿只占一行；生命和架势的细线放在各自读数下方。
+    // In English the name and move take more of the rail, and life and poise sit closer to their readings.
     const rail=sprite(root);
-    const english=wing.language==='en';
     const phone=compactDuelLayout(english,0,0,540);
+    const [moveRight,lifeX,lifeWidth,poiseX,poiseWidth]=english?[455,471,148,635,174]:[380,400,190,614,200];
     plate(rail,phone.meters.width,phone.meters.height);
     words(rail,names(bossFor(initial.bossId)),12,18,24,fg,'left',true);
-    const railMove=words(rail,'',380,18,23,muted,'right');
-    words(rail,wing.text('duelVital'),400,17,23,fg);
-    const railHealth=words(rail,'',590,17,23,fg,'right');
-    const railHp=meter(rail,400,32,190,4,0xe6a578);
-    rect(rail,399+190*split,30,2,8,0xffe1aa);
-    words(rail,wing.text('poiseLabel'),614,17,23,hudCopper);
-    const railPosture=words(rail,'',814,17,23,hudCopper,'right');
-    const railPoise=meter(rail,614,32,200,4,hudCopper);
+    const railMove=words(rail,'',moveRight,18,23,muted,'right');
+    words(rail,wing.text('duelVital'),lifeX,17,23,fg);
+    const railHealth=words(rail,'',lifeX+lifeWidth,17,23,fg,'right');
+    const railHp=meter(rail,lifeX,32,lifeWidth,4,0xe6a578);
+    rect(rail,lifeX-1+lifeWidth*split,30,2,8,0xffe1aa);
+    words(rail,wing.text('poiseLabel'),poiseX,17,23,hudCopper);
+    const railPosture=words(rail,'',poiseX+poiseWidth,17,23,hudCopper,'right');
+    const railPoise=meter(rail,poiseX,32,poiseWidth,4,hudCopper);
     function vitals(compact:boolean) {
         const hero=sprite(root);
         const width=compact?phone.vitals.width:302, height=compact?phone.vitals.height:114;
@@ -159,14 +162,17 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const contactLabel=words(contactTip,'',contactWidth/2,18,22,ice,'center');
     const hints = game.hints([]);
     const water=sprite(root);
-    plate(water,246,37);
-    const waterText=words(water,'',123,18,18,ice,'center',true);
+    // "Leave the ripples · Seek still ice" needs a wider plate than its Chinese.
+    const waterWidth=english?384:246;
+    plate(water,waterWidth,37);
+    const waterText=words(water,'',waterWidth/2,18,18,ice,'center',true);
     let lesson = -1, priorDevice: typeof controls.inputDevice | undefined;
     const tipPlate=sprite(root);
     const tipWidth = wing.language==='en' ? 292 : 192;
     plate(tipPlate,tipWidth,38);
     const touchTip=words(tipPlate,'',tipWidth/2,18,25,fg,'center',true);
-    const readyText=words(root,'',0,0,20,hudCopper,'center',true);
+    // Centred under the vitals in Chinese; the longer English ("Qi full · RB for Crossing Note") starts at their left edge.
+    const readyText=words(root,'',0,0,20,hudCopper,english?'left':'center',true);
     let contactSeconds=0;
     function update(s: GameState, dt: number, events:readonly CombatEvent[] = []) {
         const safe = game.safe, top = Math.max(0, safe.y), bottom = Math.min(540, safe.y + safe.height);
@@ -311,7 +317,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         }
         tipPlate.x=480-tipWidth/2;tipPlate.y=bottom-43;
         readyText.visible=action==='ultimate' && !(recover && tell.visible);
-        if(readyText.visible){readyText.x=hero.x+148;readyText.y=hero.y+(compact?113:132)+(water.visible?42:0);write(readyText,t(touch?'artTouch':device==='gamepad'?'artPad':'artKey'));}
+        if(readyText.visible){readyText.x=hero.x+(english?6:148);readyText.y=hero.y+(compact?113:132)+(water.visible?42:0);write(readyText,t(touch?'artTouch':device==='gamepad'?'artPad':'artKey'));}
 
     }
     return { update, get showingContact(){return contactSeconds>0;}, sweepContact(){

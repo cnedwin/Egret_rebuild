@@ -4,12 +4,17 @@ import {openingBalance,firstStreet,takeFirstSign} from './fixture.ts';
 import {content} from '../src/data.ts';
 import {report,state} from '../src/state.ts';
 import {initializeFront,beginPlay,newRun,restoreGame,snapshotGame,corridorAimAngle,fireShot,simulateShot} from '../src/rules.ts';
-import {equip,nextPrice,purchase,rankOf} from '../src/workshop.ts';
+import {equip,nextPrice,purchase,rankOf,shortfall} from '../src/workshop.ts';
 
 test('先逛柜台与直接开街共用同一份迎年封，未付的钱在部分购置后仍保留',()=>{
   initializeFront();
   assert.equal(state.wallet,content.rules.openingPurse);
   assert.equal(equip('hero','bang'),false);
+  // The counter shows the same reserve the purchase keeps: the opening keeper and venue stay paid for.
+  const opening=content.heroes[content.rules.defaultHero].price+content.arenas[content.rules.defaultArena].price;
+  assert.equal(shortfall('craft','door'),content.permanentUpgrades.door.prices[0]+opening-state.wallet);
+  assert.equal(shortfall('hero','bang'),content.heroes.bang.price+opening-state.wallet);
+  assert.equal(shortfall('arena','lane'),0);
   assert.equal(purchase('craft','door',0),false);
   assert.ok(purchase('arena','lane',0));
   assert.equal(state.wallet,content.rules.openingPurse-content.arenas.lane.price);

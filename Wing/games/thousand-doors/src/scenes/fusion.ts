@@ -34,7 +34,7 @@ export function mountRecipeBook(g:PlayGame,w:WingContext,recipes:RecipeRow[],sta
     return [mountPrint(g,w,content.tubes[r.result].slot,{x:225,y:267,width:83,height:83,layer:g.ui,role:'reward'}),...pair.flat()];
   });
   const seal=w.slot2d('ui-fusion',{x:225,y:paperY,width:52,height:52,layer:g.ui});
-  const ranks=label(g,'',225,559,16,cream);
+  const ranks=label(g,'',225,551,16,cream);
   const pageLabel=label(g,'',225,598,16,gold);
   let page=start;
   const redraw=()=>{

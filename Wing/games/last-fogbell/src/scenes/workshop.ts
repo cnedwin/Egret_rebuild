@@ -49,7 +49,7 @@ export function registerWorkshop(w:Wing,launch:()=>void){
       });
       plate(g,270,107,270,282,0x193a3b,1,layer);
       void pic(g,art(w,plan.cardArt),405,247,254,254,layer);
-      label(g,w.text('blueprintNo',{n:index+1}),565,111,18,gold,layer);
+      label(g,w.text('blueprintNo',{n:index+1,total:content.upgrades.length}),565,111,18,gold,layer);
       label(g,plan[w.language],564,141,31,paper,layer,true);
       line(g,565,189,330,layer);
       const before=value(w,plan,ids),after=value(w,plan,[...ids,plan.id]);
@@ -105,7 +105,7 @@ export function registerWorkshop(w:Wing,launch:()=>void){
   let mapIndex=0,gunIndex=0,drawKit=()=>{},depart=()=>{},cycleMap=()=>{},cycleGun=()=>{},packSupplies=()=>{};
   w.scenes.register('prepare',{label:w.text('prepare'),setup(g){
     resetArt(g);
-    sheet(g,w,'fitGear');
+    sheet(g,w,'prepare');
     mapIndex=Math.max(0,content.maps.findIndex(m=>m.id===state.selectedDistrictId));
     gunIndex=Math.max(0,content.weapons.findIndex(m=>m.id===state.selectedWeaponId));
     let layer:ReturnType<typeof group>;
@@ -127,7 +127,7 @@ export function registerWorkshop(w:Wing,launch:()=>void){
         if(i===mapIndex)plate(g,52+i*tabWidth,164,tabWidth-32,3,gold,1,layer);
       });
       plate(g,37,174,441,238,0x1c3738,1,layer);
-      void pic(g,art(w,m.cardArt),105,214,124,76,layer);
+      void pic(g,art(w,m.cardArt),105,214,124,76,layer,'cover');
       const req=content.upgrades.find(p=>p.id===m.requireUpgrade),prev=content.maps.find(p=>p.id===m.requireWin);
       const needs:string[]=[];
       if(req&&!state.installedUpgradeIds.includes(req.id))needs.push(req[w.language]);

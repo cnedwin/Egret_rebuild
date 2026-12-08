@@ -3,15 +3,6 @@
   "subtitle": "踏上白茭埠，听旧木桨在冰下传回第一声。",
   "controls": "WASD／方向键或左摇杆移动，拖鼠标或右摇杆转镜。J／X 轻击，K／Y 重斩或处决，空格／B 闪步，L／LB 格挡，U／RB 渡音。触屏重键上划放绝技。Esc、Start 或暂停钮可存续。",
   "genre": "action-3d",
-  "systems": [
-    {
-      "name": "格挡与闪避",
-      "check": {
-        "key": "defenseCount",
-        "expect": "increases"
-      }
-    }
-  ],
   "summary": "游侠檀涉走过六处冰湖岸标，逐一迎战六名两相妖灵。读桨势、弹反破势、近身处决，满气放渡音；每关三选一习剑，携六式走进钟殿取回六声。",
   "genes": [
     {
@@ -86,28 +77,28 @@
       "label": "渡口漆画",
       "kind": "sprite2d",
       "prompt": "A narrow night-blue ice painting with copper ship nails, distant temple and reeds. Midnight teal and amber, original lacquer woodcut art.",
-      "file": "assets/front-wash.png"
+      "file": "assets/front-wash.jpg"
     },
     {
       "id": "lake-chart",
       "label": "渡湖图",
       "kind": "sprite2d",
       "prompt": "A hand-printed map of six named shores between a reed pier and the temple. Midnight teal and amber, original lacquer woodcut art.",
-      "file": "assets/lake-chart.png"
+      "file": "assets/lake-chart.jpg"
     },
     {
       "id": "score-paper",
       "label": "剑谱底纸",
       "kind": "sprite2d",
       "prompt": "A battered dark folding manuscript carrying a single sweeping sword trace. Midnight teal and amber, original lacquer woodcut art.",
-      "file": "assets/score-paper.png"
+      "file": "assets/score-paper.jpg"
     },
     {
       "id": "fallen-water",
       "label": "沉冰",
       "kind": "sprite2d",
       "prompt": "The copper hilt rising from a fissure, a torn oilcloth ribbon on the water. Midnight teal and amber, original lacquer woodcut art.",
-      "file": "assets/fallen-water.png"
+      "file": "assets/fallen-water.jpg"
     },
     {
       "id": "portrait-hero",

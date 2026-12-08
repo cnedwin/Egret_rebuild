@@ -6,7 +6,7 @@ import {strikeReaches} from '../sim/strikes.ts';
 import {weightSource} from '../sim/pendulum.ts';
 import {state,type Input,type Item} from '../state.ts';
 import {content,lootKind} from '../data.ts';
-import {type Game,type Wing,uiLayer,group,plate,line,label,button,pic,grid,clock,kilos,paper,muted,gold,ink,mint} from './paper.ts';
+import {type Game,type Wing,uiLayer,group,plate,line,label,button,pic,cargoPic,grid,clock,kilos,paper,muted,gold,ink,mint} from './paper.ts';
 export const packGrid={x:303,y:132,cell:76,pocketX:731};
 const {x:X,y:Y,cell:CELL,pocketX}=packGrid;
 export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>void,onRoute:(id:string)=>void){
@@ -116,7 +116,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
       health=label(g,'',44,55,19,paper,pane);
       alert=label(g,'',395,35,19,0xffa58b,pane);
       button(g,w,'close',798,49,124,close,'text',pane);
-      void pic(g,art(w,content.map.cardArt),202,182,318,192,pane);
+      void pic(g,art(w,content.map.cardArt),202,182,318,192,pane,'cover');
       const b=content.map.bounds;
       const sx=(x:number)=>52+(x-b.left)/(b.right-b.left)*295;
       const sz=(z:number)=>92+(z-b.top)/(b.bottom-b.top)*176;
@@ -245,7 +245,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
       const secured=obj===state.insured,x=secured?pocketX:X+obj.col*CELL,y=secured?Y:Y+obj.row*CELL;
       const tile=group(g,pane);plate(g,x,y,obj.w*CELL,obj.h*CELL,ink,.01,tile);plate(g,x+2,y+2,obj.w*CELL-6,obj.h*CELL-6,obj.id===selected?0x516457:0x344a46,1,tile);
       line(g,x+2,y+2,obj.w*CELL-6,tile,obj.id===selected?gold:muted);
-      void pic(g,art(w,lootKind(obj.kind).cardArt),x+obj.w*CELL/2,y+obj.h*CELL/2,Math.min(87,obj.w*48),Math.min(87,obj.h*48),tile);
+      void cargoPic(g,w,obj,x+obj.w*CELL/2,y+obj.h*CELL/2,Math.min(87,Math.max(obj.w,obj.h)*48,Math.min(obj.w,obj.h)*CELL-8),tile);
       g.onTap(tile,()=>{if(positioning&&obj.id===selected)placeAt(obj.col,obj.row);else choose(obj.id);});w.tag(tile,{id:obj.id,label:name(obj),role:'button'});
     }
     if(!it){button(g,w,'close',783,474,244,close,'primary',pane);return;}

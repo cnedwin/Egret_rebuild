@@ -15,38 +15,39 @@ function tone(wave: SfxWave, from: number, to: number, seconds: number, volume: 
   return { wave, from, to, seconds, volume, decay };
 }
 
-// Narrow noise bands suggest paper friction. A shorter triangle transient accompanies the stamp.
+// Narrow noise bands suggest paper friction. A shorter triangle transient accompanies the stamp. Each recipe is
+// keyed by the sound's full name, so Wing finds its audio_sfx slot in the code and a file there replaces it.
 const effects: Record<string, SfxRecipe> = {
-  open: tone('noise', 980, 1800, .20, .18),
-  ui: tone('triangle', 530, 280, .075, .28, 7),
-  pick: tone('triangle', 520, 635, .09, .34),
-  lift: tone('noise', 1740, 720, .08, .13),
-  place: tone('noise', 620, 210, .09, .22),
-  deal: tone('noise', 880, 2300, .13, .19),
-  discard: tone('noise', 1700, 220, .22, .26),
-  submit: tone('triangle', 198, 81, .11, .44),
-  glyph: tone('noise', 2100, 910, .04, .12, 7),
-  seal: [tone('noise', 1220, 365, .021, .24, 3), tone('triangle', 155, 62, .086, .58, 4)],
+  'sfx-open': tone('noise', 980, 1800, .20, .18),
+  'sfx-ui': tone('triangle', 530, 280, .075, .28, 7),
+  'sfx-pick': tone('triangle', 520, 635, .09, .34),
+  'sfx-lift': tone('noise', 1740, 720, .08, .13),
+  'sfx-place': tone('noise', 620, 210, .09, .22),
+  'sfx-deal': tone('noise', 880, 2300, .13, .19),
+  'sfx-discard': tone('noise', 1700, 220, .22, .26),
+  'sfx-submit': tone('triangle', 198, 81, .11, .44),
+  'sfx-glyph': tone('noise', 2100, 910, .04, .12, 7),
+  'sfx-seal': [tone('noise', 1220, 365, .021, .24, 3), tone('triangle', 155, 62, .086, .58, 4)],
   // A short overtone at the nail gives way to the ringing string. Both
   // parts use the event's pitch and follow the player's sound-effects level.
-  step: [tone('triangle', 895, 881, .022, .27, 3),
+  'sfx-step': [tone('triangle', 895, 881, .022, .27, 3),
     { ...tone('triangle', 295, 293.665, .31, .47, 4.2), noise: .012 }],
-  bloom: tone('noise', 160, 460, .32, .19, 1.5),
-  burn: [tone('noise', 1850, 530, .13, .18, 2), tone('sine', 880, 880, .31, .19, 3)],
-  fee: tone('triangle', 690, 910, .15, .30),
-  buy: tone('triangle', 620, 420, .10, .35),
-  edit: tone('noise', 510, 1530, .19, .20),
-  read: tone('noise', 1500, 500, .18, .18),
-  no: tone('triangle', 150, 100, .11, .25),
-  win: [tone('sine', 587, 587, .10, .35), tone('triangle', 880, 880, .33, .32)],
-  loss: tone('triangle', 196, 146.8, .52, .32, 2.4),
+  'sfx-bloom': tone('noise', 160, 460, .32, .19, 1.5),
+  'sfx-burn': [tone('noise', 1850, 530, .13, .18, 2), tone('sine', 880, 880, .31, .19, 3)],
+  'sfx-fee': tone('triangle', 690, 910, .15, .30),
+  'sfx-buy': tone('triangle', 620, 420, .10, .35),
+  'sfx-edit': tone('noise', 510, 1530, .19, .20),
+  'sfx-read': tone('noise', 1500, 500, .18, .18),
+  'sfx-no': tone('triangle', 150, 100, .11, .25),
+  'sfx-win': [tone('sine', 587, 587, .10, .35), tone('triangle', 880, 880, .33, .32)],
+  'sfx-loss': tone('triangle', 196, 146.8, .52, .32, 2.4),
 };
 
 const initialized = new WeakSet<PlayGame>();
 function prepare(game: PlayGame): void {
   if (initialized.has(game)) return;
   initialized.add(game);
-  for (const [name, recipe] of Object.entries(effects)) game.sfx.define('sfx-' + name, recipe);
+  for (const [name, recipe] of Object.entries(effects)) game.sfx.define(name, recipe);
 }
 
 export function music(game: PlayGame, mood: Mood): void {

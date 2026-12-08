@@ -1,4 +1,4 @@
-import type { PlayGame, ViewDescription, ViewPart } from '@egret/2d';
+import type { PlayGame, Sprite, ViewDescription, ViewPart } from '@egret/2d';
 import { theme } from './chrome.ts';
 
 // Wing owns the bindings, focus and pause state of these three modal sheets.
@@ -43,10 +43,42 @@ export function fitShellSheet(view: ViewDescription): ViewDescription {
   ]}};
 }
 
+// The touch stick and keys live on the engine's glass layer, above game.ui, where Wing's modal sheets open.
+// While a sheet is open they are hidden, so they neither cover its buttons nor take the touches meant for them.
+type Sheet = ReturnType<PlayGame['show']>;
+const sheets = new Set<Sheet>();
+let glass: Sprite[] = [];
+function showGlass() {
+  for (const sheet of sheets) {
+    let open = false;
+    try { open = sheet.visible; } catch { /* A disposed view counts as closed. */ }
+    if (!open) sheets.delete(sheet);
+  }
+  for (const node of glass) if (!node.isDisposed) node.visible = sheets.size === 0;
+}
+/** The touch controls of the scene on show; a restart replaces them with the next scene's. */
+export function hideUnderSheets(nodes: Sprite[]) {
+  glass = nodes;
+  showGlass();
+}
+
 const installed = new WeakSet<PlayGame['engine']>();
 export function fitShellControls(game: PlayGame) {
   if (installed.has(game.engine)) return;
   const show = game.show.bind(game) as PlayGame['show'];
-  game.show = (description, options) => show(fitShellSheet(description), options);
+  game.show = (description, options) => {
+    const fitted = fitShellSheet(description);
+    const sheet = show(fitted, options);
+    if (!fitted.modal) return sheet;
+    sheets.add(sheet);
+    showGlass();
+    for (const end of ['close', 'dispose'] as const) {
+      const original = sheet[end].bind(sheet);
+      sheet[end] = () => {
+        try { original(); } finally { sheets.delete(sheet); showGlass(); }
+      };
+    }
+    return sheet;
+  };
   installed.add(game.engine);
 }

@@ -16,7 +16,7 @@ test('满响光沿触点扫过才逐个起跳，最远纸兽也在礼花开放�
   }
 });
 
-test('进化竹近撞收弹后，首发灯色仍亮满1.12秒；停表不耗时，续发不重置',()=>{
+test('进化竹近撞收弹后，首发灯色仍亮满1.12秒；停表不耗时，下一枚成品首发重新亮满',()=>{
   const beat=wickBeat();
   beat.strike('canopy');beat.step(.015);
   assert.equal(beat.current(),'canopy');
@@ -24,11 +24,12 @@ test('进化竹近撞收弹后，首发灯色仍亮满1.12秒；停表不耗时�
   assert.equal(beat.current(),'canopy');
   beat.step(.006);assert.equal(beat.current(),undefined);
   assert.equal(beat.remaining(),0);
-  beat.strike('needle');beat.step(1.13);
-  assert.equal(beat.current('needle'),'needle');
+  beat.strike('needle');beat.step(1.1);
+  assert.equal(beat.current(),'needle');
+  beat.step(.03);assert.equal(beat.current(),undefined);
 });
 
-test('减少动态效果保留满响结算、合花显形和同帧点灯，纸兽与双芯静止',()=>{
+test('减少动态效果时纸兽不起跳、双芯静止，合花照常显形，首发灯同帧全亮',()=>{
   const {rise,weave,reveal,fullWicks}=signatureTiming();
   assert.ok(salvoPose(rise/2,0).lift>0);
   assert.equal(salvoPose(rise/2,0,true).lift,0);

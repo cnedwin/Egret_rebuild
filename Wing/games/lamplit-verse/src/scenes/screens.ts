@@ -6,13 +6,14 @@ import { data } from '../data.ts';
 import { seatContext } from '../host.ts';
 import { inscribedPages } from '../inscriptions.ts';
 import { evaluateVerse } from '../verse.ts';
+import { isRestorable } from '../rules.ts';
 import { onePlaceEarlier, recordedImpressions } from '../impressions.ts';
 import { navigate, recover, resume, returnToRun, startRun, visitShop } from '../session.ts';
 import { state } from '../state.ts';
 import { music, sfx } from '../sound.ts';
 import { cardName, gold, localized, pale, paragraph, plate, slip, words } from './desk-art.ts';
 
-import { fitLine, page, poem } from './chapter-paper.ts';
+import { fitLine, folioStrip, page, poem } from './chapter-paper.ts';
 import { journalActions, registerJournal } from './journal.ts';
 import { text } from '../words.ts';
 export { journalActions };
@@ -30,8 +31,12 @@ function button(wing: WingContext, game: PlayGame, id: string, y: number, tap: (
 
 function title(game: PlayGame, wing: WingContext): void {
   const leaf = page(game, wing, 'front-desk');
-  const saved = wing.progress.has('auto');
-  const scroll = saved ? wing.progress.load<{phase:string;clearedEncounters:number;encounterIndex:number;hand:string[]}>('auto') : null;
+  // A save from another edition of the tables (a clone that changed its seats or slips) is read only once it
+  // holds together; otherwise the title says so and offers a new scroll.
+  const stored = wing.progress.has('auto');
+  const loaded = stored ? wing.progress.load('auto') : null;
+  const scroll = isRestorable(loaded) ? loaded : null;
+  const unreadable = stored && !scroll;
   const unfinished = !!scroll && scroll.phase !== 'end';
   music(game, 'front');
   rule(game, leaf, 35, 69, 34);
@@ -51,7 +56,7 @@ function title(game: PlayGame, wing: WingContext): void {
     sfx(game, 'open');
     startRun(game, wing, id);
   };
-  const cards=unfinished && scroll.hand?.length?scroll.hand.slice(0,3):data.runRules[0].openingCards;
+  const cards=unfinished && scroll.hand.length?scroll.hand.slice(0,3):data.runRules[0].openingCards;
   cards.forEach((id, i) => {
     const card = slip(game, wing, leaf, id, false);
     card.x = 112 + i * 113;
@@ -65,7 +70,8 @@ function title(game: PlayGame, wing: WingContext): void {
       game.tween(card).to({ y: rest, alpha: 1 }, .26 + i * .07, 'quadOut');
     }
   });
-  fitLine(game,leaf,unfinished?wing.text('seatProgress',{n:scroll.clearedEncounters,max:data.encounters.length}):text(wing,'front_tip'),225,unfinished?568:605,378,17,pale,'center');
+  fitLine(game,leaf,unfinished?wing.text('seatProgress',{n:scroll.clearedEncounters,max:data.encounters.length}):
+    text(wing,unreadable?'unreadable':'front_tip'),225,unfinished?568:605,378,17,pale,'center');
   // Wing attaches the semantic tree after the first setup. Register the title actions on its first frame.
   game.after(0,()=>{
     if(leaf.isDisposed)return;
@@ -81,13 +87,14 @@ function title(game: PlayGame, wing: WingContext): void {
       const label=node.label.text;
       const fromEnd=footer.length-i;
       game.remove(node);
-      if(fromEnd===3 && unfinished)return;
-      const three=footer.length===3 && !unfinished;
+      // Wing's Continue offers any save; an unreadable one has nothing to continue.
+      if(fromEnd===3 && (unfinished || unreadable))return;
+      const three=footer.length===3 && !unfinished && !unreadable;
       const x=three?82+143*i:fromEnd===2?120:330;
       wing.ui.button(label,{layer:leaf,x,y:frontRowY,width:three?131:179,role:'secondary',size:18},
         ()=>{if(fromEnd===1)wing.credits();else if(fromEnd===2)wing.settings.open();else resume(game,wing);});
     });
-    button(wing,game,unfinished?'resumeSeat':saved?'retry':'start',unfinished?623:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
+    button(wing,game,unfinished?'resumeSeat':scroll?'retry':'start',unfinished?623:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
     if(unfinished) button(wing,game,'newRun',698,() => { void fresh(); },'text');
   });
 }
@@ -151,7 +158,7 @@ function receipt(game: PlayGame, wing: WingContext): void {
   rule(game,leaf,57,537,336);
   words(game,leaf,wing.text('desk_score')+' '+ entry.score+'   /   '+wing.text('target')+' '+entry.target,225,573,20,pale,'center');
   const base=data.encounters[index].fee;
-  const voucher=wing.slot2d('fee-note',{x:67,y:611,width:65,height:47,layer:leaf,role:'receipt',
+  const voucher=wing.slot2d('fee-note',{x:67,y:611,width:65,height:44,layer:leaf,role:'receipt',
     label:wing.text('payment',{base,extra:entry.reward-base,n:state.feeBalance}),fallbackDraw:()=>{}});
   if(!returning && !game.reducedMotion){
     voucher.x=52;voucher.rotation=-9;voucher.alpha=.2;
@@ -176,7 +183,11 @@ function boundLeaves(game:PlayGame,wing:WingContext,leaf:Sprite,arrive:boolean):
     // These eight straight paper edges use rectangular clips; the ink transition owns the image mask.
     const window=game.sprite(undefined,fold);
     window.clipRect={x:-43,y:-28,width:86,height:56};
-    viewArt(wing, chapter.stage.view, {x:0,y:18,width:87,height:155,layer:window,role:'chapter',
+    // Each leaf frames its place's window: the band of the painting where the stop's window light falls,
+    // so views with the scenery at the top, like the night ferry, do not show only their dark desk.
+    const focus=(chapter.stage.windowLight?.y ?? 280)/800;
+    const middle=Math.max(-49,Math.min(49,77.5-focus*155));
+    viewArt(wing, chapter.stage.view, {x:0,y:middle,width:87,height:155,layer:window,role:'chapter',
       label:localized(chapter.stage,wing),fallbackDraw:()=>{}});
     plate(game,fold,-27,-14,24,22,0x1a2926,.96,0xb69a6a,1);
     words(game,fold,String(i+1),-27,-14,16,gold,'center',true);
@@ -255,7 +266,7 @@ async function end(game: PlayGame,wing: WingContext): Promise<void> {
     plate(game,leaf,225,247,408,181,0x192b26,.93,0x93784f);
     boundLeaves(game,wing,leaf,arrive);
   } else {
-    wing.slot2d('folio',{x:225,y:202,width:391,height:68,layer:leaf,role:'poem',fallbackDraw:()=>{}});
+    folioStrip(game,wing,leaf,225,202,391,68);
     const wordsWritten=state.lastBill?.cardIds.map(id=>localized(data.cards.find(c=>c.id===id)!,wing));
     if(wordsWritten)fitLine(game,leaf,wordsWritten.join(wing.language==='zh'?'　':' · '),59,202,219,23,0x3a342b,'left',true);
     const blot=wing.slot2d('fx-ink',{x:327,y:206,width:86,height:26,layer:leaf,role:'ink',fallbackDraw:()=>{}});
@@ -297,7 +308,8 @@ export function registerScreens(wing: WingContext): void {
   const focusedControl=()=>document.activeElement?.closest('button,[role="button"]');
   wing.scenes.register('title',{pause:false,front:{resume,y:frontRowY},label:wing.text('title'),setup:title,
     update(_dt,game,w){if(!readingQuestion() && !focusedControl() && game.keys.pressed('enter','space')) {
-      if(w.progress.has('auto') && w.progress.load<{phase:string}>('auto')?.phase!=='end') resume(game,w);else startRun(game,w);
+      const saved=w.progress.has('auto')?w.progress.load('auto'):null;
+      if(isRestorable(saved) && saved.phase!=='end') resume(game,w);else startRun(game,w);
     }}});
   wing.scenes.register('result',{label:wing.text('accepted'),setup:receipt,
     update(_dt,game,w){if(game.keys.pressed('j'))journalActions.open(w);else if(!focusedControl() && game.keys.pressed('enter'))receiptNext(game,w);}});

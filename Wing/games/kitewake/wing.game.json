@@ -34,15 +34,6 @@
       "prompt": "古埠低多边形染坊灯廊，朱漆柱与青瓦窄檐，两边各垂两盏橙金八角纸灯，灯下短流苏，跨过道路的中央留空。"
     },
     {
-      "id": "sfx-glide",
-      "label": "风穿翼肋",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-airflow"
-      ],
-      "prompt": "风穿翼肋"
-    },
-    {
       "id": "wheel-tally",
       "label": "自车双羽燕尾横签",
       "kind": "model3d",
@@ -263,12 +254,12 @@
     },
     {
       "id": "sfx-reed",
-      "label": "苇囊送风",
+      "label": "苇息囊送风",
       "kind": "audio_sfx",
       "sounds": [
         "silk-reed"
       ],
-      "prompt": "苇囊送风"
+      "prompt": "苇息囊送风"
     },
     {
       "id": "sfx-bobbin",
@@ -305,20 +296,6 @@
         "silk-finish"
       ],
       "prompt": "冲线扬弦"
-    },
-    {
-      "id": "sfx-motor",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-motor"
-      ],
-      "prompt": "sfx-motor"
-    },
-    {
-      "id": "theme-bgm",
-      "label": "霞渡放鸢组曲",
-      "kind": "audio_bgm",
-      "prompt": "霞渡放鸢组曲"
     },
     {
       "id": "portrait-yan",
@@ -829,14 +806,14 @@
       "label": "绘图台",
       "kind": "sprite2d",
       "prompt": "墨青木桌、竹笔与金线地图册",
-      "file": "assets/back-atlas.png"
+      "file": "assets/back-atlas.jpg"
     },
     {
       "id": "back-ledger",
       "label": "渡口成绩册",
       "kind": "sprite2d",
       "prompt": "夕照窗格、油灯、绶带与赛会账册",
-      "file": "assets/back-ledger.png"
+      "file": "assets/back-ledger.jpg"
     },
     {
       "id": "stand-bank",
@@ -1187,15 +1164,6 @@
       "kind": "sprite2d",
       "prompt": "夕照木刻纸印风格的小地图车头，透明底，清晰剪影。",
       "file": "assets/marker-kart.png"
-    },
-    {
-      "id": "sfx-drift",
-      "label": "后轮侧滑",
-      "kind": "audio_sfx",
-      "sounds": [
-        "silk-drift"
-      ],
-      "prompt": "后轮侧滑"
     },
     {
       "id": "sfx-spray",

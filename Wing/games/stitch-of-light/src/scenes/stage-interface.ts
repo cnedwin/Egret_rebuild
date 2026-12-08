@@ -6,12 +6,14 @@ import { W, H } from '../stage.ts';
 import { actionEdges } from '../action-edges.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { printLines, theme } from './chrome.ts';
+import { hideUnderSheets } from './shell-layout.ts';
 
 /** touchStick and touchButton own separate pointers. Wing routes their axis
  * and press edges into the same PlayKeys sample used by keyboard and pad. */
 export function stageInputs(game:PlayGame, w:WingContext) {
   const bottom=Math.min(H, game.safe.y+game.safe.height), right=Math.min(W,game.safe.x+game.safe.width);
-  const stick=game.touchStick({x:Math.max(0,game.safe.x)+84,y:bottom-82,radius:42,always:true});
+  // Low in the corner, below the lead's feet: every scene starts the lead at x 80, above this stick.
+  const stick=game.touchStick({x:Math.max(0,game.safe.x)+84,y:bottom-58,radius:42,always:true});
   const knob=stick.getChildAt(0) as Sprite;
   const disc=paperGlyph(game,w,stick,'ui-actions',0,0,0,97);
   stick.setChildIndex(disc,0);
@@ -54,6 +56,7 @@ export function stageInputs(game:PlayGame, w:WingContext) {
     }, { name: w.text(def.text) });
     return {button,face,glyph,key:def.key};
   });
+  hideUnderSheets([stick,...buttons.map(item=>item.button)]);
   const trioButton=buttons[4].button;
   const tag=game.sprite(g=>g.beginFill(0x302026).drawRoundRect(-30,-14,60,28,4).endFill(),trioButton);
   tag.y=-56;
@@ -159,7 +162,8 @@ export function stageHud(game:PlayGame,w:WingContext) {
     if(printed) {
       hints.set([]);
       const keys:Record<string,string>={space:w.text('keySpace'),right:'→',down:'↓',j:'J / K',l:'L',k:'K',i:'I / U'};
-      const control=game.device==='touch'?w.text(touch):game.device==='gamepad'?(pad==='right'?'→':pad.toUpperCase()):keys[key];
+      // Directions print as arrows in both languages; pad buttons keep their printed names (A, RB, LB …).
+      const control=game.device==='touch'?w.text(touch):game.device==='gamepad'?(pad==='right'?'→':pad==='down'?'↓':pad.toUpperCase()):keys[key];
       const lines=printLines(game,control+'   '+(custom??w.text(id)),hintWidth-24,theme.font.caption);
       const height=lines.length*25+12;
       largeHint.y=Math.min(H,game.safe.y+game.safe.height)-10-height/2;

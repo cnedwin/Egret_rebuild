@@ -14,28 +14,28 @@
 | --- | --- |
 | 弹反窗口 | `heroIntent`（`src/swordplay.ts:133–140`）只在可起防的帧上、且是新的一次按下时记下 `parryPressedFrame`。`strikeHero`（`swordplay.ts:207–249`）按无敌、完美弹反、格挡、实伤的顺序判定一次近身命中或飞弹：正面来的可挡招，若格挡按下距今不足 `parryWindow`（8）帧，就交给 `openRiposte` |
 | 规则效果 | `openRiposte`（`src/posture.ts:43–53`）累计 `perfectParries`，把 `riposteDamage`（4，习回芦再加 6）存为 `riposteBonusDamage`，有效到 `riposteUntil`（`riposteWindow` 32，习折响再加 12），结算敛釉的体力返还，把守关者设为 `parried` 并加 `parryPosture`（32），可能因此破势。`recoverPosture`（`posture.ts:56–72`）让守关者停住 `parryStun` 帧。窗口内第一次轻击取走这份加伤（`takeRiposte`；`swordplay.ts:27–49` 的 `drawSword`）；`collectQi`（`src/qi.ts:13–35`）加 `parryQi`（20，习开腔再加 9） |
-| 时间几乎停住 | `src/scenes/arena.ts:110–115` 收到 `parry` 事件时把 `g.timeScale` 设为滑杆 `parryTimeScale`（0.06），并按真实时间保持 `parryHoldSeconds`（0.36 秒，`:92–95`），所以规则仍在推进，约 0.28 秒一步。刀光拖尾和水面按同样的速率推进（`src/world.ts:276`、`:293`），剑客保持 `bind` 姿势（`world.ts:250`、`:263`） |
-| 火花 | `riposteIce`（`src/riposteIce.ts`）：`start`（`:71–85`）在 `bladeContact`（`world.ts:47–65`）从两副骨架的刃段之间找出的接触点上放置 24 颗加色铜星的 `ParticleEmitter3D`（`:52–55`）、十一芒铜星（`:56–63`）和一盏暖光灯（`:64`）；留弧期间火花以 0.4 倍速运动（`:111`） |
-| 弧线与裂纹 | `world.ts:211–217` 在剑客的 `plantedSole` 骨点（`src/rig.ts:154`）上起笔，方向取镜头方位并略偏向来招。弧线（`riposteIce.ts:4–5`，半径 1.12 米 × 2.5 弧度）是三条冰面墨带，一枚亮笔锋在 `parryHoldSeconds` 内把它画完（`:92–98`）；三条裂纹路径（`:7–11`）分暗缝、蓝色断面、浅色冰唇三层绘制（`fractures`，`:12–30`），0.5 秒内张开，到 `fractureTime` 1.65 秒时淡出（`:65`、`:99–104`）。这些墨带不进入水面反射（`world.ts:137`） |
+| 时间几乎停住 | `src/scenes/arena.ts:110–115` 收到 `parry` 事件时把 `g.timeScale` 设为滑杆 `parryTimeScale`（0.06），并按真实时间保持 `parryHoldSeconds`（0.36 秒，`:92–95`），所以规则仍在推进，约 0.28 秒一步。刀光拖尾和水面按同样的速率推进（`src/world.ts:277`、`:294`），剑客保持 `bind` 姿势（`world.ts:251`、`:264`） |
+| 火花 | `riposteIce`（`src/riposteIce.ts`）：`start`（`:71–85`）在 `bladeContact`（`world.ts:48–66`）从两副骨架的刃段之间找出的接触点上放置 24 颗加色铜星的 `ParticleEmitter3D`（`:53–56`）、十一芒铜星（`:57–64`）和一盏暖光灯（`:65`）；留弧期间火花以 0.4 倍速运动（`:112`） |
+| 弧线与裂纹 | `world.ts:212–218` 在剑客的 `plantedSole` 骨点（`src/rig.ts:154`）上起笔，方向取镜头方位并略偏向来招。弧线（`riposteIce.ts:4–5`，半径 1.12 米 × 2.5 弧度）是三条冰面墨带，一枚亮笔锋在 `parryHoldSeconds` 内把它画完（`:92–98`）；三条裂纹路径（`:7–11`）分暗缝、蓝色断面、浅色冰唇三层绘制（`fractures`，`:12–30`），0.5 秒内张开，到 `fractureTime` 1.65 秒时淡出（`:65`、`:99–104`）。这些墨带不进入水面反射（`world.ts:138`） |
 | 声音与事件 | `combatSound`（`src/audio.ts:46–63`）播放 `parry`；`arena.ts:130–133` 另加 `fracture`，并发出带守关者架势的 `hit` 事件 |
 | 半血门槛 | `strikeKeeper`（`swordplay.ts:168–201`）从不把守关者打到 `round(maxBossHp × hpFraction)` 以下（`bossPhases` 中第一阶段 `hpFraction` 为 0.5，第二阶段为 0），第一阶段的处决也恰好斩到这里（`src/execution.ts:45–60`）。随后 `touchMidpoint`（`src/phase.ts:62–96`）设 `bossPhase` 为 2、`bossStage` 为 `submerged`，清空架势、飞弹、回剑、剑路和格挡，把 `resumePoint` 设为 `submerged/<首领>`，并发出 `phaseBreak` |
 | 96 帧 | `submerged` 期间，`step`（`src/rules.ts:25–28`）只调用 `advanceSubmersion`（`phase.ts:99–118`）：帧计数、体力、冷却和攻击全部停住。到 `transitionFrames`（96）时双方回到本岸的出场点，守关者等待 `thinkFrames`，第一道浪推迟水势的 `safeFrames`（60），并发出 `phaseRise`。`lakeFrame`（`phase.ts:11–14`）把进度映射到 96 帧分镜，所有画面都读这一个值 |
 | 冰面 | `splitLake`（`src/splitLake.ts`）按 `arenas.icePlates` 中的种子点把场上冰面切成冰板（`iceLayout`，`:30–44`），每块都是 `ice-plate` 槽里的建模模型。它的 `draw`（`:113–152`）让冰板散开、起伏倾斜，把离守关者最近的几块拉进水口，闪过裂纹网（`:147–148`），用一块碎浮冰托着剑客（`:140–146`），最后在冰板之间显出重新凝结的青冰（`:118–119`）；水面浪幅从 0.05 米升到 0.48 米，再回落到 0.12 米（`:150–151`） |
 | 翻涌的湖水 | `surgingWaters`（`src/surgingWater.ts:95–164`）：26 片飞起的碎冰（`iceSplinters`，`:73–93`），守关者周围一圈参差的水墙和一道向外扩散的浪（`:107–128`），以及守关者在分镜第 58 帧破水时迸出的 30 颗水珠（`:129–131`） |
-| 沉没与升起 | `world.ts:188–194` 按 `keeperImmersion`（`phase.ts:17–20`）让守关者下沉并没入水下；它先演 `sinkReed`，从分镜第 57 帧起演 `waterRise`（`world.ts:69`），第二阶段里材质保持湿润（`rig.ts:158–159`）。剑客在浮冰上保持平衡（`iceBalance`），双方一起滑回出场点（`world.ts:160–162`）。镜头拉远 1.8 米收进整片湖面（`reveal`，`world.ts:280`；`src/lockCamera.ts:79`） |
-| 配乐与震屏 | `phaseBreak` 播放 `collapse`，并按 `lakeBreakShake` 震屏 `lakeShakeSeconds`（`world.ts:205`）；`phaseRise` 播放 `rise`、守关者的 `wing.act(… 'idle')` 和 `flood-bgm` 配乐（`arena.ts:137–141`）；两者都会存档 |
+| 沉没与升起 | `world.ts:189–195` 按 `keeperImmersion`（`phase.ts:17–20`）让守关者下沉并没入水下；它先演 `sinkReed`，从分镜第 57 帧起演 `waterRise`（`world.ts:70`），第二阶段里材质保持湿润（`rig.ts:158–159`）。剑客在浮冰上保持平衡（`iceBalance`），双方一起滑回出场点（`world.ts:161–163`）。镜头拉远 1.8 米收进整片湖面（`reveal`，`world.ts:281`；`src/lockCamera.ts:79`） |
+| 配乐与震屏 | `phaseBreak` 播放 `collapse`，并按 `lakeBreakShake` 震屏 `lakeShakeSeconds`（`world.ts:206`）；`phaseRise` 播放 `rise`、守关者的 `wing.act(… 'idle')` 和 `flood-bgm` 配乐（`arena.ts:137–141`）；两者都会存档 |
 | 破势与窗口 | `addPosture`（`posture.ts:14–22`）在守关者的 `posture` 上限处破势；`recoverPosture` 让它跪地 `breakWindow`（150）帧，然后以 40%（`standPostureFactor`）的架势起身 |
 | 发动处决 | `canExecute`（`execution.ts:7–10`）：已破势、没有正在出的剑、空闲或持防、距离在 `executionRange` 内（`playerMoves` 中 `execution` 行的 `range`，2.7 米）。按重斩时 `heroIntent` 先于一切尝试 `startExecution`（`execution.ts:12–30`；`swordplay.ts:88`、`:130`），它设 `bossStage` 为 `execution`、`resumePoint` 为 `execution/<首领>` |
 | 唯一一刀 | `step` 把每一帧交给 `advanceExecution`（`rules.ts:17–24`；`execution.ts:45–60`）：在 `executionContact`（起手 + 1，即第 31 帧）一次性斩到本阶段的底线，并计入 `executionDamage`；在 `executionFrames`（87）以 `executeEnd` 收势，规则随后进入换相或领谱。`cutFrame`（`execution.ts:33–37`）把表中的任意时长映射到美术分镜上，分镜的落刀在第 31 帧 |
 | 侧拍 | `executionView`（`src/executionView.ts:28–92`）：在双人连线的两侧中，选绕行路径离布景障碍最远的一侧（`:35–53`），用 26 帧绕过去，推近到 `max(4.05, 3.48 + 0.48 × 间距)` 米，视野从 45° 放宽到 48.5°（`:54–63`）；第 75 帧后交还锁敌镜头，只有致命一刀之后保持不动（`holdExecutionFall`，`execution.ts:40–43`） |
-| 景深 | `executionView.ts:64–69` 打开渲染器的 `dof`，焦点取双人中心与刃口（`bladeContact`，`world.ts:291`）在视线方向上深度的中点，清晰范围同时盖住两者，模糊半径为 `cutFocusRadius`（5.8 像素）；`finish` 恢复原先的设置 |
-| 冰屑 | `executionView.ts:77–91`：第 31 到 87 帧，一个 `InstancedMesh3D` 画出 96 片多面碎冰，从守关者身上飞出、下落、翻转、飘摇；第 28–42 帧一道铜白色的冰墨刀痕横过胸口（`:70–76`）。剑客经 `drawSword` 和 `finishCut` 前冲出刀（`world.ts:163–167`）；守关者先跪地，再演 `severed`（`world.ts:250–251`） |
+| 景深 | `executionView.ts:64–69` 打开渲染器的 `dof`，焦点取双人中心与刃口（`bladeContact`，`world.ts:292`）在视线方向上深度的中点，清晰范围同时盖住两者，模糊半径为 `cutFocusRadius`（5.8 像素）；`finish` 恢复原先的设置 |
+| 冰屑 | `executionView.ts:77–91`：第 31 到 87 帧，一个 `InstancedMesh3D` 画出 96 片多面碎冰，从守关者身上飞出、下落、翻转、飘摇；第 28–42 帧一道铜白色的冰墨刀痕横过胸口（`:70–76`）。剑客经 `drawSword` 和 `finishCut` 前冲出刀（`world.ts:164–168`）；守关者先跪地，再演 `severed`（`world.ts:251–252`） |
 | 声音与事件 | `execution` 播放 `execute`，`executeHit` 播放 `snow`（`audio.ts:57–63`）；两者都会存档并发出 `hit` 事件（`arena.ts:134`） |
 | 上报 | `perfectParries`、`riposteBonusDamage`、`bossPosture`、`bossStage`、`bossPhase`、`phaseFrame`、`executionDamage`、`executionFrame` 和 `resumePoint` 经 `wing.state` 上报（`src/state.ts:119–133` 的 `report`） |
 
-**减少动态效果。** 打开 Wing 的「减少晃动和闪光」（`wing.settings.values.calm`）或系统偏好（`game.reducedMotion`）时，弹反的弧线和裂纹一出现就是完整的，颜色更淡，没有火花、铜星和灯光（`riposteIce.ts:71–113`）；刀光拖尾、命中停顿和震屏都省去（`world.ts:236`、`:269`），受击闪白也一并省去。裂湖保留各个环节，只收小动作：冰板散开和倾斜得更少，浪峰 0.20 米而不是 0.48 米，没有碎冰，水墙更低且不旋转，水珠由 30 颗减为 8 颗（`splitLake.ts:131–151`，`surgingWater.ts:84`、`:108`、`:130`）。处决改用一个固定的侧面机位，碎冰由 96 片减为 28 片，模糊半径不超过 2.6 像素（`executionView.ts:51–57`、`:69`、`:78`）。泛光降到原值的 0.42（`world.ts:148`），跳劈的守关者只升起 0.38 米而不是 1.20 米（`lockCamera.ts:59–62`）。规则、奖励和输入窗口都不变。
+**减少动态效果。** 打开 Wing 的「减少晃动和闪光」（`wing.settings.values.calm`）或系统偏好（`game.reducedMotion`）时，弹反的弧线和裂纹一出现就是完整的，颜色更淡，没有火花、铜星和灯光（`riposteIce.ts:71–113`）；刀光拖尾、命中停顿和震屏都省去（`world.ts:237`、`:270`），受击闪白也一并省去。裂湖保留各个环节，只收小动作：冰板散开和倾斜得更少，浪峰 0.20 米而不是 0.48 米，没有碎冰，水墙更低且不旋转，水珠由 30 颗减为 8 颗（`splitLake.ts:131–151`，`surgingWater.ts:84`、`:108`、`:130`）。处决改用一个固定的侧面机位，碎冰由 96 片减为 28 片，模糊半径不超过 2.6 像素（`executionView.ts:51–57`、`:69`、`:78`）。泛光降到原值的 0.42（`world.ts:149`），跳劈的守关者只升起 0.38 米而不是 1.20 米（`lockCamera.ts:59–62`）。规则、奖励和输入窗口都不变。
 
-**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，标题停留 `previewPageSeconds`（0.32 秒）后用种子 17 开始一趟行程（`src/scenes/screens.ts:75–78`；`src/journey.ts:125`）。对决中，`previewBattleClock`（`src/autoplay.ts:66–99`）按实际经过的秒数推进真实的规则步，输入来自 `previewInput`（`:115–161`），与玩家发出的是同一种 `CombatInput`。`previewRate`（`:34–52`）决定速度：普通交锋 64 倍（`previewCombatRate`）；首岸的开场横扫和第一道浪 3 倍，气满及渡音期间 4 倍，处决 1 倍，沉湖 1.8 倍、守关者破水时 0.75 倍；首岸第一次弹反按 0.06 倍停留 0.36 秒，之后的弹反停留 `repeatParryHoldSeconds`（0.08 秒）；后面各岸的沉湖用 10 倍，独招的每一拍都会放慢，直到看完一式独招的最后一拍。从第三岸起，试玩在第二阶段守在中距观看独招（`:118–140`）。命中停顿只在首岸出现（`world.ts:236`）。每张剑谱页上，它用 `autoForm`（`autoplay.ts:101–107`）选一式，0.32 秒后确认；学得第一式后先翻开剑谱，此后每次打开渡湖图并按「前往下一岸」（`screens.ts:185`、`:258`、`:269–273`）。按这些规则，`tests/preview.test.ts` 在每秒 6、15、60 个显示帧下，都在 18 秒内跑完含六次选谱和五次渡湖的整趟规则和页面（分别为 16.5、14 和 12.73 秒）；渲染和加载另计，Wing 自己运行一次试玩约用 27 秒（见「质量标准」）。
+**自动试玩。** Wing 自行游玩（`wing.autoplay`）时，标题停留 `previewPageSeconds`（0.32 秒）后用种子 17 开始一趟行程（`src/scenes/screens.ts:78–81`；`src/journey.ts:125`）。对决中，`previewBattleClock`（`src/autoplay.ts:66–99`）按实际经过的秒数推进真实的规则步，输入来自 `previewInput`（`:115–161`），与玩家发出的是同一种 `CombatInput`。`previewRate`（`:34–52`）决定速度：普通交锋 64 倍（`previewCombatRate`）；首岸的开场横扫和第一道浪 3 倍，气满及渡音期间 4 倍，处决 1 倍，沉湖 1.8 倍、守关者破水时 0.75 倍；首岸第一次弹反按 0.06 倍停留 0.36 秒，之后的弹反停留 `repeatParryHoldSeconds`（0.08 秒）；后面各岸的沉湖用 10 倍，独招的每一拍都会放慢，直到看完一式独招的最后一拍。从第三岸起，试玩在第二阶段守在中距观看独招（`:118–140`）。命中停顿只在首岸出现（`world.ts:237`）。每张剑谱页上，它用 `autoForm`（`autoplay.ts:101–107`）选一式，0.32 秒后确认；学得第一式后先翻开剑谱，此后每次打开渡湖图并按「前往下一岸」（`screens.ts:181`、`:254`、`:265–269`）。按这些规则，`tests/preview.test.ts` 在每秒 6、15、60 个显示帧下，都在 18 秒内跑完含六次选谱和五次渡湖的整趟规则和页面（分别为 16.5、14 和 12.73 秒）；渲染和加载另计，Wing 自己运行一次试玩约用 27 秒（见「质量标准」）。
 
 ## 试玩与克隆
 
@@ -53,7 +53,7 @@
 
 环视偏角最多 ±65°，俯角在 12° 到 34° 之间；最后一次拖动 0.8 秒后，视角以每秒 90° 向双人连线回正（`inputFeel`）。移动方向按镜头方位换算（`src/actionBindings.ts:19–22` 的 `moveFromCamera`）。
 
-标题就是渡口：实时的白茭埠，檀涉与篙衣隔冰相望；有存档时显示行程所到的那一岸。主操作是「踏上冰面」，有存档时为「续行」；旁边是「渡湖图」和「三折剑谱」、「设置」和「制作人员」，已有行程时另有需确认的「重新启程」。在标题上第一次迈步、出剑、闪步或格挡也会开始行程，并把这次输入作为剑客的第一个动作（`journey.ts` 的 `begin` 和 `takeFirstInput`）。
+标题就是渡口：实时的白茭埠，檀涉与篙衣隔冰相望；有存档时显示行程所到的那一岸。主操作是「踏上冰面」，有存档时为「续行」；旁边是「渡湖图」和「三折剑谱」、「设置」和「制作人员」，已有行程时另有需确认的「重新启程」。在标题上用键盘或手柄第一次迈步、出剑、闪步或格挡也会开始行程，并把这次输入作为剑客的第一个动作（`journey.ts` 的 `begin` 和 `takeFirstInput`）；触屏上由「踏上冰面」开始，在空冰面上拖动可转视角。触屏摇杆和四个动作键只属于对决：标题用 `front` 创建操作（`controls.ts` 的 `createControls`），既不显示也不接收它们。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」三个按钮。克隆会生成一个属于你的项目，模板本身保持不变。本作基于 `action3d` 骨架制作（见 `wing.project.json` 的 `skeleton`），那里还写有 `"exampleOf": "action3d"`：新游戏从这个骨架起步、且需求读出的类型与本作最接近时，Wing 会把本模板的 `src/`、`tests/`、两种语言的设计文档、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。`action3d` 骨架有两个范例模板，Wing 按从新游戏需求里读出的类型（`classifyGenres`）在两者中挑选，取自身类型在这份列表里排得最靠前的模板（Wing 的 `server/game-studio.mjs` 中的 `templateFit` 和 `copyTemplateExample`）。本模板自身的类型是它的 `gameGenre`，即 `action-3d`，加上从它的需求读出的动作、探索和时机；《云灯守望》的是 `tower-defence`，加上塔防、角色扮演、探索、动作和平台跳跃。所以，第一类型为时机（反应、预判、抓准时机）的需求读本作，第一类型为塔防、角色扮演或平台跳跃的需求读《云灯守望》。动作和探索是两者共有的类型：排在最前的是其中之一时，两个模板同样契合，Wing 便按 id 取第一个，即《云灯守望》；与两者都没有共同类型的需求也是如此。
 
@@ -84,9 +84,9 @@
 | `src/duelGuide.ts` | `primaryAction`（此刻点亮的唯一动作）、`guidedStep`（安全的一步）、`guardCue`、`shotArrival`、`guideDevice`、`compactLandscape` |
 | `src/controls.ts` | `createControls`：键盘、手柄、触屏摇杆与四键、环视拖动、按住的格挡、重键上划、按键不能动作的原因、点亮的主操作；`watchPageInput` |
 | `src/hud.ts` | `createHud`：守关者名牌及带刻痕的血槽和架势，剑客的生命、体力和气，招式横幅及其计时条，回剑、破势和沉湖的机会条，水势提示，教学提示 |
-| `src/hudArt.ts` | `installArt`：经 `wing.asset` 取槽位图片，或随附的 `assets/<槽位>.png` |
+| `src/hudArt.ts` | `installArt`：经 `wing.asset` 取槽位图片，或 `slotFile` 给出的随附文件：五个 JPEG 槽为 `assets/<槽位>.jpg`，其余为 `assets/<槽位>.png` |
 | `src/presentation.ts` | `Game`、`Wing`、`stageScale`、`words`、`shade`、`command`（带点按音效、套用主题的 `wing.ui.button`） |
-| `src/interfaceLayout.ts` | `theme`、`phoneTheme`（按实际屏幕保证的最小 CSS 尺寸）、`duelButtonSize`、`shoreLabelWidth` |
+| `src/interfaceLayout.ts` | `theme`、`phoneTheme`（按实际屏幕保证的最小 CSS 尺寸）、`duelButtonSize`、`shoreLabelWidth`、`wrapText`（两种语言的折行） |
 | `src/arenaLayout.ts` | `compactDuelLayout`：小横屏上的 HUD |
 | `src/shellLayout.ts` | `fitWingMenus`（按主题重排 Wing 的暂停、设置、制作人员面板和确认框）、`fitNativeButtons`、`choosingDeparture`、`frontRowY` |
 | `src/audio.ts` | `prepareAudio`、`combatSound`、`playEcho`、`returnEchoes`、`score` |
@@ -145,7 +145,7 @@
 | 试剑结果 | 胜后为「返回渡口」，败后为「再试一场」 | 两者中的另一个 |
 | 暂停（Wing 的面板） | Wing 的继续按钮 | 「保存并回渡口」或「离开试剑」、「渡湖图」、Wing 的设置 |
 
-按键此刻不能动作时会说明原因：「等冰面落定再出招。」「站稳后才能出招。」「等这一剑收势。」「收稳剑身才能再格挡。」「闪步尚在恢复。」「体力不足 · 收剑调息」或「松开格挡再出剑。」（`controls.ts:137–159` 的 `unavailable`）；气不足时渡音显示「渡音需 100 气」，保存失败时提示「未能保存，仍在当前对决。」
+按键此刻不能动作时会说明原因：「等冰面落定再出招。」「站稳后才能出招。」「等这一剑收势。」「收稳剑身才能再格挡。」「闪步尚在恢复。」「体力不足 · 收剑调息」或「松开格挡再出剑。」（`controls.ts:138–160` 的 `unavailable`）；气不足时渡音显示「渡音需 100 气」，保存失败时提示「未能保存，仍在当前对决。」
 
 ## 系统
 
@@ -218,9 +218,9 @@
 
 | 分组 | 键（默认值） | 读取位置 |
 | --- | --- | --- |
-| 镜头 | `followDamping`（0.14）、`cutFocusRadius`（5.8） | `world.ts:288`、`:135` |
-| 打击 | `lightHitStop`（0.035）、`heavyHitStop`（0.065）、`hitShake`（0.11）、`hitShakeSeconds`（0.105）、`lakeBreakShake`（0.13）、`lakeShakeSeconds`（0.15）、`parryHoldSeconds`（0.36）、`parryTimeScale`（0.06）、`repeatParryHoldSeconds`（0.08） | `world.ts:134–135`、`:205`、`:237–238`；`scenes/arena.ts:60–61`、`:111–112` |
-| 冰面 | `bladeGlow`（0.19）、`iceReflection`（0.36） | `world.ts:109`、`:148`；`splitLake.ts:47` |
+| 镜头 | `followDamping`（0.14）、`cutFocusRadius`（5.8） | `world.ts:289`、`:136` |
+| 打击 | `lightHitStop`（0.035）、`heavyHitStop`（0.065）、`hitShake`（0.11）、`hitShakeSeconds`（0.105）、`lakeBreakShake`（0.13）、`lakeShakeSeconds`（0.15）、`parryHoldSeconds`（0.36）、`parryTimeScale`（0.06）、`repeatParryHoldSeconds`（0.08） | `world.ts:135–136`、`:206`、`:238–239`；`scenes/arena.ts:60–61`、`:111–112` |
+| 冰面 | `bladeGlow`（0.19）、`iceReflection`（0.36） | `world.ts:110`、`:149`；`splitLake.ts:47` |
 | 自动试玩 | `previewCombatRate`（64）、`previewPageSeconds`（0.32） | `scenes/arena.ts:60`；`scenes/screens.ts:20` |
 
 **数据从哪里来。** `authored.ts` 从导出包内嵌的启动数据、游戏在 Wing 实时舞台上运行时的 `boot.json`，或 Node 下的 `tables.json` 与 `tuning.json` 取得表格和滑杆默认值。`loadData(wing)`（`main.ts:17`）重建 `catalog`，每张表都以这些行作为回退向 `wing.table` 索取，所以在 Wing 中编辑过的行优先；`tune` 同样向 `wing.tune` 索取。测试经同样的模块读同样的文件；`tests/content.test.ts` 检查 `plan.json` 中的每个计数都等于对应表的行数、每个滑杆都用其公布的默认值，并新增几行检查新的剑路节点、第二阶段招式和剑式能够生效。
@@ -236,12 +236,12 @@
 3. 给它两行 `bossPhases`：第一阶段 `hpFraction` 0.5、`thinkFrames` 30、`windupDelta` 0、`transitionFrames` 96、不设水势；第二阶段 `hpFraction` 0、`thinkFrames` 19、`windupDelta` −3，并写一个 `floodId`（见「修改第二阶段的场地变化」）。`hpFraction` 就是刻痕：HUD 画它，`strikeKeeper`、处决和 `touchMidpoint` 都读它。
 4. 给它招式：六行基础 `bossMoves`，每类一式，`fromPhase` 为 1；另加一式 `fromPhase` 为 2 的独招（见下一节）。`data.ts` 按 `fromPhase` 组成各阶段的招池；`keeper.test.ts` 在实战距离下抽遍每个招池中的每一招，有一招永远抽不到就会失败。
 5. 给它奖励：一行 `rewards`，写 `bossId`、一个带 `soundCues` 配方的 `echoSound` 和器物的名字，再加三行 `bossId` 为它的 `swordForms`（见「新增剑式」）。现有的六段还声另有 `audio_sfx` 槽 `sfx-echo-<id>`，在 `assets/` 中各有一段立体声 WAV；`playEcho` 播放槽位里的文件，失败时回退到配方。
-6. 图片与模型：一个 `portrait-<id>` 图片槽、剑式的图，以及一个模型。`modelKind` 指向 `guardians.ts` 中的某个建模模型（`makers`，`:139`）或 `models.ts` 中的 `pole`；要一副自己的身体就得写代码：一个带命名部件（`关节/名称`）的建模函数、`skeletons` 中的骨架和需要时额外的 `hinges`、`rig.ts:128` 中的刃尖长度，以及 `guardianPose`（`world.ts:68–97`）中的特殊姿势。
+6. 图片与模型：一个 `portrait-<id>` 图片槽、剑式的图，以及一个模型。`modelKind` 指向 `guardians.ts` 中的某个建模模型（`makers`，`:139`）或 `models.ts` 中的 `pole`；要一副自己的身体就得写代码：一个带命名部件（`关节/名称`）的建模函数、`skeletons` 中的骨架和需要时额外的 `hinges`、`rig.ts:128` 中的刃尖长度，以及 `guardianPose`（`world.ts:69–98`）中的特殊姿势。
 7. 写死的“六”：`echoes` 这条文字在两种语言里都写着「/ 6」，结局每页排六处岸标，`campaign.test.ts`、`eaves-hall.test.ts` 和 `media.test.ts` 按六岸遍历或计数。改好它们，在 `plan.json` 中调高 `bosses`、`bossMoves`、`bossPhases`、`arenas`、`floods`、`swordForms`、`rewards` 和 `soundCues`（`content.test.ts` 会比对），把图片加进设计文档的美术清单，再重跑平衡测试，它的区间是按六岸定的。
 
 ### 新增一式带预兆的首领招式
 
-1. 复制一行所需招形的 `bossMoves`，换上新的 `id`、守关者的 `bossId`、名字和数值。招形决定了预兆的大部分：判定并画在冰上的形状（`moveFamilies.shape`），带计时箭齿的危险边界（横扫五齿，跳劈的落环八齿，突刺一支横箭，蓄力三道刻痕，远程一条虚线，抓投一对红钩：`guardianSigns.ts:31–105` 的 `familyInk`），横幅文字（招形的 `cueZh`/`cueEn`），起手音效（经 `combatSound` 取招形名；蓄力起手无声，在 `chargeBeatFrames` 敲三下，第三下落在弹反窗口内），以及守关者的起手和出招姿势（`guardianWind` 和 `guardianAttack`，`world.ts:66–67`）。
+1. 复制一行所需招形的 `bossMoves`，换上新的 `id`、守关者的 `bossId`、名字和数值。招形决定了预兆的大部分：判定并画在冰上的形状（`moveFamilies.shape`），带计时箭齿的危险边界（横扫五齿，跳劈的落环八齿，突刺一支横箭，蓄力三道刻痕，远程一条虚线，抓投一对红钩：`guardianSigns.ts:31–105` 的 `familyInk`），横幅文字（招形的 `cueZh`/`cueEn`），起手音效（经 `combatSound` 取招形名；蓄力起手无声，在 `chargeBeatFrames` 敲三下，第三下落在弹反窗口内），以及守关者的起手和出招姿势（`guardianWind` 和 `guardianAttack`，`world.ts:67–68`）。
 2. 时序：实际前摇是 `windup` + 守关者的 `windupOffset` + 阶段的 `windupDelta`（`windupFor`，`data.ts:84–93`），接触前 `aimLock`（10）帧锁定攻击轴。守关者只抽当前距离落在 `minDistance`–`maxDistance` 之间、付得起 `cost`、且不是上一招的招式，按 `weight` 或偏好加权（`prepare`，`keeper.ts:28–67`）。
 3. 多拍招式就是独招：`family` 设为 `signature`，`fromPhase` 设为 2，并给出 `cooldown`、`weight` 和 `beats`。第一拍的前摇是它的 `frame` − 1，之后每拍是两拍帧数之差减去 `active`；弹反或破势会截断剩下的各拍。每拍可选自己的 `shape`（`fan`、`line`、`circle`、`grab`）、转角或 `lateral` 横移、`blockable`（不可挡的一拍画成红色），以及横幅：指向 `strings` 行的 `cueKey`，或 `cueZh` 和 `cueEn`。`strikeSounds` 指定每一拍的落地声。
 4. 已有的 `motion` 是数据：`crossedThrust` 让第二刺绕第一道尺印的中点转向，`retreatSweep` 在抓投后退半身，`fixedLandings` 让各圈沿首次锁定的横轴落下，`opposedSweeps` 沿同一条中缝扫两个半场。新的 motion 要写代码：`advanceKeeper` 中的移动和 `insideKeeperStrike` 中的判定（`keeper.ts`），`guardianSigns.ts` 中的标记，`guardianPose` 中的姿势，`guidedStep` 和 `primaryAction`（`duelGuide.ts`）中的引导，`chooseInput` 和 `previewInput`（`autoplay.ts`）怎样应对，以及类似 `tests/cable-court.test.ts` 的测试。
@@ -251,7 +251,7 @@
 
 1. 崩冰本身每岸相同：96 帧（第一阶段行的 `transitionFrames`）里冰板按本岸的 `icePlates` 切分后崩开，水墙涌起，守关者升起。移动种子点就能改变裂缝的走向；`splitLake` 切出的相邻冰板共用同一条边。
 2. 之后是本岸的水势，即第二阶段 `floodId` 指向的那行 `floods`：`shape`、`width`、`period`（两道浪之间的帧数）、`warning`（48）、`active`（24）、`damage`（8）、`push`（0.5 米）、`safeFrames`（第一道浪之前的 60 帧），以及 `zones`，即各道浪轮流涌起的危险区。`edge` 淹没左右两岸宽 `width` 的边带；`lineX` 淹没 ±`offset` 处的两条线；`ring` 是半径 `radius` 的一圈；`corners` 是 `centers` 处半径为 `radius` 的几个圆；`cross` 是沿轴线的一条带和横过它的一条带。`hintKey`（右岸用 `rightHintKey`）指定 HUD 的水势提示。
-3. `advanceFlood`（`phase.ts:120–153`）推进循环，`floodGeometry` 和 `floodPush`（`:29–53`）给出唯一一份几何，伤害、推向静冰的方向、地纹和推进的浪（`surgingWater.ts`）、摇杆的引导以及渡湖图的小图（`scenes/screens.ts:139–158`）都读它。一道浪只伤一次，闪步的无敌帧可以避开。
+3. `advanceFlood`（`phase.ts:120–153`）推进循环，`floodGeometry` 和 `floodPush`（`:29–53`）给出唯一一份几何，伤害、推向静冰的方向、地纹和推进的浪（`surgingWater.ts`）、摇杆的引导以及渡湖图的小图（`scenes/screens.ts:135–154`）都读它。一道浪只伤一次，闪步的无敌帧可以避开。
 4. 新的形状要在上述每个读取方里写代码；`flood.test.ts` 检查每一岸的水势都有会被浪打中的位置和始终安全的位置。同时更新设计文档中的地点表。
 
 ### 新增剑式
@@ -285,28 +285,28 @@
 
 ### 替换模型、图片或声音
 
-1. **模型**是 18 个没有文件的 `model3d` 槽：代码里的模型就是槽位的替身（`world.ts`、`scenery.ts` 和 `splitLake.ts` 中每次 `wing.slot3d` 调用的 `fallback`）。放进槽里的 `.glb` 或 `.gltf` 会替换它，并适配到调用给出的尺寸框中。七个角色（`hero` 和六个 `boss-` 槽）标为 `rig: true`，会收到带 `attack`、`hit`、`jump`、`idle` 和 `die` 的 `wing.act`；替换后的角色仍按自身朝向画出刀光拖尾（`world.ts:274`）。所有冰板和浮冰共用槽位 `ice-plate`，所有石岸共用 `shore`，每种定位物用自己的槽名。
+1. **模型**是 18 个没有文件的 `model3d` 槽：代码里的模型就是槽位的替身（`world.ts`、`scenery.ts` 和 `splitLake.ts` 中每次 `wing.slot3d` 调用的 `fallback`）。放进槽里的 `.glb` 或 `.gltf` 会替换它，并适配到调用给出的尺寸框中。七个角色（`hero` 和六个 `boss-` 槽）标为 `rig: true`，会收到带 `attack`、`hit`、`jump`、`idle` 和 `die` 的 `wing.act`；替换后的角色仍按自身朝向画出刀光拖尾（`world.ts:275`）。所有冰板和浮冰共用槽位 `ice-plate`，所有石岸共用 `shore`，每种定位物用自己的槽名。
 2. 要在代码里改模型，编辑 `models.ts`、`guardians.ts` 或 `scenery.ts`；每个部件都用建模工具贴着另一个部件放（`.on`、`.beside`、`.sink`、`m.mirror`），角色的部件命名为 `关节/名称`，`rig.ts` 正是据此把部件分到各根骨骼上。建模工具的说明在 `kit/model3d.ts` 的开头。每次试玩后，Wing 会逐个部件检查每个模型，并把它们画在一张图上（`.wing/shots/6-models.png`）。
-3. **图片**是 `wing.game.json` 和 `slots.json` 中的 37 个 `sprite2d` 槽，PNG 文件在 `assets/`；`installArt` 经 `wing.asset` 显示槽位文件，回退到 `assets/<槽位>.png`。由数据生成的系列：`portrait-<首领>`、每个剑式的 `art`、`key-<触屏键>`；固定的：`key-execute`、`key-art`、`front-wash`、`lake-chart`（它左上角的雪岭也为远山上色，见 `landscapePigment`）、`score-paper`、`fallen-water`、`thawed-hall`、`portrait-hero` 和 `icon`。`assets/style.jpg` 是绘制美术所依据的风格图，没有槽位使用它。
+3. **图片**是 `wing.game.json` 和 `slots.json` 中的 37 个 `sprite2d` 槽，文件在 `assets/`：32 张 PNG 和 5 张 JPEG（不透明的 `front-wash`、`lake-chart`、`score-paper`、`fallen-water` 和 `thawed-hall`）。`installArt` 经 `wing.asset` 显示槽位文件，回退到 `slotFile`（`hudArt.ts`）给出的文件；图片改换格式时，要同时改这里、两份槽位文件和 `art.test.ts` 对回退路径的检查。由数据生成的系列：`portrait-<首领>`、每个剑式的 `art`、`key-<触屏键>`；固定的：`key-execute`、`key-art`、`front-wash`、`lake-chart`（它左上角的雪岭也为远山上色，见 `landscapePigment`）、`score-paper`、`fallen-water`、`thawed-hall`、`portrait-hero` 和 `icon`。`assets/style.jpg` 是绘制美术所依据的风格图，没有槽位使用它。
 4. **音效**是 `soundCues` 的 46 个配方，用 `game.sfx.define` 定义；45 个 `audio_sfx` 槽列出它们（`sfx-surge` 同时包含 `surge` 和 `crest`），槽里放进文件就会替换合成音效。六段还声是各自槽位里的立体声 WAV 文件，由 `playEcho` 用网页的音频按剑式的音高播放；文件出错或 2.4 秒内没有开始播放时，改用同名配方。
 5. **配乐**由引擎生成：`score` 用 `game.music.play` 播放 `music` 行的心情、种子、速度和强度。五个 `audio_bgm` 槽（`theme-bgm`、`duel-bgm`、`flood-bgm`、`fall-bgm`、`return-bgm`）中任一个放进录音，就会贯穿所有场景播放。
 6. **语音**是两个 `audio_voice` 槽 `voice-hero-shore` 和 `voice-hero-home`，经 `wing.say` 说出并显示字幕。
 
 ### 新增按键绑定
 
-1. 键盘和手柄按键在 `poll`（`controls.ts:367–407`）中读取：`j`/`pad:x` 轻击，`k`/`pad:y` 重斩，`space`/`pad:b` 闪步，`u` 和 `pad:r1` 渡音，按住 `l`/`pad:l1` 格挡；移动是 `game.keys.axis()`，环视是 `game.keys.look()`。把新键加进相应的 `pressed` 或 `down` 调用，以及旁边的设备判断。暂停是 `scenes/arena.ts:24` 和 `:77` 的 `escape`/`pad:start`；菜单的按键在 `scenes/screens.ts`。
-2. 游戏在好几处写出按法，要保持一致：`formButtons`（`actionBindings.ts:42–59`，J/K/L 和 X/Y/LB）、`hud.ts:148–152` 的提示、写有按键的 `strings` 行（`sideDodgeKeys`、`exitDodgeKeys`、`sideDodgePad`、`exitDodgePad`、`artKey`、`artPad`、`closeWithKeys`、`stepKeyboard`、`stepGamepad`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作表。
+1. 键盘和手柄按键在 `poll`（`controls.ts:358–397`）中读取：`j`/`pad:x` 轻击，`k`/`pad:y` 重斩，`space`/`pad:b` 闪步，`u` 和 `pad:r1` 渡音，按住 `l`/`pad:l1` 格挡；移动是 `game.keys.axis()`，环视是 `game.keys.look()`。把新键加进相应的 `pressed` 或 `down` 调用，以及旁边的设备判断。暂停是 `scenes/arena.ts:24` 和 `:77` 的 `escape`/`pad:start`；菜单的按键在 `scenes/screens.ts`。
+2. 游戏在好几处写出按法，要保持一致：`formButtons`（`actionBindings.ts:42–59`，J/K/L 和 X/Y/LB）、`hud.ts:151–155` 的提示、写有按键的 `strings` 行（`sideDodgeKeys`、`exitDodgeKeys`、`sideDodgePad`、`exitDodgePad`、`artKey`、`artPad`、`closeWithKeys`、`stepKeyboard`、`stepGamepad`）、`wing.project.json` 和 `wing.game.json` 中的 `controls`，以及设计文档的操作表。
 3. 触屏键是 `touchButtons` 各行：`x` 和 `y` 从 960×540 舞台的右下角量起，并跟随安全区，`r` 是半径（按键不会小于 Wing 的次要按钮高度），`text` 指向一行 `strings`，每个键都有一张 `key-<id>` 图片。四个动作是 `controls.ts` 中的 `Action` 类型；第五个动作要在那里写代码，在 `CombatInput`（`duelInput.ts`）中加一个字段，并写它的规则。渡音的上划距离是 `inputFeel.swipeDistance`。
 4. `actionBindings.test.ts`、`input-guide.test.ts` 和 `interface.test.ts` 检查各设备的提示，以及四个键始终能各自点到。
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 31 个测试文件、147 个测试和辅助文件 `tests/fixture.ts`。测试导入规则模块和数据，另有几个不加载引擎值的画面辅助模块。在当前版本，用 Wing 的运行器在 Node 26 下 147 个测试全部通过。
+**规则测试。** `tests/` 中有 31 个测试文件、149 个测试和辅助文件 `tests/fixture.ts`。测试导入规则模块和数据，另有几个不加载引擎值的画面辅助模块。在当前版本，用 Wing 的运行器在 Node 26 下 149 个测试全部通过。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
 | `actionBindings.test.ts` | 7 | 三种设备上侧闪提示随锁敌镜头转向；双点渡第二拍与末响落环的提示；U、RB 和上划在 99 与 100 气时的结果；剑谱按设备列出按法；收势提示按射程选轻击或重斩 |
-| `art.test.ts` | 1 | 渡口、守关者、按键和十八式所需的每张图都有槽位和文件 |
+| `art.test.ts` | 2 | 渡口、守关者、按键和十八式所需的每张图都有槽位和文件；每个图片槽的回退路径就是它自己的文件 |
 | `balance.test.ts` | 4 | 白茭埠十二个种子（输出 `slice`）；首岸经过弹反、回剑、破势、起身、沉湖、双点渡，夺回第一声；两种策略各走整趟（输出两行 `balance`）；单独击败每位守关者 |
 | `cable-court.test.ts` | 8 | 收空网穿过守势、第 79 帧回扫；倒盏雨三圈同轴、缝中安全、读档不重投；走进缝中和在缝中的引导；读档后解扣与牵梢；弹反中盏截断其余两盏 |
 | `campaign.test.ts` | 2 | 六胜六份、每份三式只取一式、关间保留 40 气；夺回首声的快照续到待选剑谱 |
@@ -322,10 +322,10 @@
 | `footwork.test.ts` | 2 | 斜走与直走同速、减速、场边；椭圆和矩形边界与推挤 |
 | `forms.test.ts` | 22 | 18 式逐一经真实规则验证；新增一行剑式；两式相加；挑芯的提示及其记录 |
 | `input-guide.test.ts` | 11 | 面对横扫、蓄力、突刺、双点渡、水势和低体力时点亮的主操作与摇杆箭头；设备判断 |
-| `interface.test.ts` | 2 | 横屏字号的 CSS 像素；岸标标签和四个键各自可点 |
+| `interface.test.ts` | 3 | 横屏字号的 CSS 像素；岸标标签和四个键各自可点；折行不超出宽度，中文行首不落句读，末行不只剩一两个字 |
 | `journey.test.ts` | 7 | 种子 1–12 轮换；从暂停保存；试剑保留结局；胜关、领谱和渡湖时保存失败；两段生命都打完才盖岸印；同时倒下判负 |
 | `keeper.test.ts` | 15 | 教学横扫；每类招形的区域和时序；择招、付体和冷却；飞弹；双点渡的分拍、弹反与续行；42 招都能抽到 |
-| `media.test.ts` | 2 | 每个图片槽都是可解码的 PNG；六段还声为 44.1 kHz 立体声 WAV，铜钟超过两秒 |
+| `media.test.ts` | 2 | 每个图片槽都是可解码的 PNG 或 JPEG；六段还声为 44.1 kHz 立体声 WAV，铜钟超过两秒 |
 | `parry.test.ts` | 5 | 回剑条在 32 和 44 帧内收短；第 0、7 帧弹反，第 8 帧普通格挡；按住或松开格挡都能回剑；窗口边界；一次按下不能弹反两次 |
 | `phase.test.ts` | 2 | 半血门槛和沉湖清掉的东西；96 帧内静止，水下存档 |
 | `posture.test.ts` | 4 | 32、64、72 与破势；150 帧后回落；跪地 150 帧、起身 29；续行后的持防 |
@@ -351,12 +351,12 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 规则测试 | 31 个文件中 147 个通过 |
+| 规则测试 | 31 个文件中 149 个通过 |
 | 上线准备 | 17 项中 17 项 |
 | 系统运转 | 自动试玩中看到 14 个系统中的 14 个在运转：锁敌步法、轻重剑路、体力调息、格挡与闪避、守关者择招、完美弹反、架势与破防、破势处决、沉湖换相、裂冰水势、蓄气渡音、三折习剑、六关还声、行程续接 |
 | 自动试玩 | 约 27 秒，打到结局，没有报错 |
 | 美术 | 试玩中出现的 9 个美术槽都显示了图片或模型；检查了 12 个模型，没有问题 |
-| 画面 | 走过 6 个画面，每个都层次清楚；Esc 能暂停；切到英文后没有残留中文；有存档时标题提供「续行」；读屏软件能按到 29 个控件 |
+| 画面 | 走过 6 个画面，每个都层次清楚；Esc 能暂停；切到英文后没有残留中文；有存档时标题提供「续行」；读屏软件能按到 24 个控件 |
 | 手机 | 844×390 横屏视口在处理器慢 4 倍时每秒 60 帧 |
 | 平衡模拟 | 熟练策略 12 趟胜 11 趟，新手 12 趟胜 7 趟；交锋时长中位数 2.6 和 3.14 分钟；估计行程中位数 5.16 和 5.73 分钟 |
 | 类型 | 引擎类型检查通过 |
@@ -393,19 +393,19 @@
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
-| `defineModel`（Wing 的建模工具）、`Bone3D`、`Mesh3D` | 用建模工具搭出带骨骼关节的角色和首领：剑客、篙衣和另外五位守关者都是由命名部件（`关节/名称`）组成的建模模型；`makeFighter` 读取同一组部件，把它们作为网格挂在一棵由髋、脊柱、头、肩、肘、手、大腿、小腿组成的 `Bone3D` 树上，并按物种加上颈节、两只钳口或钟轭；每个角色槽都标为 `rig: true` | `src/models.ts:17–143`；`src/guardians.ts:6–22`、`:139–142`；`src/rig.ts:57–65`、`:68–100`、`:105–131`；`src/world.ts:123`、`:126` |
-| `AnimationMixer3D`、`createAnimationStateMachine3D`、`createAnimationClip3D` | 动画状态机：41 个姿势（待机、行走、各种出剑、格挡、闪步、受击、各招形的起手与出招、跪地、起身、被弹反、下沉、出水、处决的拔刀与落刀、断身、倒地）作为由关节旋转和根节点下沉组成的片段；`apply` 带短暂过渡切换状态，并按模拟时间推进；同时调用 `wing.act`，替换后的模型也能响应 | `src/rig.ts:13–55`、`:132–157`；`src/world.ts:38–45`、`:68–97`、`:250–264`、`:192`、`:203–248` |
-| `createTrail3D` | 刀光拖尾：两条挂在场景根上的拖尾，每帧取各自骨架刃尖的世界坐标（双檐侍的第二袖取袖尖），留弧期间放慢；第三条跟着飞弹 | `src/world.ts:133`、`:266–277`；`src/rig.ts:125–131`；`src/guardianSigns.ts:119` |
+| `defineModel`（Wing 的建模工具）、`Bone3D`、`Mesh3D` | 用建模工具搭出带骨骼关节的角色和首领：剑客、篙衣和另外五位守关者都是由命名部件（`关节/名称`）组成的建模模型；`makeFighter` 读取同一组部件，把它们作为网格挂在一棵由髋、脊柱、头、肩、肘、手、大腿、小腿组成的 `Bone3D` 树上，并按物种加上颈节、两只钳口或钟轭；每个角色槽都标为 `rig: true` | `src/models.ts:17–143`；`src/guardians.ts:6–22`、`:139–142`；`src/rig.ts:57–65`、`:68–100`、`:105–131`；`src/world.ts:124`、`:127` |
+| `AnimationMixer3D`、`createAnimationStateMachine3D`、`createAnimationClip3D` | 动画状态机：41 个姿势（待机、行走、各种出剑、格挡、闪步、受击、各招形的起手与出招、跪地、起身、被弹反、下沉、出水、处决的拔刀与落刀、断身、倒地）作为由关节旋转和根节点下沉组成的片段；`apply` 带短暂过渡切换状态，并按模拟时间推进；同时调用 `wing.act`，替换后的模型也能响应 | `src/rig.ts:13–55`、`:132–157`；`src/world.ts:39–46`、`:69–98`、`:251–265`、`:193`、`:204–249` |
+| `createTrail3D` | 刀光拖尾：两条挂在场景根上的拖尾，每帧取各自骨架刃尖的世界坐标（双檐侍的第二袖取袖尖），留弧期间放慢；第三条跟着飞弹 | `src/world.ts:134`、`:267–278`；`src/rig.ts:125–131`；`src/guardianSigns.ts:119` |
 | `ParticleEmitter3D` | 弹反火花：在两刃接触处以世界坐标迸出 24 颗加色铜星；守关者出水时的水珠 | `src/riposteIce.ts:52–55`、`:77–78`、`:111`；`src/surgingWater.ts:99–101`、`:129–131` |
-| `createWater3D` 及其 `reflection` | 水面与倒影：冰板下方和之间一片 115 米的水面，崩冰时浪幅升高；它的反射纹理也按 `iceReflection` 的强度映到冰板上；镜像每 0.26 秒重绘一次（裂湖或处决期间为 0.10 秒），不包括画在冰面上的墨迹 | `src/world.ts:113–117`、`:137`、`:293–300`；`src/splitLake.ts:59–65`、`:150–151` |
-| 带 `cascades` 的 `game.sun.shadow` | 层叠阴影：低角度暖色日光的两级阴影，贴图 1024 像素，覆盖 32 米；每个角色网格都投射并接收阴影；离开时恢复设置 | `src/world.ts:102–105`、`:308–309`；`src/rig.ts:123` |
-| `renderer.postProcess`（`bloom`、`dof`） | 泛光阈值 0.92、强度为 `bladeGlow`，只让刀刃和水线溢光；处决期间的景深，焦点在双人与刃口之间，模糊 5.8 像素；建模工具的 `worldLook` 调色（饱和度、对比度、暗角） | `src/world.ts:106–109`、`:148`；`src/executionView.ts:24–27`、`:64–69` |
-| 锁定目标的跟随镜头 | `lockCamera` 在极坐标中以 `followDamping` 跟随双人中点，距离随间距和守关者的跳劈增大，在沉湖、水势和折尺鹭第二阶段时拉远；钟殿中选一个能看到执槌手和双人的方位；玩家拖动或右摇杆偏转偏角与俯角，松开后回正；处决时由侧拍接管 | `src/lockCamera.ts:12–57`、`:65–104`；`src/world.ts:139`、`:283–290`；`src/controls.ts:394–403`；`src/executionView.ts:35–63` |
-| `game.hitStop`、`game.shake`、`game.burst`、`game.flash`、`g.timeScale` | 命中停顿、闪白与震屏：命中时 0.035 或 0.065 秒停顿和 0.105 秒震屏，按接触种类着色的碎屑，受击一方 0.08 秒的白色自发光闪白，裂湖震屏，弹反时时间几乎停住，胜负结果和首次横扫接触时的闪屏 | `src/world.ts:205`、`:231–244`；`src/rig.ts:160–163`；`src/scenes/arena.ts:33`、`:110–115`；`src/hud.ts:319` |
-| `game.sfx`、`game.music`、`wing.say`、网页的 `Audio` | 音频：由 `soundCues` 定义的 46 个配方，随规则事件播放，各拍按顺序升高音高；各场景由引擎生成的配乐；六段还声 WAV 按末式的音高播放，以配方为回退，在听钟页上每隔 0.85 秒响一声；两句语音 | `src/audio.ts:5–91`；`src/scenes/arena.ts:27`、`:55`、`:118–153`；`src/scenes/screens.ts:367–375`、`:453`、`:469–475` |
+| `createWater3D` 及其 `reflection` | 水面与倒影：冰板下方和之间一片 115 米的水面，崩冰时浪幅升高；它的反射纹理也按 `iceReflection` 的强度映到冰板上；镜像每 0.26 秒重绘一次（裂湖或处决期间为 0.10 秒），不包括画在冰面上的墨迹 | `src/world.ts:114–118`、`:138`、`:294–301`；`src/splitLake.ts:59–65`、`:150–151` |
+| 带 `cascades` 的 `game.sun.shadow` | 层叠阴影：低角度暖色日光的两级阴影，贴图 1024 像素，覆盖 32 米；每个角色网格都投射并接收阴影；离开时恢复设置 | `src/world.ts:103–106`、`:309–310`；`src/rig.ts:123` |
+| `renderer.postProcess`（`bloom`、`dof`） | 泛光阈值 0.92、强度为 `bladeGlow`，只让刀刃和水线溢光；处决期间的景深，焦点在双人与刃口之间，模糊 5.8 像素；建模工具的 `worldLook` 调色（饱和度、对比度、暗角） | `src/world.ts:107–110`、`:149`；`src/executionView.ts:24–27`、`:64–69` |
+| 锁定目标的跟随镜头 | `lockCamera` 在极坐标中以 `followDamping` 跟随双人中点，距离随间距和守关者的跳劈增大，在沉湖、水势和折尺鹭第二阶段时拉远；钟殿中选一个能看到执槌手和双人的方位；玩家拖动或右摇杆偏转偏角与俯角，松开后回正；处决时由侧拍接管 | `src/lockCamera.ts:12–57`、`:65–104`；`src/world.ts:140`、`:284–291`；`src/controls.ts:385–394`；`src/executionView.ts:35–63` |
+| `game.hitStop`、`game.shake`、`game.burst`、`game.flash`、`g.timeScale` | 命中停顿、闪白与震屏：命中时 0.035 或 0.065 秒停顿和 0.105 秒震屏，按接触种类着色的碎屑，受击一方 0.08 秒的白色自发光闪白，裂湖震屏，弹反时时间几乎停住，胜负结果和首次横扫接触时的闪屏 | `src/world.ts:206`、`:232–245`；`src/rig.ts:160–163`；`src/scenes/arena.ts:33`、`:110–115`；`src/hud.ts:325` |
+| `game.sfx`、`game.music`、`wing.say`、网页的 `Audio` | 音频：由 `soundCues` 定义的 46 个配方，随规则事件播放，各拍按顺序升高音高；各场景由引擎生成的配乐；六段还声 WAV 按末式的音高播放，以配方为回退，在听钟页上每隔 0.85 秒响一声；两句语音 | `src/audio.ts:5–91`；`src/scenes/arena.ts:27`、`:55`、`:118–153`；`src/scenes/screens.ts:363–371`、`:449`、`:465–471` |
 | `InstancedMesh3D` | 处决的 96 片碎冰一次绘制 | `src/executionView.ts:18`、`:77–91` |
 | `createGeometry3D`、`createUnlitMaterial3D`、`createStandardMaterial3D`、`Texture3D` | 冰面墨带、天空与远山、浪、接地影、在画布上绘制的木刻版纹理 | `src/lakeInk.ts:28`；`src/lake.ts`；`src/surgingWater.ts`；`src/swordLight.ts`；`src/woodcut.ts` |
-| `game.look`、`game.lamp` | 场景的光照和雾；定位物处的暖灯，跟随双方持兵手的铜光和兵器光，弹反的闪光 | `src/world.ts:103`、`:129–130`、`:180–185`；`src/scenery.ts:144`；`src/riposteIce.ts:64` |
+| `game.look`、`game.lamp` | 场景的光照和雾；定位物处的暖灯，跟随双方持兵手的铜光和兵器光，弹反的闪光 | `src/world.ts:104`、`:130–131`、`:181–186`；`src/scenery.ts:144`；`src/riposteIce.ts:64` |
 | `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:13–42` |
 | `wing.scenes` | 六个画面，标题带 `front` 及其 `resume` | `src/scenes/screens.ts`、`src/scenes/arena.ts`、`src/journey.ts` |
 | `wing.slot3d`、`wing.act`、`wing.tag`、`wing.asset` | 可替换的模型、片段、带名称的物体、可替换的图片和声音 | `world.ts`、`scenery.ts`、`splitLake.ts`、`hudArt.ts`、`audio.ts`、`controls.ts` |
@@ -420,4 +420,4 @@
 
 ## 制作过程
 
-《冰下还声》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7（`engineVersion` 为 7.0.6）和 `action3d` 骨架。智能体用中文编写了设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`），并把八个里程碑全部建成（在 `wing.project.json` 中均已标记完成）。2026-12-07，本机的 Codex 沙箱被重新配置，提升权限模式失效，构建在第四个里程碑之后中止；其余四个里程碑于 2026-12-08 在 Codex 的非提升沙箱中建成，每次「继续搭建」请求建一个里程碑。在那个沙箱里，智能体自己的浏览器无法启动；Wing 此后在沙箱之外借给智能体一个无头浏览器，最后一轮用的就是它。之后同一个智能体在 Wing 工作室中做了几轮打磨，各轮需求均由 Claude Code（Anthropic）撰写：按模板标准整理；界面层级；以及根据 Claude Code 的独立复核所做的最终一致性检查，它把格挡和闪步计入 `defenseCount`，让试玩能看到它们；软化两位守关者的独招和一位守关者，把新手策略的胜率从 12 趟胜 4 趟提高到胜 7 趟；去掉了这款从未发布的游戏中的一段存档迁移；改掉了两个与其他游戏名称相近的守关者英文名；删去了设计文档中缺乏依据的说法并更正了其中的数字；把一个没有被运行的测试文件改名，使它得以运行；并把写死在代码里的守关者数值移入表格。Wing 的试玩截图在 `.wing/shots/`。代码、设计、测试、商店页和图片均由智能体完成，图片由它在 Wing 工作室中绘制，模型用 Wing 的建模工具在代码中搭成；音乐和音效由引擎按智能体编写的表格和代码合成，六段器物还声另以 WAV 文件随附在 `assets/` 中。Claude Code 把风格图压缩成 JPEG（`assets/style.jpg`，并相应修改了设计文档中的引用），并撰写了本导读和设计文档的英文版。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+《冰下还声》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），使用模型 gpt-6.2-astra。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7（`engineVersion` 为 7.0.6）和 `action3d` 骨架。智能体用中文编写了设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`），并把八个里程碑全部建成（在 `wing.project.json` 中均已标记完成）。2026-12-07，本机的 Codex 沙箱被重新配置，提升权限模式失效，构建在第四个里程碑之后中止；其余四个里程碑于 2026-12-08 在 Codex 的非提升沙箱中建成，每次「继续搭建」请求建一个里程碑。在那个沙箱里，智能体自己的浏览器无法启动；Wing 此后在沙箱之外借给智能体一个无头浏览器，最后一轮用的就是它。之后同一个智能体在 Wing 工作室中做了几轮打磨，各轮需求均由 Claude Code（Anthropic）撰写：按模板标准整理；界面层级；以及根据 Claude Code 的独立复核所做的最终一致性检查，它把格挡和闪步计入 `defenseCount`，让试玩能看到它们；软化两位守关者的独招和一位守关者，把新手策略的胜率从 12 趟胜 4 趟提高到胜 7 趟；去掉了这款从未发布的游戏中的一段存档迁移；改掉了两个与其他游戏名称相近的守关者英文名；删去了设计文档中缺乏依据的说法并更正了其中的数字；把一个没有被运行的测试文件改名，使它得以运行；并把写死在代码里的守关者数值移入表格。Wing 的试玩截图在 `.wing/shots/`。代码、设计、测试、商店页和图片均由智能体完成，图片由它在 Wing 工作室中绘制，模型用 Wing 的建模工具在代码中搭成；音乐和音效由引擎按智能体编写的表格和代码合成，六段器物还声另以 WAV 文件随附在 `assets/` 中。Claude Code 把风格图压缩成 JPEG（`assets/style.jpg`，并相应修改了设计文档中的引用），并撰写了本导读和设计文档的英文版。发布前，Claude Code 复审了模板并修正了复审发现的问题，其中包括渡口上显示了对决的触屏按键、同一事物在各画面叫法不一，以及英文溢出 HUD；它还在不重画的前提下，对智能体的十四张图片做了裁切、缩小或重新编码。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。

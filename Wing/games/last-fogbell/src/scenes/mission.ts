@@ -271,16 +271,17 @@ export function registerMission(w:Wing) {
       const low=glass.touch?16:423,left=glass.touch?296:19;
       plate(g,left,low,glass.touch?306:345,71,0x0e2529,.95,hud);
       line(g,left,low,glass.touch?306:345,hud);
-      const portrait=group(g,hud);void pic(g,art(w,content.salvager.cardArt),left+29,low+37,48,56,portrait);
+      const portrait=group(g,hud);void pic(g,art(w,content.salvager.cardArt),left+29,low+36,48,48,portrait);
       health=label(g,'',left+59,low+8,16,paper,hud);ammo=label(g,'',left+176,low+8,17,gold,hud);
       plate(g,left+60,low+35,90,4,0x39504e,1,hud);
       hpbar=plate(g,0,0,90,4,mint,1,hud);hpbar.x=left+60;hpbar.y=low+35;
       reloadBar=plate(g,0,0,96,4,gold,1,hud);reloadBar.x=left+176;reloadBar.y=low+35;
       load=label(g,'',left+60,low+48,14,muted,hud);
+      // The key legend sits above the status, clear of Wing's hint bar along the foot, which runs wide in English.
       const keybar=group(g,hud);
       if(!glass.touch){
-        plate(g,19,494,345,28,0x0e2529,.84,keybar);
-        label(g,w.text('keyLegend'),29,499,13,muted,keybar);
+        plate(g,19,393,345,28,0x0e2529,.84,keybar);
+        label(g,w.text('keyLegend'),29,398,13,muted,keybar);
       }
       const objectiveX=glass.touch?300:19,objectiveY=glass.touch?95:110;
       instruction=label(g,'',objectiveX+6,objectiveY+6,18,gold,hud);
@@ -307,8 +308,10 @@ export function registerMission(w:Wing) {
         reloadKey=actionKey('reload','reload',723,231,111,()=>queue({reload:true}));
         actionKey('fire','fire',608,318,101,()=>queue({fire:true}));
       }
-      // 主交互收起时同步收起铜扣图签。
-      void pic(g,art(w,'hud-use'),glass.touch?-100:-88,0,22,22,action.sprite as unknown as Game['ui']);
+      // 主交互收起时同步收起铜扣图签。图签在文字上方，与背包、城图键一致，较长的英文动作名不会压住它。
+      const actionCaption=action.sprite.getChildAt(action.sprite.numChildren-1);
+      actionCaption.y=13;
+      void pic(g,art(w,'hud-use'),0,-21,22,22,action.sprite as unknown as Game['ui']);
       // Wing draws the pause control in the reserved corner.
       const area=northOfferArea(glass.touch);
       salvage=hudButton('northOffer',area.x,area.y,area.width,()=>{if(markNorthSalvage(state))checkpoint(w);},'secondary',area.height);

@@ -1,8 +1,9 @@
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { content } from '../data.ts';
+import { content, countText } from '../data.ts';
 import { corridorReady } from '../rules.ts';
 import { state } from '../state.ts';
+import { uiFont } from './street.ts';
 
 const amber=0xffb94d, ivory=0xffe9a5;
 
@@ -28,12 +29,12 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
   const etching=game.sprite();
   const mouth=game.sprite();
   const readout=game.sprite(undefined,game.ui);
-  const plateWidth=w.language==='zh'?134:181;
+  const plateWidth=w.language==='zh'?134:203;
   const side=c.entryX<game.width/2?1:-1;
   readout.x=side>0?game.width-24-plateWidth/2:24+plateWidth/2;
   readout.y=c.bottom+23;
   readout.graphics.beginFill(0x172033,.93).lineStyle(1,0xa97545,.9).drawRoundRect(-plateWidth/2,-14,plateWidth,28,6).endFill();
-  const caption=game.text('',{layer:readout,x:0,y:0,size:18,bold:true,align:'center',baseline:'middle',color:ivory});
+  const caption=game.text('',{layer:readout,x:0,y:0,size:18,bold:true,align:'center',baseline:'middle',color:ivory,fontFamily:uiFont});
   const marks=game.sprite();
   let lastWords='';
   let lastNotch='';
@@ -82,8 +83,8 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
         g.lineStyle(preview?1.8:2.8,preview?amber:ivory,preview?.8:1).moveTo(railX,h).lineTo(railX+sign*(i%4===3?10:7),h);
       }
     }
-    const words=finishing?w.text('bounceCount',{n:steps}):contact>0&&state.shot?w.text('bounceCount',{n:contact}):
-      available?w.text('corridorReady'):w.text('corridorCooling',{n:Math.max(0,state.corridorReadyTurn-state.turn)});
+    const words=finishing?countText(w,'bounceCount',{n:steps}):contact>0&&state.shot?countText(w,'bounceCount',{n:contact}):
+      available?w.text('corridorReady'):countText(w,'corridorCooling',{n:Math.max(0,state.corridorReadyTurn-state.turn)});
     if(words!==lastWords){caption.text=words;lastWords=words;}
   }
   return {update,wheel};

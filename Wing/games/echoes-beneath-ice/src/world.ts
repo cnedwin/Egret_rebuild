@@ -21,6 +21,7 @@ import { splitLake } from './splitLake.ts';
 import { surgingWaters } from './surgingWater.ts';
 import { floodGeometry, keeperImmersion, lakeFrame } from './phase.ts';
 import { landscapePigment } from './woodcut.ts';
+import { slotFile } from './hudArt.ts';
 
 const DEG=180/Math.PI;
 type WorldOptions={title?:boolean;yaw?:number;pitch?:number;compact?:boolean};
@@ -107,7 +108,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   const previous={enabled:post.enabled,bloom:post.bloom,bloomThreshold:post.bloomThreshold,bloomIntensity:post.bloomIntensity,dof:post.dof,dofRadius:post.dofRadius,dofRange:post.dofRange,dofFocus:post.dofFocus,saturation:post.saturation,contrast:post.contrast,vignette:post.vignette};
   worldLook(game,{saturation:.83,contrast:1.075,vignette:.10});
   Object.assign(post,{enabled:true,bloom:true,bloomThreshold:.92,bloomIntensity:tune(wing,'bladeGlow'),dof:false});
-  landscapePigment(wing.asset('lake-chart')||new URL('../assets/lake-chart.png',import.meta.url).href);
+  landscapePigment(wing.asset('lake-chart')||new URL('../'+slotFile('lake-chart'),import.meta.url).href);
   const art=winterAir(game,catalog.bosses.indexOf(spec));
   // 湖面与浮冰分层。水有真实反射和波纹，低频重绘反射纹理，水形每一显示帧都动。
   const water=createWater3D({width:115,depth:115,segments:42,color:0x344e5b,deepColor:0x192e3c,amplitude:.05,wavelength:6.2,rippleStrength:.036,rippleLength:1.52,roughness:.43,caustics:.020,foamWidth:.15,clarity:.31,reflectionSize:256,speed:.46});

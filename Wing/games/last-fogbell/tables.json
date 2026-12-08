@@ -2969,12 +2969,12 @@
       {
         "id": "ringBearing",
         "zh": "查看登舱方位",
-        "en": "Locate lift"
+        "en": "Locate ferry"
       },
       {
         "id": "ringWait",
         "zh": "查看登舱时间",
-        "en": "Check boarding time"
+        "en": "Boarding time"
       },
       {
         "id": "packingNow",
@@ -2992,9 +2992,9 @@
         "en": "RT · Secure item"
       },
       {
-        "id": "frontDock",
-        "zh": "标题栈台",
-        "en": "Dock"
+        "id": "toDock",
+        "zh": "回到栈台",
+        "en": "Back to dock"
       },
       {
         "id": "registry",
@@ -3029,7 +3029,7 @@
       {
         "id": "lostImprints",
         "zh": "浅印为遗失物，保险袋实物已入库。",
-        "en": "Faded cargo was lost. Secured cargo returned."
+        "en": "Faded cargo lost. Secured cargo returned."
       },
       {
         "id": "pocketEmpty",
@@ -3054,7 +3054,7 @@
       {
         "id": "frontGoal",
         "zh": "搜取物资，在末班前归舱。",
-        "en": "Salvage cargo. Catch the last lift."
+        "en": "Salvage cargo. Get back before the last ferry."
       },
       {
         "id": "lampTip",
@@ -3089,7 +3089,7 @@
       {
         "id": "resultTimeout",
         "zh": "错过末班，吊舱已离岸。",
-        "en": "The last lift left without you."
+        "en": "The last ferry left without you."
       },
       {
         "id": "resultDown",
@@ -3109,7 +3109,7 @@
       {
         "id": "runRecord",
         "zh": "出勤 {t}　·　击倒 {n}",
-        "en": "Field time {t}  ·  Wardens down {n}"
+        "en": "Field time {t}  ·  Guards down {n}"
       },
       {
         "id": "resultCount",
@@ -3144,7 +3144,7 @@
       {
         "id": "pinClosed",
         "zh": "{name}已离岸，暂无可赶班次。",
-        "en": "{name} departed. No crossing in reach."
+        "en": "{name} departed. No ferry in reach."
       },
       {
         "id": "routeUpdated",
@@ -3160,21 +3160,6 @@
         "id": "autoGuide",
         "zh": "恢复自动指路",
         "en": "Use automatic route"
-      },
-      {
-        "id": "walkDrawerKeys",
-        "zh": "WASD / 方向键走向抽屉",
-        "en": "WASD / arrows to drawer"
-      },
-      {
-        "id": "walkDrawerTouch",
-        "zh": "推左摇杆走向抽屉",
-        "en": "Left stick to drawer"
-      },
-      {
-        "id": "walkDrawerPad",
-        "zh": "推左杆走向抽屉",
-        "en": "Left stick to drawer"
       },
       {
         "id": "frameSweep",
@@ -3194,7 +3179,7 @@
       {
         "id": "frameClosing",
         "zh": "两路眼灯逼近吊篮",
-        "en": "Two approaches to the lift"
+        "en": "Two approaches to the ferry"
       },
       {
         "id": "frameLift",
@@ -3219,7 +3204,7 @@
       {
         "id": "home",
         "zh": "藏身处",
-        "en": "Clockmender’s Room"
+        "en": "Clockmender's Room"
       },
       {
         "id": "homeRegistry",
@@ -3269,7 +3254,7 @@
       {
         "id": "clockNote",
         "zh": "在炉庭从司摆背后取摆，\n也可击倒它，再搜查残骸。",
-        "en": "Slip behind the Foundry keeper,\nor bring it down and search its remains."
+        "en": "Slip behind the Foundry's Timekeeper,\nor bring it down and search its remains."
       },
       {
         "id": "aim",
@@ -3289,7 +3274,7 @@
       {
         "id": "timetable",
         "zh": "渡口班表",
-        "en": "Lift schedule"
+        "en": "Ferry schedule"
       },
       {
         "id": "close",
@@ -3299,7 +3284,7 @@
       {
         "id": "routeDistance",
         "zh": "距所选渡口 {m} 米",
-        "en": "Selected lift: {m} m"
+        "en": "Selected ferry: {m} m"
       },
       {
         "id": "guide",
@@ -3408,7 +3393,7 @@
       },
       {
         "id": "reloading",
-        "zh": "换弹中",
+        "zh": "装填中",
         "en": "Reloading"
       },
       {
@@ -3454,7 +3439,7 @@
       {
         "id": "walkHint",
         "zh": "走向秤抽屉",
-        "en": "Reach the scale drawer"
+        "en": "To the scale drawer"
       },
       {
         "id": "takeHint",
@@ -3464,7 +3449,7 @@
       {
         "id": "lastBell",
         "zh": "末钟已响 · 守卫正在集结",
-        "en": "Final bell · Wardens converging"
+        "en": "Final bell · Guards converging"
       },
       {
         "id": "searchProgress",
@@ -3509,7 +3494,7 @@
       {
         "id": "aimHit",
         "zh": "击中守卫",
-        "en": "Warden hit"
+        "en": "Guard hit"
       },
       {
         "id": "hpLost",
@@ -3519,12 +3504,12 @@
       {
         "id": "cityClock",
         "zh": "城区余时",
-        "en": "District time left"
+        "en": "Time left"
       },
       {
         "id": "keyLegend",
         "zh": "空格 翻滚　C 蹲行　R 装填",
-        "en": "Space Roll   C Crouch   R Reload"
+        "en": "Space Roll  C Crouch  R Reload"
       },
       {
         "id": "map",
@@ -3543,7 +3528,7 @@
       },
       {
         "id": "reload",
-        "zh": "换弹",
+        "zh": "装填",
         "en": "Reload"
       },
       {
@@ -3582,19 +3567,9 @@
         "en": "Confirm drop"
       },
       {
-        "id": "cancel",
-        "zh": "取消",
-        "en": "Cancel"
-      },
-      {
         "id": "packCell",
         "zh": "第 {c} 列 · 第 {r} 行",
         "en": "Column {c}, row {r}"
-      },
-      {
-        "id": "chooseCell",
-        "zh": "点空格放置 · 长件可转向",
-        "en": "Choose an empty cell to place"
       },
       {
         "id": "loadout",
@@ -3649,7 +3624,7 @@
       {
         "id": "fallen",
         "zh": "新倒残骸",
-        "en": "Fallen warden"
+        "en": "Fallen guard"
       },
       {
         "id": "groundBundle",
@@ -3724,12 +3699,12 @@
       {
         "id": "nextFerry",
         "zh": "查看下一班",
-        "en": "Find next lift"
+        "en": "Find next ferry"
       },
       {
         "id": "aimHold",
         "zh": "转灯 · 越线击发",
-        "en": "Aim · push past ring to fire"
+        "en": "Aim · past ring fires"
       },
       {
         "id": "guideChanged",
@@ -3744,7 +3719,7 @@
       {
         "id": "noLiveDock",
         "zh": "当前无船靠岸",
-        "en": "No lift docked"
+        "en": "No ferry docked"
       },
       {
         "id": "drawerObjective",
@@ -3779,7 +3754,7 @@
       {
         "id": "scheduleClock",
         "zh": "城钟 {t}",
-        "en": "City time {t}"
+        "en": "Clock {t}"
       },
       {
         "id": "bellAtDock",
@@ -3809,7 +3784,7 @@
       {
         "id": "noConnection",
         "zh": "已无可赶班次",
-        "en": "No reachable lift"
+        "en": "No reachable ferry"
       },
       {
         "id": "followLift",
@@ -3869,7 +3844,7 @@
       {
         "id": "gunCount",
         "zh": "可整备 {n} 种枪",
-        "en": "{n} arms available"
+        "en": "Guns available: {n}"
       },
       {
         "id": "armorPercent",
@@ -3895,11 +3870,6 @@
         "id": "planStock",
         "zh": "可用 / 所需",
         "en": "Stock / cost"
-      },
-      {
-        "id": "fitGear",
-        "zh": "航区与装备",
-        "en": "Route & equipment"
       },
       {
         "id": "chooseGun",
@@ -3948,8 +3918,8 @@
       },
       {
         "id": "blueprintNo",
-        "zh": "蓝图 {n} / 8",
-        "en": "Plan {n} / 8"
+        "zh": "蓝图 {n} / {total}",
+        "en": "Plan {n} / {total}"
       },
       {
         "id": "cityStreet",
@@ -3984,7 +3954,7 @@
       {
         "id": "chimeRestored",
         "zh": "三城复鸣",
-        "en": "Three districts chime"
+        "en": "The clocks chime again"
       },
       {
         "id": "clockRunning",
@@ -4004,7 +3974,7 @@
       {
         "id": "cradleGoal",
         "zh": "司摆背扣",
-        "en": "Keeper’s clasp"
+        "en": "Timekeeper's clasp"
       },
       {
         "id": "northGoal",
@@ -4019,17 +3989,17 @@
       {
         "id": "northFollowing",
         "zh": "循标记找台架材料",
-        "en": "Follow salvage marker"
+        "en": "Follow the marker"
       },
       {
         "id": "cradleFollowing",
         "zh": "循标记找司摆",
-        "en": "Track the keeper"
+        "en": "To the Timekeeper"
       },
       {
         "id": "benchReceipt",
-        "zh": "台架备齐 · 齿片 ×2　回卷簧 ×1",
-        "en": "Bench ready · 2 brass teeth + 1 spring"
+        "zh": "台架备齐 · {items}",
+        "en": "Bench ready:\n{items}"
       },
       {
         "id": "fitBench",
@@ -4044,7 +4014,7 @@
       {
         "id": "routeNeedsReturn",
         "zh": "通航仍需从{map}成功归舱",
-        "en": "Route needs {map} return"
+        "en": "{map} return needed"
       },
       {
         "id": "sailArcade",
@@ -4079,7 +4049,7 @@
       {
         "id": "loosenClasp",
         "zh": "解下母摆",
-        "en": "Unhook weight"
+        "en": "Unhook pendulum"
       },
       {
         "id": "behindKeeper",
@@ -4089,22 +4059,22 @@
       {
         "id": "wardenRemains",
         "zh": "司摆残骸",
-        "en": "Keeper remains"
+        "en": "Timekeeper remains"
       },
       {
         "id": "looseWeight",
         "zh": "落下的母摆",
-        "en": "Dropped weight"
+        "en": "Dropped pendulum"
       },
       {
         "id": "findWeight",
         "zh": "循标记取摆",
-        "en": "Follow the weight"
+        "en": "To the pendulum"
       },
       {
         "id": "heartAboard",
         "zh": "母摆已装袋，赶渡口",
-        "en": "Weight secured · reach a ferry"
+        "en": "Pendulum secured · reach a ferry"
       },
       {
         "id": "coalMark",
@@ -4124,12 +4094,12 @@
       {
         "id": "cradleMark",
         "zh": "母摆座",
-        "en": "Weight Cradle"
+        "en": "Pendulum Cradle"
       },
       {
         "id": "fitOneHeart",
         "zh": "取一件入库母摆，扣进钟架。",
-        "en": "Fit one recovered weight into the frame."
+        "en": "Fit one recovered pendulum into the frame."
       },
       {
         "id": "attackShort",
@@ -4139,12 +4109,12 @@
       {
         "id": "trackWeight",
         "zh": "追踪母摆",
-        "en": "Track mother weight"
+        "en": "Track the pendulum"
       },
       {
         "id": "fareShort",
         "zh": "船资缺 {name} ×{n}",
-        "en": "Need {n} ? {name}"
+        "en": "Fare short · {name} ×{n}"
       },
       {
         "id": "hurtShort",
@@ -4155,6 +4125,21 @@
         "id": "noReceipt",
         "zh": "归舱或失联后，在这里查看本次出勤的工票。",
         "en": "Your shift ticket arrives when you return or lose contact."
+      },
+      {
+        "id": "newRun",
+        "zh": "新的夜班",
+        "en": "New run"
+      },
+      {
+        "id": "newRunAsk",
+        "zh": "从空仓库重新开始？已保存的进度会被覆盖。",
+        "en": "Start again with an empty warehouse? The saved progress will be replaced."
+      },
+      {
+        "id": "keepRun",
+        "zh": "保留进度",
+        "en": "Keep progress"
       }
     ]
   },
@@ -4162,16 +4147,12 @@
     "label": "夜班工票",
     "rows": [
       {
-        "role": "策划与编写 · Design & Code",
+        "role": "策划与编写、绘制、作曲",
         "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
       },
       {
-        "role": "绘制 · Art",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
-      },
-      {
-        "role": "作曲 · Music",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+        "role": "Design, code, art and music",
+        "name": "Egret Wing studio AI (OpenAI Codex)"
       }
     ]
   },

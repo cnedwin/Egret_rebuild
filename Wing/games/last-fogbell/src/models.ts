@@ -58,7 +58,7 @@ export const ticker = defineModel('enemy-ticker', m => {
   m.cone(.18,.17,iron,6).on(brim).name('finial');
   for (const x of [-.148,.148]) m.box(.103,.072,.045,0xcd8e38).beside(head,'front',{x,y:.012}).glow().name('signal-eye');
   m.limb([-.32,1.36,0],[-.48,.93,.12],.103,iron,{end:.069}).name('short-arm');
-  const arm = m.limb([.33,1.37,0],[.48,1.03,.11],.11,dockBrass).name('尺臂');
+  const arm = m.limb([.33,1.37,0],[.48,1.03,.11],.11,dockBrass).name('ruler-arm');
   m.box(.117,.55,.16,dockBrass).under(arm,{z:.035}).sink(.06).name('folding-rule');
   m.box(.075,.19,.052,pale).beside(hull,'front',{y:.036}).sink(.04).name('escapement');
 });

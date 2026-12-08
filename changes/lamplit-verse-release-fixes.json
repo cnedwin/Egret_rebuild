@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Lamplit Verse: release fixes",
+    "body": "The title checks a save against the current tables before reading it, so a save from an edited clone no longer breaks the screen. English lines are measured before they are drawn and no longer overflow the slips, seal stones, headers or the host's sample; Latin headings use a book serif. Wrong or doubled words were corrected in both languages, including the host line that said 洗稿. Escape closes a sheet instead of opening the pause menu over it. The slip faces, folio and themes are stored as JPEG and MP3, host portraits, backdrops, the desk top and folio strips are no longer stretched, the ink bloom spreads from the inkstone, and slots.json lists all 176 slots. The assets shrink from about 18.9 MB to 8.0 MB."
+  },
+  "zh": {
+    "title": "灯痕诗社：发布前修正",
+    "body": "标题先按当前表格校验存档再读取，克隆者改过的表格不会再让标题页出错。英文在绘制前先量好尺寸，不再溢出花笺、印石、标题栏和主人示句；英文标题改用书籍衬线体。两种语言中用错或一物两名的词已改正，包括主人台词里的「洗稿」。Esc 改为关闭叠页，不再在叠页上打开暂停菜单。花笺、诗页纸和配乐改存为 JPEG 和 MP3，主人立绘、背景、案面和诗页纸条不再被拉伸，墨晕从砚台晕开，slots.json 列出全部 176 个槽。素材从约 18.9 MB 减到 8.0 MB。"
+  }
+}

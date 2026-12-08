@@ -4,7 +4,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import { evaluateVerse } from '../verse.ts';
 import { sfx } from '../sound.ts';
-import { cardOf, hair, ink, localized, paragraph, plate, words } from './desk-art.ts';
+import { cardOf, hair, ink, localized, paragraph, plate, squeeze, words } from './desk-art.ts';
 
 /** A leaf in the existing desk folio. Trial impressions never enter the run ledger. */
 interface Folio {
@@ -31,8 +31,8 @@ export function showSealIndex(book:Folio, page=0):void {
     tag.touchChildren=false;
     sealArt(wing, seal.slot, {x:-56,y:0,width:55,height:58,layer:tag,label:localized(seal,wing),fallbackDraw:()=>{}});
     const price=data.prices.find(row=>row.id===seal.priceId)!;
-    const label=words(game,tag,localized(seal,wing),-19,-11,wing.language==='zh'?21:15,ink,'left',true);
-    label.scaleX=Math.min(1,105/Math.max(1,label.width));
+    const size=wing.language==='zh'?21:15;
+    squeeze(words(game,tag,localized(seal,wing),-19,-11,size,ink,'left',true),localized(seal,wing),105,size,true);
     words(game,tag,wing.text('mkt_cost',{n:price.amount}),-19,16,15,0x805735);
     game.onTap(tag,()=>{sfx(game,'read');showSealTrial(book,at*perLeaf+i);},{name:localized(seal,wing)});
   });
@@ -48,8 +48,7 @@ function showSealTrial(book:Folio,index:number,reverse=false):void {
   const pane=book.pagePane(716);
   const ids=reverse?[...sample.sealIds].reverse():sample.sealIds;
   const bill=evaluateVerse(sample.cardIds,ids,sample)!;
-  const heading=words(game,pane,localized(seal,wing),-180,-282,33,ink,'left',true);
-  heading.scaleX=Math.min(1,256/Math.max(1,heading.width));
+  squeeze(words(game,pane,localized(seal,wing),-180,-282,33,ink,'left',true),localized(seal,wing),256,33,true);
   words(game,pane,wing.text('seal_index',{n:data.seals.length})+'  ·  '+(index+1)+' / '+data.seals.length,-178,-321,15,0x78543b);
   sealArt(wing, seal.slot, {x:135,y:-277,width:87,height:88,layer:pane,label:localized(seal,wing),fallbackDraw:()=>{}});
   paragraph(game,pane,wing.language==='zh'?seal.descriptionZh:seal.descriptionEn,-177,-211,354,18,ink,wing.language);
@@ -61,8 +60,8 @@ function showSealTrial(book:Folio,index:number,reverse=false):void {
     const row=data.seals.find(s=>s.id===step.sealId)!;
     const y=-10+i*48;
     sealArt(wing, row.slot, {x:-158,y,width:35,height:36,layer:pane,label:localized(row,wing),fallbackDraw:()=>{}});
-    const label=words(game,pane,localized(row,wing),-130,y,wing.language==='zh'?18:15,ink,'left',true);
-    label.scaleX=Math.min(1,112/Math.max(1,label.width));
+    const size=wing.language==='zh'?18:15;
+    squeeze(words(game,pane,localized(row,wing),-130,y,size,ink,'left',true),localized(row,wing),112,size,true);
     const expr=step.triggered===false?wing.text('mkt_trial_skip'):step.base+' × '+step.multiplier+' = '+step.subtotal;
     words(game,pane,expr,178,y,18,step.triggered===false?0x746d5d:0x7d362a,'right');
   });

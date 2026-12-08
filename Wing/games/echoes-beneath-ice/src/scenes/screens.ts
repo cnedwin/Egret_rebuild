@@ -10,7 +10,7 @@ import {backTo,begin,browsingChart,fightNext,retry,learnAndSave,enter,go,readPag
 import { command,shade,theme,words,type Game,type Wing } from '../presentation.ts';
 import {installArt} from '../hudArt.ts';
 import {choosingDeparture,fitNativeButtons,frontRowY} from '../shellLayout.ts';
-import {shoreLabelWidth} from '../interfaceLayout.ts';
+import {shoreLabelWidth,wrapText} from '../interfaceLayout.ts';
 import {arenaFor,bossFor,catalog,enemyMove,floodForBoss,offeredForms,rewardFor} from '../data.ts';
 import {formChoices,beginPractice} from '../campaign.ts';
 import {playEcho,returnEchoes,score} from '../audio.ts';
@@ -35,12 +35,15 @@ export function registerScreens(w:Wing) {
     g.timeScale=1;
     score(g,'theme-bgm');
     world.sync(preview,0,[],{title:true});
-    // A narrow painted plate leaves both fighters, the pier and their footing visible.
+    // A narrow painted plate leaves both fighters, the pier and their footing visible. Its picture is cut to the plate,
+    // and the ink over it is thin enough to show the far shore and the lanterns behind the title.
     installArt(g,g.ui,w.asset('front-wash'),'front-wash',205,134,390,244);
-    shade(g,10,12,390,244,.86);
+    shade(g,10,12,390,244,.76);
     shade(g,28,37,3,68,1,0xf3bc72);
     words(g,existing?name(shore):w.text('chapter'),43,30,18,0xf3bc72,true);
-    words(g,w.text('title'),40,62,w.language==='zh'?46:32,0xfff3db,true);
+    const heading=words(g,w.text('title'),40,62,w.language==='zh'?46:32,0xfff3db,true);
+    // "Echoes Beneath the Ice" is 370 units at the title size: 30 keeps it inside the 390-unit plate.
+    if(w.language==='en')heading.size=30;
     words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),41,128,18);
     const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',41,192,18,0xc3d4cf);
     let lastDevice:GuideDevice|undefined;
@@ -91,14 +94,7 @@ export function registerScreens(w:Wing) {
     return w.text('hearingShore',{n:number,total:catalog.bosses.length,place:name(arenaFor(id)),instrument:w.language==='en'?reward.instrumentEn:reward.instrumentZh});
   }
   function wrap(text:string,width:number){
-    const tokens=w.language==='en'?text.split(' '):Array.from(text),lines:string[]=[];
-    let line='';
-    for(const token of tokens){
-      const candidate=line+(line&&w.language==='en'?' ':'')+token;
-      if(candidate.length>width && line){lines.push(line);line=token;}else line=candidate;
-    }
-    if(line)lines.push(line);
-    return lines.join('\n');
+    return wrapText(text,width,w.language==='en');
   }
   w.scenes.register('chart',{label:w.text('chart'),pause:false,setup(g){
     enter();g.timeScale=1;score(g,'theme-bgm');

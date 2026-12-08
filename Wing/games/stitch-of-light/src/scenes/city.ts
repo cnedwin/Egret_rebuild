@@ -47,14 +47,15 @@ export async function morningCity(game: PlayGame, w: WingContext, map: () => voi
   box(game,0,0,960,60,0x271c26,.9);
   line(game,0,59,960,gold,.78);
   label(game,w.text('end'),38,29,29,cream,'left',true);
-  label(game,w.text('endLine'),480,30,w.language==='en'?21:25,cream,'center',true);
-  label(game,w.text('completion',{n:state.clearedIds.length,m:content.levels.length}),925,29,18,gold,'right');
+  // The curtain call opens only with all nine scenes cleared; the bar below shows their seals and the total,
+  // so the closing line has the header to itself (a count beside it ran into the English line).
+  label(game,w.text('endLine'),520,30,w.language==='en'?21:25,cream,'center',true);
   box(game,0,405,960,135,0x241b24,.96);
   line(game,0,405,960,gold,.9);
   for(let act=0;act<content.acts.length;act++){
     const spacing=657/content.acts.length, x=25.5+(act+.5)*spacing;
     const scenes=content.levels.filter(level=>level.act===content.acts[act].id);
-    label(game,w.text('actCount',{n:act+1}),x,429,18,gold,'center',true);
+    label(game,w.language==='en'?content.acts[act].tagEn:content.acts[act].tagZh,x,429,18,gold,'center',true);
     scenes.forEach((level,j)=>sealRow(game,w,game.ui,x+(j-(scenes.length-1)/2)*Math.min(64,spacing/scenes.length),449,18,
       state.bestStars[level.id]??0,true));
   }
