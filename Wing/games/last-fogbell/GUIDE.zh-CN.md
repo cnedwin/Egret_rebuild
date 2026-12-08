@@ -92,7 +92,7 @@
 | `src/scenes/mission.ts` | 注册 `mission`：HUD、触屏摇杆、背包与城图、按键，按固定步推进规则，把事件转成反馈、存档和统计，胜负后的起吊 |
 | `src/scenes/pack.ts` | `notebook`：背包页（格子、保险袋、拖放、旋转、丢弃确认）和城图页（街道、班表、船资、路标） |
 | `src/scenes/sticks.ts` | `glassControls`：触屏双摇杆、击发热区和登舱方向提示，基于指针事件 |
-| `src/scenes/paper.ts`、`src/scenes/theme.ts`、`src/scenes/shell.ts` | 绘制工具（`art`、`pic`、`cargoPic`、`label`、`button`、`plate`、`grid`……；`pic` 的 `cover` 让城图和旧画按框裁取、不拉伸，`cargoPic` 让物资图保持方形并随件转向）；`ticketTheme`；按主题重排 Wing 的暂停、设置和制作人员面板（每局游戏只包一层），暂停键换成 `hud-pause` 图签 |
+| `src/scenes/paper.ts`、`src/scenes/theme.ts`、`src/scenes/shell.ts` | 绘制工具（`art`、`pic`、`cargoPic`、`label`、`button`、`plate`、`grid`……；`pic` 的 `cover` 让城图和旧画按框裁取、不拉伸，`cargoPic` 让物资图保持方形并随件转向）；`ticketTheme`；按主题重排 Wing 的暂停、设置和制作人员面板（每次 setup 包装 Wing 交给它的 `show`，面板只排一次），暂停键换成 `hud-pause` 图签 |
 
 `game.mjs` 只导入 `src/main.ts`。`types/` 存放引擎的类型声明。下文的模块路径均从 `src/` 算起。
 

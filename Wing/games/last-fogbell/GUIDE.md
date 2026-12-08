@@ -90,7 +90,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/mission.ts` | Registers `mission`: the HUD, keys, sticks and mouse, the fixed steps from real time, effects, saves, analytics and the lift |
 | `src/scenes/pack.ts` | `notebook`: the bag page (grid, pocket, rotate, drop, use) and the ferry chart page |
 | `src/scenes/sticks.ts` | `glassControls`: the two touch sticks and the mouse |
-| `src/scenes/paper.ts`, `theme.ts`, `shell.ts` | Drawing helpers and pictures by slot (`art`, `pic` with `cover` for maps and paintings, `cargoPic` for square cargo pictures turned with the piece, `label` with the title face of the language); `ticketTheme`; Wing's pause, settings and credits sheets styled and fitted once per game, the pause key's `hud-pause` picture |
+| `src/scenes/paper.ts`, `theme.ts`, `shell.ts` | Drawing helpers and pictures by slot (`art`, `pic` with `cover` for maps and paintings, `cargoPic` for square cargo pictures turned with the piece, `label` with the title face of the language); `ticketTheme`; Wing's pause, settings and credits sheets styled and fitted (each setup wraps the `show` Wing hands it, so a sheet is laid out once), the pause key's `hud-pause` picture |
 | `src/kit/model3d.ts` | Wing's model kit: `defineModel`, `ModelBuilder`, `ModelKind`, `worldLook`. It is Wing's, copied into the project; the top of the file is its reference |
 
 `game.mjs` only imports `src/main.ts`. `types/` holds the engine's declarations. Below, modules are named by path from `src/`.
