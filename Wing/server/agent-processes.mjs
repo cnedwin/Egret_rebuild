@@ -11,6 +11,14 @@
  * agent in a new job, passes its standard streams through, waits for it, ends the job and exits with the agent's code.
  * It also ends the job when Wing itself is gone. Where the helper cannot be built or run, the agent runs as before.
  *
+ * A program in the job that crashes must not ask the creator about it. The job tells Windows to end such a program
+ * without asking (`JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION`), but what Codex runs in its unelevated sandbox does not
+ * keep that: a browser Codex started there to look at the game could not start, and each one that failed left an error
+ * box on the creator's desktop ("chrome.exe - 应用程序错误", unknown software exception 0x80000003), 48 of them in four
+ * hours of building, each holding its crashed program until someone pressed OK. While the agent runs, the helper looks
+ * four times a second for such a box, which Windows shows for the program (its window belongs to `csrss.exe`, its title
+ * begins with the program's file name), and closes the ones that name a program in its job, which then ends.
+ *
  * Elsewhere the agent leads a process group of its own, and the group is ended with the turn.
  */
 import crypto from 'node:crypto';
@@ -30,8 +38,11 @@ const PARENT_VARIABLE = 'WING_AGENT_PARENT_PID';
  * agent's command line as Wing wrote it, which it passes on unchanged.
  */
 export const AGENT_JOB_SOURCE = `using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 public static class WingAgentJob
 {
@@ -121,6 +132,32 @@ public static class WingAgentJob
     [DllImport("kernel32.dll")]
     static extern IntPtr GetCommandLineW();
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, int size, IntPtr returned);
+
+    delegate bool WindowVisitor(IntPtr window, IntPtr data);
+
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(WindowVisitor visit, IntPtr data);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassNameW(IntPtr window, StringBuilder name, int size);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+
+    [DllImport("user32.dll")]
+    static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+
     const uint KillOnJobClose = 0x2000;
     const uint DieOnUnhandledException = 0x400;
     const int ExtendedLimitInformation = 9;
@@ -132,6 +169,13 @@ public static class WingAgentJob
     const uint Synchronize = 0x00100000;
     const uint Infinite = 0xFFFFFFFF;
     const uint StartFailed = 0x57494E47;
+    const int BasicProcessIdList = 3;
+    const int ListedProcesses = 4096;
+    const uint CloseMessage = 0x0010;
+    const uint CommandMessage = 0x0111;
+    // The buttons that end the program an error box is about, in the order one is pressed: OK, Abort, Cancel.
+    static readonly int[] EndingButtons = new int[] { 1, 3, 2 };
+    const int LookEveryMilliseconds = 250;
 
     // The command line after this program's own name: the first word, or the first quoted string.
     static string AgentCommandLine()
@@ -155,6 +199,95 @@ public static class WingAgentJob
     {
         byte[] bytes = new UTF8Encoding(false).GetBytes(text + (char)10);
         using (System.IO.Stream error = Console.OpenStandardError()) error.Write(bytes, 0, bytes.Length);
+    }
+
+    // The name of a running process, as Task Manager shows it, without ".exe"; empty when it is gone.
+    static string ProcessName(uint id)
+    {
+        try { return Process.GetProcessById((int)id).ProcessName; } catch { return ""; }
+    }
+
+    // The file names of the programs in the job now, those of the jobs inside it included ("chrome.exe").
+    static HashSet<string> ProgramsIn(IntPtr job)
+    {
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int size = 8 + IntPtr.Size * ListedProcesses;
+        IntPtr list = Marshal.AllocHGlobal(size);
+        try
+        {
+            // A job of more processes than the list holds fills it and says so: the processes listed are still read.
+            QueryInformationJobObject(job, BasicProcessIdList, list, size, IntPtr.Zero);
+            int count = Math.Min(Marshal.ReadInt32(list, 4), ListedProcesses);
+            for (int at = 0; at < count; at++)
+            {
+                string name = ProcessName((uint)Marshal.ReadIntPtr(list, 8 + at * IntPtr.Size).ToInt64());
+                if (name.Length > 0) names.Add(name + ".exe");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(list);
+        }
+        return names;
+    }
+
+    // Closes the error boxes Windows shows for a program in the job that crashed: a dialog of csrss.exe whose title is
+    // the program's file name, a dash and the kind of error ("chrome.exe - 应用程序错误"). Its OK button is pressed,
+    // and the program ends. A box that names a program also running outside the job is answered as well, which ends a
+    // program that had already crashed.
+    static void CloseErrorBoxes(IntPtr job)
+    {
+        List<KeyValuePair<IntPtr, string>> boxes = new List<KeyValuePair<IntPtr, string>>();
+        EnumWindows(delegate (IntPtr window, IntPtr data)
+        {
+            if (!IsWindowVisible(window)) return true;
+            StringBuilder kind = new StringBuilder(64);
+            GetClassNameW(window, kind, kind.Capacity);
+            if (kind.ToString() != "#32770") return true;
+            StringBuilder title = new StringBuilder(512);
+            GetWindowTextW(window, title, title.Capacity);
+            int dash = title.ToString().IndexOf(" - ", StringComparison.Ordinal);
+            if (dash <= 0) return true;
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (!String.Equals(ProcessName(owner), "csrss", StringComparison.OrdinalIgnoreCase)) return true;
+            boxes.Add(new KeyValuePair<IntPtr, string>(window, title.ToString().Substring(0, dash).Trim()));
+            return true;
+        }, IntPtr.Zero);
+        if (boxes.Count == 0) return;
+        HashSet<string> programs = ProgramsIn(job);
+        foreach (KeyValuePair<IntPtr, string> box in boxes)
+        {
+            if (programs.Contains(box.Value)) Answer(box.Key);
+        }
+    }
+
+    // Presses the button of an error box that ends its program. A box of Abort, Retry and Ignore has no Cancel, and
+    // closing it as a window does nothing.
+    static void Answer(IntPtr box)
+    {
+        foreach (int id in EndingButtons)
+        {
+            if (GetDlgItem(box, id) == IntPtr.Zero) continue;
+            PostMessageW(box, CommandMessage, new IntPtr(id), IntPtr.Zero);
+            return;
+        }
+        PostMessageW(box, CloseMessage, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    // Looks for those boxes while the agent runs; the helper's end ends the looking.
+    static void WatchForErrorBoxes(IntPtr job)
+    {
+        Thread watcher = new Thread(delegate ()
+        {
+            while (true)
+            {
+                try { CloseErrorBoxes(job); } catch { }
+                Thread.Sleep(LookEveryMilliseconds);
+            }
+        });
+        watcher.IsBackground = true;
+        watcher.Start();
     }
 
     public static int Main()
@@ -197,6 +330,7 @@ public static class WingAgentJob
         }
         // Without a job the agent still runs, as it would without the helper.
         if (job != IntPtr.Zero && !AssignProcessToJobObject(job, agent.hProcess)) job = IntPtr.Zero;
+        if (job != IntPtr.Zero) WatchForErrorBoxes(job);
         ResumeThread(agent.hThread);
         IntPtr[] waited = wing == IntPtr.Zero ? new IntPtr[] { agent.hProcess } : new IntPtr[] { agent.hProcess, wing };
         uint which = WaitForMultipleObjects((uint)waited.Length, waited, false, Infinite);

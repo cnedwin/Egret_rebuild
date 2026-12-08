@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing lends the agent a browser that runs outside its sandbox, and answers the error boxes of its crashed programs",
+    "body": "An agent checks what it built in a browser, and in Codex's unelevated Windows sandbox no browser can start: the sandbox's restricted token is denied the named pipes Chromium's processes talk over, so Chrome, Edge and Playwright's headless shell each ended at their first pipe on a breakpoint (0x80000003), and each left an error box on the creator's desktop, 48 in four hours of building. Wing now starts a headless Edge or Chrome for each build itself, outside the sandbox, open to the Chrome DevTools Protocol on 127.0.0.1 only, and writes its address, the game's page and Wing's Playwright to .wing/studio/browser.json; the task tells the agent to connect there and to start no browser of its own, and the browser ends with the build. The helper that keeps an agent's programs in a job now also presses the OK button of the error box Windows shows for a program of that job that crashed, which a program in that sandbox showed although the job asks Windows not to."
+  },
+  "zh": {
+    "title": "Egret Wing 借给 Agent 一个在沙箱外运行的浏览器，并替它处理崩溃程序的错误框",
+    "body": "Agent 要在浏览器里检查自己做出的东西，而在 Codex 的 unelevated Windows 沙箱里任何浏览器都启动不了：沙箱的受限令牌被拒绝使用 Chromium 进程间通信所需的命名管道，所以 Chrome、Edge 和 Playwright 的无头浏览器都在第一个管道处以断点异常（0x80000003）结束，每次都在创作者桌面上留下一个错误框，四小时的制作里出现了 48 个。现在 Wing 在每次构建时自己在沙箱外启动无头的 Edge 或 Chrome，只在 127.0.0.1 上开放 Chrome DevTools Protocol，并把地址、游戏页面和 Wing 自带的 Playwright 写进 .wing/studio/browser.json；任务说明让 Agent 连接这个浏览器、不要自己启动浏览器，浏览器随构建结束。把 Agent 的程序放在作业里的辅助程序，现在还会替作业里崩溃的程序按下 Windows 错误框的“确定”。作业本来已经要求 Windows 不弹这种框，但沙箱里的程序照样弹了出来。"
+  }
+}

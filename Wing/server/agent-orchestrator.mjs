@@ -67,6 +67,7 @@ import {
   watchBuildFolder
 } from './build-jobs.mjs';
 import { codexSandboxMode, preflightCodexSandbox } from './agent-environment.mjs';
+import { lendAgentBrowser } from './agent-browser.mjs';
 import { recordBuild } from './game-health.mjs';
 import {
   fallbackNotice,
@@ -754,6 +755,8 @@ export class AgentOrchestrator {
       this.studioDirs.delete(studioId);
     };
     let unwatch = () => {};
+    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    let lending = { close: async () => {} };
     try {
       const prepared = prepareStudioWorkspace({
         dir,
@@ -801,6 +804,7 @@ export class AgentOrchestrator {
         skeleton: prepared.skeleton || null
       });
       unwatch = watchBuildFolder(dir);
+      lending = await lendAgentBrowser(dir, { game: this.studioPage(studioId) });
       const outcome = await runStudio({
         dir,
         task: prepared.task,
@@ -829,6 +833,7 @@ export class AgentOrchestrator {
         })
       });
       unwatch();
+      await lending.close();
       if (!outcome.ok) {
         discard();
         return {
@@ -847,6 +852,7 @@ export class AgentOrchestrator {
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
+      await lending.close();
       uploads.dispose();
     }
   }
@@ -873,6 +879,11 @@ export class AgentOrchestrator {
    */
   freshSessions(cli) {
     return (this.byok.loadRawConfig?.() || {}).studioFreshSessions === true && STUDIO_AGENTS.includes(cli.id);
+  }
+
+  /** The page that plays the studio's copy of a game, `studioId`, on Wing's stage; empty before the stage has started. */
+  studioPage(studioId) {
+    return this.previewOrigin ? `${this.previewOrigin}/stage.html?project=${encodeURIComponent(studioId)}` : '';
   }
 
   /**
@@ -959,7 +970,7 @@ export class AgentOrchestrator {
       playtest: round =>
         this.previewOrigin
           ? playtestGame({
-              url: `${this.previewOrigin}/stage.html?project=${encodeURIComponent(studioId)}&t=${Date.now()}`,
+              url: `${this.studioPage(studioId)}&t=${Date.now()}`,
               // A round of the final playtests is numbered; a look between two milestones is named.
               outDir: path.join(dir, STUDIO_DIR, 'playtest', typeof round === 'number' ? `round-${round}` : round),
               width,
@@ -1009,6 +1020,8 @@ export class AgentOrchestrator {
     const freshSessions = this.freshSessions(cli);
     this.studioDirs.set(studioId, work);
     let unwatch = () => {};
+    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    let lending = { close: async () => {} };
     try {
       // The copy is the edit's own: a build Wing is closed during removes it the next time, and the game stays as it was.
       noteCheckpoint({ kind: 'edit', dir: work, studioId, projectId });
@@ -1048,6 +1061,7 @@ export class AgentOrchestrator {
       const ready = await this.checkAgentEnvironment(cli, work);
       if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
       unwatch = watchBuildFolder(work);
+      lending = await lendAgentBrowser(work, { game: this.studioPage(studioId) });
       const outcome = await runStudio({
         dir: work,
         task: prepared.task,
@@ -1087,6 +1101,7 @@ export class AgentOrchestrator {
         })
       });
       unwatch();
+      await lending.close();
       if (!outcome.ok) {
         return {
           ok: false,
@@ -1107,6 +1122,7 @@ export class AgentOrchestrator {
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       unwatch();
+      await lending.close();
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
       try {
         fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
