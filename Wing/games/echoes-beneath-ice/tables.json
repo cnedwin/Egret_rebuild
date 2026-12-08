@@ -1,0 +1,4220 @@
+{
+  "playerStats": {
+    "label": "剑客属性",
+    "rows": [
+      {
+        "id": "tanshe",
+        "nameZh": "檀涉",
+        "nameEn": "Tan She",
+        "hp": 110,
+        "stamina": 100,
+        "qi": 100,
+        "speed": 4.6,
+        "acceleration": 22,
+        "deceleration": 30,
+        "radius": 0.38,
+        "guardSpeed": 1.8,
+        "guardArc": 140,
+        "blockCost": 14,
+        "guardRelease": 12,
+        "dodgeCost": 18,
+        "dodgeFrames": 24,
+        "dodgeDistance": 2.3,
+        "dodgeInvStart": 4,
+        "dodgeInvEnd": 14,
+        "dodgeCooldown": 34,
+        "regenDelay": 30,
+        "regenPerSecond": 24,
+        "guardRegenFactor": 0.5,
+        "hurtFrames": 14,
+        "wakeProtection": 12,
+        "guardBreak": 28
+      }
+    ]
+  },
+  "duelRules": {
+    "label": "对决定步",
+    "rows": [
+      {
+        "id": "ice",
+        "fps": 60,
+        "comboBuffer": 8,
+        "comboGrace": 10,
+        "dodgeCancel": 6,
+        "lightPush": 0.12,
+        "heavyPush": 0.32,
+        "hurtPush": 0.24,
+        "aimLock": 10,
+        "firstSweepDistance": 2.8,
+        "openingDelay": 30,
+        "defaultWeight": 1,
+        "preferredWeight": 3,
+        "parryWindow": 8,
+        "parryStun": 32,
+        "parryPosture": 32,
+        "riposteWindow": 32,
+        "riposteDamage": 4,
+        "breakWindow": 150,
+        "standPostureFactor": 0.4,
+        "postureDecayDelay": 150,
+        "postureDecayPerSecond": 6,
+        "lightQi": 4,
+        "heavyQi": 7,
+        "blockQi": 3,
+        "parryQi": 20,
+        "ultimateInvFrames": 16,
+        "carryQi": 40,
+        "guardBreakDamageFactor": 0.5
+      }
+    ]
+  },
+  "playerMoves": {
+    "label": "剑路",
+    "rows": [
+      {
+        "id": "L1",
+        "nameZh": "起锋",
+        "nameEn": "First Edge",
+        "windup": 7,
+        "active": 4,
+        "recovery": 14,
+        "range": 2.1,
+        "arc": 85,
+        "damage": 9,
+        "posture": 3,
+        "cost": 8,
+        "kind": "light",
+        "after": "",
+        "pose": "light"
+      },
+      {
+        "id": "L2",
+        "nameZh": "掬冰",
+        "nameEn": "Scoop Ice",
+        "windup": 8,
+        "active": 4,
+        "recovery": 13,
+        "range": 2.2,
+        "arc": 95,
+        "damage": 11,
+        "posture": 4,
+        "cost": 9,
+        "kind": "light",
+        "after": "L1",
+        "pose": "backhand"
+      },
+      {
+        "id": "L3",
+        "nameZh": "过舷",
+        "nameEn": "Crosswale",
+        "windup": 10,
+        "active": 5,
+        "recovery": 18,
+        "range": 2.4,
+        "arc": 115,
+        "damage": 14,
+        "posture": 6,
+        "cost": 11,
+        "kind": "light",
+        "after": "L2",
+        "pose": "light"
+      },
+      {
+        "id": "H",
+        "nameZh": "沉桩",
+        "nameEn": "Sink the Pile",
+        "windup": 19,
+        "active": 5,
+        "recovery": 24,
+        "range": 2.5,
+        "arc": 78,
+        "damage": 18,
+        "posture": 21,
+        "cost": 20,
+        "kind": "heavy",
+        "after": "",
+        "pose": "heavy"
+      },
+      {
+        "id": "LH",
+        "nameZh": "顶篙",
+        "nameEn": "Lift the Pole",
+        "windup": 15,
+        "active": 4,
+        "recovery": 19,
+        "range": 2.8,
+        "arc": 60,
+        "damage": 17,
+        "posture": 18,
+        "cost": 16,
+        "kind": "heavy",
+        "after": "L1",
+        "pose": "thrust"
+      },
+      {
+        "id": "LLH",
+        "nameZh": "分汊",
+        "nameEn": "Forkwater",
+        "windup": 16,
+        "active": 5,
+        "recovery": 22,
+        "range": 2.6,
+        "arc": 110,
+        "damage": 23,
+        "posture": 24,
+        "cost": 21,
+        "kind": "heavy",
+        "after": "L2",
+        "pose": "heavy"
+      },
+      {
+        "id": "ultimate",
+        "nameZh": "渡音",
+        "nameEn": "Crossing Note",
+        "windup": 10,
+        "active": 6,
+        "recovery": 28,
+        "range": 3.6,
+        "arc": 150,
+        "damage": 36,
+        "posture": 26,
+        "cost": 100,
+        "kind": "ultimate",
+        "after": "",
+        "pose": "ultimate"
+      },
+      {
+        "id": "execution",
+        "nameZh": "还声",
+        "nameEn": "Restore the Echo",
+        "windup": 30,
+        "active": 1,
+        "recovery": 56,
+        "range": 2.7,
+        "arc": 360,
+        "damage": 0,
+        "posture": 0,
+        "cost": 0,
+        "kind": "execution",
+        "after": "",
+        "pose": "finishCut"
+      }
+    ]
+  },
+  "bosses": {
+    "label": "守关妖灵",
+    "rows": [
+      {
+        "id": "pole",
+        "nameZh": "篙衣",
+        "nameEn": "Pole Mantle",
+        "hp": 200,
+        "posture": 72,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 0.8,
+        "windupOffset": 6,
+        "preferred": [
+          "sweep",
+          "thrust"
+        ],
+        "arenaId": "wharf",
+        "slot": "boss-pole",
+        "modelKind": "pole",
+        "modelScale": 1.44,
+        "contactRadius": 1.01,
+        "executionChestHeight": 1.48
+      },
+      {
+        "id": "heron",
+        "nameZh": "折尺鹭",
+        "nameEn": "Gauge Heron",
+        "hp": 232,
+        "posture": 80,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 0.88,
+        "windupOffset": 3,
+        "preferred": [
+          "thrust",
+          "shot"
+        ],
+        "arenaId": "gauge",
+        "slot": "boss-heron",
+        "modelKind": "heron",
+        "modelScale": 1.34,
+        "contactRadius": 1.01,
+        "executionChestHeight": 1.48
+      },
+      {
+        "id": "winch",
+        "nameZh": "缆腹螯",
+        "nameEn": "Cable Claw",
+        "hp": 264,
+        "posture": 88,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 0.96,
+        "windupOffset": 4,
+        "preferred": [
+          "grab",
+          "charge"
+        ],
+        "arenaId": "islet",
+        "slot": "boss-winch",
+        "modelKind": "winch",
+        "modelScale": 1.65,
+        "contactRadius": 1.36,
+        "executionChestHeight": 1
+      },
+      {
+        "id": "cup",
+        "nameZh": "吞盏婆",
+        "nameEn": "Cup-Swallow Crone",
+        "hp": 296,
+        "posture": 94,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 1,
+        "windupOffset": 0,
+        "preferred": [
+          "shot",
+          "leap"
+        ],
+        "arenaId": "court",
+        "slot": "boss-cup",
+        "modelKind": "cup",
+        "modelScale": 1.44,
+        "contactRadius": 1.01,
+        "executionChestHeight": 1.48
+      },
+      {
+        "id": "eave",
+        "nameZh": "双檐侍",
+        "nameEn": "Twin Eaves",
+        "hp": 328,
+        "posture": 102,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 1.04,
+        "windupOffset": -1,
+        "preferred": [
+          "sweep",
+          "leap"
+        ],
+        "arenaId": "gallery",
+        "slot": "boss-eave",
+        "modelKind": "eave",
+        "modelScale": 1.44,
+        "contactRadius": 1.01,
+        "executionChestHeight": 1.48
+      },
+      {
+        "id": "bell",
+        "nameZh": "负钟君",
+        "nameEn": "Bell-Back Lord",
+        "hp": 330,
+        "posture": 110,
+        "stamina": 100,
+        "regen": 28,
+        "speed": 2.6,
+        "radius": 0.62,
+        "hurtFrames": 7,
+        "damageFactor": 1,
+        "windupOffset": -2,
+        "preferred": [
+          "charge",
+          "thrust"
+        ],
+        "arenaId": "hall",
+        "slot": "boss-bell",
+        "modelKind": "bell",
+        "modelScale": 1.44,
+        "contactRadius": 1.01,
+        "executionChestHeight": 1.48
+      }
+    ]
+  },
+  "bossMoves": {
+    "label": "守关招式",
+    "rows": [
+      {
+        "id": "pole-sweep",
+        "bossId": "pole",
+        "family": "sweep",
+        "nameZh": "荡茭",
+        "nameEn": "Reed Sweep",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-thrust",
+        "bossId": "pole",
+        "family": "thrust",
+        "nameZh": "点桩",
+        "nameEn": "Pile Thrust",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-leap",
+        "bossId": "pole",
+        "family": "leap",
+        "nameZh": "落篙",
+        "nameEn": "Falling Pole",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-charge",
+        "bossId": "pole",
+        "family": "charge",
+        "nameZh": "压舷",
+        "nameEn": "Gunwale Press",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-shot",
+        "bossId": "pole",
+        "family": "shot",
+        "nameZh": "飞苇",
+        "nameEn": "Flying Reed",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-grab",
+        "bossId": "pole",
+        "family": "grab",
+        "nameZh": "挽客",
+        "nameEn": "Draw Aboard",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "pole-double",
+        "bossId": "pole",
+        "family": "signature",
+        "nameZh": "双点渡",
+        "nameEn": "Twin Ferry Tap",
+        "windup": 37,
+        "active": 4,
+        "recovery": 38,
+        "range": 3,
+        "arc": 0,
+        "width": 0.8,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 300,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 38,
+            "damage": 16,
+            "yawOffsetDeg": -7,
+            "shape": "line",
+            "range": 3,
+            "width": 0.8,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueKey": "doubleLeft"
+          },
+          {
+            "frame": 60,
+            "damage": 18,
+            "yawOffsetDeg": 7,
+            "shape": "line",
+            "range": 3,
+            "width": 0.8,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueKey": "doubleRight"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "pairedThrust",
+        "scaleBeatDamage": true
+      },
+      {
+        "id": "heron-sweep",
+        "bossId": "heron",
+        "family": "sweep",
+        "nameZh": "剪波",
+        "nameEn": "Shearwater",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-thrust",
+        "bossId": "heron",
+        "family": "thrust",
+        "nameZh": "探深",
+        "nameEn": "Sounding Jab",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-leap",
+        "bossId": "heron",
+        "family": "leap",
+        "nameZh": "坠尺",
+        "nameEn": "Falling Ruler",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-charge",
+        "bossId": "heron",
+        "family": "charge",
+        "nameZh": "校零",
+        "nameEn": "Zero Mark",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-shot",
+        "bossId": "heron",
+        "family": "shot",
+        "nameZh": "掷签",
+        "nameEn": "Flying Gauge",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-grab",
+        "bossId": "heron",
+        "family": "grab",
+        "nameZh": "衔衣",
+        "nameEn": "Beak Snare",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "heron-crossmark",
+        "bossId": "heron",
+        "family": "signature",
+        "nameZh": "错刻",
+        "nameEn": "Crossed Measures",
+        "windup": 35,
+        "active": 4,
+        "recovery": 40,
+        "range": 4.5,
+        "arc": 0,
+        "width": 1,
+        "minDistance": 0,
+        "maxDistance": 6,
+        "damage": 17,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 300,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 36,
+            "damage": 17,
+            "yawOffsetDeg": 0,
+            "shape": "line",
+            "range": 4.5,
+            "width": 1,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueKey": "crossFirst"
+          },
+          {
+            "frame": 62,
+            "damage": 20,
+            "yawOffsetDeg": 35,
+            "shape": "line",
+            "range": 4.5,
+            "width": 1,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueKey": "crossSecond"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "crossedThrust",
+        "scaleBeatDamage": true,
+        "strikeSounds": [
+          "ruler"
+        ]
+      },
+      {
+        "id": "winch-sweep",
+        "bossId": "winch",
+        "family": "sweep",
+        "nameZh": "甩缆",
+        "nameEn": "Cable Swing",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-thrust",
+        "bossId": "winch",
+        "family": "thrust",
+        "nameZh": "穿眼",
+        "nameEn": "Thread the Eye",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-leap",
+        "bossId": "winch",
+        "family": "leap",
+        "nameZh": "坠盘",
+        "nameEn": "Capstan Fall",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-charge",
+        "bossId": "winch",
+        "family": "charge",
+        "nameZh": "绞索",
+        "nameEn": "Twist the Line",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-shot",
+        "bossId": "winch",
+        "family": "shot",
+        "nameZh": "抛锚",
+        "nameEn": "Cast Anchor",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-grab",
+        "bossId": "winch",
+        "family": "grab",
+        "nameZh": "并钳",
+        "nameEn": "Closing Claws",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "winch-haul",
+        "bossId": "winch",
+        "family": "signature",
+        "nameZh": "收空网",
+        "nameEn": "Empty Haul",
+        "windup": 47,
+        "active": 4,
+        "recovery": 44,
+        "range": 2.8,
+        "arc": 0,
+        "width": 3,
+        "minDistance": 0,
+        "maxDistance": 6,
+        "damage": 24,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 480,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 48,
+            "damage": 24,
+            "yawOffsetDeg": 0,
+            "shape": "grab",
+            "range": 2.8,
+            "width": 3,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": false,
+            "cueZh": "网口收紧 · 横移出网",
+            "cueEn": "Net closing · Step sideways"
+          },
+          {
+            "frame": 79,
+            "damage": 20,
+            "yawOffsetDeg": 0,
+            "shape": "fan",
+            "range": 3.1,
+            "width": 0,
+            "arc": 160,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "空钳回扫 · 绕到钳后",
+            "cueEn": "Return sweep · Circle behind"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "retreatSweep",
+        "scaleBeatDamage": false,
+        "strikeSounds": [
+          "netTight",
+          "netSweep"
+        ]
+      },
+      {
+        "id": "cup-sweep",
+        "bossId": "cup",
+        "family": "sweep",
+        "nameZh": "泼沿",
+        "nameEn": "Spilling Rim",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-thrust",
+        "bossId": "cup",
+        "family": "thrust",
+        "nameZh": "穿盏",
+        "nameEn": "Piercing Cup",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-leap",
+        "bossId": "cup",
+        "family": "leap",
+        "nameZh": "叩瓷",
+        "nameEn": "Porcelain Knock",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-charge",
+        "bossId": "cup",
+        "family": "charge",
+        "nameZh": "温盏",
+        "nameEn": "Temper the Glaze",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-shot",
+        "bossId": "cup",
+        "family": "shot",
+        "nameZh": "吐釉",
+        "nameEn": "Spat Glaze",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-grab",
+        "bossId": "cup",
+        "family": "grab",
+        "nameZh": "扣碗",
+        "nameEn": "Bowl Trap",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "cup-shower",
+        "bossId": "cup",
+        "family": "signature",
+        "nameZh": "倒盏雨",
+        "nameEn": "Shattered Glaze",
+        "windup": 43,
+        "active": 4,
+        "recovery": 39,
+        "range": 1,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 6,
+        "damage": 13,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 300,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 44,
+            "damage": 13,
+            "yawOffsetDeg": 0,
+            "shape": "circle",
+            "range": 1,
+            "width": 0,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "中盏先落 · 找圈间空隙",
+            "cueEn": "Middle cup · Find the gap"
+          },
+          {
+            "frame": 64,
+            "damage": 13,
+            "yawOffsetDeg": 0,
+            "shape": "circle",
+            "range": 1,
+            "width": 0,
+            "arc": 0,
+            "lateral": -2.3,
+            "blockable": true,
+            "cueZh": "左盏将扣 · 守住空隙",
+            "cueEn": "Left cup · Hold the gap"
+          },
+          {
+            "frame": 84,
+            "damage": 18,
+            "yawOffsetDeg": 0,
+            "shape": "circle",
+            "range": 1,
+            "width": 0,
+            "arc": 0,
+            "lateral": 2.3,
+            "blockable": true,
+            "cueZh": "右盏末响 · 准备还击",
+            "cueEn": "Right cup · Ready your counter"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "fixedLandings",
+        "scaleBeatDamage": false,
+        "strikeSounds": [
+          "porcelain"
+        ]
+      },
+      {
+        "id": "eave-sweep",
+        "bossId": "eave",
+        "family": "sweep",
+        "nameZh": "拂檐",
+        "nameEn": "Brush the Eaves",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-thrust",
+        "bossId": "eave",
+        "family": "thrust",
+        "nameZh": "挑帘",
+        "nameEn": "Lift the Blind",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-leap",
+        "bossId": "eave",
+        "family": "leap",
+        "nameZh": "坠瓦",
+        "nameEn": "Falling Tile",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-charge",
+        "bossId": "eave",
+        "family": "charge",
+        "nameZh": "顶梁",
+        "nameEn": "Brace the Beam",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-shot",
+        "bossId": "eave",
+        "family": "shot",
+        "nameZh": "送瓦",
+        "nameEn": "Tile Cast",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-grab",
+        "bossId": "eave",
+        "family": "grab",
+        "nameZh": "合扇",
+        "nameEn": "Folded Fan",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "eave-halves",
+        "bossId": "eave",
+        "family": "signature",
+        "nameZh": "错檐",
+        "nameEn": "Parted Eaves",
+        "windup": 38,
+        "active": 4,
+        "recovery": 42,
+        "range": 3.4,
+        "arc": 180,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 6,
+        "damage": 19,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 300,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 39,
+            "damage": 19,
+            "yawOffsetDeg": -90,
+            "shape": "fan",
+            "range": 3.4,
+            "width": 0,
+            "arc": 180,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "低檐先扫 · 留在另一侧",
+            "cueEn": "Low eave · Keep to the far half"
+          },
+          {
+            "frame": 67,
+            "damage": 21,
+            "yawOffsetDeg": 90,
+            "shape": "fan",
+            "range": 3.4,
+            "width": 0,
+            "arc": 180,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "高檐回扫 · 跨回旧痕",
+            "cueEn": "High eave · Cross to the swept half"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "opposedSweeps",
+        "scaleBeatDamage": false,
+        "strikeSounds": [
+          "echo-eave"
+        ]
+      },
+      {
+        "id": "bell-sweep",
+        "bossId": "bell",
+        "family": "sweep",
+        "nameZh": "摇耳",
+        "nameEn": "Swing the Lug",
+        "windup": 36,
+        "active": 6,
+        "recovery": 28,
+        "range": 2.9,
+        "arc": 160,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3,
+        "damage": 16,
+        "cost": 16,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-thrust",
+        "bossId": "bell",
+        "family": "thrust",
+        "nameZh": "叩心",
+        "nameEn": "Knock the Heart",
+        "windup": 29,
+        "active": 5,
+        "recovery": 30,
+        "range": 4.4,
+        "arc": 0,
+        "width": 0.9,
+        "minDistance": 1.3,
+        "maxDistance": 4.5,
+        "damage": 19,
+        "cost": 14,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-leap",
+        "bossId": "bell",
+        "family": "leap",
+        "nameZh": "落钮",
+        "nameEn": "Falling Crown",
+        "windup": 52,
+        "active": 5,
+        "recovery": 34,
+        "range": 1.5,
+        "arc": 0,
+        "width": 0,
+        "minDistance": 1.6,
+        "maxDistance": 5.5,
+        "damage": 24,
+        "cost": 22,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-charge",
+        "bossId": "bell",
+        "family": "charge",
+        "nameZh": "闷钟",
+        "nameEn": "Muffled Bell",
+        "windup": 63,
+        "active": 8,
+        "recovery": 39,
+        "range": 3.2,
+        "arc": 100,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 3.4,
+        "damage": 29,
+        "cost": 25,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-shot",
+        "bossId": "bell",
+        "family": "shot",
+        "nameZh": "吐音",
+        "nameEn": "Pealing Shot",
+        "windup": 42,
+        "active": 1,
+        "recovery": 27,
+        "range": 10,
+        "arc": 0,
+        "width": 0.65,
+        "minDistance": 2.5,
+        "maxDistance": 10,
+        "damage": 15,
+        "cost": 12,
+        "speed": 8,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-grab",
+        "bossId": "bell",
+        "family": "grab",
+        "nameZh": "合腔",
+        "nameEn": "Close the Bell",
+        "windup": 45,
+        "active": 6,
+        "recovery": 37,
+        "range": 2.3,
+        "arc": 55,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 2.5,
+        "damage": 26,
+        "cost": 20,
+        "speed": 0,
+        "fromPhase": 1
+      },
+      {
+        "id": "bell-recall",
+        "bossId": "bell",
+        "family": "signature",
+        "nameZh": "归六声",
+        "nameEn": "Returning Echoes",
+        "windup": 47,
+        "active": 4,
+        "recovery": 52,
+        "range": 3,
+        "arc": 150,
+        "width": 0,
+        "minDistance": 0,
+        "maxDistance": 6,
+        "damage": 14,
+        "cost": 30,
+        "speed": 0,
+        "cooldown": 480,
+        "weight": 3,
+        "beats": [
+          {
+            "frame": 48,
+            "damage": 14,
+            "yawOffsetDeg": 0,
+            "shape": "fan",
+            "range": 3,
+            "width": 0,
+            "arc": 150,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "钟口横摆 · 退开扇面",
+            "cueEn": "Bell swings · Leave the fan"
+          },
+          {
+            "frame": 76,
+            "damage": 17,
+            "yawOffsetDeg": 0,
+            "shape": "line",
+            "range": 4.6,
+            "width": 1,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "钟舌直叩 · 横越轴线",
+            "cueEn": "Clapper strikes · Cross the line"
+          },
+          {
+            "frame": 109,
+            "damage": 20,
+            "yawOffsetDeg": 0,
+            "shape": "circle",
+            "range": 1.5,
+            "width": 0,
+            "arc": 0,
+            "lateral": 0,
+            "blockable": true,
+            "cueZh": "末响落环 · 移出圈心",
+            "cueEn": "Final toll · Leave the ring"
+          }
+        ],
+        "fromPhase": 2,
+        "motion": "mixedStrikes",
+        "scaleBeatDamage": false,
+        "strikeSounds": [
+          "echo-bell"
+        ]
+      }
+    ]
+  },
+  "moveFamilies": {
+    "label": "招形",
+    "rows": [
+      {
+        "id": "sweep",
+        "shape": "fan",
+        "cueZh": "扇沿合拢 · 提防横扫",
+        "cueEn": "Fan closing · Sweep"
+      },
+      {
+        "id": "thrust",
+        "shape": "line",
+        "cueZh": "直线收尖 · 侧移避刺",
+        "cueEn": "Line narrows · Sidestep"
+      },
+      {
+        "id": "leap",
+        "shape": "circle",
+        "cueZh": "落环收紧 · 离开圆内",
+        "cueEn": "Leap · Leave the ring"
+      },
+      {
+        "id": "charge",
+        "shape": "fan",
+        "cueZh": "三纹依次亮起 · 等第三声",
+        "cueEn": "Charge · Wait for three beats"
+      },
+      {
+        "id": "shot",
+        "shape": "projectile",
+        "cueZh": "飞纹逼近 · 侧移避开",
+        "cueEn": "Incoming shot · Sidestep"
+      },
+      {
+        "id": "grab",
+        "shape": "hook",
+        "cueZh": "双钩亮起 · 向侧面闪",
+        "cueEn": "Twin hooks · Dodge aside"
+      }
+    ]
+  },
+  "bossPhases": {
+    "label": "首领阶段",
+    "rows": [
+      {
+        "id": "pole-first",
+        "bossId": "pole",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "pole-second",
+        "bossId": "pole",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "wharf-tide"
+      },
+      {
+        "id": "heron-first",
+        "bossId": "heron",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "heron-second",
+        "bossId": "heron",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "gauge-tide"
+      },
+      {
+        "id": "winch-first",
+        "bossId": "winch",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "winch-second",
+        "bossId": "winch",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "islet-tide"
+      },
+      {
+        "id": "cup-first",
+        "bossId": "cup",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "cup-second",
+        "bossId": "cup",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "court-tide"
+      },
+      {
+        "id": "eave-first",
+        "bossId": "eave",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "eave-second",
+        "bossId": "eave",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "gallery-tide"
+      },
+      {
+        "id": "bell-first",
+        "bossId": "bell",
+        "phase": 1,
+        "thinkFrames": 30,
+        "windupDelta": 0,
+        "hpFraction": 0.5,
+        "transitionFrames": 96,
+        "floodId": ""
+      },
+      {
+        "id": "bell-second",
+        "bossId": "bell",
+        "phase": 2,
+        "thinkFrames": 19,
+        "windupDelta": -3,
+        "hpFraction": 0,
+        "transitionFrames": 0,
+        "floodId": "hall-tide"
+      }
+    ]
+  },
+  "arenas": {
+    "label": "湖上岸标",
+    "rows": [
+      {
+        "id": "wharf",
+        "nameZh": "白茭埠",
+        "nameEn": "White Reed Wharf",
+        "noteZh": "避开岸浪，第二桨后近身。",
+        "noteEn": "Leave the banks. Close after the second tap.",
+        "radius": 8,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "dock",
+            "x": -5,
+            "z": 4
+          },
+          {
+            "slot": "bell-hall",
+            "x": 3,
+            "z": -14
+          },
+          {
+            "slot": "reed-post",
+            "x": -4.1,
+            "z": 2.5
+          },
+          {
+            "slot": "reed-post",
+            "x": -5.9,
+            "z": 2.5
+          },
+          {
+            "slot": "reed-post",
+            "x": -5.9,
+            "z": 5.6
+          },
+          {
+            "slot": "reed-post",
+            "x": -4.1,
+            "z": 5.6
+          }
+        ],
+        "icePlates": [
+          [
+            -6.4,
+            -5.1
+          ],
+          [
+            -2.2,
+            -6.2
+          ],
+          [
+            2,
+            -6.7
+          ],
+          [
+            6.6,
+            -4.7
+          ],
+          [
+            -7,
+            -0.2
+          ],
+          [
+            -3.1,
+            -1.2
+          ],
+          [
+            0.4,
+            -2.1
+          ],
+          [
+            4.2,
+            -1.1
+          ],
+          [
+            7.4,
+            2.2
+          ],
+          [
+            -6.1,
+            4.8
+          ],
+          [
+            -2.7,
+            2.9
+          ],
+          [
+            0.8,
+            1.9
+          ],
+          [
+            3.8,
+            4.4
+          ],
+          [
+            -2.5,
+            7.1
+          ],
+          [
+            1.3,
+            6.6
+          ]
+        ],
+        "bossId": "pole",
+        "shape": "circle",
+        "halfX": 8,
+        "halfZ": 8,
+        "chartMarker": [
+          121,
+          472,
+          121,
+          390
+        ]
+      },
+      {
+        "id": "gauge",
+        "nameZh": "验水坪",
+        "nameEn": "Gauge Terrace",
+        "noteZh": "跨出积水尺线，等交叉的两刺落完。",
+        "noteEn": "Cross the wet ruler. Strike after both jabs.",
+        "radius": 7.8,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "gauge-post",
+            "x": -6,
+            "z": -4
+          },
+          {
+            "slot": "gauge-post",
+            "x": -6,
+            "z": 0
+          },
+          {
+            "slot": "gauge-post",
+            "x": -6,
+            "z": 4
+          },
+          {
+            "slot": "gate",
+            "x": 2,
+            "z": -9
+          }
+        ],
+        "icePlates": [
+          [
+            -6.24,
+            -4.97
+          ],
+          [
+            -2.15,
+            -6.04
+          ],
+          [
+            1.95,
+            -6.53
+          ],
+          [
+            6.43,
+            -4.58
+          ],
+          [
+            -6.83,
+            -0.2
+          ],
+          [
+            -3.02,
+            -1.17
+          ],
+          [
+            0.39,
+            -2.05
+          ],
+          [
+            4.09,
+            -1.07
+          ],
+          [
+            7.21,
+            2.15
+          ],
+          [
+            -5.95,
+            4.68
+          ],
+          [
+            -2.63,
+            2.83
+          ],
+          [
+            0.78,
+            1.85
+          ],
+          [
+            3.7,
+            4.29
+          ],
+          [
+            -2.44,
+            6.92
+          ],
+          [
+            1.27,
+            6.43
+          ]
+        ],
+        "bossId": "heron",
+        "shape": "circle",
+        "halfX": 7.8,
+        "halfZ": 7.8,
+        "chartMarker": [
+          230,
+          381,
+          291,
+          305
+        ]
+      },
+      {
+        "id": "islet",
+        "nameZh": "沉缆洲",
+        "nameEn": "Sunken Cable Islet",
+        "radius": 8.5,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "capstan",
+            "x": -7,
+            "z": -3
+          },
+          {
+            "slot": "dock",
+            "x": 6,
+            "z": 4
+          }
+        ],
+        "icePlates": [
+          [
+            -6.8,
+            -4.33
+          ],
+          [
+            -2.34,
+            -5.27
+          ],
+          [
+            2.13,
+            -5.7
+          ],
+          [
+            7.01,
+            -4
+          ],
+          [
+            -7.44,
+            -0.17
+          ],
+          [
+            -3.29,
+            -1.02
+          ],
+          [
+            0.43,
+            -1.78
+          ],
+          [
+            4.46,
+            -0.94
+          ],
+          [
+            7.86,
+            1.87
+          ],
+          [
+            -6.48,
+            4.08
+          ],
+          [
+            -2.87,
+            2.46
+          ],
+          [
+            0.85,
+            1.61
+          ],
+          [
+            4.04,
+            3.74
+          ],
+          [
+            -2.66,
+            6.03
+          ],
+          [
+            1.38,
+            5.61
+          ]
+        ],
+        "bossId": "winch",
+        "shape": "ellipse",
+        "halfX": 8.5,
+        "halfZ": 6.8,
+        "noteZh": "横移出网，绕钳后避开回扫。",
+        "noteEn": "Step out of the net and behind the claws.",
+        "chartMarker": [
+          385,
+          289,
+          510,
+          247
+        ]
+      },
+      {
+        "id": "court",
+        "nameZh": "盏庭",
+        "nameEn": "Glaze Court",
+        "radius": 7.5,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "basin",
+            "x": -6,
+            "z": -5
+          },
+          {
+            "slot": "basin",
+            "x": 6,
+            "z": -5
+          },
+          {
+            "slot": "gate",
+            "x": 0,
+            "z": -9
+          }
+        ],
+        "icePlates": [
+          [
+            -6,
+            -4.46
+          ],
+          [
+            -2.06,
+            -5.42
+          ],
+          [
+            1.88,
+            -5.86
+          ],
+          [
+            6.19,
+            -4.11
+          ],
+          [
+            -6.56,
+            -0.18
+          ],
+          [
+            -2.91,
+            -1.05
+          ],
+          [
+            0.38,
+            -1.84
+          ],
+          [
+            3.94,
+            -0.96
+          ],
+          [
+            6.94,
+            1.93
+          ],
+          [
+            -5.72,
+            4.2
+          ],
+          [
+            -2.53,
+            2.54
+          ],
+          [
+            0.75,
+            1.66
+          ],
+          [
+            3.56,
+            3.85
+          ],
+          [
+            -2.34,
+            6.21
+          ],
+          [
+            1.22,
+            5.77
+          ]
+        ],
+        "bossId": "cup",
+        "shape": "rect",
+        "halfX": 7.5,
+        "halfZ": 7,
+        "noteZh": "循瓷声数三落，圈间窄冰可立足。",
+        "noteEn": "Count three chimes. Stand between the rings.",
+        "chartMarker": [
+          519,
+          247,
+          610,
+          337
+        ]
+      },
+      {
+        "id": "gallery",
+        "nameZh": "双檐廊",
+        "nameEn": "Twin Eaves Walk",
+        "radius": 9,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "gallery",
+            "x": -6.5,
+            "z": -6
+          },
+          {
+            "slot": "gallery",
+            "x": -6.5,
+            "z": 0
+          },
+          {
+            "slot": "gallery",
+            "x": -6.5,
+            "z": 6
+          },
+          {
+            "slot": "gallery",
+            "x": 6.5,
+            "z": -6
+          },
+          {
+            "slot": "gallery",
+            "x": 6.5,
+            "z": 0
+          },
+          {
+            "slot": "gallery",
+            "x": 6.5,
+            "z": 6
+          }
+        ],
+        "icePlates": [
+          [
+            -4.4,
+            -5.74
+          ],
+          [
+            -1.51,
+            -6.98
+          ],
+          [
+            1.38,
+            -7.54
+          ],
+          [
+            4.54,
+            -5.29
+          ],
+          [
+            -4.81,
+            -0.23
+          ],
+          [
+            -2.13,
+            -1.35
+          ],
+          [
+            0.28,
+            -2.36
+          ],
+          [
+            2.89,
+            -1.24
+          ],
+          [
+            5.09,
+            2.48
+          ],
+          [
+            -4.19,
+            5.4
+          ],
+          [
+            -1.86,
+            3.26
+          ],
+          [
+            0.55,
+            2.14
+          ],
+          [
+            2.61,
+            4.95
+          ],
+          [
+            -1.72,
+            7.99
+          ],
+          [
+            0.89,
+            7.42
+          ]
+        ],
+        "bossId": "eave",
+        "shape": "rect",
+        "halfX": 5.5,
+        "halfZ": 9,
+        "noteZh": "双檐轮扫，回到先扫的一侧。",
+        "noteEn": "Cross to the side already swept.",
+        "chartMarker": [
+          666,
+          163,
+          623,
+          109
+        ]
+      },
+      {
+        "id": "hall",
+        "nameZh": "空腹钟殿",
+        "nameEn": "Hollow Bell Hall",
+        "radius": 8,
+        "heroX": 0,
+        "heroZ": 2,
+        "bossX": 0,
+        "bossZ": -2,
+        "landmarks": [
+          {
+            "slot": "bell-frame",
+            "x": 0,
+            "z": -9,
+            "scale": 1.08
+          },
+          {
+            "slot": "bell-hall",
+            "x": 0,
+            "z": -14,
+            "scale": 1.09
+          }
+        ],
+        "icePlates": [
+          [
+            -6.4,
+            -5.1
+          ],
+          [
+            -2.2,
+            -6.2
+          ],
+          [
+            2,
+            -6.7
+          ],
+          [
+            6.6,
+            -4.7
+          ],
+          [
+            -7,
+            -0.2
+          ],
+          [
+            -3.1,
+            -1.2
+          ],
+          [
+            0.4,
+            -2.1
+          ],
+          [
+            4.2,
+            -1.1
+          ],
+          [
+            7.4,
+            2.2
+          ],
+          [
+            -6.1,
+            4.8
+          ],
+          [
+            -2.7,
+            2.9
+          ],
+          [
+            0.8,
+            1.9
+          ],
+          [
+            3.8,
+            4.4
+          ],
+          [
+            -2.5,
+            7.1
+          ],
+          [
+            1.3,
+            6.6
+          ]
+        ],
+        "bossId": "bell",
+        "shape": "circle",
+        "halfX": 8,
+        "halfZ": 8,
+        "noteZh": "避开钟轴水线，斜步出落环。",
+        "noteEn": "Leave the bell axis. Step out of the ring.",
+        "chartMarker": [
+          849,
+          88,
+          847,
+          155
+        ]
+      }
+    ]
+  },
+  "strings": {
+    "label": "中英文词条",
+    "rows": [
+      {
+        "id": "lakeSettings",
+        "zh": "设置",
+        "en": "Settings"
+      },
+      {
+        "id": "lakeCredits",
+        "zh": "制作人员",
+        "en": "Credits"
+      },
+      {
+        "id": "volumeFull",
+        "zh": "音量已经调到最高。",
+        "en": "Volume is already at its highest."
+      },
+      {
+        "id": "volumeSilent",
+        "zh": "音量已经调到静音。",
+        "en": "Volume is already muted."
+      },
+      {
+        "id": "chooseFoldFirst",
+        "zh": "先点选一折剑谱。",
+        "en": "Select a sword fold first."
+      },
+      {
+        "id": "waitLake",
+        "zh": "等冰面落定再出招。",
+        "en": "Wait for the ice to settle."
+      },
+      {
+        "id": "waitFooting",
+        "zh": "站稳后才能出招。",
+        "en": "Regain your footing first."
+      },
+      {
+        "id": "waitSword",
+        "zh": "等这一剑收势。",
+        "en": "Let this swing finish."
+      },
+      {
+        "id": "waitGuard",
+        "zh": "收稳剑身才能再格挡。",
+        "en": "Let your guard reset."
+      },
+      {
+        "id": "waitDodge",
+        "zh": "闪步尚在恢复。",
+        "en": "Your dodge is recovering."
+      },
+      {
+        "id": "releaseGuard",
+        "zh": "松开格挡再出剑。",
+        "en": "Release guard to strike."
+      },
+      {
+        "id": "title",
+        "zh": "冰下还声",
+        "en": "Echoes Beneath the Ice"
+      },
+      {
+        "id": "chapter",
+        "zh": "第一声　白茭埠",
+        "en": "FIRST ECHO   ·   WHITE REED WHARF"
+      },
+      {
+        "id": "opening",
+        "zh": "湖心的钟没响。\n白茭埠却传来了一声桨。",
+        "en": "The temple bell fell silent.\nAn oar answers from the ice."
+      },
+      {
+        "id": "startIce",
+        "zh": "踏上冰面",
+        "en": "Step onto the ice"
+      },
+      {
+        "id": "continueJourney",
+        "zh": "续行",
+        "en": "Continue journey"
+      },
+      {
+        "id": "chart",
+        "zh": "渡湖图",
+        "en": "Lake chart"
+      },
+      {
+        "id": "folio",
+        "zh": "三折剑谱",
+        "en": "Sword folds"
+      },
+      {
+        "id": "newTrip",
+        "zh": "重新启程",
+        "en": "Start anew"
+      },
+      {
+        "id": "overwrite",
+        "zh": "从白茭埠重新启程，将清空本趟的岸印和已学剑式。",
+        "en": "Start again at White Reed Wharf? This replaces your shore seals and learned forms."
+      },
+      {
+        "id": "keepTrip",
+        "zh": "保留行程",
+        "en": "Keep journey"
+      },
+      {
+        "id": "chartNote",
+        "zh": "沿冰缝入寺，寻回湖中{n}声。",
+        "en": "Follow the cracks to the {n} lost echoes."
+      },
+      {
+        "id": "back",
+        "zh": "返回",
+        "en": "Return"
+      },
+      {
+        "id": "folioNote",
+        "zh": "剑谱尚空。\n每胜一位守关者，可自三折中学会一式。",
+        "en": "Your folio is still empty.\nEach keeper offers three forms. Learn one."
+      },
+      {
+        "id": "result",
+        "zh": "冰上对决",
+        "en": "Duel on the ice"
+      },
+      {
+        "id": "chapterWon",
+        "zh": "又一声归岸",
+        "en": "An echo returns"
+      },
+      {
+        "id": "chapterLost",
+        "zh": "剑沉冰隙",
+        "en": "Beneath the ice"
+      },
+      {
+        "id": "wonNote",
+        "zh": "{n}声终于在钟腹相聚。\n「这一回，岸上听得见。」",
+        "en": "The {n} echoes meet inside the bell.\n“This time, the shore can hear it.”"
+      },
+      {
+        "id": "lostNote",
+        "zh": "冰下的余响还在。\n重走这一岸，已学剑式会随你回来。",
+        "en": "The ice still holds your echo.\nRetry this shore with your learned forms."
+      },
+      {
+        "id": "returnShore",
+        "zh": "返回渡口",
+        "en": "Back to shore"
+      },
+      {
+        "id": "retry",
+        "zh": "重走此冰",
+        "en": "Try the crossing again"
+      },
+      {
+        "id": "saveReturn",
+        "zh": "保存并回渡口",
+        "en": "Save and return"
+      },
+      {
+        "id": "retryRewardSave",
+        "zh": "重新保存并选谱",
+        "en": "Retry save & choose a form"
+      },
+      {
+        "id": "saveFailed",
+        "zh": "未能保存，仍在当前对决。",
+        "en": "Save unavailable. Your duel is still open."
+      },
+      {
+        "id": "landed",
+        "zh": "剑锋命中",
+        "en": "Blade landed"
+      },
+      {
+        "id": "wounded",
+        "zh": "受击",
+        "en": "Hit by the keeper"
+      },
+      {
+        "id": "missed",
+        "zh": "落空",
+        "en": "Missed"
+      },
+      {
+        "id": "firstVoice",
+        "zh": "先听脚底。",
+        "en": "Listen underfoot."
+      },
+      {
+        "id": "lowStamina",
+        "zh": "体力不足 · 收剑调息",
+        "en": "Low stamina · Rest"
+      },
+      {
+        "id": "needQiShort",
+        "zh": "渡音需 {n} 气",
+        "en": "Art needs {n} Qi"
+      },
+      {
+        "id": "formQiGain",
+        "zh": "{name} · 气 +{base}+{bonus}",
+        "en": "{name} · Qi +{base}+{bonus}"
+      },
+      {
+        "id": "duelLight",
+        "zh": "轻击",
+        "en": "Light"
+      },
+      {
+        "id": "duelHeavy",
+        "zh": "重斩",
+        "en": "Heavy"
+      },
+      {
+        "id": "duelDodge",
+        "zh": "闪步",
+        "en": "Dodge"
+      },
+      {
+        "id": "duelGuard",
+        "zh": "格挡",
+        "en": "Guard"
+      },
+      {
+        "id": "sideStep",
+        "zh": "横移让开水线",
+        "en": "Step across the waterline"
+      },
+      {
+        "id": "duelMove",
+        "zh": "靠近守关者",
+        "en": "Approach the keeper"
+      },
+      {
+        "id": "duelStick",
+        "zh": "推左摇杆",
+        "en": "Left stick"
+      },
+      {
+        "id": "duelHold",
+        "zh": "点格挡",
+        "en": "Tap Guard"
+      },
+      {
+        "id": "duelTap",
+        "zh": "点轻击",
+        "en": "Tap Light"
+      },
+      {
+        "id": "duelSwipe",
+        "zh": "点闪步",
+        "en": "Tap Dodge"
+      },
+      {
+        "id": "duelHintGuard",
+        "zh": "将要命中时格挡",
+        "en": "Guard just before impact"
+      },
+      {
+        "id": "duelHintAttack",
+        "zh": "趁收势接轻击",
+        "en": "Strike during recovery"
+      },
+      {
+        "id": "duelHintDodge",
+        "zh": "侧闪避开来招",
+        "en": "Dodge to the side"
+      },
+      {
+        "id": "sideDodgeKeys",
+        "zh": "{keys} + 空格 · 侧闪",
+        "en": "{keys} + Space · Dodge sideways"
+      },
+      {
+        "id": "sideDodgePad",
+        "zh": "左摇杆 {arrow} + B · 侧闪",
+        "en": "Left stick {arrow} + B · Sidestep"
+      },
+      {
+        "id": "sideDodgeTouch",
+        "zh": "摇杆 {arrow} + 点闪步",
+        "en": "Stick {arrow} + tap Dodge"
+      },
+      {
+        "id": "exitDodgeKeys",
+        "zh": "{keys} + 空格 · 闪出险区",
+        "en": "{keys} + Space · Dodge out"
+      },
+      {
+        "id": "exitDodgePad",
+        "zh": "左摇杆 {arrow} + B · 闪出险区",
+        "en": "Left stick {arrow} + B · Dodge out"
+      },
+      {
+        "id": "exitDodgeTouch",
+        "zh": "摇杆 {arrow} + 点闪步 · 闪出险区",
+        "en": "Stick {arrow} + tap Dodge"
+      },
+      {
+        "id": "beatDodge",
+        "zh": "第{beat}拍 · {controls}",
+        "en": "{beat} · {controls}"
+      },
+      {
+        "id": "leaveFan",
+        "zh": "后撤，退出扇面",
+        "en": "Step back out of the fan"
+      },
+      {
+        "id": "duelVital",
+        "zh": "生命",
+        "en": "HP"
+      },
+      {
+        "id": "duelEndure",
+        "zh": "体",
+        "en": "STA"
+      },
+      {
+        "id": "duelQi",
+        "zh": "气",
+        "en": "QI"
+      },
+      {
+        "id": "phaseOne",
+        "zh": "一相 · 封冰",
+        "en": "I · Frozen lake"
+      },
+      {
+        "id": "duelCounter",
+        "zh": "收势 · 可还击",
+        "en": "Recovery · Strike now"
+      },
+      {
+        "id": "duelVitalValue",
+        "zh": "{hp} / {max}",
+        "en": "{hp} / {max}"
+      },
+      {
+        "id": "poiseLabel",
+        "zh": "架势",
+        "en": "Poise"
+      },
+      {
+        "id": "poiseBroken",
+        "zh": "破势 · 近身按重斩处决",
+        "en": "Broken · Heavy to execute"
+      },
+      {
+        "id": "parryTitle",
+        "zh": "完美弹反",
+        "en": "Perfect parry"
+      },
+      {
+        "id": "riposteNow",
+        "zh": "完美弹反 · 轻击回剑",
+        "en": "Perfect parry · Light to riposte"
+      },
+      {
+        "id": "phaseTwo",
+        "zh": "二相 · 逐浪",
+        "en": "II · Broken ice"
+      },
+      {
+        "id": "lakeBreak",
+        "zh": "冰裂 · 守关者沉湖",
+        "en": "Icebreak · The keeper sinks"
+      },
+      {
+        "id": "lakeRise",
+        "zh": "浪翻 · 守关者出水",
+        "en": "Upwelling · The keeper rises"
+      },
+      {
+        "id": "waveLeft",
+        "zh": "左岸起浪 · 向湖心移步",
+        "en": "Left tide · Move in"
+      },
+      {
+        "id": "waveRight",
+        "zh": "右岸起浪 · 向湖心移步",
+        "en": "Right tide · Move in"
+      },
+      {
+        "id": "floodImpact",
+        "zh": "浪头拍岸",
+        "en": "Caught by the wave"
+      },
+      {
+        "id": "doubleLeft",
+        "zh": "第一点 · 横移，留住闪步",
+        "en": "First tap · Sidestep, save Dodge"
+      },
+      {
+        "id": "doubleRight",
+        "zh": "第二点 · 避过再还击",
+        "en": "Second jab · Evade, then strike"
+      },
+      {
+        "id": "learnOne",
+        "zh": "{name} · 选一式收入剑谱",
+        "en": "{name} · Choose a sword form"
+      },
+      {
+        "id": "learn",
+        "zh": "习得此式",
+        "en": "Learn this form"
+      },
+      {
+        "id": "sailTo",
+        "zh": "下一处岸标 · {place}",
+        "en": "Next landing · {place}"
+      },
+      {
+        "id": "nextShore",
+        "zh": "前往下一岸",
+        "en": "Cross to the next shore"
+      },
+      {
+        "id": "practice",
+        "zh": "试末式",
+        "en": "Try the final form"
+      },
+      {
+        "id": "practiceWon",
+        "zh": "试剑得胜",
+        "en": "Practice victory"
+      },
+      {
+        "id": "practiceLost",
+        "zh": "试剑失手",
+        "en": "Practice defeat"
+      },
+      {
+        "id": "practiceKept",
+        "zh": "{n}声已归岸，{n}式仍在谱中。",
+        "en": "All {n} echoes and forms remain yours."
+      },
+      {
+        "id": "practiceAgain",
+        "zh": "再试一场",
+        "en": "Retry practice"
+      },
+      {
+        "id": "leavePractice",
+        "zh": "离开试剑",
+        "en": "Leave practice"
+      },
+      {
+        "id": "leavePracticeNote",
+        "zh": "{n}式仍在谱中。下次试剑将从本场开头重新开始。",
+        "en": "You keep all {n} forms. Your next practice duel starts from the beginning."
+      },
+      {
+        "id": "keepPracticing",
+        "zh": "继续试剑",
+        "en": "Keep practicing"
+      },
+      {
+        "id": "holdGuard",
+        "zh": "按住{button}迎击",
+        "en": "Hold {button} to block"
+      },
+      {
+        "id": "closeWithKeys",
+        "zh": "WASD · 靠近守关者",
+        "en": "WASD · Close the distance"
+      },
+      {
+        "id": "glazeStand",
+        "zh": "倒盏雨 · 守住脚下静冰",
+        "en": "Shattered Glaze · Hold position"
+      },
+      {
+        "id": "glazeLeave",
+        "zh": "倒盏雨 · 移出落圈",
+        "en": "Shattered Glaze · Leave the ring"
+      },
+      {
+        "id": "freshParry",
+        "zh": "迎刃点按{button}",
+        "en": "Tap {button} to parry"
+      },
+      {
+        "id": "meetBlade",
+        "zh": "双刃将合 · 稳住剑势",
+        "en": "Blades meeting · Keep steady"
+      },
+      {
+        "id": "recoveryPress",
+        "zh": "按 {button} {action}",
+        "en": "Press {button} for {action}"
+      },
+      {
+        "id": "recoveryTap",
+        "zh": "点按{action}",
+        "en": "Tap {action}"
+      },
+      {
+        "id": "glazeBrake",
+        "zh": "松开方向 · 滑停在静冰上",
+        "en": "Release movement · Coast to a stop"
+      },
+      {
+        "id": "recovering",
+        "zh": "守关者正在收势",
+        "en": "Keeper recovering"
+      },
+      {
+        "id": "firstGuardHold",
+        "zh": "按住{button}，挡住这一桨",
+        "en": "Hold {button} to block the sweep"
+      },
+      {
+        "id": "firstParryContact",
+        "zh": "触桨前一瞬点按{button}，可完美弹反",
+        "en": "Tap {button} just before impact to parry"
+      },
+      {
+        "id": "campaignWon",
+        "zh": "{n}声归岸",
+        "en": "{n} Echoes Return"
+      },
+      {
+        "id": "echoes",
+        "zh": "已还 {n} / 6 声",
+        "en": "Echoes restored  {n} / 6"
+      },
+      {
+        "id": "executeCue",
+        "zh": "还声",
+        "en": "Execute"
+      },
+      {
+        "id": "swipeArt",
+        "zh": "↑ 渡音",
+        "en": "↑ Art"
+      },
+      {
+        "id": "artTouch",
+        "zh": "气满 · 重键上划放渡音",
+        "en": "Qi full · Swipe up on Heavy"
+      },
+      {
+        "id": "artPad",
+        "zh": "气满 · RB 放渡音",
+        "en": "Qi full · RB for Resounding Cut"
+      },
+      {
+        "id": "artKey",
+        "zh": "气满 · U 放渡音",
+        "en": "Qi full · U for Resounding Cut"
+      },
+      {
+        "id": "crossFirst",
+        "zh": "第一刺 · 让开直尺",
+        "en": "First jab · Leave the straight mark"
+      },
+      {
+        "id": "crossSecond",
+        "zh": "第二刺 · 斜尺交于旧痕",
+        "en": "Second jab · Watch the crossing"
+      },
+      {
+        "id": "surgeMove",
+        "zh": "避开水纹 · 移向静冰",
+        "en": "Leave the ripples · Seek still ice"
+      },
+      {
+        "id": "netFlood",
+        "zh": "缆圈涌水",
+        "en": "Cable ring rising"
+      },
+      {
+        "id": "courtFlood",
+        "zh": "瓷台涌水",
+        "en": "Basin rising"
+      },
+      {
+        "id": "formStamina",
+        "zh": "{name} · 体力 +{n}",
+        "en": "{name} · Stamina +{n}"
+      },
+      {
+        "id": "formPosture",
+        "zh": "{name} · 架势 +{n}",
+        "en": "{name} · Posture +{n}"
+      },
+      {
+        "id": "sheathe",
+        "zh": "收剑归岸",
+        "en": "Sheathe and return"
+      },
+      {
+        "id": "listenShores",
+        "zh": "听岸回应",
+        "en": "Listen to the shores"
+      },
+      {
+        "id": "hearingShore",
+        "zh": "第 {n} 声　{place} · {instrument}",
+        "en": "{n} / {total}   {place} · {instrument}"
+      },
+      {
+        "id": "skipReplies",
+        "zh": "跳过回声，展开归岸诗",
+        "en": "Skip echoes to closing verse"
+      },
+      {
+        "id": "stepKeyboard",
+        "zh": "WASD 或方向键迈步",
+        "en": "Move with WASD or the arrow keys"
+      },
+      {
+        "id": "stepGamepad",
+        "zh": "推动左摇杆迈步",
+        "en": "Move with the left stick"
+      },
+      {
+        "id": "stepTouch",
+        "zh": "推动左下摇杆迈步",
+        "en": "Drag the stick at the lower left"
+      },
+      {
+        "id": "endingCredits",
+        "zh": "卷尾署名",
+        "en": "Credits"
+      },
+      {
+        "id": "lostToMove",
+        "zh": "最后一击 · {name}",
+        "en": "Final blow · {name}"
+      },
+      {
+        "id": "lostToWater",
+        "zh": "最后一道浪 · {name}",
+        "en": "Last wave · {name}"
+      },
+      {
+        "id": "lossGrab",
+        "zh": "双钩合拢时，向侧面闪。",
+        "en": "Dodge sideways as the hooks close."
+      },
+      {
+        "id": "lossWave",
+        "zh": "踏出水纹，再回身接剑。",
+        "en": "Leave the ripple before turning to strike."
+      },
+      {
+        "id": "previousPage",
+        "zh": "上一页",
+        "en": "Previous"
+      },
+      {
+        "id": "nextPage",
+        "zh": "下一页",
+        "en": "Next"
+      }
+    ]
+  },
+  "credits": {
+    "label": "制作署名（创作者可改为自己的名字）",
+    "rows": [
+      {
+        "id": "design",
+        "role": "策划与编写 · Design & programming",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleZh": "策划与编写",
+        "roleEn": "Design & programming",
+        "nameZh": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "art",
+        "role": "按美术槽提示生成图片 · Slot-prompt art",
+        "name": "OpenAI Codex · Egret Wing 工作室",
+        "roleZh": "按美术槽提示生成图片",
+        "roleEn": "Images from art slot prompts",
+        "nameZh": "OpenAI Codex · Egret Wing 工作室",
+        "nameEn": "OpenAI Codex · Egret Wing Studio"
+      },
+      {
+        "id": "engine",
+        "role": "引擎 · 依乐谱和参数合成音乐与音效",
+        "name": "Egret Engine 7 / Egret Wing",
+        "roleZh": "引擎依乐谱和参数合成音乐与音效",
+        "roleEn": "Audio synthesis · scores & parameters",
+        "nameZh": "Egret Engine 7 · Egret Wing",
+        "nameEn": "Egret Engine 7 · Egret Wing"
+      }
+    ]
+  },
+  "touchButtons": {
+    "label": "触屏四键",
+    "rows": [
+      {
+        "id": "light",
+        "text": "duelLight",
+        "x": 899,
+        "y": 441,
+        "r": 39
+      },
+      {
+        "id": "heavy",
+        "text": "duelHeavy",
+        "x": 805,
+        "y": 348,
+        "r": 34
+      },
+      {
+        "id": "dodge",
+        "text": "duelDodge",
+        "x": 805,
+        "y": 480,
+        "r": 34
+      },
+      {
+        "id": "guard",
+        "text": "duelGuard",
+        "x": 710,
+        "y": 441,
+        "r": 34
+      }
+    ]
+  },
+  "floods": {
+    "label": "裂冰水势",
+    "rows": [
+      {
+        "id": "wharf-tide",
+        "width": 1.4,
+        "period": 300,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "wharf-left",
+          "wharf-right"
+        ],
+        "bossId": "pole",
+        "shape": "edge",
+        "offset": 0,
+        "radius": 0,
+        "centers": [],
+        "hintKey": "waveLeft",
+        "rightHintKey": "waveRight"
+      },
+      {
+        "id": "gauge-tide",
+        "width": 1.1,
+        "period": 288,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "gauge-west",
+          "gauge-east"
+        ],
+        "bossId": "heron",
+        "shape": "lineX",
+        "offset": 2.6,
+        "radius": 0,
+        "centers": [],
+        "hintKey": "surgeMove"
+      },
+      {
+        "id": "islet-tide",
+        "width": 1.2,
+        "period": 276,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "cable-ring"
+        ],
+        "bossId": "winch",
+        "shape": "ring",
+        "offset": 0,
+        "radius": 3.5,
+        "centers": [],
+        "hintKey": "netFlood"
+      },
+      {
+        "id": "court-tide",
+        "width": 0,
+        "period": 264,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "cup-nw",
+          "cup-ne",
+          "cup-se",
+          "cup-sw"
+        ],
+        "bossId": "cup",
+        "shape": "corners",
+        "offset": 0,
+        "radius": 1.6,
+        "centers": [
+          [
+            -5.2,
+            -4.8
+          ],
+          [
+            5.2,
+            -4.8
+          ],
+          [
+            5.2,
+            4.8
+          ],
+          [
+            -5.2,
+            4.8
+          ]
+        ],
+        "hintKey": "courtFlood"
+      },
+      {
+        "id": "gallery-tide",
+        "width": 1.8,
+        "period": 252,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "eaves-west",
+          "eaves-east"
+        ],
+        "bossId": "eave",
+        "shape": "edge",
+        "offset": 0,
+        "radius": 0,
+        "centers": [],
+        "hintKey": "waveLeft",
+        "rightHintKey": "waveRight"
+      },
+      {
+        "id": "hall-tide",
+        "width": 1.4,
+        "period": 240,
+        "warning": 48,
+        "active": 24,
+        "damage": 8,
+        "push": 0.5,
+        "safeFrames": 60,
+        "zones": [
+          "bell-spine",
+          "bell-cross"
+        ],
+        "bossId": "bell",
+        "shape": "cross",
+        "offset": 0,
+        "radius": 0,
+        "centers": [],
+        "hintKey": "surgeMove"
+      }
+    ]
+  },
+  "swordForms": {
+    "label": "剑式",
+    "rows": [
+      {
+        "id": "pith",
+        "nameZh": "挑芯",
+        "nameEn": "Reed Pith",
+        "effect": "hitQi",
+        "node": "L2",
+        "value": 3,
+        "descZh": "掬冰命中时多得{value}气。",
+        "descEn": "Scoop Ice gains {value} extra qi on hit.",
+        "bossId": "pole",
+        "art": "form-pith"
+      },
+      {
+        "id": "reed",
+        "nameZh": "回芦",
+        "nameEn": "Returning Reed",
+        "effect": "damage",
+        "node": "riposte",
+        "value": 6,
+        "descZh": "回剑额外造成{value}点伤害。",
+        "descEn": "Ripostes deal {value} additional damage.",
+        "bossId": "pole",
+        "art": "form-reed"
+      },
+      {
+        "id": "nail",
+        "nameZh": "钉脚",
+        "nameEn": "Mooring Nail",
+        "effect": "posture",
+        "node": "LH",
+        "value": 7,
+        "descZh": "顶篙命中多伤{value}点架势。",
+        "descEn": "Lift the Pole deals {value} extra posture.",
+        "bossId": "pole",
+        "art": "form-nail"
+      },
+      {
+        "id": "measure",
+        "nameZh": "量岸",
+        "nameEn": "Measure the Shore",
+        "effect": "range",
+        "node": "LH",
+        "value": 0.6,
+        "descZh": "顶篙多及{value}米。",
+        "descEn": "Lift the Pole reaches {value} m farther.",
+        "bossId": "heron",
+        "art": "form-measure"
+      },
+      {
+        "id": "echo",
+        "nameZh": "折响",
+        "nameEn": "Folded Echo",
+        "effect": "window",
+        "node": "parry",
+        "value": 12,
+        "descZh": "回剑窗口延长{value}帧。",
+        "descEn": "Riposte window lasts {value} frames longer.",
+        "bossId": "heron",
+        "art": "form-echo"
+      },
+      {
+        "id": "mark",
+        "nameZh": "逐刻",
+        "nameEn": "Follow the Marks",
+        "effect": "cost",
+        "node": "L3",
+        "value": -5,
+        "descZh": "过舷少耗{value}体力。",
+        "descEn": "Crosswale costs {value} less stamina.",
+        "bossId": "heron",
+        "art": "form-mark"
+      },
+      {
+        "id": "knot",
+        "nameZh": "解扣",
+        "nameEn": "Loose Knot",
+        "effect": "refund",
+        "node": "LLH",
+        "value": 6,
+        "descZh": "分汊命中返还{value}体力。",
+        "descEn": "Forkwater restores {value} stamina on hit.",
+        "bossId": "winch",
+        "art": "form-knot"
+      },
+      {
+        "id": "tow",
+        "nameZh": "牵梢",
+        "nameEn": "Towline",
+        "effect": "posture",
+        "node": "riposte",
+        "value": 8,
+        "descZh": "回剑命中多伤{value}点架势。",
+        "descEn": "Ripostes deal {value} extra posture.",
+        "bossId": "winch",
+        "art": "form-tow"
+      },
+      {
+        "id": "splice",
+        "nameZh": "续绳",
+        "nameEn": "Splice",
+        "effect": "grace",
+        "node": "L2",
+        "value": 8,
+        "descZh": "掬冰后的续接宽限增加{value}帧。",
+        "descEn": "Scoop Ice keeps its link open {value} frames longer.",
+        "bossId": "winch",
+        "art": "form-splice"
+      },
+      {
+        "id": "shard",
+        "nameZh": "瓷星",
+        "nameEn": "Glaze Star",
+        "effect": "damage",
+        "node": "L3",
+        "value": 4,
+        "descZh": "过舷命中时碎瓷追加{value}点伤害。",
+        "descEn": "A glaze shard adds {value} damage to Crosswale.",
+        "bossId": "cup",
+        "art": "form-shard"
+      },
+      {
+        "id": "glaze",
+        "nameZh": "敛釉",
+        "nameEn": "Gather Glaze",
+        "effect": "refund",
+        "node": "parry",
+        "value": 8,
+        "descZh": "完美弹反时恢复{value}点体力。",
+        "descEn": "Perfect parries restore {value} stamina.",
+        "bossId": "cup",
+        "art": "form-glaze"
+      },
+      {
+        "id": "rim",
+        "nameZh": "沿盏",
+        "nameEn": "Trace the Rim",
+        "effect": "arc",
+        "node": "LH",
+        "value": 35,
+        "descZh": "顶篙的斩弧加宽{value}度。",
+        "descEn": "Lift the Pole gains a {value}° wider arc.",
+        "bossId": "cup",
+        "art": "form-rim"
+      },
+      {
+        "id": "tile",
+        "nameZh": "落瓦",
+        "nameEn": "Falling Tile",
+        "effect": "posture",
+        "node": "LLH",
+        "value": 9,
+        "descZh": "分汊多伤{value}点架势。",
+        "descEn": "Forkwater deals {value} extra posture.",
+        "bossId": "eave",
+        "art": "form-tile"
+      },
+      {
+        "id": "eaves",
+        "nameZh": "借檐",
+        "nameEn": "Borrow the Eaves",
+        "effect": "advance",
+        "node": "riposte",
+        "value": 0.45,
+        "descZh": "回剑前滑{value}米。",
+        "descEn": "Step {value} m forward on a riposte.",
+        "bossId": "eave",
+        "art": "form-eaves"
+      },
+      {
+        "id": "rain",
+        "nameZh": "夹雨",
+        "nameEn": "Caught Rain",
+        "effect": "recovery",
+        "node": "L2",
+        "value": -4,
+        "descZh": "掬冰收招缩短{value}帧。",
+        "descEn": "Scoop Ice recovers {value} frames sooner.",
+        "bossId": "eave",
+        "art": "form-rain"
+      },
+      {
+        "id": "ring",
+        "nameZh": "余音",
+        "nameEn": "Lingering Note",
+        "effect": "damage",
+        "node": "L3",
+        "value": 8,
+        "descZh": "过舷末击多造成{value}点伤害。",
+        "descEn": "Crosswale deals {value} extra damage.",
+        "bossId": "bell",
+        "echoPitch": 1,
+        "art": "form-ring"
+      },
+      {
+        "id": "mouth",
+        "nameZh": "开腔",
+        "nameEn": "Open Resonance",
+        "effect": "gainQi",
+        "node": "parry",
+        "value": 9,
+        "descZh": "完美弹反多得{value}气。",
+        "descEn": "Perfect parries gain {value} extra qi.",
+        "bossId": "bell",
+        "echoPitch": 0.86,
+        "art": "form-mouth"
+      },
+      {
+        "id": "gunwale",
+        "nameZh": "回舷",
+        "nameEn": "Return to Gunwale",
+        "effect": "recovery",
+        "node": "LH",
+        "value": -7,
+        "descZh": "顶篙收招缩短{value}帧。",
+        "descEn": "Lift the Pole recovers {value} frames sooner.",
+        "bossId": "bell",
+        "echoPitch": 1.16,
+        "art": "form-gunwale"
+      }
+    ]
+  },
+  "choicePositions": {
+    "label": "剑谱三折",
+    "rows": [
+      {
+        "id": "left",
+        "index": 0,
+        "x": 192
+      },
+      {
+        "id": "middle",
+        "index": 1,
+        "x": 480
+      },
+      {
+        "id": "right",
+        "index": 2,
+        "x": 768
+      }
+    ]
+  },
+  "soundCues": {
+    "label": "????",
+    "rows": [
+      {
+        "id": "tap",
+        "recipe": {
+          "wave": "triangle",
+          "from": 525,
+          "to": 285,
+          "seconds": 0.07,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "step",
+        "recipe": {
+          "wave": "noise",
+          "from": 530,
+          "to": 195,
+          "seconds": 0.045,
+          "volume": 0.31
+        }
+      },
+      {
+        "id": "light",
+        "recipe": {
+          "wave": "noise",
+          "from": 1250,
+          "to": 315,
+          "seconds": 0.1,
+          "volume": 0.31
+        }
+      },
+      {
+        "id": "heavy",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 700,
+            "to": 120,
+            "seconds": 0.17,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 185,
+            "to": 90,
+            "seconds": 0.1,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "slip",
+        "recipe": {
+          "wave": "noise",
+          "from": 850,
+          "to": 260,
+          "seconds": 0.14,
+          "volume": 0.31
+        }
+      },
+      {
+        "id": "guard",
+        "recipe": {
+          "wave": "sine",
+          "from": 650,
+          "to": 480,
+          "seconds": 0.085,
+          "volume": 0.43
+        }
+      },
+      {
+        "id": "block",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 302,
+            "to": 140,
+            "seconds": 0.09,
+            "volume": 0.46,
+            "noise": 0.18
+          },
+          {
+            "wave": "sine",
+            "from": 875,
+            "to": 540,
+            "seconds": 0.11,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "stumble",
+        "recipe": {
+          "wave": "triangle",
+          "from": 182,
+          "to": 62,
+          "seconds": 0.18,
+          "volume": 0.46,
+          "noise": 0.55
+        }
+      },
+      {
+        "id": "hit",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 330,
+            "to": 102,
+            "seconds": 0.09,
+            "volume": 0.46,
+            "noise": 0.35
+          },
+          {
+            "wave": "sine",
+            "from": 920,
+            "to": 510,
+            "seconds": 0.08,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "hurt",
+        "recipe": {
+          "wave": "triangle",
+          "from": 180,
+          "to": 58,
+          "seconds": 0.18,
+          "volume": 0.46,
+          "noise": 0.46
+        }
+      },
+      {
+        "id": "sweep",
+        "recipe": {
+          "wave": "triangle",
+          "from": 355,
+          "to": 184,
+          "seconds": 0.2,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "thrust",
+        "recipe": {
+          "wave": "triangle",
+          "from": 525,
+          "to": 385,
+          "seconds": 0.12,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "paddle",
+        "recipe": {
+          "wave": "noise",
+          "from": 690,
+          "to": 185,
+          "seconds": 0.14,
+          "volume": 0.31
+        }
+      },
+      {
+        "id": "deny",
+        "recipe": {
+          "wave": "triangle",
+          "from": 145,
+          "to": 100,
+          "seconds": 0.09,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "leap",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 190,
+            "to": 76,
+            "seconds": 0.17,
+            "volume": 0.46,
+            "noise": 0.35
+          },
+          {
+            "wave": "noise",
+            "from": 620,
+            "to": 980,
+            "seconds": 0.16,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "charge",
+        "recipe": {
+          "wave": "triangle",
+          "from": 225,
+          "to": 124,
+          "seconds": 0.13,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "shot",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 410,
+            "to": 620,
+            "seconds": 0.12,
+            "volume": 0.43
+          },
+          {
+            "wave": "noise",
+            "from": 1820,
+            "to": 1000,
+            "seconds": 0.08,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "grab",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 370,
+            "to": 142,
+            "seconds": 0.065,
+            "volume": 0.46,
+            "noise": 0.18
+          },
+          {
+            "wave": "triangle",
+            "from": 474,
+            "to": 178,
+            "seconds": 0.08,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "parry",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1640,
+            "to": 1410,
+            "seconds": 0.16,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 1285,
+            "to": 1110,
+            "seconds": 0.4,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "fracture",
+        "recipe": {
+          "wave": "noise",
+          "from": 2270,
+          "to": 145,
+          "seconds": 0.27,
+          "volume": 0.31
+        }
+      },
+      {
+        "id": "collapse",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 143,
+            "to": 42,
+            "seconds": 0.58,
+            "volume": 0.46,
+            "noise": 0.63
+          },
+          {
+            "wave": "noise",
+            "from": 890,
+            "to": 98,
+            "seconds": 0.78,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "rise",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 185,
+            "to": 1150,
+            "seconds": 0.45,
+            "volume": 0.31
+          },
+          {
+            "wave": "sine",
+            "from": 420,
+            "to": 570,
+            "seconds": 0.24,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "surge",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 136,
+            "to": 510,
+            "seconds": 0.35,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 120,
+            "to": 67,
+            "seconds": 0.21,
+            "volume": 0.46,
+            "noise": 0.42
+          }
+        ]
+      },
+      {
+        "id": "crest",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1120,
+            "to": 195,
+            "seconds": 0.31,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 245,
+            "to": 91,
+            "seconds": 0.13,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "signature",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 520,
+            "to": 265,
+            "seconds": 0.13,
+            "volume": 0.46,
+            "noise": 0.18
+          },
+          {
+            "wave": "sine",
+            "from": 690,
+            "to": 580,
+            "seconds": 0.1,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "ruler",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1490,
+            "to": 1020,
+            "seconds": 0.13,
+            "volume": 0.43
+          },
+          {
+            "wave": "noise",
+            "from": 1070,
+            "to": 290,
+            "seconds": 0.08,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "netTight",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 252,
+            "to": 112,
+            "seconds": 0.17,
+            "volume": 0.46,
+            "noise": 0.5
+          },
+          {
+            "wave": "noise",
+            "from": 730,
+            "to": 216,
+            "seconds": 0.2,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "netSweep",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 540,
+            "to": 120,
+            "seconds": 0.25,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 178,
+            "to": 89,
+            "seconds": 0.12,
+            "volume": 0.46,
+            "noise": 0.38
+          }
+        ]
+      },
+      {
+        "id": "porcelain",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1830,
+            "to": 1754,
+            "seconds": 0.24,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 2370,
+            "to": 2280,
+            "seconds": 0.32,
+            "volume": 0.43
+          },
+          {
+            "wave": "triangle",
+            "from": 484,
+            "to": 216,
+            "seconds": 0.05,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "riposte",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1520,
+            "to": 370,
+            "seconds": 0.105,
+            "volume": 0.31
+          },
+          {
+            "wave": "sine",
+            "from": 980,
+            "to": 730,
+            "seconds": 0.11,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "poise",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 284,
+            "to": 84,
+            "seconds": 0.14,
+            "volume": 0.46,
+            "noise": 0.55
+          },
+          {
+            "wave": "noise",
+            "from": 440,
+            "to": 125,
+            "seconds": 0.19,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "stand",
+        "recipe": {
+          "wave": "triangle",
+          "from": 165,
+          "to": 276,
+          "seconds": 0.18,
+          "volume": 0.46,
+          "noise": 0.18
+        }
+      },
+      {
+        "id": "shore",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 420,
+            "to": 350,
+            "seconds": 0.16,
+            "volume": 0.46,
+            "noise": 0.18
+          },
+          {
+            "wave": "sine",
+            "from": 625,
+            "to": 610,
+            "seconds": 0.34,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "fall",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 152,
+            "to": 55,
+            "seconds": 0.24,
+            "volume": 0.46,
+            "noise": 0.5
+          },
+          {
+            "wave": "sine",
+            "from": 116,
+            "to": 78,
+            "seconds": 0.42,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "echo-pole",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 334,
+            "to": 133,
+            "seconds": 0.095,
+            "volume": 0.46,
+            "noise": 0.34
+          },
+          {
+            "wave": "triangle",
+            "from": 156,
+            "to": 87,
+            "seconds": 0.13,
+            "volume": 0.46,
+            "noise": 0.22
+          }
+        ]
+      },
+      {
+        "id": "echo-heron",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1320,
+            "to": 1290,
+            "seconds": 0.085,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 985,
+            "to": 973,
+            "seconds": 0.22,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "echo-winch",
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 235,
+            "to": 106,
+            "seconds": 0.07,
+            "volume": 0.46,
+            "noise": 0.5
+          },
+          {
+            "wave": "triangle",
+            "from": 192,
+            "to": 94,
+            "seconds": 0.08,
+            "volume": 0.46,
+            "noise": 0.47
+          },
+          {
+            "wave": "triangle",
+            "from": 146,
+            "to": 64,
+            "seconds": 0.16,
+            "volume": 0.46,
+            "noise": 0.56
+          }
+        ]
+      },
+      {
+        "id": "echo-cup",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1710,
+            "to": 1688,
+            "seconds": 0.24,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 2240,
+            "to": 2218,
+            "seconds": 0.32,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "echo-eave",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 980,
+            "to": 420,
+            "seconds": 0.055,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 620,
+            "to": 267,
+            "seconds": 0.105,
+            "volume": 0.46,
+            "noise": 0.36
+          },
+          {
+            "wave": "triangle",
+            "from": 404,
+            "to": 276,
+            "seconds": 0.09,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "echo-bell",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 394,
+            "to": 379,
+            "seconds": 0.2,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 198,
+            "to": 193,
+            "seconds": 1.15,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "save",
+        "recipe": {
+          "wave": "sine",
+          "from": 520,
+          "to": 660,
+          "seconds": 0.1,
+          "volume": 0.43
+        }
+      },
+      {
+        "id": "execute",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1920,
+            "to": 93,
+            "seconds": 0.21,
+            "volume": 0.31
+          },
+          {
+            "wave": "triangle",
+            "from": 131,
+            "to": 47,
+            "seconds": 0.26,
+            "volume": 0.46,
+            "noise": 0.18
+          }
+        ]
+      },
+      {
+        "id": "snow",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 1425,
+            "to": 1260,
+            "seconds": 0.15,
+            "volume": 0.43
+          },
+          {
+            "wave": "noise",
+            "from": 605,
+            "to": 190,
+            "seconds": 0.24,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "art",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 280,
+            "to": 950,
+            "seconds": 0.19,
+            "volume": 0.43
+          },
+          {
+            "wave": "noise",
+            "from": 1750,
+            "to": 110,
+            "seconds": 0.27,
+            "volume": 0.31
+          }
+        ]
+      },
+      {
+        "id": "full",
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 510,
+            "to": 665,
+            "seconds": 0.13,
+            "volume": 0.43
+          },
+          {
+            "wave": "sine",
+            "from": 665,
+            "to": 890,
+            "seconds": 0.18,
+            "volume": 0.43
+          }
+        ]
+      },
+      {
+        "id": "learn",
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 550,
+            "to": 235,
+            "seconds": 0.12,
+            "volume": 0.31
+          },
+          {
+            "wave": "sine",
+            "from": 660,
+            "to": 828,
+            "seconds": 0.26,
+            "volume": 0.43
+          }
+        ]
+      }
+    ]
+  },
+  "music": {
+    "label": "场景配乐",
+    "rows": [
+      {
+        "id": "theme-bgm",
+        "mood": "calm",
+        "seed": 317,
+        "tempo": 66,
+        "bars": 4,
+        "intensity": 0.27
+      },
+      {
+        "id": "duel-bgm",
+        "mood": "battle",
+        "seed": 317,
+        "tempo": 96,
+        "bars": 4,
+        "intensity": 0.55
+      },
+      {
+        "id": "flood-bgm",
+        "mood": "battle",
+        "seed": 701,
+        "tempo": 109,
+        "bars": 4,
+        "intensity": 0.64
+      },
+      {
+        "id": "fall-bgm",
+        "mood": "mystery",
+        "seed": 317,
+        "tempo": 52,
+        "bars": 4,
+        "intensity": 0.27
+      },
+      {
+        "id": "return-bgm",
+        "mood": "triumph",
+        "seed": 317,
+        "tempo": 77,
+        "bars": 4,
+        "intensity": 0.27
+      }
+    ]
+  },
+  "rewards": {
+    "label": "还声剑谱",
+    "rows": [
+      {
+        "id": "score-pole",
+        "bossId": "pole",
+        "echoSound": "echo-pole",
+        "instrumentZh": "木桨",
+        "instrumentEn": "Wooden oar"
+      },
+      {
+        "id": "score-heron",
+        "bossId": "heron",
+        "echoSound": "echo-heron",
+        "instrumentZh": "水尺",
+        "instrumentEn": "Water gauge"
+      },
+      {
+        "id": "score-winch",
+        "bossId": "winch",
+        "echoSound": "echo-winch",
+        "instrumentZh": "缆轴",
+        "instrumentEn": "Cable drum"
+      },
+      {
+        "id": "score-cup",
+        "bossId": "cup",
+        "echoSound": "echo-cup",
+        "instrumentZh": "瓷盏",
+        "instrumentEn": "Porcelain cup"
+      },
+      {
+        "id": "score-eave",
+        "bossId": "eave",
+        "echoSound": "echo-eave",
+        "instrumentZh": "檐瓦",
+        "instrumentEn": "Roof tile"
+      },
+      {
+        "id": "score-bell",
+        "bossId": "bell",
+        "echoSound": "echo-bell",
+        "instrumentZh": "铜钟",
+        "instrumentEn": "Bronze bell"
+      }
+    ]
+  },
+  "inputFeel": {
+    "label": "摇杆、手势与锁敌镜头",
+    "rows": [
+      {
+        "id": "duel",
+        "stickRadius": 39,
+        "stickDeadzone": 0.1,
+        "swipeDistance": 28,
+        "assistFrames": 10,
+        "dragYaw": 0.26,
+        "dragPitch": 0.2,
+        "padYaw": 105,
+        "padPitch": 58,
+        "maxYaw": 65,
+        "minPitch": 12,
+        "maxPitch": 34,
+        "restPitch": 22,
+        "returnDelay": 0.8,
+        "returnSpeed": 90
+      }
+    ]
+  }
+}
