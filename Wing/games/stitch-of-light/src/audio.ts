@@ -1,0 +1,146 @@
+import type { AudioSound, BrowserAudio, MusicOptions, PlayGame } from '@egret/2d';
+import { createBrowserAudio } from '@egret/engine/web/audio';
+import type { WingContext } from '@egret/wing/runtime';
+import { rows } from './content.ts';
+
+interface Song { id: string; slot: string; play: MusicOptions; intensity: number }
+interface Cue { id: string; recipe: Parameters<PlayGame['sfx']['define']>[1] }
+import { callLine as speakLine, checkVoiceVolume, cutLine } from './voice.ts';
+interface Pit {
+  wing: WingContext;
+  songs: Map<string, Song>;
+  device?: BrowserAudio;
+  sounds: Map<string, Promise<AudioSound>>;
+  requested: string;
+  line: number;
+  dispose(): void;
+}
+const pits = new WeakMap<PlayGame, Pit>();
+const voicePits = new WeakMap<WingContext,Pit>();
+
+function bundledUrl(url: string | null, file: string): string {
+  if (url) return url;
+  if (/^(blob|data):/.test(import.meta.url)) return new URL('assets/'+file,document.baseURI).href;
+  const module = new URL(import.meta.url);
+  return new URL((module.pathname.includes('/src/')?'../':'./')+'assets/'+file,module).href;
+}
+
+function loadSound(pit: Pit, url: string) {
+  let sound = pit.sounds.get(url);
+  if (!sound) {
+    sound = fetch(url).then(async response => {
+      if (!response.ok) throw Error('Audio unavailable: '+response.status);
+      return pit.device!.mixer.decode(await response.arrayBuffer());
+    }).catch(error => { pit.sounds.delete(url); throw error; });
+    pit.sounds.set(url,sound);
+  }
+  return sound;
+}
+
+export function callLine(wing: WingContext, slot: string) {
+  const pit = voicePits.get(wing);
+  if (!pit?.device) return speakLine(wing,slot);
+  const generation = ++pit.line, mixer = pit.device.mixer;
+  mixer.stopAll({bus:'voice'});
+  return speakLine(wing,slot,(id,file) => {
+    void loadSound(pit,bundledUrl(wing.asset('call-' + id.slice(5)),file)).then(sound => {
+      if (generation === pit.line && wing.settings.values.voice && !wing.pause.paused) mixer.play(sound,{bus:'voice'});
+    }).catch(() => { if (generation===pit.line && wing.settings.values.voice) wing.say('call-' + id.slice(5)); });
+  });
+}
+/** The caption hangs from the top rail, below the stage HUD and clear of the touch controls. */
+export function entranceCaption(game: PlayGame, words: string) {
+  const panel = game.sprite(undefined, game.ui);
+  const glyphUnits = [...words].reduce((sum,c) => sum + (/[^\x00-\x7f]/.test(c) && c !== '’' ? 1 : .55),0);
+  const width = Math.min(game.safe.width-24,Math.ceil(21*glyphUnits)+28);
+  panel.graphics.beginFill(0x39272b,.94).drawRoundRect(-width/2,-17,width,34,6,6).endFill();
+  panel.x=game.safe.x+game.safe.width/2;
+  panel.y=Math.max(0,game.safe.y)+117;
+  game.text(words,{x:0,y:0,align:'center',baseline:'middle',size:21,color:0xffeed7,layer:panel});
+  game.after(2.15,()=>game.remove(panel));
+  return panel;
+}
+
+/** Only accelerated previews group recurring Foley. Soloistic cues keep their own timing. */
+export function stageSounds(game: PlayGame, accelerated: () => boolean) {
+  const last = new Map<string, number>();
+  const gaps: Record<string, number> = { step: 190, warning: 280, light: 110, heavy: 130, hit: 100,
+    'finish-hit': 100, shred: 140, land: 130, jump: 130, 'air-jump': 130, hurt: 150, block: 140 };
+  let foot = 0;
+  return (id: string) => {
+    const now = performance.now();
+    if (accelerated() && now - (last.get(id) ?? -Infinity) < (gaps[id] ?? 0)) return;
+    last.set(id, now);
+    game.sfx.play(id, id === 'step' ? { pitch: (++foot % 2 ? 1 : .86) } : undefined);
+  };
+}
+
+export function setupAudio(game: PlayGame, wing: WingContext): void {
+  for (const effect of rows<Cue>(wing, 'sounds')) game.sfx.define(effect.id, effect.recipe);
+  pits.get(game)?.dispose();
+  const pit: Pit = { wing, songs: new Map(rows<Song>(wing,'music').map(s => [s.id,s])),
+    sounds: new Map(), requested: '', line:0, dispose() {} };
+  pits.set(game, pit);
+  voicePits.set(wing,pit);
+  // Long-lived, scope-owned Egret mixer. Decoded loops share the engine's gesture unlock,
+  // hidden-page suspension and music bus; a scene change crossfades without a new context.
+  try { pit.device = createBrowserAudio({ buses: ['music','voice'], limiter: true }); } catch { /* An audio-less host can show captions. */ }
+  const mixer = pit.device?.mixer;
+  mixer?.bus('music').setVolume(wing.settings.values.music);
+  mixer?.bus('voice').setVolume(wing.settings.values.voice);
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices();
+  const unlisten = wing.settings.onChange((settings, change) => {
+    mixer?.bus('music').setVolume(settings.music);
+    mixer?.bus('voice').setVolume(settings.voice);
+    if(change.languageChanged || !settings.voice) { ++pit.line; mixer?.stopAll({bus:'voice'}); }
+    checkVoiceVolume(settings.voice, change.languageChanged);
+  });
+  let paused = false;
+  // The play loop itself sleeps while paused, so listen on the wall clock.
+  const timer = setInterval(() => {
+    const held = game.paused || wing.pause.paused;
+    if (held !== paused) {
+      paused = held;
+      if (held) mixer?.suspend('stage'); else mixer?.resume('stage');
+    }
+    if (held || (typeof document !== 'undefined' && document.hidden)) cutLine();
+  }, 80);
+  let disposed = false;
+  pit.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    clearInterval(timer); unlisten(); cutLine();
+    ++pit.line; pit.requested = ''; pit.device?.dispose(); pit.sounds.clear();
+    if (voicePits.get(wing)===pit) voicePits.delete(wing);
+    if (pits.get(game) === pit) pits.delete(game);
+  };
+  game.scope.use({ dispose: pit.dispose });
+}
+
+export function music(game: PlayGame, id: string): void {
+  const pit = pits.get(game), song = pit?.songs.get(id);
+  if (!pit || !song) return;
+  const mixer = pit.device?.mixer;
+  if (pit.wing.asset('theme-bgm')) {
+    pit.requested = '';
+    mixer?.stopMusic();
+    return;
+  }
+  if (pit.requested === id) return;
+  pit.requested = id;
+  const url = bundledUrl(pit.wing.asset('score-' + song.slot.slice(6)),song.slot+'.wav');
+  const fallback = () => {
+    if (pit.requested !== id) return;
+    mixer?.stopMusic({ fade: .12 });
+    game.music.intensity = song.intensity;
+    void game.music.play(song.play).catch(() => {});
+  };
+  if (!mixer || !url) { fallback(); return; }
+  const decoded = loadSound(pit,url);
+  void decoded.then(sound => {
+    if (pit.requested !== id) return;
+    game.music.stop(.1);
+    // Second form starts with a composed empty beat. Cut the first drum on that beat.
+    mixer.playMusic(sound, { volume: .84, fade: id === 'boss-second' ? 0 : .20 });
+  }).catch(() => { pit.sounds.delete(url); fallback(); });
+}

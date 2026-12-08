@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadTestTables } from './catalog.ts';
+import { data } from '../src/data.ts';
+import { beginRun, preview, scoreCards, toggleCard, moveCard, moveSeal, submitSelected } from '../src/rules.ts';
+import { state } from '../src/state.ts';
+
+const opening = ['spring2','summer3','autumn4'];
+loadTestTables();
+
+test('the public catalog matches the four living seasons, eight-card hand and five poem positions', () => {
+  assert.equal(data.cards.length, 48);
+  for (const season of data.seasons) {
+    const cards = data.cards.filter(card => card.season === season.id);
+    assert.deepEqual(cards.map(c => c.rank), Array.from({length:12}, (_,i) => i+1));
+    assert.ok(cards.every(c => c.zh.length === 1 && c.en));
+  }
+  assert.equal(data.playSlots.length, 5);
+  assert.equal(data.patterns.length, 12);
+  assert.equal(data.seals.length, 30);
+});
+
+test('every opened pattern has a real hand, fixed base and multiplier, and one winning interpretation', () => {
+  for (const [ids, id, base, mul, total] of [
+    [['spring1'],'p01',6,1,7],
+    [['spring7','summer7'],'p02',10,2,48],
+    [['autumn1','autumn12'],'p03',14,2,54],
+    [opening,'p04',16,2,50],
+    [['spring5','summer5','autumn5'],'p06',26,4,164]
+  ] as const) {
+    const bill = scoreCards(ids, []);
+    assert.ok(bill);
+    assert.deepEqual([bill.patternId,bill.initialBase,bill.initialMultiplier,bill.total], [id,base,mul,total]);
+  }
+  for (const ids of [['spring5','summer5','autumn6'], ['spring1','summer12'], ['autumn1','autumn11'], ['spring11','spring12','summer1'], [...opening].reverse()]) {
+    assert.equal(scoreCards(ids, [])?.patternId,'p01');
+  }
+  assert.equal(scoreCards(['spring1','spring1'], []),null);
+  assert.equal(scoreCards(['spring13'], []),null);
+  assert.equal(scoreCards([], []),null);
+  assert.equal(scoreCards(data.cards.slice(0,6).map(c=>c.id), []),null);
+});
+
+test('seal order reads the prior multiplier, resulting in 200 or 150 on the same three cards', () => {
+  beginRun(4);
+  for (const id of [...opening].reverse()) assert.ok(toggleCard(id));
+  const original = preview()!;
+  assert.deepEqual(original.cardIds,opening);
+  assert.deepEqual(original.steps.map(step=>step.subtotal),[36,42,50,100,200]);
+  assert.deepEqual(original.steps.map(step=>step.cardId || step.sealId),[...opening,'s01','s02']);
+  assert.equal(state.score,0);
+  assert.ok(moveSeal('s02',0));
+  const reversed = preview()!;
+  assert.deepEqual(reversed.steps.map(step=>step.multiplier),[2,2,2,4,6]);
+  assert.equal(reversed.total,150);
+  assert.ok(moveCard('autumn4',0));
+  assert.equal(preview()!.patternId,'p01');
+  assert.ok(moveCard('autumn4',2));
+  assert.deepEqual(submitSelected(), reversed);
+  assert.equal(state.lastHandScore,150);
+  assert.equal(state.outcome,'playing');
+});
+
+
+test('editing only the poem base in tables changes both the preview and the committed score', () => {
+  try {
+    loadTestTables(tables => {
+      const form = tables.patterns.rows.find(row => row.id === 'p04')!;
+      form.base = 21;
+    });
+    beginRun(1);
+    opening.forEach(toggleCard);
+    assert.equal(preview()?.total, 240);
+    assert.equal(submitSelected()?.total, 240);
+  } finally {
+    loadTestTables();
+  }
+});
+
+test('missing required rows identify the table and leave the last complete catalog usable', () => {
+  const loadedCards = data.cards;
+  assert.throws(() => loadTestTables(tables => { tables.encounters.rows = []; }), /tables\.json.*encounters/);
+  assert.equal(data.cards, loadedCards);
+  assert.equal(scoreCards(opening, [])?.total, 50);
+});
+
+test('broken references identify the table, one-based row and field before replacing the catalog', () => {
+  const previous = data.encounters;
+  for (const [table, field, value] of [
+    ['encounters','stageId','missing'], ['stages','hostId','missing'], ['stages','verseId','missing'],
+    ['seals','priceId','missing'], ['edits','priceId','missing'], ['books','priceId','missing'],
+    ['books','patternId','missing'], ['openingStalls','encounterId','missing'], ['openingStalls','editId','missing'],
+    ['openingStalls','bookId','missing'], ['openingStalls','sealIds',['s01','missing']],
+    ['patterns','exampleIds',['missing']], ['runRules','openingCards','spring2'], ['runRules','startingSeals',['missing']]
+  ] as const) {
+    const index = table === 'runRules' ? 0 : 1;
+    assert.throws(() => loadTestTables(tables => { tables[table].rows[index][field] = value; }),
+      new RegExp(table + ' 第 ' + (index + 1) + ' 行.*' + field));
+    assert.equal(data.encounters, previous);
+  }
+});

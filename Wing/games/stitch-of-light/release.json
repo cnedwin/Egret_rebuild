@@ -1,0 +1,42 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "一灯缀夜",
+    "en": "A Stitch of Light"
+  },
+  "summary": {
+    "zh": "借两跳登檐，唤三影合剪，在九场皮影戏里把天光缝回拾缝城。",
+    "en": "Leap between silk rooftops, call three puppets into a single strike and stitch the dawn back together."
+  },
+  "description": {
+    "zh": "拾缝城的天幕裂了。穗针提起一根绣线，墨砧扛来一方重印，弦苇听见檐上的风。从亮布前选一位领演，穿过纸巷、染楼和天台，在每场尽头挑起幕穗。\n\n借线二跳跨过断梁，踩梭台穿井，在风牙亮起时收袖闪身。轻重招交替能打出三段连击；灯能蓄满，另外两位侠客会跃入幕中，三道剪影在同一处合拢。三名首领各藏四招，打到半血，油灯一偏，台上影子伸长，偶身便翻出另一面。\n\n九处暗帘各藏一枚灯芯，加上明路的十八枚，全剧共可拾齐二十七枚。每场按用时、受伤与拾芯盖星，达标自动穿上被动天赋。灯签记住中场进度，幕表留住最佳星印；挑过补天台的最后一穗，还可以换角回来补星。\n\n支持横屏触控、键盘和手柄，可切换中英文、调节音量或开启「减少动态效果」，用定格三影和静止长影辨认合击与换形。六句声口随领演和合击显示字幕。",
+    "en": "The sky above the City of Seams has torn. Tassel Needle brings a length of thread, Ink Anvil shoulders a carved seal, and String Reed listens for the wind. Choose a lead puppet and carry the show through Paper Alley, the Dye Loft and the rooftops. Lift the tassel at the end of each scene.\n\nPull a second thread to jump again, ride a weaving shuttle across a gap, and slip past the teeth of a wind gate. Alternate light and heavy strikes for a three-hit combo. Fill the lamp and the other two puppets leap in for a joint cut. Each of the three bosses has four moves. At half health the lamp swings, the shadows stretch and a second form unfolds.\n\nTwo wicks lie on each main path. A third waits behind a hidden curtain. Your time, damage taken and wicks collected determine each scene’s stars. Earn up to 27 stars to unlock six passive talents. A midstage lamp saves your place. Return to the playbill after the finale to change leads, find a missed wick or improve a score.\n\nPlay in landscape with touch, keyboard or a controller. Choose Chinese or English, adjust the mix and choose reduced motion to see the trio as still silhouettes and the lamp’s swing as a long, steady shadow. All six entrance and trio calls have captions."
+  },
+  "keywords": {
+    "zh": [
+      "皮影戏",
+      "横版动作",
+      "二段跳",
+      "三侠合击",
+      "首领换形",
+      "隐藏路线"
+    ],
+    "en": [
+      "shadow puppetry",
+      "action platformer",
+      "double jump",
+      "trio attacks",
+      "two-form bosses",
+      "secret routes"
+    ]
+  },
+  "artwork": {
+    "icon": "assets/icon.png",
+    "feature": "assets/store-keyart.png",
+    "screenshots": [
+      "store/cast.png",
+      "store/trio.png",
+      "store/lamplit-gate.png"
+    ]
+  }
+}

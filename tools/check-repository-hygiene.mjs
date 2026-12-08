@@ -102,8 +102,22 @@ function limits(value) {
   return result;
 }
 
-/** Validate complete cat-file framing instead of decoding arbitrary blob payloads. */
+/**
+ * How many blobs one `git cat-file --batch` reads. The committed bytes outgrew one read: 329 MB with three new Wing
+ * templates, past the 256 MiB a read may return.
+ */
+const blobBatch = 64;
+
+/** Read every entry's blob, a batch at a time, each batch validated as one cat-file response. */
 function readBlobs(git, root, entries) {
+  const blobs = [];
+  for (let at = 0; at < entries.length; at += blobBatch)
+    blobs.push(...readBlobBatch(git, root, entries.slice(at, at + blobBatch)));
+  return blobs;
+}
+
+/** Validate complete cat-file framing instead of decoding arbitrary blob payloads. */
+function readBlobBatch(git, root, entries) {
   if (!entries.length) return [];
   const result = spawnSync(git, ['cat-file', '--batch'], {
     cwd: root,

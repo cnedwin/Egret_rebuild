@@ -1,0 +1,1103 @@
+{
+  "slots": [
+    {
+      "id": "title-stage",
+      "label": "借灯台口",
+      "kind": "sprite2d",
+      "prompt": "An exquisite antique Chinese paper-cut shadow theatre proscenium, 16:9 1920x1080 WIDE landscape empty stage for character selection. Adapt craft and palette of reference. Rich deep OXBLOOD carved upper scalloped valance with tiny gold thread and narrow dark burgundy side curtains; fine 2% framing around edges. A large empty golden vellum linen backlit screen occupying center-right x 36% through 92%, gently brighter at about x=66%, subtle mountains and eaves only in its bottom fifth, dawn mists. Left third is deep burgundy shadowed panel with barely visible low contrast floral engraving to allow text overlay; no text or placeholders. Narrow richly carved cherrywood stage footlights along bottom of cloth, realistic tactile paper fibres and paper-cut details. No people or figures, no UI. Museum-quality theatrical still.",
+      "url": "/games-live/stitch-of-light/assets/title-stage.png",
+      "file": "assets/title-stage.png"
+    },
+    {
+      "id": "stage-back",
+      "label": "晾签巷灯幕",
+      "kind": "sprite2d",
+      "prompt": "A full-bleed 16:9 horizontal level background panorama. Realistic antique Chinese shadow theatre set as in reference. Behind a lantern-lit warm muted cream linen screen the silhouettes of handmade paper-cut roofs of a Chinese paper-drying alley, slanted bamboo poles with little drying slips, dark oxblood paper arch along outer edges, layered atmospheric rust ochre to distant slate teal rooflines, high amber sky and pale central lamp glow. Just scenery, no text, people, platforms, UI, floor, characters. Sky/quiet linen occupies central 55 percent for readable combat. Distinctive Chinese fretwork and paper grain; distant scenery is muted.",
+      "url": "/games-live/stitch-of-light/assets/stage-back.png",
+      "file": "assets/stage-back.png"
+    },
+    {
+      "id": "hero-needle",
+      "label": "穗针",
+      "kind": "sprite2d",
+      "prompt": "Single whole body RIGHT-FACING side-profile Chinese leather shadow puppet sprite, cropped close to entire figure with 5% blank margin only, absolutely transparent canvas. Side scroller puppet, intricate cutouts, brass rivet joints, black ink outline, artisan silhouette, feet on same baseline, no ground or backdrop, no UI, no writing or long control rods. Use reference for palette, character and craft. Only the left embroiderer from reference, graceful red/ochre flower pierced long coat, ornate dark bun with 2 gilt hairsticks, slender large golden sewing needle extending forward and loop of golden thread. Clear head-to-toe, dynamic relaxed combat stance.",
+      "url": "/games-live/stitch-of-light/assets/hero-needle.png",
+      "file": "assets/hero-needle.png"
+    },
+    {
+      "id": "hero-anvil",
+      "label": "墨砧",
+      "kind": "sprite2d",
+      "prompt": "Single whole body RIGHT-FACING side-profile Chinese leather shadow puppet sprite, cropped close to entire figure with 5% blank margin only, absolutely transparent canvas. Side scroller puppet, intricate cutouts, brass rivet joints, black ink outline, artisan silhouette, feet on same baseline, no ground or backdrop, no UI, no writing or long control rods. Use reference for palette, character and craft. Only the broad-shouldered indigo artisan, square cream face and indigo kerchief, stout legs braced apart, richly pierced lapis short coat with gold plum-blossom carving; holds hefty square printing block at hip ready to strike.",
+      "url": "/games-live/stitch-of-light/assets/hero-anvil.png",
+      "file": "assets/hero-anvil.png"
+    },
+    {
+      "id": "hero-reed",
+      "label": "弦苇",
+      "kind": "sprite2d",
+      "prompt": "Single whole body RIGHT-FACING side-profile Chinese leather shadow puppet sprite, cropped close to entire figure with 5% blank margin only, absolutely transparent canvas. Side scroller puppet, intricate cutouts, brass rivet joints, black ink outline, artisan silhouette, feet on same baseline, no ground or backdrop, no UI, no writing or long control rods. Use reference for palette, character and craft. Only the slim young dancer, dynamic angular side-profile, cutout ochre-gold reed-leaf short tunic, reed ribbons trailing left, long-legged balanced upright stance looking right and both feet visible, holding a narrow curved reed strip.",
+      "url": "/games-live/stitch-of-light/assets/hero-reed.png",
+      "file": "assets/hero-reed.png"
+    },
+    {
+      "id": "foe-peg",
+      "label": "戳签卒",
+      "kind": "sprite2d",
+      "prompt": "Single whole body RIGHT-FACING side-profile Chinese leather shadow puppet sprite, cropped close to entire figure with 5% blank margin only, absolutely transparent canvas. Side scroller puppet, intricate cutouts, brass rivet joints, black ink outline, artisan silhouette, feet on same baseline, no ground or backdrop, no UI, no writing or long control rods. Use reference for palette, character and craft. A small villain soldier puppet, oxblood and charcoal cutout jerkin, tooth-edged brown paper helmet with a single crooked tally peg on top, skinny angular moustache, scarlet almond eye, bamboo skewer pole towards the right. Short sturdy legs crouched ready to patrol; utterly unlike three heroes.",
+      "url": "/games-live/stitch-of-light/assets/foe-peg.png",
+      "file": "assets/foe-peg.png"
+    },
+    {
+      "id": "foe-shear",
+      "label": "剪尾犬",
+      "kind": "sprite2d",
+      "prompt": "Single whole body RIGHT-FACING side-profile Chinese leather shadow puppet sprite, cropped close to entire figure with 5% blank margin only, absolutely transparent canvas. Side scroller puppet, intricate cutouts, brass rivet joints, black ink outline, artisan silhouette, feet on same baseline, no ground or backdrop, no UI, no writing or long control rods. Use reference for palette, character and craft. A low stalking sharp-angular dog puppet made out of dyed leather, rectangle hinges joining four articulated paws, a conspicuously split pointed hinged red scissor-shaped tail, black body, glowing vermilion pierced eyes, teal charcoal belly with red linen cuts. All four feet visible, oriented right.",
+      "url": "/games-live/stitch-of-light/assets/foe-shear.png",
+      "file": "assets/foe-shear.png"
+    },
+    {
+      "id": "wick",
+      "label": "绞线灯芯",
+      "kind": "sprite2d",
+      "prompt": "ONE collectible item: close-cropped glowing ochre knot of looped twisted golden lamp wick, elegant two loops, amber ember and a single pointed flame on top. Rich dark walnut outline, original antique translucent leather cutout as reference, warm sparkle, isolated on transparency. No floor, text or panel.",
+      "url": "/games-live/stitch-of-light/assets/wick.png",
+      "file": "assets/wick.png"
+    },
+    {
+      "id": "anchor",
+      "label": "中场灯签",
+      "kind": "sprite2d",
+      "prompt": "ONE checkpoint prop at front view: a short forked bamboo marker bearing a hanging gilded bronze flame seal, red cord, little paper tassel, warm amber lit pierced paper flame. Silhouette reads as checkpoint in a Chinese leather shadow puppet stage; full-height isolated transparent sprite. No background or words.",
+      "url": "/games-live/stitch-of-light/assets/anchor.png",
+      "file": "assets/anchor.png"
+    },
+    {
+      "id": "goal",
+      "label": "幕尾长穗",
+      "kind": "sprite2d",
+      "prompt": "One distinctive hanging Chinese stage curtain pull, tied to carved filigree bracket. Large amber golden silk tassel with bright vermilion braid, collar cut in a sunburst and hanging from a small single dark red wooden upright freestanding goal post. Fully isolated transparent, no scene or writing. Antique leather shadow puppet fretwork as reference.",
+      "url": "/games-live/stitch-of-light/assets/goal.png",
+      "file": "assets/goal.png"
+    },
+    {
+      "id": "place-drying",
+      "label": "晾签花架",
+      "kind": "sprite2d",
+      "prompt": "Full object sprite, ornate bamboo drying rack with a crown of perforated vermilion paper swatches opening in a fan above a wooden crossbeam. Original Chinese shadow puppet stage prop. Long horizontal low structure with two feet. Antique amber and smoke-red cutout; close cropped against transparency only. No people, letters, ground.",
+      "url": "/games-live/stitch-of-light/assets/place-drying.png",
+      "file": "assets/place-drying.png"
+    },
+    {
+      "id": "icon",
+      "label": "灯脚班灯印",
+      "kind": "sprite2d",
+      "prompt": "Square collectible game emblem, one large tilting gilded embroidery needle threaded through a bold vermilion flame with three carved negative cuts in it, round near-black and gold decorative medallion behind the flame. Antique Chinese shadow puppet cut leather, majestic crisp silhouette readable at 48px, no words, transparent margin. Follow reference dye palette.",
+      "url": "/games-live/stitch-of-light/assets/icon.png",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "sfx-click",
+      "kind": "audio_sfx",
+      "label": "竹扣",
+      "sounds": [
+        "click"
+      ],
+      "url": null,
+      "prompt": "竹扣"
+    },
+    {
+      "id": "sfx-select",
+      "kind": "audio_sfx",
+      "label": "拨签",
+      "sounds": [
+        "select"
+      ],
+      "url": null,
+      "prompt": "拨签"
+    },
+    {
+      "id": "sfx-step",
+      "kind": "audio_sfx",
+      "label": "踏木",
+      "sounds": [
+        "step"
+      ],
+      "url": null,
+      "prompt": "踏木"
+    },
+    {
+      "id": "sfx-jump",
+      "kind": "audio_sfx",
+      "label": "提杆",
+      "sounds": [
+        "jump"
+      ],
+      "url": null,
+      "prompt": "提杆"
+    },
+    {
+      "id": "sfx-land",
+      "kind": "audio_sfx",
+      "label": "落脚",
+      "sounds": [
+        "land"
+      ],
+      "url": null,
+      "prompt": "落脚"
+    },
+    {
+      "id": "sfx-light",
+      "kind": "audio_sfx",
+      "label": "轻挑",
+      "sounds": [
+        "light"
+      ],
+      "url": null,
+      "prompt": "轻挑"
+    },
+    {
+      "id": "sfx-heavy",
+      "kind": "audio_sfx",
+      "label": "重落",
+      "sounds": [
+        "heavy"
+      ],
+      "url": null,
+      "prompt": "重落"
+    },
+    {
+      "id": "sfx-hit",
+      "kind": "audio_sfx",
+      "label": "穿纸",
+      "sounds": [
+        "hit"
+      ],
+      "url": null,
+      "prompt": "穿纸"
+    },
+    {
+      "id": "sfx-finish-hit",
+      "kind": "audio_sfx",
+      "label": "合拍收招",
+      "sounds": [
+        "finish-hit"
+      ],
+      "url": null,
+      "prompt": "合拍收招"
+    },
+    {
+      "id": "sfx-hurt",
+      "kind": "audio_sfx",
+      "label": "皮面震响",
+      "sounds": [
+        "hurt"
+      ],
+      "url": null,
+      "prompt": "皮面震响"
+    },
+    {
+      "id": "sfx-wick",
+      "kind": "audio_sfx",
+      "label": "灯花入盏",
+      "sounds": [
+        "wick"
+      ],
+      "url": null,
+      "prompt": "灯花入盏"
+    },
+    {
+      "id": "sfx-anchor-lit",
+      "kind": "audio_sfx",
+      "label": "点签",
+      "sounds": [
+        "anchor-lit"
+      ],
+      "url": null,
+      "prompt": "点签"
+    },
+    {
+      "id": "sfx-warning",
+      "kind": "audio_sfx",
+      "label": "预兆梆子",
+      "sounds": [
+        "warning"
+      ],
+      "url": null,
+      "prompt": "预兆梆子"
+    },
+    {
+      "id": "sfx-full",
+      "kind": "audio_sfx",
+      "label": "满灯",
+      "sounds": [
+        "full"
+      ],
+      "url": null,
+      "prompt": "满灯"
+    },
+    {
+      "id": "sfx-shred",
+      "kind": "audio_sfx",
+      "label": "碎纸",
+      "sounds": [
+        "shred"
+      ],
+      "url": null,
+      "prompt": "碎纸"
+    },
+    {
+      "id": "sfx-clear",
+      "kind": "audio_sfx",
+      "label": "挑穗",
+      "sounds": [
+        "clear"
+      ],
+      "url": null,
+      "prompt": "挑穗"
+    },
+    {
+      "id": "sfx-loss",
+      "kind": "audio_sfx",
+      "label": "熄灯",
+      "sounds": [
+        "loss"
+      ],
+      "url": null,
+      "prompt": "熄灯"
+    },
+    {
+      "id": "theme-bgm",
+      "kind": "audio_bgm",
+      "label": "戏台配乐",
+      "url": null,
+      "prompt": "戏台配乐"
+    },
+    {
+      "id": "foe-seed",
+      "label": "弹籽匠",
+      "kind": "sprite2d",
+      "prompt": "Standalone right-facing full-body Chinese hand-cut translucent leather shadow puppet of an old seed slinger. Exactly one puppet: squat rough-sewn plum waistcoat with gourd-shape belly, angular profile with little low cap, raised front hand holding a large crescent-shaped bowl sling, other hand holds a pouch of hard seeds. Expressive artisan leather carving with turquoise and wine dyes, clearly articulated elbows/knees. Body and feet facing RIGHT, no other objects or characters, no writing, no background, no ground plane. Full object with close fitting transparent boundaries. Strong contrasting black outlines and piercing holes. Match reference craft.",
+      "url": "/games-live/stitch-of-light/assets/foe-seed.png",
+      "file": "assets/foe-seed.png"
+    },
+    {
+      "id": "foe-fold",
+      "label": "叠门卫",
+      "kind": "sprite2d",
+      "prompt": "Single standalone full body RIGHT FACING shadow puppet guard, broad hinged dark indigo/leather armor, ochre edge, wearing an unmistakable TALL FOLDING WOODEN DOOR SHIELD with gilt fretwork on the RIGHT (front) side. Head peeks above turquoise-black panels, sturdy cropped legs planted apart. Ancient Chinese shadow theatre style, jointed brass rivets, cut leather, black ink contour, vermilion details. Close crop on whole guard and shield, no other entity, no writing, no land or background. Alpha transparent sprite.",
+      "url": "/games-live/stitch-of-light/assets/foe-fold.png",
+      "file": "assets/foe-fold.png"
+    },
+    {
+      "id": "shuttle",
+      "label": "过桥木梭",
+      "kind": "sprite2d",
+      "prompt": "An isolated flat horizontal moving platform from a Chinese shadow puppet theatre: the SIDE ELEVATION of an elegantly carved wooden weaving shuttle, long and low, pointed upward little prow at each end, straight walkable top, glowing golden carved lacing across a cinnabar-brown side; tiny green tassel hanging underneath at each end. Practical furniture the size of a bench, side-view orthographic. Background transparent, no people, no rails, no other platform or floor; clean crisp paper-cut silhouette. Wide horizontal composition.",
+      "url": "/games-live/stitch-of-light/assets/shuttle.png",
+      "file": "assets/shuttle.png"
+    },
+    {
+      "id": "seam",
+      "label": "暗帘针孔",
+      "kind": "sprite2d",
+      "prompt": "One narrow curtain flap from a handcut Chinese puppet stage, front view. A small attached overhead bamboo rod holds two dark teal and maroon pleated translucent paper panels, with a narrow tapered golden crescent gap open at centre, through which tiny glowing pin holes form a diagonal dotted stitch. A single gold drawstring loop pulls to one side, visibly invites you to step through; designed as a small world prop. Isolated full sprite, transparent background. No figures, no door frame, no text and no horizontal scenery. Hand cut filigree.",
+      "url": "/games-live/stitch-of-light/assets/seam.png",
+      "file": "assets/seam.png"
+    },
+    {
+      "id": "seed-shot",
+      "label": "飞纸籽",
+      "kind": "sprite2d",
+      "prompt": "One isolated small pointed oval amber hard seed, gilded incised veins and a bold black outline, a tiny dark red silk knot as fletching. Right-facing horizontally travelling seed projectile, just one object tightly framed on transparent background, no effects, no text, no shadow or floor. Antique Chinese leather shadow puppet stage craft.",
+      "url": "/games-live/stitch-of-light/assets/seed-shot.png",
+      "file": "assets/seed-shot.png"
+    },
+    {
+      "id": "sfx-air-jump",
+      "label": "借线",
+      "kind": "audio_sfx",
+      "sounds": [
+        "air-jump"
+      ],
+      "url": null,
+      "prompt": "借线"
+    },
+    {
+      "id": "sfx-dodge",
+      "label": "折袖",
+      "kind": "audio_sfx",
+      "sounds": [
+        "dodge"
+      ],
+      "url": null,
+      "prompt": "折袖"
+    },
+    {
+      "id": "sfx-secret",
+      "label": "揭暗帘",
+      "kind": "audio_sfx",
+      "sounds": [
+        "secret"
+      ],
+      "url": null,
+      "prompt": "揭暗帘"
+    },
+    {
+      "id": "sfx-block",
+      "label": "叠纸挡击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "block"
+      ],
+      "url": null,
+      "prompt": "叠纸挡击"
+    },
+    {
+      "id": "confetti",
+      "label": "镂孔碎纸",
+      "kind": "sprite2d",
+      "prompt": "One individual irregular narrow ivory paper shard, like one serrated scrap of perforated leather with a long teardrop shaped cutout in the middle, neutral white only as it will be tinted in game; isolated up close.",
+      "url": "/games-live/stitch-of-light/assets/confetti.png",
+      "file": "assets/confetti.png"
+    },
+    {
+      "id": "rig-parts",
+      "label": "皮偶铆接骨片",
+      "kind": "sprite2d",
+      "prompt": "Pivot-aligned puppet artwork with neck, wrist, hip, knee and ankle cut through brass pins.",
+      "url": "/games-live/stitch-of-light/assets/rig-parts.png",
+      "file": "assets/rig-parts.png"
+    },
+    {
+      "id": "sfx-trio",
+      "kind": "audio_sfx",
+      "label": "三弦裂帛",
+      "sounds": [
+        "trio"
+      ],
+      "url": null,
+      "prompt": "三弦裂帛"
+    },
+    {
+      "id": "press",
+      "label": "压花板",
+      "kind": "sprite2d",
+      "prompt": "Single heavy carved hardwood stamping press head with a flat toothed bottom edge, four beveled blunt teeth, vermilion painted end caps, a central gold embossed floral stamp, jade-blue striped diagonal warning chevrons. Side-on 2D cut-paper silhouette, wide rectangular horizontal 3:1 aspect. Hanging central ring on top, no rope, no ground, no background, transparent surroundings. Strong readable silhouette as it moves up and down.",
+      "url": "/games-live/stitch-of-light/assets/press.png",
+      "file": "assets/press.png"
+    },
+    {
+      "id": "oil-lamp",
+      "label": "幕后油灯",
+      "kind": "sprite2d",
+      "prompt": "A single original antique brass hanging oil lamp, viewed in side-profile, entirely visible from its ONE TOP HANGING PIVOT through its short chains and oval shallow amber pan down to a small red tassel. Teardrop yellow-gold flame on oil wick in the open bowl, copper cutwork starry leaf ornament, three small hollow bells around rim. Shape centered, lit only within bowl; clear transparent exterior. Antique Chinese shadow puppet stage prop, no people or scenery. Vertical aspect about 2:3.",
+      "url": "/games-live/stitch-of-light/assets/oil-lamp.png",
+      "file": "assets/oil-lamp.png"
+    },
+    {
+      "id": "drum-wave",
+      "label": "漏鼓风",
+      "kind": "sprite2d",
+      "prompt": "Single fast-moving horizontal curling wave of wind cut from thin golden and deep indigo paper, trailing TWO narrow spirals, a broad upward-curling tip on the right. Isolated side-view effect sprite. Negative cutouts reminiscent of sound waves and folded paper, red-gold ink outlines. Simple shape that reads at 50x25 pixels. Transparent background, no shadows, characters or lettering.",
+      "url": "/games-live/stitch-of-light/assets/drum-wave.png",
+      "file": "assets/drum-wave.png"
+    },
+    {
+      "id": "shadow-atlas",
+      "label": "幕上投影片",
+      "kind": "sprite2d",
+      "prompt": "Foot-aligned ink silhouettes from the sewn city actors, props and wind ornaments, for shared lamp projections.",
+      "url": "/games-live/stitch-of-light/assets/shadow-atlas.png",
+      "file": "assets/shadow-atlas.png"
+    },
+    {
+      "id": "sfx-wind",
+      "label": "风过铜灯",
+      "kind": "audio_sfx",
+      "sounds": [
+        "wind"
+      ],
+      "url": null,
+      "prompt": "风过铜灯"
+    },
+    {
+      "id": "star-seal",
+      "label": "朱砂鎏金星印",
+      "prompt": "Five-point cinnabar cut-leather stamp with gilt peony carving for the score sheet.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/star-seal.png",
+      "file": "assets/star-seal.png"
+    },
+    {
+      "id": "thread-needle-1",
+      "label": "密脚穿线纹",
+      "prompt": "Circular cut leather badge for Tight Stitch, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-needle-1.png",
+      "file": "assets/thread-needle-1.png"
+    },
+    {
+      "id": "thread-needle-2",
+      "label": "续丝穿线纹",
+      "prompt": "Circular cut leather badge for Splice, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-needle-2.png",
+      "file": "assets/thread-needle-2.png"
+    },
+    {
+      "id": "thread-anvil-1",
+      "label": "厚裥穿线纹",
+      "prompt": "Circular cut leather badge for Deep Pleat, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-anvil-1.png",
+      "file": "assets/thread-anvil-1.png"
+    },
+    {
+      "id": "thread-anvil-2",
+      "label": "压纹穿线纹",
+      "prompt": "Circular cut leather badge for Emboss, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-anvil-2.png",
+      "file": "assets/thread-anvil-2.png"
+    },
+    {
+      "id": "thread-reed-1",
+      "label": "顺风边穿线纹",
+      "prompt": "Circular cut leather badge for Tailwind Hem, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-reed-1.png",
+      "file": "assets/thread-reed-1.png"
+    },
+    {
+      "id": "thread-reed-2",
+      "label": "藏袖穿线纹",
+      "prompt": "Circular cut leather badge for Folded Sleeve, brass edging and stitched pattern.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/thread-reed-2.png",
+      "file": "assets/thread-reed-2.png"
+    },
+    {
+      "id": "sfx-star",
+      "label": "星印落纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "star"
+      ],
+      "url": null,
+      "prompt": "星印落纸"
+    },
+    {
+      "id": "foe-moth",
+      "label": "缺口蛾",
+      "prompt": "An indigo moth with a luminous crescent perforation in its wings.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/foe-moth.png",
+      "file": "assets/foe-moth.png"
+    },
+    {
+      "id": "foe-tassel",
+      "label": "爆穗团",
+      "prompt": "A fringed paper ball with a red knotted fuse.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/foe-tassel.png",
+      "file": "assets/foe-tassel.png"
+    },
+    {
+      "id": "dye-ribbon",
+      "label": "折回染绸",
+      "prompt": "Folded two-tone silk ribbon for the returning low cast.",
+      "kind": "sprite2d",
+      "url": "/games-live/stitch-of-light/assets/dye-ribbon.png",
+      "file": "assets/dye-ribbon.png"
+    },
+    {
+      "id": "place-mend",
+      "label": "补天台",
+      "kind": "sprite2d",
+      "prompt": "Gold embroidery hoop framing the torn dawn.",
+      "url": "/games-live/stitch-of-light/assets/place-mend.png",
+      "file": "assets/place-mend.png"
+    },
+    {
+      "id": "back-sky",
+      "label": "天台绷布",
+      "kind": "sprite2d",
+      "prompt": "Daybreak through stretched translucent silk.",
+      "url": "/games-live/stitch-of-light/assets/back-sky.png",
+      "file": "assets/back-sky.png"
+    },
+    {
+      "id": "ending-city",
+      "label": "天白城景",
+      "kind": "sprite2d",
+      "prompt": "Three sewn cloth panels show a riverside town at dawn.",
+      "url": "/games-live/stitch-of-light/assets/ending-city.png",
+      "file": "assets/ending-city.png"
+    },
+    {
+      "id": "window-cook",
+      "label": "窗里炊烟",
+      "kind": "sprite2d",
+      "prompt": "Resident cooking by the window.",
+      "url": "/games-live/stitch-of-light/assets/window-cook.png",
+      "file": "assets/window-cook.png"
+    },
+    {
+      "id": "window-dyer",
+      "label": "窗里挑布",
+      "kind": "sprite2d",
+      "prompt": "A resident lifts a length of cloth.",
+      "url": "/games-live/stitch-of-light/assets/window-dyer.png",
+      "file": "assets/window-dyer.png"
+    },
+    {
+      "id": "window-family",
+      "label": "窗里牵手",
+      "kind": "sprite2d",
+      "prompt": "Two residents holding hands.",
+      "url": "/games-live/stitch-of-light/assets/window-family.png",
+      "file": "assets/window-family.png"
+    },
+    {
+      "id": "vent",
+      "label": "风口闸",
+      "kind": "sprite2d",
+      "prompt": "A brass toothed blower, right-facing.",
+      "url": "/games-live/stitch-of-light/assets/vent.png",
+      "file": "assets/vent.png"
+    },
+    {
+      "id": "proscenium",
+      "label": "雕花台框",
+      "kind": "sprite2d",
+      "prompt": "Thin oxblood and gilded theatre fretwork framing the dawn.",
+      "url": "/games-live/stitch-of-light/assets/proscenium.png",
+      "file": "assets/proscenium.png"
+    },
+    {
+      "id": "cloth",
+      "label": "灯幕后绢",
+      "kind": "sprite2d",
+      "prompt": "A translucent warm woven silk with running stitches at the edge.",
+      "url": "/games-live/stitch-of-light/assets/cloth.png",
+      "file": "assets/cloth.png"
+    },
+    {
+      "id": "back-alley",
+      "label": "巷后远景",
+      "kind": "sprite2d",
+      "prompt": "A dark paper alley of drying racks and distant rooflines.",
+      "url": "/games-live/stitch-of-light/assets/back-alley.png",
+      "file": "assets/back-alley.png"
+    },
+    {
+      "id": "ui-ledger",
+      "label": "朱边折页",
+      "kind": "sprite2d",
+      "prompt": "Handmade cream paper, brass edge and cinnabar corner lattice.",
+      "url": "/games-live/stitch-of-light/assets/ui-ledger.png",
+      "file": "assets/ui-ledger.png"
+    },
+    {
+      "id": "ui-actions",
+      "label": "袖底手势",
+      "kind": "sprite2d",
+      "prompt": "Joystick and five action cuts in individually readable leather shapes.",
+      "url": "/games-live/stitch-of-light/assets/ui-actions.png",
+      "file": "assets/ui-actions.png"
+    },
+    {
+      "id": "ui-marks",
+      "label": "戏班纹记",
+      "kind": "sprite2d",
+      "prompt": "Nine engraved playbill, status and navigation signs.",
+      "url": "/games-live/stitch-of-light/assets/ui-marks.png",
+      "file": "assets/ui-marks.png"
+    },
+    {
+      "id": "missiles",
+      "label": "飞绸经齿",
+      "kind": "sprite2d",
+      "prompt": "Four cutouts for returning silk, floor pins, a weaving shuttle and serrated teeth.",
+      "url": "/games-live/stitch-of-light/assets/missiles.png",
+      "file": "assets/missiles.png"
+    },
+    {
+      "id": "spark",
+      "label": "挑灯花",
+      "kind": "sprite2d",
+      "prompt": "A sliver of honey and ivory cut paper for the stage sparks.",
+      "url": "/games-live/stitch-of-light/assets/spark.png",
+      "file": "assets/spark.png"
+    },
+    {
+      "id": "score-overture",
+      "label": "开台穿针",
+      "kind": "audio_bgm",
+      "prompt": "开台穿针",
+      "url": "/games-live/stitch-of-light/assets/score-overture.wav",
+      "file": "assets/score-overture.wav"
+    },
+    {
+      "id": "score-alley",
+      "label": "签板行步",
+      "kind": "audio_bgm",
+      "prompt": "签板行步",
+      "url": "/games-live/stitch-of-light/assets/score-alley.wav",
+      "file": "assets/score-alley.wav"
+    },
+    {
+      "id": "score-curtain",
+      "label": "三襟晨曲",
+      "kind": "audio_bgm",
+      "prompt": "三襟晨曲",
+      "url": "/games-live/stitch-of-light/assets/score-curtain.wav",
+      "file": "assets/score-curtain.wav"
+    },
+    {
+      "id": "score-boss-first",
+      "label": "鼓腹问答",
+      "kind": "audio_bgm",
+      "prompt": "鼓腹问答",
+      "url": "/games-live/stitch-of-light/assets/score-boss-first.wav",
+      "file": "assets/score-boss-first.wav"
+    },
+    {
+      "id": "score-boss-second",
+      "label": "翻灯对鼓",
+      "kind": "audio_bgm",
+      "prompt": "翻灯对鼓",
+      "url": "/games-live/stitch-of-light/assets/score-boss-second.wav",
+      "file": "assets/score-boss-second.wav"
+    },
+    {
+      "id": "score-dye",
+      "label": "夹染调",
+      "kind": "audio_bgm",
+      "prompt": "夹染调",
+      "url": "/games-live/stitch-of-light/assets/score-dye.wav",
+      "file": "assets/score-dye.wav"
+    },
+    {
+      "id": "score-sky",
+      "label": "檐上疏箫",
+      "kind": "audio_bgm",
+      "prompt": "檐上疏箫",
+      "url": "/games-live/stitch-of-light/assets/score-sky.wav",
+      "file": "assets/score-sky.wav"
+    },
+    {
+      "id": "boss-drum-open",
+      "kind": "sprite2d",
+      "label": "鼓囊守·鼓翼",
+      "prompt": "Opened wing form. A sprite character transformation reference sheet with exactly TWO full-body depictions of the SAME original DRUM GUARD facing LEFT, in a wide landscape canvas, two equal columns. Both have identical scale, baseline, chubby barrel-shaped head and body, short sturdy legs, red lacquer belly drum with floral gold rim, dark burnt red perforated leather armor, thick articulated brass pivots. Left half: PHASE ONE, curled ear flaps folded flush against shoulders, round belly drum dominates silhouette, full body. Right half: PHASE TWO of exactly that puppet in exactly the same stance WITH TWO MASSIVE EXPANDED accordion drum-fan WINGS tipped with copper bells, wide fan ribs visible in silhouette. All edges within their individual half, large clear transparent gap along center. Dynamic menacing original puppet warrior, neither human hero nor a dragon. No platform no shadows no extra items. Isolated on fully transparent background.",
+      "url": "/games-live/stitch-of-light/assets/boss-drum-open.png",
+      "file": "assets/boss-drum-open.png"
+    },
+    {
+      "id": "boss-drum",
+      "kind": "sprite2d",
+      "label": "鼓囊守",
+      "prompt": "Folded form. A sprite character transformation reference sheet with exactly TWO full-body depictions of the SAME original DRUM GUARD facing LEFT, in a wide landscape canvas, two equal columns. Both have identical scale, baseline, chubby barrel-shaped head and body, short sturdy legs, red lacquer belly drum with floral gold rim, dark burnt red perforated leather armor, thick articulated brass pivots. Left half: PHASE ONE, curled ear flaps folded flush against shoulders, round belly drum dominates silhouette, full body. Right half: PHASE TWO of exactly that puppet in exactly the same stance WITH TWO MASSIVE EXPANDED accordion drum-fan WINGS tipped with copper bells, wide fan ribs visible in silhouette. All edges within their individual half, large clear transparent gap along center. Dynamic menacing original puppet warrior, neither human hero nor a dragon. No platform no shadows no extra items. Isolated on fully transparent background.",
+      "url": "/games-live/stitch-of-light/assets/boss-drum.png",
+      "file": "assets/boss-drum.png"
+    },
+    {
+      "id": "boss-dyer-open",
+      "kind": "sprite2d",
+      "label": "双版折染婆",
+      "prompt": "Her folded apron opens into complementary indigo and vermilion stencil screens.",
+      "url": "/games-live/stitch-of-light/assets/boss-dyer-open.png",
+      "file": "assets/boss-dyer-open.png"
+    },
+    {
+      "id": "boss-dyer",
+      "kind": "sprite2d",
+      "label": "折染婆",
+      "prompt": "An elderly dyer in an indigo pierced leather apron holding clamp dye blocks.",
+      "url": "/games-live/stitch-of-light/assets/boss-dyer.png",
+      "file": "assets/boss-dyer.png"
+    },
+    {
+      "id": "boss-seamer-open",
+      "kind": "sprite2d",
+      "label": "缄天匠 · 裁天轮",
+      "prompt": "The ruler unfolds into a perforated wheel.",
+      "url": "/games-live/stitch-of-light/assets/boss-seamer-open.png",
+      "file": "assets/boss-seamer-open.png"
+    },
+    {
+      "id": "boss-seamer",
+      "kind": "sprite2d",
+      "label": "缄天匠",
+      "prompt": "An artisan with a folded measuring ruler.",
+      "url": "/games-live/stitch-of-light/assets/boss-seamer.png",
+      "file": "assets/boss-seamer.png"
+    },
+    {
+      "id": "place-bridge",
+      "kind": "sprite2d",
+      "label": "翻花桥灯幕",
+      "prompt": "Gen a wide 16:9 BACKGROUND landscape for 'Flowerfold Bridge', an original artisan Chinese shadow theatre game. Match the attached art direction. A horizontally framed detailed mounted silk-screen stage: tiny dark mahogany lacquer fretwork rim around outermost edges, hanging small gold seed bells in the top corners. A beautiful inverted eight-petal CUT PAPER arched bridge in muted pale teal stands behind the action in the lower-middle distance; below it layered indigo and soft jade paper water scrolls and reflections. Blue grey roof tiles to the right, far reed hills nearly lost in honey gold linen. Sunlit warm silk playing area in upper and central parts, subtle fiber grain. Crisp fretwork; side-profile orthographic paper diorama, no characters, no actors, absolutely no text, no HUD, no foreground platforms. Distinct from the first level's urban drying rack alley.",
+      "url": "/games-live/stitch-of-light/assets/place-bridge.png",
+      "file": "assets/place-bridge.png"
+    },
+    {
+      "id": "place-clamp",
+      "kind": "sprite2d",
+      "label": "夹染廊",
+      "prompt": "Deep indigo resist-dyed cloth held by bamboo clamps in a gold-lit theatre.",
+      "url": "/games-live/stitch-of-light/assets/place-clamp.png",
+      "file": "assets/place-clamp.png"
+    },
+    {
+      "id": "place-drum",
+      "kind": "sprite2d",
+      "label": "鼓腹门灯幕",
+      "prompt": "A handcrafted stage background vista for a 16:9 side-scrolling Chinese shadow-puppet theatre, in this exact art style. A fortified drum gate and drum-makers gallery. Entire image a subtly woven cream translucent silk screen illuminated amber at center. Distant hills and layered deep ink teal town under rust-coloured lintels. LEFT EDGE a shadow of a huge round frame drum, its stitched rawhide rim and gnarled black supporting wood occupying only outer fifth. RIGHT EDGE dark copper gate columns ornamented with tiny drum pegs, narrow dark-oxblood carved timber valance across the top. Bottom right a distant ceremonial gate and three backlit windows. Composition like an atmospheric stage in a Chinese leather-puppet play. Central 60 percent is clear gently luminous ivory cloth with only pale atmospheric ochre outlines, excellent for reading fighting silhouettes. No characters, no text, no UI, no ground platforms, no foreground obstacles. No oil lamp (drawn separately). 16:9 landscape.",
+      "url": "/games-live/stitch-of-light/assets/place-drum.png",
+      "file": "assets/place-drum.png"
+    },
+    {
+      "id": "place-eave",
+      "kind": "sprite2d",
+      "label": "碎星檐",
+      "prompt": "Perforated star eaves above the city.",
+      "url": "/games-live/stitch-of-light/assets/place-eave.png",
+      "file": "assets/place-eave.png"
+    },
+    {
+      "id": "place-register",
+      "kind": "sprite2d",
+      "label": "对色厅",
+      "prompt": "A carved printing hall framed with red and blue stencil wheels.",
+      "url": "/games-live/stitch-of-light/assets/place-register.png",
+      "file": "assets/place-register.png"
+    },
+    {
+      "id": "place-well",
+      "kind": "sprite2d",
+      "label": "挑线井",
+      "prompt": "A recessed thread well with tiers of lifting poles and hanging rope.",
+      "url": "/games-live/stitch-of-light/assets/place-well.png",
+      "file": "assets/place-well.png"
+    },
+    {
+      "id": "place-wind",
+      "kind": "sprite2d",
+      "label": "逆风栈",
+      "prompt": "Windblown silk bridges against distant mountains.",
+      "url": "/games-live/stitch-of-light/assets/place-wind.png",
+      "file": "assets/place-wind.png"
+    },
+    {
+      "id": "seam-clamp",
+      "kind": "sprite2d",
+      "label": "双靛布缺角",
+      "prompt": "Jump through the pale notch in the indigo cloth. Pierced leather and gilded wood, transparent theatre cutout.",
+      "url": "/games-live/stitch-of-light/assets/seam-clamp.png",
+      "file": "assets/seam-clamp.png"
+    },
+    {
+      "id": "seam-eave",
+      "kind": "sprite2d",
+      "label": "檐背星孔",
+      "prompt": "Star-pierced shingle curtain.",
+      "url": "/games-live/stitch-of-light/assets/seam-eave.png",
+      "file": "assets/seam-eave.png"
+    },
+    {
+      "id": "seam-mend",
+      "kind": "sprite2d",
+      "label": "旧绷圈",
+      "prompt": "An antique embroidery hoop with crossed warp threads.",
+      "url": "/games-live/stitch-of-light/assets/seam-mend.png",
+      "file": "assets/seam-mend.png"
+    },
+    {
+      "id": "seam-register",
+      "kind": "sprite2d",
+      "label": "圆孔色版",
+      "prompt": "Leap through the broken frame to the round proof. Pierced leather and gilded wood, transparent theatre cutout.",
+      "url": "/games-live/stitch-of-light/assets/seam-register.png",
+      "file": "assets/seam-register.png"
+    },
+    {
+      "id": "seam-well",
+      "kind": "sprite2d",
+      "label": "井壁凹龛",
+      "prompt": "Ride the lower shuttle into the wall niche. Pierced leather and gilded wood, transparent theatre cutout.",
+      "url": "/games-live/stitch-of-light/assets/seam-well.png",
+      "file": "assets/seam-well.png"
+    },
+    {
+      "id": "seam-wind",
+      "kind": "sprite2d",
+      "label": "内栈流苏",
+      "prompt": "Loose threads beside an inner walkway.",
+      "url": "/games-live/stitch-of-light/assets/seam-wind.png",
+      "file": "assets/seam-wind.png"
+    },
+    {
+      "id": "store-keyart",
+      "kind": "sprite2d",
+      "label": "三影缀夜 · 横幅",
+      "prompt": "Three leather puppets meet over the roofs on the same golden thread.",
+      "url": "/games-live/stitch-of-light/assets/store-keyart.png",
+      "file": "assets/store-keyart.png"
+    },
+    {
+      "id": "tiles-alley",
+      "kind": "sprite2d",
+      "label": "纸巷瓦片",
+      "prompt": "GAME TILE ATLAS comprised of THREE equally wide square cells in ONE row, edge to edge with NO padding, 3:1 aspect ratio. Chinese shadow-puppetry paper stage art in reference. Cell at left is SQUARE solid dark brown cut hide-earth block with flat amber gilded wood cap at top, middle cell is dark umber paper wall interior with faint carved diamond brocade pattern all over, right is amber woven bamboo deck tile with crisp level horizontal top edge and deep brown underneath. Aim for handsome side-view printed ornamental platform wood matching reference. Absolutely no gaps, separator bars, writing or people.",
+      "url": "/games-live/stitch-of-light/assets/tiles-alley.png",
+      "file": "assets/tiles-alley.png"
+    },
+    {
+      "id": "tiles-dye",
+      "kind": "sprite2d",
+      "label": "染楼台面",
+      "prompt": "Three dye-house terrain tiles: brass-edged indigo vat, pierced wooden lattice, hanging stencil plank.",
+      "url": "/games-live/stitch-of-light/assets/tiles-dye.png",
+      "file": "assets/tiles-dye.png"
+    },
+    {
+      "id": "tiles-sky",
+      "kind": "sprite2d",
+      "label": "天青锦瓦",
+      "prompt": "Gold braid above deep teal star brocade.",
+      "url": "/games-live/stitch-of-light/assets/tiles-sky.png",
+      "file": "assets/tiles-sky.png"
+    },
+    {
+      "id": "trail-goose",
+      "kind": "sprite2d",
+      "label": "回雁折纹",
+      "prompt": "a steeply CLIMBING angular chain of three cut-out folded wild-goose silhouettes in a curling diagonal zigzag sweep rising from lower left to upper right. Forest teal lacquer, red accents and gold paper edges. Dynamic angular ribbon wide 2:1.",
+      "url": "/games-live/stitch-of-light/assets/trail-goose.png",
+      "file": "assets/trail-goose.png"
+    },
+    {
+      "id": "trail-seal",
+      "kind": "sprite2d",
+      "label": "落山方印",
+      "prompt": "a broad horizontally flying PRESS STAMP impression. ONE visually iconic blocky VERMILION RED SQUARE seal with a large transparent SQUARE HOLE at its center, squat linked gold angular cut-paper stroke tails flaring horizontally to either side, wide squat 2:1 silhouette. No written glyphs whatsoever.",
+      "url": "/games-live/stitch-of-light/assets/trail-seal.png",
+      "file": "assets/trail-seal.png"
+    },
+    {
+      "id": "trail-seam",
+      "kind": "sprite2d",
+      "label": "合襟针眼",
+      "prompt": "a long horizontal russet-red cut-paper swash, TWO swooping narrow lapel ribbons crossing with a fine GOLD SEWING NEEDLE hole and little ivory stitch holes along their edges. Width to height 3 to 1. Confident sweeping hooks, visually spare.",
+      "url": "/games-live/stitch-of-light/assets/trail-seam.png",
+      "file": "assets/trail-seam.png"
+    },
+    {
+      "id": "voice-needle-enter",
+      "kind": "audio_voice",
+      "label": "穗针登台",
+      "prompt": "清亮的女中音，含笑轻点最后一个字",
+      "line": "针眼里有路。",
+      "url": null
+    },
+    {
+      "id": "call-needle-enter-zh",
+      "kind": "audio_voice",
+      "label": "穗针登台 · 华语",
+      "prompt": "清亮的女中音，含笑轻点最后一个字",
+      "line": "针眼里有路。",
+      "url": "/games-live/stitch-of-light/assets/voice-needle-enter-zh.wav",
+      "file": "assets/voice-needle-enter-zh.wav"
+    },
+    {
+      "id": "voice-needle-enter-en",
+      "kind": "audio_voice",
+      "label": "穗针登台 · EN",
+      "prompt": "清亮的女中音，含笑轻点最后一个字",
+      "line": "There is a path through the needle’s eye.",
+      "url": null
+    },
+    {
+      "id": "call-needle-enter-en",
+      "kind": "audio_voice",
+      "label": "穗针登台 · English",
+      "prompt": "清亮的女中音，含笑轻点最后一个字",
+      "line": "There is a path through the needle’s eye.",
+      "url": "/games-live/stitch-of-light/assets/voice-needle-enter-en.wav",
+      "file": "assets/voice-needle-enter-en.wav"
+    },
+    {
+      "id": "voice-anvil-enter",
+      "kind": "audio_voice",
+      "label": "墨砧登台",
+      "prompt": "温厚低音，沉着简短",
+      "line": "这头我压着。",
+      "url": null
+    },
+    {
+      "id": "call-anvil-enter-zh",
+      "kind": "audio_voice",
+      "label": "墨砧登台 · 华语",
+      "prompt": "温厚低音，沉着简短",
+      "line": "这头我压着。",
+      "url": "/games-live/stitch-of-light/assets/voice-anvil-enter-zh.wav",
+      "file": "assets/voice-anvil-enter-zh.wav"
+    },
+    {
+      "id": "voice-anvil-enter-en",
+      "kind": "audio_voice",
+      "label": "墨砧登台 · EN",
+      "prompt": "温厚低音，沉着简短",
+      "line": "I’ll hold this end.",
+      "url": null
+    },
+    {
+      "id": "call-anvil-enter-en",
+      "kind": "audio_voice",
+      "label": "墨砧登台 · English",
+      "prompt": "温厚低音，沉着简短",
+      "line": "I’ll hold this end.",
+      "url": "/games-live/stitch-of-light/assets/voice-anvil-enter-en.wav",
+      "file": "assets/voice-anvil-enter-en.wav"
+    },
+    {
+      "id": "voice-reed-enter",
+      "kind": "audio_voice",
+      "label": "弦苇登台",
+      "prompt": "轻快的少年声，尾音略向上",
+      "line": "风往檐上走。",
+      "url": null
+    },
+    {
+      "id": "call-reed-enter-zh",
+      "kind": "audio_voice",
+      "label": "弦苇登台 · 华语",
+      "prompt": "轻快的少年声，尾音略向上",
+      "line": "风往檐上走。",
+      "url": "/games-live/stitch-of-light/assets/voice-reed-enter-zh.wav",
+      "file": "assets/voice-reed-enter-zh.wav"
+    },
+    {
+      "id": "voice-reed-enter-en",
+      "kind": "audio_voice",
+      "label": "弦苇登台 · EN",
+      "prompt": "轻快的少年声，尾音略向上",
+      "line": "The wind is climbing to the eaves.",
+      "url": null
+    },
+    {
+      "id": "call-reed-enter-en",
+      "kind": "audio_voice",
+      "label": "弦苇登台 · English",
+      "prompt": "轻快的少年声，尾音略向上",
+      "line": "The wind is climbing to the eaves.",
+      "url": "/games-live/stitch-of-light/assets/voice-reed-enter-en.wav",
+      "file": "assets/voice-reed-enter-en.wav"
+    },
+    {
+      "id": "voice-needle-trio",
+      "kind": "audio_voice",
+      "label": "把两襟合上！",
+      "prompt": "清亮的女中音，尾音收短",
+      "line": "把两襟合上！",
+      "url": null
+    },
+    {
+      "id": "call-needle-trio-zh",
+      "kind": "audio_voice",
+      "label": "把两襟合上！ · 华语",
+      "prompt": "清亮的女中音，尾音收短",
+      "line": "把两襟合上！",
+      "url": "/games-live/stitch-of-light/assets/voice-needle-trio-zh.wav",
+      "file": "assets/voice-needle-trio-zh.wav"
+    },
+    {
+      "id": "voice-needle-trio-en",
+      "kind": "audio_voice",
+      "label": "把两襟合上！ · EN",
+      "prompt": "清亮的女中音，尾音收短",
+      "line": "Sew the hems together!",
+      "url": null
+    },
+    {
+      "id": "call-needle-trio-en",
+      "kind": "audio_voice",
+      "label": "把两襟合上！ · English",
+      "prompt": "清亮的女中音，尾音收短",
+      "line": "Sew the hems together!",
+      "url": "/games-live/stitch-of-light/assets/voice-needle-trio-en.wav",
+      "file": "assets/voice-needle-trio-en.wav"
+    },
+    {
+      "id": "voice-anvil-trio",
+      "kind": "audio_voice",
+      "label": "托稳，落印！",
+      "prompt": "温厚低音，叠字如夯",
+      "line": "托稳，落印！",
+      "url": null
+    },
+    {
+      "id": "call-anvil-trio-zh",
+      "kind": "audio_voice",
+      "label": "托稳，落印！ · 华语",
+      "prompt": "温厚低音，叠字如夯",
+      "line": "托稳，落印！",
+      "url": "/games-live/stitch-of-light/assets/voice-anvil-trio-zh.wav",
+      "file": "assets/voice-anvil-trio-zh.wav"
+    },
+    {
+      "id": "voice-anvil-trio-en",
+      "kind": "audio_voice",
+      "label": "托稳，落印！ · EN",
+      "prompt": "温厚低音，叠字如夯",
+      "line": "Hold steady. Stamp!",
+      "url": null
+    },
+    {
+      "id": "call-anvil-trio-en",
+      "kind": "audio_voice",
+      "label": "托稳，落印！ · English",
+      "prompt": "温厚低音，叠字如夯",
+      "line": "Hold steady. Stamp!",
+      "url": "/games-live/stitch-of-light/assets/voice-anvil-trio-en.wav",
+      "file": "assets/voice-anvil-trio-en.wav"
+    },
+    {
+      "id": "voice-reed-trio",
+      "kind": "audio_voice",
+      "label": "回身，穿云！",
+      "prompt": "清朗的少年声，一口气上挑",
+      "line": "回身，穿云！",
+      "url": null
+    },
+    {
+      "id": "call-reed-trio-zh",
+      "kind": "audio_voice",
+      "label": "回身，穿云！ · 华语",
+      "prompt": "清朗的少年声，一口气上挑",
+      "line": "回身，穿云！",
+      "url": "/games-live/stitch-of-light/assets/voice-reed-trio-zh.wav",
+      "file": "assets/voice-reed-trio-zh.wav"
+    },
+    {
+      "id": "voice-reed-trio-en",
+      "kind": "audio_voice",
+      "label": "回身，穿云！ · EN",
+      "prompt": "清朗的少年声，一口气上挑",
+      "line": "Turn and pierce the clouds!",
+      "url": null
+    },
+    {
+      "id": "call-reed-trio-en",
+      "kind": "audio_voice",
+      "label": "回身，穿云！ · English",
+      "prompt": "清朗的少年声，一口气上挑",
+      "line": "Turn and pierce the clouds!",
+      "url": "/games-live/stitch-of-light/assets/voice-reed-trio-en.wav",
+      "file": "assets/voice-reed-trio-en.wav"
+    }
+  ]
+}

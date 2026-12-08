@@ -1,0 +1,3334 @@
+{
+  "seasons": {
+    "label": "四时",
+    "rows": [
+      {
+        "id": "spring",
+        "zh": "春",
+        "en": "Spring",
+        "color": 4811080
+      },
+      {
+        "id": "summer",
+        "zh": "夏",
+        "en": "Summer",
+        "color": 9457218
+      },
+      {
+        "id": "autumn",
+        "zh": "秋",
+        "en": "Autumn",
+        "color": 9725742
+      },
+      {
+        "id": "winter",
+        "zh": "冬",
+        "en": "Winter",
+        "color": 4678775
+      }
+    ]
+  },
+  "cards": {
+    "label": "花笺",
+    "rows": [
+      {
+        "id": "spring1",
+        "slotId": "card-spring1",
+        "season": "spring",
+        "rank": 1,
+        "zh": "芽",
+        "en": "Bud"
+      },
+      {
+        "id": "spring2",
+        "slotId": "card-spring2",
+        "season": "spring",
+        "rank": 2,
+        "zh": "苔",
+        "en": "Moss"
+      },
+      {
+        "id": "spring3",
+        "slotId": "card-spring3",
+        "season": "spring",
+        "rank": 3,
+        "zh": "汀",
+        "en": "Shoal"
+      },
+      {
+        "id": "spring4",
+        "slotId": "card-spring4",
+        "season": "spring",
+        "rank": 4,
+        "zh": "燕",
+        "en": "Swallow"
+      },
+      {
+        "id": "spring5",
+        "slotId": "card-spring5",
+        "season": "spring",
+        "rank": 5,
+        "zh": "丝",
+        "en": "Silk"
+      },
+      {
+        "id": "spring6",
+        "slotId": "card-spring6",
+        "season": "spring",
+        "rank": 6,
+        "zh": "柳",
+        "en": "Willow"
+      },
+      {
+        "id": "spring7",
+        "slotId": "card-spring7",
+        "season": "spring",
+        "rank": 7,
+        "zh": "茵",
+        "en": "Meadow"
+      },
+      {
+        "id": "spring8",
+        "slotId": "card-spring8",
+        "season": "spring",
+        "rank": 8,
+        "zh": "涧",
+        "en": "Brook"
+      },
+      {
+        "id": "spring9",
+        "slotId": "card-spring9",
+        "season": "spring",
+        "rank": 9,
+        "zh": "梨",
+        "en": "Pear"
+      },
+      {
+        "id": "spring10",
+        "slotId": "card-spring10",
+        "season": "spring",
+        "rank": 10,
+        "zh": "蝶",
+        "en": "Butterfly"
+      },
+      {
+        "id": "spring11",
+        "slotId": "card-spring11",
+        "season": "spring",
+        "rank": 11,
+        "zh": "畦",
+        "en": "Furrow"
+      },
+      {
+        "id": "spring12",
+        "slotId": "card-spring12",
+        "season": "spring",
+        "rank": 12,
+        "zh": "莺",
+        "en": "Oriole"
+      },
+      {
+        "id": "summer1",
+        "slotId": "card-summer1",
+        "season": "summer",
+        "rank": 1,
+        "zh": "蒲",
+        "en": "Rush"
+      },
+      {
+        "id": "summer2",
+        "slotId": "card-summer2",
+        "season": "summer",
+        "rank": 2,
+        "zh": "池",
+        "en": "Pool"
+      },
+      {
+        "id": "summer3",
+        "slotId": "card-summer3",
+        "season": "summer",
+        "rank": 3,
+        "zh": "荷",
+        "en": "Lotus"
+      },
+      {
+        "id": "summer4",
+        "slotId": "card-summer4",
+        "season": "summer",
+        "rank": 4,
+        "zh": "雨",
+        "en": "Rain"
+      },
+      {
+        "id": "summer5",
+        "slotId": "card-summer5",
+        "season": "summer",
+        "rank": 5,
+        "zh": "簟",
+        "en": "Reed mat"
+      },
+      {
+        "id": "summer6",
+        "slotId": "card-summer6",
+        "season": "summer",
+        "rank": 6,
+        "zh": "蝉",
+        "en": "Cicada"
+      },
+      {
+        "id": "summer7",
+        "slotId": "card-summer7",
+        "season": "summer",
+        "rank": 7,
+        "zh": "蓬",
+        "en": "Pod"
+      },
+      {
+        "id": "summer8",
+        "slotId": "card-summer8",
+        "season": "summer",
+        "rank": 8,
+        "zh": "棹",
+        "en": "Oar"
+      },
+      {
+        "id": "summer9",
+        "slotId": "card-summer9",
+        "season": "summer",
+        "rank": 9,
+        "zh": "蕖",
+        "en": "Bloom"
+      },
+      {
+        "id": "summer10",
+        "slotId": "card-summer10",
+        "season": "summer",
+        "rank": 10,
+        "zh": "泉",
+        "en": "Springwater"
+      },
+      {
+        "id": "summer11",
+        "slotId": "card-summer11",
+        "season": "summer",
+        "rank": 11,
+        "zh": "榭",
+        "en": "Pavilion"
+      },
+      {
+        "id": "summer12",
+        "slotId": "card-summer12",
+        "season": "summer",
+        "rank": 12,
+        "zh": "萤",
+        "en": "Firefly"
+      },
+      {
+        "id": "autumn1",
+        "slotId": "card-autumn1",
+        "season": "autumn",
+        "rank": 1,
+        "zh": "芦",
+        "en": "Reed"
+      },
+      {
+        "id": "autumn2",
+        "slotId": "card-autumn2",
+        "season": "autumn",
+        "rank": 2,
+        "zh": "雁",
+        "en": "Goose"
+      },
+      {
+        "id": "autumn3",
+        "slotId": "card-autumn3",
+        "season": "autumn",
+        "rank": 3,
+        "zh": "桂",
+        "en": "Cassia"
+      },
+      {
+        "id": "autumn4",
+        "slotId": "card-autumn4",
+        "season": "autumn",
+        "rank": 4,
+        "zh": "砧",
+        "en": "Anvil"
+      },
+      {
+        "id": "autumn5",
+        "slotId": "card-autumn5",
+        "season": "autumn",
+        "rank": 5,
+        "zh": "露",
+        "en": "Dew"
+      },
+      {
+        "id": "autumn6",
+        "slotId": "card-autumn6",
+        "season": "autumn",
+        "rank": 6,
+        "zh": "篱",
+        "en": "Hedge"
+      },
+      {
+        "id": "autumn7",
+        "slotId": "card-autumn7",
+        "season": "autumn",
+        "rank": 7,
+        "zh": "橘",
+        "en": "Mandarin"
+      },
+      {
+        "id": "autumn8",
+        "slotId": "card-autumn8",
+        "season": "autumn",
+        "rank": 8,
+        "zh": "枫",
+        "en": "Maple"
+      },
+      {
+        "id": "autumn9",
+        "slotId": "card-autumn9",
+        "season": "autumn",
+        "rank": 9,
+        "zh": "鸿",
+        "en": "Wild goose"
+      },
+      {
+        "id": "autumn10",
+        "slotId": "card-autumn10",
+        "season": "autumn",
+        "rank": 10,
+        "zh": "粟",
+        "en": "Millet"
+      },
+      {
+        "id": "autumn11",
+        "slotId": "card-autumn11",
+        "season": "autumn",
+        "rank": 11,
+        "zh": "渚",
+        "en": "Islet"
+      },
+      {
+        "id": "autumn12",
+        "slotId": "card-autumn12",
+        "season": "autumn",
+        "rank": 12,
+        "zh": "霁",
+        "en": "Clearing"
+      },
+      {
+        "id": "winter1",
+        "slotId": "card-winter1",
+        "season": "winter",
+        "rank": 1,
+        "zh": "雪",
+        "en": "Snow"
+      },
+      {
+        "id": "winter2",
+        "slotId": "card-winter2",
+        "season": "winter",
+        "rank": 2,
+        "zh": "霜",
+        "en": "Frost"
+      },
+      {
+        "id": "winter3",
+        "slotId": "card-winter3",
+        "season": "winter",
+        "rank": 3,
+        "zh": "梅",
+        "en": "Plum"
+      },
+      {
+        "id": "winter4",
+        "slotId": "card-winter4",
+        "season": "winter",
+        "rank": 4,
+        "zh": "冽",
+        "en": "Chill"
+      },
+      {
+        "id": "winter5",
+        "slotId": "card-winter5",
+        "season": "winter",
+        "rank": 5,
+        "zh": "炉",
+        "en": "Hearth"
+      },
+      {
+        "id": "winter6",
+        "slotId": "card-winter6",
+        "season": "winter",
+        "rank": 6,
+        "zh": "竹",
+        "en": "Bamboo"
+      },
+      {
+        "id": "winter7",
+        "slotId": "card-winter7",
+        "season": "winter",
+        "rank": 7,
+        "zh": "松",
+        "en": "Pine"
+      },
+      {
+        "id": "winter8",
+        "slotId": "card-winter8",
+        "season": "winter",
+        "rank": 8,
+        "zh": "砚",
+        "en": "Inkstone"
+      },
+      {
+        "id": "winter9",
+        "slotId": "card-winter9",
+        "season": "winter",
+        "rank": 9,
+        "zh": "朔",
+        "en": "North wind"
+      },
+      {
+        "id": "winter10",
+        "slotId": "card-winter10",
+        "season": "winter",
+        "rank": 10,
+        "zh": "冰",
+        "en": "Ice"
+      },
+      {
+        "id": "winter11",
+        "slotId": "card-winter11",
+        "season": "winter",
+        "rank": 11,
+        "zh": "皎",
+        "en": "Gleam"
+      },
+      {
+        "id": "winter12",
+        "slotId": "card-winter12",
+        "season": "winter",
+        "rank": 12,
+        "zh": "更",
+        "en": "Night watch"
+      }
+    ]
+  },
+  "patterns": {
+    "label": "诗体",
+    "rows": [
+      {
+        "id": "p01",
+        "zh": "拾字",
+        "en": "Gathered Words",
+        "priority": 1,
+        "condition": "any",
+        "count": 0,
+        "argument": 0,
+        "base": 6,
+        "multiplier": 1,
+        "descriptionZh": "任取一至五字。",
+        "descriptionEn": "Any line of one to five slips.",
+        "exampleIds": [
+          "spring1"
+        ]
+      },
+      {
+        "id": "p02",
+        "zh": "双灯对照",
+        "en": "Twin Lanterns",
+        "priority": 2,
+        "condition": "pair",
+        "count": 2,
+        "argument": 0,
+        "base": 10,
+        "multiplier": 2,
+        "descriptionZh": "两张笺，字号相同。",
+        "descriptionEn": "Two slips of equal rank.",
+        "exampleIds": [
+          "spring7",
+          "summer7"
+        ]
+      },
+      {
+        "id": "p03",
+        "zh": "折扇合月",
+        "en": "Moonfold Fan",
+        "priority": 3,
+        "condition": "seasonSum",
+        "count": 2,
+        "argument": 13,
+        "base": 14,
+        "multiplier": 2,
+        "descriptionZh": "两张同季笺，字号合为十三。",
+        "descriptionEn": "Two slips of one season with ranks totaling 13.",
+        "exampleIds": [
+          "autumn1",
+          "autumn12"
+        ]
+      },
+      {
+        "id": "p04",
+        "zh": "三步过溪",
+        "en": "Three Steps Across",
+        "priority": 4,
+        "condition": "ascending",
+        "count": 3,
+        "argument": 1,
+        "base": 16,
+        "multiplier": 2,
+        "descriptionZh": "三张笺，字号依次加一。",
+        "descriptionEn": "Three slips in order, each rank one higher.",
+        "exampleIds": [
+          "spring2",
+          "summer3",
+          "autumn4"
+        ]
+      },
+      {
+        "id": "p05",
+        "zh": "两星托月",
+        "en": "Stars Cradle the Moon",
+        "priority": 5,
+        "condition": "sumToLast",
+        "count": 3,
+        "argument": 0,
+        "base": 18,
+        "multiplier": 3,
+        "descriptionZh": "恰三张笺，前两张的字号相加，等于末张。",
+        "descriptionEn": "Three slips. The first two ranks sum to the last.",
+        "exampleIds": [
+          "spring2",
+          "summer4",
+          "autumn6"
+        ]
+      },
+      {
+        "id": "p06",
+        "zh": "三山应声",
+        "en": "Three Mountains Echo",
+        "priority": 6,
+        "condition": "sameRank",
+        "count": 3,
+        "argument": 0,
+        "base": 26,
+        "multiplier": 4,
+        "descriptionZh": "恰三张笺，字号全部相同。",
+        "descriptionEn": "Exactly three slips of the same rank.",
+        "exampleIds": [
+          "spring5",
+          "summer5",
+          "winter5"
+        ]
+      },
+      {
+        "id": "p07",
+        "zh": "隔水双扉",
+        "en": "Doors Across Water",
+        "priority": 7,
+        "condition": "twoPairs",
+        "count": 4,
+        "argument": 0,
+        "base": 27,
+        "multiplier": 3,
+        "descriptionZh": "恰四张笺，两个不同的字号各有两张。",
+        "descriptionEn": "Four slips in two pairs of different ranks.",
+        "exampleIds": [
+          "spring5",
+          "summer2",
+          "winter5",
+          "spring2"
+        ]
+      },
+      {
+        "id": "p08",
+        "zh": "满庭一候",
+        "en": "Courtyard of One Season",
+        "priority": 8,
+        "condition": "oneSeason",
+        "count": 0,
+        "argument": 4,
+        "base": 30,
+        "multiplier": 4,
+        "descriptionZh": "四或五张笺，全属同一季。",
+        "descriptionEn": "Four or five slips, all from one season.",
+        "exampleIds": [
+          "spring2",
+          "spring5",
+          "spring7",
+          "spring11"
+        ]
+      },
+      {
+        "id": "p09",
+        "zh": "岁序入席",
+        "en": "A Year at Table",
+        "priority": 9,
+        "condition": "fourSeasons",
+        "count": 4,
+        "argument": 4,
+        "base": 28,
+        "multiplier": 3,
+        "descriptionZh": "恰四张笺，春夏秋冬各一张，次序任意。",
+        "descriptionEn": "Four slips, one from each season, in any order.",
+        "exampleIds": [
+          "winter8",
+          "spring3",
+          "summer5",
+          "autumn2"
+        ]
+      },
+      {
+        "id": "p10",
+        "zh": "五字长汀",
+        "en": "Five Words on the Shoal",
+        "priority": 10,
+        "condition": "ascending",
+        "count": 5,
+        "argument": 1,
+        "base": 38,
+        "multiplier": 5,
+        "descriptionZh": "恰五张笺，字号从左到右依次加一。",
+        "descriptionEn": "Five slips in order, each rank one higher.",
+        "exampleIds": [
+          "spring3",
+          "summer4",
+          "spring5",
+          "spring6",
+          "summer7"
+        ]
+      },
+      {
+        "id": "p11",
+        "zh": "双声抱柱",
+        "en": "Voices Around a Pillar",
+        "priority": 11,
+        "condition": "threeAndTwo",
+        "count": 5,
+        "argument": 0,
+        "base": 42,
+        "multiplier": 6,
+        "descriptionZh": "恰五张笺，一号三张，另一号两张。",
+        "descriptionEn": "Five slips, three of one rank and two of another.",
+        "exampleIds": [
+          "spring5",
+          "summer7",
+          "autumn5",
+          "winter7",
+          "summer5"
+        ]
+      },
+      {
+        "id": "p12",
+        "zh": "四序同灯",
+        "en": "Four Seasons, One Light",
+        "priority": 12,
+        "condition": "seasonRun",
+        "count": 5,
+        "argument": 1,
+        "base": 52,
+        "multiplier": 7,
+        "descriptionZh": "恰五张笺，字号从左到右依次加一，且四季齐全。",
+        "descriptionEn": "Five consecutive rising ranks spanning all four seasons.",
+        "exampleIds": [
+          "winter3",
+          "spring4",
+          "autumn5",
+          "summer6",
+          "winter7"
+        ]
+      }
+    ]
+  },
+  "seals": {
+    "label": "诗印",
+    "rows": [
+      {
+        "id": "s01",
+        "zh": "添朱",
+        "en": "Vermilion Touch",
+        "condition": {
+          "type": "always"
+        },
+        "operation": "addMultiplier",
+        "value": 2,
+        "priceId": "sealSmall",
+        "slot": "seal-s01",
+        "shortZh": "倍率 +2",
+        "shortEn": "Multiplier +2",
+        "descriptionZh": "轮到此印时，倍率加二。",
+        "descriptionEn": "Add 2 to the current multiplier.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s01",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s02",
+        "zh": "回澜",
+        "en": "Returning Tide",
+        "condition": {
+          "type": "always"
+        },
+        "operation": "multiplyMultiplier",
+        "value": 2,
+        "priceId": "sealFar",
+        "slot": "seal-s02",
+        "shortZh": "倍率 ×2",
+        "shortEn": "Multiplier ×2",
+        "descriptionZh": "轮到此印时，当前倍率翻倍。",
+        "descriptionEn": "Double the current multiplier.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s01",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s03",
+        "zh": "春蹊",
+        "en": "Spring Path",
+        "condition": {
+          "type": "perSeason",
+          "season": "spring"
+        },
+        "operation": "addBase",
+        "value": 5,
+        "priceId": "sealSmall",
+        "slot": "seal-s03",
+        "shortZh": "每张春笺 +5 底分",
+        "shortEn": "Spring slip: +5 base",
+        "descriptionZh": "每有一张春笺，底分加五。",
+        "descriptionEn": "Add 5 to the base for each spring slip.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s03",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s04",
+        "zh": "荷盏",
+        "en": "Lotus Cup",
+        "condition": {
+          "type": "perSeason",
+          "season": "summer"
+        },
+        "operation": "addBase",
+        "value": 5,
+        "priceId": "sealSmall",
+        "slot": "seal-s04",
+        "shortZh": "每张夏笺 +5 底分",
+        "shortEn": "Summer slip: +5 base",
+        "descriptionZh": "每有一张夏笺，底分加五。",
+        "descriptionEn": "Add 5 to the base for each summer slip.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s04",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s05",
+        "zh": "雁尺",
+        "en": "Goosewing Rule",
+        "condition": {
+          "type": "perSeason",
+          "season": "autumn"
+        },
+        "operation": "addBase",
+        "value": 5,
+        "priceId": "sealSmall",
+        "slot": "seal-s05",
+        "shortZh": "每张秋笺 +5 底分",
+        "shortEn": "Autumn slip: +5 base",
+        "descriptionZh": "每有一张秋笺，底分加五。",
+        "descriptionEn": "Add 5 to the base for each autumn slip.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s05",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s06",
+        "zh": "霜柝",
+        "en": "Frost Clapper",
+        "condition": {
+          "type": "perSeason",
+          "season": "winter"
+        },
+        "operation": "addBase",
+        "value": 5,
+        "priceId": "sealSmall",
+        "slot": "seal-s06",
+        "shortZh": "每张冬笺 +5 底分",
+        "shortEn": "Winter slip: +5 base",
+        "descriptionZh": "每有一张冬笺，底分加五。",
+        "descriptionEn": "Add 5 to the base for each winter slip.",
+        "sample": {
+          "cardIds": [
+            "winter4"
+          ],
+          "sealIds": [
+            "s06",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s07",
+        "zh": "低檐",
+        "en": "Low Eaves",
+        "condition": {
+          "type": "perRank",
+          "min": 1,
+          "max": 4
+        },
+        "operation": "addBase",
+        "value": 6,
+        "priceId": "sealSmall",
+        "slot": "seal-s07",
+        "shortZh": "每张 1–4 号 +6 底分",
+        "shortEn": "Rank 1–4: +6 base",
+        "descriptionZh": "一至四号笺，每张为本手加六底分。",
+        "descriptionEn": "Add 6 to the base for each slip ranked 1 through 4.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s07",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s08",
+        "zh": "高岑",
+        "en": "High Ridge",
+        "condition": {
+          "type": "perRank",
+          "min": 9,
+          "max": 12
+        },
+        "operation": "addBase",
+        "value": 6,
+        "priceId": "sealSmall",
+        "slot": "seal-s08",
+        "shortZh": "每张 9–12 号 +6 底分",
+        "shortEn": "Rank 9–12: +6 base",
+        "descriptionZh": "九至十二号笺，每张为本手加六底分。",
+        "descriptionEn": "Add 6 to the base for each slip ranked 9 through 12.",
+        "sample": {
+          "cardIds": [
+            "winter12"
+          ],
+          "sealIds": [
+            "s08",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s09",
+        "zh": "孤篷",
+        "en": "Lone Skiff",
+        "condition": {
+          "type": "length",
+          "count": 1
+        },
+        "operation": "addBase",
+        "value": 24,
+        "priceId": "sealMedium",
+        "slot": "seal-s09",
+        "shortZh": "一字 +24 底分",
+        "shortEn": "1 slip: +24 base",
+        "descriptionZh": "只写一张笺时，底分加二十四。",
+        "descriptionEn": "Add 24 to the base for a single-slip verse.",
+        "sample": {
+          "cardIds": [
+            "autumn7"
+          ],
+          "sealIds": [
+            "s09",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s10",
+        "zh": "双蕊",
+        "en": "Twin Stamens",
+        "condition": {
+          "type": "length",
+          "count": 2
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealSmall",
+        "slot": "seal-s10",
+        "shortZh": "二字 +3 倍率",
+        "shortEn": "2 slips: +3 multiplier",
+        "descriptionZh": "恰写两张笺时，倍率加三。",
+        "descriptionEn": "Add 3 to the multiplier for a two-slip verse.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer2"
+          ],
+          "sealIds": [
+            "s10",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s11",
+        "zh": "石磴",
+        "en": "Stone Steps",
+        "condition": {
+          "type": "length",
+          "count": 3
+        },
+        "operation": "addBase",
+        "value": 16,
+        "priceId": "sealMedium",
+        "slot": "seal-s11",
+        "shortZh": "三字 +16 底分",
+        "shortEn": "3 slips: +16 base",
+        "descriptionZh": "恰写三张笺时，底分加十六。",
+        "descriptionEn": "Add 16 to the base for a three-slip verse.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s11",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s12",
+        "zh": "方亭",
+        "en": "Square Pavilion",
+        "condition": {
+          "type": "length",
+          "count": 4
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s12",
+        "shortZh": "四字 +3 倍率",
+        "shortEn": "4 slips: +3 multiplier",
+        "descriptionZh": "恰写四张笺时，倍率加三。",
+        "descriptionEn": "Add 3 to the multiplier for a four-slip verse.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "summer2",
+            "autumn3",
+            "winter4"
+          ],
+          "sealIds": [
+            "s12",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s13",
+        "zh": "整幅",
+        "en": "Full Sheet",
+        "condition": {
+          "type": "length",
+          "count": 5
+        },
+        "operation": "addBase",
+        "value": 18,
+        "priceId": "sealMedium",
+        "slot": "seal-s13",
+        "shortZh": "五字 +18 底分",
+        "shortEn": "5 slips: +18 base",
+        "descriptionZh": "恰写五张笺时，底分加十八。",
+        "descriptionEn": "Add 18 base when the verse uses exactly five slips.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "summer2",
+            "autumn3",
+            "winter4",
+            "spring5"
+          ],
+          "sealIds": [
+            "s13",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s14",
+        "zh": "同枝",
+        "en": "Twin Boughs",
+        "condition": {
+          "type": "repeatedRank"
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s14",
+        "shortZh": "重号 +3 倍率",
+        "shortEn": "Repeat: +3 multiplier",
+        "descriptionZh": "句中有同号的笺，倍率加三。重号再多也只盖一次。",
+        "descriptionEn": "Add 3 to the multiplier once if any rank repeats.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "winter2"
+          ],
+          "sealIds": [
+            "s14",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s15",
+        "zh": "独字",
+        "en": "Lone Characters",
+        "condition": {
+          "type": "distinctRanks",
+          "minCount": 3
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s15",
+        "shortZh": "三字起无重号 +3 倍率",
+        "shortEn": "3+ unique ranks: +3 multiplier",
+        "descriptionZh": "至少写三张笺，且所有号数互异时，倍率加三。",
+        "descriptionEn": "Add 3 to the multiplier for at least three slips with all ranks distinct.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s15",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s16",
+        "zh": "夹柳",
+        "en": "Willow Banks",
+        "condition": {
+          "type": "sameSeasonEnds",
+          "minCount": 2
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s16",
+        "shortZh": "两字起首尾同季 +3 倍率",
+        "shortEn": "2+ · ends share season: +3 multiplier",
+        "descriptionZh": "至少两张笺，首尾同季时，倍率加三。",
+        "descriptionEn": "Add 3 to the multiplier if the first and last of at least two slips share a season.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "summer2",
+            "spring5"
+          ],
+          "sealIds": [
+            "s16",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s17",
+        "zh": "隔帘",
+        "en": "Across the Curtain",
+        "condition": {
+          "type": "differentSeasonEnds",
+          "minCount": 2
+        },
+        "operation": "addBase",
+        "value": 12,
+        "priceId": "sealSmall",
+        "slot": "seal-s17",
+        "shortZh": "两字起首尾异季 +12 底分",
+        "shortEn": "2+ · ends differ in season: +12 base",
+        "descriptionZh": "至少两张笺，首尾异季时，底分加十二。",
+        "descriptionEn": "Add 12 base if the first and last of at least two slips have different seasons.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s17",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s18",
+        "zh": "回文井",
+        "en": "Echo Well",
+        "condition": {
+          "type": "sameRankEnds",
+          "minCount": 3
+        },
+        "operation": "multiplyMultiplier",
+        "value": 2,
+        "priceId": "sealFar",
+        "slot": "seal-s18",
+        "shortZh": "三字起首尾同号 ×2 倍率",
+        "shortEn": "3+ · ends share rank: ×2 multiplier",
+        "descriptionZh": "至少三张笺，首尾同号时，当前倍率翻倍。",
+        "descriptionEn": "Double the current multiplier if the first and last of at least three slips share a rank.",
+        "sample": {
+          "cardIds": [
+            "summer3",
+            "winter2",
+            "spring3"
+          ],
+          "sealIds": [
+            "s18",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s19",
+        "zh": "对岸",
+        "en": "Opposite Shore",
+        "condition": {
+          "type": "pairSum",
+          "sum": 13
+        },
+        "operation": "addMultiplier",
+        "value": 4,
+        "priceId": "sealMedium",
+        "slot": "seal-s19",
+        "shortZh": "两号和十三 +4 倍率",
+        "shortEn": "Pair sums to 13: +4 multiplier",
+        "descriptionZh": "句中任意两张笺的号数相加为十三，倍率加四。多对只盖一次。",
+        "descriptionEn": "Add 4 to the multiplier once if any two slips have ranks that sum to 13.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "winter12"
+          ],
+          "sealIds": [
+            "s19",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s20",
+        "zh": "匀墨",
+        "en": "Even Ink",
+        "condition": {
+          "type": "balancedParity",
+          "minCount": 2
+        },
+        "operation": "addBase",
+        "value": 22,
+        "priceId": "sealMedium",
+        "slot": "seal-s20",
+        "shortZh": "奇偶各半 +22 底分",
+        "shortEn": "Equal odd/even: +22 base",
+        "descriptionZh": "至少两张笺，奇号与偶号的张数相等时，底分加二十二。",
+        "descriptionEn": "Add 22 base for at least two slips with equal numbers of odd and even ranks.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "summer2",
+            "autumn3",
+            "winter4"
+          ],
+          "sealIds": [
+            "s20",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s21",
+        "zh": "挽霞",
+        "en": "Gathered Sunset",
+        "condition": {
+          "type": "lastEven"
+        },
+        "operation": "addMultiplier",
+        "value": 2,
+        "priceId": "sealSmall",
+        "slot": "seal-s21",
+        "shortZh": "末张偶号 +2 倍率",
+        "shortEn": "Even last: +2 multiplier",
+        "descriptionZh": "末张笺为偶号时，倍率加二。",
+        "descriptionEn": "Add 2 to the multiplier when the last slip has an even rank.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s21",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s22",
+        "zh": "点苔",
+        "en": "Moss Dots",
+        "condition": {
+          "type": "firstOdd"
+        },
+        "operation": "addBase",
+        "value": 11,
+        "priceId": "sealSmall",
+        "slot": "seal-s22",
+        "shortZh": "首张奇号 +11 底分",
+        "shortEn": "Odd first: +11 base",
+        "descriptionZh": "首张笺为奇号时，底分加十一。",
+        "descriptionEn": "Add 11 base when the first slip has an odd rank.",
+        "sample": {
+          "cardIds": [
+            "summer3"
+          ],
+          "sealIds": [
+            "s22",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s23",
+        "zh": "细水",
+        "en": "Thin Stream",
+        "condition": {
+          "type": "increasing",
+          "minCount": 2
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s23",
+        "shortZh": "两字起递增 +3 倍率",
+        "shortEn": "2+ rising ranks: +3 multiplier",
+        "descriptionZh": "至少两张笺，号数从左至右逐张升高，倍率加三。可以跳号。",
+        "descriptionEn": "Add 3 to the multiplier for at least two strictly increasing ranks. Gaps are allowed.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s23",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s24",
+        "zh": "疏梅",
+        "en": "Sparse Plum",
+        "condition": {
+          "type": "decreasing",
+          "minCount": 2
+        },
+        "operation": "addBase",
+        "value": 20,
+        "priceId": "sealMedium",
+        "slot": "seal-s24",
+        "shortZh": "两字起递减 +20 底分",
+        "shortEn": "2+ falling ranks: +20 base",
+        "descriptionZh": "至少两张笺，号数从左至右逐张降低，底分加二十。可以跳号。",
+        "descriptionEn": "Add 20 base for at least two strictly decreasing ranks. Gaps are allowed.",
+        "sample": {
+          "cardIds": [
+            "autumn4",
+            "summer3",
+            "spring2"
+          ],
+          "sealIds": [
+            "s24",
+            "s02"
+          ]
+        }
+      },
+      {
+        "id": "s25",
+        "zh": "阖窗",
+        "en": "Closed Casement",
+        "condition": {
+          "type": "baseAtLeast",
+          "threshold": 50
+        },
+        "operation": "multiplyMultiplier",
+        "value": 2,
+        "priceId": "sealFar",
+        "slot": "seal-s25",
+        "shortZh": "底分≥50 时 ×2 倍率",
+        "shortEn": "Base ≥50: ×2 multiplier",
+        "descriptionZh": "轮到此印时，若底分已达五十，当前倍率翻倍。",
+        "descriptionEn": "Double the current multiplier if base has reached 50 when this seal is read.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "spring3",
+            "spring5",
+            "spring10"
+          ],
+          "sealIds": [
+            "s01",
+            "s26",
+            "s25"
+          ]
+        }
+      },
+      {
+        "id": "s26",
+        "zh": "墨眼",
+        "en": "Ink Eye",
+        "condition": {
+          "type": "multiplierAtLeast",
+          "threshold": 6
+        },
+        "operation": "addBase",
+        "value": 30,
+        "priceId": "sealFar",
+        "slot": "seal-s26",
+        "shortZh": "倍率≥6 时 +30 底分",
+        "shortEn": "Multiplier ≥6: +30 base",
+        "descriptionZh": "轮到此印时，若倍率已达六，底分加三十。",
+        "descriptionEn": "Add 30 base if the multiplier has reached 6 when this seal is read.",
+        "sample": {
+          "cardIds": [
+            "spring1",
+            "spring3",
+            "spring5",
+            "spring10"
+          ],
+          "sealIds": [
+            "s01",
+            "s26",
+            "s25"
+          ]
+        }
+      },
+      {
+        "id": "s27",
+        "zh": "卷耳",
+        "en": "Curled Leaf",
+        "condition": {
+          "type": "firstPlay"
+        },
+        "operation": "addBase",
+        "value": 18,
+        "priceId": "sealMedium",
+        "slot": "seal-s27",
+        "shortZh": "本席首手 +18 底分",
+        "shortEn": "First play: +18 base",
+        "descriptionZh": "本席第一次出牌时，底分加十八。先弃牌仍算首手。",
+        "descriptionEn": "Add 18 base on the first play of this encounter, even after a discard.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s27",
+            "s02"
+          ],
+          "firstPlay": true
+        }
+      },
+      {
+        "id": "s28",
+        "zh": "压卷",
+        "en": "Closing Leaf",
+        "condition": {
+          "type": "lastPlay"
+        },
+        "operation": "multiplyMultiplier",
+        "value": 2,
+        "priceId": "sealFar",
+        "slot": "seal-s28",
+        "shortZh": "最后机会 ×2 倍率",
+        "shortEn": "Last play: ×2 multiplier",
+        "descriptionZh": "本手用尽本席最后一次出牌机会时，当前倍率翻倍。",
+        "descriptionEn": "Double the current multiplier when spending the final play available this encounter.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s28",
+            "s02"
+          ],
+          "lastPlay": true
+        }
+      },
+      {
+        "id": "s29",
+        "zh": "旧痕",
+        "en": "Old Trace",
+        "condition": {
+          "type": "usedDiscard"
+        },
+        "operation": "addMultiplier",
+        "value": 3,
+        "priceId": "sealMedium",
+        "slot": "seal-s29",
+        "shortZh": "本席已弃牌 +3 倍率",
+        "shortEn": "Discarded this seat: +3 multiplier",
+        "descriptionZh": "本席已用过弃牌时，倍率加三。",
+        "descriptionEn": "Add 3 to the multiplier if you have discarded this encounter.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s29",
+            "s02"
+          ],
+          "usedDiscard": true
+        }
+      },
+      {
+        "id": "s30",
+        "zh": "补天",
+        "en": "Mended Sky",
+        "condition": {
+          "type": "hasEditedSlip"
+        },
+        "operation": "multiplyMultiplier",
+        "value": 2,
+        "priceId": "sealFar",
+        "slot": "seal-s30",
+        "shortZh": "改笺入句 ×2 倍率",
+        "shortEn": "Edited slip played: ×2 multiplier",
+        "descriptionZh": "本手含至少一张已改造的花笺时，当前倍率翻倍。",
+        "descriptionEn": "Double the current multiplier once when the verse includes at least one edited slip.",
+        "sample": {
+          "cardIds": [
+            "spring2",
+            "summer3",
+            "autumn4"
+          ],
+          "sealIds": [
+            "s30",
+            "s02"
+          ],
+          "cardEdits": {
+            "summer3": "gold"
+          }
+        }
+      }
+    ]
+  },
+  "prices": {
+    "label": "铺价",
+    "rows": [
+      {
+        "id": "sealSmall",
+        "amount": 5
+      },
+      {
+        "id": "sealMedium",
+        "amount": 8
+      },
+      {
+        "id": "sealFar",
+        "amount": 11
+      },
+      {
+        "id": "edit",
+        "amount": 4
+      },
+      {
+        "id": "book",
+        "amount": 5
+      }
+    ]
+  },
+  "edits": {
+    "label": "装池工艺",
+    "rows": [
+      {
+        "id": "gold",
+        "zh": "描金",
+        "en": "Gold Dust",
+        "slot": "edit-gold",
+        "operation": "addPoints",
+        "value": 6,
+        "descriptionZh": "此笺字分加六。",
+        "descriptionEn": "Adds six word points to this slip.",
+        "bandColor": 9002532,
+        "priceId": "edit"
+      },
+      {
+        "id": "ink",
+        "zh": "叠墨",
+        "en": "Layered Ink",
+        "slot": "edit-ink",
+        "operation": "multiplyRank",
+        "value": 2,
+        "descriptionZh": "此笺按双倍字号计字分，仍以原号辨体。",
+        "descriptionEn": "Doubles the rank's word points. The printed rank still determines the form.",
+        "bandColor": 3165264,
+        "priceId": "edit"
+      },
+      {
+        "id": "wick",
+        "zh": "引灯",
+        "en": "Lamp Wick",
+        "slot": "edit-wick",
+        "operation": "addMultiplier",
+        "value": 1,
+        "descriptionZh": "写入此笺时，当前倍率加一。",
+        "descriptionEn": "Adds one to the running multiplier when this slip is read.",
+        "bandColor": 9257781,
+        "priceId": "edit"
+      }
+    ]
+  },
+  "books": {
+    "label": "牌型诗集",
+    "rows": [
+      {
+        "id": "p01",
+        "zh": "拾字谱",
+        "en": "Gathered Words · Folio",
+        "patternId": "p01",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p02",
+        "zh": "双灯对照谱",
+        "en": "Twin Lanterns · Folio",
+        "patternId": "p02",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p03",
+        "zh": "折扇合月谱",
+        "en": "Moonfold Fan · Folio",
+        "patternId": "p03",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p04",
+        "zh": "三步过溪谱",
+        "en": "Three Steps Across · Folio",
+        "patternId": "p04",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p05",
+        "zh": "两星托月谱",
+        "en": "Stars Cradle the Moon · Folio",
+        "patternId": "p05",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p06",
+        "zh": "三山应声谱",
+        "en": "Three Mountains Echo · Folio",
+        "patternId": "p06",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p07",
+        "zh": "隔水双扉谱",
+        "en": "Doors Across Water · Folio",
+        "patternId": "p07",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p08",
+        "zh": "满庭一候谱",
+        "en": "Courtyard of One Season · Folio",
+        "patternId": "p08",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p09",
+        "zh": "岁序入席谱",
+        "en": "A Year at Table · Folio",
+        "patternId": "p09",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p10",
+        "zh": "五字长汀谱",
+        "en": "Five Words on the Shoal · Folio",
+        "patternId": "p10",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p11",
+        "zh": "双声抱柱谱",
+        "en": "Voices Around a Pillar · Folio",
+        "patternId": "p11",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      },
+      {
+        "id": "p12",
+        "zh": "四序同灯谱",
+        "en": "Four Seasons, One Light · Folio",
+        "patternId": "p12",
+        "slot": "book-cover",
+        "maxLevel": 3,
+        "basePerLevel": 6,
+        "multiplierPerLevel": 1,
+        "priceId": "book"
+      }
+    ]
+  },
+  "openingStalls": {
+    "label": "开卷货架",
+    "rows": [
+      {
+        "id": "opening01",
+        "encounterId": "e01",
+        "sealIds": [
+          "s03",
+          "s09"
+        ],
+        "editId": "gold",
+        "bookId": "p04"
+      },
+      {
+        "id": "opening02",
+        "encounterId": "e02",
+        "sealIds": [
+          "s10",
+          "s12"
+        ],
+        "editId": "wick",
+        "bookId": "p04"
+      }
+    ]
+  },
+  "playSlots": {
+    "label": "诗位",
+    "rows": [
+      {
+        "id": "slot1",
+        "order": 1,
+        "x": 65,
+        "y": 408
+      },
+      {
+        "id": "slot2",
+        "order": 2,
+        "x": 145,
+        "y": 408
+      },
+      {
+        "id": "slot3",
+        "order": 3,
+        "x": 225,
+        "y": 408
+      },
+      {
+        "id": "slot4",
+        "order": 4,
+        "x": 305,
+        "y": 408
+      },
+      {
+        "id": "slot5",
+        "order": 5,
+        "x": 385,
+        "y": 408
+      }
+    ]
+  },
+  "stages": {
+    "label": "雅集",
+    "rows": [
+      {
+        "id": "stage01",
+        "zh": "苔汊灯埠",
+        "en": "Mosslight Ferry",
+        "hostId": "reed",
+        "verseId": "v01",
+        "view": "view-reed",
+        "windowLight": {
+          "shape": "ripple",
+          "x": 249,
+          "y": 205,
+          "dx": 13,
+          "dy": -1,
+          "tint": 11784650
+        }
+      },
+      {
+        "id": "stage02",
+        "zh": "荷雨小榭",
+        "en": "Lotus Rain Pavilion",
+        "hostId": "rain",
+        "verseId": "v02",
+        "view": "view-rain",
+        "windowLight": {
+          "shape": "rain",
+          "x": 277,
+          "y": 175,
+          "dx": -8,
+          "dy": 29,
+          "tint": 13359580
+        }
+      },
+      {
+        "id": "stage03",
+        "zh": "苇白书渡",
+        "en": "White Reed Crossing",
+        "hostId": "ferry",
+        "verseId": "v03",
+        "view": "view-ferry",
+        "windowLight": {
+          "shape": "down",
+          "x": 182,
+          "y": 163,
+          "dx": 26,
+          "dy": 8,
+          "tint": 14730637
+        }
+      },
+      {
+        "id": "stage04",
+        "zh": "桂影西廊",
+        "en": "Western Osmanthus Gallery",
+        "hostId": "osmanthus",
+        "verseId": "v04",
+        "view": "view-osmanthus",
+        "windowLight": {
+          "shape": "petal",
+          "x": 256,
+          "y": 157,
+          "dx": -21,
+          "dy": 22,
+          "tint": 16435813
+        }
+      },
+      {
+        "id": "stage05",
+        "zh": "砧月高台",
+        "en": "Moonstone Terrace",
+        "hostId": "moon",
+        "verseId": "v05",
+        "view": "view-moon",
+        "windowLight": {
+          "shape": "silver",
+          "x": 177,
+          "y": 190,
+          "dx": 12,
+          "dy": 2,
+          "tint": 14083292
+        }
+      },
+      {
+        "id": "stage06",
+        "zh": "雪汀竹院",
+        "en": "Snowbank Bamboo Court",
+        "hostId": "bamboo",
+        "verseId": "v06",
+        "view": "view-bamboo",
+        "windowLight": {
+          "shape": "snow",
+          "x": 198,
+          "y": 157,
+          "dx": -9,
+          "dy": 28,
+          "tint": 15529717
+        }
+      },
+      {
+        "id": "stage07",
+        "zh": "松烟镜阁",
+        "en": "Pine Soot Mirror Gallery",
+        "hostId": "pine",
+        "verseId": "v07",
+        "view": "view-pine",
+        "windowLight": {
+          "shape": "smoke",
+          "x": 219,
+          "y": 184,
+          "dx": 18,
+          "dy": -17,
+          "tint": 10665143
+        }
+      },
+      {
+        "id": "stage08",
+        "zh": "更深藏灯楼",
+        "en": "Last Watch Lantern Tower",
+        "hostId": "dawn",
+        "verseId": "v08",
+        "view": "view-dawn",
+        "windowLight": {
+          "shape": "ember",
+          "x": 305,
+          "y": 212,
+          "dx": -11,
+          "dy": -25,
+          "tint": 16761711
+        }
+      }
+    ]
+  },
+  "encounters": {
+    "label": "席次",
+    "rows": [
+      {
+        "id": "e01",
+        "stageId": "stage01",
+        "seat": "small",
+        "target": 180,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 8
+      },
+      {
+        "id": "e02",
+        "stageId": "stage01",
+        "seat": "middle",
+        "target": 330,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 14
+      },
+      {
+        "id": "e03",
+        "stageId": "stage01",
+        "seat": "large",
+        "target": 470,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 14
+      },
+      {
+        "id": "e04",
+        "stageId": "stage02",
+        "seat": "small",
+        "target": 620,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 18
+      },
+      {
+        "id": "e05",
+        "stageId": "stage02",
+        "seat": "middle",
+        "target": 810,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 18
+      },
+      {
+        "id": "e06",
+        "stageId": "stage02",
+        "seat": "large",
+        "target": 1010,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 18
+      },
+      {
+        "id": "e07",
+        "stageId": "stage03",
+        "seat": "small",
+        "target": 1040,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e08",
+        "stageId": "stage03",
+        "seat": "middle",
+        "target": 1260,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e09",
+        "stageId": "stage03",
+        "seat": "large",
+        "target": 1460,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e10",
+        "stageId": "stage04",
+        "seat": "small",
+        "target": 1500,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e11",
+        "stageId": "stage04",
+        "seat": "middle",
+        "target": 1740,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e12",
+        "stageId": "stage04",
+        "seat": "large",
+        "target": 1990,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e13",
+        "stageId": "stage05",
+        "seat": "small",
+        "target": 2050,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e14",
+        "stageId": "stage05",
+        "seat": "middle",
+        "target": 2350,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e15",
+        "stageId": "stage05",
+        "seat": "large",
+        "target": 2650,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 22
+      },
+      {
+        "id": "e16",
+        "stageId": "stage06",
+        "seat": "small",
+        "target": 2700,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e17",
+        "stageId": "stage06",
+        "seat": "middle",
+        "target": 3040,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e18",
+        "stageId": "stage06",
+        "seat": "large",
+        "target": 3410,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e19",
+        "stageId": "stage07",
+        "seat": "small",
+        "target": 3480,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e20",
+        "stageId": "stage07",
+        "seat": "middle",
+        "target": 3860,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e21",
+        "stageId": "stage07",
+        "seat": "large",
+        "target": 4280,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e22",
+        "stageId": "stage08",
+        "seat": "small",
+        "target": 4360,
+        "fee": 4,
+        "shortBonus": 35,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e23",
+        "stageId": "stage08",
+        "seat": "middle",
+        "target": 4800,
+        "fee": 5,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 12,
+        "hasEdict": false,
+        "bloomMultiplier": 24
+      },
+      {
+        "id": "e24",
+        "stageId": "stage08",
+        "seat": "large",
+        "target": 5600,
+        "fee": 7,
+        "shortBonus": 0,
+        "shortLimit": 3,
+        "seasonBonus": 0,
+        "hasEdict": true,
+        "bloomMultiplier": 24
+      }
+    ]
+  },
+  "hosts": {
+    "label": "主人",
+    "rows": [
+      {
+        "id": "reed",
+        "zh": "陶听芦",
+        "en": "Tao Tinglu",
+        "slot": "host-reed",
+        "edict": {
+          "operation": "seasonDeduct",
+          "value": 2
+        },
+        "edictZh": "借灯",
+        "edictEn": "Borrowed Light",
+        "lineZh": "借你一盏，看水过阶。",
+        "lineEn": "Borrow a lantern. Watch the water cross the steps.",
+        "sampleZh": "先看这一字，随我过溪。",
+        "sampleEn": "Take this word across the stream.",
+        "gesture": {
+          "reach": -7,
+          "bow": -4,
+          "lift": 5
+        }
+      },
+      {
+        "id": "rain",
+        "zh": "阮漪青",
+        "en": "Ruan Yiqing",
+        "slot": "host-rain",
+        "edict": {
+          "operation": "firstZero",
+          "value": 0
+        },
+        "edictZh": "听雨",
+        "edictEn": "Listen to Rain",
+        "lineZh": "雨第一声，且留白。",
+        "lineEn": "Leave a silence for the first drop.",
+        "sampleZh": "听这一声，再接我的句。",
+        "sampleEn": "Hear the first drop, then answer my line.",
+        "gesture": {
+          "reach": 3,
+          "bow": 3,
+          "lift": 6
+        }
+      },
+      {
+        "id": "ferry",
+        "zh": "岑留白",
+        "en": "Cen Liubai",
+        "slot": "host-ferry",
+        "edict": {
+          "operation": "maxPlayCards",
+          "value": 4
+        },
+        "edictZh": "短札",
+        "edictEn": "Short Letter",
+        "lineZh": "窄舟只容四个字。",
+        "lineEn": "This narrow boat can carry only four words.",
+        "sampleZh": "芦絮轻，托住这行字。",
+        "sampleEn": "Let reed down carry these words.",
+        "gesture": {
+          "reach": -9,
+          "bow": -2,
+          "lift": 3
+        }
+      },
+      {
+        "id": "osmanthus",
+        "zh": "杜量桂",
+        "en": "Du Lianggui",
+        "slot": "host-osmanthus",
+        "edict": {
+          "operation": "duplicateMultiplierDeduct",
+          "value": 1
+        },
+        "edictZh": "量影",
+        "edictEn": "Measured Shadows",
+        "lineZh": "重影须薄一层。",
+        "lineEn": "Where shadows overlap, take off one layer.",
+        "sampleZh": "拾一片桂影，量一行诗。",
+        "sampleEn": "Gather a shadow from the bough and measure out a line.",
+        "gesture": {
+          "reach": -4,
+          "bow": -5,
+          "lift": 4
+        }
+      },
+      {
+        "id": "moon",
+        "zh": "乔砚迟",
+        "en": "Qiao Yanchi",
+        "slot": "host-moon",
+        "edict": {
+          "operation": "discardLimit",
+          "value": 1
+        },
+        "edictZh": "惜纸",
+        "edictEn": "Precious Paper",
+        "lineZh": "今夜，惜一次洗稿。",
+        "lineEn": "Tonight, keep your one redraft in reserve.",
+        "sampleZh": "借月光晾一行新字。",
+        "sampleEn": "Let moonlight dry a fresh line.",
+        "gesture": {
+          "reach": 4,
+          "bow": 2,
+          "lift": 3
+        }
+      },
+      {
+        "id": "bamboo",
+        "zh": "奚闻篁",
+        "en": "Xi Wenhuang",
+        "slot": "host-bamboo",
+        "edict": {
+          "operation": "seasonZero",
+          "value": 0
+        },
+        "edictZh": "闭竹",
+        "edictEn": "Silent Bamboo",
+        "lineZh": "这一季，听它的静。",
+        "lineEn": "For this season, listen to the silence.",
+        "sampleZh": "竹管里还藏着一声雪。",
+        "sampleEn": "A note of snow is still hiding in this reed.",
+        "gesture": {
+          "reach": -4,
+          "bow": -2,
+          "lift": 7
+        }
+      },
+      {
+        "id": "pine",
+        "zh": "倪叠岚",
+        "en": "Ni Dielan",
+        "slot": "host-pine",
+        "edict": {
+          "operation": "preSealBaseCap",
+          "value": 65
+        },
+        "edictZh": "收烟",
+        "edictEn": "Gather the Soot",
+        "lineZh": "墨到六十五，便收烟。",
+        "lineEn": "Gather the soot when the ink reaches sixty-five.",
+        "sampleZh": "看烟过镜，一峰又一峰。",
+        "sampleEn": "Watch the smoke cross the mirror, peak after peak.",
+        "gesture": {
+          "reach": 6,
+          "bow": 4,
+          "lift": 4
+        }
+      },
+      {
+        "id": "dawn",
+        "zh": "晏守微",
+        "en": "Yan Shouwei",
+        "slot": "host-dawn",
+        "edict": {
+          "operation": "freezeRightSeal",
+          "value": 1
+        },
+        "edictZh": "封灯",
+        "edictEn": "Shutter the Lamp",
+        "lineZh": "末格封灯，余火成篇。",
+        "lineEn": "Shutter the last lamp; the embers will finish the page.",
+        "sampleZh": "更鼓停了，读给天光听。",
+        "sampleEn": "The watch drum is quiet. Read to the first light.",
+        "gesture": {
+          "reach": -5,
+          "bow": -3,
+          "lift": 8
+        }
+      }
+    ]
+  },
+  "verses": {
+    "label": "收稿诗",
+    "rows": [
+      {
+        "id": "v01",
+        "zh": "灯从苔背照溪心",
+        "en": "From mossy stone, a lamp lights the heart of the stream."
+      },
+      {
+        "id": "v02",
+        "zh": "一叶收齐半榭声",
+        "en": "One leaf gathers half the sounds beneath the eaves."
+      },
+      {
+        "id": "v03",
+        "zh": "苇花替我渡残书",
+        "en": "Reed plumes ferry my worn book across."
+      },
+      {
+        "id": "v04",
+        "zh": "廊将桂影折成笺",
+        "en": "The gallery folds an osmanthus shadow into a letter."
+      },
+      {
+        "id": "v05",
+        "zh": "月磨石角纸生潮",
+        "en": "The moon grinds the stone's edge and the paper raises a tide."
+      },
+      {
+        "id": "v06",
+        "zh": "雪在空篁借一声",
+        "en": "Snow borrows a note from a hollow bamboo cane."
+      },
+      {
+        "id": "v07",
+        "zh": "烟把群峰拓两层",
+        "en": "Smoke takes two rubbings of the mountain peaks."
+      },
+      {
+        "id": "v08",
+        "zh": "天从纸背认灯痕",
+        "en": "Daybreak knows the lantern by its mark behind the page."
+      }
+    ]
+  },
+  "runRules": {
+    "label": "诗会规约",
+    "rows": [
+      {
+        "id": "standard",
+        "maxSeals": 5,
+        "handSize": 8,
+        "maxSelected": 5,
+        "plays": 4,
+        "discards": 2,
+        "startingFee": 3,
+        "remainingPlayBonusCap": 2,
+        "openingCards": [
+          "spring2",
+          "summer3",
+          "autumn4"
+        ],
+        "startingSeals": [
+          "s01",
+          "s02"
+        ],
+        "hostThresholdDivisor": 4,
+        "hostDiscardBatch": 3,
+        "shopReserve": 2,
+        "discardBatch": 3,
+        "alternateHandPeriod": 10
+      }
+    ]
+  },
+  "strings": {
+    "label": "双语界面",
+    "rows": [
+      {
+        "id": "title",
+        "zh": "灯痕诗社",
+        "en": "Lamplit Verse"
+      },
+      {
+        "id": "front_goal",
+        "zh": "选 1 至 {limit} 张笺成句，赢下 {seats} 席封卷。",
+        "en": "Compose with 1–{limit} slips. Win {seats} seats to bind your book."
+      },
+      {
+        "id": "front_saved",
+        "zh": "续写案上未完的一席",
+        "en": "Your writing desk is waiting"
+      },
+      {
+        "id": "front_tip",
+        "zh": "可点任一笺，带着此字入席。",
+        "en": "Tap an opening word to take it to the desk."
+      },
+      {
+        "id": "front_previous",
+        "zh": "前卷已收 {n} 席",
+        "en": "Last scroll · {n} seats filed"
+      },
+      {
+        "id": "front_peek",
+        "zh": "翻至第 {n} 页 · {place}",
+        "en": "Open leaf {n} · {place}"
+      },
+      {
+        "id": "front_largest",
+        "zh": "末手增分最多的是「{name}」，添了 {n} 分。",
+        "en": "{name} added the most on this hand: +{n}."
+      },
+      {
+        "id": "front_tide_move",
+        "zh": "{seal}前移一格，末手由 {before} 分变为 {after} 分。",
+        "en": "{seal} one place earlier: {before} → {after}."
+      },
+      {
+        "id": "front_struck",
+        "zh": "落印",
+        "en": "Triggered"
+      },
+      {
+        "id": "front_frozen",
+        "zh": "题令封印",
+        "en": "Frozen"
+      },
+      {
+        "id": "front_inactive",
+        "zh": "未触发",
+        "en": "Inactive"
+      },
+      {
+        "id": "front_order",
+        "zh": "将「{add}」移至「{double}」之前，这手多 {n} 分。",
+        "en": "Place {add} before {double} to gain {n} on this hand."
+      },
+      {
+        "id": "front_ledger",
+        "zh": "末手 {base} × {multiplier} ＝ {n}",
+        "en": "Final hand   {base} × {multiplier} = {n}"
+      },
+      {
+        "id": "front_browse",
+        "zh": "点折页，可读各地收稿。",
+        "en": "Tap a leaf to read its filed verses."
+      },
+      {
+        "id": "subtitle",
+        "zh": "一盏灯下，写尽四时。",
+        "en": "Four seasons by lamplight."
+      },
+      {
+        "id": "firstSeat",
+        "zh": "卷一　·　{place}",
+        "en": "Volume I · {place}"
+      },
+      {
+        "id": "pickVerse",
+        "zh": "开卷三字",
+        "en": "Three words to begin"
+      },
+      {
+        "id": "start",
+        "zh": "入席写诗",
+        "en": "Take your seat"
+      },
+      {
+        "id": "newRun",
+        "zh": "另开新卷",
+        "en": "Start a new scroll"
+      },
+      {
+        "id": "replaceRun",
+        "zh": "另开新卷将替换当前诗稿。",
+        "en": "Replace your current scroll and start again?"
+      },
+      {
+        "id": "cancel",
+        "zh": "取消",
+        "en": "Cancel"
+      },
+      {
+        "id": "unreadable",
+        "zh": "这份诗稿无法续写，请另开一卷。",
+        "en": "This scroll could not be read. Start a new one."
+      },
+      {
+        "id": "accepted",
+        "zh": "本席收稿",
+        "en": "Verse accepted"
+      },
+      {
+        "id": "journal_open",
+        "zh": "翻阅诗卷",
+        "en": "Read the scroll"
+      },
+      {
+        "id": "journal_page",
+        "zh": "诗卷　·　第 {n} / {total} 页",
+        "en": "Poetry scroll   ·   Leaf {n} of {total}"
+      },
+      {
+        "id": "journal_host",
+        "zh": "雅集主人　{name}",
+        "en": "Hosted by {name}"
+      },
+      {
+        "id": "journal_ledger",
+        "zh": "本页席记",
+        "en": "Seat entries"
+      },
+      {
+        "id": "journal_earned",
+        "zh": "合计 {n} 文",
+        "en": "Total {n} wen"
+      },
+      {
+        "id": "journal_fee",
+        "zh": "＋{n} 文",
+        "en": "+{n} wen"
+      },
+      {
+        "id": "journal_score",
+        "zh": "席分 {n} ／ 目标 {t}",
+        "en": "Scored {n} / goal {t}"
+      },
+      {
+        "id": "journal_previous",
+        "zh": "上一页",
+        "en": "Previous leaf"
+      },
+      {
+        "id": "journal_next",
+        "zh": "下一页",
+        "en": "Next leaf"
+      },
+      {
+        "id": "journal_back_end",
+        "zh": "回到卷末",
+        "en": "Back to the ending"
+      },
+      {
+        "id": "journal_back_receipt",
+        "zh": "回到收稿",
+        "en": "Back to receipt"
+      },
+      {
+        "id": "journal_return",
+        "zh": "合上诗卷",
+        "en": "Close the scroll"
+      },
+      {
+        "id": "journal_empty",
+        "zh": "首席收稿后，第一行诗便留在此处。",
+        "en": "Your first accepted verse opens this scroll."
+      },
+      {
+        "id": "journal_seat_small",
+        "zh": "小席",
+        "en": "Opening seat"
+      },
+      {
+        "id": "journal_seat_middle",
+        "zh": "中席",
+        "en": "Middle"
+      },
+      {
+        "id": "journal_seat_large",
+        "zh": "大席",
+        "en": "Host"
+      },
+      {
+        "id": "recital_idle",
+        "zh": "未合印意",
+        "en": "Inactive"
+      },
+      {
+        "id": "recital_ink",
+        "zh": "墨开",
+        "en": "Ink bloom"
+      },
+      {
+        "id": "target",
+        "zh": "目标",
+        "en": "Goal"
+      },
+      {
+        "id": "payment",
+        "zh": "润笔 {base} ＋ 余次酬金 {extra}　·　现有 {n}",
+        "en": "Stipend {base} + spare plays {extra}   ·   Purse {n}"
+      },
+      {
+        "id": "enterShop",
+        "zh": "逛诗社小铺",
+        "en": "Visit the atelier"
+      },
+      {
+        "id": "shop",
+        "zh": "诗社小铺",
+        "en": "Poetry Atelier"
+      },
+      {
+        "id": "shop_stock",
+        "zh": "本席货签",
+        "en": "On the shelf"
+      },
+      {
+        "id": "shop_spend",
+        "zh": "支出 −{n}",
+        "en": "Spent −{n}"
+      },
+      {
+        "id": "shop_empty",
+        "zh": "本席尚未购置",
+        "en": "No purchases yet"
+      },
+      {
+        "id": "shop_max",
+        "zh": "已读遍",
+        "en": "Fully studied"
+      },
+      {
+        "id": "shop_book_level",
+        "zh": "卷次 {a} → {b}",
+        "en": "Level {a} → {b}"
+      },
+      {
+        "id": "shop_book_buy",
+        "zh": "研读此谱 · {n} 文",
+        "en": "Study volume · {n}"
+      },
+      {
+        "id": "shop_book_done",
+        "zh": "{s} · 已习至 {n} 级",
+        "en": "{s} · now level {n}"
+      },
+      {
+        "id": "shop_book_caption",
+        "zh": "诗集专谱",
+        "en": "Verse volume"
+      },
+      {
+        "id": "shop_bench",
+        "zh": "装池台",
+        "en": "Mounting bench"
+      },
+      {
+        "id": "shop_to_bench",
+        "zh": "前往装池台",
+        "en": "Choose a slip"
+      },
+      {
+        "id": "shop_target_prompt",
+        "zh": "选择要装池的花笺",
+        "en": "Choose a slip to mount"
+      },
+      {
+        "id": "shop_untreated",
+        "zh": "素笺",
+        "en": "Plain"
+      },
+      {
+        "id": "shop_before",
+        "zh": "原笺",
+        "en": "Before"
+      },
+      {
+        "id": "shop_after",
+        "zh": "装池后",
+        "en": "After mounting"
+      },
+      {
+        "id": "shop_glyph_value",
+        "zh": "字分 {n}",
+        "en": "Glyph {n}"
+      },
+      {
+        "id": "shop_glyph_multiplier",
+        "zh": "入句倍率 +{n}",
+        "en": "Verse multiplier +{n}"
+      },
+      {
+        "id": "shop_apply",
+        "zh": "装池此笺 · {n} 文",
+        "en": "Mount slip · {n}"
+      },
+      {
+        "id": "shop_replace_edit",
+        "zh": "重装此笺 · {n} 文",
+        "en": "Remount slip · {n}"
+      },
+      {
+        "id": "shop_confirm_edit",
+        "zh": "为{s}重装花笺？\n{a} → {b}，支付 {n} 文。",
+        "en": "Remount {s}?\n{a} → {b} for {n} wen."
+      },
+      {
+        "id": "shop_cancel",
+        "zh": "返回小铺",
+        "en": "Back to shop"
+      },
+      {
+        "id": "shop_same",
+        "zh": "已用此工艺",
+        "en": "Already applied"
+      },
+      {
+        "id": "shop_finished",
+        "zh": "{s}已装池 · {e}",
+        "en": "{s} mounted · {e}"
+      },
+      {
+        "id": "shop_glyph_context",
+        "zh": "末手重算   {a} → {b}",
+        "en": "Last verse   {a} → {b}"
+      },
+      {
+        "id": "shop_browse_free",
+        "zh": "选定花笺后付费",
+        "en": "Pay after choosing a slip"
+      },
+      {
+        "id": "shop_record_edit",
+        "zh": "{s} · {e}",
+        "en": "{s} · {e}"
+      },
+      {
+        "id": "shop_record_book",
+        "zh": "{s} · 第 {n} 级",
+        "en": "{s} · level {n}"
+      },
+      {
+        "id": "shop_unavailable",
+        "zh": "暂不可用",
+        "en": "Unavailable"
+      },
+      {
+        "id": "shop_price_balance",
+        "zh": "现有 {b} 文 · 工价 {n} 文",
+        "en": "Purse {b} · Fee {n} wen"
+      },
+      {
+        "id": "bind",
+        "zh": "封卷",
+        "en": "Bind scroll"
+      },
+      {
+        "id": "endWin",
+        "zh": "八关成卷",
+        "en": "Eight chapters bound"
+      },
+      {
+        "id": "endLoss",
+        "zh": "灯下搁笔",
+        "en": "The lamp dims"
+      },
+      {
+        "id": "shortfall",
+        "zh": "还差 {n} 分",
+        "en": "{n} points short"
+      },
+      {
+        "id": "lastHand",
+        "zh": "末手得分　{n}",
+        "en": "Last hand   {n}"
+      },
+      {
+        "id": "best",
+        "zh": "最高单手　{n}",
+        "en": "Best single hand   {n}"
+      },
+      {
+        "id": "retry",
+        "zh": "再赴诗会",
+        "en": "Write again"
+      },
+      {
+        "id": "toFront",
+        "zh": "返回开卷",
+        "en": "Back to front"
+      },
+      {
+        "id": "saveExit",
+        "zh": "存卷回开卷",
+        "en": "Save and leave"
+      },
+      {
+        "id": "desk_label",
+        "zh": "斗诗案",
+        "en": "Writing desk"
+      },
+      {
+        "id": "desk_edict_seasonDeduct",
+        "zh": "题眼属{s}，每张{s}笺字分减 {v}，最低为零。",
+        "en": "{s} clue · Each {s} slip loses {v} points, to zero."
+      },
+      {
+        "id": "desk_edict_firstZero",
+        "zh": "每句首笺字分归零，仍参与成句。",
+        "en": "First slip scores 0 word points and still counts for the form."
+      },
+      {
+        "id": "desk_edict_maxPlayCards",
+        "zh": "每句限 {v} 笺，换稿仍可弃 {d} 笺。",
+        "en": "Compose with up to {v} slips. You may still discard {d}."
+      },
+      {
+        "id": "desk_edict_duplicateMultiplierDeduct",
+        "zh": "号数重复，初始倍率减 {v}，最低一倍。",
+        "en": "Repeated rank costs {v} starting multiplier, down to ×1."
+      },
+      {
+        "id": "desk_edict_counts",
+        "zh": "已选 {n}　出笺 ≤{p} · 弃笺 ≤{d}",
+        "en": "{n} chosen · Play ≤{p} · Discard ≤{d}"
+      },
+      {
+        "id": "desk_discard_only",
+        "zh": "此席限出 {n} 笺，多选的笺可一并换稿。",
+        "en": "Play up to {n} slips here. A larger draft may be discarded."
+      },
+      {
+        "id": "desk_discard_line",
+        "zh": "这叠笺可以换稿",
+        "en": "Ready to discard"
+      },
+      {
+        "id": "desk_edict_multiplier",
+        "zh": "起倍率 {a} → {b}",
+        "en": "Start ×{a} → ×{b}"
+      },
+      {
+        "id": "desk_edict_discardLimit",
+        "zh": "本席只许换稿 {v} 次。",
+        "en": "Redrafts allowed this seat: {v}."
+      },
+      {
+        "id": "desk_edict_seasonZero",
+        "zh": "题眼属{s}，{s}笺字分归零，仍参与成句。",
+        "en": "{s} slips score 0 word points and still count for the form."
+      },
+      {
+        "id": "desk_edict_preSealBaseCap",
+        "zh": "落印前，底分最多记 {v} 分。",
+        "en": "Before seals fall, cap the running base at {v}."
+      },
+      {
+        "id": "desk_edict_freezeRightSeal",
+        "zh": "最右一印封起。这一席可移印，被封的印不计分。",
+        "en": "The rightmost seal is silent. Reorder to choose which one."
+      },
+      {
+        "id": "desk_frozen",
+        "zh": "封印",
+        "en": "Sealed"
+      },
+      {
+        "id": "desk_cap",
+        "zh": "印前收墨 {a} → {b}",
+        "en": "Before seals {a} → {b}"
+      },
+      {
+        "id": "desk_score",
+        "zh": "席分",
+        "en": "Score"
+      },
+      {
+        "id": "desk_purse",
+        "zh": "润笔费",
+        "en": "Purse"
+      },
+      {
+        "id": "desk_guide",
+        "zh": "笺谱",
+        "en": "Forms"
+      },
+      {
+        "id": "folio_live",
+        "zh": "本手试算",
+        "en": "Selected line"
+      },
+      {
+        "id": "folio_receipt",
+        "zh": "上手试算",
+        "en": "Last line"
+      },
+      {
+        "id": "folio_model",
+        "zh": "开卷三字",
+        "en": "Opening trio"
+      },
+      {
+        "id": "folio_letters",
+        "zh": "逐字分 · 原笺 → 现笺",
+        "en": "Word points · plain → current"
+      },
+      {
+        "id": "folio_plain",
+        "zh": "未改未读",
+        "en": "Plain · unread"
+      },
+      {
+        "id": "folio_current",
+        "zh": "本卷现值",
+        "en": "Current run"
+      },
+      {
+        "id": "folio_rule_sum",
+        "zh": "素稿无印 {b} × {m} = {n}",
+        "en": "Plain, unsealed   {b} × {m} = {n}"
+      },
+      {
+        "id": "folio_level",
+        "zh": "研读 {n} / {max}",
+        "en": "Book level {n} / {max}"
+      },
+      {
+        "id": "folio_next",
+        "zh": "下卷 {b} × {m}",
+        "en": "Next {b} × {m}"
+      },
+      {
+        "id": "folio_mastered",
+        "zh": "全三卷已读",
+        "en": "Fully read"
+      },
+      {
+        "id": "folio_stones",
+        "zh": "同序用印",
+        "en": "Same seal order"
+      },
+      {
+        "id": "folio_form_start",
+        "zh": "起笔 {b} × {m}",
+        "en": "Starts at {b} × {m}"
+      },
+      {
+        "id": "folio_wick_beat",
+        "zh": "倍率 +{n}",
+        "en": "Multiplier +{n}"
+      },
+      {
+        "id": "desk_seal_help",
+        "zh": "从左向右落印，可拖动换序",
+        "en": "Drag seals to change their order"
+      },
+      {
+        "id": "desk_draft",
+        "zh": "句稿",
+        "en": "Draft"
+      },
+      {
+        "id": "desk_rack",
+        "zh": "手笺",
+        "en": "Your slips"
+      },
+      {
+        "id": "desk_stock",
+        "zh": "笺匣余 {n} 张",
+        "en": "{n} in the case"
+      },
+      {
+        "id": "desk_play",
+        "zh": "出牌 · {n}",
+        "en": "Compose · {n}"
+      },
+      {
+        "id": "desk_discard",
+        "zh": "弃牌 · {n}",
+        "en": "Discard · {n}"
+      },
+      {
+        "id": "desk_empty",
+        "zh": "先点选一至五张花笺",
+        "en": "Choose one to five slips"
+      },
+      {
+        "id": "desk_limit",
+        "zh": "一句最多写五个字",
+        "en": "A line holds up to five slips"
+      },
+      {
+        "id": "desk_no_discard",
+        "zh": "本席弃牌已用尽",
+        "en": "No discards left this seat"
+      },
+      {
+        "id": "desk_no_play",
+        "zh": "本席出牌已用尽",
+        "en": "No plays left this seat"
+      },
+      {
+        "id": "desk_first",
+        "zh": "把{words}连起来",
+        "en": "Choose {words}"
+      },
+      {
+        "id": "desk_free",
+        "zh": "从手笺中选字，写下一句",
+        "en": "Choose slips to compose a line"
+      },
+      {
+        "id": "desk_preview",
+        "zh": "预计 {b} × {m} = {n}",
+        "en": "Preview {b} × {m} = {n}"
+      },
+      {
+        "id": "desk_detail",
+        "zh": "{s} · {n} 号 · 字分 {n}",
+        "en": "{s} · No. {n} · {n} points"
+      },
+      {
+        "id": "desk_slip",
+        "zh": "{s}{n} · {word}",
+        "en": "{word} · {s} {n}"
+      },
+      {
+        "id": "desk_at_first",
+        "zh": "已在最左一格。",
+        "en": "Already in the first slot."
+      },
+      {
+        "id": "desk_at_last",
+        "zh": "已在最右一格。",
+        "en": "Already in the last slot."
+      },
+      {
+        "id": "mkt_use_slot",
+        "zh": "选用第 {n} 格",
+        "en": "Use slot {n}"
+      },
+      {
+        "id": "desk_moveleft",
+        "zh": "左移",
+        "en": "Earlier"
+      },
+      {
+        "id": "desk_moveright",
+        "zh": "右移",
+        "en": "Later"
+      },
+      {
+        "id": "desk_close",
+        "zh": "收起",
+        "en": "Close"
+      },
+      {
+        "id": "desk_seat_hint",
+        "zh": "选笺",
+        "en": "Select"
+      },
+      {
+        "id": "desk_tap",
+        "zh": "轻点",
+        "en": "Tap"
+      },
+      {
+        "id": "desk_seat_round",
+        "zh": "第 {n} 关 · {s}",
+        "en": "Chapter {n} · {s}"
+      },
+      {
+        "id": "desk_seat_small",
+        "zh": "小席",
+        "en": "Opening seat"
+      },
+      {
+        "id": "desk_seat_middle",
+        "zh": "中席",
+        "en": "Middle seat"
+      },
+      {
+        "id": "desk_seat_large",
+        "zh": "大席",
+        "en": "Host seat"
+      },
+      {
+        "id": "desk_read_host",
+        "zh": "{who}的示句",
+        "en": "Verse by {who}"
+      },
+      {
+        "id": "desk_host_score",
+        "zh": "示句 {n} 分",
+        "en": "Sample · {n} pts"
+      },
+      {
+        "id": "desk_host_recount",
+        "zh": "查看示句",
+        "en": "Read sample"
+      },
+      {
+        "id": "desk_word_sum",
+        "zh": "基础分加上各笺字分",
+        "en": "Form base plus each slip’s points"
+      },
+      {
+        "id": "desk_form_product",
+        "zh": "{b} × {m} = {n} 分",
+        "en": "{b} × {m} = {n} points"
+      },
+      {
+        "id": "desk_priority",
+        "zh": "高位在先。点开牌型，核对字序与算式。",
+        "en": "Highest priority first. Open a form to check its score."
+      },
+      {
+        "id": "desk_prev",
+        "zh": "前一式",
+        "en": "Previous"
+      },
+      {
+        "id": "desk_next",
+        "zh": "后一式",
+        "en": "Next"
+      },
+      {
+        "id": "desk_contents",
+        "zh": "目录",
+        "en": "Contents"
+      },
+      {
+        "id": "desk_clue",
+        "zh": "题眼 · {c}",
+        "en": "Clue · {c}"
+      },
+      {
+        "id": "desk_listen",
+        "zh": "再听一遍",
+        "en": "Listen again"
+      },
+      {
+        "id": "resumeSeat",
+        "zh": "续写诗卷",
+        "en": "Continue scroll"
+      },
+      {
+        "id": "pendingReceipt",
+        "zh": "尚待收稿",
+        "en": "Awaiting a verse"
+      },
+      {
+        "id": "pendingMessage",
+        "zh": "本席目标 {t} 分，达标即可收稿。",
+        "en": "Reach {t} points to file this verse."
+      },
+      {
+        "id": "seatProgress",
+        "zh": "已收 {n} / {max} 席",
+        "en": "Filed {n} of {max} verses"
+      },
+      {
+        "id": "mkt_cost",
+        "zh": "{n} 文",
+        "en": "{n} wen"
+      },
+      {
+        "id": "mkt_taken",
+        "zh": "已售",
+        "en": "Sold"
+      },
+      {
+        "id": "mkt_account",
+        "zh": "本席账目",
+        "en": "Seat ledger"
+      },
+      {
+        "id": "mkt_earned",
+        "zh": "润笔 +{n}",
+        "en": "Earned +{n}"
+      },
+      {
+        "id": "mkt_case",
+        "zh": "随身印匣",
+        "en": "Your seal case"
+      },
+      {
+        "id": "mkt_preview",
+        "zh": "末手试印  {scores}",
+        "en": "Last verse  {scores}"
+      },
+      {
+        "id": "mkt_buy_short",
+        "zh": "买下此印 · {n} 文",
+        "en": "Buy this seal · {n}"
+      },
+      {
+        "id": "mkt_short",
+        "zh": "还差 {n} 文",
+        "en": "Need {n} more"
+      },
+      {
+        "id": "mkt_pick_old",
+        "zh": "选择要换下的印",
+        "en": "Choose old seal"
+      },
+      {
+        "id": "mkt_swap",
+        "zh": "确认换印 · {n} 文",
+        "en": "Replace seal · {n}"
+      },
+      {
+        "id": "mkt_confirm",
+        "zh": "第 {i} 格 · {n} 文\n以「{b}」换下「{a}」？",
+        "en": "Slot {i} · {n} wen\nReplace {a} with {b}?"
+      },
+      {
+        "id": "mkt_exit",
+        "zh": "赴下一席",
+        "en": "Next seat"
+      },
+      {
+        "id": "mkt_bought",
+        "zh": "{s} 已入匣",
+        "en": "{s} added"
+      },
+      {
+        "id": "mkt_trial",
+        "zh": "试印明细",
+        "en": "Trial ledger"
+      },
+      {
+        "id": "mkt_trial_offer",
+        "zh": "拟购印序",
+        "en": "With purchase"
+      },
+      {
+        "id": "mkt_trial_head",
+        "zh": "底分 × 倍率",
+        "en": "Base × multiplier"
+      },
+      {
+        "id": "mkt_trial_skip",
+        "zh": "未触发",
+        "en": "Inactive"
+      },
+      {
+        "id": "mkt_trial_hit",
+        "zh": "已盖",
+        "en": "Stamped"
+      },
+      {
+        "id": "seal_index",
+        "zh": "印谱 · {n}",
+        "en": "Seal folio · {n}"
+      },
+      {
+        "id": "seal_reverse",
+        "zh": "倒序试印",
+        "en": "Reverse the seals"
+      },
+      {
+        "id": "seal_edited",
+        "zh": "试笺已装池：{word}",
+        "en": "Altered sample slip: {word}"
+      }
+    ]
+  },
+  "credits": {
+    "label": "署名",
+    "rows": [
+      {
+        "id": "design",
+        "role": "游戏策划与程序编写",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleEn": "Game design and programming",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "art",
+        "role": "原画绘制",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleEn": "Original artwork",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      },
+      {
+        "id": "audio",
+        "role": "音乐作曲与音效",
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleEn": "Composition and sound design",
+        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+      }
+    ]
+  }
+}

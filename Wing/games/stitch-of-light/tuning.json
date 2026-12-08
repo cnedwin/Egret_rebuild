@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "hitPause",
+      "label": "轻击停顿（秒）",
+      "value": 0.035,
+      "min": 0.01,
+      "max": 0.065,
+      "step": 0.005,
+      "group": "打击反馈"
+    },
+    {
+      "key": "hitShake",
+      "label": "轻击震幅（像素）",
+      "value": 2,
+      "min": 0,
+      "max": 5,
+      "step": 0.25,
+      "group": "打击反馈"
+    },
+    {
+      "key": "cameraLead",
+      "label": "镜头前瞻（像素）",
+      "value": 108,
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraTurn",
+      "label": "掉头交接（秒）",
+      "value": 0.22,
+      "min": 0.1,
+      "max": 0.5,
+      "step": 0.01,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "heavyPauseRatio",
+      "label": "重击停顿倍率",
+      "value": 1.857142857142857,
+      "min": 1,
+      "max": 3,
+      "step": 0.01,
+      "group": "打击反馈"
+    },
+    {
+      "key": "hurtPauseRatio",
+      "label": "受击停顿倍率",
+      "value": 0.8,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "group": "打击反馈"
+    },
+    {
+      "key": "heavyShakeRatio",
+      "label": "重击震幅倍率",
+      "value": 2,
+      "min": 0,
+      "max": 4,
+      "step": 0.1,
+      "group": "打击反馈"
+    },
+    {
+      "key": "hitShakeSeconds",
+      "label": "命中震动（秒）",
+      "value": 0.13,
+      "min": 0.01,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "打击反馈"
+    },
+    {
+      "key": "hurtShakeSeconds",
+      "label": "受击震动（秒）",
+      "value": 0.15,
+      "min": 0.01,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "打击反馈"
+    },
+    {
+      "key": "hitFlashSeconds",
+      "label": "受击闪白（秒）",
+      "value": 0.09,
+      "min": 0.01,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "打击反馈"
+    },
+    {
+      "key": "cameraHeavyZoom",
+      "label": "重击推镜倍率",
+      "value": 1.045,
+      "min": 1,
+      "max": 1.1,
+      "step": 0.001,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraLightZoom",
+      "label": "轻击推镜倍率",
+      "value": 1.019,
+      "min": 1,
+      "max": 1.1,
+      "step": 0.001,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraZoomIn",
+      "label": "推近用时（秒）",
+      "value": 0.07,
+      "min": 0.01,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraZoomHold",
+      "label": "命中后回镜前等待（秒）",
+      "value": 0.11,
+      "min": 0.01,
+      "max": 0.4,
+      "step": 0.01,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraZoomOut",
+      "label": "回镜用时（秒）",
+      "value": 0.16,
+      "min": 0.01,
+      "max": 0.5,
+      "step": 0.01,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraSmoothing",
+      "label": "镜头跟随平滑",
+      "value": 0.18,
+      "min": 0.01,
+      "max": 1,
+      "step": 0.01,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraDeadWidth",
+      "label": "镜头死区宽（像素）",
+      "value": 96,
+      "min": 0,
+      "max": 240,
+      "step": 1,
+      "group": "舞台镜头"
+    },
+    {
+      "key": "cameraDeadHeight",
+      "label": "镜头死区高（像素）",
+      "value": 54,
+      "min": 0,
+      "max": 160,
+      "step": 1,
+      "group": "舞台镜头"
+    }
+  ],
+  "presets": []
+}

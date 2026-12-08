@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "cardBeat",
+      "label": "逐字亮起间隔",
+      "value": 0.17,
+      "min": 0.1,
+      "max": 0.55,
+      "step": 0.01,
+      "group": "落笔"
+    },
+    {
+      "key": "sealBeat",
+      "label": "落印间隔",
+      "value": 0.22,
+      "min": 0.16,
+      "max": 0.65,
+      "step": 0.01,
+      "group": "落印"
+    },
+    {
+      "key": "leadMs",
+      "label": "起笔准备（毫秒）",
+      "value": 220,
+      "min": 50,
+      "max": 600,
+      "step": 10,
+      "group": "落笔"
+    },
+    {
+      "key": "capMs",
+      "label": "题令收墨停顿（毫秒）",
+      "value": 380,
+      "min": 100,
+      "max": 800,
+      "step": 10,
+      "group": "落笔"
+    },
+    {
+      "key": "settleMs",
+      "label": "末拍结算停顿（毫秒）",
+      "value": 230,
+      "min": 50,
+      "max": 700,
+      "step": 10,
+      "group": "落笔"
+    },
+    {
+      "key": "revealMs",
+      "label": "烧纸显诗用时（毫秒）",
+      "value": 600,
+      "min": 250,
+      "max": 1200,
+      "step": 10,
+      "group": "落笔"
+    },
+    {
+      "key": "poemHoldMs",
+      "label": "金边诗留读（毫秒）",
+      "value": 1200,
+      "min": 600,
+      "max": 3000,
+      "step": 10,
+      "group": "落笔"
+    },
+    {
+      "key": "restMs",
+      "label": "未过线收拍（毫秒）",
+      "value": 240,
+      "min": 50,
+      "max": 800,
+      "step": 10,
+      "group": "落笔"
+    }
+  ],
+  "presets": []
+}

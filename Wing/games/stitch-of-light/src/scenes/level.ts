@@ -1,0 +1,285 @@
+import { tune } from '../content.ts';
+import type { PlayGame } from '@egret/2d';
+import type { WingContext } from '@egret/wing/runtime';
+import { previewPacing, steer } from '../autoplay.ts';
+import { callLine, entranceCaption, music, stageSounds } from '../audio.ts';
+import { bestStarsTotal } from '../ratings.ts';
+import { actOf, content, enemyOf, heroOf } from '../data.ts';
+import { DT, step, type FrameEvent } from '../rules.ts';
+import { currentLevel, startRun, state } from '../state.ts';
+import { makePuppet } from './puppets.ts';
+import { saveGame, setupPause } from './screens.ts';
+import { stageHud, stageInputs } from './stage-interface.ts';
+import { hangStage } from './stage-world.ts';
+import { trioScene } from './trio.ts';
+import { drumScene } from './drum.ts';
+
+const shownInProduction = new Set<string>();
+
+async function openLevel(game:PlayGame,w:WingContext) {
+  const level=currentLevel();
+  const hud=stageHud(game,w), controls=stageInputs(game,w);
+  const loadingStage=hangStage(game,w);
+  const player=makePuppet(game,w,game.ui,heroOf(state.heroId).slot);
+  const spawn=state.player;
+  player.pose({x:Math.min(spawn.x,480),y:Math.min(spawn.y,452),facing:spawn.facing,
+    speed:0,verticalSpeed:0,air:false},state.elapsed,0);
+  const stage=await loadingStage;
+  stage.actors.addChild(player.root);
+  function makeFoe(foe: (typeof state.foes)[number]) {
+    const def = enemyOf(foe.kind);
+    const actor = makePuppet(game,w,stage.actors,def.slot);
+    w.tag(actor.root,{id:foe.id,role:'enemy',label:w.language==='en'?def.nameEn:def.nameZh});
+    return actor;
+  }
+  const foes=new Map(state.foes.map(f=>[f.id,makeFoe(f)]));
+  const bossView=await drumScene(game,w,stage);
+  const shadowed=new Set<string>();
+  const hero=heroOf(state.heroId);
+  stage.light?.cast(hero.slot,hero.shadowWidth??player.width,player.height,
+    ()=>({x:state.player.x,y:state.player.y,facing:state.player.facing,visible:!state.ultimate}),true);
+  const showTrio=trioScene(game,w,stage);
+  w.tag(player.root,{id:'player',role:'player',label:w.language==='zh'?hero.nameZh:hero.nameEn});
+
+  const number=content.levels.indexOf(level)+1;
+  const tutorialPending=number===1 && !state.clearedIds.includes(level.id);
+  setupPause(w,game);
+  music(game,state.boss?.phase===2?'boss-second':state.boss?'boss-first':actOf(level).music);
+  const pace = previewPacing(shownInProduction, true);
+  let playback=w.autoplay?84:1;
+  const sound=stageSounds(game,()=>w.autoplay && playback>1);
+  const entrance=state.elapsed===0 ? callLine(w,'voice-'+state.heroId+'-enter') : '';
+  const caption=entrance ? entranceCaption(game,entrance) : undefined;
+  game.timeScale=1;
+  let accumulator=0, nextFoot=0, finishTime=-1, zoomTime=0;
+  const snap=tune(w,'hitPause'), shake=tune(w,'hitShake');
+  const warned=new Set<string>();
+  const point=(ev:FrameEvent, lift=30)=>stage.camera.worldToScreen(ev.x,ev.y-lift);
+  const puff=(ev:FrameEvent, lift:number, count:number) => {
+    if(game.reducedMotion) return;
+    const at=point(ev,lift);
+    game.burst(at.x,at.y,{color:0xffdc98,count});
+  };
+  // During a compressed passage, several real blows can arrive in one rendered frame.
+  // Space their labels in screen time so the next tell and the fighters remain visible.
+  let lastImpactLabel=-Infinity;
+  function impactLabel(x:number,y:number,words:string,opts:Parameters<typeof w.juice.popup>[3]) {
+    if(w.autoplay && playback>1) {
+      const now=performance.now();
+      if(now-lastImpactLabel<240)return;
+      lastImpactLabel=now;
+    }
+    w.juice.popup(x,y,words,opts);
+  }
+  function feedback(ev:FrameEvent) {
+    const at=point(ev);
+    switch(ev.type) {
+      case 'bossEntry':
+        music(game,'boss-first'); sound('anchor-lit'); w.emitEvent('milestone',ev.id); break;
+      case 'bossFlip':
+        sound('wind');music(game,'boss-second');w.emitEvent('milestone',ev.id+'-flip');
+        stage.burst(ev.x,ev.y-80,false,15);break;
+      case 'bossWarning':
+        sound('warning');break;
+      case 'bossStrike':
+        bossView?.attack();sound('heavy');stage.burst(ev.x,ev.y-18,false,6);break;
+      case 'bossDeath':
+        sound('shred');stage.burst(ev.x,ev.y-60,true,30);
+        game.tween(stage.goal).to({rotation:9},.13,'quadOut').to({rotation:0},.27,'quadOut');
+        w.emitEvent('milestone',ev.id+'-untied');break;
+      case 'ultimate':
+        if(caption && !caption.isDisposed) caption.visible=false;
+        callLine(w,'voice-'+state.heroId+'-trio'); sound('trio');
+        player.act('attack'); w.emitEvent('milestone',ev.id); break;
+      case 'trioHit':
+        if(ev.id===state.boss?.id)bossView?.hit();
+        foes.get(ev.id)?.act('hit'); w.emitEvent('hit',ev.id);
+        impactLabel(at.x,at.y-48,String(ev.amount),{color:0xffe3a1,size:ev.combo===3?33:26,rise:30});
+        stage.burst(ev.x,ev.y-37,false,8);
+        sound(ev.combo===3?'finish-hit':'hit');
+        if(ev.combo===3 && !game.reducedMotion){game.shake(shake,.15);game.hitStop(snap/Math.max(1,playback));}
+        break;
+      case 'trioShred':
+        foes.get(ev.id)?.act('die'); stage.shred(ev.x,ev.y-34,ev.kind);
+        sound('shred'); break;
+      case 'jump':
+        player.act('jump'); sound(ev.kind==='air'?'air-jump':'jump');
+        stage.burst(ev.x,ev.y,false,ev.kind==='air'?14:5);
+        if(ev.kind==='air') puff(ev,0,6);
+        break;
+      case 'dodge':
+        player.act('dodge'); sound('dodge'); stage.burst(ev.x,ev.y-12,false,9); break;
+      case 'ride':
+        sound('step'); w.emitEvent('milestone',ev.id); break;
+      case 'secret':
+        sound('secret'); stage.burst(ev.x,ev.y-40,false,16);
+        if(!w.autoplay || playback===1) w.ui.toast(w.text('foundRoute'),{seconds:1.1}); w.emitEvent('milestone',ev.id); break;
+      case 'warning':
+        sound('warning'); break;
+      case 'detonate':
+        foes.get(ev.id)?.act('die');
+        stage.burst(ev.x,ev.y,true,24); stage.burst(ev.x,ev.y,false,14);
+        sound('shred');
+        if(!game.reducedMotion) game.shake(shake,.15);
+        break;
+      case 'shot':
+        sound('light'); stage.burst(ev.x,ev.y,false,5); break;
+      case 'shotBreak':
+        if(ev.kind!=='range') stage.burst(ev.x,ev.y,true,6);
+        break;
+      case 'block':
+        sound('block'); stage.burst(ev.x,ev.y-35,false,9);
+        if(!game.reducedMotion) game.hitStop(snap/Math.max(1,playback));
+        break;
+      case 'guardBreak':
+        sound('shred'); stage.burst(ev.x,ev.y-48,true,9); break;
+      case 'land':
+        sound('land'); stage.burst(ev.x,ev.y,false,4); break;
+      case 'attack':
+        player.act('attack'); sound(ev.kind); break;
+      case 'foeAttack':
+        foes.get(ev.id)?.act('attack'); break;
+      case 'miss':
+        w.emitEvent('miss',ev.kind); break;
+      case 'hit': {
+        if(ev.id===state.boss?.id)bossView?.hit();
+        const finisher=ev.combo===content.rules.combat.comboLimit;
+        const heavy=ev.kind==='heavy' || finisher;
+        foes.get(ev.id)?.act('hit');
+        sound(finisher?'finish-hit':'hit');
+        w.emitEvent('hit',ev.id);
+        impactLabel(at.x,at.y-62,String(ev.amount),{color:heavy?0x902f24:0x512326,size:heavy?32:26,rise:30});
+        if(ev.combo>1) impactLabel(at.x+28,at.y-43,'×'+ev.combo,{color:0x752c26,size:21,rise:17});
+        stage.burst(ev.x,ev.y-30,false,heavy?14:8);
+        puff(ev,30,heavy?6:3);
+        if(!game.reducedMotion) {
+          game.hitStop(snap*(heavy?tune(w,'heavyPauseRatio'):1)/Math.max(1,playback));
+          game.shake(shake*(heavy?tune(w,'heavyShakeRatio'):1),tune(w,'hitShakeSeconds'));
+          stage.camera.zoomTo(tune(w,heavy?'cameraHeavyZoom':'cameraLightZoom'),tune(w,'cameraZoomIn'));
+          zoomTime=tune(w,'cameraZoomHold');
+        }
+        break;
+      }
+      case 'death':
+        foes.get(ev.id)?.act('die');
+        stage.burst(ev.x,ev.y-28,true,22); sound('shred'); break;
+      case 'hurt':
+        player.act('hit'); sound('hurt');
+        if(!game.reducedMotion) { game.shake(shake,tune(w,'hurtShakeSeconds')); game.hitStop(snap*tune(w,'hurtPauseRatio')/Math.max(1,playback)); }
+        impactLabel(at.x,at.y-84,'−'+ev.amount,{color:0xaa3329,size:27,rise:30});
+        w.emitEvent('miss',ev.kind); break;
+      case 'wick': {
+        const loc=point(ev,0);
+        sound('wick'); stage.burst(ev.x,ev.y,false,12);
+        if(!game.reducedMotion) {
+          const ember=w.slot2d('wick',{x:loc.x,y:loc.y,width:24,height:29,layer:game.ui,role:'pickup',fallbackDraw(){}});
+          game.tween(ember).to({x:116,y:69,scaleX:0.38,scaleY:0.38,alpha:0.2},0.42,'quadOut');
+          game.after(0.43,()=>game.remove(ember));
+        }
+        const tally = w.text('hudWicks', { n: state.pickedIds.length, m: level.wicks.length });
+        impactLabel(loc.x,loc.y-12,ev.amount ? '+'+ev.amount : tally,{color:0x75491e,size:23,rise:29});
+        w.emitEvent('milestone',ev.id); break;
+      }
+      case 'anchor':
+        saveGame(w); w.emitEvent('milestone',ev.id);
+        sound('anchor-lit'); stage.burst(ev.x,ev.y-55,false,19);
+        if(!w.autoplay || playback===1) w.ui.toast(w.text('anchorNotice'),{seconds:1.05}); break;
+      case 'win':
+      case 'lose': {
+        const won=ev.type==='win';
+        player.act(won?'cheer':'die'); sound(won?'clear':'loss');
+        if(!game.reducedMotion) game.flash(won?0xfce6a3:0x863830,0.18);
+        if(won) game.tween(stage.goal).to({y:stage.goal.y-24},0.42,'quadOut');
+        saveGame(w);
+        w.emitEvent(won?'win':'fail',level.id);
+        const stars=won ? state.lastRating?.stars ?? 0 : 0;
+        const stats={level:number,levelId:level.id,hero:state.heroId,seconds:Math.round(state.elapsed),score:stars,wicks:state.pickedIds.length};
+        w.commercial.track(won?'level_win':'level_lose',stats);
+        if(won && state.lastRating?.gained) {
+          const total=bestStarsTotal(state);
+          for(const talent of content.talents) if(total>=talent.stars && total-state.lastRating.gained<talent.stars)
+            w.commercial.track('talent_unlock',{...stats,talentHero:talent.heroId,talent:talent.id,stars:total});
+        }
+        if(won && tutorialPending) w.commercial.track('tutorial_complete',stats);
+        finishTime=w.autoplay ? .08 : .75;
+        break;
+      }
+    }
+  }
+  function draw(dt:number) {
+    const p=state.player,t=state.elapsed;
+    stage.update(dt);
+    player.pose({x:p.x,y:p.y,facing:p.facing,speed:p.vx,verticalSpeed:p.vy,air:!p.grounded,dodge:p.dodgeTime>0,
+      attack:p.attack?.kind,attackTime:p.attack?.age},t,dt);
+    player.root.visible=!state.ultimate;
+    const view=stage.camera.snapshot().view;
+    for(const foe of state.foes) {
+      let actor=foes.get(foe.id);
+      if(!actor) {
+        actor=makeFoe(foe);
+        foes.set(foe.id,actor);
+      }
+      if(stage.light && !shadowed.has(foe.id)){
+        const cast=stage.light.cast(enemyOf(foe.kind).slot,actor.width,actor.height,()=>({
+          x:foe.x,y:foe.y+actor.shadowOffset,facing:foe.facing,visible:foe.hp>0}),true);
+        shadowed.add(foe.id);actor.shadow.visible=!cast;
+      }
+      actor.root.visible=foe.hp>0 && foe.x>=view.x-90 && foe.x<=view.x+view.width+90;
+      if(!actor.root.visible) continue;
+      const attack=foe.intent==='aim'?'windup':foe.intent==='windup'||foe.intent==='strike'?foe.intent:undefined;
+      actor.pose({foe,x:foe.x,y:foe.y,facing:foe.facing,speed:foe.vx,verticalSpeed:foe.vy,air:!foe.grounded,attack,
+        guard:foe.intent==='guard',broken:foe.guardBroken>0,dead:foe.hp<=0},t,dt);
+      if(enemyOf(foe.kind)?.behavior !== 'shield' && foe.intent==='windup' && !warned.has(foe.id)) {warned.add(foe.id);sound('warning');}
+      if(foe.intent!=='windup') warned.delete(foe.id);
+    }
+    if(p.grounded && Math.abs(p.vx)>65 && t>nextFoot) {sound('step');nextFoot=t+0.30;}
+    if(zoomTime>0 && (zoomTime-=dt)<=0) stage.camera.zoomTo(1,tune(w,'cameraZoomOut'));
+    if(stage.light)player.shadow.visible=false;
+    bossView?.update(dt);
+    stage.light?.update(view.x,view.width);
+    showTrio(dt);
+    hud();
+  }
+  draw(0);
+  return (seconds:number)=>{
+    if(finishTime>=0) {
+      finishTime-=seconds;
+      if(finishTime<=0) {finishTime=Infinity;void w.scenes.goto('result');}
+      return;
+    }
+    controls.sample();
+    // Accelerated travel may legitimately accumulate more rule ticks on slow devices.
+    // The first flip, ride, dodge or trio still yields immediately to its normal-speed frame.
+    accumulator=Math.min(w.autoplay ? 2 : .4,accumulator+seconds*playback);
+    let simulated=0;
+    while(accumulator+1e-9>=DT && state.outcome==='playing') {
+      accumulator-=DT;
+      simulated+=DT;
+      const command=w.autoplay?steer(state):controls.next();
+      const before=state.player.energy;
+      const events=step(state,command,stage.query);
+      for(const ev of events) feedback(ev);
+      if(before<content.rules.combat.maxEnergy && state.player.energy===content.rules.combat.maxEnergy) sound('full');
+      if (w.autoplay) {
+        const speed = pace(state, events), enteringCloseup = speed < playback;
+        playback = speed;
+        if (enteringCloseup) { accumulator = 0; break; }
+      }
+    }
+    draw(w.autoplay?simulated:seconds);
+  };
+}
+
+export function registerLevel(w:WingContext) {
+  let frame:((seconds:number)=>void)|undefined;
+  w.scenes.register('level',{
+    label:'当场',pause:true,
+    async setup(game,wing) {
+      frame=undefined;
+      if(!state.heroId || !state.levelId || state.outcome!=='playing')
+        startRun(state.heroId || content.heroes[0].id,state,currentLevel().id);
+      frame=await openLevel(game,wing);
+    },
+    update(seconds) {frame?.(seconds);}
+  });
+}

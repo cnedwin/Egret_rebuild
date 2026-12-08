@@ -442,7 +442,7 @@ The templates Wing first shipped were single-scene examples of a few dozen kilob
 - **In the hub.** The project hub shows each official template with a picture of its play (the first of the pictures its last playtest kept in `.wing/shots/`, served at `/api/projects/:id/cover`), its wow moment and a button that opens its guide (`/api/projects/:id/guide`). Wing opens on the first official template. A clone is a project of the creator's own, its art following it.
 - **The example of its kind.** When a new game starts from a skeleton that a template is the example of, Wing copies the template's modules, tests, design, tables and guide, without its art, into the agent's `.wing/studio/engine/template/<id>/`, and the task asks the agent to read it as a whole game of that kind and to take none of its names, content, numbers or art. When several templates are the example of one skeleton (a physics launcher, a puzzle and a platformer all grow from `levels`), the new game reads the one whose kind, its `gameGenre` and the kinds Wing reads in its brief, comes first among the kinds Wing reads in the new game's brief; of equal fit, or with no kind in common, the first by id.
 
-There are five official templates:
+There are eight official templates:
 
 | Template | Kind | Example of | Wow moment |
 | --- | --- | --- | --- |
@@ -451,8 +451,13 @@ There are five official templates:
 | Fogharbor Lamplighter (`fogharbor-lamplighter`, 雾港借火人) | landscape survivors-like against hundreds of fog creatures | `survivors` | a weapon's evolution, and a chain discharge that clears the whole tide |
 | Tidelight (`tidelight`, 潮光显影) | portrait light-path puzzle of sixty levels, each proven solvable by a solver test | `levels` | the beam itself, and the pictures a chapter's boards join into |
 | Cloudlight Watch (`cloudlight-watch`, 云灯守望) | landscape 3D tower defence on floating islands, every model built with Wing's modeling kit | `action3d` | chain lightning, arcing shells and the mountainback whale's fall |
+| A Thousand Doors (`thousand-doors`, 一响千门) | portrait physics launcher roguelike at a temple fair, firecrackers against paper beasts | `levels` | a firecracker climbing the chime corridor, a step higher each chime, and two maxed firecrackers merging into an evolved one |
+| Lamplit Verse (`lamplit-verse`, 灯痕诗社) | portrait roguelike scoring deck of verse slips and seals | `tabletop` | slips lighting up and seals stamping in order, the ink spreading and the total burning through the target |
+| A Stitch of Light (`stitch-of-light`, 一灯缀夜) | landscape 2D shadow-puppet action platformer, three heroes through three acts | `levels` | the lamp swaying at a boss's half health, and the three heroes' joint ultimate across the curtain |
 
 OpenAI Codex CLI built each in Wing's studio from a first-party brief, in about three hours, at the efforts AI Center gives by default; each then took a curation pass, an interface pass and a final pass for what its guide's check found. Claude Code wrote the guides and the English designs from the templates' files. What the templates showed of Wing was mended in Wing: an edit brings back the folders and the slots its agent changed and the pictures it removed, a sound a row of the tables plays keeps its slot, the store icon keeps its slot, a brief that says 经营 starts from `management`, and a 3D game's own models are its art and are not exported into `.glb` files for their slots.
+
+The last three were added on 7 and 8 December 2026 in the same way, each from a brief for the whole game. Their curation and interface passes were followed by an independent review by Claude Code, which read each game against its brief, data, tests and design, and wrote the requests of its final pass.
 
 The scripts of this pipeline are kept in `scripts/templates/`, and its [README](../scripts/templates/README.md) gives its ten steps: the build, the curation and interface passes (`curate-requests.json`, run by `template-polish.mjs`), an independent review and a final consistency pass, the staged art made smaller, a check against the standard, the import of the game with its English design and guides (with a dry run), its place in `FEATURED_TEMPLATE_IDS` and the pull request.
 

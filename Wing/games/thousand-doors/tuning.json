@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "trailLife",
+      "label": "尾焰留存",
+      "value": 0.14,
+      "min": 0.06,
+      "max": 0.32,
+      "step": 0.01,
+      "group": "火迹"
+    },
+    {
+      "key": "hitStop",
+      "label": "命中顿帧",
+      "value": 0.028,
+      "min": 0,
+      "max": 0.075,
+      "step": 0.001,
+      "group": "命中"
+    },
+    {
+      "key": "hitShake",
+      "label": "轻震幅度",
+      "value": 1.5,
+      "min": 0,
+      "max": 4,
+      "step": 0.1,
+      "group": "命中"
+    },
+    {
+      "key": "heavyHitStop",
+      "label": "重击顿帧",
+      "value": 0.055,
+      "min": 0,
+      "max": 0.1,
+      "step": 0.001,
+      "group": "命中"
+    },
+    {
+      "key": "heavyHitShake",
+      "label": "重击震幅",
+      "value": 3,
+      "min": 0,
+      "max": 6,
+      "step": 0.1,
+      "group": "命中"
+    },
+    {
+      "key": "hitShakeTime",
+      "label": "命中震动时长",
+      "value": 0.12,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "命中"
+    },
+    {
+      "key": "finishHold",
+      "label": "普通收尾停留",
+      "value": 0.46,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "收尾"
+    },
+    {
+      "key": "slowScale",
+      "label": "末妖慢镜倍率",
+      "value": 0.28,
+      "min": 0.15,
+      "max": 0.85,
+      "step": 0.01,
+      "group": "收尾"
+    },
+    {
+      "key": "slowTime",
+      "label": "末妖慢镜时长",
+      "value": 0.36,
+      "min": 0.1,
+      "max": 0.8,
+      "step": 0.01,
+      "group": "收尾"
+    },
+    {
+      "key": "saluteHold",
+      "label": "满街礼花收尾时长",
+      "value": 1.28,
+      "min": 1,
+      "max": 2,
+      "step": 0.02,
+      "group": "收尾"
+    }
+  ],
+  "presets": []
+}
