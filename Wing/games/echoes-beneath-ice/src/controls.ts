@@ -16,9 +16,6 @@ type Owner = Action | 'stick' | 'look';
 type Edge = Exclude<Action, 'guard'> | 'art';
 const limit = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
 const radians = Math.PI / 180;
-// Only these two continuous controls cross the playable front into its duel.
-// Store session identity, never a synthetic held state: an up during loading ends it.
-const frontContacts = new WeakMap<object, Map<number, 'stick' | 'guard'>>();
 const lastInput = new WeakMap<object, GuideDevice>();
 function currentGuideDevice(game:Play3DGame):GuideDevice {
     const coarse=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
@@ -50,7 +47,11 @@ export function watchPageInput(game:Play3DGame) {
     };
 }
 
-/** poll once per displayed frame. take once per simulated tick, including in accelerated play. */
+/**
+ * poll once per displayed frame. take once per simulated tick, including in accelerated play.
+ * On the front (the landing) only keys, the gamepad and the look drag act: the touch stick and the four keys belong
+ * to the duel and are neither shown nor touched there, so the landing's own menu is the only control on it.
+ */
 export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, options: {
     front?: boolean;
 } = {}) {
@@ -67,7 +68,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             g.moveTo(41 * c - 3 * s, 41 * s + 3 * c).lineTo(46 * c, 46 * s).lineTo(41 * c + 3 * s, 41 * s - 3 * c);
         }
     }, layer);
-    movePad.touchEnabled = !options.front;
+    movePad.touchEnabled = movePad.visible = !options.front;
     movePad.touchChildren = false;
     const thumb = game.circle(0, 0, 19, 0x75959c, movePad);
     thumb.graphics.lineStyle(1.6, 0xcfddd7, .8).drawCircle(0, 0, 18);
@@ -165,6 +166,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         const spec = { ...row, id: row.id as Action };
         const button=game.sprite(undefined,layer);
         button.touchEnabled=false;
+        button.visible=button.touchChildren=!options.front;
         const pair=faces(button,wing.text(spec.text),spec.r,()=>{
             if(disposed||wing.pause.paused||physicalTap.has(spec.id))return;
             explain(spec.id);
@@ -172,17 +174,17 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
                 if(!guardTarget)guardQueue.push(true,false);
             }else edges.add(spec.id);
         });
-        if(options.front&&spec.id==='guard')button.touchChildren=false;
         const baseArt=installArt(game, button, art[spec.id], 'key-' + spec.id, 0, -8, spec.r * 1.02);
+        // The lit rings lie under the words: an English name such as "Guard" is wider than the inner ring.
+        const halo=game.sprite(g=>g.lineStyle(4,0xffca76,1).drawCircle(0,0,spec.r+3)
+            .lineStyle(1.5,0xffedc8,.95).drawCircle(0,0,spec.r+7),button);halo.touchEnabled=false;halo.visible=false;
         // Draw words after the art layer so they remain legible across replacement slots.
 
-        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true });
+        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: 'Microsoft YaHei UI' });
         label.touchEnabled=false;
         const executionArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-execute'),'key-execute',0,-10,32):undefined;
         const fullArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-art'),'key-art',0,-10,32):undefined;
         if(executionArt)executionArt.visible=false;if(fullArt)fullArt.visible=false;
-        const halo=game.sprite(g=>g.lineStyle(4,0xffca76,1).drawCircle(0,0,spec.r+3)
-            .lineStyle(1.5,0xffedc8,.95).drawCircle(0,0,spec.r+7),button);halo.touchEnabled=false;halo.visible=false;
         return { spec, button, pair, label,baseArt,executionArt,fullArt,halo };
     });
     const position = () => {
@@ -192,7 +194,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         movePad.y = floor - 95;
         for (const { spec, button } of buttons) {
             button.x = spec.x + right - 960;
-            button.y = spec.y + floor - 540 - (options.front?145:0);
+            button.y = spec.y + floor - 540;
         }
     };
     position();
@@ -210,18 +212,6 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         stickX = magnitude > feel.stickDeadzone ? dx / length : 0;
         stickY = magnitude > feel.stickDeadzone ? dy / length : 0;
     };
-    if (pointer) {
-        const previous = frontContacts.get(pointer);
-        frontContacts.delete(pointer);
-        if (!options.front && previous) for (const sample of pointer.contacts) {
-            const owner = previous.get(sample.session.id);
-            if (!owner) continue;
-            const pos = game.fromStage(sample.globalX, sample.globalY);
-            contacts.set(sample.session.id, {owner, x:pos.x, y:pos.y, startY:pos.y});
-            if (owner === 'stick') setStick(pos.x, pos.y);
-            if (owner === 'guard') syncGuard();
-        }
-    }
     const unsubscribe = pointer?.observe(({ kind, contact, target, reason }) => {
         if (disposed || wing.pause.paused || choosingDeparture(game) || !layer.parent || layer.isDisposed) {
             clear();
@@ -234,14 +224,11 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         const id = contact.session.id, pos = game.fromStage(contact.globalX, contact.globalY);
         if (kind === 'begin') {
             lastInput.set(game.canvas, contact.session.pointerType === 'mouse' ? 'keyboard' : 'touch');
-            const key = buttons.find(row => row.pair.owns(target) ||
-                (options.front && !target && row.spec.id === 'guard' &&
-                 Math.hypot(pos.x - row.button.x, pos.y - row.button.y) <= row.spec.r + 4));
+            const key = options.front ? undefined : buttons.find(row => row.pair.owns(target));
             let owner: Owner;
             if (key)
                 owner = key.spec.id;
-            else if (stickFaces.owns(target) || target === movePad || (options.front && !target &&
-                Math.hypot(pos.x - movePad.x, pos.y - movePad.y) <= 54))
+            else if (!options.front && (stickFaces.owns(target) || target === movePad))
                 owner = 'stick';
             // Never let dragging a menu button turn the camera. Front artwork may be a pickable sibling.
             else if (target === lookArea || (!target && (!options.front || pos.x > 315) && pos.y > 72 && pos.y < 475))
@@ -308,7 +295,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
     });
     let guide:GuideHeading|undefined;
     function present(bearing:number){
-        layer.visible=!!options.front || state.campaignStage==='duel' && state.outcome==='playing';
+        layer.visible=state.campaignStage==='duel' && state.outcome==='playing';
         const canMove=state.campaignStage==='duel' && state.outcome==='playing' &&
             state.bossStage!=='execution' && state.bossStage!=='submerged' &&
             state.comboNode==='idle' && (state.defenseMode==='idle'||state.defenseMode==='guard');
@@ -352,7 +339,11 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             halo.scaleX=halo.scaleY=pulse?(calm?1.18:1.12+.12*Math.cos(state.bossActionFrame*.8)):1;
             label.color=leading?wing.ui.tokens.palette.onPrimary:wing.ui.tokens.palette.onSecondary;
             const on = held(spec.id) || (spec.id === 'guard' ? guardTarget : edges.has(spec.id));
-            button.alpha = !full && unavailable(spec.id) ? .48 : on||leading ? 1 : .85;
+            // A key that cannot act keeps its disc: only its picture and words dim, still legible over bright ice.
+            const resting = !full && !!unavailable(spec.id);
+            button.alpha = on||leading ? 1 : .85;
+            for(const picture of [baseArt,executionArt,fullArt])if(picture)picture.alpha=resting?.45:1;
+            label.alpha=resting?.62:1;
             label.scaleX=label.scaleY=leading?1.1:1;
         }
     }
@@ -403,7 +394,6 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
                 yawOffset -= Math.sign(yawOffset) * Math.min(Math.abs(yawOffset), feel.returnSpeed * dt);
             thumb.x = stickX * 27;
             thumb.y = stickY * 27;
-            if(options.front)present(0);
         },
         take(cameraBearingDegrees: number) {
             if (guardQueue.length)
@@ -423,14 +413,6 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             disposed = true;
             unsubscribe?.();
             claims.forEach(release => release());
-            if (options.front && pointer) {
-                const carry = new Map<number, 'stick' | 'guard'>();
-                for (const [id, entry] of contacts) {
-                    if (!entry.cancelled && (entry.owner === 'stick' || entry.owner === 'guard'))
-                        carry.set(id, entry.owner);
-                }
-                if (carry.size) frontContacts.set(pointer, carry);
-            }
             clear();
             if (!layer.isDisposed && layer.parent)
                 game.remove(layer);

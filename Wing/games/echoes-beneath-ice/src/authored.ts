@@ -17,7 +17,7 @@ async function publishedData(): Promise<PublishedData> {
         const revision = new URLSearchParams(window.location.search).get('rev');
         if (revision) url.searchParams.set('rev', revision);
         const response = await fetch(url, { cache: 'no-store' });
-        if (!response.ok) throw new Error('无法读取冰湖行程');
+        if (!response.ok) throw new Error('无法读取冰湖行程 / Could not load the lake journey');
         return response.json();
     }
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Echoes Beneath the Ice: a clear landing, one name for each thing, lighter pictures",
+    "body": "The landing no longer shows the duel's touch stick and four action keys over its own menu; a touch player starts with Step onto the ice, and keys and a gamepad still start the duel from the first move. The special art is called Crossing Note everywhere and the keeper's gauge Poise; a keeper's move no longer shares its English name with a sword form, the store page names the cable drum the game has, the sound table has its name back in place of question marks, and the English dodge prompts name their beat. The English HUD and touch keys use the typeface of the game's other text, and the HUD's plates and prompts and the landing's title fit their words; dimmed touch keys keep their words readable, and wrapped text no longer leaves a character or two alone on its last line. The guard key's picture is round again, the landing's painting and two full-screen pictures are no longer stretched, and the lake chart, score paper and sunken-blade pictures are JPEGs: the assets shrink from 10.0 MB to 5.7 MB, and the pictures loaded before the title from 2.2 MB to 0.4 MB. A picture slot left empty falls back to its real file. The guides and design documents follow the code."
+  },
+  "zh": {
+    "title": "《冰下还声》：渡口画面清爽，一物一名，图片更轻",
+    "body": "渡口不再把对决的触屏摇杆和四个动作键叠在自己的菜单上；触屏玩家点「踏上冰面」开始，键盘和手柄仍可用第一步操作直接进入对决。绝技在各处都叫「渡音」（Crossing Note），守关者的读条英文统一叫 Poise；一式守关者招式的英文名不再与剑式重名，商店页写的器物与游戏一致，音效表名不再是问号，英文闪避提示写明第几拍。英文 HUD 和触屏键改用与游戏其他文字相同的字体，HUD 的名牌、提示条和渡口标题都容得下文字；置暗的触屏键文字仍然可读，折行的末行不再只剩一两个字。格挡键图标恢复为圆形，渡口漆画和两张全屏图不再被拉伸，渡湖图、剑谱底纸和沉冰图改为 JPEG：素材从 10.0 MB 减到 5.7 MB，标题前加载的图片从 2.2 MB 减到 0.4 MB。图片槽留空时会回退到真实存在的文件。两份指南和设计文档已与代码对齐。"
+  }
+}
