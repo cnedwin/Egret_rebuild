@@ -70,6 +70,13 @@ assert.ok(
 );
 for (const slot of images) {
   const bytes = readFileSync(new URL(slot.file, root));
+  // An opaque picture is kept as a JPEG: it starts FF D8 FF and ends FF D9. The icon stays a square PNG.
+  if (slot.file.endsWith('.jpg')) {
+    assert.notEqual(slot.id, 'icon', '店标须为 PNG');
+    assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', slot.id);
+    assert.equal(bytes.subarray(-2).toString('hex'), 'ffd9', slot.id);
+    continue;
+  }
   assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', slot.id);
   assert.equal(bytes.toString('ascii', 12, 16), 'IHDR', slot.id);
   const width = bytes.readUInt32BE(16),

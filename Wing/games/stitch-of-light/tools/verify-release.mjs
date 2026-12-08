@@ -35,7 +35,7 @@ test('制作清单与实际交付的美术和声音一致', () => {
     assert.ok(!registered.has('assets/' + style));
     assert.equal(manifest.find(slot => slot.id === 'title-stage')?.file, 'assets/title-stage.png');
     for (const name of readdirSync(new URL('../assets/', import.meta.url)))
-      if (name !== style && /\.(png|wav)$/i.test(name)) assert.ok(registered.has('assets/' + name), name);
+      if (name !== style && /\.(png|jpe?g|wav)$/i.test(name)) assert.ok(registered.has('assets/' + name), name);
   }
   // The Chinese design: design.zh-CN.md beside an English design.md in Wing's template, design.md in a game made from it.
   const design = file(
