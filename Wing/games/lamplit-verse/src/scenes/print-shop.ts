@@ -79,7 +79,6 @@ class Shop {
   }
 
   draw() {
-    this.guardPause();
     for (const button of this.controls) button.remove();
     this.controls=[];
     if (this.sheet) this.game.remove(this.sheet);
@@ -142,8 +141,19 @@ class Shop {
     this.footer();
   }
 
-  /** Escape closes a sheet of the shop; Wing's pause menu takes it only on the shop's own page. */
-  guardPause() { this.wing.pause.enabled=!this.paid||this.browsing; }
+  /**
+   * Escape and a pad's Start close a sheet of the shop first (`wing.pause.back`), even while one of its buttons has the
+   * keyboard focus: Wing's pause menu takes them only on the shop's own page. A sheet held by a drag or a question
+   * keeps the key.
+   */
+  back():boolean {
+    if(active!==this||!this.paid||this.browsing)return false;
+    if(!this.ready||this.dragging)return true;
+    if(this.folio)this.folio.close();
+    else if(this.targetCard)this.closeBench();
+    else{this.choosing=this.trial=this.ledger=false;this.draw();}
+    return true;
+  }
 
   button(x:number,y:number,width:number,height:number,text:string,
     role:'primary'|'secondary'|'text',tap:()=>void,why='') {
@@ -451,10 +461,8 @@ class Shop {
     sfx(this.game,'read');
     this.folio=openPatternFolio(this.game,this.wing,this.page,()=>{
       this.folio=undefined;
-      this.guardPause();
       if(this.ready)this.draw();
     },state.lastBill?.cardIds??[],this.selected==='book'?data.books.find(item=>item.id===this.offer?.itemId)?.patternId:undefined);
-    this.guardPause();
     return true;
   }
   openWorkshop() {
@@ -512,12 +520,6 @@ class Shop {
     if(this.folio){this.folio.update();return;}
     if(!this.ready||this.dragging)return;
     const keys=this.game.keys;
-    // Escape closes the open sheet, even while one of its buttons has the keyboard focus.
-    if(!this.browsing&&keys.pressed('escape')){
-      if(this.targetCard)this.closeBench();
-      else{this.choosing=this.trial=this.ledger=false;this.draw();}
-      return;
-    }
     if(document.activeElement?.closest('button,[role="button"]'))return;
     if(this.targetCard) {
       const card=data.cards.find(c=>c.id===this.targetCard)!;
@@ -599,8 +601,9 @@ export async function setupShop(game:PlayGame,wing:WingContext) {
   await Promise.allSettled(urls.map(url=>game.browser.loadTexture(url)));
   if(scope.aborted)return;
   const shop=active=new Shop(game,wing);
+  wing.pause.back(()=>shop.back());
   game.remove(arrival);
-  scope.addEventListener('abort',()=>{wing.pause.enabled=true;if(active===shop)active=undefined;},{once:true});
+  scope.addEventListener('abort',()=>{if(active===shop)active=undefined;},{once:true});
 }
 export function updateShop(_seconds:number,_game:PlayGame,_wing:WingContext) {active?.update();}
 export const shopActions={

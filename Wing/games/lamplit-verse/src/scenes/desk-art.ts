@@ -9,27 +9,19 @@ export const ink = 0x202b27, paper = 0xe9d9b7, gold = 0xf7c879, pale = 0xf5ebd7;
 export const muted = 0xc2c9bb, teal = 0x192e2d, hair = 0x897d5d;
 export const captionSize = 16;
 
-// A line of calligraphy names one face, found on the device, so that `measure` measures it in the face it is drawn
-// with. It takes the first Kai (or Song) face the device has for Chinese and numbers, and a book serif for Latin
-// letters, whose KaiTi forms are half-width typewriter glyphs. Phones without KaiTi find another face this way.
-const hanFaces = ['KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'SimSun'];
-const latinFaces = ['Georgia', 'Palatino Linotype', 'Book Antiqua', 'Palatino', 'Times New Roman', 'Noto Serif'];
-let faces: { han: string, latin: string } | undefined;
+// A line of calligraphy is set in a CSS family list, which the engine draws and `measure` measures alike: each
+// character takes the first face of the list the device has. Chinese and numbers take a Kai (or Song) face, and Latin
+// letters a book serif, as KaiTi's Latin forms are half-width typewriter glyphs. A phone without KaiTi takes the next
+// face of the list, and one with none of them the browser's serif.
+const family = (faces: string[]) => faces.map(face => '"' + face + '"').join(', ') + ', serif';
+const faces = {
+  han: family(['KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'SimSun']),
+  latin: family(['Georgia', 'Palatino Linotype', 'Book Antiqua', 'Palatino', 'Times New Roman', 'Noto Serif'])
+};
 let language: 'zh'|'en' = 'zh';
 // The face of a line without calligraphy: the game's own font (`game.fontFamily`, Wing's sans list unless the game
 // sets one), which `main.ts` gives here so that a plain line is measured in the face it is drawn with.
 let plainFace = 'sans-serif';
-
-function installed(face: string, sample: string): boolean {
-  const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  if (!ruler) return false;
-  return ['monospace', 'sans-serif'].some(base => {
-    ruler.font = '40px ' + base;
-    const plain = ruler.measureText(sample).width;
-    ruler.font = '40px "' + face + '", ' + base;
-    return ruler.measureText(sample).width !== plain;
-  });
-}
 
 /** The language the calligraphy of a text still empty is set for. */
 export function setLetteringLanguage(next: 'zh'|'en'): void { language = next; }
@@ -39,10 +31,6 @@ export function setPlainFace(family: string): void { plainFace = family; }
 
 /** The calligraphy face for a line: Latin letters take the serif, Chinese and numbers the Kai face. */
 export function lettering(text: string): string {
-  faces ??= {
-    han: hanFaces.find(face => installed(face, '灯痕诗社永夜')) ?? hanFaces[0],
-    latin: latinFaces.find(face => installed(face, 'Lamplit Verse WMmw')) ?? latinFaces[0]
-  };
   return /[A-Za-z]/.test(text) || (!text && language === 'en') ? faces.latin : faces.han;
 }
 
@@ -50,7 +38,7 @@ export function lettering(text: string): string {
  * chosen first. Latin letters count at least .5 em and CJK 1 em. */
 export function measure(label: string, size: number, strong = false): number {
   const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  if (ruler) ruler.font = (strong ? 'bold ' : '') + size + 'px ' + (strong ? '"' + lettering(label) + '"' : plainFace);
+  if (ruler) ruler.font = (strong ? 'bold ' : '') + size + 'px ' + (strong ? lettering(label) : plainFace);
   const approx = Array.from(label).reduce((sum, c) => sum + (c.charCodeAt(0) > 255 ? 1 : .5) * size, 0);
   return Math.max(ruler?.measureText(label).width ?? 0, approx);
 }
