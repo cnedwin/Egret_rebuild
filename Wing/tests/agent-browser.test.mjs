@@ -20,12 +20,21 @@ function tempDir(t) {
   return dir;
 }
 
-/** Whether the protocol answers at `endpoint`. */
-async function answering(endpoint) {
-  try {
-    return (await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(2000) })).ok;
-  } catch {
-    return false;
+/**
+ * Whether the protocol answers at `endpoint`, asked again for up to `seconds`. On a Windows runner busy with the
+ * replays of the same part, one question timed out now and then though the browser was up; a closed browser refuses
+ * at once, so the question after it ends asks once.
+ */
+async function answering(endpoint, seconds = 10) {
+  const until = Date.now() + seconds * 1000;
+  for (;;) {
+    try {
+      if ((await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(2000) })).ok) return true;
+    } catch {
+      // Not yet, or not at all.
+    }
+    if (Date.now() >= until) return false;
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
 
@@ -90,11 +99,11 @@ test('an agent plays a page in the lent browser over the protocol, and the brows
   await page.close();
   // Disconnecting leaves the browser to the build.
   await client.close();
-  assert.equal(await answering(lending.endpoint), true);
+  assert.equal(await answering(lending.endpoint), true, 'the browser still answers after the agent disconnects');
 
   await lending.close();
   assert.equal(fs.existsSync(path.join(dir, AGENT_BROWSER_FILE)), false);
-  assert.equal(await answering(lending.endpoint), false);
+  assert.equal(await answering(lending.endpoint, 0), false, 'the browser ends with the build');
   assert.deepEqual(
     profiles().filter(name => !before.has(name)),
     [],
