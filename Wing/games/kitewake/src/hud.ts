@@ -21,8 +21,9 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     return game.text(words,{x,y,size,color,bold,align,retainLastText:true,layer:game.ui});
   }
   /**
-   * Shows or parks a text. A text hidden by `visible` or by alpha 0 is not drawn, and is drawn only once shown, so its
-   * plate would stand empty for the first frames. A parked text is kept at scale 0: drawn, but taking no room.
+   * Shows or parks a text. A parked text is kept at scale 0: on the stage and drawn, but taking no room, so its plate
+   * shows its words on the frame it comes up. The engine keeps a text hidden by `visible` or alpha drawn as well, within
+   * what it keeps for all hidden texts; a parked one takes none of that.
    */
   function park(text:ReturnType<typeof label>,shown:boolean){
     text.scaleX=text.scaleY=shown?1:0;
@@ -77,7 +78,7 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const artNodes=new Map<string,Sprite>();
   let active=true;
   // The race scene awaits these before it starts, so no picture is still loading when Wing sets a scene up again.
-  // One that arrives for a HUD already disposed is removed rather than left over the next screen.
+  // One that arrives for a HUD already disposed is taken off its layer; Wing places one whose screen ended nowhere.
   const loads:Promise<void>[]=[];
   function load(url:string,x:number,y:number,size:number,keep:(s:Sprite)=>void){
     loads.push(game.image(url,{x,y,width:size,height:size,layer:game.ui}).then(s=>{

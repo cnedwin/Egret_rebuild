@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Leave nothing of a screen behind when Wing changes it",
+    "body": "A restart of a play3d game now takes out of the scene what the game added to it itself, so that a race no longer stays under the next screen or is drawn twice after a change of language; the nodes are not disposed. A game's touch stick and keys hide and take no touch while a modal view such as Wing's pause menu is open. In Wing, `wing.scenes.scope` ends with the screen shown now, and `wing.settings.onChange` takes its signal; a change of screen forgets the pause menu's items and handlers; a picture whose screen ended while it loaded lands nowhere instead of leaving a grey box; and a setup that wraps `game.show` wraps it once. `wing.pause.back` lets Escape close a game's own overlay first, Escape does not open the pause menu over a game's modal view, an item marked `leave: true` takes the place of Wing's own Title screen, and the credits name the game in the language shown."
+  },
+  "zh": {
+    "title": "Wing 切换画面时不再留下上一个画面的东西",
+    "body": "play3d 游戏重启时，会把游戏自己加进场景的节点移出场景，比赛不再留在下一个画面下面，切换语言后也不再画两遍；这些节点不会被释放。模态视图（例如 Wing 的暂停菜单）打开期间，游戏的触控摇杆和按键会隐藏且不接收触摸。在 Wing 中，`wing.scenes.scope` 随当前画面结束，`wing.settings.onChange` 可以接受它的 signal；切换画面时，暂停菜单会忘掉上一个画面的菜单项和处理函数；画面在图片加载期间结束时，图片哪里都不落，不再留下灰色方块；setup 包装 `game.show` 时只包一层。`wing.pause.back` 让 Esc 先关掉游戏自己的浮层，游戏自己的模态视图打开时 Esc 不会打开暂停菜单，标为 `leave: true` 的菜单项取代 Wing 自带的“回到标题”，制作人员画面用当前语言显示游戏的名字。"
+  }
+}

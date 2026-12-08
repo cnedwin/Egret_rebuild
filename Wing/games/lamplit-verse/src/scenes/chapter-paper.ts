@@ -5,8 +5,8 @@ import { data } from '../data.ts';
 import { captionSize, ink, localized, measure, words } from './desk-art.ts';
 import { revealWindow } from './window-weather.ts';
 
-/** A freshly created Egret field reports its layout after the first render.
- * Measure the requested font before drawing, so translated names fit on frame one. */
+/** Measure the requested font before the line is made, so that its size is chosen first and translated names fit on
+ * frame one. */
 export function fitLine(game:PlayGame, layer:Sprite, label:string, x:number, y:number,
   width:number, size:number, color:number, align:'left'|'center'|'right'='left', strong=false) {
   const measured=measure(label,size,strong);

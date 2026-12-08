@@ -219,5 +219,5 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   }
   openCounter={browse,confirm,depart,update};refresh();
   readScene(w,()=>[funds.text,w.text(captions[cabinet]),name.text,...details.map(line=>line.text),priceTag.text].filter(Boolean).join(' · '));
-  w.pause.items([{text:w.text('leaveSaved'),tap:()=>{save(w,'workshop');w.pause.close();leave('title');}}]);
+  w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w,'workshop');w.pause.close();leave('title');}}]);
 }

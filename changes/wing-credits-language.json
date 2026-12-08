@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing shows a game's credits in the player's language, and two templates fall back to a sans face",
+    "body": "A row of a game's credits table may carry its English words in roleEn and nameEn beside its Chinese ones, and Wing's credits panel shows the row in the language the player chose. Wing had read role and name alone, so four templates that had English credits showed Chinese in English, and Kitewake, The Last Fogbell and Cloudlight Watch wrote each language as rows of their own, shown in both; their credits are one row each now. Echoes Beneath the Ice and A Thousand Doors named one Windows font, so a phone without it showed the browser's serif face; they list the Chinese sans faces of other systems after it."
+  },
+  "zh": {
+    "title": "Egret Wing 按玩家的语言显示制作人员，两个模板的字体有了无衬线后备",
+    "body": "游戏制作人员表的一行可以在中文旁边用 roleEn 和 nameEn 写上英文，Wing 的制作人员面板按玩家选的语言显示这一行。Wing 之前只读 role 和 name，所以四个写了英文署名的模板在英文界面里仍显示中文，《霞渡放鸢》《雾钟末班》《云灯守望》则把两种语言各写成一行、两种语言下都显示；现在它们的署名都合成一行。《冰下还声》和《一响千门》只写了一种 Windows 字体，没有这种字体的手机会显示浏览器的衬线字体；现在在它后面列出其他系统的中文无衬线字体。"
+  }
+}

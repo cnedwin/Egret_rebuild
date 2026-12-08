@@ -77,7 +77,7 @@ function base(g:PlayGame,w:WingContext,title:string,shop=false,heading=w.text(ti
   const nightEnd=title==='win' || title==='loss';
   cartouche(g,225,slips?351:nightEnd?350:364,slips?420:390,slips?548:nightEnd?560:524);
   label(g,heading,225,slips||nightEnd?116:149,w.language==='zh'?34:26,gold,true);
-  w.pause.items([{text:w.text('leaveSaved'),tap:()=>{save(w);w.pause.close();void w.scenes.goto('title');}},
+  w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w);w.pause.close();void w.scenes.goto('title');}},
     {text:w.text('workshop'),tap:()=>{w.pause.close();go(w,'workshop');}}]);
 }
 function ledger(g:PlayGame,w:WingContext,won:boolean) {
@@ -251,7 +251,7 @@ function fusion(g:PlayGame,w:WingContext) {
     // An editor may open any registered scene directly. A casual visit to
     // the book must not replace a saved fight or introduce a draft receipt.
     if(fromDraft) save(w,'fusion');
-    else w.pause.items([{text:w.text('returnFront'),tap:()=>{w.pause.close();go(w,'title',false);}}]);
+    else w.pause.items([{text:w.text('returnFront'),leave:true,tap:()=>{w.pause.close();go(w,'title',false);}}]);
     return;
   }
   const fuse=button(g,w,'fusePair',674,'primary',()=>{
@@ -263,7 +263,7 @@ function fusion(g:PlayGame,w:WingContext) {
     // The inventory transaction and first-shot marker are durable before any
     // frame of the ceremony. Continue takes the keeper straight to the lane.
     save(w,'level');
-    w.pause.items([{text:w.text('leaveSaved'),tap:()=>{save(w,'level');w.pause.close();void w.scenes.goto('title');}}]);
+    w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w,'level');w.pause.close();void w.scenes.goto('title');}}]);
     fuse.remove();keep.remove();pagers.forEach(p=>p.remove());
     previewSeal=undefined;browseRecipe=undefined;secondaryAction=undefined;
     if(focusRing) focusRing.visible=false;

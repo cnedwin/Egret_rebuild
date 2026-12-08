@@ -126,7 +126,7 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
     const allFiles = walkFiles(rootDir, 300);
     const tsFiles = allFiles.filter(f => f.endsWith('.ts') && !f.endsWith('.d.ts'));
     const exmlFiles = allFiles.filter(f => f.endsWith('.exml'));
-    const mediaFiles = allFiles.filter(f => /\.(png|jpg|jpeg|webp|svg|mp3|wav)$/i.test(f));
+    const mediaFiles = allFiles.filter(f => /\.(png|jpg|jpeg|webp|svg|mp3|wav|ogg|m4a)$/i.test(f));
 
     // Scan legacy Egret 5 API calls & numeric constants
     const apiHits = { display: 0, bitmapRes: 0, tween: 0, touchEvent: 0, eui: 0, dragonBones: 0 };
@@ -198,7 +198,7 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
     }
 
     const firstImg = copiedAssets.find(a => /\.(png|jpg|jpeg|webp|svg)$/i.test(a.file));
-    const firstAudio = copiedAssets.find(a => /\.(mp3|wav)$/i.test(a.file));
+    const firstAudio = copiedAssets.find(a => /\.(mp3|wav|ogg|m4a)$/i.test(a.file));
 
     const slots = (spec.slots || []).map((s, idx) => {
       if (idx === 0 && firstImg) return { ...s, url: firstImg.url, lastProvider: '白鹭 5 原工程资产无损迁入' };

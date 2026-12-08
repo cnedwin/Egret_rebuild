@@ -294,7 +294,7 @@ Windows Chromium 157 with SwiftShader WebGL2 reproduced the original button at (
 
 ## Dense menus and controller focus
 
-Keep each control's visible words and accessible name in its `text` binding. Play suspends the label's raster work when the view or one of its display ancestors is hidden. Showing the view prepares its current words again. A hidden page can retain its game state while releasing its borrowed rasters.
+Keep each control's visible words and accessible name in its `text` binding. A label of a view that is hidden, or under a display ancestor that is hidden, keeps its words drawn, so the view shows them on the frame it is shown again; the hidden labels of a game keep at most 1,048,576 device pixels of words (4 MiB), those last shown first, and the others give theirs back and are prepared again when shown. A page taken off the stage releases its labels' rasters while it can keep its game state.
 
 `game.browser.getLabelStatus()` reports work in progress, queued requests, budget refusals, released rasters and logical cache accounting. The cache accounts for reusable slots separately from live generations that are still borrowed. A direct label created with `game.browser.createLabel()` can use `setRasterActive(false)` while its owner is hidden. Its `ready` promise reports preparation errors when active.
 

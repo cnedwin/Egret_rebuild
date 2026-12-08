@@ -124,7 +124,7 @@ Each round also stores road width: in the order of the table above, 10 / 9 / 8 /
 
 **Racing and tuning.** General league rules, wind box draw groups and finishing conditions come from raceRules. Each track chooses its cup with cupId, and rounds within a cup start in track-table order. To add a driver, frame, part, item, reward or track, copy the matching row and change the ID and bilingual names to reuse the existing art. An item also chooses one of the existing effects and control hints. Steering response, vibration, bloom, chase field of view, follow distance and the rising speed of the kite flock are controlled by six sliders. Shore scenery is laid out from shoreScenery, banks, duskSites and groves.
 
-**Interface text and credits.** strings holds the Chinese and English hints and button names. In credits, design, writing, art and music are credited to the Egret Wing studio's AI (OpenAI Codex), in two lines for each language (one for the roles, one for the name), which Wing shows as written; creators can change name to their own.
+**Interface text and credits.** strings holds the Chinese and English hints and button names. In credits, design, writing, art and music are credited to the Egret Wing studio's AI (OpenAI Codex), in one row with its English words in `roleEn` and `nameEn`, which Wing shows in the player's language; creators can change name to their own.
 
 ## Screens
 

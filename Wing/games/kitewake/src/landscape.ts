@@ -409,7 +409,7 @@ export function createLandscape(game:Play3DGame,course:Course){
       water.update(dt);reflectionFrame++;
       if(lakeFraming>.1||reflectionFrame%5===1)water.renderReflection(game.app.renderer,game.scene,game.camera.node);
     },
-    dispose(){for(const object of [sky.mesh,road.mesh,lift.mesh,land,water])game.scene.removeChild(object);
+    dispose(){for(const object of [sky.mesh,road.mesh,lift.mesh,land,water])object.removeFromParent();
       sky.dispose();road.dispose();lift.dispose();land.dispose();terrainMaterial.dispose();water.dispose();}
   };
 }

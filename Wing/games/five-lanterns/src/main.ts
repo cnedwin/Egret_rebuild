@@ -46,7 +46,7 @@ await wingPlay({
     prepareSounds(game);
     registerScreens(wing);
     registerBattle(wing);
-    wing.pause.items([{text: wing.text('saveQuit'), tap: () => {
+    wing.pause.items([{text: wing.text('saveQuit'), leave: true, tap: () => {
       if (wing.scenes.current === 'battle' || wing.scenes.current === 'reward') wing.progress.save(journeySlot(wing), snapshot());
       wing.pause.close();
       void wing.scenes.goto('title');

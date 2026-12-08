@@ -285,6 +285,29 @@
       hazard: '🔺 激光尖刺'
     };
 
+    /** Every entry of the stage's storage now: a game's saves and settings, and Wing's. */
+    function keptStorage() {
+      const kept = new Map();
+      try {
+        for (let at = 0; at < localStorage.length; at++) {
+          const key = localStorage.key(at);
+          if (key !== null) kept.set(key, localStorage.getItem(key));
+        }
+      } catch {}
+      return kept;
+    }
+
+    /** The stage's storage as `kept` holds it: what was written since is gone, what was changed is as it was. */
+    function restoreStorage(kept) {
+      try {
+        for (let at = localStorage.length - 1; at >= 0; at--) {
+          const key = localStorage.key(at);
+          if (key !== null && !kept.has(key)) localStorage.removeItem(key);
+        }
+        for (const [key, value] of kept) if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
+      } catch {}
+    }
+
     function clientToStageCoords(clientX, clientY) {
       const ctrl = window.__wingController;
       const canvas = ctrl?.runtime?.rawGame?.canvas;
@@ -871,13 +894,24 @@
           captured
         }, '*');
       } else if (msg.type === 'run-audit') {
-        const report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne);
+        // The check plays the game with made-up input, and the game saves what it plays and goes where that input
+        // takes it: a voyage begun, a run lost, a screen the creator never opened. None of that is the creator's.
+        // The stage's storage is put back as it was, and the page loads again, so the game is where it was left.
+        const kept = keptStorage();
+        let report = null;
+        try {
+          report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne);
+        } finally {
+          restoreStorage(kept);
+        }
         window.parent.postMessage({
           source: 'egret-wing-stage',
           type: 'audit-result',
           requestId: msg.requestId,
-          report
+          report,
+          reloading: true
         }, '*');
+        location.reload();
       }
     });
 

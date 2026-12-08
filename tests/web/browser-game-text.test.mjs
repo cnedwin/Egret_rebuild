@@ -108,12 +108,24 @@ test('BrowserGame paragraph labels wrap, clamp, expose committed metrics and sna
   }
 });
 
-test('legacy one-family labels retain literal comma spelling rather than changing their cache contract', async t => {
+// Break caught: quote a label's family list whole as one name, so that `A, B` and `sans-serif` name no font; or lose a
+// name with a comma that the list quotes.
+test('a label takes a CSS family list: its names quoted, its generic families as keywords', async t => {
   const { game, double } = await fixture(t);
   try {
-    const label = await game.createLabel({ text: 'AB', fontFamily: 'A, B', fontSize: 10 });
-    await label.ready;
-    assert.ok(double.checks.some(([font]) => font === 'normal 400 10px "A, B"'));
+    for (const [fontFamily, font] of [
+      ['A, B', 'normal 400 10px "A", "B"'],
+      ['sans-serif', 'normal 400 10px sans-serif'],
+      ['"A, B", serif', 'normal 400 10px "A, B", serif'],
+      ['Microsoft YaHei', 'normal 400 10px "Microsoft YaHei"']
+    ]) {
+      const label = await game.createLabel({ text: 'AB', fontFamily, fontSize: 10 });
+      await label.ready;
+      assert.ok(
+        double.checks.some(([checked]) => checked === font),
+        fontFamily + ': ' + JSON.stringify(double.checks.map(([checked]) => checked))
+      );
+    }
   } finally {
     await game.dispose();
   }

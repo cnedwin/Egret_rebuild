@@ -51,7 +51,7 @@ export function noteFirstDefense(w:Wing,events:CombatEvent[]) {
 
 export function duelPauseItems(g:Game,w:Wing) {
   const leave=state.practice ? {
-    text:w.text('leavePractice'),
+    text:w.text('leavePractice'),leave:true,
     async tap(){
       if(g.asking)return;
       w.pause.close();
@@ -61,7 +61,7 @@ export function duelPauseItems(g:Game,w:Wing) {
       if(leaveNow && w.scenes.current==='arena')go(w,'title');
     }
   } : {
-    text:w.text('saveReturn'),
+    text:w.text('saveReturn'),leave:true,
     tap(){
       if(!persist(w)){w.ui.toast(w.text('saveFailed'));return;}
       g.sfx.play('save');w.pause.close();go(w,'title');

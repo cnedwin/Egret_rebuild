@@ -20,10 +20,11 @@ export function fitShellSheets(game:PlayGame,wing:WingContext) {
         !contents || !contents.some(p=>p.name==='heading') || (primary!=='resume' && primary!=='close'))
       return show(view,options);
     const {height,palette,font}=wing.ui.tokens;
-    const fit=(part:ViewPart):ViewPart=>{
+    // A switch in a row, the language's beside its label, takes the row buttons' words, so its words keep clear of it.
+    const fit=(part:ViewPart,inRow=false):ViewPart=>{
       if(part.type==='panel' && part.layout==='row')
-        return {...part,height:height.secondary,children:part.children?.map(fit)};
-      if(part.type==='toggle')return {...part,height:height.secondary,size:font.body};
+        return {...part,height:height.secondary,children:part.children?.map(child=>fit(child,true))};
+      if(part.type==='toggle')return {...part,height:height.secondary,size:inRow?18:font.body};
       if(part.type!=='button')return part;
       const main=part.name===primary;
       return {...part,height:main?height.primary:height.secondary,

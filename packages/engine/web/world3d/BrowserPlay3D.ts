@@ -515,6 +515,11 @@ export interface Play3DGame
     PlayGame,
     'remove' | 'near' | 'overlaps' | 'hits' | 'hitsAll' | 'pushOut' | 'burst' | 'shake' | 'onTap'
   > {
+  /**
+   * The world's scene. What the game adds to it itself is taken out of it by a restart, which keeps only the camera,
+   * the light of the day, the weather and the pieces of a burst; it is not disposed, so its geometry and materials
+   * stay the game's.
+   */
   readonly scene: Scene3D;
   readonly camera: PlayCamera3D;
   /** The light of the day. It keeps its direction and stays over what the camera looks at. */
@@ -1182,7 +1187,18 @@ export async function createPlay3DSession(
       aim[0] = aim[1] = aim[2] = 0;
       shakeLeft = 0;
       shaken[0] = shaken[1] = shaken[2] = 0;
-      cleanUp([...leaving.map(thing => () => thing.leave()), ...unlit.map(lamp => () => lamp.leave())]);
+      cleanUp([
+        ...leaving.map(thing => () => thing.leave()),
+        ...unlit.map(lamp => () => lamp.leave()),
+        // What the game added to the scene itself (a terrain, water, trails, particles, its own lights) goes with the
+        // round, as everything in the world of a 2D game does. The camera, the light of the day, the weather and the
+        // pieces of a burst stay. It is taken out, not disposed: its geometry and materials are the game's to reuse.
+        () => {
+          const kept = new Set<Object3D>([eye, sky, sun, ...pieces.map(piece => piece.thing.node)]);
+          if (falling !== undefined) kept.add(falling);
+          for (const node of [...scene.children]) if (!kept.has(node)) scene.removeChild(node);
+        }
+      ]);
     } finally {
       clearing = false;
     }

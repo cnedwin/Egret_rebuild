@@ -180,7 +180,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             .lineStyle(1.5,0xffedc8,.95).drawCircle(0,0,spec.r+7),button);halo.touchEnabled=false;halo.visible=false;
         // Draw words after the art layer so they remain legible across replacement slots.
 
-        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: 'Microsoft YaHei UI' });
+        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
         label.touchEnabled=false;
         const executionArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-execute'),'key-execute',0,-10,32):undefined;
         const fullArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-art'),'key-art',0,-10,32):undefined;

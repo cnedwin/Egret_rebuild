@@ -15,7 +15,7 @@ export function words(g:Game, text:string, x:number, y:number, size=23,
   color=theme.palette.onSurface, bold=false, align:'left'|'center'|'right'='left') {
   const {font}=phoneTheme(stageScale(g));
   const typeSize=size>=40?font.display:size>=28?font.title:size>=23?font.body:font.caption;
-  const node=g.text(text,{x,y,size:typeSize,color,bold,align,layer:g.ui,fontFamily:'Microsoft YaHei UI'});
+  const node=g.text(text,{x,y,size:typeSize,color,bold,align,layer:g.ui,fontFamily:'"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif'});
   node.touchEnabled=false;
   return node;
 }

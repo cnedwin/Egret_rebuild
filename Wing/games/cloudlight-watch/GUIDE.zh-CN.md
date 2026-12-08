@@ -260,7 +260,7 @@
 1. **图片**是 `wing.game.json` 和 `slots.json` 里的 42 个 `sprite2d` 槽位，文件在 `assets/`。代码用 `w.asset(id)` 取槽位的文件，没有时退回随包的 `assets/<id>.png`（`bundled`）。由数据拼出名字的几类：`card-` 加 kit、`badge-` 加塔冠、`portrait-` 加 skin、`map-` 加 landscape、`research-` 加 line；固定的：`hud-life`、`hud-sand`、`hud-star`、`hud-wick`、`chart-back`、`workshop-back`、`front-plate`、`card-back`、`voyage-dawn`、`result-dawn`、`result-dark`、`cloud-sea` 和 `icon`。用同名文件替换，或在 Wing 的素材面板里替换。`assets/style.png` 是绘制这些图片所依据的风格页，没有槽位。
 2. **模型**是 37 个文件为空的 `model3d` 槽位：代码里的模型就是槽位的模型，不导出 `.glb`。放进槽位的 `.glb` 或 `.gltf` 会替换代码模型，缩放进 `slot3d` 调用给出的包围盒，并跟随它的位置、转动、大小和可见性。生物槽位标有 `rig: true`；`wing.act` 让带骨骼的模型播放 `attack`、`hit` 和 `die` 片段。由数据拼出名字的几类按名字共用槽位：`tower-` 加 kit、`crown-` 加塔冠、`enemy-` 加 skin、`island-` 加 landscape。
 3. **音效**是 `audio.ts` 的 `cues` 里的 30 个配方，用 `game.sfx.define` 定义，其中 29 个有 `audio_sfx` 槽位 `sfx-<id>`，槽位的 `sounds` 列表写着它，槽位里的文件会替换合成的声音。每个按键、塔卡和研究节点现在都会播放的 `button` 在当前版本没有槽位。战斗中由 `combatMix` 决定播放什么：每种事件有优先级和最小间隔，同时最多播放三个，音量依次降低；负山鲸的登场、翻甲和鲸落（优先级 19 及以上）单独播放，并在 0.48 秒内压下次要的声音。
-4. **音乐**是引擎生成的音乐：`music(g, mood)` 播放五种情绪之一，`calm`（标题、航图、工坊）、`battle`、`tense`（从负山鲸登场起）、`triumph`（获胜和终章）和 `mystery`（失败），鲸落时停止。五个 `audio_bgm` 槽位（`theme-bgm`、`battle-bgm`、`boss-bgm`、`dawn-bgm`、`dusk-bgm`）在代码里都没有用到：任何一个放了文件，就会在整个游戏过程中循环播放，代替这些情绪，同一时间只播一个槽位。
+4. **音乐**是引擎生成的音乐：`music(g, mood)` 播放五种情绪之一，`calm`（标题、航图、工坊）、`battle`、`tense`（从负山鲸登场起）、`triumph`（获胜和终章）和 `mystery`（失败），鲸落时停止。五个 `audio_bgm` 槽位（`theme-bgm`、`battle-bgm`、`boss-bgm`、`dawn-bgm`、`dusk-bgm`）在代码里都没有用到：任何一个放了文件，就会在这些情绪播放的地方循环播放，代替它们，并在它们停止的地方停止，例如鲸落时；几个槽位都有文件时，只播第一个。
 
 ### 改一个数值并检查
 

@@ -148,7 +148,7 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 | `upgrades` | 8: two bench levels, two gun blueprints, two armour, two bag | `group`, `requires`, `cost` (loot id → count), and the effect: `bench`, `weapon`, `armor`, or `cols`, `rows`, `capacity`; `cardArt` | `sim/workbench.ts`, `scenes/workshop.ts` |
 | `streetRules` | 1: `standard` | `callInterval` 8, `callRange` 16; `nearSight`, `nearNoticeRange`, `nearNotice`, `walkNotice` 0.65, `crouchNotice` 1.3; `occludedHearing` 0.5; `searchSeconds`, `patrolFactor`, `searchFactor`, `lostSightSeconds`; `hitRadius`, `searchNoise`, `triggerDegrees` 6, `drySeconds`; `eyeRange`, `rallyEyeRange`, `nearBody`, `fadeMeters` | `sim/guards.ts`, `rules.ts`, `sim/fogSight.ts`, `sim/geometry.ts` |
 | `strings` | 246 | `id`, `zh`, `en` | `wing.text` everywhere |
-| `credits` | 2: the makers, a line in Chinese and a line in English | `role`, `name` | Wing's credits sheet, which shows every row in either language |
+| `credits` | 1: the makers, in Chinese with `roleEn` and `nameEn` in English | `role`, `name`, `roleEn`, `nameEn` | Wing's credits sheet, in the player's language |
 
 | Slider (`tuning.json`) | Value | Read by |
 | --- | --- | --- |

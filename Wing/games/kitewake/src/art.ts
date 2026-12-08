@@ -21,8 +21,9 @@ export function screenSetup(w:WingContext<Play3DGame>){
 }
 
 /**
- * Shows a picture for the screen being set up. Wing answers a picture that arrives after its screen has gone with a
- * plain box on the layer; that box, or the late picture, is taken away so that it cannot stand over the next screen.
+ * Shows a picture for the screen being set up, or nothing once that screen has gone. Wing places a picture that
+ * arrives after its screen ended nowhere; one still on a layer when its screen has gone is taken off it, so that it
+ * cannot stand over the next screen.
  */
 export async function placePicture(game:Play3DGame,live:()=>boolean,url:string,
     options:Parameters<Play3DGame['image']>[1]):Promise<Sprite|undefined>{
