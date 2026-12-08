@@ -1,0 +1,877 @@
+{
+  "title": "冰下还声",
+  "subtitle": "踏上白茭埠，听旧木桨在冰下传回第一声。",
+  "controls": "WASD／方向键或左摇杆移动，拖鼠标或右摇杆转镜。J／X 轻击，K／Y 重斩或处决，空格／B 闪步，L／LB 格挡，U／RB 渡音。触屏重键上划放绝技。Esc、Start 或暂停钮可存续。",
+  "genre": "action-3d",
+  "systems": [
+    {
+      "name": "格挡与闪避",
+      "check": {
+        "key": "defenseCount",
+        "expect": "increases"
+      }
+    }
+  ],
+  "summary": "游侠檀涉走过六处冰湖岸标，逐一迎战六名两相妖灵。读桨势、弹反破势、近身处决，满气放渡音；每关三选一习剑，携六式走进钟殿取回六声。",
+  "genes": [
+    {
+      "id": "perfect-parry",
+      "why": "读准两刃相接的时机，是这条剑路的核心。"
+    },
+    {
+      "id": "telegraphs",
+      "why": "六种桨势各有动作、声响和冰面轮廓，抓投双钩只能闪开。"
+    },
+    {
+      "id": "pick-of-three",
+      "why": "三折剑谱将让每次还剑带上旅途的选择。"
+    },
+    {
+      "id": "impact-feel",
+      "why": "铜响、刀痕与击退共同标出真实命中。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "hero",
+      "label": "游侠檀涉",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Standing frontal wandering swordsman, limbs apart, asymmetrical cropped tan oilcloth coat, wet charcoal trousers and copper patch pauldron. Slim steel sword with twin ship nail guard, lacquered carved wood silhouette."
+    },
+    {
+      "id": "boss-pole",
+      "label": "篙衣",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Tall reed keeper facing the viewer, arms clear of the torso, tied stalk legs. A wide, faded blue-green rush hat has pale split-bamboo ribs and a dark brim above a weathered wooden mask with warm eye slits. Short pale straw shoulder bundles overlap long wet olive rushes, with dark woven cloth and a rust-red shoulder cord visible between the tiers. One forward hand holds a long dark wooden boat paddle with a narrow copper edge and two copper ferrules. Match the ink-painted wharf portrait and the restrained warm side light of the style sheet."
+    },
+    {
+      "id": "dock",
+      "label": "白茭栈桥",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "A low reed-wharf jetty of salt-scoured timber planks on dark pilings with a snow cap and bleached landing board."
+    },
+    {
+      "id": "reed-post",
+      "label": "引渡岸灯",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "A weathered reed-bound mooring post with a slender gap of warm lantern light, drifted ice at foot."
+    },
+    {
+      "id": "bell-hall",
+      "label": "远寺钟殿",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Dark open timber bell hall, layered snowy roof, vermilion pillars, amber light glimpsed through the front bay."
+    },
+    {
+      "id": "ice-plate",
+      "label": "承重湖冰",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Angular blue-green lake ice, tapered underwater edge and frosted silver surface."
+    },
+    {
+      "id": "shore",
+      "label": "雪覆石岸",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "A stretch of low angular shoreline and snow on a carved rock terrace."
+    },
+    {
+      "id": "front-wash",
+      "label": "渡口漆画",
+      "kind": "sprite2d",
+      "prompt": "A narrow night-blue ice painting with copper ship nails, distant temple and reeds. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/front-wash.png"
+    },
+    {
+      "id": "lake-chart",
+      "label": "渡湖图",
+      "kind": "sprite2d",
+      "prompt": "A hand-printed map of six named shores between a reed pier and the temple. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/lake-chart.png"
+    },
+    {
+      "id": "score-paper",
+      "label": "剑谱底纸",
+      "kind": "sprite2d",
+      "prompt": "A battered dark folding manuscript carrying a single sweeping sword trace. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/score-paper.png"
+    },
+    {
+      "id": "fallen-water",
+      "label": "沉冰",
+      "kind": "sprite2d",
+      "prompt": "The copper hilt rising from a fissure, a torn oilcloth ribbon on the water. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/fallen-water.png"
+    },
+    {
+      "id": "portrait-hero",
+      "label": "檀涉像",
+      "kind": "sprite2d",
+      "prompt": "Wandering swordsman with short oilcloth cape, copper shoulder and bound black hair. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/portrait-hero.png"
+    },
+    {
+      "id": "portrait-pole",
+      "label": "篙衣像",
+      "kind": "sprite2d",
+      "prompt": "Straw golem with reed face beneath conical hat, long flat oar. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/portrait-pole.png"
+    },
+    {
+      "id": "key-light",
+      "label": "轻击",
+      "kind": "sprite2d",
+      "prompt": "Fine copper blade arc on a worn lacquer seal. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/key-light.png"
+    },
+    {
+      "id": "key-heavy",
+      "label": "重斩",
+      "kind": "sprite2d",
+      "prompt": "A broad blade splitting ice on a lacquer seal. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/key-heavy.png"
+    },
+    {
+      "id": "key-dodge",
+      "label": "闪步",
+      "kind": "sprite2d",
+      "prompt": "Two footprints sidestepping an ice crack. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/key-dodge.png"
+    },
+    {
+      "id": "key-guard",
+      "label": "格挡",
+      "kind": "sprite2d",
+      "prompt": "A horizontal defensive sword over a copper guard. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/key-guard.png"
+    },
+    {
+      "id": "icon",
+      "label": "还声徽记",
+      "kind": "sprite2d",
+      "prompt": "Wordless copper twin nails on a six-petalled ice crack. Midnight teal and amber, original lacquer woodcut art.",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "sfx-tap",
+      "label": "木击",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tap"
+      ],
+      "prompt": "木击"
+    },
+    {
+      "id": "sfx-step",
+      "label": "冰上脚步",
+      "kind": "audio_sfx",
+      "sounds": [
+        "step"
+      ],
+      "prompt": "冰上脚步"
+    },
+    {
+      "id": "sfx-light",
+      "label": "轻剑",
+      "kind": "audio_sfx",
+      "sounds": [
+        "light"
+      ],
+      "prompt": "轻剑"
+    },
+    {
+      "id": "sfx-heavy",
+      "label": "重斩",
+      "kind": "audio_sfx",
+      "sounds": [
+        "heavy"
+      ],
+      "prompt": "重斩"
+    },
+    {
+      "id": "sfx-slip",
+      "label": "闪步",
+      "kind": "audio_sfx",
+      "sounds": [
+        "slip"
+      ],
+      "prompt": "闪步"
+    },
+    {
+      "id": "sfx-guard",
+      "label": "起防",
+      "kind": "audio_sfx",
+      "sounds": [
+        "guard"
+      ],
+      "prompt": "起防"
+    },
+    {
+      "id": "sfx-block",
+      "label": "接桨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "block"
+      ],
+      "prompt": "接桨"
+    },
+    {
+      "id": "sfx-stumble",
+      "label": "破防",
+      "kind": "audio_sfx",
+      "sounds": [
+        "stumble"
+      ],
+      "prompt": "破防"
+    },
+    {
+      "id": "sfx-hit",
+      "label": "剑中木身",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hit"
+      ],
+      "prompt": "剑中木身"
+    },
+    {
+      "id": "sfx-hurt",
+      "label": "中桨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ],
+      "prompt": "中桨"
+    },
+    {
+      "id": "sfx-sweep",
+      "label": "荡茭预兆",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sweep"
+      ],
+      "prompt": "荡茭预兆"
+    },
+    {
+      "id": "sfx-thrust",
+      "label": "点桩预兆",
+      "kind": "audio_sfx",
+      "sounds": [
+        "thrust"
+      ],
+      "prompt": "点桩预兆"
+    },
+    {
+      "id": "sfx-paddle",
+      "label": "挥桨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "paddle"
+      ],
+      "prompt": "挥桨"
+    },
+    {
+      "id": "sfx-deny",
+      "label": "缺体",
+      "kind": "audio_sfx",
+      "sounds": [
+        "deny"
+      ],
+      "prompt": "缺体"
+    },
+    {
+      "id": "sfx-shore",
+      "label": "还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shore"
+      ],
+      "prompt": "还声"
+    },
+    {
+      "id": "sfx-fall",
+      "label": "沉冰",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fall"
+      ],
+      "prompt": "沉冰"
+    },
+    {
+      "id": "sfx-save",
+      "label": "存续",
+      "kind": "audio_sfx",
+      "sounds": [
+        "save"
+      ],
+      "prompt": "存续"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "六声·渡口",
+      "kind": "audio_bgm",
+      "prompt": "六声·渡口"
+    },
+    {
+      "id": "duel-bgm",
+      "label": "对桨",
+      "kind": "audio_bgm",
+      "prompt": "对桨"
+    },
+    {
+      "id": "fall-bgm",
+      "label": "沉冰",
+      "kind": "audio_bgm",
+      "prompt": "沉冰"
+    },
+    {
+      "id": "return-bgm",
+      "label": "第一声",
+      "kind": "audio_bgm",
+      "prompt": "第一声"
+    },
+    {
+      "id": "voice-hero-shore",
+      "label": "檀涉·踏冰",
+      "kind": "audio_voice",
+      "line": "先听脚底。",
+      "prompt": "Young adult Chinese traveler; quiet, low register, close and alert."
+    },
+    {
+      "id": "sfx-parry",
+      "label": "完美弹反",
+      "kind": "audio_sfx",
+      "sounds": [
+        "parry"
+      ],
+      "prompt": "完美弹反"
+    },
+    {
+      "id": "sfx-fracture",
+      "label": "冰纹延裂",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fracture"
+      ],
+      "prompt": "冰纹延裂"
+    },
+    {
+      "id": "sfx-riposte",
+      "label": "回剑",
+      "kind": "audio_sfx",
+      "sounds": [
+        "riposte"
+      ],
+      "prompt": "回剑"
+    },
+    {
+      "id": "sfx-poise",
+      "label": "架势崩解",
+      "kind": "audio_sfx",
+      "sounds": [
+        "poise"
+      ],
+      "prompt": "架势崩解"
+    },
+    {
+      "id": "sfx-stand",
+      "label": "撑桨起身",
+      "kind": "audio_sfx",
+      "sounds": [
+        "stand"
+      ],
+      "prompt": "撑桨起身"
+    },
+    {
+      "id": "sfx-leap",
+      "label": "落篙预兆",
+      "kind": "audio_sfx",
+      "sounds": [
+        "leap"
+      ],
+      "prompt": "落篙预兆"
+    },
+    {
+      "id": "sfx-charge",
+      "label": "压舷三响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "charge"
+      ],
+      "prompt": "压舷三响"
+    },
+    {
+      "id": "sfx-shot",
+      "label": "飞苇弹响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "shot"
+      ],
+      "prompt": "飞苇弹响"
+    },
+    {
+      "id": "sfx-grab",
+      "label": "挽客双扣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "grab"
+      ],
+      "prompt": "挽客双扣"
+    },
+    {
+      "id": "sfx-collapse",
+      "label": "裂冰沉湖",
+      "kind": "audio_sfx",
+      "sounds": [
+        "collapse"
+      ],
+      "prompt": "裂冰沉湖"
+    },
+    {
+      "id": "sfx-rise",
+      "label": "篙衣出水",
+      "kind": "audio_sfx",
+      "sounds": [
+        "rise"
+      ],
+      "prompt": "篙衣出水"
+    },
+    {
+      "id": "sfx-surge",
+      "label": "岸浪起伏",
+      "kind": "audio_sfx",
+      "sounds": [
+        "surge",
+        "crest"
+      ],
+      "prompt": "岸浪起伏"
+    },
+    {
+      "id": "sfx-ruler",
+      "label": "量尺喙叩冰",
+      "kind": "audio_sfx",
+      "sounds": [
+        "ruler"
+      ],
+      "prompt": "短促铜尺振音，尾音伴一声擦冰。"
+    },
+    {
+      "id": "sfx-signature",
+      "label": "双点渡",
+      "kind": "audio_sfx",
+      "sounds": [
+        "signature"
+      ],
+      "prompt": "双点渡"
+    },
+    {
+      "id": "flood-bgm",
+      "label": "逐浪",
+      "kind": "audio_bgm",
+      "prompt": "逐浪"
+    },
+    {
+      "id": "form-eaves",
+      "label": "借檐",
+      "kind": "sprite2d",
+      "prompt": "借檐，一道前进的剑线借过黑瓦转角。",
+      "file": "assets/form-eaves.png"
+    },
+    {
+      "id": "form-echo",
+      "label": "折响",
+      "kind": "sprite2d",
+      "prompt": "折响，一道回声折向更远的第二道印。",
+      "file": "assets/form-echo.png"
+    },
+    {
+      "id": "form-glaze",
+      "label": "敛釉",
+      "kind": "sprite2d",
+      "prompt": "敛釉，折回的青釉收进剑格。",
+      "file": "assets/form-glaze.png"
+    },
+    {
+      "id": "form-gunwale",
+      "label": "回舷",
+      "kind": "sprite2d",
+      "prompt": "回舷，挑起的篙贴过旧船舷折回。",
+      "file": "assets/form-gunwale.png"
+    },
+    {
+      "id": "form-knot",
+      "label": "解扣",
+      "kind": "sprite2d",
+      "prompt": "解扣，一道剑痕解开绳扣的尾环。",
+      "file": "assets/form-knot.png"
+    },
+    {
+      "id": "form-mark",
+      "label": "逐刻",
+      "kind": "sprite2d",
+      "prompt": "逐刻，第三枚刻痕下留一线亮白。",
+      "file": "assets/form-mark.png"
+    },
+    {
+      "id": "form-measure",
+      "label": "量岸",
+      "kind": "sprite2d",
+      "prompt": "量岸，剑尖越过一道水尺刻度。",
+      "file": "assets/form-measure.png"
+    },
+    {
+      "id": "form-mouth",
+      "label": "开腔",
+      "kind": "sprite2d",
+      "prompt": "开腔，横剑敲开倒悬的钟口。",
+      "file": "assets/form-mouth.png"
+    },
+    {
+      "id": "form-nail",
+      "label": "钉脚",
+      "kind": "sprite2d",
+      "prompt": "钉脚，一道斜锋抵住铜钉脚。",
+      "file": "assets/form-nail.png"
+    },
+    {
+      "id": "form-pith",
+      "label": "挑芯",
+      "kind": "sprite2d",
+      "prompt": "挑芯，两股芦茎中挑起一星水。",
+      "file": "assets/form-pith.png"
+    },
+    {
+      "id": "form-rain",
+      "label": "夹雨",
+      "kind": "sprite2d",
+      "prompt": "夹雨，两道极近的细刃夹住一滴雨。",
+      "file": "assets/form-rain.png"
+    },
+    {
+      "id": "form-reed",
+      "label": "回芦",
+      "kind": "sprite2d",
+      "prompt": "回芦，折弯的细苇弹回第一道刀痕。",
+      "file": "assets/form-reed.png"
+    },
+    {
+      "id": "form-rim",
+      "label": "沿盏",
+      "kind": "sprite2d",
+      "prompt": "沿盏，宽弧贴着破盏的边沿走过。",
+      "file": "assets/form-rim.png"
+    },
+    {
+      "id": "form-ring",
+      "label": "余音",
+      "kind": "sprite2d",
+      "prompt": "余音，第三道锋线化成渐宽的钟纹。",
+      "file": "assets/form-ring.png"
+    },
+    {
+      "id": "form-shard",
+      "label": "瓷星",
+      "kind": "sprite2d",
+      "prompt": "瓷星，第三道刀痕扬起四瓣釉星。",
+      "file": "assets/form-shard.png"
+    },
+    {
+      "id": "form-splice",
+      "label": "续绳",
+      "kind": "sprite2d",
+      "prompt": "续绳，两股未断的绳纤连起一式刀路。",
+      "file": "assets/form-splice.png"
+    },
+    {
+      "id": "form-tile",
+      "label": "落瓦",
+      "kind": "sprite2d",
+      "prompt": "落瓦，三片短瓦坠在重剑落点。",
+      "file": "assets/form-tile.png"
+    },
+    {
+      "id": "form-tow",
+      "label": "牵梢",
+      "kind": "sprite2d",
+      "prompt": "牵梢，细缆末端拖出一枚重墨点。",
+      "file": "assets/form-tow.png"
+    },
+    {
+      "id": "key-art",
+      "label": "铜刃上的向上水纹",
+      "kind": "sprite2d",
+      "prompt": "铜刃上的向上水纹，提示气满时从重键上划。",
+      "file": "assets/key-art.png"
+    },
+    {
+      "id": "key-execute",
+      "label": "铜刃穿过断开的冰结",
+      "kind": "sprite2d",
+      "prompt": "铜刃穿过断开的冰结，替换破势时的重键。",
+      "file": "assets/key-execute.png"
+    },
+    {
+      "id": "portrait-bell",
+      "label": "负钟君隐在钟耳之间的沉木面孔",
+      "kind": "sprite2d",
+      "prompt": "负钟君隐在钟耳之间的沉木面孔。",
+      "file": "assets/portrait-bell.png"
+    },
+    {
+      "id": "portrait-cup",
+      "label": "吞盏婆瓷脸在深色盏壁里的倒影",
+      "kind": "sprite2d",
+      "prompt": "吞盏婆瓷脸在深色盏壁里的倒影。",
+      "file": "assets/portrait-cup.png"
+    },
+    {
+      "id": "portrait-eave",
+      "label": "双檐侍斜侧脸",
+      "kind": "sprite2d",
+      "prompt": "双檐侍斜侧脸，两层瓦影切出眉线。",
+      "file": "assets/portrait-eave.png"
+    },
+    {
+      "id": "portrait-heron",
+      "label": "折尺鹭回折的颈与两截刻度喙",
+      "kind": "sprite2d",
+      "prompt": "折尺鹭回折的颈与两截刻度喙。",
+      "file": "assets/portrait-heron.png"
+    },
+    {
+      "id": "portrait-winch",
+      "label": "缆腹螯露出绳股的钳根特写",
+      "kind": "sprite2d",
+      "prompt": "缆腹螯露出绳股的钳根特写。",
+      "file": "assets/portrait-winch.png"
+    },
+    {
+      "id": "thawed-hall",
+      "label": "破晓后进水的空殿",
+      "kind": "sprite2d",
+      "prompt": "破晓后进水的空殿，檐下有六条相接的倒影，作听钟底画。",
+      "file": "assets/thawed-hall.png"
+    },
+    {
+      "id": "boss-heron",
+      "label": "折尺鹭",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "折尺鹭，细长折颈和宽掌，喙上有深浅相间的水尺刻痕，远射前能见喙节分开。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "boss-winch",
+      "label": "缆腹螯",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "缆腹螯，盘缆作腹，两只高低不同的木钳，脚跟有能陷入冰面的铁齿。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "boss-cup",
+      "label": "吞盏婆",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "吞盏婆，倒扣瓷盏作肩，腹腔叠着三片暖白釉，弯腰时盏口全露。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "boss-eave",
+      "label": "双檐侍",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "双檐侍，灰瓦搭成坡度各异的两肩，一长一短的袖檐在扫前各自掀起。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "boss-bell",
+      "label": "负钟君",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "负钟君，背上开口的大钟高过头顶，肩轴贯过钟耳，两臂摆动带出可见钟舌。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "gauge-post",
+      "label": "有凿痕的验水柱",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "有凿痕的验水柱，最低一道水痕没在冰下，三根同模错落。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "capstan",
+      "label": "半倾的绞缆盘",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "半倾的绞缆盘，粗绳结贴着盘身，铁齿和缆腹螯相呼应。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "basin",
+      "label": "盏庭里的三足接水盏",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "盏庭里的三足接水盏，青釉破口露出灰陶。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "gate",
+      "label": "夹岸寺门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "夹岸寺门，门楣低宽，门洞保留真实负空间，石脚吃进冰面。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "gallery",
+      "label": "带柱座的双檐廊单跨",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "带柱座的双檐廊单跨，重复排成窄长对决场，两坡屋瓦一高一低。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "bell-frame",
+      "label": "殿后大钟架与悬空钟口",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "殿后大钟架与悬空钟口，光仅从一侧切入，钟舌有真实轮廓。；冰蓝暗影，铜饰亮边，木刻漆面。"
+    },
+    {
+      "id": "sfx-art",
+      "label": "渡音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "art"
+      ],
+      "prompt": "渡音"
+    },
+    {
+      "id": "sfx-execute",
+      "label": "还声落刀",
+      "kind": "audio_sfx",
+      "sounds": [
+        "execute"
+      ],
+      "prompt": "还声落刀"
+    },
+    {
+      "id": "sfx-snow",
+      "label": "冰屑落地",
+      "kind": "audio_sfx",
+      "sounds": [
+        "snow"
+      ],
+      "prompt": "冰屑落地"
+    },
+    {
+      "id": "sfx-learn",
+      "label": "折谱习剑",
+      "kind": "audio_sfx",
+      "sounds": [
+        "learn"
+      ],
+      "prompt": "折谱习剑"
+    },
+    {
+      "id": "sfx-full",
+      "label": "气满",
+      "kind": "audio_sfx",
+      "sounds": [
+        "full"
+      ],
+      "prompt": "气满"
+    },
+    {
+      "id": "voice-hero-home",
+      "label": "檀涉·还声",
+      "kind": "audio_voice",
+      "line": "这一回，岸上听得见。",
+      "prompt": "疲惫而安定的游侠低声说完，钟声余韵。"
+    },
+    {
+      "id": "sfx-echo-pole",
+      "label": "木桨还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-pole"
+      ],
+      "file": "assets/echo-pole.wav",
+      "prompt": "湿木桨轻叩空舷，闷木音之后有一缕短促的水花和岸边回响。"
+    },
+    {
+      "id": "sfx-echo-heron",
+      "label": "水尺还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-heron"
+      ],
+      "file": "assets/echo-heron.wav",
+      "prompt": "刻度水尺在木桩上先后敲出一高一低两声，细金属泛音沿冰面散开。"
+    },
+    {
+      "id": "sfx-echo-winch",
+      "label": "缆轴还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-winch"
+      ],
+      "file": "assets/echo-winch.wav",
+      "prompt": "纤绳在木轮上绷紧，棘爪连落三齿，第三声落在沉厚的轮毂上。"
+    },
+    {
+      "id": "sfx-echo-cup",
+      "label": "瓷口还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-cup"
+      ],
+      "file": "assets/echo-cup.wav",
+      "prompt": "薄瓷盏口轻磕，成对的高泛音缓慢相拍，收在短小的廊内回声。"
+    },
+    {
+      "id": "sfx-echo-eave",
+      "label": "屋瓦还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-eave"
+      ],
+      "file": "assets/echo-eave.wav",
+      "prompt": "两片湿灰瓦先粗糙擦过，再发出一重一轻两次边缘相磕。"
+    },
+    {
+      "id": "sfx-echo-bell",
+      "label": "铜钟还声",
+      "kind": "audio_sfx",
+      "sounds": [
+        "echo-bell"
+      ],
+      "file": "assets/echo-bell.wav",
+      "prompt": "木槌击空腹铜钟，低嗡和双重铜泛音在湖心殿里回落。"
+    },
+    {
+      "id": "sfx-netTight",
+      "label": "网绳绷紧",
+      "kind": "audio_sfx",
+      "sounds": [
+        "netTight"
+      ],
+      "prompt": "网绳绷紧"
+    },
+    {
+      "id": "sfx-netSweep",
+      "label": "空钳擦冰",
+      "kind": "audio_sfx",
+      "sounds": [
+        "netSweep"
+      ],
+      "prompt": "空钳擦冰"
+    },
+    {
+      "id": "sfx-porcelain",
+      "label": "碎盏叩冰",
+      "kind": "audio_sfx",
+      "sounds": [
+        "porcelain"
+      ],
+      "prompt": "碎盏叩冰"
+    }
+  ]
+}

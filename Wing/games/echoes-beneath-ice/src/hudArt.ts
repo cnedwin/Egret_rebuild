@@ -1,0 +1,34 @@
+import type { Play3DGame, Sprite } from '@egret/3d';
+/** 绑定图优先，开发与离线导出用同槽 PNG。场景已退场就丢弃异步解码结果。 */
+export function installArt(game: Play3DGame, owner: Sprite, url: string | null, slot: string, x: number, y: number, width: number, height = width, onShown?:()=>void) {
+    const layer = game.sprite(undefined, owner);
+    layer.touchEnabled = false;
+    layer.touchChildren = false;
+    const file = url || new URL('../assets/' + slot + '.png', import.meta.url).href;
+    void (async () => {
+        let texture: Awaited<ReturnType<typeof game.browser.loadTexture>> | undefined;
+        try {
+            texture = await game.browser.loadTexture(file);
+            if (!layer.parent || owner.isDisposed || layer.isDisposed || game.scope.signal.aborted)
+                return;
+            const image = await game.image(file, { x, y, width, height, layer });
+            if (layer.isDisposed || owner.isDisposed || !owner.parent) {
+                if (!image.isDisposed)
+                    game.remove(image);
+            }
+            else {
+                image.touchEnabled = false;
+                onShown?.();
+            }
+        }
+        catch (error) {
+            // 切换场景允许取消加载；仍在展示的图槽则保留原始解码错误，便于替换美术时定位。
+            if (!layer.isDisposed && !game.scope.signal.aborted)
+                console.warn('[Wing] ' + slot, error);
+        }
+        finally {
+            texture?.release();
+        }
+    })();
+    return layer;
+}

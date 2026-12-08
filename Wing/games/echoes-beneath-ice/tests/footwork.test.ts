@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ring, frames } from './fixture.ts';
+import { step } from '../src/rules.ts';
+import { fresh } from '../src/state.ts';
+import { constrain } from '../src/footwork.ts';
+test('斜移与直移同速，松手减速，场边留出碰撞半径', () => {
+    const s = ring();
+    s.bossZ = -3;
+    frames(s, 30, { x: 1, z: 1 });
+    assert.ok(Math.abs(Math.hypot(s.heroVx, s.heroVz) - 4.6) < 1e-8);
+    const x = s.heroX;
+    step(s);
+    assert.ok(s.heroX > x);
+    frames(s, 15);
+    assert.equal(s.heroVx, 0);
+    frames(s, 260, { x: 1 });
+    assert.ok(Math.hypot(s.heroX, s.heroZ) <= 7.62 + 1e-8);
+    assert.ok(Math.abs(Math.atan2(s.bossX - s.heroX, s.bossZ - s.heroZ) - s.heroYaw) < 1e-5);
+});
+test('洲上椭圆沿半轴裁边，廊内矩形保留四角，双人推挤不能穿墙',()=>{
+    const island=fresh(1,'winch');
+    island.heroX=8;island.heroZ=6;
+    constrain(island);
+    assert.ok(Math.abs(Math.hypot(island.heroX/(8.5-.38),island.heroZ/(6.8-.38))-1)<1e-8);
+    const hall=fresh(1,'eave');
+    hall.heroX=7;hall.heroZ=12;hall.bossX=2;hall.bossZ=2;
+    constrain(hall);
+    assert.ok(Math.abs(hall.heroX-(5.5-.38))<1e-8 && Math.abs(hall.heroZ-(9-.38))<1e-8);
+    hall.bossX=hall.heroX;hall.bossZ=hall.heroZ;
+    constrain(hall);
+    assert.ok(hall.heroX<=5.5-.38 && hall.heroZ<=9-.38);
+});

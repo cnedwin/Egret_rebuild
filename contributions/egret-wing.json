@@ -634,6 +634,574 @@
       "originRole": "Official Egret Wing template game Cloudlight Watch, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard, its models rebuilt with Wing's modeling kit; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed the .glb files its agent had exported from its own models, so that its slots show the models its code builds, and declared again the slot of the button sound its code plays."
     },
     {
+      "path": "Wing/games/echoes-beneath-ice/.wing/shots/1-opening.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/.wing/shots/2-playing.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/.wing/shots/7-language.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/.wing/shots/9-phone.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/GUIDE.md",
+      "originRole": "Reading guide to the official Egret Wing template Echoes Beneath the Ice, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/GUIDE.zh-CN.md",
+      "originRole": "Reading guide to the official Egret Wing template Echoes Beneath the Ice, written by Claude Code (Anthropic) from the template's files, each claim checked against them and its tests run; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-bell.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-cup.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-eave.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-heron.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-pole.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/echo-winch.wav",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/fallen-water.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-eaves.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-echo.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-glaze.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-gunwale.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-knot.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-mark.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-measure.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-mouth.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-nail.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-pith.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-rain.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-reed.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-rim.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-ring.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-shard.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-splice.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-tile.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/form-tow.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/front-wash.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/icon.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-art.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-dodge.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-execute.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-guard.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-heavy.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/key-light.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/lake-chart.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-bell.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-cup.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-eave.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-hero.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-heron.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-pole.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/portrait-winch.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/score-paper.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/style.jpg",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/thawed-hall.png",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/design.md",
+      "originRole": "English translation of the design document of the official Egret Wing template Echoes Beneath the Ice, translated by Claude Code (Anthropic) from the Chinese design its studio agent wrote (design.zh-CN.md), with every rule, number and list kept; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/design.zh-CN.md",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/game.mjs",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/layout.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/plan.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/release.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/slots.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/actionBindings.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/arenaLayout.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/audio.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/authored.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/autoplay.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/campaign.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/controls.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/data.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/duelGuide.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/duelInput.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/execution.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/executionView.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/footwork.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/forms.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/guardianSigns.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/guardians.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/hud.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/hudArt.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/interfaceLayout.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/journey.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/keeper.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/kit/model3d.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/lake.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/lakeInk.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/lockCamera.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/main.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/models.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/phase.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/posture.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/presentation.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/qi.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/rig.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/riposteIce.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/rules.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/scenery.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/scenes/arena.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/scenes/screens.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/shellLayout.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/sightlines.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/splitLake.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/stage.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/state.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/surgingWater.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/swordLight.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/swordplay.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/tuning.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/woodcut.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/world.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tables.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/actionBindings.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/art.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/balance.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/cable-court.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/campaign.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/charge.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/content.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/crossmark.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/defense.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/duel-moments.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/eaves-hall.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/echoes.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/execution.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/fixture.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/flood.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/footwork.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/forms.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/input-guide.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/interface.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/journey.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/keeper.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/media.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/parry.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/phase.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/posture.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/preview.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/save.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/sightlines.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/stamina.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/swordplay.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/tracking.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/ultimate.test.ts",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tsconfig.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tuning.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/wing.game.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/wing.project.json",
+      "originRole": "Official Egret Wing template game Echoes Beneath the Ice, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization, a smaller style picture and its ending picture (thawed-hall.png) scaled to 1280×720; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes, the last from an independent review, and pointed its design at the shrunk style picture."
+    },
+    {
       "path": "Wing/games/five-lanterns/.wing/shots/1-opening.png",
       "originRole": "Official Egret Wing template game Lanterns of the Five, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) removed a type declaration of Wing's interface kit that the game no longer needed."
     },
@@ -7198,6 +7766,14 @@
     {
       "en": "Wing/games/stitch-of-light/design.md",
       "zh": "Wing/games/stitch-of-light/design.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/echoes-beneath-ice/GUIDE.md",
+      "zh": "Wing/games/echoes-beneath-ice/GUIDE.zh-CN.md"
+    },
+    {
+      "en": "Wing/games/echoes-beneath-ice/design.md",
+      "zh": "Wing/games/echoes-beneath-ice/design.zh-CN.md"
     }
   ]
 }

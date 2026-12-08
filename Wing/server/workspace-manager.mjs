@@ -23,7 +23,8 @@ export const FEATURED_TEMPLATE_IDS = [
   'cloudlight-watch',
   'thousand-doors',
   'lamplit-verse',
-  'stitch-of-light'
+  'stitch-of-light',
+  'echoes-beneath-ice'
 ];
 
 /** Every official template, in the order the hub lists them. */

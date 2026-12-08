@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "followDamping",
+      "label": "锁敌镜头回稳",
+      "value": 0.14,
+      "min": 0.06,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "镜头"
+    },
+    {
+      "key": "hitShake",
+      "label": "重击震幅",
+      "value": 0.11,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "打击"
+    },
+    {
+      "key": "bladeGlow",
+      "label": "刃口辉光",
+      "value": 0.19,
+      "min": 0,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "冰面"
+    },
+    {
+      "key": "iceReflection",
+      "label": "冰面倒影浓度",
+      "value": 0.36,
+      "min": 0,
+      "max": 0.7,
+      "step": 0.01,
+      "group": "冰面"
+    },
+    {
+      "key": "cutFocusRadius",
+      "label": "处决背景虚化",
+      "value": 5.8,
+      "min": 0,
+      "max": 6,
+      "step": 0.1,
+      "group": "镜头"
+    },
+    {
+      "key": "parryHoldSeconds",
+      "label": "弹反留弧时间（秒）",
+      "value": 0.36,
+      "min": 0.08,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "打击"
+    },
+    {
+      "key": "parryTimeScale",
+      "label": "弹反慢动作速率",
+      "value": 0.06,
+      "min": 0.01,
+      "max": 1,
+      "step": 0.01,
+      "group": "打击"
+    },
+    {
+      "key": "repeatParryHoldSeconds",
+      "label": "试玩再次弹反停留（秒）",
+      "value": 0.08,
+      "min": 0.02,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "打击"
+    },
+    {
+      "key": "lightHitStop",
+      "label": "轻击命中停顿（秒）",
+      "value": 0.035,
+      "min": 0,
+      "max": 0.15,
+      "step": 0.005,
+      "group": "打击"
+    },
+    {
+      "key": "heavyHitStop",
+      "label": "重击命中停顿（秒）",
+      "value": 0.065,
+      "min": 0,
+      "max": 0.2,
+      "step": 0.005,
+      "group": "打击"
+    },
+    {
+      "key": "hitShakeSeconds",
+      "label": "受击震动时间（秒）",
+      "value": 0.105,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.005,
+      "group": "打击"
+    },
+    {
+      "key": "lakeBreakShake",
+      "label": "裂湖震幅",
+      "value": 0.13,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.005,
+      "group": "打击"
+    },
+    {
+      "key": "lakeShakeSeconds",
+      "label": "裂湖震动时间（秒）",
+      "value": 0.15,
+      "min": 0,
+      "max": 0.4,
+      "step": 0.005,
+      "group": "打击"
+    },
+    {
+      "key": "previewCombatRate",
+      "label": "试玩常规交锋倍率",
+      "value": 64,
+      "min": 16,
+      "max": 256,
+      "step": 1,
+      "group": "自动试玩"
+    },
+    {
+      "key": "previewPageSeconds",
+      "label": "试玩选谱与翻页停留（秒）",
+      "value": 0.32,
+      "min": 0.05,
+      "max": 1,
+      "step": 0.01,
+      "group": "自动试玩"
+    }
+  ],
+  "presets": []
+}

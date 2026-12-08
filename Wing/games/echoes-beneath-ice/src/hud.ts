@@ -1,0 +1,325 @@
+import { learnedEffect } from './forms.ts';
+import type { Play3DGame, PlayText, Sprite } from '@egret/3d';
+import type { WingContext } from '@egret/wing/runtime';
+import { bossFor,catalog, enemyMove, phaseFor, windupFor } from './data.ts';
+import { floodBounds,floodFor,floodPush } from './phase.ts';
+import { installArt } from './hudArt.ts';
+import { guardCue, primaryAction,shotArrival } from './duelGuide.ts';
+import { compactDuelLayout } from './arenaLayout.ts';
+import { dodgePrompt,formButtons,recoveryPrompt,type GuideDevice,type GuideHeading } from './actionBindings.ts';
+import { riposteFraction } from './posture.ts';
+import type { GameState } from './state.ts';
+import type { CombatEvent } from './duelInput.ts';
+const fg = 0xecf4f1, muted = 0xb3c7ca, hudCopper = 0xf3bc72, ice = 0x83dfe6, hudInk = 0x10232e;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const write = (label: PlayText, value: string) => { if (label.text !== value)
+    label.text = value; };
+/* Plates, notches and ink rules are UI geometry. The people and every action icon are painted slots. */
+export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initial:GameState, controls:{
+    readonly inputDevice:GuideDevice;
+    readonly compactLayout:boolean;
+    readonly directionGuide:GuideHeading|undefined;
+}) {
+    const root = game.sprite(undefined, game.ui);
+    root.touchEnabled = false;
+    root.touchChildren = false;
+    const sprite = (parent: Sprite) => game.sprite(undefined, parent);
+    const boss = sprite(root), tell = sprite(root);
+    function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false) {
+        return game.text(text, { x, y, size: Math.max(23, size), color, bold, align, baseline: 'middle', layer: parent,
+            locale: wing.language, retainLastText: true });
+    }
+    function rect(parent: Sprite, x: number, y: number, w: number, h: number, color: number, alpha = 1) {
+        const r = game.rect(x + w / 2, y + h / 2, w, h, color, parent);
+        r.alpha = alpha;
+        return r;
+    }
+    function plate(parent: Sprite, w: number, h: number) {
+        parent.graphics.beginFill(hudInk, .89).moveTo(0, 7).lineTo(7, 0).lineTo(w - 3, 0)
+            .lineTo(w, 3).lineTo(w, h - 7).lineTo(w - 7, h).lineTo(0, h).lineTo(0, 7).endFill()
+            .lineStyle(1, 0x75939a, .8).moveTo(5, h - 1).lineTo(w - 8, h - 1).lineTo(w - 1, h - 8);
+    }
+    function meter(parent: Sprite, x: number, y: number, w: number, h: number, color: number) {
+        rect(parent, x, y, w, h, 0x08161c);
+        const back = rect(parent, x, y, w, h, 0xb4d0cb, .57);
+        const fill = rect(parent, x, y, w, h, color);
+        let display:number|undefined;
+        const fit = (bar: Sprite, value: number) => { bar.scaleX = value; bar.x = x + w * value / 2; bar.visible = value > .001; };
+        return (value: number, dt: number, immediate=false) => {
+            value = clamp(value);
+            display = immediate || display===undefined || value >= display ? value : Math.max(value, display - dt * .56);
+            fit(back, display);
+            fit(fill, value);
+        };
+    }
+    const names = (row: {
+        nameZh: string;
+        nameEn: string;
+    }) => wing.language === 'en' ? row.nameEn : row.nameZh;
+    const portrait = (parent: Sprite, url: string | null, id: string, x: number, y: number, size: number) => {
+        const frame = game.rect(x, y, size + 3, size + 3, 0x6d8c8d, parent);
+        frame.alpha = .85;
+        installArt(game, parent, url, id, x, y, size);
+    };
+    // 一条生命线上两段相连，中刻标出不可跨越的换相点。
+    plate(boss, 410, 86);
+    portrait(boss, wing.asset('portrait-'+initial.bossId), 'portrait-'+initial.bossId, 32, 32, 49);
+    words(boss, names(bossFor(initial.bossId)), 70, 19, 24, fg, 'left', true);
+    const moveName=words(boss, wing.text('phaseOne'), 396, 18, 16, muted, 'right');
+    words(boss,wing.text('duelVital'),70,42,19,fg);
+    const bossBarWidth=145;
+    const bossHp = meter(boss, 136, 39, bossBarWidth, 7, 0xe6a578);
+    // 中央刻痕与换相裁决共用生命比例。
+    const split=phaseFor(initial.bossId,1).hpFraction;
+    rect(boss,136+bossBarWidth*split-1,37,3,11,0xffe1aa);
+    const health = words(boss, '', 397, 42, 18, muted, 'right');
+    words(boss, wing.text('poiseLabel'), 70, 68, 19, hudCopper);
+    const poise = meter(boss,136,65,bossBarWidth,6,hudCopper);
+    const poiseValue=words(boss,'',397,68,18,hudCopper,'right');
+    // 横屏上沿只占一行；生命和架势的细线放在各自读数下方。
+    const rail=sprite(root);
+    const english=wing.language==='en';
+    const phone=compactDuelLayout(english,0,0,540);
+    plate(rail,phone.meters.width,phone.meters.height);
+    words(rail,names(bossFor(initial.bossId)),12,18,24,fg,'left',true);
+    const railMove=words(rail,'',380,18,23,muted,'right');
+    words(rail,wing.text('duelVital'),400,17,23,fg);
+    const railHealth=words(rail,'',590,17,23,fg,'right');
+    const railHp=meter(rail,400,32,190,4,0xe6a578);
+    rect(rail,399+190*split,30,2,8,0xffe1aa);
+    words(rail,wing.text('poiseLabel'),614,17,23,hudCopper);
+    const railPosture=words(rail,'',814,17,23,hudCopper,'right');
+    const railPoise=meter(rail,614,32,200,4,hudCopper);
+    function vitals(compact:boolean) {
+        const hero=sprite(root);
+        const width=compact?phone.vitals.width:302, height=compact?phone.vitals.height:114;
+        const headX=compact?47:65, rowX=compact?10:65, right=width-(compact?10:15);
+        const resourceSize=compact?phone.vitals.resourceSize:21;
+        plate(hero,width,height);
+        portrait(hero,wing.asset('portrait-hero'),'portrait-hero',compact?24:32,compact?19:36,compact?29:49);
+        words(hero,names(catalog.playerStats[0]),headX,17,23,fg,'left',true);
+        const heroHp=words(hero,'',right,17,23,fg,'right');
+        const hpBar=meter(hero,headX,compact?30:33,right-headX,compact?4:7,0xcf856e);
+        const staBar=meter(hero,rowX,compact?60:66,right-rowX,5,hudCopper);
+        const qiBar=meter(hero,rowX,compact?89:101,right-rowX,5,ice);
+        const staLabel=words(hero,wing.text('duelEndure'),rowX,compact?46:52,resourceSize,hudCopper);
+        const qiLabel=words(hero,wing.text('duelQi'),rowX,compact?76:87,resourceSize,ice);
+        staLabel.size=qiLabel.size=resourceSize;
+        return {hero,heroHp,hpBar,staBar,qiBar,staLabel,qiLabel};
+    }
+    const desktopVitals=vitals(false),phoneVitals=vitals(true);
+    let staminaNotice=0,qiNotice=0,qiMessage='';
+    let formSeconds=0,formMessage='',postureNotice=false;
+    // The telegraph stays immediately beneath the guard's meter, clear of both silhouettes.
+    const tellWidth=phone.cue.width;
+    plate(tell,tellWidth,phone.cue.height);
+    const sign = sprite(tell);
+    sign.x = 19;
+    sign.y = 16;
+    const cueLabel=words(tell,'',39,15,18,hudCopper,'left',true);
+    const clock = meter(tell, 38, 32, tellWidth-50, 2, hudCopper);
+    let tellKey = '';
+    function changeSign(key: string) {
+        if (tellKey === key)
+            return;
+        tellKey = key;
+        const g = sign.graphics.clear();
+        if (key === 'recover' || key === 'broken') {
+            g.lineStyle(2, ice).moveTo(-6, 2).lineTo(0, 6).lineTo(7, -5);
+        }
+        else if (key === 'sweep') {
+            g.lineStyle(2, hudCopper).moveTo(-8, 3).curveTo(0, -10, 9, -4).moveTo(-8, 5).lineTo(8, 2);
+        }
+        else if(key==='leap'||key==='shot'){
+            g.lineStyle(2,ice).drawCircle(0,0,key==='leap'?7:4);
+            g.moveTo(-9,key==='leap'?6:0).lineTo(9,key==='leap'?6:0);
+        }
+        else if(key==='grab'){
+            g.lineStyle(2,0xfc8e71).moveTo(-5,-6).lineTo(-9,0).lineTo(-4,6).moveTo(5,-6).lineTo(9,0).lineTo(4,6);
+        }
+        else if(key==='charge'){
+            for(const x of [-7,-1,5])g.lineStyle(2,hudCopper).moveTo(x-2,5).lineTo(x+3,-5);
+        }
+        else {
+            g.lineStyle(2, hudCopper).moveTo(-9, 5).lineTo(9, -5).lineTo(4, 0).moveTo(9, -5).lineTo(1, -5);
+        }
+    }
+    const t = wing.text.bind(wing);
+    const lessons = [
+        { action: t('duelMove'), key: 'WASD', pad: 'leftstick', touch: t('duelStick') },
+        { action: t('duelHintGuard'), key: 'l', pad: 'lb', touch: t('duelHold') },
+        { action: t('duelHintAttack'), key: 'j', pad: 'x', touch: t('duelTap') },
+        { action: t('duelHintDodge'), key: 'space', pad: 'b', touch: t('duelSwipe') }
+    ];
+    const voice=sprite(root);
+    plate(voice,232,38);
+    words(voice,t('firstVoice'),116,19,23,fg,'center');
+    const contactTip=sprite(root),contactWidth=wing.language==='en'?480:390;
+    plate(contactTip,contactWidth,36);
+    const contactLabel=words(contactTip,'',contactWidth/2,18,22,ice,'center');
+    const hints = game.hints([]);
+    const water=sprite(root);
+    plate(water,246,37);
+    const waterText=words(water,'',123,18,18,ice,'center',true);
+    let lesson = -1, priorDevice: typeof controls.inputDevice | undefined;
+    const tipPlate=sprite(root);
+    const tipWidth = wing.language==='en' ? 292 : 192;
+    plate(tipPlate,tipWidth,38);
+    const touchTip=words(tipPlate,'',tipWidth/2,18,25,fg,'center',true);
+    const readyText=words(root,'',0,0,20,hudCopper,'center',true);
+    let contactSeconds=0;
+    function update(s: GameState, dt: number, events:readonly CombatEvent[] = []) {
+        const safe = game.safe, top = Math.max(0, safe.y), bottom = Math.min(540, safe.y + safe.height);
+        boss.x = Math.max(0,safe.x) + 330;
+        boss.y = top + 14;
+        tell.x = 430 - tellWidth/2;
+        tell.y = bottom - 45;
+        // 读数贴上沿，招式提示位于下方两组操作之间，中央留给人物和冰纹。
+        const compact=controls.compactLayout;
+        phoneVitals.hero.visible=compact;desktopVitals.hero.visible=!compact;
+        const {hero,heroHp,hpBar,staBar,qiBar,staLabel,qiLabel}=compact?phoneVitals:desktopVitals;
+        rail.visible=compact;boss.visible=!compact;
+        if(compact){
+            const layout=compactDuelLayout(english,Math.max(0,safe.x),top,bottom);
+            rail.x=layout.meters.x;rail.y=layout.meters.y;
+            tell.x=layout.cue.x;tell.y=layout.cue.y;
+            hero.x=layout.vitals.x;hero.y=layout.vitals.y;
+            const pauseLeft=Math.min(960,safe.x+safe.width)-wing.ui.tokens.height.secondary-12;
+            if(rail.x+layout.meters.width>pauseLeft){
+                hero.y=top+4;
+                rail.y=hero.y+layout.vitals.height+5;
+            }
+        }else{
+            hero.x=Math.max(0,safe.x)+12;hero.y=top+14;
+        }
+        const interval = Math.max(0, Math.min(.15, dt));
+        staminaNotice=Math.max(0,staminaNotice-dt);
+        qiNotice=Math.max(0,qiNotice-dt);
+        formSeconds=Math.max(0,formSeconds-dt);
+        for(const event of events){
+            if(event.formGain){
+                const gain=event.formGain;
+                const form=catalog.swordForms.find(f=>f.id===gain.id)!;
+                formMessage=t(form.effect==='refund'?'formStamina':'formPosture',{name:names(form),n:+gain.amount.toFixed(1)});
+                postureNotice=form.effect==='posture';
+                formSeconds=1.6;
+            }
+            if(event.kind==='deny' && event.shortage==='stamina')staminaNotice=1.2;
+            if(event.kind==='deny' && event.shortage==='qi' && qiNotice===0){
+                qiMessage=t('needQiShort',{n:catalog.playerStats[0].qi});
+                qiNotice=1.2;
+            }
+            if(event.kind==='pithQi' && event.qiGain){
+                const form=learnedEffect(s,'hitQi',event.move ?? '');
+                if(form){
+                    qiMessage=t('formQiGain',{name:names(form),base:event.qiGain.base,bonus:event.qiGain.bonus});
+                    qiNotice=2.2;
+                }
+            }
+        }
+        write(staLabel,staminaNotice>0?t('lowStamina'):formSeconds>0&&!postureNotice?formMessage:t('duelEndure'));
+        staLabel.color=staminaNotice>0?0xffdb99:hudCopper;
+        write(qiLabel,qiNotice>0?qiMessage:t('duelQi'));
+        qiLabel.color=qiNotice>0?0xc7ffef:ice;
+        (compact?railHp:bossHp)(s.bossHp / s.maxBossHp, interval);
+        (compact?railPoise:poise)(s.bossPosture / s.maxBossPosture, interval);
+        write(compact?railPosture:poiseValue,t('duelVitalValue',{hp:Math.ceil(s.bossPosture),max:s.maxBossPosture}));
+        hpBar(s.playerHp / s.maxHp, interval);
+        staBar(s.stamina / s.maxStamina, interval);
+        qiBar(s.qi / catalog.playerStats[0].qi, interval);
+        write(heroHp, t('duelVitalValue', { hp: Math.max(0, Math.ceil(s.playerHp)), max: s.maxHp }));
+        write(compact?railHealth:health, t('duelVitalValue', { hp: Math.max(0, Math.ceil(s.bossHp)), max: s.maxBossHp }));
+        const attack = enemyMove(s.bossMoveId), wind = s.bossStage === 'windup', recover = s.bossStage === 'recover';
+        const action=primaryAction(s);
+        const firstGuard=s.firstSweepLesson && wind;
+        contactSeconds=Math.max(0,contactSeconds-dt);
+        const diving=s.bossStage==='submerged';
+        const transition=phaseFor(s.bossId,1).transitionFrames;
+        const shot=enemyMove(s.shotMoveId);
+        const flying=Number.isFinite(shotArrival(s));
+        write(compact?railMove:moveName,flying?names(shot!):wind && attack ? names(attack) : t(s.bossPhase===2?'phaseTwo':'phaseOne'));
+        const flood=s.floodStage==='clear' ? undefined : floodFor(s);
+        const inFlood=!!flood && !!floodPush(s,s.heroX,s.heroZ);
+        water.visible=!diving && inFlood && s.outcome==='playing';
+        if(water.visible){
+            water.x=Math.max(10,safe.x+10);water.y=top+(compact?151:134);
+            write(waterText,t(flood.rightHintKey && floodBounds(s).side>0 ? flood.rightHintKey : flood.hintKey));
+            waterText.color=s.floodStage==='active'?0xffc89e:ice;
+        }
+        const broken=s.bossStage==='broken', counter=s.riposteBonusDamage>0, parried=s.bossStage==='parried';
+        const shower=enemyMove(s.bossMoveId)?.motion === 'fixedLandings' && (wind||s.bossStage==='active');
+        tell.visible = s.campaignStage==='duel' && s.outcome==='playing' && Boolean(diving || broken || counter || parried || flying || shower || attack && (wind || recover));
+        if (tell.visible) {
+            const key = diving?'submerged':broken?'broken':counter||parried?'parry':flying?'shot':recover?'recover':attack!.family;
+            const beat=key==='signature'?attack?.beats?.[s.signatureBeat]:undefined;
+            const cueKey=beat && 'cueKey' in beat ? beat.cueKey : undefined;
+            const specific=cueKey?t(cueKey):beat?.[wing.language==='en'?'cueEn':'cueZh'];
+            changeSign(specific&&!cueKey?({circle:'leap',fan:'sweep',grab:'grab',line:'thrust'}[beat.shape]??key):key);
+            const rules=catalog.duelRules[0], family=catalog.moveFamilies.find(f=>f.id===key);
+            const familyCue=family?.[wing.language==='en'?'cueEn':'cueZh'];
+            let cue=familyCue||(attack?names(attack):t('duelCounter'));
+            if(key==='signature'){
+                cue=specific??names(attack!)+'  '+(s.signatureBeat+1)+' / '+attack!.beats.length;
+            }
+            const device=controls.inputDevice;
+            const approach=device==='keyboard'?t('closeWithKeys'):t('duelMove');
+            const value=diving?t(s.phaseFrame<transition*.62?'lakeBreak':'lakeRise'):broken?t('poiseBroken'):counter&&action==='light'?t('riposteNow'):parried?t('parryTitle'):flying?cue:recover?t('recovering'):cue;
+            const guard=formButtons(controls.inputDevice,t).guard;
+            let instruction=value;
+            if(key==='recover'&&(action==='light'||action==='heavy'||action==='ultimate'))
+                instruction=recoveryPrompt(device,action==='ultimate'?'heavy':action,action==='ultimate',t);
+            if(action==='stick' && (recover||counter||broken) && !flying)instruction=approach;
+            if(shower && action==='hold')instruction=t(Math.hypot(s.heroVx,s.heroVz)>.01?'glazeBrake':'glazeStand');
+            if(shower && action==='stick' && !flying)instruction=t('glazeLeave');
+            if(action==='guard'){
+                const cue=guardCue(s);
+                instruction=cue==='parrying'?t('meetBlade'):t(cue==='parry'?'freshParry':firstGuard?'firstGuardHold':'holdGuard',{button:guard});
+            }
+            if(action==='stick'&&(key==='sweep'||key==='charge'))instruction=t('leaveFan');
+            if(action==='dodge' && controls.directionGuide)
+                instruction=dodgePrompt(device,beat?.shape??family?.shape??'',beat?s.signatureBeat+1:0,controls.directionGuide,t);
+            if(action==='stick'&&inFlood)instruction=t('surgeMove');
+            if(!action && !specific && attack && (wind||shower||flying))instruction=names(flying?shot!:attack);
+            write(cueLabel,instruction);
+            cueLabel.color=broken||counter||parried||recover?ice:key==='grab'?0xffa38b:hudCopper;
+            const fraction=diving?s.phaseFrame/transition:broken?1-s.bossActionFrame/rules.breakWindow:counter?riposteFraction(s):
+              parried?1-s.bossActionFrame/rules.parryStun:flying?s.shotRemaining/(enemyMove(s.shotMoveId)?.range||1):
+              recover?1-(s.bossActionFrame-1)/attack!.recovery:s.bossActionFrame/windupFor(attack!.id,s.bossPhase,s.signatureBeat);
+            clock(fraction, interval, true);
+        }
+        voice.x=364;voice.y=bottom-195;
+        voice.visible=s.openingSweep && s.frame<catalog.duelRules[0].fps*1.35;
+        contactTip.visible=(contactSeconds>0 || formSeconds>0&&postureNotice) && s.campaignStage==='duel';
+        if(contactTip.visible){
+            contactTip.x=407-contactWidth/2;contactTip.y=tell.y-40;
+            write(contactLabel,contactSeconds>0?t('firstParryContact',{button:formButtons(controls.inputDevice,t).guard}):formMessage);
+        }
+        // 新手提示只对当前可做的事亮起；弹反与跪地由上方机会条单独提示。
+        let next=-1;
+        if(s.frame<catalog.duelRules[0].fps*15){
+            if(action==='guard')next=1;
+            else if(action==='dodge')next=3;
+            else if(action==='light'&&(recover||counter))next=2;
+            else if(action==='stick'&&!wind&&s.bossStage!=='active'&&!flying&&!water.visible)next=0;
+        }
+        const device=controls.inputDevice, touch=device==='touch';
+        if(tell.visible||firstGuard||contactSeconds>0||s.bossStage==='execution'||s.campaignStage!=='duel')next=-1;
+        if(next!==lesson||device!==priorDevice){
+            lesson=next;priorDevice=device;hints.set(!touch && lesson>=0?[lessons[lesson]]:[]);
+            tipPlate.visible=touch && lesson>=0;
+            if(tipPlate.visible)write(touchTip,lessons[lesson].touch);
+        }
+        tipPlate.x=480-tipWidth/2;tipPlate.y=bottom-43;
+        readyText.visible=action==='ultimate' && !(recover && tell.visible);
+        if(readyText.visible){readyText.x=hero.x+148;readyText.y=hero.y+(compact?113:132)+(water.visible?42:0);write(readyText,t(touch?'artTouch':device==='gamepad'?'artPad':'artKey'));}
+
+    }
+    return { update, get showingContact(){return contactSeconds>0;}, sweepContact(){
+            contactSeconds=1.15;
+            if(!game.reducedMotion&&!wing.settings.values.calm)game.flash(0xc0e6d8,.075);
+        }, dispose() {
+            hints.dispose();
+            if (!root.isDisposed && root.parent)
+                game.remove(root);
+        } };
+}
