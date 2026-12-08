@@ -6,17 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { assertBrowserEnvironment } from './browser-verify.mjs';
 import { samePhysicalPath, ownerRelativePath, fingerprintFile } from './lib/file-identity.mjs';
+import { MATRIX as matrix, NODE_RULE, isAllowedNode } from './lib/tool-versions.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
-const matrix = JSON.parse(fs.readFileSync(new URL('./browser-tool-matrix.json', import.meta.url), 'utf8'));
 export function prepareBrowser(args) {
   assertBrowserEnvironment(process.env);
   if (
-    process.version !== 'v' + matrix.node ||
+    !isAllowedNode(process.version) ||
     process.execArgv.length ||
     process.platform !== matrix.platform ||
     process.arch !== matrix.architecture
   )
-    throw Error('Selected Windows x64 / Node ' + matrix.node + ' without extra flags required');
+    throw Error(
+      'Selected Windows x64 / Node ' + NODE_RULE + ' without extra flags required; this is ' + process.version
+    );
   const options = {};
   for (let i = 0; i < args.length; i += 2) {
     if (!['--suite', '--output'].includes(args[i]) || !args[i + 1] || Object.hasOwn(options, args[i]))
@@ -40,6 +42,7 @@ export function prepareBrowser(args) {
     'tools/browser-prepare.mjs',
     'tools/browser-verify.mjs',
     'tools/browser-tool-matrix.json',
+    'tools/lib/tool-versions.mjs',
     selected.script
   ].map(file => fingerprintFile(root, file));
   const child = spawnSync(

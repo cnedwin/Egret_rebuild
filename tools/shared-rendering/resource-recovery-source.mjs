@@ -31,7 +31,7 @@ export const RECOVERY_NATIVE_ENTRIES=Object.freeze({
 const TOOL_INPUTS=['tools/verify-resource-recovery.mjs','tools/shared-rendering/resource-recovery-collector.mjs',
   'tools/shared-rendering/resource-recovery-source.mjs','tools/shared-rendering/resource-recovery-oracle.mjs',
   'tools/shared-rendering/author-resource-recovery-assets.mjs','tools/build-resource-manifest.mjs',
-  'tools/browser-verify.mjs','tools/browser-tool-matrix.json','tools/lib/file-identity.mjs','tools/textured-webgpu/native-files.mjs',
+  'tools/browser-verify.mjs','tools/browser-tool-matrix.json','tools/lib/file-identity.mjs','tools/lib/tool-versions.mjs','tools/textured-webgpu/native-files.mjs',
   'tools/shared-rendering/gl-lifetime-collector.mjs','tools/shared-rendering/gl-lifetime-source.mjs',
   'tools/shared-rendering/gl-lifetime-window.mjs','tools/shared-rendering/gl-lifetime-cases.json',
   'tools/shared-rendering/oracle.mjs','tools/shared-rendering/native-cases.json','AGENTS.md','AGENTS.zh-CN.md'];

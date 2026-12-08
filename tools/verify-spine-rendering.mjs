@@ -4,13 +4,14 @@ import fs from 'node:fs';import path from 'node:path';import http from 'node:htt
 import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';import {createHash} from 'node:crypto';
 import {fingerprintFile,logicalPath,ownerRelativePath,samePhysicalPath} from './lib/file-identity.mjs';
+import {checkNodeVersion,readPlaywright} from './lib/tool-versions.mjs';
 import {localPackage} from './lib/local-package.mjs';
 import {fixture,atlas} from '../packages/spine/test/fixtures.mjs';
 import {renderingSource} from '../packages/spine/test/renderingFixture.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url)),args=new Map();
 for(let i=2;i<process.argv.length;i+=2){const key=process.argv[i],value=process.argv[i+1];if(!['--playwright','--output'].includes(key)||args.has(key)||!value||!path.isAbsolute(value))throw Error('Expected unique --playwright and --output absolute paths');args.set(key,value);}
-assert.equal(args.size,2);assert.equal(process.version,'v26.7.0');assert.equal(process.execArgv.length,0);
+assert.equal(args.size,2);checkNodeVersion();assert.equal(process.execArgv.length,0);
 for(const key of ['NODE_OPTIONS','NODE_PATH'])assert.ok(!process.env[key]);
 const output=path.resolve(args.get('--output')),parent=fs.realpathSync(path.dirname(output));
 assert.ok(samePhysicalPath(parent,path.dirname(output)));logicalPath(path.basename(output));assert.ok(!fs.existsSync(output));
@@ -71,7 +72,7 @@ for(const def of cases){const pagePixels=def.wrongPage?{e_a:Array(4).fill(blue).
  const fixtureDir=path.join(output,'fixtures',def.name);fs.mkdirSync(fixtureDir,{recursive:true});fs.writeFileSync(path.join(fixtureDir,'manifest.json'),JSON.stringify(data.manifest,null,2));for(const entry of data.manifest.entries){const file=path.join(fixtureDir,entry.artifact.path);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data.values.get(entry.id));}routes.set('/'+def.name+'/manifest.json',{bytes:Buffer.from(JSON.stringify(data.manifest)),type:'application/json'});for(const entry of data.manifest.entries)routes.set('/'+def.name+'/'+entry.artifact.path,{bytes:Buffer.from(data.values.get(entry.id)),type:entry.artifact.mediaType});}
 routes.set('/browser.mjs',{bytes:fs.readFileSync(path.join(snapshot,'packages/spine/test/renderingBrowser.mjs')),type:'text/javascript'});
 routes.set('/index.html',{bytes:Buffer.from('<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Spine shared rendering</title><script type="importmap">'+JSON.stringify({imports:aliases})+'</script><script type="module">import {runCase} from "/browser.mjs";globalThis.runCase=runCase;</script>'),type:'text/html'});
-const pw=fs.realpathSync(args.get('--playwright')),pwMeta=JSON.parse(fs.readFileSync(path.join(pw,'package.json')));assert.equal(pwMeta.name,'playwright');assert.equal(pwMeta.version,'1.62.1');
+const pw=fs.realpathSync(args.get('--playwright')),pwMeta=JSON.parse(fs.readFileSync(path.join(pw,'package.json')));assert.equal(readPlaywright(pw).version,pwMeta.version);
 const report={format:'egret.spine-rendering-browser/1',status:'RUNNING',startedAt:new Date().toISOString(),environment:{node:process.version,playwright:pwMeta.version,channel:'msedge',headless:true,extraFlags:[],device:false},scope:'Original numerical and pixel references for ordered shared Spine composition; not complete Spine/device/performance qualification',source:[...pins.values()],cases:[],errors:[],cleanup:{context:false,browser:false,server:false}};
 fs.writeFileSync(path.join(output,'source-freeze.json'),JSON.stringify({source:report.source,aliases},null,2)+'\n',{flag:'wx'});
 let browser,context,page,server;

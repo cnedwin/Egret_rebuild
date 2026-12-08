@@ -89,7 +89,7 @@ node tools/contribution-metadata.mjs --merge
 
 两次刷新之间，main 上的账本描述的是较早的状态。合并检查不把它们当作当前状态来读：它们根据上一次刷新和现有文件自行推导当前清单。生成器只更新当前派生字段及已声明新增项，保留无关旧来源行和全部历史对象。删除、重命名、已有来源声明及历史/结构变更需单独评审迁移。哈希继续按原始字节计算；生成不证明翻译质量、来源权利或行为正确。
 
-当前浏览器检查在独立工具目录安装 Playwright 和 playwright-core **1.62.1**，使用 Windows x64、Node **26.7.0** 及已安装的 Edge。
+当前浏览器检查在独立工具目录安装同一版本的 `playwright` 与 `playwright-core`，版本为 **1.62.1 或更新的 1.x 版本**，并使用 Windows x64、Node **26.7.0 或更新的 26.x 版本**及已安装的 Edge。这些是 `tools/browser-tool-matrix.json` 所列的最低版本：能完成任务的更新版本可以使用，更旧的版本或其他主版本会被拒绝，每份结果记录实际运行的版本。`.node-version` 保留仓库的默认 Node。产品依赖仍精确固定：锁文件、`packageManager`、TypeScript 版本和引擎的 `robust-predicates`。
 
 ```text
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>

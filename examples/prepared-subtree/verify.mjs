@@ -8,15 +8,14 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { fingerprintFile } from '../../tools/lib/file-identity.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url)),
   require = createRequire(import.meta.url),
   { PNG } = require('pngjs');
 export async function verify({ playwrightPath, out }) {
   if (process.env.NODE_OPTIONS || process.env.NODE_PATH) throw Error('Inherited module injection is not accepted');
-  assert.equal(
-    JSON.parse(fs.readFileSync(path.join(path.dirname(playwrightPath), 'package.json'), 'utf8')).version,
-    '1.62.1'
-  );
+  // The matrix names the oldest Playwright admitted; the inputs record the version that ran.
+  const playwrightVersion = readPlaywright(path.dirname(playwrightPath)).version;
   assert.equal(require('pngjs/package.json').version, '7.0.0');
   fs.mkdirSync(out, { recursive: true });
   const initial = new Map(),
@@ -204,7 +203,7 @@ export async function verify({ playwrightPath, out }) {
       JSON.stringify(
         {
           profile: 'prepared-subtree-executed-inputs/1',
-          externalTools: { playwright: '1.62.1', pngjs: '7.0.0' },
+          externalTools: { playwright: playwrightVersion, pngjs: '7.0.0' },
           pins
         },
         null,

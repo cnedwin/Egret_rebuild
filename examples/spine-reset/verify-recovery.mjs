@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { fingerprintFile, samePhysicalPath, ownerRelativePath } from '../../tools/lib/file-identity.mjs';
+import { checkNodeVersion, readPlaywright } from '../../tools/lib/tool-versions.mjs';
 import { author } from './author.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 // A collector deadline stops waiting, never settles or substitutes browser/native work.
@@ -33,13 +34,11 @@ export async function verify({ playwrightPath, out }) {
     JSON.parse(fs.readFileSync(path.join(root, 'node_modules/pngjs/package.json'), 'utf8')).version,
     '7.0.0'
   );
-  assert.equal(process.version, 'v26.7.0');
+  checkNodeVersion();
   assert.equal(process.execArgv.length, 0);
   assert.ok(!process.env.NODE_OPTIONS && !process.env.NODE_PATH);
-  assert.equal(
-    JSON.parse(fs.readFileSync(path.join(path.dirname(playwrightPath), 'package.json'), 'utf8')).version,
-    '1.62.1'
-  );
+  // The matrix names the oldest Playwright admitted; the report records the version that ran.
+  const playwrightVersion = readPlaywright(path.dirname(playwrightPath)).version;
   assert.ok(path.isAbsolute(out) && !fs.existsSync(out));
   let within = samePhysicalPath(root, out);
   try {
@@ -460,7 +459,7 @@ export async function verify({ playwrightPath, out }) {
       report.failures.push({ phase: 'node-input-closure', error: String(error) });
     }
     report.externalTools = {
-      playwright: '1.62.1',
+      playwright: playwrightVersion,
       pngjs: '7.0.0',
       scope:
         'Installed Playwright/PNG authoring and screenshot decoder are external tools; package versions are checked, not every tool implementation byte.'

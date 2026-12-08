@@ -2,7 +2,7 @@
 
 English | [简体中文](PROVENANCE.zh-CN.md)
 
-The example, literal fixtures, linear test reference and finite collector are independently authored first-party Apache-2.0 code with AI assistance. The collector adapts the repository's existing `tools/verify-multi-pointer.mjs` bounded import reader, immutable snapshot/server, pinned Playwright 1.62.1/default Edge launch and cleanup pattern. Rendering uses existing shared WebGPU/WebGL2 hosts; no renderer or production layout algorithm is copied into the oracle.
+The example, literal fixtures, linear test reference and finite collector are independently authored first-party Apache-2.0 code with AI assistance. The collector adapts the repository's existing `tools/verify-multi-pointer.mjs` bounded import reader, immutable snapshot/server, Playwright (1.62.1 or newer within 1.x)/default Edge launch and cleanup pattern. Rendering uses existing shared WebGPU/WebGL2 hosts; no renderer or production layout algorithm is copied into the oracle.
 
 The example reuses original files without copying, regenerating or relicensing:
 

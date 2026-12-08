@@ -16,7 +16,7 @@ The optional resources in `vendor/` contain the identified backend and original 
 
 Readonly paragraphs do not implement editing, selection or native IME. The selected backend integrates final-line L1/L2 with finite [native/browser qualification](../../knowledge-base/en/docs/paragraph-line-bidi.md). This example does not establish full Unicode correctness, unlisted script/font coverage, GPU timing, physical memory, complete mobile-device qualification or the remaining M3/M4 acceptance gates. Browser observations and controlled lifecycle tests must be reported separately.
 
-The integrated optional browser check is `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>` after building, with installed Playwright 1.62.1 and Edge. It runs both backends in one pass. [Recorded observations](../../verification/paragraph-sdk/verification.json) distinguish finite behavior from performance, phone, IME and independent glyph/ink acceptance.
+The integrated optional browser check is `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>` after building, with installed Playwright 1.62.1 or newer within 1.x and Edge. It runs both backends in one pass. [Recorded observations](../../verification/paragraph-sdk/verification.json) distinguish finite behavior from performance, phone, IME and independent glyph/ink acceptance.
 
 ## Paragraph layout controls
 
@@ -36,6 +36,6 @@ Open `?content=equipment&effects=1&backend=webgl2` or `backend=webgpu` to inspec
 
 ## Font resources
 
-After building, run node tools/content/author-font-example.mjs. Add its configPath to the example URL as ?fontConfig=<configPath>&backend=webgl2 (or webgpu). The new button changes article fonts while the list keeps its own generation. Failed/cancelled/superseded replacements preserve committed UI; unused font sets retire. Run node examples/paragraph-panel/verify-fonts.mjs <playwright-1.62.1-root> <new-output-directory>. See [font ownership and limits](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/font-resource-generations.md).
+After building, run node tools/content/author-font-example.mjs. Add its configPath to the example URL as ?fontConfig=<configPath>&backend=webgl2 (or webgpu). The new button changes article fonts while the list keeps its own generation. Failed/cancelled/superseded replacements preserve committed UI; unused font sets retire. Run node examples/paragraph-panel/verify-fonts.mjs <playwright-root> <new-output-directory> with Playwright 1.62.1 or newer within 1.x. See [font ownership and limits](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/font-resource-generations.md).
 
 Equipment style ranges follow the font group captured for their UI revision. The example keeps the named Noto Sans CJK SC family when present; an alternate group uses its own registered fallback stack. A font face registered under another alias does not register the old name. Unknown-family requests still refuse, and failed candidates preserve committed content. The default/fixed-font fixture, provider admission, fonts and existing byte limits are unchanged. See the [Android component record](../../knowledge-base/en/docs/android-device-validation.md) for the real-device reproduction and its limits.

@@ -6,8 +6,8 @@ import {fingerprintFile,samePhysicalPath,ownerRelativePath,canonicalTextBytes} f
 import assert from 'node:assert/strict';
 import {validateRecoveryAccounting} from './shared-rendering/resource-recovery-collector.mjs';
 import {compareRecoveryPixels,screenshotRGBA} from './shared-rendering/resource-recovery-oracle.mjs';
+import {MATRIX as matrix,MINIMUMS,NODE_RULE,isAllowedNode,isAllowedPlaywright,checkPlaywrightPackages} from './lib/tool-versions.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url));
-const matrix=JSON.parse(fs.readFileSync(new URL('./browser-tool-matrix.json',import.meta.url),'utf8'));
 export function parseBrowserOptions(args){
  const result={};for(let i=0;i<args.length;i+=2){const key=args[i];if(!['--suite','--playwright','--output','--snapshot','--snapshot-sha256'].includes(key)||Object.hasOwn(result,key.slice(2))||!args[i+1])throw Error('Expected unique --suite, --playwright and --output values');result[key.slice(2)]=args[i+1];}
  const selected=matrix.current.find(row=>row.id===result.suite);
@@ -63,7 +63,8 @@ function sharedCompletion(receipt,output){
  need(same(controls.map(row=>[row.id,row.caseId,row.pointId]),sharedControls.map(row=>row.slice(0,3))),'fixed controls');
  const schedule=sharedCaseIds.map(id=>['positive',id]);
  for(const [id,caseId] of sharedControls)schedule.push(['baseline-'+id,caseId],[id,caseId],['restored-'+id,caseId]);
- need(receipt.schemaVersion===1&&receipt.status==='PASS'&&receipt.node==='v'+matrix.node&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment/status');
+ // The receipt states the Node and Playwright that ran; any version the matrix minimums admit is accepted.
+ need(receipt.schemaVersion===1&&receipt.status==='PASS'&&isAllowedNode(receipt.node)&&isAllowedPlaywright(receipt.playwright)&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment/status');
  need(receipt.launch?.channel===matrix.channel&&receipt.launch.headless===true&&receipt.launch.deviceScaleFactor===1&&empty(receipt.launch.additionalFlags),'launch');
  need(receipt.counts?.cases===30&&receipt.counts.points===321&&receipt.counts.controls===11,'counts');
  need(empty(receipt.errors)&&empty(receipt.cleanupFailures)&&receipt.browserClosed===true&&receipt.serverClosed===true&&receipt.identitiesStable===true,'errors/retirement/identity');
@@ -129,7 +130,7 @@ function sharedCompletion(receipt,output){
    &&pin(row.original)&&row.original.sha256!==row.changed?.sha256,'control evidence');
   artifact(row.changed,id+'-module.js');
  }
- return {status:receipt.status,browser:receipt.browser};
+ return {status:receipt.status,browser:receipt.browser,playwright:receipt.playwright};
 }
 
 const recoveryCases=[{id:'C01-gl-primary',backend:'gl',mode:'sustained'},{id:'C02-gpu-primary',backend:'gpu',mode:'sustained'},
@@ -165,7 +166,7 @@ function resourceRecoveryCompletion(output){
  const read=name=>{need(namePattern.test(name),'artifact name');const stat=fs.lstatSync(path.join(output,name));need(stat.isFile()&&!stat.isSymbolicLink()&&stat.size>0&&stat.size<=16777216,'artifact extent');fingerprintFile(output,name);return fs.readFileSync(path.join(output,name));};
  const receipt=JSON.parse(read('report.json')),index=JSON.parse(read('artifacts.json'));
  need(receipt.schemaVersion===2&&receipt.status==='COMPLETE'&&receipt.acceptanceStatus==='COMPLETE'&&receipt.observedStatus==='COMPLETE','status');
- need(receipt.node==='v'+matrix.node&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment');
+ need(isAllowedNode(receipt.node)&&isAllowedPlaywright(receipt.playwright)&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment');
  assert.deepEqual(receipt.launch,{channel:matrix.channel,headless:false,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1});
  assert.deepEqual(receipt.cases,recoveryCases);need(Array.isArray(receipt.runs)&&receipt.runs.length===7,'seven runs');assert.deepEqual(receipt.runs.map(row=>row.id),recoveryCases.map(row=>row.id));
  need(empty(receipt.errors)&&empty(receipt.cleanupFailures)&&receipt.browserClosed===true&&receipt.serverClosed===true&&receipt.inputsStable===true&&!receipt.eventOverflow,'outer cleanup');
@@ -214,7 +215,7 @@ function resourceRecoveryCompletion(output){
   const bootstrap=JSON.parse(artifact(inventory.get(def.id+'-bootstrap.json'),def.id+'-bootstrap.json'));need(bootstrap.allJsGzipBytes===receipt.allJsGzipBytes&&Number.isSafeInteger(bootstrap.inlineJsGzipBytes)&&bootstrap.inlineJsGzipBytes>0&&bootstrap.allJsGzipBytes+bootstrap.inlineJsGzipBytes<=1048576,'bootstrap gzip');
  }
  for(const [name,pin]of inventory)artifact(pin,name);
- return {status:'COMPLETE',browser:receipt.browser};
+ return {status:'COMPLETE',browser:receipt.browser,playwright:receipt.playwright};
 }
 
 /** A zero exit is necessary, but never substitutes for a suite completion receipt. */
@@ -227,8 +228,10 @@ export function readCompletion(suite,output,stdout){
 export function runBrowser(args){
  assertBrowserEnvironment(process.env);
  const options=parseBrowserOptions(args);
- if(process.version!=='v'+matrix.node||process.execArgv.length||process.platform!==matrix.platform||process.arch!==matrix.architecture)throw Error('Selected Windows x64 / Node '+matrix.node+' without extra flags required');
- if(fs.readFileSync(path.join(root,'.node-version'),'utf8').trim()!==matrix.node)throw Error('Browser and repository Node versions differ');
+ if(!isAllowedNode(process.version)||process.execArgv.length||process.platform!==matrix.platform||process.arch!==matrix.architecture)throw Error('Selected Windows x64 / Node '+NODE_RULE+' without extra flags required; this is '+process.version);
+ // .node-version stays the repository's default Node; the gate runs on any Node the minimum admits, and only
+ // requires that default to be admitted too.
+ if(!isAllowedNode(fs.readFileSync(path.join(root,'.node-version'),'utf8').trim()))throw Error('The repository default Node in .node-version must be '+NODE_RULE);
  if(!path.isAbsolute(options.playwright)||!path.isAbsolute(options.output))throw Error('Absolute installed package and fresh output paths required');
  const installed=fs.realpathSync.native(options.playwright),output=path.resolve(options.output);
  const parent=path.dirname(output);
@@ -240,12 +243,12 @@ export function runBrowser(args){
  const packagePin=fingerprintFile(installed,'package.json'),meta=JSON.parse(fs.readFileSync(path.join(installed,'package.json')));
  const require=createRequire(path.join(installed,'package.json')),core=path.dirname(require.resolve('playwright-core/package.json'));
  const corePin=fingerprintFile(core,'package.json'),coreMeta=JSON.parse(fs.readFileSync(path.join(core,'package.json')));
- if(meta.name!=='playwright'||meta.version!==matrix.playwright||coreMeta.name!=='playwright-core'||coreMeta.version!==matrix.playwright)throw Error('Exact installed Playwright/core '+matrix.playwright+' required');
+ const playwrightVersion=checkPlaywrightPackages(meta,coreMeta);
  let overlapsCore=samePhysicalPath(core,output);try{ownerRelativePath(core,output);overlapsCore=true;}catch{}if(overlapsCore)throw Error('Output overlaps the installed core');
  const selected=matrix.current.find(row=>row.id===options.suite);
  let snapshotPin=null;
  if(selected.snapshot){snapshotPin=fingerprintFile(path.dirname(options.snapshot),path.basename(options.snapshot));if(snapshotPin.sha256!==options['snapshot-sha256'])throw Error('Reviewed snapshot digest differs');}
- const pins=[fingerprintFile(root,'tools/browser-verify.mjs'),fingerprintFile(root,'tools/browser-tool-matrix.json'),fingerprintFile(root,selected.script)];
+ const pins=[fingerprintFile(root,'tools/browser-verify.mjs'),fingerprintFile(root,'tools/browser-tool-matrix.json'),fingerprintFile(root,'tools/lib/tool-versions.mjs'),fingerprintFile(root,selected.script)];
  fs.mkdirSync(output);const childOutput=path.join(output,'artifacts');
  const childArgs=[path.join(root,selected.script),'--playwright',installed,...(selected.repository?['--repository',root]:[]),...(selected.snapshot?['--snapshot',options.snapshot]:[]),...(selected.channel?['--channel',matrix.channel]:[]),'--output',childOutput];
  const started=new Date().toISOString();
@@ -253,7 +256,9 @@ export function runBrowser(args){
  fs.writeFileSync(path.join(output,'stdout.log'),result.stdout??'');fs.writeFileSync(path.join(output,'stderr.log'),result.stderr??'');
  const stable=(!snapshotPin||JSON.stringify(fingerprintFile(path.dirname(options.snapshot),path.basename(options.snapshot)))===JSON.stringify(snapshotPin))&&pins.every(pin=>JSON.stringify(fingerprintFile(root,pin.path))===JSON.stringify(pin))&&JSON.stringify(fingerprintFile(installed,'package.json'))===JSON.stringify(packagePin)&&JSON.stringify(fingerprintFile(core,'package.json'))===JSON.stringify(corePin);
  let completion=null,completionError=null;try{completion=readCompletion(options.suite,childOutput,result.stdout??'');}catch(error){completionError=error.message;}
- const report={snapshot:snapshotPin,completion,completionError,schemaVersion:1,suite:options.suite,node:process.version,playwright:matrix.playwright,channel:matrix.channel,started,finished:new Date().toISOString(),exitCode:result.status,signal:result.signal,error:result.error?.message??null,inputs:pins,stable,status:!result.error&&result.status===0&&stable&&completion?'PASS':'INCOMPLETE',limits:['Only the selected suite and its recorded domain.','No phone, performance, complete engine or independent OS process-retirement acceptance.','Advanced and historical collectors retain separate obligations.']};
+ if(completion&&completion.playwright!==playwrightVersion){completionError='The suite recorded Playwright '+completion.playwright+', not the checked '+playwrightVersion;completion=null;}
+ // Record the versions that ran, and the minimums they were admitted under.
+ const report={snapshot:snapshotPin,completion,completionError,schemaVersion:1,suite:options.suite,node:process.version,playwright:playwrightVersion,minimums:MINIMUMS,channel:matrix.channel,started,finished:new Date().toISOString(),exitCode:result.status,signal:result.signal,error:result.error?.message??null,inputs:pins,stable,status:!result.error&&result.status===0&&stable&&completion?'PASS':'INCOMPLETE',limits:['Only the selected suite and its recorded domain.','No phone, performance, complete engine or independent OS process-retirement acceptance.','Advanced and historical collectors retain separate obligations.']};
  fs.writeFileSync(path.join(output,'result.json'),canonicalTextBytes(JSON.stringify(report,null,2)));
  console.log(JSON.stringify(report));if(report.status!=='PASS')throw Error('Browser suite did not pass; inspect retained stdout/stderr and child artifacts');return report;
 }

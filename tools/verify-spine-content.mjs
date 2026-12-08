@@ -4,13 +4,14 @@ import fs from 'node:fs';import path from 'node:path';import http from 'node:htt
 import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';import {createHash} from 'node:crypto';
 import {fingerprintFile,logicalPath,ownerRelativePath,samePhysicalPath} from './lib/file-identity.mjs';
+import {checkNodeVersion,readPlaywright} from './lib/tool-versions.mjs';
 import {localPackage} from './lib/local-package.mjs';
 import {fixture} from '../packages/spine/test/fixtures.mjs';
 import {playbackSource} from '../packages/spine/test/playbackFixture.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url)),args=new Map();
 for(let i=2;i<process.argv.length;i+=2){const key=process.argv[i],value=process.argv[i+1];if(!['--playwright','--output'].includes(key)||args.has(key)||!value||!path.isAbsolute(value))throw Error('Expected unique --playwright and --output absolute paths');args.set(key,value);}
-assert.equal(args.size,2);assert.equal(process.version,'v26.7.0');assert.equal(process.execArgv.length,0);
+assert.equal(args.size,2);checkNodeVersion();assert.equal(process.execArgv.length,0);
 for(const key of ['NODE_OPTIONS','NODE_PATH'])assert.ok(!process.env[key]);
 const output=path.resolve(args.get('--output')),parent=fs.realpathSync(path.dirname(output));
 assert.ok(samePhysicalPath(parent,path.dirname(output)));logicalPath(path.basename(output));assert.ok(!fs.existsSync(output));
@@ -63,7 +64,7 @@ async close(){for(const group of groups)group.dispose();for(const loader of load
 document.querySelector('pre').textContent=JSON.stringify(globalThis.spineContent.ready,null,2);
 `;
 const html=Buffer.from('<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Spine content verification</title><script type="importmap">'+JSON.stringify({imports:aliases})+'</script><pre>Loading public asset SDK</pre><script type="module">'+main+'</script>');routes.set('/index.html',{bytes:html,type:'text/html; charset=utf-8'});
-const pw=fs.realpathSync(args.get('--playwright')),pwMeta=JSON.parse(fs.readFileSync(path.join(pw,'package.json')));assert.equal(pwMeta.name,'playwright');assert.equal(pwMeta.version,'1.62.1');
+const pw=fs.realpathSync(args.get('--playwright')),pwMeta=JSON.parse(fs.readFileSync(path.join(pw,'package.json')));assert.equal(readPlaywright(pw).version,pwMeta.version);
 const pwPin={bytes:fs.statSync(path.join(pw,'package.json')).size,sha256:sha(fs.readFileSync(path.join(pw,'package.json')))};
 let browser,context,page,held,server;let entered;const heldEntered=new Promise(yes=>entered=yes);
 const report={format:'egret.spine-content-browser/1',status:'RUNNING',startedAt:new Date().toISOString(),environment:{node:process.version,playwright:pwMeta.version,channel:'msedge',headless:true,extraFlags:[],device:false},scope:'Public resource ingress, native PNG decoding, original numerical playback and logical lifecycle; no complete pose corpus, graphics, physical memory or timing acceptance',source:[...pins.values()],checks:[],errors:[],cleanup:{application:false,context:false,browser:false,server:false}};
