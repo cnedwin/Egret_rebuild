@@ -20,7 +20,7 @@ import {
   RELEASE_VERSION
 } from '../../tools/pack-release.mjs';
 import { archiveFiles } from '../../tools/verify-release.mjs';
-import { checkRegistryRelease } from '../../tools/publish-registry.mjs';
+import { checkRegistryRelease, readBack } from '../../tools/publish-registry.mjs';
 
 const coded = code => error => error?.code === code;
 const built = fs.existsSync(new URL('../../packages/engine/dist/index.js', import.meta.url));
@@ -242,4 +242,26 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
   } finally {
     fs.rmSync(path.dirname(out), { recursive: true, force: true });
   }
+});
+
+test('a version the registry does not serve yet is read again until it does, and not for ever', () => {
+  const answers = [undefined, undefined, 'sha512-served'];
+  let asked = 0;
+  assert.equal(
+    readBack(() => answers[asked++], 5, 1),
+    'sha512-served'
+  );
+  assert.equal(asked, 3);
+  asked = 0;
+  assert.equal(
+    readBack(() => (asked++, undefined), 4, 1),
+    undefined
+  );
+  assert.equal(asked, 4);
+  asked = 0;
+  assert.equal(
+    readBack(() => (asked++, 'sha512-at-once'), 4, 60_000),
+    'sha512-at-once'
+  );
+  assert.equal(asked, 1);
 });
