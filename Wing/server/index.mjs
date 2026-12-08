@@ -85,6 +85,28 @@ const MIME_MAP = {
   '.webm': 'video/webm'
 };
 
+/**
+ * The extension a file put in a slot is saved under: by its type, or by its own name when the type tells nothing, as
+ * a browser gives no type for a kind of file the system does not know. MP3, WAV, OGG and M4A sounds are kept as what
+ * they are; an M4A sound, of type `audio/mp4` or `audio/x-m4a`, had been saved as a PNG picture and never played.
+ */
+export function uploadExtension(type, fileName = '') {
+  const mime = String(type || '').toLowerCase();
+  const own = /\.([a-z0-9]+)$/.exec(String(fileName || '').toLowerCase())?.[1] ?? '';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
+  if (mime.includes('wav')) return 'wav';
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('m4a') || mime === 'audio/mp4') return 'm4a';
+  if (mime.includes('gltf') || own === 'glb') return 'glb';
+  if (mime.includes('svg')) return 'svg';
+  if (mime.includes('webp')) return 'webp';
+  if (mime.includes('jpeg')) return 'jpg';
+  if (mime.includes('png')) return 'png';
+  if (['mp3', 'wav', 'ogg', 'm4a', 'svg', 'webp', 'png'].includes(own)) return own;
+  if (own === 'jpg' || own === 'jpeg') return 'jpg';
+  return 'png';
+}
+
 function getLanHosts() {
   const hosts = [];
   const nets = os.networkInterfaces();
@@ -1397,28 +1419,12 @@ export async function createWingServer(options = {}) {
           slot.url = null;
           slot.taskId = null;
         } else {
-          const m = /^data:([^;]+);base64,(.+)$/s.exec(body.dataUrl || '');
+          const m = /^data:([^;]*);base64,(.+)$/s.exec(body.dataUrl || '');
           if (!m) {
             sendJson(res, 400, { code: 'UPLOAD_DATA_INVALID', error: '无效文件数据' });
             return;
           }
-          const mime = m[1].toLowerCase();
-          const ext =
-            mime.includes('mpeg') || mime.includes('mp3')
-              ? 'mp3'
-              : mime.includes('wav')
-                ? 'wav'
-                : mime.includes('ogg')
-                  ? 'ogg'
-                  : mime.includes('gltf') || (body.fileName || '').toLowerCase().endsWith('.glb')
-                    ? 'glb'
-                    : mime.includes('svg')
-                      ? 'svg'
-                      : mime.includes('webp')
-                        ? 'webp'
-                        : mime.includes('jpeg')
-                          ? 'jpg'
-                          : 'png';
+          const ext = uploadExtension(m[1], body.fileName);
           const assetsDir = path.join(dir, 'assets');
           fs.mkdirSync(assetsDir, { recursive: true });
           const fname = `${slotId}-upload-${Date.now()}.${ext}`;
