@@ -152,12 +152,12 @@ export function createItemWorld(game:Play3DGame,wing:Wing,course:Course,data:Rac
       show('guard-'+i,tool,car.x+Math.sin(angle)*.96,car.y+.86,car.z+Math.cos(angle)*.96,angle,.75);
     });
     for(const [key,e] of tracked)if(!used.has(key)){game.remove(e.thing);tracked.delete(key);}
-    for(const [key,m] of footprints)if(!marked.has(key)){game.scene.removeChild(m);footprints.delete(key);}
+    for(const [key,m] of footprints)if(!marked.has(key)){m.removeFromParent();footprints.delete(key);}
   }
   return {render,dispose(){
     for(const b of boxes)game.remove(b.thing);
     for(const e of tracked.values())game.remove(e.thing);
-    for(const m of footprints.values())game.scene.removeChild(m);
+    for(const m of footprints.values())m.removeFromParent();
     circle.dispose();wire.dispose();puddle.dispose();cord.dispose();
   }};
 }

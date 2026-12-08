@@ -16,9 +16,11 @@ import { ensureItems } from '../items.ts';
 
 /**
  * Wing sets the whole game up again on every change of screen and on a restart (a change of language, a jump between
- * screens in the editor). It clears what the game made through `game`, but not the meshes, water, trails and particles
- * the race adds to the scene itself, nor the race's music and engine loop: a race left that way stood on under the
- * next screen, and a race set up again over it was drawn twice. `main.ts` takes it down before every setup.
+ * screens in the editor). It clears what the game made through `game`, and takes the meshes, water, trails and
+ * particles the race adds to the scene itself out of the scene, but disposes none of them, nor ends the race's own
+ * music: a race left that way had stood on under the next screen, and a race set up again over it was drawn twice.
+ * `main.ts` takes it down before every setup, and its parts leave the scene by `removeFromParent`, which a part the
+ * restart already took out allows.
  */
 let standingRace:(()=>void)|undefined;
 export function takeDownRace(){

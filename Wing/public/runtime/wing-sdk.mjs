@@ -1699,11 +1699,14 @@ function createWingController(mode, initialConfig, kit = null) {
   let screenSetUp = false;
   /** The modal views the game has open of its own (`game.show` with `modal: true`): Escape is theirs. */
   const gameModals = new Set();
-  /** The methods of each game as the engine made them, by name. */
+  /** The methods of each game as it is first handed to the game's setup, by name. */
   const madeMethods = new WeakMap();
 
-  /** The game's methods as the engine made them, its own and those it inherits, read before its first setup. */
-  function engineMethods(g) {
+  /**
+   * The game's methods as its setup is first handed them, its own and those it inherits: the engine's, and those Wing
+   * wraps once itself (its pause and resume, which hold Wing's sounds), read before the game's first setup.
+   */
+  function givenMethods(g) {
     let found = madeMethods.get(g);
     if (found) return found;
     found = new Map();
@@ -1750,7 +1753,6 @@ function createWingController(mode, initialConfig, kit = null) {
   function beginRound(g) {
     runtime.round += 1;
     screenSetUp = false;
-    engineMethods(g);
     endScreenScope();
     try {
       screenScope = typeof g?.engine?.createScope === 'function' ? g.engine.createScope() : null;
@@ -4586,6 +4588,7 @@ function createWingController(mode, initialConfig, kit = null) {
     // The setup this game is handed to, and the methods it has set on the game since it began.
     const round = runtime.round;
     const written = new Set();
+    givenMethods(rawGame);
     const wrapped = new Proxy(rawGame, {
       set(target, prop, value) {
         written.add(prop);
@@ -4798,8 +4801,8 @@ function createWingController(mode, initialConfig, kit = null) {
         // Each setup runs again on the same game, so a setup that wraps one of its methods, as a game that lays out
         // Wing's screens wraps `game.show`, had wrapped the wrapper of the setup before it, once more every screen:
         // The Last Fogbell's credits were laid out twice and lost their lines. While a setup runs, a method it has
-        // not set yet is read as the engine made it for wrapping, and called as the game last set it.
-        const made = engineMethods(target).get(prop);
+        // not set yet is read as the game was first given it, for wrapping, and called as the game last set it.
+        const made = givenMethods(target).get(prop);
         let method = v.bind(target);
         if (!screenSetUp && runtime.round === round && !written.has(prop) && made && made !== v) {
           const held = v;
