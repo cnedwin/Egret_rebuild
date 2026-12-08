@@ -18,7 +18,15 @@ async function bootEmbeddedServer() {
   process.env.EGRET_WING_WATCHDOG_RESTARTS = String(watchdogRestarts);
   const serverEntry = pathToFileURL(path.resolve(__dirname, '../../server/index.mjs')).href;
   const { createWingServer } = await import(serverEntry);
-  wingApp = await createWingServer({ host: '127.0.0.1', port: 0, protectTemplates: true });
+  const { engineSourcesFromEnvironment } = await import(
+    pathToFileURL(path.resolve(__dirname, '../../server/engine-versions.mjs')).href
+  );
+  wingApp = await createWingServer({
+    host: '127.0.0.1',
+    port: 0,
+    protectTemplates: true,
+    engineSources: engineSourcesFromEnvironment()
+  });
   return wingApp.url;
 }
 

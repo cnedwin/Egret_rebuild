@@ -19,10 +19,12 @@
   },
   "dependencies": {
     "acorn": "8.19.0",
+    "esbuild": "0.25.12",
     "fflate": "0.8.3",
     "playwright-core": "1.65.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "robust-predicates": "3.0.3",
     "sucrase": "3.35.1",
     "typescript": "7.0.2",
     "ws": "8.23.1"
