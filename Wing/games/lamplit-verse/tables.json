@@ -245,7 +245,7 @@
         "season": "autumn",
         "rank": 3,
         "zh": "桂",
-        "en": "Cassia"
+        "en": "Osmanthus"
       },
       {
         "id": "autumn4",
@@ -253,7 +253,7 @@
         "season": "autumn",
         "rank": 4,
         "zh": "砧",
-        "en": "Anvil"
+        "en": "Fulling Stone"
       },
       {
         "id": "autumn5",
@@ -1556,7 +1556,7 @@
       {
         "id": "p01",
         "zh": "拾字谱",
-        "en": "Gathered Words · Folio",
+        "en": "Gathered Words · Volume",
         "patternId": "p01",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1567,7 +1567,7 @@
       {
         "id": "p02",
         "zh": "双灯对照谱",
-        "en": "Twin Lanterns · Folio",
+        "en": "Twin Lanterns · Volume",
         "patternId": "p02",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1578,7 +1578,7 @@
       {
         "id": "p03",
         "zh": "折扇合月谱",
-        "en": "Moonfold Fan · Folio",
+        "en": "Moonfold Fan · Volume",
         "patternId": "p03",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1589,7 +1589,7 @@
       {
         "id": "p04",
         "zh": "三步过溪谱",
-        "en": "Three Steps Across · Folio",
+        "en": "Three Steps Across · Volume",
         "patternId": "p04",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1600,7 +1600,7 @@
       {
         "id": "p05",
         "zh": "两星托月谱",
-        "en": "Stars Cradle the Moon · Folio",
+        "en": "Stars Cradle the Moon · Volume",
         "patternId": "p05",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1611,7 +1611,7 @@
       {
         "id": "p06",
         "zh": "三山应声谱",
-        "en": "Three Mountains Echo · Folio",
+        "en": "Three Mountains Echo · Volume",
         "patternId": "p06",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1622,7 +1622,7 @@
       {
         "id": "p07",
         "zh": "隔水双扉谱",
-        "en": "Doors Across Water · Folio",
+        "en": "Doors Across Water · Volume",
         "patternId": "p07",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1633,7 +1633,7 @@
       {
         "id": "p08",
         "zh": "满庭一候谱",
-        "en": "Courtyard of One Season · Folio",
+        "en": "Courtyard of One Season · Volume",
         "patternId": "p08",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1644,7 +1644,7 @@
       {
         "id": "p09",
         "zh": "岁序入席谱",
-        "en": "A Year at Table · Folio",
+        "en": "A Year at Table · Volume",
         "patternId": "p09",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1655,7 +1655,7 @@
       {
         "id": "p10",
         "zh": "五字长汀谱",
-        "en": "Five Words on the Shoal · Folio",
+        "en": "Five Words on the Shoal · Volume",
         "patternId": "p10",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1666,7 +1666,7 @@
       {
         "id": "p11",
         "zh": "双声抱柱谱",
-        "en": "Voices Around a Pillar · Folio",
+        "en": "Voices Around a Pillar · Volume",
         "patternId": "p11",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -1677,7 +1677,7 @@
       {
         "id": "p12",
         "zh": "四序同灯谱",
-        "en": "Four Seasons, One Light · Folio",
+        "en": "Four Seasons, One Light · Volume",
         "patternId": "p12",
         "slot": "book-cover",
         "maxLevel": 3,
@@ -2232,7 +2232,7 @@
         "lineZh": "窄舟只容四个字。",
         "lineEn": "This narrow boat can carry only four words.",
         "sampleZh": "芦絮轻，托住这行字。",
-        "sampleEn": "Let reed down carry these words.",
+        "sampleEn": "Let the reed fluff carry these words.",
         "gesture": {
           "reach": -9,
           "bow": -2,
@@ -2271,8 +2271,8 @@
         },
         "edictZh": "惜纸",
         "edictEn": "Precious Paper",
-        "lineZh": "今夜，惜一次洗稿。",
-        "lineEn": "Tonight, keep your one redraft in reserve.",
+        "lineZh": "今夜纸贵，只许换一次稿。",
+        "lineEn": "Paper is dear tonight: you may redraft only once.",
         "sampleZh": "借月光晾一行新字。",
         "sampleEn": "Let moonlight dry a fresh line.",
         "gesture": {
@@ -2431,7 +2431,7 @@
       {
         "id": "front_goal",
         "zh": "选 1 至 {limit} 张笺成句，赢下 {seats} 席封卷。",
-        "en": "Compose with 1–{limit} slips. Win {seats} seats to bind your book."
+        "en": "Compose with 1–{limit} slips. Win {seats} seats to bind your scroll."
       },
       {
         "id": "front_saved",
@@ -2446,7 +2446,7 @@
       {
         "id": "front_previous",
         "zh": "前卷已收 {n} 席",
-        "en": "Last scroll · {n} seats filed"
+        "en": "Last scroll · seats filed: {n}"
       },
       {
         "id": "front_peek",
@@ -2466,12 +2466,12 @@
       {
         "id": "front_struck",
         "zh": "落印",
-        "en": "Triggered"
+        "en": "Stamped"
       },
       {
         "id": "front_frozen",
         "zh": "题令封印",
-        "en": "Frozen"
+        "en": "Sealed"
       },
       {
         "id": "front_inactive",
@@ -2486,7 +2486,7 @@
       {
         "id": "front_ledger",
         "zh": "末手 {base} × {multiplier} ＝ {n}",
-        "en": "Final hand   {base} × {multiplier} = {n}"
+        "en": "Last hand   {base} × {multiplier} = {n}"
       },
       {
         "id": "front_browse",
@@ -2606,7 +2606,7 @@
       {
         "id": "journal_seat_small",
         "zh": "小席",
-        "en": "Opening seat"
+        "en": "Opening"
       },
       {
         "id": "journal_seat_middle",
@@ -2655,8 +2655,8 @@
       },
       {
         "id": "shop_spend",
-        "zh": "支出 −{n}",
-        "en": "Spent −{n}"
+        "zh": "支出 {n}",
+        "en": "Spent {n}"
       },
       {
         "id": "shop_empty",
@@ -2670,7 +2670,7 @@
       },
       {
         "id": "shop_book_level",
-        "zh": "卷次 {a} → {b}",
+        "zh": "研读 {a} → {b} 级",
         "en": "Level {a} → {b}"
       },
       {
@@ -2721,7 +2721,7 @@
       {
         "id": "shop_glyph_value",
         "zh": "字分 {n}",
-        "en": "Glyph {n}"
+        "en": "Word points {n}"
       },
       {
         "id": "shop_glyph_multiplier",
@@ -2761,7 +2761,7 @@
       {
         "id": "shop_glyph_context",
         "zh": "末手重算   {a} → {b}",
-        "en": "Last verse   {a} → {b}"
+        "en": "Last hand   {a} → {b}"
       },
       {
         "id": "shop_browse_free",
@@ -2806,7 +2806,7 @@
       {
         "id": "shortfall",
         "zh": "还差 {n} 分",
-        "en": "{n} points short"
+        "en": "{n} short of the goal"
       },
       {
         "id": "lastHand",
@@ -2826,7 +2826,7 @@
       {
         "id": "toFront",
         "zh": "返回开卷",
-        "en": "Back to front"
+        "en": "Back to title"
       },
       {
         "id": "saveExit",
@@ -2850,7 +2850,7 @@
       },
       {
         "id": "desk_edict_maxPlayCards",
-        "zh": "每句限 {v} 笺，换稿仍可弃 {d} 笺。",
+        "zh": "每句限 {v} 笺，弃牌时仍可一次弃 {d} 笺。",
         "en": "Compose with up to {v} slips. You may still discard {d}."
       },
       {
@@ -2860,17 +2860,17 @@
       },
       {
         "id": "desk_edict_counts",
-        "zh": "已选 {n}　出笺 ≤{p} · 弃笺 ≤{d}",
+        "zh": "已选 {n}　出牌 ≤{p} 笺 · 弃牌 ≤{d} 笺",
         "en": "{n} chosen · Play ≤{p} · Discard ≤{d}"
       },
       {
         "id": "desk_discard_only",
-        "zh": "此席限出 {n} 笺，多选的笺可一并换稿。",
+        "zh": "此席限出 {n} 笺，多选的笺可一并弃牌。",
         "en": "Play up to {n} slips here. A larger draft may be discarded."
       },
       {
         "id": "desk_discard_line",
-        "zh": "这叠笺可以换稿",
+        "zh": "这叠笺可以弃牌",
         "en": "Ready to discard"
       },
       {
@@ -2880,8 +2880,8 @@
       },
       {
         "id": "desk_edict_discardLimit",
-        "zh": "本席只许换稿 {v} 次。",
-        "en": "Redrafts allowed this seat: {v}."
+        "zh": "本席只许弃牌 {v} 次。",
+        "en": "Discards allowed this seat: {v}."
       },
       {
         "id": "desk_edict_seasonZero",
@@ -2931,7 +2931,7 @@
       {
         "id": "folio_receipt",
         "zh": "上手试算",
-        "en": "Last line"
+        "en": "Last hand"
       },
       {
         "id": "folio_model",
@@ -2961,7 +2961,7 @@
       {
         "id": "folio_level",
         "zh": "研读 {n} / {max}",
-        "en": "Book level {n} / {max}"
+        "en": "Volume level {n} / {max}"
       },
       {
         "id": "folio_next",
@@ -2991,7 +2991,7 @@
       {
         "id": "desk_seal_help",
         "zh": "从左向右落印，可拖动换序",
-        "en": "Drag seals to change their order"
+        "en": "Seals stamp left to right · drag to reorder"
       },
       {
         "id": "desk_draft",
@@ -3006,7 +3006,7 @@
       {
         "id": "desk_stock",
         "zh": "笺匣余 {n} 张",
-        "en": "{n} in the case"
+        "en": "{n} left to draw"
       },
       {
         "id": "desk_play",
@@ -3055,8 +3055,8 @@
       },
       {
         "id": "desk_detail",
-        "zh": "{s} · {n} 号 · 字分 {n}",
-        "en": "{s} · No. {n} · {n} points"
+        "zh": "{s} · {n} 号 · 字分 {p}",
+        "en": "{s} · Rank {n} · Word points {p}"
       },
       {
         "id": "desk_slip",
@@ -3226,7 +3226,7 @@
       {
         "id": "mkt_preview",
         "zh": "末手试印  {scores}",
-        "en": "Last verse  {scores}"
+        "en": "Last hand  {scores}"
       },
       {
         "id": "mkt_buy_short",

@@ -20,7 +20,7 @@ test('the public catalog matches the four living seasons, eight-card hand and fi
   assert.equal(data.seals.length, 30);
 });
 
-test('every opened pattern has a real hand, fixed base and multiplier, and one winning interpretation', () => {
+test('five forms score a real hand at their fixed base and multiplier, with one winning interpretation', () => {
   for (const [ids, id, base, mul, total] of [
     [['spring1'],'p01',6,1,7],
     [['spring7','summer7'],'p02',10,2,48],

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { data } from '../src/data.ts';
 import { evaluateVerse, type VerseContext } from '../src/verse.ts';
 import { loadTestTables } from './catalog.ts';
@@ -82,6 +83,11 @@ test('seal catalog exposes unique art, bilingual short effects, and the five pub
   ]);
   assert.ok(data.seals.every(seal => seal.slot === 'seal-' + seal.id && seal.shortZh && seal.shortEn
     && seal.descriptionZh && seal.descriptionEn));
+  // Each seal's own picture slot is declared with a file of its own.
+  const slots = JSON.parse(readFileSync(new URL('../wing.game.json', import.meta.url), 'utf8')).slots as {id: string, file?: string}[];
+  const files = data.seals.map(seal => slots.find(slot => slot.id === seal.slot)?.file);
+  assert.ok(files.every(file => file?.startsWith('assets/')));
+  assert.equal(new Set(files).size, data.seals.length);
   assert.deepEqual(data.openingStalls.map(s => [s.encounterId,s.sealIds,s.editId,s.bookId]), [
     ['e01',['s03','s09'],'gold','p04'], ['e02',['s10','s12'],'wick','p04']
   ]);

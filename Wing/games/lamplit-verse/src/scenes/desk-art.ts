@@ -1,18 +1,74 @@
 import { cardArt, sealArt } from './art-slots.ts';
-import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
+import { Bitmap, type PlayGame, type PlayText, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
+import { craftContribution } from '../verse.ts';
 import { cacheFace, paperBacking } from './desk-paper.ts';
 
 export const ink = 0x202b27, paper = 0xe9d9b7, gold = 0xf7c879, pale = 0xf5ebd7;
 export const muted = 0xc2c9bb, teal = 0x192e2d, hair = 0x897d5d;
 export const captionSize = 16;
-export const serif = 'KaiTi';
+
+// The engine takes one font family a text, quoted, so a CSS list such as `KaiTi, serif` would name no font. The
+// calligraphy takes the first Kai (or Song) face the device has for Chinese and numbers, and a book serif for Latin
+// letters, whose KaiTi forms are half-width typewriter glyphs. Phones without KaiTi find another face this way.
+const hanFaces = ['KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'SimSun'];
+const latinFaces = ['Georgia', 'Palatino Linotype', 'Book Antiqua', 'Palatino', 'Times New Roman', 'Noto Serif'];
+let faces: { han: string, latin: string } | undefined;
+let language: 'zh'|'en' = 'zh';
+
+function installed(face: string, sample: string): boolean {
+  const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!ruler) return false;
+  return ['monospace', 'sans-serif'].some(base => {
+    ruler.font = '40px ' + base;
+    const plain = ruler.measureText(sample).width;
+    ruler.font = '40px "' + face + '", ' + base;
+    return ruler.measureText(sample).width !== plain;
+  });
+}
+
+/** The language the calligraphy of a text still empty is set for. */
+export function setLetteringLanguage(next: 'zh'|'en'): void { language = next; }
+
+/** The calligraphy face for a line: Latin letters take the serif, Chinese and numbers the Kai face. */
+export function lettering(text: string): string {
+  faces ??= {
+    han: hanFaces.find(face => installed(face, '灯痕诗社永夜')) ?? hanFaces[0],
+    latin: latinFaces.find(face => installed(face, 'Lamplit Verse WMmw')) ?? latinFaces[0]
+  };
+  return /[A-Za-z]/.test(text) || (!text && language === 'en') ? faces.latin : faces.han;
+}
+
+/** The width a line will take, measured before Egret lays it out: a new field reports its size only after its
+ * first render, so reading `width` at once gives 0. Latin letters count at least .5 em and CJK 1 em. */
+export function measure(label: string, size: number, strong = false): number {
+  const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  // As the engine writes it: the family quoted, so the plain face is the page's default font.
+  if (ruler) ruler.font = (strong ? 'bold ' : '') + size + 'px "' + (strong ? lettering(label) : 'sans-serif') + '"';
+  const approx = Array.from(label).reduce((sum, c) => sum + (c.charCodeAt(0) > 255 ? 1 : .5) * size, 0);
+  return Math.max(ruler?.measureText(label).width ?? 0, approx);
+}
+
+/** Narrows a text to `width` when its words are wider. */
+export function squeeze(node: PlayText, label: string, width: number, size: number, strong = false): void {
+  node.scaleX = Math.min(1, width / Math.max(1, measure(label, size, strong)));
+}
 
 export function words(game: PlayGame, layer: Sprite, text: string, x: number, y: number,
     size: number, color = pale, align: 'left'|'right'|'center' = 'left', calligraphy = false) {
   return game.text(text, { x, y, size, color, layer, align, baseline: 'middle',
-    fontFamily: calligraphy ? serif : undefined, bold: calligraphy });
+    fontFamily: calligraphy ? lettering(text) : undefined, bold: calligraphy });
+}
+
+/** A line set at `size`, or smaller down to `least`, and then narrowed to fit `width`. */
+export function fitted(game: PlayGame, layer: Sprite, text: string, x: number, y: number, width: number,
+    size: number, color: number, align: 'left'|'right'|'center' = 'left', calligraphy = false, least = captionSize) {
+  const measured = measure(text, size, calligraphy);
+  const fit = Math.min(size, Math.max(Math.min(least, size), Math.floor(size * width / Math.max(1, measured))));
+  const line = words(game, layer, text, x, y, fit, color, align, calligraphy);
+  line.scaleX = Math.min(1, width / Math.max(1, measured * fit / size));
+  return line;
 }
 
 /** Chinese can wrap between glyphs; English keeps whole words together. */
@@ -68,7 +124,7 @@ export function cardName(wing: WingContext, id:string, editId?:string) {
 export function cardDetail(wing:WingContext,id:string,editId?:string) {
   const c = cardOf(id);
   const craft=data.edits.find(row=>row.id===editId);
-  const plain=wing.text('desk_detail', { s:seasonName(wing,c.season), n:c.rank });
+  const plain=wing.text('desk_detail', { s:seasonName(wing,c.season), n:c.rank, p:craftContribution(c,craft).points });
   return craft?plain+' · '+localized(craft,wing)+' · '+(wing.language==='zh'?craft.descriptionZh:craft.descriptionEn):plain;
 }
 
@@ -109,25 +165,20 @@ export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: strin
         art.addChild(bitmap);
       }).catch(()=>{ /* The native word and season remain readable during scene teardown. */ });
     }
+    // The season takes the left of the top row and the rank its right; in English the season is narrowed to
+    // leave the rank clear, and the word and the finish are fitted to the slip's width.
+    const rankWidth=measure(String(card.rank),22,true);
     const labels=[
-      words(game,source,season,-39,-34,22,color),
+      fitted(game,source,season,-39,-34,Math.min(54,72-rankWidth),22,color,'left',false,14),
       words(game,source,String(card.rank),38,-34,22,ink,'right',true),
-      words(game,source,card.zh,-1,badge?-3:2,wing.language==='en'&&badge?24:badge?32:40,ink,'center',true)
+      words(game,source,card.zh,-1,wing.language==='en'&&badge?-8:badge?-3:2,wing.language==='en'&&badge?24:badge?32:40,ink,'center',true)
     ];
-    if(wing.language==='en')labels.push(words(game,source,card.en,0,badge?16:32,
-      22,ink,'center'));
-    if(wing.language==='en') {
-      for (const label of [labels[0],labels[3]]) {
-        const available=label===labels[0]?54:88;
-        label.scaleX=Math.min(1,available/Math.max(1,label.width));
-      }
-    }
+    if(wing.language==='en')labels.push(fitted(game,source,card.en,0,badge?12:32,84,badge?18:22,ink,'center',false,14));
     if(badge){
       game.sprite(g=>g.beginFill(band).drawRect(-44,25,88,22).endFill(),source);
-      labels.push(words(game,source,badge,0,36,22,pale,'center'));
-      labels.at(-1)!.scaleX=Math.min(1,86/Math.max(1,labels.at(-1)!.width));
+      labels.push(fitted(game,source,badge,0,36,82,22,pale,'center',false,15));
     }
-      return {source,art,labels,ready:()=>Promise.all(labels.map(label=>label.ready)).then(()=>{})};
+    return {source,art,labels,ready:()=>Promise.all(labels.map(label=>label.ready)).then(()=>{})};
   });
   return node;
 }
@@ -138,7 +189,10 @@ export function seal(game:PlayGame,wing:WingContext,layer:Sprite,id:string,count
   const node=plate(game,layer,0,0,w,56,teal,.97,hair);
   node.hitArea={x:-w/2,y:-28,width:w,height:56};
   node.touchChildren=false;
-  const x=compact?0:-39,y=compact?-10:0,size=compact?32:42;
+  const name=localized(item,wing), split=name.lastIndexOf(' ');
+  const lines=compact && wing.language==='en' && count>=4 && split>0 ? [name.slice(0,split),name.slice(split+1)] : [name];
+  // Two lines of name lift the stone a little, so the first line clears it.
+  const x=compact?0:-39,y=compact?(lines.length>1?-13:-10):0,size=compact?(lines.length>1?28:32):42;
   // The carved name identifies the worn stamp even during its first image decode.
   const stone=sealArt(wing, item.slot, {x,y,width:size,height:size,layer:node,role:'seal',
     label:localized(item,wing),fallbackDraw:g=>g.lineStyle(1,0xefbd83).beginFill(0x95422f)
@@ -146,17 +200,13 @@ export function seal(game:PlayGame,wing:WingContext,layer:Sprite,id:string,count
   const carved=words(game,stone.getChildAt(0) as Sprite,item.zh.slice(-1),0,0,compact?17:22,0xffdfa7,'center',true);
   carved.touchEnabled=false;
   if(compact) {
-    const name=localized(item,wing);
-    const lines=wing.language==='en' && count>=4?name.split(' '):[name];
-    lines.forEach((line,i)=>{
-      const label=words(game,node,line,0,lines.length===1?15:4+17*i,wing.language==='zh'?16:12,pale,'center');
-      label.scaleX=Math.min(1,(w-6)/Math.max(1,label.width));
-    });
+    lines.forEach((line,i)=>fitted(game,node,line,0,lines.length===1?15:10+12*i,w-6,
+      wing.language==='zh'?16:lines.length>1?11:12,pale,'center',false,11));
   } else {
     if(wing.language==='en')paragraph(game,node,item.en,-16,-17,83,16,pale,'en',18);
     else words(game,node,item.zh,-13,-8,17,pale,'left',true);
-    const effect=words(game,node,wing.language==='zh'?item.shortZh:item.shortEn,-15,17,16,gold);
-    effect.scaleX=Math.min(1,77/Math.max(1,effect.width));
+    const short=wing.language==='zh'?item.shortZh:item.shortEn;
+    squeeze(words(game,node,short,-15,17,16,gold),short,77,16);
   }
   return node;
 }

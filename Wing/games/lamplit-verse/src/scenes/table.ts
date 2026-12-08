@@ -14,8 +14,8 @@ import { fitLine } from './chapter-paper.ts';
 import { revealWindow } from './window-weather.ts';
 import { paperBacking, paperSceneScope } from './desk-paper.ts';
 import { openPatternFolio } from './pattern-folio.ts';
-import { cardDetail, cardName, cardOf, draftPoint, gold, hair, handPoint, ink, localized, muted,
-  pale, paper, paragraph, plate, seal, sealPoint, sealWidth, slip, teal, words, type Point } from './desk-art.ts';
+import { cardDetail, cardName, cardOf, draftPoint, gold, hair, handPoint, ink, localized, measure, muted,
+  pale, paper, paragraph, plate, seal, sealPoint, sealWidth, slip, squeeze, teal, words, type Point } from './desk-art.ts';
 
 type Kind = 'card'|'seal';
 type Piece = { kind: Kind, id: string, node: Sprite, point: Point, editId?:string, frozen?:boolean, stopInput?:()=>void };
@@ -90,13 +90,14 @@ class Desk {
       plate(game,layer,x,y,w,h,0x101e1f,alpha,undefined,0);
     shade(225,51,450,102,.91);
     const placeName=localized(stage,wing);
-    fitLine(game,layer,placeName,17,25,225,wing.language==='zh'?25:20,pale,'left',true);
-    words(game,layer,wing.text('desk_seat_round',{n:data.stages.indexOf(stage)+1,s:t('desk_seat_'+encounter.seat)}),380,25,16,muted,'right');
+    fitLine(game,layer,placeName,17,25,wing.language==='zh'?225:190,wing.language==='zh'?25:20,pale,'left',true);
+    fitLine(game,layer,wing.text('desk_seat_round',{n:data.stages.indexOf(stage)+1,s:t('desk_seat_'+encounter.seat)}),
+      380,25,wing.language==='zh'?150:160,16,muted,'right');
     words(game,layer,t('desk_score'),18,72,16,muted);
     this.score=words(game,layer,'0',71,67,35,gold,'left',true);
     words(game,layer,wing.text('target')+' '+state.target,146,72,17,pale);
-    words(game,layer,t('desk_purse'),294,78,15,muted);
-    this.fee=words(game,layer,'',419,78,23,gold,'right',true);
+    const purse=words(game,layer,t('desk_purse'),294,78,15,muted);
+    this.fee=words(game,layer,String(state.feeBalance),419,78,23,gold,'right',true);
     game.rect(225,101,420,2,hair,layer);
     this.meter=game.rect(15,101,420,2,gold,layer);
     this.meter.anchorOffsetX=-210;
@@ -116,8 +117,11 @@ class Desk {
     ]).drawRect(0,0,450,64).endFill(),this.hero);
     wash.y=190;
     this.hostStrip();
-    this.pattern=words(game,this.hero,'',24,216,25,pale,'left',true);
+    // The form's name sits clear of the host's caption strip above it (181–205).
+    this.pattern=words(game,this.hero,'',24,220,24,pale,'left',true);
     this.forecast=words(game,this.hero,'',25,243,16,gold);
+    // The host leans forward on entry over the purse; the purse stays readable above the portrait.
+    game.toFront(purse);game.toFront(this.fee);
     wing.slot2d('table-desk',{x:225,y:527,width:450,height:548,layer,role:'furniture',
       fallbackDraw:g=>g.beginFill(0x172521,.57).drawRect(-225,-274,450,548).endFill()});
     shade(225,265,430,23,.92);
@@ -150,8 +154,8 @@ class Desk {
     this.witness.visible=false;
     if(encounter.hasEdict){
       const caption=plate(game,layer,225,780,424,23,teal,.96,undefined,3);
-      const subtitle=words(game,caption,'“'+this.quote()+'”',0,0,16,pale,'center');
-      subtitle.scaleX=Math.min(1,407/Math.max(1,subtitle.width));
+      const quote='“'+this.quote()+'”';
+      squeeze(words(game,caption,quote,0,0,16,pale,'center'),quote,407,16);
     }
     // The engine's native input uses the canvas transform; the mouse flag only distinguishes hover from a lifted finger.
     const mouseKind=(event:PointerEvent)=>{this.mouseOnDesk=event.pointerType==='mouse' || event.pointerType==='pen';};
@@ -161,6 +165,7 @@ class Desk {
     canvas.addEventListener('pointerdown',mouseKind);
     canvas.addEventListener('pointerleave',leave);
     paperSceneScope(game).use({dispose:()=>{
+      wing.pause.enabled=true;
       this.hint?.dispose();
       this.stopRecital();
       this.show?.dispose();
@@ -310,8 +315,7 @@ class Desk {
       if(over.frozen)this.stock.text+=' · '+text(this.wing,'desk_frozen');
     }
     else this.stock.text=this.wing.text('desk_stock',{n:state.deck.length});
-    this.stock.scaleX=1;
-    this.stock.scaleX=Math.min(1,310/Math.max(1,this.stock.width));
+    squeeze(this.stock,this.stock.text,310,15);
     if(proposed) {
       this.pattern.text=localized(data.patterns.find(p=>p.id===proposed.patternId)!,this.wing);
       this.forecast.text=this.wing.text('desk_preview',{b:proposed.base,m:proposed.multiplier,n:proposed.total});
@@ -330,9 +334,12 @@ class Desk {
       this.forecast.text=currentPlayLimit()<data.runRules[0].maxSelected
         ?text(this.wing,'desk_discard_only',{n:currentPlayLimit()}):this.wing.text('desk_empty');
     }
-    this.pattern.size=this.wing.language==='zh'?25:Math.max(16,Math.min(23,Math.floor(640/this.pattern.text.length)));
-    this.forecast.scaleX=1;
-    this.forecast.scaleX=Math.min(1,401/Math.max(1,this.forecast.width));
+    // Measured before the field is laid out: the name shrinks toward 16 and then narrows to the row's 400.
+    const name=this.pattern.text, full=this.wing.language==='zh'?24:23;
+    const size=Math.min(full,Math.max(16,Math.floor(full*400/Math.max(1,measure(name,full,true)))));
+    this.pattern.size=size;
+    squeeze(this.pattern,name,400,size,true);
+    squeeze(this.forecast,this.forecast.text,401,16);
   }
 
   fail(key:string) { sfx(this.game,'no'); this.wing.ui.toast(this.wing.text(key)); return false; }
@@ -490,6 +497,8 @@ class Desk {
 
   modal():Sprite {
     this.selectionHint(false);
+    // Escape closes the sheet; Wing's pause menu would otherwise open over it on the same key.
+    this.wing.pause.enabled=false;
     // Wing publishes named controls which are visible on stage. Hide the actual
     // desk (including its semantic controls) while a sheet takes input.
     this.layer.visible=false;
@@ -506,6 +515,7 @@ class Desk {
     if(this.popup)this.game.remove(this.popup);
     this.popup=undefined;
     this.readingHost=false;
+    this.wing.pause.enabled=true;
     this.layer.visible=true;
     this.selectionHint(true);
     // Hiding a held object also hides it from the captured pointer-up. Rebuild
@@ -608,21 +618,31 @@ class Desk {
     const name=localized(currentHost(),wing);
     words(game,strip,name,-141,-25,16,pale,'left',true);
     words(game,strip,wing.text('desk_host_score',{n:sample.bill.total}),140,-25,14,gold,'right');
+    // A tile is 33 wide for a Chinese word. English words share the room left of the label at the right, at 13
+    // units down to 11 and then narrowed, so a long word is not squeezed into a Chinese tile.
+    const host=currentHost(), edict=currentEncounter().hasEdict, zh=wing.language==='zh';
+    const label=edict?(zh?host.edictZh:host.edictEn):wing.text('desk_host_recount');
+    const labelSize=zh?15:13;
+    const names=sample.bill.cardIds.map(id=>localized(cardOf(id),wing));
+    const room=140-measure(label,labelSize)-8+144.5;
+    const natural=names.map(word=>zh?33:Math.max(33,measure(word,13,true)+8));
+    const scale=Math.min(1,(room-5*(names.length-1))/natural.reduce((a,b)=>a+b,0));
+    const lettering=zh?20:Math.max(11,Math.round(13*scale));
+    let left=-144.5;
     sample.bill.cardIds.forEach((id,i)=>{
-      const card=cardOf(id);
-      const node=plate(game,strip,-128+i*38,11,33,30,paper,1,hair,2);
-      fitLine(game,node,localized(card,wing),0,0,30,wing.language==='zh'?20:13,ink,'center',true);
+      const width=zh?33:Math.max(26,natural[i]*scale);
+      const node=plate(game,strip,left+width/2,11,width,30,paper,1,hair,2);
+      left+=width+5;
+      fitLine(game,node,names[i],0,0,width-4,lettering,ink,'center',true);
       if(!game.reducedMotion) {
         node.y=1;node.alpha=.15;
         game.tween(node).wait(i*.12).to({alpha:1,y:11},.17,'quadOut');
       }
     });
-    const host=currentHost(), edict=currentEncounter().hasEdict;
-    words(game,strip,edict?(wing.language==='zh'?host.edictZh:host.edictEn):wing.text('desk_host_recount'),
-      140,10,wing.language==='zh'?15:13,gold,'right');
+    words(game,strip,label,140,10,labelSize,gold,'right');
     const caption=plate(game,this.hero,225,193,424,23,edict?0x54362a:teal,.97,edict?hair:undefined,3);
-    const line=words(game,caption,edict?this.edictCaption():this.quote(),-200,0,15,edict?gold:pale);
-    line.scaleX=Math.min(1,400/Math.max(1,line.width));
+    const said=edict?this.edictCaption():this.quote();
+    squeeze(words(game,caption,said,-200,0,15,edict?gold:pale),said,400,15);
     this.recite();
   }
   pagePane(height:number) {
@@ -664,8 +684,10 @@ class Desk {
     sfx(this.game,'read');
     this.layer.visible=false;
     this.selectionHint(false);
+    this.wing.pause.enabled=false;
     this.folio=openPatternFolio(this.game,this.wing,this.sheets,()=>{
       this.folio=undefined;
+      this.wing.pause.enabled=true;
       this.selectionHint(true);
       this.layer.visible=true;
       this.focusMarker();
@@ -691,8 +713,8 @@ class Desk {
     const normal=patternStats(form,sample.bookLevels[form.id]??0).multiplier;
     const initial=normal===bill.initialMultiplier?bill.initialBase+' × '+bill.initialMultiplier:
       bill.initialBase+' × ('+normal+' → '+bill.initialMultiplier+')';
-    const title=words(game,pane,localized(form,wing)+'   '+initial,-181,-51,21,ink,'left',true);
-    title.scaleX=Math.min(1,361/Math.max(1,title.width));
+    const heading=localized(form,wing)+'   '+initial;
+    squeeze(words(game,pane,heading,-181,-51,21,ink,'left',true),heading,361,21,true);
     this.billArithmetic(pane,bill,-16);
     const chain=bill.steps.filter(s=>s.kind==='seal').map(s=>{
       const item=data.seals.find(r=>r.id===s.sealId)!;
@@ -787,7 +809,7 @@ export function registerTable(wing:WingContext) {
       } else {
         viewArt(wing, currentStage().view, {x:225,y:400,width:450,height:800,role:'backdrop'});
         plate(game,game.ui,225,335,380,80,0x182b29,.94,hair);
-        words(game,game.ui,w.text(state.seatOutcome==='lost'?'endLoss':'accepted'),225,335,24,pale,'center',true);
+        words(game,game.ui,w.text(state.outcome==='won'?'endWin':state.seatOutcome==='lost'?'endLoss':'accepted'),225,335,24,pale,'center',true);
         w.ui.button(w.text('resumeSeat'),{x:225,y:695,width:270,height:60,role:'primary'},()=>navigate(w,state.phase));
       }
     },

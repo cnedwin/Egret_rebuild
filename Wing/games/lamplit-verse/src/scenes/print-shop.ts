@@ -7,7 +7,7 @@ import { moveSeal, prospectiveScore } from '../rules.ts';
 import { checkpoint, depart, purchaseSeal, purchaseMaterial, purchaseBook, recover, returnToRun } from '../session.ts';
 import { music, sfx } from '../sound.ts';
 import { state } from '../state.ts';
-import { cardName, gold, ink, localized, pale, paragraph, plate, words } from './desk-art.ts';
+import { cardName, fitted, gold, ink, localized, pale, paragraph, plate, squeeze, words } from './desk-art.ts';
 import { drawBench } from './mounting-bench.ts';
 import { text } from '../words.ts';
 import { openPatternFolio } from './pattern-folio.ts';
@@ -79,15 +79,21 @@ class Shop {
   }
 
   draw() {
+    this.guardPause();
     for (const button of this.controls) button.remove();
     this.controls=[];
     if (this.sheet) this.game.remove(this.sheet);
     const layer = this.sheet = this.game.sprite(undefined,this.page);
     const g=this.game, w=this.wing;
     if (!this.paid) {
+      // Entered directly (as Wing's preview can) without an open shop: say where the run stands.
       plate(g,layer,225,400,408,170,pine,.97,brass);
-      words(g,layer,this.t('pendingReceipt'),225,363,32,pale,'center',true);
-      paragraph(g,layer,this.t('pendingMessage',{t:data.encounters[state.encounterIndex]?.target??0}),
+      const settled=state.phase==='end'||state.phase==='result';
+      words(g,layer,this.t(state.phase==='end'?(state.outcome==='won'?'endWin':'endLoss'):
+        state.phase==='result'?'accepted':'pendingReceipt'),225,363,32,pale,'center',true);
+      if(settled)fitLine(g,layer,this.t('seatProgress',{n:state.clearedEncounters,max:data.encounters.length}),
+        225,425,350,19,gold,'center');
+      else paragraph(g,layer,this.t('pendingMessage',{t:data.encounters[state.encounterIndex]?.target??0}),
         50,419,350,17,pale,w.language);
       this.button(225,716,310,59,this.t(state.hostSample?'resumeSeat':'start'),'primary',()=>this.leave());
       return;
@@ -103,7 +109,8 @@ class Shop {
     }
     // The upper band leaves the stall painting visible between the lettering and the paired stock tickets.
     plate(g,layer,136,72,242,97,0x142322,.84,undefined,3);
-    words(g,layer,localized(data.stages.find(stage=>stage.id===data.encounters[state.encounterIndex].stageId)!,w)+' · '+this.t('desk_seat_'+data.encounters[state.encounterIndex].seat),29,48,16,gold);
+    // The place and seat keep to the left of the purse box.
+    fitLine(g,layer,localized(data.stages.find(stage=>stage.id===data.encounters[state.encounterIndex].stageId)!,w)+' · '+this.t('desk_seat_'+data.encounters[state.encounterIndex].seat),29,48,236,16,gold);
     words(g,layer,this.t('shop'),27,90,w.language==='zh'?41:29,pale,'left',true);
     plate(g,layer,326,73,105,77,pine,.95,brass,4);
     words(g,layer,this.t('desk_purse'),326,53,14,pale,'center');
@@ -126,14 +133,17 @@ class Shop {
     words(g,account,this.t('shop_spend',{n:spent}),-58,12,16,pale);
     const last=purchases.at(-1);
     const title=last&&this.itemName(last.slot,last.itemId);
-    const entry=words(g,account,title||this.t('shop_empty'),192,-10,16,pale,'right');
-    entry.scaleX=Math.min(1,186/Math.max(1,entry.width));
+    const entryText=title||this.t('shop_empty');
+    squeeze(words(g,account,entryText,192,-10,16,pale,'right'),entryText,186,16);
     words(g,account,'›',193,12,23,gold,'right');
     g.onTap(account,()=>{if(this.ready){this.ledger=true;sfx(g,'read');this.draw();}},
       {name:this.t('mkt_account')});
     this.case();
     this.footer();
   }
+
+  /** Escape closes a sheet of the shop; Wing's pause menu takes it only on the shop's own page. */
+  guardPause() { this.wing.pause.enabled=!this.paid||this.browsing; }
 
   button(x:number,y:number,width:number,height:number,text:string,
     role:'primary'|'secondary'|'text',tap:()=>void,why='') {
@@ -217,10 +227,12 @@ class Shop {
       words(g,node,String(i+1),-29,-29,13,selected?rust:gold);
       if (!s) {words(g,node,'—',0,5,14,0xc7c5ae,'center');continue;}
       const name=localized(s,w);
-      sealArt(w, s.slot, {x:0,y:-5,width:46,height:43,role:'seal',label:name,layer:node,fallbackDraw:()=>{}});
-      const caption=w.language==='en'&&name.length>10 ? name.split(' ').at(-1)! : name;
-      words(g,node,caption,0,25,w.language==='zh'?15:Math.min(14,Math.floor(100/caption.length)),
-        selected?ink:pale,'center');
+      // The whole name: a long English name takes two lines, split at its last space, and lifts the stone.
+      const split=name.lastIndexOf(' ');
+      const lines=w.language==='en'&&name.length>10&&split>0?[name.slice(0,split),name.slice(split+1)]:[name];
+      sealArt(w, s.slot, {x:0,y:lines.length>1?-8:-5,width:44,height:44,role:'seal',label:name,layer:node,fallbackDraw:()=>{}});
+      lines.forEach((line,j)=>fitted(g,node,line,0,lines.length>1?20+11*j:25,69,w.language==='zh'?15:lines.length>1?11:13,
+        selected?ink:pale,'center',false,11));
       const mark=()=>{if(!this.dragging&&Date.now()-this.lastDrag>=170)this.mark(i);};
       g.onTap(node,mark,{name:String(i+1)+' · '+name});
       g.gestures(node,{drag:d=>{
@@ -258,8 +270,8 @@ class Shop {
     tag.touchChildren=false;
     if(material)paragraph(g,tag,line,-192,-7,380,16,gold,w.language,17);
     else {
-      const preview=words(g,tag,line,-192,0,w.language==='zh'?18:16,gold);
-      preview.scaleX=Math.min(1,263/Math.max(1,preview.width));
+      const size=w.language==='zh'?18:16;
+      squeeze(words(g,tag,line,-192,0,size,gold),line,263,size);
       const label=this.t(book?'desk_guide':'mkt_trial');
       words(g,tag,label+'  ›',193,0,15,pale,'right');
       if(ids)g.onTap(tag,()=>book?this.openFolio():this.openTrial(),{name:line+' · '+label});
@@ -343,8 +355,8 @@ class Shop {
       const fired=step.triggered!==false;
       const row=plate(g,layer,225,y,374,68,fired?0xeedebf:0xdccfae,1,brass,3);
       sealArt(w, item.slot, {x:-151,y:0,width:47,height:47,layer:row,role:'seal',fallbackDraw:()=>{}});
-      const name=words(g,row,(i+1)+' · '+localized(item,w),-116,-13,19,ink,'left',true);
-      name.scaleX=Math.min(1,211/Math.max(1,name.width));
+      const title=(i+1)+' · '+localized(item,w);
+      squeeze(words(g,row,title,-116,-13,19,ink,'left',true),title,211,19,true);
       const status=step.frozen?'desk_frozen':fired?'mkt_trial_hit':'mkt_trial_skip';
       words(g,row,this.t(status),171,-11,15,fired||step.frozen?rust:ink,'right');
       const transition=step.beforeBase+' × '+step.beforeMultiplier+'   →   '+step.base+' × '+step.multiplier;
@@ -439,8 +451,10 @@ class Shop {
     sfx(this.game,'read');
     this.folio=openPatternFolio(this.game,this.wing,this.page,()=>{
       this.folio=undefined;
+      this.guardPause();
       if(this.ready)this.draw();
     },state.lastBill?.cardIds??[],this.selected==='book'?data.books.find(item=>item.id===this.offer?.itemId)?.patternId:undefined);
+    this.guardPause();
     return true;
   }
   openWorkshop() {
@@ -496,8 +510,15 @@ class Shop {
   }
   update() {
     if(this.folio){this.folio.update();return;}
-    if(!this.ready||this.dragging||document.activeElement?.closest('button,[role="button"]'))return;
+    if(!this.ready||this.dragging)return;
     const keys=this.game.keys;
+    // Escape closes the open sheet, even while one of its buttons has the keyboard focus.
+    if(!this.browsing&&keys.pressed('escape')){
+      if(this.targetCard)this.closeBench();
+      else{this.choosing=this.trial=this.ledger=false;this.draw();}
+      return;
+    }
+    if(document.activeElement?.closest('button,[role="button"]'))return;
     if(this.targetCard) {
       const card=data.cards.find(c=>c.id===this.targetCard)!;
       if(keys.pressed('backspace','n','pad:b')){this.closeBench();return;}
@@ -533,7 +554,7 @@ class Shop {
       else if(keys.pressed('left','right','pad:left','pad:right')&&quoteSeal(this.selected,this.replacement).ok){this.trialOffer=!this.trialOffer;this.draw();}
       return;
     }
-    if(this.ledger){if(keys.pressed('enter','l')){this.ledger=false;this.draw();}return;}
+    if(this.ledger){if(keys.pressed('enter','l','pad:b')){this.ledger=false;this.draw();}return;}
     if(!this.paid){if(keys.pressed('enter'))this.leave();return;}
     if(keys.pressed('l')){this.ledger=true;this.draw();return;}
     if(keys.pressed('g')){this.openFolio();return;}
@@ -579,7 +600,7 @@ export async function setupShop(game:PlayGame,wing:WingContext) {
   if(scope.aborted)return;
   const shop=active=new Shop(game,wing);
   game.remove(arrival);
-  scope.addEventListener('abort',()=>{if(active===shop)active=undefined;},{once:true});
+  scope.addEventListener('abort',()=>{wing.pause.enabled=true;if(active===shop)active=undefined;},{once:true});
 }
 export function updateShop(_seconds:number,_game:PlayGame,_wing:WingContext) {active?.update();}
 export const shopActions={

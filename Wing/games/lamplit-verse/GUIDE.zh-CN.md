@@ -15,7 +15,7 @@
 | 花笺亮起 | `strike`：这张笺的节点挂上金色 `glow` 渲染效果（模糊 5，强度 2.6），从它身上迸出 9 片金箔，`wing.juice.squash` 把它压一下，一道金色笔痕飞向大字，`+n` 从笺上浮起（`wing.juice.popup`），并播放 `sfx-glyph` |
 | 诗印落下 | `prepareStamp` 让印的图片从上方 61 单位处、斜 −12°、放大 1.23 倍，用到下一拍之前的这段时间落下。落拍时印面一压一淡，溅出 23 点朱砂，屏幕震 0.09 秒（幅度 2.3）并顿帧 0.027 秒，计分条里填上一个红方块，播放 `sfx-seal`。条件不满足的印只掠过一圈灰线，写「未合印意」；被封灯封住的印写「封印」 |
 | 跳分与升调 | 每个计分拍调用 `scoreTone`（`src/sound.ts`）：以 `recitalPitch(n)` 的音高播放 `sfx-step`，从 D4 起按五声音阶 D、E、G、A、B 往上走，每五个音升一个八度，所以每一拍都比上一拍高。位图大字在 0.11 秒内滚到新的小计，承载它的节点从 1.15 倍在 0.15 秒内弹回原大；下方的「B × M」随之更新，`onBeat` 同步推动案头的席分和进度条 |
-| 墨晕开 | 每一席的 `bloomMultiplier`（首席 8，第一关其余两席 14，第二关 18，第三至五关 22，第六至八关 24）标出倍率首次达到门槛的那一拍；若牌型起笔就已达标，则一开始就晕墨。`startBloom` 显出墨层，写「墨开」，迸出 13 点墨滴并播放 `sfx-bloom`；墨层以 `fx-ink` 图片作透明度遮罩，在 0.68 秒内从砚沿 (65, 369) 晕到半径 944 |
+| 墨晕开 | 每一席的 `bloomMultiplier`（首席 8，第一关其余两席 14，第二关 18，第三至五关 22，第六至八关 24）标出倍率首次达到门槛的那一拍；若牌型起笔就已达标，则一开始就晕墨。`startBloom` 显出墨层，写「墨开」，迸出 13 点墨滴并播放 `sfx-bloom`；墨层以 `fx-ink` 图片作透明度遮罩，在 0.68 秒内从「笺谱」键旁砚台的砚沿 (431, 352) 晕到半径 944 |
 | 火烧目标 | 末拍后 `settleMs`（230 毫秒）到达 `settleAt`，若这一席是第一次越过目标，`scorch` 把大字定为本席累计分，震屏 0.14 秒（幅度 3）、顿帧 0.045 秒，播放 `sfx-burn`；`revealPoem` 让八条火舌在 0.31 秒内从分数窜到目标纸条，同时一道撕裂边的遮罩把目标纸吃掉，伴着火星和金屑 |
 | 金边诗句 | 本关的诗写在一条 `folio` 纸上，字上挂着金色（`0xffbd51`）的 `outline` 渲染效果；遮罩从 0.13 秒起、用 0.47 秒从左到右揭开，揭纸的边缘一路迸着火花。起火后 `revealMs`（600 毫秒）诗句完全可读，`poemHoldMs`（1.2 秒）从第一帧完全露字开始计。随后转入收稿，收稿页会在诗页纸上再展示一遍这句诗 |
 | 上报 | `submitSelected` 写入 `lastInscriptionId` 和诗卷的 `verseIds`；`lastHandScore`、`sealOrder` 和 `lastInscriptionId` 经 `wing.state` 上报给 Wing |
@@ -35,12 +35,12 @@
 | 弃牌 | 「弃牌 · n」 | D | X |
 | 笺谱 | 「笺谱」 | G | Back |
 | 主人示句 | 点主人那一栏；「再听一遍」 | H；R 再听一遍 | 示句页上按 Y |
-| 关闭叠页 | 「收起」，或点叠页外面 | Esc 或 G | B |
+| 关闭叠页 | 「收起」，或点叠页外面 | Esc（案面叠页和笺谱也可按 G） | B |
 | 小铺 | 点一张货签，再按金色按钮；在印匣里拖动诗印；「赴下一席」 | 1～4 选货签，← → 在货签间切换，↓ 进入印匣，Shift + ← → 移动诗印，回车购买，L 账簿，T 试印，G 笺谱，N 离铺 | 十字键、A、B |
-| 装池台 | 点季节，再点一张笺，再按金色按钮 | Q、E 换季，方向键换号，回车装池，Backspace 返回 | LB、RB、十字键、A、B |
+| 装池台 | 点季节，再点一张笺，再按金色按钮 | Q、E 换季，方向键换号，回车装池，Backspace 或 Esc 返回 | LB、RB、十字键、A、B |
 | 暂停 | 右上角的按钮 | Esc | Start |
 
-标题画面是渡口那张灯案：上方写着「卷一 · 苔汊灯埠」、社名和目标「选 1 至 5 张笺成句，赢下 24 席封卷。」，下面「开卷三字」摆着三张起手笺。点其中一张就带着这张已选中的笺开局；按「入席写诗」、回车或空格也能直接开局。底部一行是「设置」和「制作人员」。有未完的诗卷时，三张笺换成存档里的手笺，宽按钮写「续写诗卷」，「另开新卷」会先询问再替换；上一卷已结束时，按钮写「再赴诗会」。首席在开卷三字第一次打出之前，主人栏下方的牌型行写着「把苔、荷、砧连起来」，底部引擎的提示条按当前设备写明选笺的操作。
+标题画面是渡口那张灯案：上方写着「卷一 · 苔汊灯埠」、社名和目标「选 1 至 5 张笺成句，赢下 24 席封卷。」，下面「开卷三字」摆着三张起手笺。点其中一张就带着这张已选中的笺开局；按「入席写诗」、回车或空格也能直接开局。底部一行是「设置」和「制作人员」。有未完的诗卷时，三张笺换成存档里的手笺，宽按钮写「续写诗卷」，「另开新卷」会先询问再替换；上一卷已结束时，按钮写「再赴诗会」。标题只在 `isRestorable`（`rules.ts`）确认存档与当前表格对得上之后才读它；对不上的存档（例如克隆者改了席位或花笺之前留下的存档）不再提供续写，笺下那一行改写「这份诗稿无法续写，请另开一卷。」。首席在开卷三字第一次打出之前，主人栏下方的牌型行写着「把苔、荷、砧连起来」，底部引擎的提示条按当前设备写明选笺的操作。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」三个按钮。克隆会生成一个属于你的项目，模板本身保持不变。本作基于 `tabletop` 骨架制作（见 `wing.project.json` 的 `skeleton`），那里还写有 `"exampleOf": "tabletop"`：新游戏从这个骨架起步时，Wing 会把本模板的 `src/`、`tests/`、设计文档、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
@@ -56,7 +56,7 @@
 | `src/words.ts` | `text`，对 `wing.text` 的一层包装 |
 | `src/state.ts` | `ScoreStep`、`Bill`、`Receipt`、`GameState`（版本 1）、`emptyState`、唯一的 `state`、`report` |
 | `src/verse.ts` | 计分器：`evaluateVerse`（把牌型、字分、工艺、题令和诗印结成一张账单）、`matches`、`sealUnits`、`craftContribution`、`patternStats`、`playLimit`、`legalLines` |
-| `src/rules.ts` | 一局的规则：`beginRun`、`openEncounter`、`toggleCard`、`moveCard`、`moveSeal`、`preview`、`scoreCards`、`prospectiveScore`、`discardSelected`、`submitSelected`、`enterShop`、`leaveShop`；玩家策略 `chooseHand`、`chooseTurn`；`restore`（存档校验） |
+| `src/rules.ts` | 一局的规则：`beginRun`、`openEncounter`、`toggleCard`、`moveCard`、`moveSeal`、`preview`、`scoreCards`、`prospectiveScore`、`discardSelected`、`submitSelected`、`enterShop`、`leaveShop`；玩家策略 `chooseHand`、`chooseTurn`；`isRestorable`（存档校验，不改动任何状态）与 `restore` |
 | `src/host.ts` | `shuffleIds`、`replaceSlips`、`verseContext`、`discardAllowance`、`seatContext`、`chooseHostLine`、`makeHostSample` |
 | `src/market.ts` | `stockShelf`、`quoteSeal`、`buySeal`、`quoteMaterial`、`buyMaterial`、`quoteBook`、`buyBook`、`validMarket` |
 | `src/recital.ts` | `scoreRecital`（把账单排成定时的拍点、音高、晕墨、烧纸和留读）、`recitalPitch` |
@@ -71,11 +71,11 @@
 | `src/button-keys.ts` | `routeButtonKeys`：焦点在按钮上时，回车和空格在切换画面前后都只作用于那个按钮 |
 | `src/scenes/table.ts` | 注册 `table`：`Desk`（顶栏、主人栏、印匣、句稿、手笺、按钮；点按、长按、拖动、悬停和按键；详情页、主人示句页、笺谱；`play` 进入计分演出）、`tableActions` |
 | `src/scenes/score-show.ts` | `createScoreShow`、`prepareScoreShow`：案上的逐拍计分演出 |
-| `src/scenes/desk-art.ts` | 配色，`words`、`paragraph`、`plate`，各位置（`handPoint`、`draftPoint`、`sealPoint`、`sealWidth`），`slip`、`seal`、`cardName`、`cardDetail`、`localized` |
-| `src/scenes/desk-paper.ts` | `paperSceneScope`（归画面所有的作用域）、`paperBacking`（九宫格纸边）、`cacheFace` 与 `Face`（以纹理共享的笺面） |
+| `src/scenes/desk-art.ts` | 配色；一行字的书法字体（`lettering`、`setLetteringLanguage`）和在 Egret 排版之前让一行字放进框里的量度（`measure`、`squeeze`、`fitted`）；`words`、`paragraph`、`plate`，各位置（`handPoint`、`draftPoint`、`sealPoint`、`sealWidth`），`slip`、`seal`、`cardName`、`cardDetail`、`localized` |
+| `src/scenes/desk-paper.ts` | `paperSceneScope`（归画面所有的作用域）、`paperBacking`（九宫格纸边）、`cacheFace` 与 `Face`（以纹理共享的笺面，横竖同比例缩放） |
 | `src/scenes/face-renderer.ts` | `renderFace`：截取一张笺面，交给常驻的 WebGL2 图层宿主烘焙并读回 |
 | `src/scenes/art-slots.ts` | `cardArt`、`sealArt`、`editArt`、`bookArt`、`viewArt`、`hostArt`：有单件原画就用自己的槽，否则用同类的通用槽 |
-| `src/scenes/chapter-paper.ts` | `fitLine`、`page`（带远景的一页）、`poem`（写在九宫格诗页纸上的诗） |
+| `src/scenes/chapter-paper.ts` | `fitLine`、`page`（带远景的一页）、`folioStrip`（九宫格的一条诗页纸）、`poem`（写在其上的诗） |
 | `src/scenes/window-weather.ts` | `revealWindow`：入场时在每关窗景上飘过一次的笔触 |
 | `src/scenes/screens.ts` | 注册 `title`、`result`、`shop` 和 `end`：开卷、收稿、封卷与搁笔两种卷末，`finalMargin` |
 | `src/scenes/print-shop.ts` | `Shop`（货签、印匣、本席账目、试印明细、选择要换下的印）、`setupShop`、`updateShop`、`shopActions` |
@@ -89,11 +89,11 @@
 
 **画面。** 共注册六个场景：`scenes/screens.ts` 里的 `title`、`result`（本席收稿）、`shop`（诗社小铺，主体在 `scenes/print-shop.ts`）和 `end`；`scenes/table.ts` 里的 `table`（斗诗案）；`scenes/journal.ts` 里的 `journal`（诗卷）。一局从 title 进入 table，此后每赢一席依次经过 result、shop，再回到 table；离开第 24 席的小铺即封卷，以胜局进入 `end`；某一席最后一次出牌仍未达标，演出结束后以败局进入 `end`。`journal` 可从 `result` 和 `end` 打开，关上后回到原处。笺谱（`scenes/pattern-folio.ts`）、印谱（`scenes/seal-book.ts`）、笺与印的详情和主人示句页是叠在案面上的纸页；装池台（`scenes/mounting-bench.ts`）、选择要换下的印、试印明细和本席账目是叠在小铺里的纸页。`title` 和 `end` 不能暂停。`navigate`（`session.ts`）在切换画面时存档（前往 `title` 和 `journal` 时除外），并用墨迹翻页；像 Wing 预览那样直接进入某个场景时，会先读回存档里的这一局（`recover`）。
 
-**状态。** 所有数据都在 `state` 这一个 `GameState`（版本 1）里：种子；阶段、整局结果和本席结果；席号和本席用时；主人示句（`HostSample`：主人自己的牌库、手牌与各叠，题眼，余次，入席时玩家诗印、工艺和专谱等级的副本，以及示句账单）；各席收稿（每席的得分、目标、酬金、弃牌数和账单，连同计分时的上下文）；已入卷的诗；手牌、牌堆、已写、已弃各叠和当前选择；印序；每张笺的工艺（`cardEdits`）和每种牌型的研读等级（`bookLevels`）；货架和购买记录；席分、目标、出弃余次、润笔费和末手账单；以及最佳单手、局数和胜局的记录。`checkpoint`（`session.ts`）经 `wing.progress` 以版本 1 存入存档位 `auto`：每次选笺、调序、弃牌、出牌、购买、离铺之后，以及切换画面时（前往开卷和诗卷时除外）；记录和教学标记另用 `wing.save` 保存（`poetryRecord`、`learnedOpening`）。一手牌在演出之前就已付账存档，所以演出中途关掉游戏，续写时从演出之后接着来，绝不重复发分发钱。`restore`（`rules.ts`）拒收前后矛盾的存档：四叠牌必须正好凑成 48 张，收稿必须与已过席数对得上，入卷的诗和主人示句必须与表格一致，`validMarket`（`market.ts`）还会对照润笔费、货架和印匣把每一笔购买重放一遍。目标分和价格都按发出时保存，所以调表不会改变进行中的一局（`tests/volume.test.ts`、`tests/market.test.ts`）。
+**状态。** 所有数据都在 `state` 这一个 `GameState`（版本 1）里：种子；阶段、整局结果和本席结果；席号和本席用时；主人示句（`HostSample`：主人自己的牌库、手牌与各叠，题眼，余次，入席时玩家诗印、工艺和专谱等级的副本，以及示句账单）；各席收稿（每席的得分、目标、酬金、弃牌数和账单，连同计分时的上下文）；已入卷的诗；手牌、牌堆、已写、已弃各叠和当前选择；印序；每张笺的工艺（`cardEdits`）和每种牌型的研读等级（`bookLevels`）；货架和购买记录；席分、目标、出弃余次、润笔费和末手账单；以及最佳单手、局数和胜局的记录。`checkpoint`（`session.ts`）经 `wing.progress` 以版本 1 存入存档位 `auto`：每次选笺、调序、弃牌、出牌、购买、离铺之后，以及切换画面时（前往开卷和诗卷时除外）；记录和教学标记另用 `wing.save` 保存（`poetryRecord`、`learnedOpening`）。一手牌在演出之前就已付账存档，所以演出中途关掉游戏，续写时从演出之后接着来，绝不重复发分发钱。`isRestorable`（`rules.ts`）在不动当前这一局的前提下拒收前后矛盾的存档，`restore` 只读入它认可的存档：四叠牌必须正好凑成 48 张，收稿必须与已过席数对得上，入卷的诗和主人示句必须与表格一致，`validMarket`（`market.ts`）还会对照润笔费、货架和印匣把每一笔购买重放一遍。目标分和价格都按发出时保存，所以调表不会改变进行中的一局（`tests/volume.test.ts`、`tests/market.test.ts`）。
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`toggleCard`、`moveCard`、`moveSeal`、`discardSelected`、`submitSelected`、`enterShop`、`leaveShop`、`buySeal`、`buyMaterial`、`buyBook`）。`evaluateVerse` 是唯一的计分器：案上的预计分、正式出牌、主人示句、小铺的预览和试印、笺谱、印谱、搁笔页的换序建议以及两种策略都调用它，各画面只是重放它返回的账单。规则模块（`data.ts`、`state.ts`、`verse.ts`、`rules.ts`、`host.ts`、`market.ts`、`recital.ts`、`impressions.ts`、`inscriptions.ts`、`turn-policy.ts`、`shop-policy.ts`、`tuning.ts`）都不加载引擎的值，测试可以直接导入。
 
-**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以金色的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），书法字用楷体（KaiTi）。
+**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以金色的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），引擎每段文字只接受一个字体族，并且加引号使用，所以 CSS 的字体列表会指不到任何字体：`lettering` 让含拉丁字母的一行用设备上第一个可用的书籍衬线体（Georgia、Palatino Linotype、Book Antiqua、Palatino、Times New Roman、Noto Serif），中文和数字用第一个可用的楷体或宋体（KaiTi、STKaiti、Kaiti SC、KaiTi_GB2312、Noto Serif CJK SC、Source Han Serif SC、Songti SC、SimSun）。新建的 Egret 文字要到第一次绘制后才报告尺寸，所以每一行需要放进框里的字都先按引擎的画法量好（`measure`），再缩小字号或压窄（`fitLine`、`fitted`、`squeeze`）后显示。案面或小铺上打开叠页时，Esc 关闭叠页，Wing 的暂停菜单暂不响应（`wing.pause.enabled`）。
 
 | 令牌 | 值 |
 | --- | --- |
@@ -288,23 +288,23 @@
 
 ### 替换图片或声音
 
-1. 图片是 `wing.game.json` 中的 117 个 `sprite2d` 槽，PNG 文件放在 `assets/`；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。各表指明了自己用的图（`cards.slotId`、`seals.slot`、`edits.slot`、`books.slot`、`stages.view`、`hosts.slot`）。
+1. 图片是 `wing.game.json` 中的 117 个 `sprite2d` 槽，文件放在 `assets/`：有透明部分的图用 PNG，不透明的花笺、诗页纸和背景用 JPEG（质量 0.86）；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。各表指明了自己用的图（`cards.slotId`、`seals.slot`、`edits.slot`、`books.slot`、`stages.view`、`hosts.slot`）。
 2. 其中六个是同类兜底槽（`card`、`seal`、`edit`、`book`、`view`、`host`），声明时用的是该类某一张图的文件：`cardArt` 等函数（`scenes/art-slots.ts`）在单件槽有文件时挂单件槽，否则挂同类槽，所以新加的笺、印、工艺、专谱、关或主人在画好自己的图之前也有图可看。
-3. 笺面会缓存成纹理（`scenes/desk-paper.ts` 的 `cacheFace`）；Wing 把替换后的图换进已挂载的槽时，笺面会重新截取。`slip-border` 和 `panel-border` 按 14 像素的护角切成九宫格，`folio` 按 16 × 12；画新图时让四角的花样落在这个范围内。
+3. 笺面会缓存成纹理（`scenes/desk-paper.ts` 的 `cacheFace`）；Wing 把替换后的图换进已挂载的槽时，笺面会重新截取。`slip-border` 和 `panel-border` 按 14 像素的护角切成九宫格，`folio` 无论出现在哪里都按 16 × 12 切（`folioStrip`：收稿页和诗卷、计分演出里燃起的诗句、搁笔页）；画新图时让四角的花样落在这个范围内。图片槽会把图拉伸到给定的框里，所以每张图都按自己框的形状存放：主人立绘 242×216，对应 121×108 的框（人物居中，两侧是透明的空列）；背景为 9:16；案面 360×438，对应 450×548（砚台在右上角）；润笔条 130×87；其余图片约为最大显示尺寸的两倍。形状不同的替换图会被拉伸。
 4. `score-glyphs` 是位图字体的字页：一行十三个 48×68 的字形，依次为 `0123456789+×=`（见 `scenes/score-show.ts` 的 `frames`）。`fx-ink` 是翻页和墨晕的遮罩；`fx-cinnabar`、`fx-gold`、`fx-ember` 和 `fx-ink` 是粒子纹理。
-5. 音效是 `src/sound.ts` 中 `effects` 的 20 个配方（`game.sfx.define`），每个都有一个 `audio_sfx` 槽 `sfx-<名称>`，其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。
-6. 配乐：六段主题是 `audio_bgm` 槽里的 WAV（开卷用 `theme-front`，小、中席用 `theme-table`，大席用 `theme-host`，小铺用 `theme-shop`，每次收稿和封卷用 `theme-end`，搁笔用 `theme-end-loss`），由 `scene-music.ts` 用一个 HTML 音频元素播放，随游戏暂停、页面隐藏和音乐音量一起停放。在 `theme-bgm` 里放文件会替换全部配乐；某段主题加载失败时，引擎改放 `src/sound.ts` 中 `scores` 生成的配乐（`game.music.play`）。
+5. 音效是 `src/sound.ts` 中 `effects` 的 20 个配方（`game.sfx.define`），每个都有一个 `audio_sfx` 槽 `sfx-<名称>`，其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。配方以完整名称为键（`'sfx-open'`），因为只有代码里写出音效的名称，Wing 才会在 `slots.json` 中保留它的槽。
+6. 配乐：六段主题是 `audio_bgm` 槽里的 MP3 文件（64 kbps 单声道，22.05 kHz，各浏览器都能播放）（开卷用 `theme-front`，小、中席用 `theme-table`，大席用 `theme-host`，小铺用 `theme-shop`，每次收稿和封卷用 `theme-end`，搁笔用 `theme-end-loss`），由 `scene-music.ts` 用一个循环播放的 HTML 音频元素播放，随游戏暂停、页面隐藏和音乐音量一起停放。每个文件的 LAME 头记下了编码器补的前导和尾部样本；Edge 会把它们裁掉，解码出与原曲完全一致的样本，所以循环处没有空隙。替换的文件也应带上同样的文件头。在 `theme-bgm` 里放文件会替换全部配乐；某段主题加载失败时，引擎改放 `src/sound.ts` 中 `scores` 生成的配乐（`game.music.play`）。
 7. 32 个 `audio_voice` 槽目前没有录音。有录音时由 `wing.say` 播放；没有时，`recite` 按台词音量调用当前语言的本地发声人，念出主人的台词和示句里的字；连发声人也没有时，示句里的各张笺按号数依次奏出琴音。台词同时会显示在案面上。
 8. `assets/style.jpg` 是绘制这些图片所依据的风格板，没有图片槽使用它。
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 19 个测试文件、80 个测试和一个夹具 `tests/catalog.ts`；它们导入规则模块，并读取 `tables.json`、`tuning.json` 和 `plan.json`。在当前版本，用 Wing 的运行器在 Node 26 下 80 个测试全部通过，用时约十五秒，大部分花在平衡测试上。
+**规则测试。** `tests/` 中有 19 个测试文件、81 个测试和一个夹具 `tests/catalog.ts`；它们导入规则模块，并读取 `tables.json`、`tuning.json` 和 `plan.json`。在当前版本，用 Wing 的运行器在 Node 26 下 81 个测试全部通过，用时约十五秒，大部分花在平衡测试上。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
 | `atelier-run.test.ts` | 1 | 公开种子上的六席攒钱买下首铺的诗印和描金，再买三步过溪谱，每一笔购买读档后都在（打印 `slice` 行） |
-| `encounter.test.ts` | 6 | 每次发八张不重复的笺，开卷三字在前，按种子可复现；弃五张时其余位置不变，用过的笺不回堆；末次出牌恰好达标即胜，差一分即负；四次真实出牌走到搁笔页；读档保留选择、次序和资源，不重复付钱；十二个种子上首张收稿都得六文 |
+| `encounter.test.ts` | 7 | 每次发八张不重复的笺，开卷三字在前，按种子可复现；弃五张时其余位置不变，用过的笺不回堆；末次出牌恰好达标即胜，差一分即负；四次真实出牌走到搁笔页；读档保留选择、次序和资源，不重复付钱；为别的表格写下的存档（席号超出末席、花笺已不存在、根本不是一局）被拒收，校验本身不改动任何状态；十二个种子上首张收稿都得六文 |
 | `four-hosts.test.ts` | 4 | 短札下可写四张、可弃五张；量影在研读之后、工艺和诗印之前生效；十二席、四位主人、四页诗卷，每席只盖一次席记（打印 `slice` 行）；在第三关落败时前八席的席记完好 |
 | `host.test.ts` | 4 | 前四位主人的十二席及其目标和底薪；主人最多换稿两次，绝不弃掉题眼和已选的字；小、中席的偏好会改变选句，但不改变公布的得分；前两道题令改变字分，但牌型和印序不变 |
 | `impressions.test.ts` | 1 | 搁笔页上每枚印的实际得分，以及同一封印下把一枚印前移一格的重算 |
@@ -313,9 +313,9 @@
 | `late-edicts.test.ts` | 6 | 惜纸、闭竹、收烟和封灯经过调序、预览、购买比较和存档；策略把价值最低的印放在被封的位置；后四位主人各用自己的手笺 |
 | `market.test.ts` | 4 | 前两席公开的固定货架，之后抽两枚互不相同、尚未持有的印；3 + 6 文、预览 240、只付一次；满匣换印并读档；后续版本调整诗印顺序后，已发出的货架和收据仍保留原价和编号 |
 | `recital.test.ts` | 5 | 开卷演出的拍点、音高、晕墨、烧纸和留读时间；未触发和被封的印不占音；只在第一次越线时烧纸；起笔即晕墨和 380 毫秒的封顶停顿；24 席的晕墨门槛 |
-| `scoring.test.ts` | 6 | 48 张笺、5 个诗位、12 种牌型、30 枚诗印；每种牌型的实际手牌与得分；同三张笺按印序得 200 或 150；在表中改底分，预计分和正式出牌一起变；缺行和断链时报出表、行和字段，并保留上一份目录 |
+| `scoring.test.ts` | 6 | 48 张笺、5 个诗位、12 种牌型、30 枚诗印；五种牌型的实际手牌与得分；同三张笺按印序得 200 或 150；在表中改底分，预计分和正式出牌一起变；缺行和断链时报出表、行和字段，并保留上一份目录 |
 | `seal-folio.test.ts` | 2 | 三十个范例都能触发各自的诗印；墨眼与阖窗按印序得 948 或 294 |
-| `seals.test.ts` | 18 | 每枚印的条件、数值和边界；目录中的编号、图片、文字和价格档；带一枚未触发印的五印账单；阈值印相互解锁；与回合相关的印读取出牌这一方的余次 |
+| `seals.test.ts` | 18 | 每枚印的条件、数值和边界；目录中的编号、图片槽（每枚各有自己的文件）、文字和价格档；带一枚未触发印的五印账单；阈值印相互解锁；与回合相关的印读取出牌这一方的余次 |
 | `seat-context.test.ts` | 2 | 卷耳、压卷、旧痕、补天读取的都是提交这一方自己的余次和改笺；主人的首选句和换稿后的句子都保留入席时的工艺 |
 | `study.test.ts` | 1 | 十二本专谱各自只提升自己的牌型；读满三级得 +18 和 +3 |
 | `template.test.ts` | 2 | 每张表的行数等于 `plan.json`，编号不重复；新加的牌型没有专谱也能计分 |
@@ -337,11 +337,11 @@
 | 收入 | 每个通卷入账 128～176 文 | 满足 |
 | 构筑 | 通卷的持印数、改笺数、研读总级数中位数分别至少 3、2、2 | 满足 |
 
-**Wing 的检查。** 以下为 Wing 于 2026-12-07 对本版本的实测：
+**Wing 的检查。** 以下为 Wing 于 2026-12-07 的实测，早于 2026-12-08 的发布前修正；修正之后重新运行了规则测试：
 
 | 检查 | 结果 |
 | --- | --- |
-| 规则测试 | 19 个文件，80 个通过 |
+| 规则测试 | 19 个文件，80 个通过；发布前修正后为 81 个 |
 | 商业化就绪 | 16 项全部满足 |
 | 系统运转 | 自动试玩中 10 个系统全部出现：笺架与换稿、辨体计分、依次用印、八关赴会、对席示句、金边留诗、小铺润笔、装池改笺、诗集研读、主人命题 |
 | 自动试玩的反馈 | 每分钟 219 次动画、68 次音效；半秒内有 47.5% 的画面发生变化 |
@@ -357,7 +357,7 @@
 | 双语 | `strings`（176 行）、内容行上的 `zh`/`en`、`release.json`、双语署名；语言在 Wing 设置中切换 |
 | 标题 | 渡口灯案上摆着开卷三字；「入席写诗」「续写诗卷」或「再赴诗会」；「另开新卷」须先确认；「设置」「制作人员」 |
 | 暂停 | `wingPlay` 的 `pauseButton`，按钮面放大到至少 56 单位（`fitPauseCorner`）；Esc 和 Start；经 `wing.pause.items` 加入「存卷回开卷」；计分演出停在当前拍上 |
-| 存档 | `wing.progress.configure` 版本 1，每次操作后写入存档位 `auto`，读档时校验；记录和教学标记经 `wing.save` 保存；存档读不了时会明说，标题保持原样 |
+| 存档 | `wing.progress.configure` 版本 1，每次操作后写入存档位 `auto`，标题读档前先校验（`isRestorable`）；记录和教学标记经 `wing.save` 保存；对不上的存档不提供续写，标题会明说 |
 | 界面 | 设计令牌经 `wing.ui.theme` 生效，Wing 的各页和确认框按令牌重排，每个画面一个主操作，不可用的按钮说明原因 |
 | 手机 | 竖屏 450×800，每个操作都能用点、拖或长按完成，主要操作在下三分之一，主按钮高 68 单位，其余 56 |
 | 读屏 | 控件经 `game.onTap` 和 Wing 的按钮带有名称；`routeButtonKeys` 让回车和空格只作用于获得焦点的按钮 |
@@ -385,18 +385,18 @@
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
-| `NineSliceBitmap`（`@egret/2d`） | 可拉伸的花笺和面板：每个画面一张纸边纹理（`slip-border`、`panel-border`，槽空着时改用在画布上画的 32 像素纸边），按 14 像素护角（自画纸边为 7）切开，拉伸到每张笺、每张叠页和诗页；收稿页的诗写在 `folio` 上，护角 16 × 12 | `src/scenes/desk-paper.ts:1`、`:23–34`、`:53–70`；`src/scenes/desk-art.ts:88`；`src/scenes/table.ts:632`；`src/scenes/pattern-folio.ts:58`；`src/scenes/chapter-paper.ts:38–47` |
-| `parseBitmapFont`、`createBitmapText`（`@egret/engine/bitmapfont`） | 跳动的大号分数：取自 `score-glyphs` 的十三个 48×68 字形；每拍只换字串，并缩放到 208 单位以内，数字滚动，承载节点从 1.15 倍弹回 | `src/scenes/score-show.ts:3`、`:28–30`、`:128–137`、`:141–145`、`:259–260`、`:403–406` |
-| `renderEffect` 的 `glow`、`outline` | 当前拍的笺或印发金光，下一拍再交给下一个对象，同一时刻只亮一个；选中的笺描金边；诗句的金边 | `src/scenes/score-show.ts:203–206`、`:224–228`、`:305`；`src/scenes/table.ts:283` |
-| `game.pointer.over`、画布的 `pointermove`、`game.tween` | 桌面悬停：鼠标或手写笔停在笺或印上时，它抬高 8 单位、向外倾斜 3°，手笺栏上方一行显示它的季节、号数和工艺，或印的效果 | `src/scenes/table.ts:157–162`、`:726–733`、`:289–295`、`:303–314`；`src/scenes/desk-art.ts:68–73` |
-| `game.gestures`（`drag`、`hold`） | 把笺拖到笺上、印拖到印上即调整手序或印序；把笺拖到诗位上即放进句子；长按打开详情；小铺的印匣同样可拖 | `src/scenes/table.ts:458–487`、`:366–381`、`:216–225`；`src/scenes/print-shop.ts:226–235`；`src/rules.ts:71–85` |
-| `game.engine.captureSharedFrame`、`createSharedWebGL2Host`（`requestReadback`、`renderSharedFrameWithLayers`）、`game.browser.textureFromPixels` | 用渲染纹理缓存画好的花笺：每张笺面（原画、汉字、号数、季名、工艺色带）按键只排一次，以两倍尺寸截取，旁边再截一张不带字的底样，交给常驻的 WebGL2 图层宿主烘焙并读回；只有每一行字相对底样都确有笔画时才采用这张纹理，此后这张笺在手笺、句稿和范例里的每一处都共用它，直到工艺、语言或原画改变 | `src/scenes/desk-art.ts:91–131`；`src/scenes/desk-paper.ts:75–195`；`src/scenes/face-renderer.ts:8–47`（`:29`、`:32`、`:39`）、`:49–63`、`:65–115`（`:89`、`:92`、`:103`、`:110`） |
-| `createParticleEmitter`（`@egret/engine/particles`） | 四个发射器，各至多 100 个粒子：金箔（`fx-gold`）和火星（`fx-ember`）以加色混合上飘，朱砂（`fx-cinnabar`）和墨点（`fx-ink`）下落。在演出的 update 中推进，随演出一起释放；图片解码前以 `game.burst` 代替；减少动态效果时不发射 | `src/scenes/score-show.ts:4`、`:147–159`、`:162–172`、`:199`、`:247`、`:250`、`:275–276`、`:358`、`:368`、`:381` |
-| `renderEffect.alphaMask`、`mask` | 墨迹转场：一层四成浓度的墨铺在舞台上，以 `fx-ink` 为遮罩从中心晕开，场景在墨下切换，再收回中心（单程 0.23 秒，自动试玩 0.16 秒）；计分演出里的墨晕（先用矢量遮罩，纹理就绪后改用 `fx-ink` 透明度遮罩）、烧穿目标和揭开诗句 | `src/session.ts:23–65`；`src/scenes/score-show.ts:56–66`、`:407–419`、`:281–282`、`:336–351`、`:308–309`、`:353–356` |
-| `clipRect` | 封卷页上八张折页的小窗 | `src/scenes/screens.ts:177–178` |
-| `@egret/engine/ui/semantics` | 未使用：控件经 `game.onTap(…, {name})` 和 Wing 的按钮命名，诗位用 `wing.tag` 标注 | `src/scenes/table.ts:111`、`:136`、`:215`、`:453–457` |
-| `speechSynthesis` | 主人的台词：语音槽有录音时由 `wing.say` 播放；否则用当前语言的本地发声人，按台词音量念出台词和示句里的字；没有发声人时，示句的各张笺按号数奏出琴音 | `src/scenes/table.ts:561–568`、`:569–604` |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:16–62` |
+| `NineSliceBitmap`（`@egret/2d`） | 可拉伸的花笺和面板：每个画面一张纸边纹理（`slip-border`、`panel-border`，槽空着时改用在画布上画的 32 像素纸边），按 14 像素护角（自画纸边为 7）切开，拉伸到每张笺、每张叠页和诗页；每一条 `folio` 诗页纸（收稿页与诗卷、计分演出里燃起的诗句、搁笔页）护角 16 × 12 | `src/scenes/desk-paper.ts:1`、`:23–34`、`:53–70`；`src/scenes/desk-art.ts:144`；`src/scenes/table.ts:652`；`src/scenes/pattern-folio.ts:58`；`src/scenes/chapter-paper.ts:30–47`、`:51`；`src/scenes/score-show.ts:299`；`src/scenes/screens.ts:269` |
+| `parseBitmapFont`、`createBitmapText`（`@egret/engine/bitmapfont`） | 跳动的大号分数：取自 `score-glyphs` 的十三个 48×68 字形；每拍只换字串，并缩放到 208 单位以内，数字滚动，承载节点从 1.15 倍弹回 | `src/scenes/score-show.ts:3`、`:32–34`、`:132–141`、`:145–149`、`:263–264`、`:408–411` |
+| `renderEffect` 的 `glow`、`outline` | 当前拍的笺或印发金光，下一拍再交给下一个对象，同一时刻只亮一个；选中的笺描金边；诗句的金边 | `src/scenes/score-show.ts:207–210`、`:228–232`、`:310`；`src/scenes/table.ts:288` |
+| `game.pointer.over`、画布的 `pointermove`、`game.tween` | 桌面悬停：鼠标或手写笔停在笺或印上时，它抬高 8 单位、向外倾斜 3°，手笺栏上方一行显示它的季节、号数和工艺，或印的效果 | `src/scenes/table.ts:161–166`、`:748–755`、`:294–300`、`:308–318`；`src/scenes/desk-art.ts:124–129` |
+| `game.gestures`（`drag`、`hold`） | 把笺拖到笺上、印拖到印上即调整手序或印序；把笺拖到诗位上即放进句子；长按打开详情；小铺的印匣同样可拖 | `src/scenes/table.ts:465–494`、`:373–388`、`:221–230`；`src/scenes/print-shop.ts:238–247`；`src/rules.ts:71–85` |
+| `game.engine.captureSharedFrame`、`createSharedWebGL2Host`（`requestReadback`、`renderSharedFrameWithLayers`）、`game.browser.textureFromPixels` | 用渲染纹理缓存画好的花笺：每张笺面（原画、汉字、号数、季名、工艺色带）按键只排一次，以两倍尺寸截取，旁边再截一张不带字的底样，交给常驻的 WebGL2 图层宿主烘焙并读回；只有每一行字相对底样都确有笔画时才采用这张纹理，此后这张笺在手笺、句稿和范例里的每一处都共用它，直到工艺、语言或原画改变 | `src/scenes/desk-art.ts:147–182`；`src/scenes/desk-paper.ts:75–196`；`src/scenes/face-renderer.ts:8–47`（`:29`、`:32`、`:39`）、`:49–63`、`:65–115`（`:89`、`:92`、`:103`、`:110`） |
+| `createParticleEmitter`（`@egret/engine/particles`） | 四个发射器，各至多 100 个粒子：金箔（`fx-gold`）和火星（`fx-ember`）以加色混合上飘，朱砂（`fx-cinnabar`）和墨点（`fx-ink`）下落。在演出的 update 中推进，随演出一起释放；图片解码前以 `game.burst` 代替；减少动态效果时不发射 | `src/scenes/score-show.ts:4`、`:151–163`、`:166–176`、`:203`、`:251`、`:254`、`:279–280`、`:363`、`:373`、`:386` |
+| `renderEffect.alphaMask`、`mask` | 墨迹转场：一层四成浓度的墨铺在舞台上，以 `fx-ink` 为遮罩从中心晕开，场景在墨下切换，再收回中心（单程 0.23 秒，自动试玩 0.16 秒）；计分演出里的墨晕（先用矢量遮罩，纹理就绪后改用 `fx-ink` 透明度遮罩）、烧穿目标和揭开诗句 | `src/session.ts:23–65`；`src/scenes/score-show.ts:60–70`、`:412–424`、`:285–286`、`:341–356`、`:313–314`、`:358–361` |
+| `clipRect` | 封卷页上八张折页的小窗 | `src/scenes/screens.ts:184–185` |
+| `@egret/engine/ui/semantics` | 未使用：控件经 `game.onTap(…, {name})` 和 Wing 的按钮命名，诗位用 `wing.tag` 标注 | `src/scenes/table.ts:112`、`:140`、`:220`、`:460–464` |
+| `speechSynthesis` | 主人的台词：语音槽有录音时由 `wing.say` 播放；否则用当前语言的本地发声人，按台词音量念出台词和示句里的字；没有发声人时，示句的各张笺按号数奏出琴音 | `src/scenes/table.ts:571–578`、`:579–614` |
+| `wingPlay`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:17–66` |
 | `wing.scenes` | 六个画面，标题带 `front` | `scenes/screens.ts`、`scenes/table.ts`、`scenes/journal.ts`、`main.ts` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `data.ts`、`tuning.ts` |
 | `wing.text`、`wing.language`、`wing.settings.onChange` | 双语；按语言切换署名 | 各画面、`words.ts`、`catalog-setup.ts` |
@@ -415,4 +415,4 @@
 
 ## 制作过程
 
-《灯痕诗社》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`）。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6 和 `tabletop` 骨架，用时约 220 分钟。智能体编写了中文设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成）。每个里程碑之后，Wing 对照引擎的类型声明检查代码、运行规则测试，并在浏览器中试玩（截图在 `.wing/shots/`）；随后由同一个智能体进行了一轮独立复核。最后一步，Wing 没能把做好的游戏移到正式位置：智能体自己启动的一个本地舞台服务器一直没有关闭，在 Windows 上占住了游戏文件夹。Claude Code（Anthropic）停掉了这个进程，用做好的副本完成了挂载；Wing 随后也做了修改，此类文件锁不再导致已完成的游戏失败。之后，同一个智能体又在 Wing 工作室中做了三轮打磨，三轮的需求均由 Claude Code 撰写：按模板标准整理（内容数据化、商店页、统计事件、署名）；界面层级（设计令牌、每个画面一个主操作、手机尺寸），第一次尝试时智能体进程崩溃，于是重跑了一遍；以及根据对代码、数据、测试和文档的独立复核所做的最后一轮（难度曲线、每一席的晕墨门槛、墨迹转场、措辞、删除开发期遗留的存档迁移、表格外键检查）。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格板压缩成 JPEG（`assets/style.jpg`），并撰写了本导读和设计文档的英文版。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+《灯痕诗社》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`）。它依据一份第一方需求说明（保存在 `wing.project.json` 的 `brief` 字段），基于 Egret Engine 7.0.6 和 `tabletop` 骨架，用时约 220 分钟。智能体编写了中文设计文档（`design.zh-CN.md`，`design.md` 为其英文版）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成）。每个里程碑之后，Wing 对照引擎的类型声明检查代码、运行规则测试，并在浏览器中试玩（截图在 `.wing/shots/`）；随后由同一个智能体进行了一轮独立复核。最后一步，Wing 没能把做好的游戏移到正式位置：智能体自己启动的一个本地舞台服务器一直没有关闭，在 Windows 上占住了游戏文件夹。Claude Code（Anthropic）停掉了这个进程，用做好的副本完成了挂载；Wing 随后也做了修改，此类文件锁不再导致已完成的游戏失败。之后，同一个智能体又在 Wing 工作室中做了三轮打磨，三轮的需求均由 Claude Code 撰写：按模板标准整理（内容数据化、商店页、统计事件、署名）；界面层级（设计令牌、每个画面一个主操作、手机尺寸），第一次尝试时智能体进程崩溃，于是重跑了一遍；以及根据对代码、数据、测试和文档的独立复核所做的最后一轮（难度曲线、每一席的晕墨门槛、墨迹转场、措辞、删除开发期遗留的存档迁移、表格外键检查）。代码、设计、测试、商店页和图片均由智能体完成，图片由它绘制，音乐和音效由它合成。Claude Code 把风格板压缩成 JPEG（`assets/style.jpg`），并撰写了本导读和设计文档的英文版。发布前，Claude Code（Anthropic）又根据一轮独立复核做了修正：标题先校验存档再读取；译文在绘制前先量好尺寸，英文不再溢出花笺、印石和标题栏；弃牌、末手和专谱在同一种语言里各只用一个叫法；花笺、诗页纸和六段配乐改存为 JPEG 和 MP3，其余图片缩到约为显示尺寸的两倍，主人立绘、背景、案面和诗页纸条不再被拉伸；`assets/` 从约 18.9 MB 减到约 8.0 MB。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
