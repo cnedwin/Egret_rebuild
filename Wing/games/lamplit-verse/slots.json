@@ -37,8 +37,8 @@
       "label": "织边诗页",
       "kind": "sprite2d",
       "prompt": "织边诗页，宣纸水墨、矿物色和细金线。",
-      "url": "/games-live/lamplit-verse/assets/folio.png",
-      "file": "assets/folio.png"
+      "url": "/games-live/lamplit-verse/assets/folio.jpg",
+      "file": "assets/folio.jpg"
     },
     {
       "id": "host-reed",
@@ -142,384 +142,384 @@
       "label": "春1 · 芽",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「芽」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring1.png",
-      "file": "assets/card-spring1.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring1.jpg",
+      "file": "assets/card-spring1.jpg"
     },
     {
       "id": "card-spring2",
       "label": "春2 · 苔",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「苔」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring2.png",
-      "file": "assets/card-spring2.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring2.jpg",
+      "file": "assets/card-spring2.jpg"
     },
     {
       "id": "card-spring3",
       "label": "春3 · 汀",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「汀」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring3.png",
-      "file": "assets/card-spring3.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring3.jpg",
+      "file": "assets/card-spring3.jpg"
     },
     {
       "id": "card-spring4",
       "label": "春4 · 燕",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「燕」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring4.png",
-      "file": "assets/card-spring4.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring4.jpg",
+      "file": "assets/card-spring4.jpg"
     },
     {
       "id": "card-spring5",
       "label": "春5 · 丝",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「丝」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring5.png",
-      "file": "assets/card-spring5.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring5.jpg",
+      "file": "assets/card-spring5.jpg"
     },
     {
       "id": "card-spring6",
       "label": "春6 · 柳",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「柳」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring6.png",
-      "file": "assets/card-spring6.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring6.jpg",
+      "file": "assets/card-spring6.jpg"
     },
     {
       "id": "card-spring7",
       "label": "春7 · 茵",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「茵」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring7.png",
-      "file": "assets/card-spring7.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring7.jpg",
+      "file": "assets/card-spring7.jpg"
     },
     {
       "id": "card-spring8",
       "label": "春8 · 涧",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「涧」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring8.png",
-      "file": "assets/card-spring8.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring8.jpg",
+      "file": "assets/card-spring8.jpg"
     },
     {
       "id": "card-spring9",
       "label": "春9 · 梨",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「梨」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring9.png",
-      "file": "assets/card-spring9.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring9.jpg",
+      "file": "assets/card-spring9.jpg"
     },
     {
       "id": "card-spring10",
       "label": "春10 · 蝶",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「蝶」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring10.png",
-      "file": "assets/card-spring10.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring10.jpg",
+      "file": "assets/card-spring10.jpg"
     },
     {
       "id": "card-spring11",
       "label": "春11 · 畦",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「畦」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring11.png",
-      "file": "assets/card-spring11.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring11.jpg",
+      "file": "assets/card-spring11.jpg"
     },
     {
       "id": "card-spring12",
       "label": "春12 · 莺",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「莺」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring12.png",
-      "file": "assets/card-spring12.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring12.jpg",
+      "file": "assets/card-spring12.jpg"
     },
     {
       "id": "card-summer1",
       "label": "夏1 · 蒲",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「蒲」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer1.png",
-      "file": "assets/card-summer1.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer1.jpg",
+      "file": "assets/card-summer1.jpg"
     },
     {
       "id": "card-summer2",
       "label": "夏2 · 池",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「池」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer2.png",
-      "file": "assets/card-summer2.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer2.jpg",
+      "file": "assets/card-summer2.jpg"
     },
     {
       "id": "card-summer3",
       "label": "夏3 · 荷",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「荷」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer3.png",
-      "file": "assets/card-summer3.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer3.jpg",
+      "file": "assets/card-summer3.jpg"
     },
     {
       "id": "card-summer4",
       "label": "夏4 · 雨",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「雨」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer4.png",
-      "file": "assets/card-summer4.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer4.jpg",
+      "file": "assets/card-summer4.jpg"
     },
     {
       "id": "card-summer5",
       "label": "夏5 · 簟",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「簟」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer5.png",
-      "file": "assets/card-summer5.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer5.jpg",
+      "file": "assets/card-summer5.jpg"
     },
     {
       "id": "card-summer6",
       "label": "夏6 · 蝉",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「蝉」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer6.png",
-      "file": "assets/card-summer6.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer6.jpg",
+      "file": "assets/card-summer6.jpg"
     },
     {
       "id": "card-summer7",
       "label": "夏7 · 蓬",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「蓬」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer7.png",
-      "file": "assets/card-summer7.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer7.jpg",
+      "file": "assets/card-summer7.jpg"
     },
     {
       "id": "card-summer8",
       "label": "夏8 · 棹",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「棹」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer8.png",
-      "file": "assets/card-summer8.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer8.jpg",
+      "file": "assets/card-summer8.jpg"
     },
     {
       "id": "card-summer9",
       "label": "夏9 · 蕖",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「蕖」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer9.png",
-      "file": "assets/card-summer9.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer9.jpg",
+      "file": "assets/card-summer9.jpg"
     },
     {
       "id": "card-summer10",
       "label": "夏10 · 泉",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「泉」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer10.png",
-      "file": "assets/card-summer10.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer10.jpg",
+      "file": "assets/card-summer10.jpg"
     },
     {
       "id": "card-summer11",
       "label": "夏11 · 榭",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「榭」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer11.png",
-      "file": "assets/card-summer11.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer11.jpg",
+      "file": "assets/card-summer11.jpg"
     },
     {
       "id": "card-summer12",
       "label": "夏12 · 萤",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「萤」的意象，夏季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-summer12.png",
-      "file": "assets/card-summer12.png"
+      "url": "/games-live/lamplit-verse/assets/card-summer12.jpg",
+      "file": "assets/card-summer12.jpg"
     },
     {
       "id": "card-autumn1",
       "label": "秋1 · 芦",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「芦」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn1.png",
-      "file": "assets/card-autumn1.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn1.jpg",
+      "file": "assets/card-autumn1.jpg"
     },
     {
       "id": "card-autumn2",
       "label": "秋2 · 雁",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「雁」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn2.png",
-      "file": "assets/card-autumn2.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn2.jpg",
+      "file": "assets/card-autumn2.jpg"
     },
     {
       "id": "card-autumn3",
       "label": "秋3 · 桂",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「桂」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn3.png",
-      "file": "assets/card-autumn3.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn3.jpg",
+      "file": "assets/card-autumn3.jpg"
     },
     {
       "id": "card-autumn4",
       "label": "秋4 · 砧",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「砧」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn4.png",
-      "file": "assets/card-autumn4.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn4.jpg",
+      "file": "assets/card-autumn4.jpg"
     },
     {
       "id": "card-autumn5",
       "label": "秋5 · 露",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「露」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn5.png",
-      "file": "assets/card-autumn5.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn5.jpg",
+      "file": "assets/card-autumn5.jpg"
     },
     {
       "id": "card-autumn6",
       "label": "秋6 · 篱",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「篱」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn6.png",
-      "file": "assets/card-autumn6.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn6.jpg",
+      "file": "assets/card-autumn6.jpg"
     },
     {
       "id": "card-autumn7",
       "label": "秋7 · 橘",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「橘」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn7.png",
-      "file": "assets/card-autumn7.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn7.jpg",
+      "file": "assets/card-autumn7.jpg"
     },
     {
       "id": "card-autumn8",
       "label": "秋8 · 枫",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「枫」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn8.png",
-      "file": "assets/card-autumn8.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn8.jpg",
+      "file": "assets/card-autumn8.jpg"
     },
     {
       "id": "card-autumn9",
       "label": "秋9 · 鸿",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「鸿」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn9.png",
-      "file": "assets/card-autumn9.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn9.jpg",
+      "file": "assets/card-autumn9.jpg"
     },
     {
       "id": "card-autumn10",
       "label": "秋10 · 粟",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「粟」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn10.png",
-      "file": "assets/card-autumn10.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn10.jpg",
+      "file": "assets/card-autumn10.jpg"
     },
     {
       "id": "card-autumn11",
       "label": "秋11 · 渚",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「渚」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn11.png",
-      "file": "assets/card-autumn11.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn11.jpg",
+      "file": "assets/card-autumn11.jpg"
     },
     {
       "id": "card-autumn12",
       "label": "秋12 · 霁",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「霁」的意象，秋季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-autumn12.png",
-      "file": "assets/card-autumn12.png"
+      "url": "/games-live/lamplit-verse/assets/card-autumn12.jpg",
+      "file": "assets/card-autumn12.jpg"
     },
     {
       "id": "card-winter1",
       "label": "冬1 · 雪",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「雪」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter1.png",
-      "file": "assets/card-winter1.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter1.jpg",
+      "file": "assets/card-winter1.jpg"
     },
     {
       "id": "card-winter2",
       "label": "冬2 · 霜",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「霜」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter2.png",
-      "file": "assets/card-winter2.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter2.jpg",
+      "file": "assets/card-winter2.jpg"
     },
     {
       "id": "card-winter3",
       "label": "冬3 · 梅",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「梅」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter3.png",
-      "file": "assets/card-winter3.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter3.jpg",
+      "file": "assets/card-winter3.jpg"
     },
     {
       "id": "card-winter4",
       "label": "冬4 · 冽",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「冽」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter4.png",
-      "file": "assets/card-winter4.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter4.jpg",
+      "file": "assets/card-winter4.jpg"
     },
     {
       "id": "card-winter5",
       "label": "冬5 · 炉",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「炉」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter5.png",
-      "file": "assets/card-winter5.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter5.jpg",
+      "file": "assets/card-winter5.jpg"
     },
     {
       "id": "card-winter6",
       "label": "冬6 · 竹",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「竹」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter6.png",
-      "file": "assets/card-winter6.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter6.jpg",
+      "file": "assets/card-winter6.jpg"
     },
     {
       "id": "card-winter7",
       "label": "冬7 · 松",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「松」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter7.png",
-      "file": "assets/card-winter7.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter7.jpg",
+      "file": "assets/card-winter7.jpg"
     },
     {
       "id": "card-winter8",
       "label": "冬8 · 砚",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「砚」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter8.png",
-      "file": "assets/card-winter8.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter8.jpg",
+      "file": "assets/card-winter8.jpg"
     },
     {
       "id": "card-winter9",
       "label": "冬9 · 朔",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「朔」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter9.png",
-      "file": "assets/card-winter9.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter9.jpg",
+      "file": "assets/card-winter9.jpg"
     },
     {
       "id": "card-winter10",
       "label": "冬10 · 冰",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「冰」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter10.png",
-      "file": "assets/card-winter10.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter10.jpg",
+      "file": "assets/card-winter10.jpg"
     },
     {
       "id": "card-winter11",
       "label": "冬11 · 皎",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「皎」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter11.png",
-      "file": "assets/card-winter11.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter11.jpg",
+      "file": "assets/card-winter11.jpg"
     },
     {
       "id": "card-winter12",
       "label": "冬12 · 更",
       "kind": "sprite2d",
       "prompt": "古法花笺描绘「更」的意象，冬季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-winter12.png",
-      "file": "assets/card-winter12.png"
+      "url": "/games-live/lamplit-verse/assets/card-winter12.jpg",
+      "file": "assets/card-winter12.jpg"
     },
     {
       "id": "voice-reed-sample",
@@ -885,7 +885,7 @@
       "id": "voice-ferry-sample-en",
       "kind": "audio_voice",
       "label": "岑留白示句（英）",
-      "line": "Let reed down carry these words.",
+      "line": "Let the reed fluff carry these words.",
       "prompt": "渡口年轻女抄手，声调清亮而沉静，英语。",
       "url": null
     },
@@ -1021,7 +1021,7 @@
       "id": "voice-moon-edict",
       "kind": "audio_voice",
       "label": "乔砚迟开题",
-      "line": "今夜，惜一次洗稿。",
+      "line": "今夜纸贵，只许换一次稿。",
       "prompt": "装裱师温厚低吟，普通话。",
       "url": null
     },
@@ -1029,7 +1029,7 @@
       "id": "voice-moon-edict-en",
       "kind": "audio_voice",
       "label": "乔砚迟开题（英）",
-      "line": "Tonight, keep your one redraft in reserve.",
+      "line": "Paper is dear tonight: you may redraft only once.",
       "prompt": "装裱师温厚低吟，英语。",
       "url": null
     },
@@ -1165,57 +1165,228 @@
       "id": "theme-front",
       "kind": "audio_bgm",
       "label": "开卷 · 灯下初声",
-      "file": "assets/theme-front.wav",
-      "url": null,
+      "file": "assets/theme-front.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-front.mp3",
       "prompt": "开卷 · 灯下初声"
     },
     {
       "id": "theme-table",
       "kind": "audio_bgm",
       "label": "入席 · 竹拍疏琴",
-      "file": "assets/theme-table.wav",
-      "url": null,
+      "file": "assets/theme-table.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-table.mp3",
       "prompt": "入席 · 竹拍疏琴"
     },
     {
       "id": "theme-host",
       "kind": "audio_bgm",
       "label": "命题 · 砚边埙声",
-      "file": "assets/theme-host.wav",
-      "url": null,
+      "file": "assets/theme-host.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-host.mp3",
       "prompt": "命题 · 砚边埙声"
     },
     {
       "id": "theme-shop",
       "kind": "audio_bgm",
       "label": "小铺 · 木鱼双弦",
-      "file": "assets/theme-shop.wav",
-      "url": null,
+      "file": "assets/theme-shop.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-shop.mp3",
       "prompt": "小铺 · 木鱼双弦"
     },
     {
       "id": "theme-end",
       "kind": "audio_bgm",
       "label": "合卷 · 晨间泛音",
-      "file": "assets/theme-end.wav",
-      "url": null,
+      "file": "assets/theme-end.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-end.mp3",
       "prompt": "合卷 · 晨间泛音"
     },
     {
       "id": "theme-end-loss",
       "kind": "audio_bgm",
       "label": "搁笔 · 灯下余音",
-      "file": "assets/theme-end-loss.wav",
-      "url": null,
+      "file": "assets/theme-end-loss.mp3",
+      "url": "/games-live/lamplit-verse/assets/theme-end-loss.mp3",
       "prompt": "搁笔 · 灯下余音"
+    },
+    {
+      "id": "sfx-open",
+      "label": "启卷",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-open"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-ui",
+      "label": "木签轻叩",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-ui"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-pick",
+      "label": "选笺",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-pick"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-lift",
+      "label": "拾笺",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-lift"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-place",
+      "label": "落笺",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-place"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-deal",
+      "label": "发笺",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-deal"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-discard",
+      "label": "换稿",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-discard"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-submit",
+      "label": "交稿",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-submit"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-glyph",
+      "label": "亮字",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-glyph"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-seal",
+      "label": "落印",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-seal"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-bloom",
+      "label": "晕墨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-bloom"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-burn",
+      "label": "烧纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-burn"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-fee",
+      "label": "入账",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-fee"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-buy",
+      "label": "购印",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-buy"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-edit",
+      "label": "装池",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-edit"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-read",
+      "label": "翻谱",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-read"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-no",
+      "label": "受限",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-no"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-win",
+      "label": "收稿",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-win"
+      ],
+      "url": null
+    },
+    {
+      "id": "sfx-loss",
+      "label": "搁笔",
+      "kind": "audio_sfx",
+      "sounds": [
+        "sfx-loss"
+      ],
+      "url": null
     },
     {
       "id": "card",
       "label": "花笺通用原画",
       "kind": "sprite2d",
       "prompt": "四季花笺的通用原画。古法花笺描绘「芽」的意象，春季设色，金线与手绘纸纹，中部留出写字位置。",
-      "url": "/games-live/lamplit-verse/assets/card-spring1.png",
-      "file": "assets/card-spring1.png"
+      "url": "/games-live/lamplit-verse/assets/card-spring1.jpg",
+      "file": "assets/card-spring1.jpg"
     },
     {
       "id": "seal",
