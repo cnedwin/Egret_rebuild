@@ -121,7 +121,7 @@ tests/webgpu-submission-preparation.test.mjs 与 tests/webgpu-submission-precede
 
 仅 `tests/rendering/shared-retention-private.test.mjs` 可直接导入构建后的私有辅助模块 `packages/engine/dist/web/webgpu/webgpuRetentionPool.js`。这些明确标注的元数据 UNIT 用例使用不执行原生操作的自有资源端口，验证统一字节与数量上限、精确兼容性、归还预留顺序、真实租约和终止后的清理归属。它们不调用原生 GPU 方法，不增加产品导出或加载拦截，也不证明物理分配或浏览器验收。普通公开行为测试与示例继续使用公开 SDK 入口。
 
-可选的共享原生采集器在普通场景中仅使用构建后的公开 SDK 入口。其十一项指定反例只可在采集器私有服务副本中改动一个已记录引擎产物，不得修改产品文件或数值参考。必须匹配已评审的唯一源码锚点及修改前后完整原始字节身份，执行新的健康基线、指定数值失败和健康恢复，并保留 RGBA、背景截图与清理记录。当前入口为 `tools/browser-verify.mjs --suite shared-webgpu`，参阅[共享契约](knowledge-base/Cns/docs/shared-render-profile-contract.md)。这些反例不增加公开的私有辅助模块访问或通用加载权限。
+可选的共享原生采集器在普通场景中仅使用构建后的公开 SDK 入口。其十一项指定反例只可在采集器私有服务副本中改动一个已记录引擎产物，不得修改产品文件或数值参考。必须匹配已评审的唯一源码锚点及修改前后完整原始字节身份，执行新的健康基线、指定数值失败和健康恢复，并保留 RGBA、背景截图与清理记录。当前入口为 `tools/browser-verify.mjs --suite shared-webgpu`，参阅[共享契约](knowledge-base/Cns/docs/shared-render-profile-contract.md)。其四个 G 组用例通过公开 World3D 入口 `@egret/engine/world3d` 与 `@egret/engine/webgpu/world3d` 绘制，只有这些用例加载它们；采集器映射它们带入的公开入口，并只允许 `#egret-pointer-input` 与 `#egret-keyboard-input` 在其实际导入模块中使用。这些反例不增加公开的私有辅助模块访问或通用加载权限。
 
 ## M1.4 共享保留账本单元验证
 
@@ -148,7 +148,7 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 <!-- M14-NATIVE-PUBLIC-BEGIN -->
 ## M1.4 有限公开原生采集器
 
-可选的 `tools/verify-shared-webgl2.mjs` 采集器，其普通夹具只使用构建后的公开 SDK 入口。保持不变的三十例标量参考矩阵与十一个指定反例共使用 63 个全新 context。每个反例先验证唯一源码锚点、原始／变更原始字节身份及不变的字面量 import 图，再只修改采集器私有服务副本中的一个已记录引擎产物；要求全新健康基线、指定数值失败与健康还原。保留原有共享 WebGPU 用例目录、反例和标量参考，以及原始 RGBA、黑白背景截图与清理记录。该工具不增加产品导出、公开夹具的私有 helper 导入、原生拦截或通用 loader 权限。像素验收、原生恢复／深度／状态检查、计时及交付分别记录。
+可选的 `tools/verify-shared-webgl2.mjs` 采集器，其普通夹具只使用构建后的公开 SDK 入口。保持不变的三十例标量参考矩阵与十一个指定反例共使用 63 个全新 context。每个反例先验证唯一源码锚点、原始／变更原始字节身份及不变的字面量 import 图，再只修改采集器私有服务副本中的一个已记录引擎产物；要求全新健康基线、指定数值失败与健康还原。保留原有共享 WebGPU 用例目录、反例和标量参考，以及原始 RGBA、黑白背景截图与清理记录。该目录的 G 组用例现在描述 World3D WebGPU 场景，而本采集器仍导入已移除的 scene3d 入口，因此在其 G 组用例移植之前无法运行。该工具不增加产品导出、公开夹具的私有 helper 导入、原生拦截或通用 loader 权限。像素验收、原生恢复／深度／状态检查、计时及交付分别记录。
 
 单独的 `tools/verify-shared-webgl2-lifetime.mjs` 夹具使用真实公开 SDK 值与自有 canvas，设置固定脏状态并调用真实 `WEBGL_lose_context` 扩展。四 context／六读回／24 点／96 通道计划覆盖即时提交、固定深度／状态、一次恢复／重放及一次先关闭后恢复竞争。不增加私有产品导入、拦截或合成失效证明。保留精确零容差端点与清理观察；M1.5 持续恢复及计时分别验收。
 <!-- M14-NATIVE-PUBLIC-END -->
@@ -179,7 +179,7 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 <!-- M15-NATIVE-RECOVERY-POLICY-BEGIN -->
 ## 资源恢复原生观察边界
 
-可选的固定 `tools/verify-resource-recovery.mjs` 采集器在隔离的前台浏览器 context 中使用真实已构建公开 SDK 入口。七个用例覆盖两个持续资源／恢复场景、手动借用设备恢复，以及四个真实失效／关闭或恢复／关闭竞争。保留既定计划、独立参考像素、原始读回与截图字节、源码身份、实际原生完成与清理证据。不支持的能力和未解决的观察保持未执行或不完整。逻辑计数、原生调用已发出、像素匹配、计时与物理内存分别取证。
+可选的固定 `tools/verify-resource-recovery.mjs` 采集器在隔离的前台浏览器 context 中使用真实已构建公开 SDK 入口。七个用例覆盖两个持续资源／恢复场景、手动借用设备恢复，以及四个真实失效／关闭或恢复／关闭竞争。保留既定计划、独立参考像素、原始读回与截图字节、源码身份、实际原生完成与清理证据。不支持的能力和未解决的观察保持未执行或不完整。逻辑计数、原生调用已发出、像素匹配、计时与物理内存分别取证。用例使用 `createSharedWebGL2Host` 与 `createSharedWebGPUHost`，并采用目录的 32 MiB READY 上限；B1 三角形已随 scene3d 移除，World3D 不属于本套件。
 
 仅 `tools/shared-rendering/resource-recovery-observations.mjs` 可在这些隔离 context 内、Host 捕获原生方法之前安装以下有限观察：
 

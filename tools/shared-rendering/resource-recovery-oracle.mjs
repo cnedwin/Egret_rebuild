@@ -22,7 +22,7 @@ export function screenshotRGBA(input){
 }
 function references(catalog,row){
   assert.ok(row.kind==='scene'||row.kind==='pressure');
-  if(row.kind==='pressure'){assert.ok(Array.isArray(row.pageIds)&&row.pageIds.length<=16);const allowed=new Map(catalog.pressure.map(value=>[value.id,value.rgba]));const points=row.pageIds.map((id,index)=>{assert.ok(allowed.has(id));return {id,x:(index%8)*32+16,y:Math.floor(index/8)*32+16,rgba:allowed.get(id),tolerance:1};});points.push({id:'b1',x:136,y:152,rgba:[255,0,255,255]},{id:'clear',x:248,y:248,rgba:[0,0,0,255]});return points;}
+  if(row.kind==='pressure'){assert.ok(Array.isArray(row.pageIds)&&row.pageIds.length<=16);const allowed=new Map(catalog.pressure.map(value=>[value.id,value.rgba]));const points=row.pageIds.map((id,index)=>{assert.ok(allowed.has(id));return {id,x:(index%8)*32+16,y:Math.floor(index/8)*32+16,rgba:allowed.get(id),tolerance:1};});points.push({id:'clear',x:248,y:248,rgba:[0,0,0,255]});return points;}
   assert.ok(row.state.variant==='a'||row.state.variant==='b');assert.ok(row.state.atlas===0||row.state.atlas===1);assert.equal(typeof row.state.interaction,'boolean');
   const variables={resource0:row.state.variant==='a'?[255,0,0,255]:[0,0,255,255],resource1:row.state.variant==='a'?[0,255,0,255]:[255,255,0,255],atlas:row.state.atlas===0?[255,0,0,255]:[0,255,0,255],interaction:row.state.interaction?[0,255,0,255]:[255,0,0,255]};
   return catalog.references.base.map(point=>({...point,rgba:point.rgba??variables[point.key]}));

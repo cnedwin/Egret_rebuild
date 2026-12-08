@@ -48,7 +48,7 @@ M1.5 将确定性资源清单、依赖加载、分阶段替换和设备重建连
 
 Idle 等待快照捕获已准入工作和调用时状态。包含受丢失影响工作的快照在清理后拒绝；健康空快照不被后来丢失追溯失效。启用恢复时，后续健康代次快照可在保留历史失败的同时成功。
 
-可选共享 Host 提供 `getSessionStatus()`、`whenReady()` 和 `stageSharedFrame(frame, options?)`；场景 Host 另提供 `stageSceneSharedFrame(scene, overlay, options?)`。只有共享 WebGPU 提供 `recover(device?)`。会话状态快照被冻结，包含状态、代次、尝试次数、历史首次失败及当前代次失败。既有 WebGPU 状态将 ready 映射为 active、lost 映射为 failed、restoring 映射为 starting，原状态联合类型保持不变。只有共享 WebGPU 回读增加 generation 字段。六个公共会话/上传类型仅通过可选后端入口导出为编译期类型。
+可选共享 Host 提供 `getSessionStatus()`、`whenReady()` 和 `stageSharedFrame(frame, options?)`。场景 Host 及其 `stageSceneSharedFrame(scene, overlay, options?)` 已随 scene3d 移除。只有共享 WebGPU 提供 `recover(device?)`。会话状态快照被冻结，包含状态、代次、尝试次数、历史首次失败及当前代次失败。既有 WebGPU 状态将 ready 映射为 active、lost 映射为 failed、restoring 映射为 starting，原状态联合类型保持不变。只有共享 WebGPU 回读增加 generation 字段。六个公共会话/上传类型仅通过可选后端入口导出为编译期类型。
 
 每轮 WebGPU 丢失最多允许三次实际恢复尝试，其中包括一次自动尝试。失败已安全结算后，须由后续显式调用重试，不进行自动循环重试。初始启动的尝试编号为零。调用方设备验证失败不改变尝试计数或就绪屏障。成功捕获新原生代次即推进 token，即使后续重建失败也不回退；只有真正就绪后再次发生真实丢失，才重置该轮尝试额度。次数耗尽、期限届满或清理状态不确定均进入终止失败。公开超时不证明设备获取或原生工作已经结束。
 
@@ -74,7 +74,7 @@ lost/restoring 期间，`start()` 拒绝且不发起获取；`whenReady()` 观�
 
 上传就绪证明该代次原生上传/验证完成。CPU commit、绘制提交、原生完成和参考正确回读是独立事件。Submit 仅可用一次，将同一持有者转交而不重复上传；过期 ticket 必须拒绝。固定 10 s 准入到提交期限包含就绪后持有时间。Idle 快照包含已准入但尚未提交的 stage，直到转交或拒绝已结算。
 
-启用回读时，stage 在尚无请求时就预留完整的潜在回读预算，直到 submit 才选择请求；较早的普通渲染可以绑定自身符合条件的请求。GPU 计入带行填充的暂存及最终输出，GL 计入像素打包存储及输出。场景 stage 使用场景与 overlay 的最终尺寸。Staging 不得改变可见 canvas 尺寸或配置，不得获取其当前纹理、绘制、resolve 或回读。它只准备离屏资源，保留此前健康的画面；真实设备丢失仍可能使该画面失效。
+启用回读时，stage 在尚无请求时就预留完整的潜在回读预算，直到 submit 才选择请求；较早的普通渲染可以绑定自身符合条件的请求。GPU 计入带行填充的暂存及最终输出，GL 计入像素打包存储及输出。Staging 不得改变可见 canvas 尺寸或配置，不得获取其当前纹理、绘制、resolve 或回读。它只准备离屏资源，保留此前健康的画面；真实设备丢失仍可能使该画面失效。
 
 上传句柄提供只读 `ready` promise、`submit()` 和 `dispose()`。Submit/dispose 必须由精确的原返回句柄调用；脱离接收者调用和复制句柄在访问 Host 状态前拒绝。Submit 返回冻结的 generation/frameId/serial 元数据和原生 `completed` promise。像素回读与最终资源退役各自保留观察结果。后续回读失败不能改写已成功的原生完成 promise。Submit 已接受后的 dispose 不取消已转交工作。
 
@@ -90,7 +90,7 @@ Stage 选项接受既有取消信号。信号及监听方法只捕获一次；�
 
 | 行 | 必需有限验收 |
 | --- | --- |
-| 集成场景 | 同一真实 Engine/Stage/Scope 场景组合文字、图集动画、透明顺序、裁剪、交互、双资源替换与现有有界 mesh/B1。固定参考分开文字布局和允许的抗锯齿差异。恢复保留时钟/场景/动画位置；后续显式 tick 证明继续运行。 |
+| 集成场景 | 同一真实 Engine/Stage/Scope 场景组合文字、图集动画、透明顺序、裁剪、交互、双资源替换与现有有界二维 mesh。B1 三角形已随 scene3d 离开该场景，见[本门禁中的三维](#本门禁中的三维)。固定参考分开文字布局和允许的抗锯齿差异。恢复保留时钟/场景/动画位置；后续显式 tick 证明继续运行。 |
 | 资源/取消 | 每个可执行后端 100 个有序循环，重复成功替换、fetch 前取消、解码中取消、staging 中取消、替换冲突。核验旧/新像素与完整持有结算。 |
 | 真实 WebGL2 | 十次真实 `WEBGL_lose_context` 丢失/恢复：五次保留源 ≤ 2 s，五次整形网络重新加载 ≤ 5 s。 |
 | 自有自动 WebGPU | 十次真实原生设备丢失/重新获取，五次保留源 ≤ 2 s、五次整形重新加载 ≤ 5 s。恰好一次初始获取加十次成功自动获取；不得手动恢复、提供设备或重启 Engine。 |
@@ -118,6 +118,18 @@ node tools/browser-verify.mjs --suite resource-recovery --playwright <absolute-i
 
 采集器仅提供已评审的本地模块和素材，使用项目自制 PNG，并记录离线资源清单构建器的来源。实际网络按 10 Mbit/s、80 ms 整形，保留原始像素回读和显示截图，检查原资源所有者的清理结果。浏览器产物保存在外部输出目录。请同时查看包装入口的 `result.json`、`artifacts/report.json` 及索引列出的原始文件。七项案例、输入稳定性、数值基准、资源计数和清理必须全部通过；缺少原生能力或存在未完成项时，验收继续保持开放。合成完成记录测试只验证回执校验逻辑，不能代替本浏览器运行或独立的 M1.2 性能验收。
 
+### 本门禁中的三维
+
+在 scene3d 移除之前，集成场景在共享 Host 自己的帧内绘制一个有界 B1 三角形，位于 `b1` 参考点 (136, 152)，每次 stage、丢失和重放都包含它。共享 Host 已不再绘制三维；引擎的三维渲染器 World3D 也无法画进它们的目标：World3D 使用自己的 canvas 和设备，恢复方式也不同（WebGL2 渲染器在 context 恢复后重建，WebGPU 渲染器报告丢失后由新渲染器替换）。因此该三角形及 `b1` 点已移除，七个用例改用 `@egret/engine/webgl2` 与 `@egret/engine/webgpu` 入口中的 `createSharedWebGL2Host` 和 `createSharedWebGPUHost`。World3D 核心及其两个后端入口带有 Play，还会增加约 190 个模块和约 720 KB gzip JavaScript，使应用超过本门禁固定的 1 MiB 预算和 256 模块输入上限。World3D 绘制由[共享 WebGPU 门禁](shared-render-profile-contract.md#可复现的有限原生矩阵)的 G 组用例检查。
+
+两个 Host 未指定时现在保留 128 MiB 的 READY 页。夹具从目录冻结的 32 MiB READY 策略传入 `maxReadyPageBytes`，因此 40 个 1 MiB 压力页仍必须被淘汰并重新上传。
+
+### 2026-12-08 的运行
+
+2026-12-08，该门禁在 Windows、Edge 158.0.4370.61、Node 26.7.0 和 Playwright 1.64.0 上运行，覆盖修复提交，以及该提交与当时 Wing 修复合并后的构建，两次均未通过。C01 在 5 s 冷启动目标处停止，分别为 6,431 与 6,277 ms；第一次构建中 C04 和 C05 也未达到该目标，分别为 5,469 与 5,425 ms。其余用例全部完成，资源记账也完成。
+
+原因在于共享 WebGL2 Host 在全新浏览器中的启动。在全新 Edge 实例中单独测量：默认多页合批时程序准备需 1.9–2.1 s，单页合批时约 0.5 s，浏览器编译过这些程序后约 0.02 s。WebGPU 用例在 4.8–5.0 s 内完成首次经验证的交互。程序缓存已预热时，单独运行的 C01 和 C04 均完成：C01 运行了 100 个周期、10 次丢失（每次 724–825 ms），并在前台持续 30 分钟。这些运行不算门禁通过，门禁保留其目标。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json)保留了相关回执。
+
 ### 隔离选择浏览器
 
 现有包装入口使用已安装的 `msedge` 通道。直接采集入口也可通过 `--executable` 选择隔离安装的 Chromium 兼容浏览器，该选项与 `--channel msedge` 互斥：
@@ -140,7 +152,7 @@ node tools/verify-resource-recovery.mjs --playwright <absolute-installed-playwri
 
 字节来源、固定 PNG provider 与共享渲染器的资源诊断已经实现，用于 M1.5 压力验证。它通过可选浏览器与共享渲染入口，呈现既有所有者的逻辑计量，不新增分配权限、调度器、资源所有者或重置操作。固定 C7 执行已提供验证记录中的实际压力与恢复证据；正式计时及整包验收仍为 OPEN。
 
-ManifestByteSource.getStatus() 返回 ManifestByteSourceStatus。固定清单 PNG 装配返回带有 getStatus(): ManifestTextureProviderStatus 的 ManifestTextureProvider 子类型；普通 BrowserTextureProvider 保持原有接口。两个共享后端及其场景变体通过 getSharedStatus() 暴露 resources: SharedHostResourceStatus。既有 getStatus() 字段及 WebGL2 retention 投影保持原有含义。来源与 provider 的状态方法要求真实接收者。
+ManifestByteSource.getStatus() 返回 ManifestByteSourceStatus。固定清单 PNG 装配返回带有 getStatus(): ManifestTextureProviderStatus 的 ManifestTextureProvider 子类型；普通 BrowserTextureProvider 保持原有接口。两个共享后端通过 getSharedStatus() 暴露 resources: SharedHostResourceStatus。既有 getStatus() 字段及 WebGL2 retention 投影保持原有含义。来源与 provider 的状态方法要求真实接收者。
 
 每次返回新的深度冻结普通数据快照，包含 current、highWater 和布尔值 saturated；Host 另外包含 totals。计数分组只包含安全非负整数，不暴露原生对象、资源身份、Promise 或时间戳。读取不执行原生调用、调度推进、淘汰、回调或清理，关闭后仍可读取。高水位在实际所有权变化时更新，包括同步分配，而非仅在读取时更新。每个字段分别表示自身的生命周期最大值；不同字段或代次的最大值不能相加作为同时内存峰值。发生饱和的累计值不能用于精确数量验收。
 
@@ -148,7 +160,7 @@ ManifestByteSource.getStatus() 返回 ManifestByteSourceStatus。固定清单 PN
 | --- | --- |
 | 字节来源 | jobs、queuedNetwork、queuedDecode、retryWaiting、activeNetwork、activeDecode、encodedCreditBytes、ownedEncodedBytes、borrowedChunkBytes、quarantinedJobs。编码额度为已接纳产物长度的两倍；自有字节统计实际输出缓冲区，借用分块长度描述复制时已校验的视图。额度和分块长度均不衡量传输内部缓冲。 |
 | 清单 PNG provider | jobs、encodedCreditBytes、ownedEncodedBytes、blobLogicalBytes、activeDecodes、bitmapLogicalBytes、rasterLogicalBytes、readbackCpuBytes、materializedCpuBytes、quarantinedJobs、unknownNativeObjects。复制缓冲区、Blob 载荷、原生解码／光栅义务与发布前图像数据分别计量。原生尺寸表示逻辑 RGBA 大小，不代表物理分配。 |
-| Host pending | frames、uploadCreditBytes、pageCreditBytes、readbackCreditBytes、geometryCreditBytes、colorCreditBytes、sceneCreditBytes、uniformCreditBytes、depthCreditBytes。投影既有记录与准入额度；READY 页的引用也可能出现在 pending 额度中，不得计为另一份分配。 |
+| Host pending | frames、uploadCreditBytes、pageCreditBytes、readbackCreditBytes、geometryCreditBytes、colorCreditBytes。scene、uniform 与 depth 额度已随场景 Host 移除。投影既有记录与准入额度；READY 页的引用也可能出现在 pending 额度中，不得计为另一份分配。 |
 | Host cpu | canonicalBytes、scratchBytes、temporaryBytes。临时字节为同一时刻自有规范化缓冲区和实际源复制缓冲区之和。同步重叠在分配与释放时记录，包含异常退出；静态准入上限不等于实测峰值。 |
 | Host images | readyBytes、readyEntries、pinnedReadyBytes、pinnedReadyEntries、allocatedLogicalBytes、reservedCreditBytes。被固定的 READY 是 READY 的子集；实际分配与尚未实体化的预留额度分别报告。 |
 | Host reusable | idleBytes、idleEntries、leasedBytes、leasedEntries、reservedBytes、reservedEntries、detachedBytes、detachedEntries、unknownBytes、unknownEntries。idle、leased、detached 与 unknown 描述原有账本的分配状态。reserved 是与 leased 分配重叠的归还额度，计算已分配字节时不再重复累加。保留策略将 idle 与 reserved 的字节合计限制为 32 MiB。 |

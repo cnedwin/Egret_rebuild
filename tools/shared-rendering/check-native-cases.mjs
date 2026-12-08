@@ -13,11 +13,11 @@ const caseSchedule=['A00-endpoints','A01-alpha-flat','A02-alpha-opaque','B00-bla
   'D00-domain-choice','D01-address-seams','D02-nearest-floor','E00-region-interpolation',
   'E01-page-seam-interpolation','E02-nine-slice-seams','E03-nine-slice-zero-center','E04-clip-coverage',
   'F00-blends-transparent','F01-blends-opaque','F02-order-and-factor','F03-mixed-opaque',
-  'G00-linear-b1-ui0','G01-linear-b1-ui1','G02-linear-b1-ui2','G03-linear-b1-ui3',
+  'G00-world3d-layers0','G01-world3d-layers1','G02-world3d-layers2','G03-world3d-layers3',
   'H00-size-pair','H01-size-pair','H02-size-pair'];
 const negativeSchedule=['N01-encoded-average','N02-missing-source-decode','N03-missing-dark',
   'N04-double-pma','N05-no-trim-coverage','N06-page-clamp-for-region','N07-css-multiply',
-  'N08-skip-transparent-resolve','N09-b1-decode-after-interpolation','N10-rgba-bgra-swap','N11-painter-reorder'];
+  'N08-skip-transparent-resolve','N09-world3d-flat-vertex-color','N10-rgba-bgra-swap','N11-painter-reorder'];
 assert.deepEqual(catalog.cases.map(row=>row.id),caseSchedule,'fixed case schedule');
 assert.deepEqual(catalog.negatives.map(row=>row.id),negativeSchedule,'fixed negative schedule');
 const oracleBytes=fs.readFileSync(new URL('./oracle.mjs',import.meta.url));
@@ -84,29 +84,40 @@ function shadeDraw(draw,point){
     materialLight:m.light,materialDark:m.dark,opacity:draw.opacity*(draw.parentOpacity??1)});
   return {source,blend:m.blend,q,sample,regionId:region.id};
 }
-function sceneLayers(def,point){
-  if(!def.scene)return [];
-  const projection=def.scene.projection;assert.equal(projection.kind,'orthographic');
-  let depth=0,layer=null;
-  for(const draw of def.scene.draws){
-    assert.deepEqual(draw.modelView,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-    const g=draw.geometry,screen=[],zs=[];
-    for(let i=0;i<g.positions.length;i+=3){
-      screen.push((g.positions[i]-projection.left)/(projection.right-projection.left)*def.width,
-        (projection.top-g.positions[i+1])/(projection.top-projection.bottom)*def.height);
-      zs.push((projection.far+g.positions[i+2])/(projection.far-projection.near));
+// G cases: a World3D scene, an orthographic camera looking down -Z, two vertex-colored meshes and screen layers.
+// World3D colors are linear; each case keeps the authored sRGB colors so the relation can be checked here.
+function world3dLayers(def,point){
+  if(!def.world3d)return [];
+  const w=def.world3d,c=w.camera;assert.equal(c.kind,'orthographic');assert.equal(c.aspect,1);
+  const half=c.height/2;let depth=Infinity,layer=null;
+  for(const mesh of [...w.meshes].sort((a,b)=>a.renderOrder-b.renderOrder)){
+    close(mesh.linearColors,mesh.authoredSrgbColors.map(value=>Math.fround(O.decodeSrgb(value))),def.id+'/'+mesh.id+' linear colors');
+    const screen=[],zs=[];
+    for(let i=0;i<mesh.positions.length;i+=3){
+      screen.push((mesh.positions[i]+half)/(2*half)*def.width,(half-mesh.positions[i+1])/(2*half)*def.height);
+      zs.push((-mesh.positions[i+2]-c.near)/(c.far-c.near));
     }
-    const hit=findTriangle({positions:screen,indices:g.indices},point);if(!hit)continue;
-    const z=hit.ids.reduce((sum,index,j)=>sum+hit.w[j]*zs[index],0);if(z<=depth)continue;
+    const hit=findTriangle({positions:screen,indices:mesh.indices},point);if(!hit)continue;
+    const z=hit.ids.reduce((sum,index,j)=>sum+hit.w[j]*zs[index],0);assert.ok(z>0&&z<1,def.id+' depth inside the view');
+    // less-equal depth test against a cleared depth of one; later meshes in render order lose ties.
+    if(z>depth)continue;
     depth=z;
-    layer={source:[...[0,1,2].map(k=>hit.ids.reduce((sum,index,j)=>sum+hit.w[j]*Math.fround(O.decodeSrgb(g.colors[3*index+k])),0)),1],blend:'normal'};
+    layer={source:[...[0,1,2].map(k=>hit.ids.reduce((sum,index,j)=>sum+hit.w[j]*mesh.linearColors[3*index+k],0)),1],blend:'normal'};
   }
-  return layer?[layer]:[];
+  const layers=layer?[layer]:[];
+  for(const screenLayer of [...w.layers].sort((a,b)=>a.renderOrder-b.renderOrder)){
+    const page=catalog.pages.find(row=>row.id===screenLayer.sourcePageId);
+    assert.deepEqual(screenLayer.rgba,page.pattern.bytes,def.id+'/'+screenLayer.id+' layer texel');
+    // A straight sRGB texel, decoded by the texture, times its alpha and the layer opacity, blended source-over.
+    const a=Math.fround(screenLayer.opacity)*screenLayer.rgba[3]/255;
+    layers.push({source:[...screenLayer.rgba.slice(0,3).map(code=>O.decodeSrgb(code/255)*a),a],blend:'normal'});
+  }
+  return layers;
 }
 const allModels=new Map();let totalPoints=0,channels=0,bleed=0,color=0,coverage=0;
 for(const def of catalog.cases){
   for(const point of def.points){
-    const p=[point.x+.5,point.y+.5],layers=sceneLayers(def,p);
+    const p=[point.x+.5,point.y+.5],layers=world3dLayers(def,p);
     for(const draw of def.draws){const layer=shadeDraw(draw,p);if(layer)layers.push(layer);}
     assert.equal(layers.length,point.maxEffectiveWrites,def.id+'/'+point.id+' effective writes');
     assert.equal(layers.length,point.reference.layers.length);
@@ -135,8 +146,9 @@ for(const negative of catalog.negatives){
     case 'N07':wrong=rendered([{source:[1,1,1,1]},{source:[1,1,1,1]}]);break;
     case 'N08':wrong=result.target;break;
     case 'N09':{
-      const g=def.scene.draws[0].geometry,hit=findTriangle({positions:[0,0,256,0,0,256],indices:g.indices},[point.x+.5,point.y+.5]);
-      wrong=rendered([{source:[...[0,1,2].map(k=>O.decodeSrgb(hit.ids.reduce((sum,index,j)=>sum+g.colors[3*index+k]*hit.w[j],0))),1]}]);break;
+      // Flat interpolation: the first vertex of the covering triangle colors every fragment.
+      const mesh=def.world3d.meshes[0],first=mesh.indices[0];
+      wrong=rendered([{source:[...mesh.linearColors.slice(3*first,3*first+3),1]},...layers.slice(1)]);break;
     }
     case 'N10':wrong=[result.rgba[2],result.rgba[1],result.rgba[0],result.rgba[3]];break;
     case 'N11':wrong=rendered([layers[0],layers[2],layers[1]]);break;
@@ -155,4 +167,4 @@ assert.deepEqual(catalog.counts,{cases:caseSchedule.length,namedPoints:totalPoin
   }]))},'declared schedule counts');
 console.log(JSON.stringify({status:'SOURCE_AND_REFERENCE_REVIEW_PASS',input:{bytes:input.length,sha256:hash(input)},
   cases:catalog.cases.length,totalPoints,channels,bleed,color,coverage,negatives:catalog.negatives.length,
-  boundary:'Scalar oracle reused; scene coverage, interpolation, draw selection, page inverse rotation and input-to-reference relation independently reconstructed. No SDK/native execution.'},null,2));
+  boundary:'Scalar oracle reused; World3D mesh coverage, depth, interpolation and screen layers, draw selection, page inverse rotation and input-to-reference relation independently reconstructed. No SDK/native execution.'},null,2));

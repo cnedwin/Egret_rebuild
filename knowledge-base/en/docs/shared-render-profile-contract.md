@@ -256,10 +256,24 @@ The fixed inputs and literal target bytes are in `tools/shared-rendering/native-
 | D | 3 | 46 | Region/page domains, address seams and nearest floor |
 | E | 5 | 34 | Interpolated UVs, nine-slice seams and clip coverage |
 | F | 4 | 31 | Blend modes, mixed order and alpha policies |
-| G | 4 | 12 | Linear B1 with zero to three UI writes and nested clips |
+| G | 4 | 12 | World3D: a vertex-coloured mesh, a hidden mesh behind it and zero to three screen layers |
 | H | 3 | 48 | Legal POT/NPOT page-size pairs without neighboring bleed |
 
 The 321 points comprise 299 color points and 22 coverage-only points, with 1,236 assigned channel comparisons and 104 additional bleed checks. Eleven wrong-model witnesses have fixed scalar margins. Each actual native mutation still requires a healthy run, one recorded product-emission change, its assigned numeric failure and a restored healthy run. A missing capability, startup error or timeout never supplies that numeric failure.
+
+### The G cases on World3D
+
+The G cases were written for the linear B1 path, which the shared Hosts no longer have. They now draw through World3D, the engine's retained 3D renderer, using the public `@egret/engine/world3d` and `@egret/engine/webgpu/world3d` entries, which only these cases load. Each case lends its device to `createWebGPURenderer3D` and renders into a 256 × 256 `RenderTarget3D`, an `rgba8unorm-srgb` target read back with `readRenderTargetPixels`:
+
+- An orthographic camera looks at an unlit, double-sided, vertex-coloured triangle covering the same pixels as before. World3D colours are linear, so the case gives the linear values of the authored sRGB colours, and the check verifies that relation.
+- A white triangle behind it is drawn after it by render order, and the depth test must reject it. The receipt requires both meshes to be drawn and none culled.
+- Zero to three screen layers (`createScreenLayer3D`) cover the scene: one-texel textures of the former UI pages at opacity 0.5, blended in linear light, with the target quantized after every write.
+
+The references come from the same scalar oracle: the interpolated linear vertex colour, then each layer, with sRGB target quantization. The nested clips of the former G03 are gone, because a screen layer covers the whole target and has no clip; 2D clip coverage stays in E04. Control N09 now declares the vertex-colour varying of the emitted World3D WGSL flat (`@interpolate(flat, first)`), so every fragment takes the first vertex's colour and the red channel of G00 point p0 must fail. The scene is also drawn to the canvas for the screenshots, which are not compared.
+
+The collector maps the World3D entries and the public entries the WebGPU one brings with Play (UI, text, paragraph, bitmap fonts, kit, audio, hover and gamepad input). It admits the two input aliases only at their importers and bounds the closure at 512 modules. The other ten controls changed only their anchors, where the emitted source moved, and keep their wrong models.
+
+On 2026-12-08 the gate passed on Windows with Edge 158.0.4370.61, Node 26.7.0 and Playwright 1.64.0 on an NVIDIA RTX 5090 Laptop GPU, on the repair commit and on that commit merged with the then-current Wing fixes; a comparison run with Playwright 1.62.1 also passed. All 63 runs completed, and each control read exactly the value its wrong model predicts on its assigned point. The [record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/browser-gates-world3d-20261208.json) keeps the identities and values.
 
 The opt-in collector is `node tools/verify-shared-webgpu.mjs --playwright <absolute-installed-package> --channel msedge --output <fresh-absolute-private-directory>`. It uses Node 26.7.0 or newer within 26.x and Playwright 1.62.1 or newer within 1.x, and records the versions that ran. It uses default Edge without additional flags, a 256×256 backing surface and explicit rendering pixel ratio 1. Actual browser DPR, adapter, device limits, source/emitted inputs, readback and cleanup are recorded. A known fallback adapter is outside this hardware-quality run. Complete RGBA and black/white background screenshots are retained before cleanup. These screenshots do not qualify physical display appearance or ICC behavior.
 

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/browser-gates-world3d.json",
+      "originRole": "First-party changelog entry for the repaired shared WebGPU and resource recovery browser gates, with the 3D cases on World3D; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/browser-gates-world3d-20261208.json",
+      "originRole": "First-party sanitized projection of actual Edge receipts of the shared WebGPU and resource recovery gates, with retained failures and source identities; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
