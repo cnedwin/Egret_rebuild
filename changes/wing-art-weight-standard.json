@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Egret Wing holds a game's download to what a player needs, and keeps its concept art in the project",
+    "body": "The size of a game's pictures, and so the time they take over a network, is now part of Wing's standard. Readiness has an item for what a player downloads: an opaque picture over 300 KB kept as a PNG, a picture far larger than the stage, more than 32 MB of pictures, or a game that loads its style picture fails it, and pictures over 1 MB or 16 MB together are advised against. When a build finishes and after an edit, Wing stores each opaque picture over 300 KB as a JPEG of the same size and every other PNG again without loss, renaming its file wherever the game names it, and puts everything back if the game's tests then fail. The style picture and sheets drawn to work from stay in the project at full size, and the WeChat and Douyin packages leave them out, with every file the game does not use. The agent is told to draw pictures about as large as they are shown."
+  },
+  "zh": {
+    "title": "Egret Wing 控制游戏的下载体积，设定图只留在项目里",
+    "body": "游戏图片的体积，以及它们在网络上加载所需的时间，现在是 Wing 标准的一部分。上线准备新增「下载体积」一项。超过 300 KB 的不透明图片仍是 PNG、图片远大于舞台、图片合计超过 32 MB、游戏加载了风格图，都会判为不通过；单张超过 1 MB 或合计超过 16 MB 时给出建议。搭建完成时和每次修改之后，Wing 会把超过 300 KB 的不透明图片存成同尺寸的 JPEG，其余 PNG 无损重存，游戏里提到这些文件名的地方随之改名；之后游戏测试有不通过的，就全部恢复原样。风格图和画图时参照的设定图以原尺寸留在项目里，微信和抖音小游戏包不带它们，也不带游戏没用到的文件。给 AI 的说明也要求按显示尺寸画图。"
+  }
+}

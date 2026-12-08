@@ -462,6 +462,13 @@ function artSection(mode) {
   \`{ "id": "<name>", "label": "中文名", "kind": "sprite2d", "file": "assets/<name>.png", "prompt": "what it shows", "cutout": true }\`.
   If you drew a picture with your tool and could not save it, still declare its slot with the file name you meant, in
   the order you drew them: Wing saves the pictures you drew in that order.
+- **What a player downloads.** Every picture a slot or your code names reaches a player over the network before it
+  shows, and its weight is part of the game. Draw a picture about as large as the screen shows it, at most twice that
+  or 2048 pixels on its long side, and keep transparency for what needs it. When you finish, Wing stores each opaque
+  picture over 300 KB as a JPEG of the same size and every other PNG again without loss, and renames its file in every
+  file that names it: name a picture by its slot (\`wing.asset('<id>')\`), and never hold a test to a file extension.
+  \`assets/style.png\` and any sheet you draw to work from belong to the project: no screen loads them, and Wing leaves
+  them out of what it exports.
 - In code, \`wing.asset('<id>')\` is the picture's file: \`await game.image(wing.asset('<id>'), { x, y, width })\`, as
   many times as the game needs.${
     mode === '3d' ? '' : " The main character, which the creator may replace, is `wing.slot2d('<id>', { ... })`."

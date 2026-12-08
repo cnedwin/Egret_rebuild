@@ -259,7 +259,7 @@ test("a game's health holds its readiness, steps, last playtest, review in both 
   const project = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
 
   const fresh = gameHealth(dir, project);
-  assert.equal(fresh.readiness.total, 17);
+  assert.equal(fresh.readiness.total, 18);
   assert.equal(fresh.lastBuild, null);
   // Without a playtest the items only a playtest judges wait for one.
   assert.deepEqual(
@@ -334,7 +334,7 @@ test("a game's health holds its readiness, steps, last playtest, review in both 
 
   const summary = healthSummary(dir, project);
   assert.equal(summary.openIssues, 1);
-  assert.equal(summary.readiness.total, 17);
+  assert.equal(summary.readiness.total, 18);
   assert.ok(summary.lastBuildAt);
 
   // A change that ran no review keeps the review before it.
@@ -432,7 +432,7 @@ test('the workbench routes: the bin, the project opened last, builds, health and
 
   const health = await call(`/api/projects/${id}/health`);
   assert.equal(health.status, 200);
-  assert.equal(health.health.readiness.total, 17);
+  assert.equal(health.health.readiness.total, 18);
   const template = await call('/api/projects/five-lanterns/health');
   assert.equal(template.isTemplate, true);
   const summaries = await call('/api/health-summary');

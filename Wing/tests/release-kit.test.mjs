@@ -237,6 +237,20 @@ test('a mini-game carries the app id and ad unit of its platform, and says what 
   assert.match(strFromU8(douyin['README-WECHAT.md']), /激励视频广告单元：未填写（不放广告，奖励直接发放）/);
 });
 
+test('a mini-game ships the pictures its game uses, and leaves the style picture and unused art in the project', t => {
+  const options = releasedGame(t);
+  const assets = path.join(options.projectDir, 'assets');
+  fs.writeFileSync(path.join(assets, 'style.png'), 'the picture the art is drawn from');
+  fs.writeFileSync(path.join(assets, 'concept-sketch.png'), 'a sheet drawn to work from');
+  const wechat = unzipSync(exportWechatMiniGameZip(options));
+  assert.ok(wechat['subpackages/assets/emblem.png'], 'a picture a slot names ships');
+  assert.equal(wechat['subpackages/assets/style.png'], undefined);
+  assert.equal(wechat['subpackages/assets/concept-sketch.png'], undefined);
+  // The source package is the project, and keeps them.
+  const source = unzipSync(exportProjectSourceZip(options));
+  assert.ok(Object.keys(source).some(name => name.endsWith('assets/style.png')));
+});
+
 test('the source package holds the whole game, installs on a phone, and carries its store kit', t => {
   const options = releasedGame(t);
   const files = unzipSync(exportProjectSourceZip(options));

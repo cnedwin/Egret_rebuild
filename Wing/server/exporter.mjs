@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
+import { projectOnly, shippedAssets } from './art-weight.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { bootMeta, gameSlotKinds, normalizeSlots, slotSoundMap, slotStageUrl } from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
@@ -350,8 +351,12 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
     )
   );
   if (fs.existsSync(assetsDir)) {
+    // A player gets what the game uses: what its slots, code and tables name, and the atlas baked above. The style
+    // picture and the art drawn to work from stay in the project.
+    const shipped = shippedAssets(projectDir);
     for (const f of fs.readdirSync(assetsDir)) {
       if (f.endsWith('.svg')) continue; // Never ship raw DOM-dependent .svg into WeChat/Douyin JSVM!
+      if (projectOnly(f) || (!shipped.has(f) && !/^atlas-0\.|\.baked\.png$/.test(f))) continue;
       const full = path.join(assetsDir, f);
       if (fs.statSync(full).isFile()) {
         files[`subpackages/assets/${f}`] = fs.readFileSync(full);
