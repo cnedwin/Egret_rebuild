@@ -1,7 +1,7 @@
 # 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作剧场
 
 > **羽翼为形，连接为意 · 墨色为骨，青色为心**  
-> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.0.6 · `egret2d` & `egret3d` World3D）**。
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.0.7 · `egret2d` & `egret3d` World3D）**。
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
@@ -32,10 +32,10 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ### 5. 💬 微信 / 抖音小游戏真机零报错闭环与开发者工具联动（P1-5）
 - **`egret7-weapp-adapter.js` 真机适配层**：严格对齐 Egret Engine 7.0.6 底层宿主校验——锁定首次 `wx.createCanvas()` 为主屏 WebGL2 画布、补齐 WebGL2 帧缓冲与精度校验、实现完整原型链与多点触控 `wx.onTouch* -> PointerEvent` 桥接，并输出纯 CommonJS `game.js` 与 `<4MB` 自动分包（`subpackages/assets`）。
-- **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，真实挂载 `egret2d 7.0.6` 引擎跑帧检验 **0 报错**；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
+- **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，挂载项目所选的引擎进行跑帧检查；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
 
 ### 6. 🖥️ 免环境独立桌面客户端（`.exe` / `.dmg`）、崩溃守护与 OTA 热更新（P2）
-- **免 Node 环境双击即装即用**：提供原生 Win64 安装向导编译器（`npm run build:desktop` 生成约 `50 MB` 单文件 `EgretWing-Setup-x64.exe`）以及跨平台 **Tauri v2** / **Electron** 工程配置（支持 Windows `.exe` 与 macOS Universal `.dmg`）。
+- **免 Node 环境双击即装即用**：提供原生 Win64 安装向导编译器（`npm run build:desktop` 生成约 `50 MB` 单文件 `EgretWing-Setup-x64.exe`）以及跨平台 **Tauri v2** / **Electron** 工程配置（支持 Windows `.exe` 与 分别适配 Apple Silicon 和 Intel 的 macOS `.dmg`）。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
 - **桌面更新。** 剧场可以查询更新。在线安装更新和回滚写入暂时关闭，等待接入可信发布者签名。
 
@@ -48,6 +48,8 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ## 快速启动
 
+Wing 0.7 Beta（`0.7.0-beta.1`）内置白鹭引擎 7.0.7，可离线使用。游戏项目也可从项目菜单选择通过校验的已发布引擎。
+
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
 剧场会记住本机和手机的试玩地址。重启后，使用同一浏览器配置和原地址即可继续该项目的存档。若地址被占用，请释放端口后重新打开；手机还需要保持原网络地址。通过 MCP 编辑内置模板时，后续操作应使用返回的个人副本项目 ID。
@@ -57,7 +59,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 ```bash
 # 1. 安装依赖（首次）
 cd Wing
-npm ci
+npm ci --ignore-scripts
 
 # 2. 一键构建并启动剧场（自动打开 http://127.0.0.1:4777）
 npm start
@@ -71,7 +73,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-1.0.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-0.7.0-beta.1-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。

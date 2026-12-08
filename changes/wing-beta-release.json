@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Prepare Wing 0.7 Beta with Egret Engine 7.0.7",
+    "body": "Version the Wing desktop and browser workbench as 0.7.0-beta.1 and build its offline 2D and 3D bundles from Egret Engine 7.0.7."
+  },
+  "zh": {
+    "title": "准备内置白鹭引擎 7.0.7 的 Wing 0.7 Beta",
+    "body": "将 Wing 桌面端和浏览器工作台的版本设为 0.7.0-beta.1，并从白鹭引擎 7.0.7 构建内置的离线 2D 和 3D 包。"
+  }
+}

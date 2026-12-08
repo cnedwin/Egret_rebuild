@@ -1,6 +1,6 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.0.6 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.0.7 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
@@ -34,13 +34,15 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 - **Isolated JSVM Sandbox Verifier & DevTools Launch**: Run an isolated DOM-less `wx` JSVM boot check directly inside the Publish Hub and unpack/launch WeChat or Douyin DevTools in one click.
 
 ### 6. Zero-Environment Desktop Client (`.exe` / `.dmg`), Crash Watchdog & OTA Updates (P2)
-- **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and macOS Universal `.dmg`.
+- **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and separate Apple Silicon and Intel macOS `.dmg` images.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
 - **Desktop updates.** The theater can check an update feed. Applying an online update or rolling back an installation is disabled pending trusted publisher signatures.
 
 ---
 
 ## Quick Start
+
+Wing 0.7 Beta (`0.7.0-beta.1`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
@@ -50,7 +52,7 @@ If you first open mobile preview offline, connect the computer and phone to the 
 
 ```bash
 cd Wing
-npm ci
+npm ci --ignore-scripts
 npm start
 # Run typecheck, production build, and full 18-section E2E suite:
 npm run typecheck

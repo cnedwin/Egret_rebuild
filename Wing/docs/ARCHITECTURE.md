@@ -88,7 +88,7 @@ Wing/
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
 ├── games/                        # 5 read-only protected official showcase projects
-├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.0.6 and the fixes after it): files, declarations, llms.txt
+├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.0.7): files, declarations, llms.txt
 ├── desktop/
 │   ├── win32/                    # Native Win64 launcher (EgretWingLauncher.cs) & Setup (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)
@@ -99,7 +99,7 @@ Wing/
 │   ├── studio-benchmark.mjs      # Measures the studio with a real agent; spends its quota, so not a test
 │   └── templates/                # The official template pipeline: polish, shrink art, check and import (README)
 ├── .github/workflows/
-│   └── desktop-release.yml       # GitHub Actions Windows .exe & macOS .dmg build workflow
+│   └── wing.yml                  # Wing checks and Windows x64 preview installer
 └── tests/
     └── wing-e2e.test.mjs         # 18-section end-to-end verification suite covering P0~P2
 ```

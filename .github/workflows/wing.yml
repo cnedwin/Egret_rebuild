@@ -4,12 +4,14 @@ on:
     paths: ['Wing/**', '.github/workflows/wing.yml']
   push:
     branches: [main]
+    tags: ['wing-v*']
     paths: ['Wing/**', '.github/workflows/wing.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
+    if: github.ref_type != 'tag'
     name: Wing tests (${{ matrix.os }}, part ${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
@@ -49,3 +51,133 @@ jobs:
       # The runner's browser version, WebGL renderer and WebGPU, for a log to tell a runner without a GPU from a fault.
       - run: node scripts/browser-info.mjs
       - run: node scripts/test-shard.mjs ${{ matrix.part }}/4
+
+  windows-installer:
+    if: github.ref_type != 'tag' || github.repository == 'cnedwin/Egret_rebuild'
+    name: Wing Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Wing
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the standalone installer
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -ne "wing-v$version") { throw "Wing tag does not match package version $version" }
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE) { throw 'Wing release source must be on main' }
+          }
+          npm run build:desktop
+          if ($LASTEXITCODE) { throw 'Wing desktop build failed' }
+          $setup = (Resolve-Path "release/EgretWing-Setup-$version-x64.exe").Path
+          "WING_VERSION=$version" >> $env:GITHUB_ENV
+          "WING_SETUP=$setup" >> $env:GITHUB_ENV
+      - name: Install into an empty folder and create and export a game
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'installed-wing'
+          $process = Start-Process -FilePath $env:WING_SETUP -ArgumentList '--silent', "--dir=`"$install`"" -PassThru -Wait
+          if ($process.ExitCode) { throw "Wing setup failed ($($process.ExitCode))" }
+          $env:EGRET_WING_HOME = Join-Path $env:RUNNER_TEMP 'wing-acceptance-home'
+          $check = @'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import { unzipSync } from 'fflate';
+          import { createWingServer } from './server/index.mjs';
+          import { builtinEngineVersion } from './server/engine-versions.mjs';
+
+          try {
+            const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            assert.equal(manifest.version, process.env.WING_VERSION);
+            assert.equal(process.version, 'v' + manifest.engines.node);
+            assert.equal(process.arch, 'x64');
+            assert.ok(fs.statSync('EgretWing.exe').size > 0);
+            assert.equal(builtinEngineVersion(), '7.0.7');
+            assert.equal((await import('esbuild')).transformSync('const n: number = 1', { loader: 'ts' }).code.trim(), 'const n = 1;');
+            const app = await createWingServer({ port: 0, protectTemplates: true });
+            try {
+              const page = await fetch(app.url);
+              assert.equal(page.status, 200);
+              assert.match(await page.text(), /<div id="root">/);
+              const fork = await fetch(app.url + '/api/projects/five-lanterns/fork', { method: 'POST' });
+              assert.equal(fork.status, 200);
+              const { project } = await fork.json();
+              assert.notEqual(project.id, 'five-lanterns');
+              const exported = await fetch(app.url + '/api/projects/' + project.id + '/export/source.zip');
+              assert.equal(exported.status, 200);
+              const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+              assert.ok(files['vendor/egret/NOTICE']);
+              assert.match(new TextDecoder().decode(files['vendor/egret/egret2d.mjs']), /^\/\*! Egret engine 7\.0\.7/);
+              console.log('Windows x64 installer, bundled Node and esbuild, project copy and source export verified');
+            } finally {
+              await app.close();
+            }
+          } catch (error) {
+            console.error(error);
+            process.exitCode = 1;
+          }
+          '@
+          Push-Location $install
+          try {
+            $check | .\runtime\node.exe --input-type=module -
+            if ($LASTEXITCODE) { throw 'Installed Wing acceptance failed' }
+          } finally {
+            Pop-Location
+          }
+      - name: Publish the verified Wing preview
+        if: github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          $commit = git rev-parse HEAD
+          $tagged = gh api "repos/$repo/commits/$tag" --jq .sha
+          if ($LASTEXITCODE -or $tagged -ne $commit) { throw 'Wing release tag identity differs from the installed source' }
+          $setupName = Split-Path $env:WING_SETUP -Leaf
+          $checksum = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
+          $existing = gh api "repos/$repo/releases/tags/$tag" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $release = $existing | ConvertFrom-Json
+            $asset = @($release.assets | Where-Object name -eq $setupName)
+            $receipt = @($release.assets | Where-Object name -eq 'SHA256SUMS.txt')
+            if ($release.draft -or !$release.prerelease -or $release.assets.Count -ne 2 -or $asset.Count -ne 1 -or $receipt.Count -ne 1) {
+              throw 'Existing Wing release has a different status or asset list'
+            }
+            gh release download $tag --repo $repo --pattern "$setupName" --pattern 'SHA256SUMS.txt' --dir $env:RUNNER_TEMP
+            if ($LASTEXITCODE) { throw 'Could not verify the existing Wing release assets' }
+            $savedHash = (Get-FileHash (Join-Path $env:RUNNER_TEMP $setupName) -Algorithm SHA256).Hash.ToLowerInvariant()
+            $receiptHash = (Get-FileHash $checksum -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset[0].digest -ne "sha256:$savedHash" -or $receipt[0].digest -ne "sha256:$receiptHash") {
+              throw 'Existing Wing release assets differ from GitHub digests'
+            }
+            if ((Get-Content $checksum -Raw).Trim() -ne "$savedHash  $setupName") {
+              throw 'Existing Wing release asset differs from its recorded checksum'
+            }
+            Write-Output "Wing release for $tag is already published with verified assets"
+            exit 0
+          }
+          $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $setupName" | Set-Content -Encoding ascii $checksum
+          @'
+          Wing 0.7 Beta includes Egret Engine 7.0.7. The Windows x64 installer bundles Node.js. The attached checksum covers the installer. Windows may show a publisher warning for this unsigned preview.
+
+          For macOS and other platforms, you can start Wing from the tagged source with Node.js 26.7.0. In the Wing directory, run `npm ci --ignore-scripts` and then `npm start`.
+
+          Wing 0.7 Beta 内置白鹭引擎 7.0.7。Windows x64 安装包内置 Node.js，附件提供安装包校验值。此预览版安装包未经过发布者签名，Windows 可能显示发布者警告。
+
+          macOS 及其他平台可使用 Node.js 26.7.0 从此标签的源码启动。在 Wing 目录运行 `npm ci --ignore-scripts`，然后运行 `npm start`。
+          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --prerelease --latest=false --title 'Egret Wing 0.7 Beta' --notes-file -
+          if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

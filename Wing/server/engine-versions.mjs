@@ -39,7 +39,7 @@ export const ENGINE_MINIMUM_REASON =
  * Whether the engine Wing ships is newer than the release its files are numbered as: true while Wing serves an engine
  * packed from the repository after that release. Set it to false when `vendor/` is packed from a release itself.
  */
-export const BUILTIN_ENGINE_UNRELEASED = true;
+export const BUILTIN_ENGINE_UNRELEASED = false;
 /** How many releases the workbench offers. */
 export const ENGINE_LIST_SIZE = 5;
 /** The packages of a release, each downloaded and kept whole. The first three make the files Wing serves. */

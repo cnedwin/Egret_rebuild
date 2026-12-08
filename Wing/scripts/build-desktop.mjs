@@ -8,7 +8,7 @@
  *     - Native Win64 `EgretWing.exe` (System Tray + Chromeless App Window + Alt+Shift+W Hotkey + Crash Watchdog)
  *     - Bundled portable `runtime/node.exe` (ZERO system Node.js required on target PC!)
  *     - Slimmed production runtime (`bin/`, `server/`, `public/`, `dist/`, `games/`, `vendor/`, minimal `node_modules/`)
- *  2. `release/EgretWing-Setup-1.0.0-x64.exe` — Single-file ~42 MB Graphical Windows Installer `.exe`
+ *  2. `release/EgretWing-Setup-<version>-x64.exe` — Single-file ~42 MB Graphical Windows Installer `.exe`
  *     with official Egret 7 calligraphy icon, brand-themed Setup Wizard, shortcut creation, and `--silent` CI mode!
  */
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ function copyDirRecursive(src, dest, filterFn = null) {
 export async function buildWindowsDesktopPackages() {
   const t0 = Date.now();
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const version = pkg.version || '1.0.0';
+  const version = pkg.version;
   // The package carries the Node that runs this build as its runtime, so it must be the engine's Node.
   if (pkg.engines?.node && process.version !== 'v' + pkg.engines.node) {
     throw new Error(
@@ -76,7 +76,7 @@ export async function buildWindowsDesktopPackages() {
   if (fs.existsSync(payloadZip)) fs.rmSync(payloadZip, { force: true });
   fs.mkdirSync(stageDir, { recursive: true });
 
-  console.log('🪽 [1/4] 正在组装免 Node 环境便携工作台与白鹭 7.0.6 运行时...');
+  console.log('🪽 [1/4] 正在组装免 Node 环境便携工作台与内置白鹭运行时...');
   for (const folder of ['bin', 'server', 'public', 'dist', 'games', 'vendor']) {
     copyDirRecursive(path.join(ROOT, folder), path.join(stageDir, folder), (_p, ent) => {
       return ent.name !== '.wing';

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Egret Runtime SDK 1.0.4",
+    "body": "Refresh the Android, iOS and HarmonyOS source kits with the current engine baseline and retain the independent toolkit version and checksummed archives."
+  },
+  "zh": {
+    "title": "白鹭 Runtime SDK 1.0.4",
+    "body": "Android、iOS 和 HarmonyOS 源码套件更新至本次发行的引擎基线，继续提供独立套件版本和带校验清单的归档。"
+  }
+}

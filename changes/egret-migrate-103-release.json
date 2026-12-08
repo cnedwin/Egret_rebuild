@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Package Egret Migrate 1.0.3",
+    "body": "Build the migration CLI, classic compatibility bridges and portable Agent skill from the 7.0.7 release cycle. The bundled browser verifier serves existing M4A resources with the audio/mp4 media type."
+  },
+  "zh": {
+    "title": "打包 Egret Migrate 1.0.3",
+    "body": "从 7.0.7 发版周期的源码构建迁移 CLI、经典兼容桥接和便携 Agent 技能包。内置浏览器验证工具使用 audio/mp4 媒体类型提供已有的 M4A 资源。"
+  }
+}

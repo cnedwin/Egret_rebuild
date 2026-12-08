@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Egret Wing Standalone Zero-Environment Graphical Installer (`EgretWing-Setup-1.0.0-x64.exe`)
+// Egret Wing Standalone Zero-Environment Graphical Installer (`EgretWing-Setup-<version>-x64.exe`)
 // Extracts embedded `EgretWing.Payload.zip` (including portable `runtime/node.exe` + `EgretWing.exe`),
 // creates Desktop & Start Menu shortcuts, and launches Egret Wing with zero prerequisites!
 
@@ -15,8 +15,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Setup")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing 安装向导")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyFileVersion("0.7.0.1")]
+[assembly: AssemblyInformationalVersion("0.7.0-beta.1")]
 
 namespace EgretWingInstaller
 {
@@ -32,7 +33,7 @@ namespace EgretWingInstaller
 
         public SetupWizardForm()
         {
-            this.Text = "白鹭引擎 7 · Egret Wing v1.0.0 安装向导";
+            this.Text = "白鹭引擎 7 · Egret Wing 0.7 Beta 安装向导";
             this.ClientSize = new Size(560, 340);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -55,7 +56,7 @@ namespace EgretWingInstaller
             this.Controls.Add(title);
 
             Label subtitle = new Label();
-            subtitle.Text = "免 Node 环境独立桌面版 · 内置白鹭 7.0.6 运行时、AI 创游工作台与小游戏真机沙箱";
+            subtitle.Text = "免 Node 环境独立桌面版 · 内置白鹭 7.0.7 运行时、AI 创游工作台与小游戏真机沙箱";
             subtitle.Font = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular);
             subtitle.ForeColor = Color.FromArgb(180, 198, 206);
             subtitle.Location = new Point(30, 58);

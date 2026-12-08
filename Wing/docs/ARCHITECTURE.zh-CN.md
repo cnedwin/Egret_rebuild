@@ -88,7 +88,7 @@ Wing/
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
 ├── games/                        # 5 款只读保护的官方 2D/3D/竖屏标杆样板工程
-├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.0.6 及其后的修复）：引擎文件、类型声明与 llms.txt
+├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.0.7）：引擎文件、类型声明与 llms.txt
 ├── desktop/
 │   ├── win32/                    # 原生 Win64 启动器 (EgretWingLauncher.cs) 与安装器 (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 跨平台桌面壳（支持 Windows NSIS & macOS Universal .dmg）
@@ -99,7 +99,7 @@ Wing/
 │   ├── studio-benchmark.mjs      # 用真实 Agent 测量工作区；会消耗它的额度，所以不属于测试
 │   └── templates/                # 官方模板制作流程：打磨、缩小美术、检查和导入（见 README）
 ├── .github/workflows/
-│   └── desktop-release.yml       # GitHub Actions Windows .exe + macOS .dmg 双端发版流水线
+│   └── wing.yml                  # Wing 检查与 Windows x64 预览安装包
 └── tests/
     └── wing-e2e.test.mjs         # 覆盖 P0~P2 全流程的 18 项端到端自动化测试套件
 ```

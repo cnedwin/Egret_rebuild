@@ -6,16 +6,16 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-Install from the public npm registry:
+The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.0.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.2
+npm install --save-exact @egret/migrate@1.0.3
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.2
+npm install --save-exact @cnedwin/egret-migrate@1.0.3
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
