@@ -7,9 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
-import { createWingServer } from '../server/index.mjs';
+import { createWingServer, uploadExtension } from '../server/index.mjs';
 import {
   normalizeSlot,
+  playsMusic,
   projectBoot,
   projectSlots,
   reconcileSlots,
@@ -18,6 +19,7 @@ import {
 } from '../server/play-preview.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
+const readJsonFile = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 // Early single-file Wing games, kept as fixtures: a 2D game and a 3D one.
 const fixtureGames = path.join(wing, 'tests', 'fixtures', 'games');
 const briefs = ['3D 山谷 巨像首领', '弹反 剑客', '弹球 打砖块', '潜行 探照灯', '节奏 接住', '幸存者 割草'];
@@ -946,6 +948,355 @@ test("a music slot's file plays in place of the game's own music, and pauses wit
   written.length = 0;
   await controller.setSlot('theme-bgm', null);
   assert.deepEqual(written, []);
+});
+
+/**
+ * A 2D game on Wing's stage with the sound of a page and an engine stood in for: every file a slot plays (`files`),
+ * every loop the engine makes (`loops`) and every call of its music (`written`). `screen(game, wing)` sets up each
+ * screen; `restart()` ends the engine's loops and music, as the engine does, and sets the game up again.
+ */
+async function soundStage(t, boot, screen) {
+  const previous = {
+    window: globalThis.window,
+    standalone: globalThis.__WING_STANDALONE_EGRET__,
+    egret: globalThis.Egret,
+    audio: globalThis.Audio
+  };
+  t.after(() => {
+    globalThis.window = previous.window;
+    globalThis.__WING_STANDALONE_EGRET__ = previous.standalone;
+    globalThis.Egret = previous.egret;
+    globalThis.Audio = previous.audio;
+  });
+  const files = [];
+  globalThis.Audio = class {
+    constructor(url) {
+      Object.assign(this, { url, paused: true, volume: 1, playbackRate: 1, listeners: {} });
+      files.push(this);
+    }
+    addEventListener(type, listener) {
+      this.listeners[type] = listener;
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  };
+  const loops = [];
+  const written = [];
+  let paused = false;
+  let setup = null;
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: {
+      volume: 1,
+      muted: false,
+      play: () => {},
+      loop(name, options) {
+        if (name === 'nothing') throw new Error('"nothing" is not one of the effects');
+        const loop = {
+          name,
+          options,
+          stopped: false,
+          stop(seconds) {
+            loop.stopped = true;
+            loop.fade = seconds;
+          }
+        };
+        loops.push(loop);
+        return loop;
+      }
+    },
+    music: {
+      play: async mood => written.push(['play', mood]),
+      stop: seconds => written.push(['stop', seconds])
+    },
+    time: 0,
+    sprite: () => ({ x: 0, y: 0, visible: true }),
+    remove: () => {},
+    get paused() {
+      return paused;
+    },
+    pause() {
+      paused = true;
+    },
+    resume() {
+      paused = false;
+    },
+    async restart() {
+      for (const loop of loops) loop.stopped = true;
+      written.push(['ended']);
+      await setup(game);
+    }
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener: () => {},
+    parent: { postMessage: () => {} },
+    __WING_INLINE_BOOT__: { tuning: {}, tables: {}, layout: {}, ...boot }
+  };
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  globalThis.Egret = {
+    async play(options) {
+      setup = options.setup;
+      await setup(game);
+      return game;
+    }
+  };
+  let wing;
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  await wingPlay({
+    async setup(wrapped, context) {
+      wing = context;
+      await screen(wrapped, context);
+    }
+  });
+  return { files, loops, written, game, wing, controller: globalThis.window.__wingController };
+}
+
+// Kitewake had to drop the slots of its motor, drift and airflow, three sounds it loops with `game.sfx.loop`: Wing
+// replaced only the sounds a game plays with `game.sfx.play`, and a file in their slots was never heard.
+test("a sound the game loops plays from its slot's file at the loop's volume and pitch, and stops with it", async t => {
+  const handles = {};
+  const { files, loops, game, wing, controller } = await soundStage(
+    t,
+    {
+      slots: { 'sfx-motor': '/a/motor.ogg' },
+      sounds: { 'sfx-motor': ['silk-motor'], 'sfx-glide': ['silk-airflow'] }
+    },
+    wrapped => {
+      handles.motor = wrapped.sfx.loop('silk-motor', { volume: 0.5, pitch: 0.6, fadeIn: 0.25 });
+      handles.wind = wrapped.sfx.loop('silk-airflow', { volume: 0.2, fadeIn: 0.18 });
+    }
+  );
+  const { motor, wind } = handles;
+  // The file loops in place of the engine's motor, at the game's volume and the effects' volume, at the game's pitch.
+  const motorFile = files.find(file => file.url === '/a/motor.ogg');
+  assert.ok(motorFile, 'the slot file plays');
+  assert.equal(motorFile.loop, true);
+  assert.equal(motorFile.paused, false);
+  assert.equal(motorFile.volume, 0.65 * 0.5 * 0.9);
+  assert.equal(motorFile.playbackRate, 0.6);
+  assert.equal(motorFile.preservesPitch, false);
+  // A sound no slot holds a file for loops in the engine as the game asked, and an unknown one still throws.
+  assert.deepEqual(
+    loops.map(loop => [loop.name, loop.options]),
+    [['silk-airflow', { volume: 0.2, fadeIn: 0.18 }]]
+  );
+  assert.throws(() => game.sfx.loop('nothing'), /not one of the effects/);
+  // The game changes it as it plays: an engine's pitch follows its speed.
+  motor.pitch = 1.5;
+  motor.volume = 1;
+  assert.equal(motorFile.playbackRate, 1.5);
+  assert.equal(motorFile.volume, 0.65 * 0.9);
+  assert.deepEqual([motor.volume, motor.pitch, motor.stopped], [1, 1.5, false]);
+  // The settings' effects volume reaches it.
+  wing.settings.set({ sfx: 0.5 });
+  assert.equal(motorFile.volume, 0.65 * 0.5);
+  // It is held while the game or the stage is paused, and goes on with it.
+  game.pause();
+  assert.equal(motorFile.paused, true);
+  game.resume();
+  assert.equal(motorFile.paused, false);
+  controller.setPaused(true);
+  assert.equal(motorFile.paused, true);
+  controller.setPaused(false);
+  assert.equal(motorFile.paused, false);
+  // A file put in a slot while its sound loops in the engine takes over at once, and emptied gives it back.
+  await controller.setSlot('sfx-glide', '/a/wind.m4a');
+  const windFile = files.find(file => file.url === '/a/wind.m4a');
+  assert.equal(loops[0].stopped, true, "the engine's airflow stops");
+  assert.equal(windFile.paused, false);
+  assert.equal(windFile.volume, 0.65 * 0.2 * 0.5);
+  await controller.setSlot('sfx-motor', null);
+  assert.equal(motorFile.paused, true);
+  assert.deepEqual(
+    loops.slice(1).map(loop => [loop.name, loop.options]),
+    [['silk-motor', { volume: 1, pitch: 1.5, pan: 0 }]]
+  );
+  // Stopped by the game, a loop is silent for good: a slot given a file later does not wake it.
+  wind.stop(0.12);
+  assert.equal(windFile.paused, true);
+  assert.equal(wind.stopped, true);
+  await controller.setSlot('sfx-glide', '/a/wind-2.m4a');
+  assert.ok(!files.some(file => file.url === '/a/wind-2.m4a'));
+  // A restart ends the loops, from files too, and the screen loops again as it is set up.
+  await controller.setSlot('sfx-motor', '/a/motor.ogg');
+  const second = files.filter(file => file.url === '/a/motor.ogg').at(-1);
+  assert.equal(second.paused, false);
+  await game.restart();
+  assert.equal(second.paused, true);
+  assert.equal(motor.stopped, true);
+  assert.equal(files.filter(file => file.url === '/a/motor.ogg' && !file.paused).length, 1);
+});
+
+// Kitewake's theme, put in its `theme-bgm` slot, looped on every screen and over each course's own recorded tracks:
+// Wing played a music slot from the start of the game to its end, whatever the game did with its music.
+test('a music slot plays where the game plays its music, and stops where the game stops it', async t => {
+  let screen = 'title';
+  const { files, written, game, controller } = await soundStage(
+    t,
+    { slots: { 'theme-bgm': '/a/theme.mp3' }, gameMusic: true },
+    wrapped => {
+      if (screen === 'title') void wrapped.music.play('calm');
+      // A race plays recorded tracks of its own after stopping the music.
+      if (screen === 'race') wrapped.music.stop(0.18);
+    }
+  );
+  const playing = () => files.filter(file => !file.paused).map(file => file.url);
+  assert.deepEqual(playing(), ['/a/theme.mp3']);
+  assert.ok(!written.some(([what]) => what === 'play'), 'the music the game writes stays silent');
+  // A screen that plays the music again keeps the file going where it is.
+  const theme = files.at(-1);
+  await game.restart();
+  assert.equal(files.at(-1), theme);
+  assert.deepEqual(playing(), ['/a/theme.mp3']);
+  // The game stops its music for a race: the file stops with it.
+  screen = 'race';
+  await game.restart();
+  assert.deepEqual(playing(), []);
+  // A screen set up without music has none, as the restart ended the music the game writes.
+  screen = 'title';
+  await game.restart();
+  assert.deepEqual(playing(), ['/a/theme.mp3']);
+  screen = 'garage';
+  await game.restart();
+  assert.deepEqual(playing(), []);
+  // Emptied there, the slot gives back no music the game did not ask for; filled there, it waits for the game's music.
+  written.length = 0;
+  await controller.setSlot('theme-bgm', null);
+  await controller.setSlot('theme-bgm', '/a/other.mp3');
+  assert.deepEqual(playing(), []);
+  assert.deepEqual(written, []);
+  screen = 'title';
+  await game.restart();
+  assert.deepEqual(playing(), ['/a/other.mp3']);
+  // Held while the game is paused, as the engine holds its own music.
+  game.pause();
+  assert.deepEqual(playing(), []);
+  game.resume();
+  assert.deepEqual(playing(), ['/a/other.mp3']);
+  // A page without `Audio`, as a mini-game is, plays no file: the game keeps its own music.
+  await game.music.stop();
+  globalThis.Audio = undefined;
+  written.length = 0;
+  await game.restart();
+  assert.deepEqual(written, [['ended'], ['play', 'calm']]);
+});
+
+// A game that writes no music of its own, such as one whose music a guided creation chose, hears its slot throughout.
+test('a music slot of a game that writes no music plays from the start through every screen', async t => {
+  const { files, game } = await soundStage(t, { slots: { 'theme-bgm': '/a/theme.wav' }, gameMusic: false }, () => {});
+  assert.deepEqual(
+    files.map(file => [file.url, file.paused]),
+    [['/a/theme.wav', false]]
+  );
+  await game.restart();
+  assert.deepEqual(
+    files.map(file => [file.url, file.paused]),
+    [['/a/theme.wav', false]]
+  );
+});
+
+// A stage tells a game that writes its music, whose music slot follows that music, from one that writes none.
+test('a stage and an exported page know whether the game writes music of its own', t => {
+  assert.equal(playsMusic("void game.music.play('calm');"), true);
+  assert.equal(playsMusic("g.music?.play({ mood: 'tense' });"), true);
+  assert.equal(playsMusic("// game.music.play('calm')\nmusic(game, 'front');"), false);
+  assert.equal(playsMusic("game.sfx.play('coin'); game.music.stop();"), false);
+  const dir = project(t, declared);
+  assert.equal(projectBoot(dir, 'snow-shrine-3d').gameMusic, true);
+  const exported = html => JSON.parse(/window\.__WING_INLINE_BOOT__ = (.*);\n/.exec(html)[1]);
+  const page = () =>
+    exportPlayableHtml({
+      projectDir: dir,
+      vendorDir: path.join(wing, 'vendor'),
+      sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
+    });
+  assert.equal(exported(page()).gameMusic, true);
+  const code = path.join(dir, 'game.mjs');
+  fs.writeFileSync(code, fs.readFileSync(code, 'utf8').replaceAll('game.music.play(', 'void ('));
+  assert.equal(projectBoot(dir, 'snow-shrine-3d').gameMusic, false);
+  assert.equal(exported(page()).gameMusic, false);
+});
+
+/** The code of an official template's modules, one text. */
+function templateCode(id, change = (_file, text) => text) {
+  const src = path.join(wing, 'games', id, 'src');
+  return fs
+    .readdirSync(src, { recursive: true })
+    .filter(file => file.endsWith('.ts'))
+    .map(file => change(file.replaceAll('\\', '/'), fs.readFileSync(path.join(src, file), 'utf8')))
+    .join('\n');
+}
+
+// Lamplit Verse played its sounds as `'sfx-' + name`, and Wing dropped the slots of 19 of its 20 sounds; the template
+// spelled each sound's name out to keep them.
+test('a sound slot is kept for a name the code builds, and dropped when nothing names it', () => {
+  const slots = [
+    { id: 'sfx-open', kind: 'audio_sfx', sounds: ['sfx-open'] },
+    { id: 'sfx-step', kind: 'audio_sfx', sounds: ['sfx-step'] },
+    { id: 'sfx-ink', kind: 'audio_sfx', sounds: ['silk-ink'] },
+    { id: 'sfx-stone', kind: 'audio_sfx', sounds: ['hit-stone'] },
+    { id: 'sfx-gone', kind: 'audio_sfx', sounds: ['sfx-gone'] },
+    { id: 'sfx-quiet', kind: 'audio_sfx', sounds: ['quiet-ink'] }
+  ];
+  const code = [
+    'const effects = { open: tone(980), step: tone(295) };',
+    "for (const [name, recipe] of Object.entries(effects)) game.sfx.define('sfx-' + name, recipe);",
+    "game.sfx.play('silk-' + item.art);",
+    'skid = game.sfx.loop(`hit-${surface}`);',
+    "const surfaces = ['stone', 'wood'];",
+    "// game.sfx.play('sfx-gone') is no sound the game plays"
+  ].join('\n');
+  const tables = { items: { rows: [{ id: 'pot', art: 'ink' }] } };
+  assert.deepEqual(
+    reconcileSlots(slots, code, '2d', tables).map(slot => slot.id),
+    ['sfx-open', 'sfx-step', 'sfx-ink', 'sfx-stone']
+  );
+  // Without the tables, the name a row held is no longer named.
+  assert.deepEqual(
+    reconcileSlots(slots, code, '2d').map(slot => slot.id),
+    ['sfx-open', 'sfx-step', 'sfx-stone']
+  );
+
+  // Lamplit Verse as it was written, its recipes keyed by bare names and defined as `'sfx-' + name`, keeps every slot.
+  const dir = path.join(wing, 'games', 'lamplit-verse');
+  const lamplit = readJsonFile(path.join(dir, 'slots.json')).slots;
+  const written = templateCode('lamplit-verse', (file, text) =>
+    file === 'sound.ts'
+      ? text
+          .replace(/'sfx-(\w+)':/g, '$1:')
+          .replace('game.sfx.define(name, recipe)', "game.sfx.define('sfx-' + name, recipe)")
+      : text
+  );
+  assert.match(written, /game\.sfx\.define\('sfx-' \+ name, recipe\)/);
+  assert.doesNotMatch(written, /'sfx-open'/);
+  const tablesOf = readJsonFile(path.join(dir, 'tables.json'));
+  const kept = new Set(reconcileSlots(lamplit, written, '2d', tablesOf).map(slot => slot.id));
+  assert.deepEqual(
+    lamplit.filter(slot => !kept.has(slot.id)).map(slot => slot.id),
+    []
+  );
+});
+
+// An M4A sound put in a slot from the art panel was saved as a PNG picture, and never played.
+test('a sound put in a slot keeps its kind: MP3, WAV, OGG and M4A', () => {
+  assert.equal(uploadExtension('audio/mpeg', 'theme.mp3'), 'mp3');
+  assert.equal(uploadExtension('audio/wav', 'hit.wav'), 'wav');
+  assert.equal(uploadExtension('audio/ogg', 'wind.ogg'), 'ogg');
+  assert.equal(uploadExtension('audio/mp4', 'theme.m4a'), 'm4a');
+  assert.equal(uploadExtension('audio/x-m4a', 'theme.m4a'), 'm4a');
+  // A file the system gives no type is read by its name.
+  assert.equal(uploadExtension('application/octet-stream', 'wind.ogg'), 'ogg');
+  assert.equal(uploadExtension('', 'theme.M4A'), 'm4a');
+  assert.equal(uploadExtension('', 'boat.glb'), 'glb');
+  assert.equal(uploadExtension('image/jpeg', 'cover.jpg'), 'jpg');
+  assert.equal(uploadExtension('image/png', 'hero.png'), 'png');
 });
 
 test("a stage boots with each slot's model or file and the sounds its audio slots replace", t => {

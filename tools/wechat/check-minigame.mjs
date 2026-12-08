@@ -18,7 +18,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const TYPES = {
+/** The types of the files the stand-in serves: the page, scripts, pictures, and MP3, WAV, OGG and M4A sounds. */
+export const PACKAGE_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
@@ -26,8 +27,9 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
-  '.ogg': 'audio/ogg'
-};
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4'
+});
 
 /**
  * Names a page has and a phone's mini game lacks, taken off the page before game.js runs: a game that reaches for one
@@ -239,7 +241,7 @@ export async function checkMinigame({
   const server = http.createServer((request, response) => {
     const url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
     if (url === '/') {
-      response.writeHead(200, { 'content-type': TYPES['.html'] });
+      response.writeHead(200, { 'content-type': PACKAGE_TYPES['.html'] });
       response.end(standInPage({ width, height, ratio, subpackages: folderSubpackages(folder) }));
       return;
     }
@@ -254,7 +256,7 @@ export async function checkMinigame({
       response.end();
       return;
     }
-    response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    response.writeHead(200, { 'content-type': PACKAGE_TYPES[path.extname(file)] ?? 'application/octet-stream' });
     response.end(fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -15,6 +15,7 @@ import { describeErrorCode } from '../../packages/runtime/dist/errorHelp.js';
 import { collectErrorCodes } from '../../tools/error-codes.mjs';
 import { verifyArgs } from '../../tools/egret.mjs';
 import { vendorGame } from '../../tools/vendor-game.mjs';
+import { browserBuildTypes } from '../../tools/verify-game.mjs';
 import { SCREENS, TOUCH_TARGET, controlFindings, prepareScreen } from '../../tools/verify-screens.mjs';
 
 const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'egret-verify-'));
@@ -113,6 +114,14 @@ test('EV02 the engine copy carries verify-game and pngjs, and verify there names
   } finally {
     fs.rmSync(game, { recursive: true, force: true });
   }
+});
+
+// Break caught: a game's M4A sound served by verify without a sound's type, while MP3, WAV and OGG had theirs.
+test('EV02A verify serves MP3, WAV, OGG and M4A sounds under their own types', () => {
+  assert.deepEqual(
+    ['.mp3', '.wav', '.ogg', '.m4a'].map(extension => browserBuildTypes[extension]),
+    ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4']
+  );
 });
 
 // Break caught: a warning code an agent cannot look up, or that is told in one language only.

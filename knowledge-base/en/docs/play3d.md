@@ -82,7 +82,7 @@ Each gives a thing. Set `x`, `y`, `z`, `rotationX`, `rotationY`, `rotationZ` (de
 
 An imported model keeps its existing root rotation. Editing `rotationY` preserves the other two axes. Collision direction uses the centre of the same scaled bounds that establish overlap, including a model whose origin is at its feet.
 
-Primitive geometries and the materials made for them belong to the game. Removing them, restarting or disposing releases those resources. Models given to `add` remain borrowed, so their geometry, materials and textures remain the caller's responsibility. Burst pieces share one game-owned shape that survives restart and ends at final disposal. Creating or attaching things during world cleanup or after disposal is refused with `PLAY_OPTIONS_INVALID`. Cleanup continues through resource-listener failures and reports them.
+Primitive geometries and the materials made for them belong to the game. Removing them, restarting or disposing releases those resources. Models given to `add` remain borrowed, so their geometry, materials and textures remain the caller's responsibility. Burst pieces share one game-owned shape that survives restart and ends at final disposal. A restart also takes out of `game.scene` every node the game added to it itself, such as a terrain, water, trails, particles or its own lights, as a 2D restart empties the world: only the camera, the light of the day, the weather and the burst pieces stay. Those nodes are removed, not disposed, so their geometry and materials remain the game's to reuse or release. Creating or attaching things during world cleanup or after disposal is refused with `PLAY_OPTIONS_INVALID`. Cleanup continues through resource-listener failures and reports them.
 
 Play3D follows the [Play restart contract](play.md). A failed setup releases the primitives it created and detaches borrowed models. Await `game.dispose()` to close the overlay and the World3D Engine, including its renderer and scopes. If a resource cleanup fails, the remaining owners still run and the close Promise reports the error. Concurrent callers receive the same close Promise.
 
@@ -168,7 +168,7 @@ On November 28, 2026, the public attached-session browser fixture on Windows Edg
 
 ## When a game outgrows it
 
-`game.scene` is the [Scene3D](world3d.md) and `game.app` the [World3D app](world3d-app.md): models loaded from glTF, materials, more lights, particles, physics and post-processing are added to the scene beside what `play3d` made. `game.camera.node` and `thing.node` are the camera and the meshes themselves.
+`game.scene` is the [Scene3D](world3d.md) and `game.app` the [World3D app](world3d-app.md): models loaded from glTF, materials, more lights, particles, physics and post-processing are added to the scene beside what `play3d` made. A restart takes what the game added out of the scene again, so `setup` adds it for each round. `game.camera.node` and `thing.node` are the camera and the meshes themselves.
 
 ## November 27 device follow-up
 

@@ -241,7 +241,7 @@ CRITICAL EGRET 7.0.6 & WING SDK RULES:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
    - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
-   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\`. Wing drops a slot the code does not use.
+   - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\` or loops with \`game.sfx.loop\`, written in quotes, held by a row of the tables, or built from a string ending in \`-\` and a name the code writes in quotes (\`'sfx-' + name\`). An \`audio_bgm\` slot plays in place of \`game.music\` where the game plays its music. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
    \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...], "genre": "...", "genes": [{ "id": "...", "why": "..." }] }\``;
@@ -1379,7 +1379,8 @@ export class AgentOrchestrator {
         Object.assign(hero, { url: `/games-live/${projectId}/assets/${name}`, lastProvider: '分步创作选定的主角设定' });
       }
     }
-    // The music a guided creation chose plays from the start, in a slot of its own.
+    // The music a guided creation chose is the game's music, in a slot of its own: it plays where the game plays its
+    // music, or throughout a game that writes none.
     if (guided?.music) {
       const name = `theme-bgm${path.extname(guided.music) || '.wav'}`;
       fs.copyFileSync(guided.music, path.join(dir, 'assets', name));

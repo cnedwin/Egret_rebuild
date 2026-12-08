@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-08",
+  "en": {
+    "title": "Replace looped sounds and play music slots where the game plays its music in Egret Wing",
+    "body": "A file in a sound slot now also replaces a sound the game loops with game.sfx.loop: it plays at the loop's volume and pitch and the effects volume the player set, follows the changes the game makes, is held while the game is paused, and stops when the game stops the loop or a screen changes. A file in a music slot now plays where the game plays its music, from game.music.play until game.music.stop or a screen without music, instead of on every screen; a game that writes no music of its own still hears it throughout. A sound slot is kept for a name the code builds, such as 'sfx-' + name with a name written in quotes, as an object's key or in a table row, while a slot nothing names is still dropped. MP3, WAV, OGG and M4A files are accepted alike: an M4A file put in a slot is no longer saved as a picture, and egret verify and the mini-game check serve M4A under its own type."
+  },
+  "zh": {
+    "title": "Egret Wing 替换循环音效，音乐槽位在游戏播放音乐的地方播放",
+    "body": "音效槽位里的文件现在也替换游戏用 game.sfx.loop 循环播放的声音：按这个循环的音量和音高、并跟随玩家设置的音效音量播放，游戏改动时随之变化，游戏暂停时一起暂停，游戏停止循环或切换画面时停止。音乐槽位里的文件现在只在游戏播放音乐的地方播放，从 game.music.play 开始，到 game.music.stop 或没有音乐的画面为止，不再在每个画面播放；代码不生成自己音乐的游戏仍从头到尾播放它。代码拼出的音效名字也保留槽位，例如 'sfx-' + name 加上在引号里、对象键名或数据表某一行写出的名字，没有任何地方写到的槽位仍会去掉。MP3、WAV、OGG 和 M4A 文件同样接受：放进槽位的 M4A 文件不再被存成图片，egret verify 和小游戏检查也按 M4A 自己的类型提供它。"
+  }
+}

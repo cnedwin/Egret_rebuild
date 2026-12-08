@@ -1,7 +1,7 @@
 // Types for an Egret Wing game, written by Egret Wing. Import them as `@egret/wing/runtime`.
 // The engine's own types are imported from `@egret/2d` and `@egret/3d`: Wing copies the engine's declarations into
 // types/egret/ and tsconfig.json maps both names there. Wing replaces this file only while it is as Wing wrote it.
-import type { CancellationSignal, DisplayObject, Graphics, PlayGame, PlayOptions, Sprite } from '@egret/2d';
+import type { CancellationSignal, DisplayObject, Graphics, PlayGame, PlayOptions, Scope, Sprite } from '@egret/2d';
 import type { Play3DGame, Play3DOptions, PlayThing3D } from '@egret/3d';
 
 /** A value a tuning parameter holds. */
@@ -134,6 +134,14 @@ export interface WingScenes<Game = PlayGame> {
   goto(sceneId: string): Promise<void>;
   step(seconds: number, game?: Game): void;
   readonly current: string | null;
+  /**
+   * The scope of the screen shown now: what is given to it with `use` is disposed, and its `signal` aborts, when the
+   * player leaves the screen or Wing sets it up again (a change of language, a restart), before the screen's things
+   * are taken away. Give it what a screen starts outside the engine (its own music, a timer of the page, a listener),
+   * and pass its signal to `onTune`, `onTable` and `settings.onChange` for a listener of one screen. `game.scope`
+   * lasts as long as the whole game.
+   */
+  readonly scope: Scope;
   list(): WingSceneSummary[];
 }
 
@@ -157,8 +165,14 @@ export interface WingSettings {
   set(patch: Partial<WingSettingsValues>): WingSettingsValues;
   /** Shows Wing's settings screen over the game, which waits until it closes. A changed language sets the screen up again. */
   open(): boolean;
-  /** Told after each change, with whether the language changed. Returns a function that stops listening. */
-  onChange(listener: (values: WingSettingsValues, change: { readonly languageChanged: boolean }) => void): () => void;
+  /**
+   * Told after each change, with whether the language changed. Returns a function that stops listening; `signal`, as
+   * `wing.scenes.scope.signal`, stops it too.
+   */
+  onChange(
+    listener: (values: WingSettingsValues, change: { readonly languageChanged: boolean }) => void,
+    options?: WingSubscriptionOptions
+  ): () => void;
 }
 
 /** How a game's saves are kept: the version it writes, a new game's data, and the steps from older versions. */
@@ -186,11 +200,22 @@ export interface WingProgress {
 
 /** The pause menu: Continue, Settings, the game's own items, and back to the first screen. */
 export interface WingPause {
-  /** False turns the pause menu off until it is set true again. */
+  /** False turns the pause menu off until it is set true again, or another screen is set up. */
   enabled: boolean;
   readonly paused: boolean;
-  /** Up to four items of the game's own, as `{ text: wing.text('save'), tap: () => save() }`. */
-  items(list: { readonly text: string; tap(): void }[]): void;
+  /**
+   * Up to four items of the game's own, as `{ text: wing.text('save'), tap: () => save() }`, for the screen shown now.
+   * Mark the game's own way back to its title `leave: true` (as `{ text: wing.text('saveExit'), leave: true, tap }`,
+   * which saves and goes to the title): Wing then leaves out its own Title screen, which leaves without saving.
+   */
+  items(list: { readonly text: string; readonly leave?: boolean; tap(): void }[]): void;
+  /**
+   * What Escape and a pad's Start do first on the screen shown now: `handler` closes something of the game's own (a
+   * sheet, a map, a card held up) and returns true, and the pause menu opens only when every handler returns false.
+   * Use it rather than reading Escape in `update`. A modal `game.show` view of the game's own has Escape already.
+   * The screen's handlers end with it; the function returned ends this one sooner.
+   */
+  back(handler: () => boolean): () => void;
   open(): boolean;
   close(): void;
 }

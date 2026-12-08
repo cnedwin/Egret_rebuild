@@ -561,10 +561,14 @@ export interface PlayGame {
     request<A extends unknown[], R>(send: (...args: A) => R | Promise<R>): Request<A, R>;
     /**
      * A stick on the glass, near the bottom left unless placed, that counts in `keys.axis()`. It is shown once a finger
-     * has touched the stage, or at once with `always`. Set `floating.area` to start at each admitted fresh touch.
+     * has touched the stage, or at once with `always`. Set `floating.area` to start at each admitted fresh touch. While a
+     * modal view is open it is hidden and takes no touch.
      */
     touchStick(options?: PlayStickOptions): Sprite;
-    /** A round button on the glass that holds a key while a finger is on it: `keys.down('space')` sees it. */
+    /**
+     * A round button on the glass that holds a key while a finger is on it: `keys.down('space')` sees it. While a modal
+     * view is open it is hidden and takes no touch, and a finger on it lets its key go.
+     */
     touchButton(words: string, options: PlayTouchButtonOptions): Sprite;
     /** Music made in code, in a mood, whose parts come in as `intensity` rises. */
     readonly music: PlayMusic;
@@ -7449,6 +7453,8 @@ export interface PlayTouchPort {
         y: number;
     };
     allowFloating(): boolean;
+    /** Whether a modal view is open: it takes the input, so the controls give way to it until it closes. */
+    modal(): boolean;
     failed(cause: unknown): void;
     /** The layer the controls are drawn on: over the ui, so a box of words does not hide them. */
     readonly layer: Sprite;
@@ -13363,6 +13369,11 @@ export const PLAY_LOOKS_3D: Readonly<Record<PlayLookName3D, Required<PlayLook3D>
 export function chosenLook3D(given: PlayLookName3D | PlayLook3D): PlayLook3D;
 /** Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. */
 export interface Play3DGame extends Omit<PlayGame, 'remove' | 'near' | 'overlaps' | 'hits' | 'hitsAll' | 'pushOut' | 'burst' | 'shake' | 'onTap'> {
+    /**
+     * The world's scene. What the game adds to it itself is taken out of it by a restart, which keeps only the camera,
+     * the light of the day, the weather and the pieces of a burst; it is not disposed, so its geometry and materials
+     * stay the game's.
+     */
     readonly scene: Scene3D;
     readonly camera: PlayCamera3D;
     /** The light of the day. It keeps its direction and stays over what the camera looks at. */

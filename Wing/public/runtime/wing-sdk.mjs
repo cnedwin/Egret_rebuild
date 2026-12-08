@@ -325,7 +325,8 @@ function createWingShell(deps) {
     untranslated: new Set(),
     saves: 0,
     loads: 0,
-    frontItems: []
+    frontItems: [],
+    creditsTitle: ''
   };
   // The colours of Wing's own screens, and of the words on them, which `wing.ui.theme` sets from the game's tokens.
   let theme = { panel: 0x172033, accent: 0x2f7dd1, onAccent: 0xffffff, onPanel: 0xffffff };
@@ -334,6 +335,9 @@ function createWingShell(deps) {
   let settingsView = null;
   let creditsView = null;
   let pauseItems = [];
+  // What the screen shown now asks of Escape and a pad's Start before Wing's pause menu: each closes something of the
+  // game's own, such as a sheet or a map, and says so. The newest is asked first.
+  const backs = [];
 
   const game = () => runtime.rawGame;
   const words = key => SHELL_WORDS[values.language]?.[key] ?? SHELL_WORDS.zh[key] ?? key;
@@ -543,11 +547,29 @@ function createWingShell(deps) {
     get paused() {
       return Boolean(pauseView);
     },
+    /**
+     * The game's own items, up to four. One marked `leave: true` is the game's own way back to its title, saving as
+     * it goes: Wing then leaves out its own Title screen, which leaves without saving.
+     */
     items(list = []) {
       pauseItems = (Array.isArray(list) ? list : [])
         .filter(item => item && typeof item.tap === 'function' && item.text)
         .slice(0, 4)
-        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap }));
+        .map((item, at) => ({ id: `item${at}`, text: String(item.text), tap: item.tap, leave: item.leave === true }));
+    },
+    /**
+     * What Escape and a pad's Start do first on the screen shown now: `handler` closes something of the game's own (a
+     * sheet, a map, a card held up) and returns true, and Wing's pause menu opens only when every handler returns
+     * false. The screen's handlers end with it; the function returned ends this one sooner.
+     */
+    back(handler) {
+      if (typeof handler !== 'function') return () => {};
+      const entry = { handler };
+      backs.push(entry);
+      return () => {
+        const at = backs.indexOf(entry);
+        if (at >= 0) backs.splice(at, 1);
+      };
     },
     open() {
       const g = game();
@@ -557,7 +579,7 @@ function createWingShell(deps) {
       const close = () => pause.close();
       const leave = firstScene();
       const current = deps.scenes?.()?.current;
-      const showLeave = Boolean(leave && current && current !== leave);
+      const showLeave = Boolean(leave && current && current !== leave) && !pauseItems.some(item => item.leave);
       const buttons = [
         {
           type: 'button',
@@ -706,12 +728,23 @@ function createWingShell(deps) {
     return true;
   }
 
+  /**
+   * The game's name in the language shown now: its name in that language from `release.json` (or the `title` row of
+   * its strings), else the title it was made under. An English credits screen had shown the Chinese title.
+   */
+  function gameTitle() {
+    const named = boot.names && typeof boot.names === 'object' ? boot.names[values.language] : null;
+    if (typeof named === 'string' && named.trim()) return named.trim();
+    return boot.title ? String(boot.title) : '';
+  }
+
   /** The people and tools that made the game: the `credits` table's rows, the art's makers, the engine. */
   function openCredits() {
     const g = game();
     if (!g || creditsView || typeof g.show !== 'function') return false;
     const wasPaused = holdGame();
     report.creditsOpened += 1;
+    report.creditsTitle = gameTitle();
     const table = tables.credits;
     const rows = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
       .filter(row => row && (row.name || row.role))
@@ -733,7 +766,7 @@ function createWingShell(deps) {
           {
             type: 'text',
             name: 'heading',
-            text: boot.title ? String(boot.title) : words('credits'),
+            text: gameTitle() || words('credits'),
             size: 26,
             bold: true,
             align: 'center',
@@ -832,9 +865,20 @@ function createWingShell(deps) {
       },
       set: setSettings,
       open: () => openSettings(),
-      onChange(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
+      /**
+       * Told after each change. Each call is a listener of its own, ended by the function returned or by `signal`,
+       * such as the signal of the screen's scope (`wing.scenes.scope.signal`) for a listener of one screen.
+       */
+      onChange(listener, { signal } = {}) {
+        if (typeof listener !== 'function' || signal?.aborted) return () => {};
+        const entry = (next, change) => listener(next, change);
+        listeners.add(entry);
+        const stop = () => {
+          listeners.delete(entry);
+          signal?.removeEventListener?.('abort', stop);
+        };
+        signal?.addEventListener?.('abort', stop, { once: true });
+        return stop;
       }
     },
     text,
@@ -865,12 +909,41 @@ function createWingShell(deps) {
       }
       front(g);
     },
-    /** Each frame, before the game's update: Escape or a pad's Start opens the pause menu. */
+    /**
+     * Each frame, before the game's update: Escape or a pad's Start goes first to what the screen gave `pause.back`,
+     * then opens the pause menu, unless a question, a box of words or a modal view of the game's own is open, whose
+     * key it is.
+     */
     watch(g) {
       if (deps.autoplay || !g?.keys || pauseView || settingsView || creditsView || g.asking) return;
+      let pressed = false;
       try {
-        if (g.keys.pressed('escape', 'pad:start') && pausable()) pause.open();
+        pressed = g.keys.pressed('escape', 'pad:start');
       } catch {}
+      if (!pressed) return;
+      for (const entry of [...backs].reverse()) {
+        try {
+          if (entry.handler() === true) return;
+        } catch (error) {
+          runtime.errors?.push(String(error?.message || error));
+          return;
+        }
+      }
+      if (deps.modalOpen?.()) return;
+      if (pausable()) pause.open();
+    },
+    /**
+     * A screen begins: what the screen before it gave the pause menu ends with it (its items, its handlers of Escape,
+     * a pause turned off while an overlay was open), and Wing's own screens, which the restart took away, are closed.
+     */
+    beginScreen() {
+      pauseItems = [];
+      backs.length = 0;
+      pause.enabled = true;
+      pauseView = null;
+      settingsView = null;
+      creditsView = null;
+      runtime.shellPaused = false;
     },
     get blocking() {
       return Boolean(pauseView || settingsView || creditsView);
@@ -889,6 +962,9 @@ function createWingShell(deps) {
         loads: report.loads,
         slots: progress.list().map(entry => entry.slot),
         frontItems: [...report.frontItems],
+        pauseItems: pauseItems.map(item => (item.leave ? `${item.text} (leave)` : item.text)),
+        backHandlers: backs.length,
+        creditsTitle: report.creditsTitle,
         language: values.language,
         problems: [...problems]
       };
@@ -1243,39 +1319,114 @@ function createWingController(mode, initialConfig, kit = null) {
   const FEEL_CALLS = { tween: 'tweens', burst: 'bursts', shake: 'shakes', flash: 'flashes', hitStop: 'hitStops' };
   /** The volumes the player set (`wing.settings`), which Wing's own music, effects and voices follow. */
   const shellVolumes = { music: 0.8, sfx: 0.9, voice: 1 };
-  /** The music slot whose file plays as `bgmAudioEl`. */
+  /** The music slot whose file plays as `bgmAudioEl`, and the file. */
   let bgmSlotId = null;
+  let bgmUrl = null;
   /** Music files that could not be played, not tried again as the game's scenes set it up anew. */
   const failedBgm = new Set();
+  /**
+   * Whether a music slot's file stands in for the music the game writes, and so plays where the game plays its music:
+   * from `game.music.play` until `game.music.stop`, or until a screen is set up without music, as a restart ends the
+   * game's music. Filled, Kitewake's theme had looped on every screen and over each course's own recorded tracks. A
+   * game whose code writes no music (`gameMusic: false` in its boot) has none to follow, and hears the file throughout.
+   */
+  const musicFollowsGame = initialConfig.gameMusic !== false;
+  /** The piece the game asked for last and has not stopped since, `{ mood }`, or null. */
+  let musicAsked = null;
+  /** Whether the game asked for music while the screen now being set up was set up. */
+  let musicAskedInSetup = false;
+  /** The sounds the game loops (`game.sfx.loop`) and has not stopped, each from a slot's file or from the engine. */
+  const soundLoops = new Set();
 
-  /** A music slot's file pauses with the stage and goes on with it. */
-  function followStudioPause() {
-    if (!bgmAudioEl) return;
+  /** Whether the game's sound is held: the stage paused from the workbench, or the game paused, as by its pause menu. */
+  function soundHeld() {
+    return Boolean(runtime.pausedByStudio || runtime.rawGame?.paused);
+  }
+
+  /**
+   * Plays a slot's file. A browser lets a page make sound only after the player has touched it, so a file refused at
+   * first starts on the first click, touch or key, if it is still `wanted` then and the sound is not held.
+   */
+  function startClip(clip, wanted) {
     try {
-      if (runtime.pausedByStudio) bgmAudioEl.pause();
-      else bgmAudioEl.play().catch(() => {});
+      Promise.resolve(clip.play()).catch(() => {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        const start = () => {
+          window.removeEventListener('pointerdown', start, true);
+          window.removeEventListener('keydown', start, true);
+          if (wanted() && !soundHeld()) Promise.resolve(clip.play()).catch(() => {});
+        };
+        window.addEventListener('pointerdown', start, true);
+        window.addEventListener('keydown', start, true);
+      });
     } catch {}
   }
 
   /**
-   * Stops a music slot's file. The game's own music comes back, unless another music slot holds a file, which then
-   * plays.
+   * A music slot's file and the loops played from files are held while the stage or the game is paused, as the engine
+   * holds its own music and loops, and go on with it.
    */
-  function stopBgm() {
+  function followPause() {
+    const held = soundHeld();
+    const music = bgmAudioEl;
+    if (music) {
+      try {
+        if (held) music.pause();
+        else startClip(music, () => bgmAudioEl === music);
+      } catch {}
+    }
+    for (const loop of soundLoops) loop.follow(held);
+  }
+
+  /**
+   * The music slot whose file plays for the game's music: the first holding a file that can be played. A page without
+   * `Audio`, as a mini-game is, plays no file, and the game keeps its own music.
+   */
+  function musicSlot() {
+    if (typeof Audio === 'undefined') return null;
+    return [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url)) ?? null;
+  }
+
+  /** Whether a music slot's file is to be heard now: where the game plays its music, or throughout. */
+  function musicWanted() {
+    return !musicFollowsGame || musicAsked !== null;
+  }
+
+  /** Stops a music slot's file, with nothing in its place: the game's music has stopped too. */
+  function silenceBgm() {
     try {
       bgmAudioEl?.pause();
     } catch {}
     bgmAudioEl = null;
     bgmSlotId = null;
-    const other = [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url));
+    bgmUrl = null;
+  }
+
+  /**
+   * Stops a music slot's file that was emptied or cannot be played. Where music is to be heard, another music slot's
+   * file plays, or the game's own music comes back.
+   */
+  function stopBgm() {
+    silenceBgm();
+    if (!musicWanted()) return;
+    const other = musicSlot();
     if (other) playBgm(other[1], other[0]);
     else runtime.resumeGameMusic?.();
   }
 
+  /** Plays a music slot's file for the music the game asked for: a file already playing goes on where it is. */
+  function playMusicSlot([slotId, url]) {
+    const music = bgmAudioEl;
+    if (music && bgmSlotId === slotId && bgmUrl === url) {
+      if (!soundHeld()) startClip(music, () => bgmAudioEl === music);
+      return;
+    }
+    playBgm(url, slotId);
+  }
+
   /**
-   * Plays a music slot in a loop, in place of any music playing. A browser lets a page make sound only after the player
-   * has touched it, so music refused at first starts on the first click, touch or key. While the stage is paused, it
-   * waits for the stage to go on. A file that cannot be played gives the game its own music back.
+   * Plays a music slot's file in a loop, in place of any music playing. It waits while the sound is held, and for the
+   * player's first touch where the browser asks for one. A file that cannot be played gives the game its own music back.
    */
   function playBgm(url, slotId = null) {
     if (typeof Audio === 'undefined') return;
@@ -1290,24 +1441,147 @@ function createWingController(mode, initialConfig, kit = null) {
       music.volume = 0.42 * shellVolumes.music;
       bgmAudioEl = music;
       bgmSlotId = slotId;
+      bgmUrl = url;
       music.addEventListener?.('error', () => {
         if (bgmAudioEl !== music) return;
         failedBgm.add(url);
         audioSlotUrls.delete(slotId);
         stopBgm();
       });
-      if (runtime.pausedByStudio) return;
-      music.play().catch(() => {
-        if (typeof window === 'undefined') return;
-        const start = () => {
-          window.removeEventListener('pointerdown', start, true);
-          window.removeEventListener('keydown', start, true);
-          if (bgmAudioEl === music && !runtime.pausedByStudio) music.play().catch(() => {});
-        };
-        window.addEventListener('pointerdown', start, true);
-        window.addEventListener('keydown', start, true);
-      });
+      if (soundHeld()) return;
+      startClip(music, () => bgmAudioEl === music);
     } catch {}
+  }
+
+  /** The volume of a slot's file for a sound the game plays at `volume`, at the effects' volume the player set. */
+  function effectVolume(volume) {
+    if (runtime.rawGame?.sfx?.muted) return 0;
+    return Math.max(0, Math.min(1, 0.65 * volume * shellVolumes.sfx));
+  }
+
+  /** A slot's file played at a sound's pitch: 1 as recorded, 2 an octave up, its speed changing with it. */
+  function pitchClip(clip, pitch) {
+    try {
+      clip.preservesPitch = false;
+      clip.playbackRate = pitch;
+    } catch {}
+  }
+
+  /**
+   * A sound the game loops (`game.sfx.loop`), played from the file of the slot that replaces it, or by the engine while
+   * none does; it changes from one to the other when the slot is given a file or emptied as it plays. Kitewake had to
+   * drop the slots of its motor, drift and airflow loops, as only `game.sfx.play` was replaced. A file plays at the
+   * loop's volume and pitch, which the game may change, at the effects' volume the player set, and without its pan. It
+   * is held with the game, and ends when the game stops it or a restart ends the engine's loops.
+   */
+  function loopSound(name, options, engineLoop) {
+    const given = options && typeof options === 'object' ? options : {};
+    const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const range = (value, low, high) => Math.max(low, Math.min(high, value));
+    let volume = finite(given.volume) ? range(given.volume, 0, 1) : 1;
+    let pitch = finite(given.pitch) ? range(given.pitch, 0.25, 4) : 1;
+    let pan = finite(given.pan) ? range(given.pan, -1, 1) : 0;
+    let stopped = false;
+    let engine = null;
+    let clip = null;
+    let file = null;
+    const tune = () => {
+      if (!clip) return;
+      try {
+        clip.volume = effectVolume(volume);
+      } catch {}
+      pitchClip(clip, pitch);
+    };
+    const entry = {
+      /** Plays from the file that replaces the sound now, or from the engine without one; the first time as asked. */
+      attach(first = false) {
+        const url = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
+        if (!first && url === file) return;
+        file = url;
+        if (clip) {
+          try {
+            clip.pause();
+          } catch {}
+          clip = null;
+        }
+        if (engine) {
+          try {
+            engine.stop(0);
+          } catch {}
+          engine = null;
+        }
+        if (url) {
+          const made = new Audio(url);
+          clip = made;
+          made.loop = true;
+          tune();
+          if (!soundHeld()) startClip(made, () => clip === made);
+        } else if (first) {
+          // The game's own call, as it asked: an unknown name throws as before.
+          engine = engineLoop(name, options);
+        } else {
+          try {
+            engine = engineLoop(name, { volume, pitch, pan });
+          } catch {}
+        }
+      },
+      follow(held) {
+        const playing = clip;
+        if (!playing) return;
+        try {
+          if (held) playing.pause();
+          else startClip(playing, () => clip === playing);
+        } catch {}
+      },
+      tune
+    };
+    const loop = {
+      get volume() {
+        return volume;
+      },
+      set volume(value) {
+        if (!finite(value)) return;
+        volume = range(value, 0, 1);
+        if (engine) engine.volume = value;
+        tune();
+      },
+      get pitch() {
+        return pitch;
+      },
+      set pitch(value) {
+        if (!finite(value)) return;
+        pitch = range(value, 0.25, 4);
+        if (engine) engine.pitch = value;
+        tune();
+      },
+      get pan() {
+        return pan;
+      },
+      set pan(value) {
+        if (!finite(value)) return;
+        pan = range(value, -1, 1);
+        if (engine) engine.pan = value;
+      },
+      stop(seconds) {
+        if (stopped) return;
+        stopped = true;
+        soundLoops.delete(entry);
+        if (engine) engine.stop(seconds);
+        if (clip) {
+          try {
+            clip.pause();
+          } catch {}
+          clip = null;
+        }
+      },
+      get stopped() {
+        return stopped || Boolean(engine?.stopped);
+      }
+    };
+    entry.end = () => loop.stop(0);
+    entry.attach(true);
+    soundLoops.add(entry);
+    return loop;
   }
   const entities = new Map();
   const spawnedPropActors = [];
@@ -1419,8 +1693,135 @@ function createWingController(mode, initialConfig, kit = null) {
     loadGltf: null,
     /** The engine's mixer and skeleton, to play the clips a slot's model carries on each copy of it. */
     AnimationMixer3D: null,
-    Skeleton3D: null
+    Skeleton3D: null,
+    /** How many times the game has been set up: each change of screen, change of language and restart is one. */
+    round: 0
   };
+
+  // =========================================================================
+  // THE LIFE OF A SCREEN. Wing sets the whole game up again for every change of screen (`wing.scenes.goto`), every
+  // change of language and every restart: the engine's restart takes away what the game made through `game`, and its
+  // setup runs again on the same game. What the engine cannot see is ended here: what the game gave the screen's
+  // scope, the pause menu's items and handlers of the screen before, pictures still loading for it, and the game's
+  // wrappers of its own methods, which each setup would otherwise wrap again.
+  // =========================================================================
+
+  /** The scope of the screen shown now (`wing.scenes.scope`), ended when the player leaves it or it is set up again. */
+  let screenScope = null;
+  /** Whether the setup of the screen shown now has finished; until it has, a restart joins it rather than ending it. */
+  let screenSetUp = false;
+  /** The modal views the game has open of its own (`game.show` with `modal: true`): Escape is theirs. */
+  const gameModals = new Set();
+  /** The methods of each game as it is first handed to the game's setup, by name. */
+  const madeMethods = new WeakMap();
+
+  /**
+   * The game's methods as its setup is first handed them, its own and those it inherits: the engine's, and those Wing
+   * wraps once itself (its pause and resume, which hold Wing's sounds), read before the game's first setup.
+   */
+  function givenMethods(g) {
+    let found = madeMethods.get(g);
+    if (found) return found;
+    found = new Map();
+    for (let at = g; at && at !== Object.prototype; at = Object.getPrototypeOf(at)) {
+      for (const key of Object.getOwnPropertyNames(at)) {
+        if (found.has(key) || key === 'constructor') continue;
+        const property = Object.getOwnPropertyDescriptor(at, key);
+        if (property && typeof property.value === 'function') found.set(key, property.value);
+      }
+    }
+    madeMethods.set(g, found);
+    return found;
+  }
+
+  function endScreenScope() {
+    const scope = screenScope;
+    screenScope = null;
+    if (!scope || scope.state !== 'open') return;
+    try {
+      scope.dispose();
+    } catch (error) {
+      runtime.errors.push(String(error?.message || error));
+    }
+  }
+
+  /**
+   * Ends the screen shown now, before a restart takes its things away, so that what the game gave its scope ends
+   * while the screen's things are still there to take down. A restart that joins a setup still running ends nothing.
+   */
+  function endScreen() {
+    if (screenSetUp) endScreenScope();
+  }
+
+  /** Sets the game up again for another screen, the screen shown now ended first. */
+  function restartGame() {
+    endScreen();
+    return runtime.rawGame.restart();
+  }
+
+  /**
+   * A setup begins, after the engine's restart has taken away what the game made through `game`: whatever of the
+   * screen before is left ends now, the new screen gets its scope, and Wing's pause menu forgets the screen before.
+   */
+  function beginRound(g) {
+    runtime.round += 1;
+    screenSetUp = false;
+    endScreenScope();
+    try {
+      screenScope = typeof g?.engine?.createScope === 'function' ? g.engine.createScope() : null;
+    } catch {
+      screenScope = null;
+    }
+    gameModals.clear();
+    shell.beginScreen();
+  }
+
+  /** The setup of the screen has finished: its methods are the game's own again for whoever reads them. */
+  function finishRound() {
+    screenSetUp = true;
+  }
+
+  /** Whether a modal view of the game's own is open now. */
+  function gameModalOpen() {
+    // A view hidden for a while is still the game's, and has Escape again when it shows.
+    for (const view of gameModals) {
+      try {
+        if (view.visible !== false) return true;
+      } catch {
+        gameModals.delete(view);
+      }
+    }
+    return false;
+  }
+
+  /** Notes a modal view the game opened, until it is closed. */
+  function noteModal(view) {
+    if (!view || typeof view !== 'object') return view;
+    gameModals.add(view);
+    for (const end of ['close', 'dispose']) {
+      const original = view[end];
+      if (typeof original !== 'function') continue;
+      try {
+        view[end] = function (...args) {
+          gameModals.delete(view);
+          return original.apply(this, args);
+        };
+      } catch {}
+    }
+    return view;
+  }
+
+  /**
+   * A sprite on no layer, given for a picture whose screen ended while it loaded: the code of the screen that asked
+   * for it goes on without error, and nothing of it lands on the screen shown now. Null where the bundle has none.
+   */
+  function offStage() {
+    try {
+      return typeof kit?.Sprite === 'function' ? new kit.Sprite() : null;
+    } catch {
+      return null;
+    }
+  }
 
   let thumbCanvas = null;
   let thumbCtx = null;
@@ -1929,19 +2330,21 @@ function createWingController(mode, initialConfig, kit = null) {
   async function applySlot2D(slotId, url) {
     const before = new Map([...slotHolders.keys()].map(id => [id, slotFile(id, false)]));
     slots[slotId] = url;
-    if (isAudioUrl(url) || slotId.startsWith('sfx-') || slotId.endsWith('-sfx') || slotId.endsWith('-bgm')) {
+    if (isAudioUrl(url) || Array.isArray(slotSounds[slotId]) || /^(?:sfx|voice)-|-sfx$|-bgm$/.test(slotId)) {
       if (!url) {
         audioSlotUrls.delete(slotId);
         // Emptied, the music slot that plays gives way to another's file, or to the game's own music.
         if (slotId.endsWith('-bgm') && bgmAudioEl && bgmSlotId === slotId) stopBgm();
       } else {
         audioSlotUrls.set(slotId, url);
-        // A file the workbench gives again is tried again.
+        // A file the workbench gives again is tried again. It is heard at once where the game plays its music.
         if (slotId.endsWith('-bgm')) {
           failedBgm.delete(url);
-          playBgm(url, slotId);
+          if (musicWanted()) playBgm(url, slotId);
         }
       }
+      // A sound the game loops now plays from the slot's new file, or from the engine when the slot is emptied.
+      for (const loop of soundLoops) loop.attach();
       postToWorkbench('slot-applied', { slotId, url });
       return;
     }
@@ -1968,6 +2371,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const holder = slotHolders.get(slotId);
     const g = runtime.rawGame;
     if (!holder || !g) return;
+    const asked = runtime.round;
 
     const clearMountedVisuals = () => {
       if (holder.imageSprite) {
@@ -2131,6 +2535,8 @@ function createWingController(mode, initialConfig, kit = null) {
       if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
       postToWorkbench('slot-applied', { slotId: source, url });
     } catch (err) {
+      // A slot whose screen ended while its file loaded is not shown, and that is no fault of its file.
+      if (runtime.round !== asked) return;
       runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
     }
   }
@@ -3004,6 +3410,7 @@ function createWingController(mode, initialConfig, kit = null) {
     scenes: () => wing.scenes,
     sceneAllows: id => sceneDefs.get(id)?.pause !== false,
     sceneFront: id => sceneDefs.get(id)?.front || null,
+    modalOpen: gameModalOpen,
     wing: () => wing,
     onVolumes(values) {
       shellVolumes.music = values.music;
@@ -3012,6 +3419,7 @@ function createWingController(mode, initialConfig, kit = null) {
       try {
         if (bgmAudioEl) bgmAudioEl.volume = 0.42 * values.music;
       } catch {}
+      for (const loop of soundLoops) loop.tune();
     }
   });
 
@@ -3579,7 +3987,7 @@ function createWingController(mode, initialConfig, kit = null) {
         });
         if (runtime.rawGame && !runtime.replaying) {
           const setups = sceneSetups;
-          await runtime.rawGame.restart();
+          await restartGame();
           forgetEnded();
           if (activeSceneId !== nextSceneId) return;
           // A game that sets its screens up without `start` shows this one now.
@@ -3590,7 +3998,7 @@ function createWingController(mode, initialConfig, kit = null) {
           else if (readySceneId !== nextSceneId && !sceneRetried) {
             sceneRetried = true;
             try {
-              await runtime.rawGame.restart();
+              await restartGame();
             } finally {
               sceneRetried = false;
             }
@@ -3610,6 +4018,20 @@ function createWingController(mode, initialConfig, kit = null) {
       },
       get current() {
         return activeSceneId;
+      },
+      /**
+       * The scope of the screen shown now, an engine scope: what is given to it with `use` is disposed, and its
+       * `signal` aborts, when the player leaves the screen or Wing sets it up again (a change of language, a restart),
+       * before the screen's things are taken away. Music, timers and listeners a screen starts outside the engine end
+       * with it so; `game.scope` lasts as long as the whole game.
+       */
+      get scope() {
+        if (!screenScope && runtime.rawGame) {
+          try {
+            screenScope = runtime.rawGame.engine?.createScope?.() ?? null;
+          } catch {}
+        }
+        return screenScope;
       },
       list() {
         return Array.from(sceneDefs.values()).map(s => ({ id: s.id, label: s.label, icon: s.icon }));
@@ -4082,41 +4504,81 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  /**
+   * After the game set up a screen: one set up without music stops a music slot's file that stands in for the game's
+   * music, as the restart before it ended the music the game writes.
+   */
+  function settleMusic() {
+    if (!musicFollowsGame || musicAskedInSetup) return;
+    musicAsked = null;
+    silenceBgm();
+  }
+
   function instrumentGame(rawGame) {
     runtime.rawGame = rawGame;
     const interceptor = createInputInterceptor(rawGame.keys, rawGame.pointer, runtime);
     runtime.inputInterceptor = interceptor;
 
+    // A restart ended the engine's loops, and ends those played from files too. The screen set up now has asked for no
+    // music yet.
+    for (const loop of [...soundLoops]) loop.end();
+    musicAskedInSetup = false;
     const origSfxPlay = rawGame.sfx.play.bind(rawGame.sfx);
-    // While a music slot plays its file, the music the game writes stays silent; emptied, the slot gives back the piece
-    // the game last asked for, unless the game has stopped it since. The game's music is wrapped once, however often a
-    // scene sets the game up again.
+    // A music slot's file stands in for the music the game writes, which stays silent while the file plays; emptied,
+    // the slot gives back the piece the game last asked for, unless the game has stopped it since. The game's music is
+    // wrapped once, however often a scene sets the game up again.
     const music = rawGame.music;
     if (music && typeof music.play === 'function' && !music.__wingMusicSlot) {
       const origMusicPlay = music.play.bind(music);
       const origMusicStop = typeof music.stop === 'function' ? music.stop.bind(music) : () => {};
-      let asked = null;
       music.play = mood => {
         feel.music += 1;
-        asked = { mood };
-        return bgmAudioEl ? Promise.resolve() : origMusicPlay(mood);
+        musicAsked = { mood };
+        musicAskedInSetup = true;
+        const slot = musicSlot();
+        if (!slot) return origMusicPlay(mood);
+        playMusicSlot(slot);
+        return Promise.resolve();
       };
       music.stop = seconds => {
-        asked = null;
+        musicAsked = null;
+        // Where the file stands in for the game's music, it stops with it.
+        if (musicFollowsGame) silenceBgm();
         return origMusicStop(seconds);
       };
       music.__wingMusicSlot = true;
       runtime.stopGameMusic = seconds => origMusicStop(seconds);
       runtime.resumeGameMusic = () => {
-        if (asked) Promise.resolve(origMusicPlay(asked.mood)).catch(() => {});
+        if (musicAsked) Promise.resolve(origMusicPlay(musicAsked.mood)).catch(() => {});
       };
     }
     for (const [initSlotId, initUrl] of Object.entries(slots)) {
       if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
-        // A game's music slot plays from the start, and goes on through the game's scenes.
-        if (initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) playBgm(initUrl, initSlotId);
+        // A game that writes no music of its own hears a music slot's file from the start, through all its scenes.
+        if (!musicFollowsGame && initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) {
+          playBgm(initUrl, initSlotId);
+        }
       }
+    }
+    // The file of a music slot and the loops played from files are held while the game is paused. The game is wrapped
+    // once; a game that cannot be wrapped holds them with the stage alone.
+    if (typeof rawGame.pause === 'function' && typeof rawGame.resume === 'function' && !rawGame.pause.__wingHeld) {
+      try {
+        const origPause = rawGame.pause.bind(rawGame);
+        const origResume = rawGame.resume.bind(rawGame);
+        rawGame.pause = (...args) => {
+          const result = origPause(...args);
+          followPause();
+          return result;
+        };
+        rawGame.resume = (...args) => {
+          const result = origResume(...args);
+          followPause();
+          return result;
+        };
+        rawGame.pause.__wingHeld = true;
+      } catch {}
     }
     // The game's sounds are wrapped once, however often a scene sets the game up again: wrapped again, each sound went
     // through every wrapper.
@@ -4127,10 +4589,13 @@ function createWingController(mode, initialConfig, kit = null) {
         try {
           const replacement = typeof Audio !== 'undefined' ? replacementForSound(name) : null;
           if (replacement) {
-            // The slot's file plays in place of the game's own sound, at the volume the game asked for.
+            // The slot's file plays in place of the game's own sound, at the volume and pitch the game asked for.
             const clip = new Audio(replacement);
-            clip.volume = Math.max(0, Math.min(1, 0.65 * Number(opts?.volume ?? 1) * shellVolumes.sfx));
-            clip.play().catch(() => {});
+            const volume = Number(opts?.volume ?? 1);
+            const pitch = Number(opts?.pitch ?? 1);
+            clip.volume = effectVolume(Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1);
+            pitchClip(clip, Number.isFinite(pitch) ? Math.max(0.25, Math.min(4, pitch)) : 1);
+            Promise.resolve(clip.play()).catch(() => {});
             return undefined;
           }
           return origSfxPlay(name, opts);
@@ -4140,8 +4605,26 @@ function createWingController(mode, initialConfig, kit = null) {
       };
       rawGame.sfx.play.__wingSfx = true;
     }
+    // A sound the game loops is replaced by a slot's file as a sound it plays is.
+    if (typeof rawGame.sfx.loop === 'function' && !rawGame.sfx.loop.__wingSfx) {
+      const origSfxLoop = rawGame.sfx.loop.bind(rawGame.sfx);
+      rawGame.sfx.loop = (name, opts) => {
+        feel.sounds += 1;
+        useName('sounds', name);
+        return loopSound(name, opts, origSfxLoop);
+      };
+      rawGame.sfx.loop.__wingSfx = true;
+    }
 
+    // The setup this game is handed to, and the methods it has set on the game since it began.
+    const round = runtime.round;
+    const written = new Set();
+    givenMethods(rawGame);
     const wrapped = new Proxy(rawGame, {
+      set(target, prop, value) {
+        written.add(prop);
+        return Reflect.set(target, prop, value);
+      },
       get(target, prop) {
         if (Object.hasOwn(FEEL_CALLS, prop) && typeof target[prop] === 'function') {
           return (...args) => {
@@ -4156,16 +4639,29 @@ function createWingController(mode, initialConfig, kit = null) {
         }
         if (prop === 'image' && typeof target.image === 'function') {
           // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
-          // that cannot be read stands as a plain box and is reported, rather than stopping the whole game.
+          // that cannot be read stands as a plain box and is reported, rather than stopping the whole game. A picture
+          // whose screen ended while it loaded is no fault of the game's: the engine refuses to place it, and Wing
+          // had put the plain box in its place on the next screen and reported it.
           return async (url, options = {}) => {
             feel.images += 1;
+            const asked = runtime.round;
             const address =
               typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
                 ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
                 : url;
             try {
-              return await target.image(address, options);
+              const picture = await target.image(address, options);
+              if (runtime.round === asked) return picture;
+              try {
+                target.remove(picture);
+              } catch {}
+              return offStage() ?? picture;
             } catch (error) {
+              if (runtime.round !== asked) {
+                const none = offStage();
+                if (none) return none;
+                throw error;
+              }
               const message = `图片读取失败：${url}（${String(error?.message || error).split('\n')[0]}）`;
               runtime.errors.push(message);
               console.error(message);
@@ -4327,11 +4823,28 @@ function createWingController(mode, initialConfig, kit = null) {
             if (!runtime.replaying) {
               runtime.currentRunInputs = [];
             }
+            endScreen();
             return target.restart();
           };
         }
         const v = target[prop];
-        return typeof v === 'function' ? v.bind(target) : v;
+        if (typeof v !== 'function') return v;
+        // Each setup runs again on the same game, so a setup that wraps one of its methods, as a game that lays out
+        // Wing's screens wraps `game.show`, had wrapped the wrapper of the setup before it, once more every screen:
+        // The Last Fogbell's credits were laid out twice and lost their lines. While a setup runs, a method it has
+        // not set yet is read as the game was first given it, for wrapping, and called as the game last set it.
+        const made = givenMethods(target).get(prop);
+        let method = v.bind(target);
+        if (!screenSetUp && runtime.round === round && !written.has(prop) && made && made !== v) {
+          const held = v;
+          method = (...args) => (written.has(prop) ? made : held).apply(target, args);
+        }
+        if (prop !== 'show') return method;
+        // A modal view of the game's own has Escape, rather than Wing's pause menu.
+        return (view, options) => {
+          const shown = method(view, options);
+          return view?.modal === true ? noteModal(shown) : shown;
+        };
       }
     });
 
@@ -4769,7 +5282,10 @@ function createWingController(mode, initialConfig, kit = null) {
     wing,
     cleanupJuiceOverlays,
     spawnSavedLevelProps,
+    beginRound,
+    finishRound,
     instrumentGame,
+    settleMusic,
     stepInstrumentation,
     getEntityScreenBoxes,
     getButtonTargets,
@@ -4814,12 +5330,12 @@ function createWingController(mode, initialConfig, kit = null) {
         wing.save.add(k, Number(v) || 0, 0);
       }
       if (runtime.rawGame && activeSceneId === 'camp') {
-        await runtime.rawGame.restart();
+        await restartGame();
       }
     },
     async resetSave() {
       wing.save.reset();
-      if (runtime.rawGame) await runtime.rawGame.restart();
+      if (runtime.rawGame) await restartGame();
     },
     setLowEndSim(enabled) {
       runtime.lowEndSim = Boolean(enabled);
@@ -4945,7 +5461,7 @@ function createWingController(mode, initialConfig, kit = null) {
       layout.props = [];
       layout.uiWidgets = [];
       postToWorkbench('layout-changed', { layout: { overrides: {}, props: [], uiWidgets: [] }, boxes: [] });
-      if (runtime.rawGame) await runtime.rawGame.restart();
+      if (runtime.rawGame) await restartGame();
     },
     getLayout() {
       return JSON.parse(JSON.stringify(layout));
@@ -4958,7 +5474,7 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
-      followStudioPause();
+      followPause();
       // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
       if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
         runtime.rawGame.resume();
@@ -5001,9 +5517,9 @@ function createWingController(mode, initialConfig, kit = null) {
       runtime.replayCursor = 0;
       runtime.replaying = true;
       runtime.pausedByStudio = false;
-      followStudioPause();
+      followPause();
       if (runtime.rawGame.paused) runtime.rawGame.resume();
-      await runtime.rawGame.restart();
+      await restartGame();
       postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
     },
     async runAutomatedAudit(stepCallback) {
@@ -5085,10 +5601,10 @@ function createWingController(mode, initialConfig, kit = null) {
       const results = [];
       runtime.replaying = true;
       runtime.pausedByStudio = false;
-      followStudioPause();
+      followPause();
       try {
         for (const p of personas) {
-          await runtime.rawGame.restart();
+          await restartGame();
           runtime.events = [];
           const initialSnap = JSON.stringify(runtime.latestState);
           let stateChanges = 0;
@@ -5118,9 +5634,9 @@ function createWingController(mode, initialConfig, kit = null) {
         activeSceneId = savedScene;
         runtime.inputInterceptor.clearSynthetic();
         runtime.currentRunInputs = savedInputs;
-        await runtime.rawGame.restart();
+        await restartGame();
         runtime.pausedByStudio = wasStudioPaused;
-        followStudioPause();
+        followPause();
       }
 
       const skilledRun = results.find(r => r.id === 'skilled');
@@ -5225,14 +5741,20 @@ export async function wingPlay(options) {
       if (options.onWarning) options.onWarning(warn);
     },
     async setup(g) {
+      ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
       ctrl.runtime.events = [];
       ctrl.runtime.latestEvent = null;
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
-      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      try {
+        if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      } finally {
+        ctrl.settleMusic();
+      }
       ctrl.spawnSavedLevelProps();
       ctrl.shell.afterSetup(g, { pauseButton });
+      ctrl.finishRound();
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
@@ -5329,13 +5851,19 @@ export async function wingPlay3d(options) {
       if (options.onError) options.onError(err);
     },
     async setup(g) {
+      ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
       ctrl.runtime.events = [];
       ctrl.runtime.latestEvent = null;
       wrappedGame = ctrl.instrumentGame(g);
       ctrl.runtime.wrappedGame = wrappedGame;
-      if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      try {
+        if (userSetup) await userSetup(wrappedGame, ctrl.wing);
+      } finally {
+        ctrl.settleMusic();
+      }
       ctrl.shell.afterSetup(g, { pauseButton });
+      ctrl.finishRound();
     },
     update(dt) {
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
