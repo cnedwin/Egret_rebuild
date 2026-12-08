@@ -12,6 +12,14 @@ import type { MusicMood, MusicOptions } from './playMusic.js';
 
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new Error(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** What `composeMusic` writes a piece from, read as it reads it: one key is one set of samples. */
+const musicKey = (chosen: MusicOptions): string =>
+  JSON.stringify([
+    String(chosen.mood ?? 'calm'),
+    String(chosen.seed ?? 'egret'),
+    finite(chosen.tempo) ? Math.max(50, Math.min(200, chosen.tempo)) : null,
+    chosen.bars === 4 ? 4 : 8
+  ]);
 
 /** A sound that goes on until it is stopped: music, an engine, the wind. Change it while it plays. */
 export interface PlayLoop {
@@ -67,6 +75,51 @@ export interface PlaySfx {
 
 type MixerLike = ReturnType<typeof createBrowserAudio>['mixer'];
 type VoiceLike = ReturnType<MixerLike['play']>;
+type SoundLike = Parameters<MixerLike['play']>[0];
+
+/**
+ * Decoded samples a game may play again: an effect, or the parts of a piece of music. They are given back to the mixer
+ * once nothing keeps them and the last voice of them has ended, so what is replaced is not cut while it is heard, and
+ * a long game does not fill the mixer with sounds it will never play.
+ */
+interface Held {
+  /** The voices of it that have not ended, and the plays still waiting for it to be made. */
+  users: number;
+  /** Whether it is kept to be played again. */
+  kept: boolean;
+  given: boolean;
+  readonly giveBack: () => void;
+}
+const held = (giveBack: () => void): Held => ({ users: 0, kept: true, given: false, giveBack });
+function settle(entry: Held): void {
+  if (entry.kept || entry.users > 0 || entry.given) return;
+  entry.given = true;
+  try {
+    entry.giveBack();
+  } catch {
+    // A mixer that has closed has given every sound back already.
+  }
+}
+/** No longer kept: given back now, or when its last voice ends. */
+function drop(entry: Held): void {
+  entry.kept = false;
+  settle(entry);
+}
+/** What a voice plays is held until the voice ends, however it ends. */
+function follow(entry: Held, voice: VoiceLike): void {
+  if (voice.state === 'ended') return;
+  entry.users++;
+  void voice.ended.then(() => {
+    entry.users--;
+    settle(entry);
+  });
+}
+/** A sound with what holds it. */
+interface Playable {
+  readonly sound: SoundLike;
+  readonly held: Held;
+}
+
 /** A loop of `sfx.loop`. Its voice starts once its sound is made, which is at once for the effects every game has. */
 class PlayingLoop implements PlayLoop {
   #voice: VoiceLike | undefined;
@@ -75,24 +128,27 @@ class PlayingLoop implements PlayLoop {
   #pan: number;
   #master = 1;
   #stopped = false;
+  readonly #forget: (loop: PlayingLoop) => void;
   public constructor(
-    sound: Parameters<MixerLike['play']>[0] | undefined,
+    made: Playable | undefined,
     mixer: MixerLike | undefined,
     volume: number,
     pitch: number,
     pan: number,
-    fadeIn: number
+    fadeIn: number,
+    forget: (loop: PlayingLoop) => void
   ) {
     this.#volume = Math.max(0, Math.min(1, volume));
     this.#pitch = Math.max(0.25, Math.min(4, pitch));
     this.#pan = Math.max(-1, Math.min(1, pan));
+    this.#forget = forget;
     if (mixer === undefined) {
       this.#stopped = true;
       return;
     }
-    if (sound === undefined) return;
+    if (made === undefined) return;
     try {
-      this.#voice = mixer.play(sound, {
+      this.#voice = mixer.play(made.sound, {
         loop: true,
         volume: 0,
         rate: this.#pitch,
@@ -100,6 +156,7 @@ class PlayingLoop implements PlayLoop {
         whileSilent: 'start',
         ...(fadeIn > 0 ? { fadeIn: Math.min(fadeIn, 60) } : {})
       });
+      follow(made.held, this.#voice);
     } catch {
       // Sound never stops a game.
     }
@@ -154,6 +211,7 @@ class PlayingLoop implements PlayLoop {
   public stop(seconds = 0.1): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#forget(this);
     try {
       this.#voice?.stop(finite(seconds) && seconds > 0 ? { fade: Math.min(seconds, 60) } : undefined);
     } catch {
@@ -204,19 +262,56 @@ export function createPlayAudio(context: PlayAudioContext): PlayAudio {
   const { enabled, scope, disposed, paused } = context;
   // Only the built-in mixer belongs to this game. Opting out also skips its browser gesture listeners.
   const mixer = enabled ? scope.use(createBrowserAudio({ limiter: true })).mixer : undefined;
-  type Sound = Awaited<ReturnType<MixerLike['decode']>>;
-  const sounds = new Map<string, Sound>();
+  /** An effect as it was made, and the recipe it was made from. */
+  interface Effect extends Playable {
+    readonly recipe: string;
+  }
+  const sounds = new Map<string, Effect>();
+  /** The recipe each name was last defined with, made or still being made. */
+  const recipes = new Map<string, string>();
   const RATE = 22050;
+  let unique = 0;
   const make = async (name: string, recipe: SfxRecipe): Promise<void> => {
     if (mixer === undefined) return;
+    let key: string;
     try {
-      sounds.set(name, await mixer.decode(encodeWav([synthesizeSfx(recipe, RATE)], RATE)));
+      key = JSON.stringify(recipe);
     } catch {
-      // A page without sound still plays the game.
+      key = '\u0000' + ++unique;
     }
+    // An effect is made once for its recipe: a game that defines its effects again in a setup that runs on every
+    // restart decodes nothing more.
+    if (recipes.get(name) === key) return;
+    recipes.set(name, key);
+    if (sounds.get(name)?.recipe === key) return;
+    let sound: SoundLike;
+    try {
+      sound = await mixer.decode(encodeWav([synthesizeSfx(recipe, RATE)], RATE));
+    } catch {
+      // A page without sound still plays the game. The same recipe is tried again when it is defined again.
+      if (recipes.get(name) === key) {
+        const before = sounds.get(name);
+        if (before === undefined) recipes.delete(name);
+        else recipes.set(name, before.recipe);
+      }
+      return;
+    }
+    const made: Effect = { sound, recipe: key, held: held(() => sound.release()) };
+    // Defined again while it was being made: the later recipe is the effect.
+    if (recipes.get(name) !== key) {
+      drop(made.held);
+      return;
+    }
+    const before = sounds.get(name);
+    sounds.set(name, made);
+    // What it replaces is given back once the voices already playing it have ended.
+    if (before !== undefined) drop(before.held);
   };
   const names = new Set(Object.keys(SFX_PRESETS));
   const loops = new Set<PlayingLoop>();
+  const forget = (loop: PlayingLoop): void => {
+    loops.delete(loop);
+  };
   const stopLoops = (): void => {
     for (const each of loops) each.stop(0);
     loops.clear();
@@ -229,13 +324,13 @@ export function createPlayAudio(context: PlayAudioContext): PlayAudio {
         throw new EgretError('PLAY_SFX_UNKNOWN', {
           cause: new Error(`"${String(name)}" is not one of: ${[...names].join(', ')}`)
         });
-      const sound = sounds.get(name);
-      if (mixer === undefined || sound === undefined || muted) return;
+      const made = sounds.get(name);
+      if (mixer === undefined || made === undefined || muted) return;
       const loud = Math.max(0, Math.min(1, (finite(given.volume) ? given.volume : 1) * volume)),
         rate = Math.max(0.25, Math.min(4, finite(given.pitch) ? given.pitch : 1)),
         pan = Math.max(-1, Math.min(1, finite(given.pan) ? given.pan : 0));
       try {
-        mixer.play(sound, { volume: loud, rate, pan, maxInstances: 6 });
+        follow(made.held, mixer.play(made.sound, { volume: loud, rate, pan, maxInstances: 6 }));
       } catch {
         // Sound never stops a game.
       }
@@ -251,7 +346,8 @@ export function createPlayAudio(context: PlayAudioContext): PlayAudio {
         finite(given.volume) ? given.volume : 1,
         finite(given.pitch) ? given.pitch : 1,
         finite(given.pan) ? given.pan : 0,
-        finite(given.fadeIn) ? given.fadeIn : 0
+        finite(given.fadeIn) ? given.fadeIn : 0,
+        forget
       );
       if (mixer === undefined) return made;
       loops.add(made);
@@ -283,7 +379,16 @@ export function createPlayAudio(context: PlayAudioContext): PlayAudio {
     }
   };
 
-  // Music: the parts of one piece looped together, each a loop whose loudness follows the intensity.
+  // Music: the parts of one piece looped together, each a loop whose loudness follows the intensity. The pieces asked
+  // for last stay made, so a game that goes back and forth between its screens, or restarts on each, does not write
+  // and decode them again; an older piece is given back once its parts have faded out.
+  interface Piece {
+    readonly mood: MusicMood;
+    readonly parts: Promise<(SoundLike | undefined)[]>;
+    readonly held: Held;
+  }
+  const pieces = new Map<string, Piece>();
+  const KEPT_PIECES = 3;
   let musicParts: { readonly part: (typeof MUSIC_PARTS)[number]; readonly loop: PlayingLoop; level: number }[] = [],
     musicIntensity = 0.5,
     musicVolume = 0.6,
@@ -316,28 +421,74 @@ export function createPlayAudio(context: PlayAudioContext): PlayAudio {
           throw invalid('the mood of music is one of: ' + MUSIC_MOODS.join(', '));
         return;
       }
-      let piece: ReturnType<typeof composeMusic>;
-      try {
-        piece = composeMusic(chosen, RATE);
-      } catch (cause) {
-        throw invalid(cause instanceof Error ? cause.message : 'music.play takes a mood');
+      const key = musicKey(chosen);
+      let piece = pieces.get(key);
+      if (piece === undefined) {
+        let written: ReturnType<typeof composeMusic>;
+        try {
+          written = composeMusic(chosen, RATE);
+        } catch (cause) {
+          throw invalid(cause instanceof Error ? cause.message : 'music.play takes a mood');
+        }
+        const parts = Promise.all(
+          MUSIC_PARTS.map(part => mixer.decode(encodeWav([written.parts[part]], written.rate)).catch(() => undefined))
+        );
+        piece = {
+          mood: written.mood,
+          parts,
+          held: held(() => {
+            void parts.then(made => {
+              for (const sound of made)
+                try {
+                  sound?.release();
+                } catch {
+                  /* As in settle. */
+                }
+            });
+          })
+        };
+      } else pieces.delete(key);
+      pieces.set(key, piece);
+      for (const [older, kept] of pieces) {
+        if (pieces.size <= KEPT_PIECES) break;
+        pieces.delete(older);
+        drop(kept.held);
       }
       const ticket = ++musicTicket;
-      const made = await Promise.all(
-        MUSIC_PARTS.map(part => mixer.decode(encodeWav([piece.parts[part]], piece.rate)).catch(() => undefined))
-      );
+      piece.held.users++;
+      const made = await piece.parts;
+      piece.held.users--;
+      // A part that could not be made is made again the next time the piece is asked for.
+      if (made.includes(undefined) && pieces.get(key) === piece) {
+        pieces.delete(key);
+        piece.held.kept = false;
+      }
       // A newer piece, a stop or the end of the game came while this one was being made.
-      if (ticket !== musicTicket || disposed()) return;
+      if (ticket !== musicTicket || disposed()) {
+        settle(piece.held);
+        return;
+      }
       for (const { loop } of musicParts) loop.stop(1.2);
-      const mix = musicMix(musicIntensity);
+      const mix = musicMix(musicIntensity),
+        holder = piece.held;
       musicParts = MUSIC_PARTS.map((part, index) => {
         const level = musicVolume * mix[part],
-          loop = new PlayingLoop(made[index], mixer, level, 1, 0, 1.2);
+          sound = made[index],
+          loop = new PlayingLoop(
+            sound === undefined ? undefined : { sound, held: holder },
+            mixer,
+            level,
+            1,
+            0,
+            1.2,
+            forget
+          );
         loops.add(loop);
         loop.heard(muted ? 0 : volume);
         if (paused()) loop.hold(true);
         return { part, loop, level };
       });
+      settle(holder);
       musicMood = piece.mood;
     },
     stop(seconds = 1) {

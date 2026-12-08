@@ -52,6 +52,8 @@ interface Voice {
   token: object | undefined;
   anchorTime: number;
   anchorPosition: number;
+  /** When a voice that is fading out will be silent, by the clock of the output. */
+  fadeEnd: number;
   promise: Promise<AudioEndReason> | undefined;
   settle: ((reason: AudioEndReason) => void) | undefined;
   face: AudioVoice;
@@ -344,6 +346,12 @@ export function createAudioMixer(options: AudioMixerOptions): AudioMixer {
     voice.state = 'stopping';
     if (music === voice) music = undefined;
     try {
+      voice.fadeEnd = now() + fade;
+    } catch {
+      // A clock that cannot be read leaves the fade last among those that give their place.
+      voice.fadeEnd = Number.MAX_VALUE;
+    }
+    try {
       guard(() => {
         raw.setGain(0, fade);
         raw.stop(fade);
@@ -508,6 +516,7 @@ export function createAudioMixer(options: AudioMixerOptions): AudioMixer {
       token: undefined,
       anchorTime: 0,
       anchorPosition: request.offset,
+      fadeEnd: 0,
       promise: undefined,
       settle: undefined,
       face: undefined as unknown as AudioVoice
@@ -517,7 +526,8 @@ export function createAudioMixer(options: AudioMixerOptions): AudioMixer {
       end(voice, 'silent', false);
       return voice;
     }
-    // The oldest voice that may give its place: never the music, and a loop only to its own sound.
+    // The voice that may give its place: one fading out, or else the oldest that is neither the music nor a loop. A
+    // playing loop gives way only to its own sound.
     const victims: Voice[] = [];
     // A stream has one place: whatever plays it gives way, the music too.
     if (sound.backend.streamed === true) victims.push(...sound.voices);
@@ -533,7 +543,18 @@ export function createAudioMixer(options: AudioMixerOptions): AudioMixer {
       }
     }
     if (voices.size - victims.length >= maxVoices) {
-      const victim = [...voices].find(other => !other.music && !other.loop && !victims.includes(other));
+      // A voice fading out is already on its way: the one nearest silence goes first, a loop or a former music too,
+      // so that no effect is cut and no piece is refused for voices that are ending anyway. A fade lasts by the clock
+      // of the output, which stands still while the output is locked or suspended.
+      let victim: Voice | undefined;
+      for (const other of voices)
+        if (
+          other.state === 'stopping' &&
+          !victims.includes(other) &&
+          (victim === undefined || other.fadeEnd < victim.fadeEnd)
+        )
+          victim = other;
+      victim ??= [...voices].find(other => !other.music && !other.loop && !victims.includes(other));
       if (victim === undefined) {
         end(voice, 'limit', false);
         return voice;
