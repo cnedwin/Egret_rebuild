@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { authorFontExample } from '../../tools/content/author-font-example.mjs';
 import { fingerprintFile, ownerRelativePath } from '../../tools/lib/file-identity.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const [playwrightRoot, output, ...extra] = process.argv.slice(2);
 if (!playwrightRoot || !output || extra.length)
   throw Error('Usage: node examples/text-editing/verify-browser.mjs <playwright-root> <new-output-directory>');
@@ -16,14 +17,21 @@ const root = path.resolve(import.meta.dirname, '../..'),
 assert.notEqual(out, root);
 assert.ok(!out.startsWith(root + path.sep));
 fs.mkdirSync(out);
-assert.equal(JSON.parse(fs.readFileSync(path.join(playwrightRoot, 'package.json'), 'utf8')).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(playwrightRoot).version;
 const { chromium } = await import(pathToFileURL(path.join(playwrightRoot, 'index.mjs')));
 const result = {
   schema: 'egret.native-text-editing-browser/1',
   startedUtc: new Date().toISOString(),
   scope:
     'Actual input/textarea, immutable fonts, managed UI and shared renderers. Script composition/paste schedules are controls, not physical IME or system clipboard; no phone, accessibility or performance acceptance.',
-  environment: { node: process.version, playwright: '1.62.1', channel: 'msedge', headless: true, extraFlags: [] },
+  environment: {
+    node: process.version,
+    playwright: playwrightVersion,
+    channel: 'msedge',
+    headless: true,
+    extraFlags: []
+  },
   reports: []
 };
 const sha = b => createHash('sha256').update(b).digest('hex'),

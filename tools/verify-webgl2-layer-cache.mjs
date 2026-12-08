@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fingerprintFile, ownerRelativePath } from './lib/file-identity.mjs';
+import { readPlaywright } from './lib/tool-versions.mjs';
 import { createExampleServer } from './serve-example.mjs';
 
 const [playwright, output, ...extra] = process.argv.slice(2);
@@ -14,8 +15,7 @@ assert.ok(
 );
 const repository = path.resolve(import.meta.dirname, '..');
 const { chromium } = await import(pathToFileURL(path.join(playwright, 'index.mjs')));
-const playwrightVersion = JSON.parse(fs.readFileSync(path.join(playwright, 'package.json'), 'utf8')).version;
-assert.equal(playwrightVersion, '1.62.1');
+const playwrightVersion = readPlaywright(playwright).version;
 fs.mkdirSync(output);
 const server = createExampleServer(repository);
 await new Promise((resolve, reject) => {

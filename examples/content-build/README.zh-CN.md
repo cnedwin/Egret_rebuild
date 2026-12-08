@@ -14,7 +14,7 @@ node tools/content/author-example.mjs
 
 每次运行会创建新的 `work/content-build-example/run-*` 目录并打印位置，保留旧运行。该目录包含源快照、四资源配方、新候选快照 `candidate.json`、实际构建回执 `receipt.json` 及浏览器配置 `browser-config.json`。缓存及输出保存在忽略的工作目录中。
 
-可使用已安装的 Playwright 1.62.1、Microsoft Edge 和现有有限采集器复现浏览器检查：
+可使用已安装的 Playwright（1.62.1 或更新的 1.x 版本）、Microsoft Edge 和现有有限采集器复现浏览器检查：
 
 ```text
 node tools/verify-content-build.mjs --playwright ABSOLUTE_PLAYWRIGHT_PACKAGE --output NEW_ABSOLUTE_DIRECTORY_OUTSIDE_REPOSITORY

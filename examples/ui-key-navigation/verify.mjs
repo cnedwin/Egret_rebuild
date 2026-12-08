@@ -8,11 +8,13 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { fingerprintFile, ownerRelativePath, logicalPath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { localPackage } from '../../tools/lib/local-package.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const root = path.resolve(import.meta.dirname, '../..'),
   [pw, output, ...extra] = process.argv.slice(2);
 assert.equal(extra.length, 0);
 assert.ok(path.isAbsolute(pw) && path.isAbsolute(output));
-assert.equal(JSON.parse(fs.readFileSync(path.join(pw, 'package.json'))).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(pw).version;
 let inside = true;
 try {
   ownerRelativePath(root, output);
@@ -239,7 +241,7 @@ const report = {
   environment: {
     node: process.version,
     platform: process.platform,
-    playwright: '1.62.1',
+    playwright: playwrightVersion,
     channel: 'msedge',
     headless: true,
     extraFlags: [],

@@ -6,10 +6,12 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const [playwrightRoot, output, ...extra] = process.argv.slice(2);
 if (!playwrightRoot || !output || extra.length)
   throw Error('Usage: node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>');
-assert.equal(JSON.parse(fs.readFileSync(path.join(playwrightRoot, 'package.json'), 'utf8')).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(playwrightRoot).version;
 const root = path.resolve(import.meta.dirname, '../..'),
   out = path.resolve(output);
 fs.mkdirSync(out);
@@ -25,7 +27,7 @@ const result = {
   startedUtc: new Date().toISOString(),
   environment: {
     node: process.version,
-    playwright: '1.62.1',
+    playwright: playwrightVersion,
     channel: 'msedge',
     headless: true,
     extraFlags: [],

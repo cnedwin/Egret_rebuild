@@ -15,7 +15,7 @@ The author prints a new retained run directory. Open `/examples/sequence-control
 
 A starts at rate 1 for two total plays; B loops at rate 2. All four frames last exactly 0.25 seconds. Authored markers are zero@0, half@0.5, halfAgain@0.5 and end@1, in that order. The collector freezes the independent 11-phase table in [fixture.mjs](fixture.mjs), including pause B/set A rate 2, finite yellow completion and B's silent backward seek/resume. It compares complete recorded event envelopes and state/sample fields at every row, opaque RGBA samples for both instances, background, overlays and clip edges. It retains the initial immutable shared frame, advances both controllers, replays the saved frame and checks exact original full pixels with unchanged clocks/events. A separate listener failure and disposed-target case checks continuation and bounded diagnostics. The two-frame decimal clip also freezes five adjacent binary64 boundary literals and forward replay.
 
-For a finite real-browser collection with installed Playwright 1.62.1 and default Edge:
+For a finite real-browser collection with installed Playwright 1.62.1 or newer within 1.x and default Edge:
 
 ```text
 node examples/sequence-controls/verify.mjs --playwright ABSOLUTE_PLAYWRIGHT_PACKAGE --output NEW_ABSOLUTE_DIRECTORY_OUTSIDE_REPOSITORY

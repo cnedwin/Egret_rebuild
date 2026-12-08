@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/lib/tool-versions.mjs",
+      "originRole": "First-party rule for the Node and Playwright versions a verification tool accepts: the browser tool matrix's minimum or a newer release of the same major version, with playwright and playwright-core alike; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/tool-version-minimums.json",
+      "originRole": "First-party changelog entry for verification tools that take minimum Node and Playwright versions; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

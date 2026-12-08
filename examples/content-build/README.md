@@ -14,7 +14,7 @@ node tools/content/author-example.mjs
 
 Each invocation creates a fresh `work/content-build-example/run-*` directory and prints its location. The helper retains earlier runs, creates the source snapshot and four-resource recipe, invokes the same finite CLI, and saves `candidate.json`, `receipt.json` and `browser-config.json`. Generated caches and output belong to this ignored work directory.
 
-For a reproducible browser check, use an installed Playwright 1.62.1 package and Microsoft Edge with the existing finite collector:
+For a reproducible browser check, use an installed Playwright package, 1.62.1 or newer within 1.x, and Microsoft Edge with the existing finite collector:
 
 ```text
 node tools/verify-content-build.mjs --playwright ABSOLUTE_PLAYWRIGHT_PACKAGE --output NEW_ABSOLUTE_DIRECTORY_OUTSIDE_REPOSITORY

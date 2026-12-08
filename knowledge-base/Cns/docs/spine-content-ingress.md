@@ -120,7 +120,7 @@ engine.renderSharedFrame({width: 640, height: 360});
 displayScope.dispose(); // The independent player remains available.
 ```
 
-验证：95 项针对性公共行为／类型测试通过，其中新增 35 项渲染／绑定用例。默认桌面 Edge 156.0.4314.58、Playwright 1.62.1 在 WebGL2 和 WebGPU 上分别通过 16 个正向像素用例，并拒绝六个有意错误的页面／顺序／着色／混合／裁剪／过滤对照。冻结闭包含 551 个文件，包含宿主固定延迟模块依赖。原创用例覆盖多页顺序、区域、加权／非加权网格、多边形与矩形裁剪、负缩放、DPR 2、最近邻／线性采样、裁切／旋转区域、双色着色、四种混合、透明输出，以及退役后完整保留帧回放。数值位置容差为 1e-5，采样 RGBA 容差为两个编码值，均不是性能测试。最初严格浮点断言及 gamma 空间预期不匹配结果单独保留。复验命令为 `node tools/verify-spine-rendering.mjs --playwright <absolute-installed-playwright-1.62.1-package> --output <new-absolute-directory-outside-repository>`。
+验证：95 项针对性公共行为／类型测试通过，其中新增 35 项渲染／绑定用例。默认桌面 Edge 156.0.4314.58、Playwright 1.62.1 在 WebGL2 和 WebGPU 上分别通过 16 个正向像素用例，并拒绝六个有意错误的页面／顺序／着色／混合／裁剪／过滤对照。冻结闭包含 551 个文件，包含宿主固定延迟模块依赖。原创用例覆盖多页顺序、区域、加权／非加权网格、多边形与矩形裁剪、负缩放、DPR 2、最近邻／线性采样、裁切／旋转区域、双色着色、四种混合、透明输出，以及退役后完整保留帧回放。数值位置容差为 1e-5，采样 RGBA 容差为两个编码值，均不是性能测试。最初严格浮点断言及 gamma 空间预期不匹配结果单独保留。复验命令为 `node tools/verify-spine-rendering.mjs --playwright <absolute-installed-playwright-package> --output <new-absolute-directory-outside-repository>`，Playwright 须为 1.62.1 或更新的 1.x 版本。
 
 本次在 issue #85 内交付有界共享渲染接入。完整所选版本附件／约束／物理覆盖、嵌套／反向裁剪参考、授权稳定 Editor 导出、gamma 等价或 mip 配置、预乘页面的参考、原生／手机资格及 M2.4 替换／恢复场景仍开放。M1.2 原性能失败保持 10.3 ms，目标为 8 ms。运行库原始许可与来源不变。
 

@@ -17,6 +17,17 @@ import {
   encodeRecoveryArtifact
 } from '../../tools/shared-rendering/resource-recovery-collector.mjs';
 import { compareRecoveryPixels } from '../../tools/shared-rendering/resource-recovery-oracle.mjs';
+import {
+  MINIMUMS,
+  NODE_RULE,
+  PLAYWRIGHT_RULE,
+  checkNodeVersion,
+  checkPlaywrightPackages,
+  isAllowedNode,
+  isAllowedPlaywright,
+  meetsMinimum,
+  readMinimums
+} from '../../tools/lib/tool-versions.mjs';
 import { deflateSync } from 'node:zlib';
 test('current browser entry selects a fixed suite and refuses implicit configuration', () => {
   const options = parseBrowserOptions([
@@ -40,10 +51,15 @@ test('current browser entry selects a fixed suite and refuses implicit configura
   ])
     assert.throws(() => parseBrowserOptions(args));
 });
-test('the browser matrix states the selected Node baseline and only the two shared suites', () => {
+test('the browser matrix states the minimum Node and Playwright and only the two shared suites', () => {
   const matrix = JSON.parse(fs.readFileSync(new URL('../../tools/browser-tool-matrix.json', import.meta.url)));
-  assert.equal(matrix.node, '26.7.0');
-  assert.equal(matrix.playwright, '1.62.1');
+  assert.equal(matrix.schemaVersion, 2);
+  assert.equal(matrix.nodeMinimum, '26.7.0');
+  assert.equal(matrix.playwrightMinimum, '1.62.1');
+  assert.ok(!Object.hasOwn(matrix, 'node') && !Object.hasOwn(matrix, 'playwright'));
+  assert.deepEqual(MINIMUMS, { node: '26.7.0', playwright: '1.62.1' });
+  // The repository's default Node stays pinned in .node-version and must itself be admitted.
+  assert.ok(isAllowedNode(fs.readFileSync(new URL('../../.node-version', import.meta.url), 'utf8').trim()));
   assert.deepEqual(
     matrix.current.map(row => row.id),
     ['shared-webgpu', 'resource-recovery']
@@ -51,6 +67,55 @@ test('the browser matrix states the selected Node baseline and only the two shar
   assert.ok(matrix.current.every(row => fs.existsSync(new URL('../../' + row.script, import.meta.url))));
 });
 
+// A verification tool accepts the matrix minimum or a newer release of the same major version.
+const playwrightPair = (version, coreVersion = version, declared = version) => [
+  { name: 'playwright', version, dependencies: { 'playwright-core': declared } },
+  { name: 'playwright-core', version: coreVersion }
+];
+test('Playwright at or above the minimum within 1.x is accepted', () => {
+  for (const version of ['1.62.1', '1.62.2', '1.63.0', '1.65.0', '1.99.0']) {
+    assert.ok(isAllowedPlaywright(version), version);
+    assert.equal(checkPlaywrightPackages(...playwrightPair(version)), version);
+  }
+  assert.equal(PLAYWRIGHT_RULE, '1.62.1 or newer within 1.x');
+});
+test('older Playwright, another major and unreleased spellings are refused with the minimum named', () => {
+  for (const version of ['1.62.0', '1.61.9', '1.61.0', '1.0.0', '0.62.1', '2.0.0', '2.62.1']) {
+    assert.ok(!isAllowedPlaywright(version), version);
+    assert.throws(() => checkPlaywrightPackages(...playwrightPair(version)), /1\.62\.1 or newer within 1\.x/);
+  }
+  for (const version of ['1.65.0-beta.1', '1.65', 'v1.65.0', ' 1.65.0', '1.065.0', '', null, undefined, 1.65])
+    assert.ok(!isAllowedPlaywright(version), String(version));
+});
+test('playwright and playwright-core of different versions are refused', () => {
+  assert.throws(() => checkPlaywrightPackages(...playwrightPair('1.65.0', '1.64.0')), /same version/);
+  assert.throws(() => checkPlaywrightPackages(...playwrightPair('1.64.0', '1.65.0')), /same version/);
+  assert.throws(() => checkPlaywrightPackages(...playwrightPair('1.65.0', '1.65.0', '1.64.0')), /must depend/);
+  const [playwright, core] = playwrightPair('1.65.0');
+  assert.throws(() => checkPlaywrightPackages(core, playwright), /installed playwright package/);
+  assert.throws(() => checkPlaywrightPackages({ ...playwright, name: 'playwright-test' }, core));
+});
+test('Node at or above the minimum within 26.x is accepted, and Node 27 or older 26 is refused', () => {
+  for (const version of ['v26.7.0', 'v26.7.1', 'v26.8.0', 'v26.40.2', '26.9.0']) {
+    assert.ok(isAllowedNode(version), version);
+    assert.equal(checkNodeVersion(version), version);
+  }
+  for (const version of ['v26.6.9', 'v26.0.0', 'v25.9.0', 'v24.19.0', 'v27.0.0', 'v27.1.0', 'v26.7.0-rc.1', 'x']) {
+    assert.ok(!isAllowedNode(version), version);
+    assert.throws(() => checkNodeVersion(version), /26\.7\.0 or newer within 26\.x/);
+  }
+  assert.equal(NODE_RULE, '26.7.0 or newer within 26.x');
+});
+test('a matrix that names exact versions or omits a minimum is refused', () => {
+  const matrix = JSON.parse(fs.readFileSync(new URL('../../tools/browser-tool-matrix.json', import.meta.url)));
+  assert.deepEqual(readMinimums(matrix), { node: '26.7.0', playwright: '1.62.1' });
+  assert.throws(() => readMinimums({ ...matrix, schemaVersion: 1 }));
+  assert.throws(() => readMinimums({ ...matrix, playwright: '1.62.1' }));
+  assert.throws(() => readMinimums({ ...matrix, node: '26.7.0' }));
+  assert.throws(() => readMinimums({ ...matrix, playwrightMinimum: undefined }));
+  assert.throws(() => readMinimums({ ...matrix, nodeMinimum: '26.7' }));
+  assert.ok(meetsMinimum('1.62.1', '1.62.1') && meetsMinimum('1.63.0', '1.62.1') && !meetsMinimum('2.0.0', '1.62.1'));
+});
 test('inherited Node loader configuration is refused before browser startup', () => {
   for (const key of ['NODE_OPTIONS', 'NODE_PATH'])
     assert.throws(() => assertBrowserEnvironment({ [key]: 'injected' }), /Inherited Node/);
@@ -111,6 +176,7 @@ function sharedCompletionFixture(dir) {
     schemaVersion: 1,
     status: 'PASS',
     node: 'v26.7.0',
+    playwright: '1.62.1',
     browser: 'structural-fixture',
     launch: { channel: 'msedge', headless: true, additionalFlags: [], deviceScaleFactor: 1 },
     counts: { cases: 30, points: 321, controls: 11 },
@@ -239,7 +305,11 @@ function withSharedCompletion(run) {
     const fixture = sharedCompletionFixture(dir);
     const save = receipt => fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(receipt));
     save(fixture);
-    assert.deepEqual(readCompletion('shared-webgpu', dir, ''), { status: 'PASS', browser: 'structural-fixture' });
+    assert.deepEqual(readCompletion('shared-webgpu', dir, ''), {
+      status: 'PASS',
+      browser: 'structural-fixture',
+      playwright: '1.62.1'
+    });
     const refuse = (label, change) => {
       const altered = structuredClone(fixture);
       change(altered);
@@ -276,6 +346,19 @@ test('shared completion requires all 30 positive and 11 baseline/assigned/restor
       r.controls[1] = r.controls[0];
     });
     refuse('altered point count', r => r.counts.points--);
+  }));
+test('shared completion accepts the Node and Playwright that ran when the minimums admit them', () =>
+  withSharedCompletion(({ dir, fixture, save, refuse }) => {
+    save({ ...fixture, node: 'v26.9.1', playwright: '1.65.0' });
+    assert.deepEqual(readCompletion('shared-webgpu', dir, ''), {
+      status: 'PASS',
+      browser: 'structural-fixture',
+      playwright: '1.65.0'
+    });
+    for (const node of ['v26.6.0', 'v27.0.0', 'v24.19.0']) refuse('Node ' + node, r => (r.node = node));
+    for (const playwright of ['1.61.0', '2.0.0', '1.65.0-beta.1'])
+      refuse('Playwright ' + playwright, r => (r.playwright = playwright));
+    refuse('no recorded Playwright', r => delete r.playwright);
   }));
 test('shared completion requires observed raw samples and the assigned numeric channel, not a runtime failure', () =>
   withSharedCompletion(({ dir, fixture, save, refuse }) => {
@@ -677,6 +760,7 @@ function recoveryCompletionFixture(dir) {
     acceptanceStatus: 'COMPLETE',
     observedStatus: 'COMPLETE',
     node: 'v26.7.0',
+    playwright: '1.62.1',
     browser: 'explicit-synthetic-protocol-fixture',
     launch: {
       channel: 'msedge',
@@ -906,7 +990,8 @@ test('resource recovery completion rejects false accounting, incomplete schedule
       fixture.write(fixture.state);
       assert.deepEqual(readCompletion('resource-recovery', dir, ''), {
         status: 'COMPLETE',
-        browser: 'explicit-synthetic-protocol-fixture'
+        browser: 'explicit-synthetic-protocol-fixture',
+        playwright: '1.62.1'
       });
     };
     baseline();
@@ -941,6 +1026,9 @@ test('resource recovery completion rejects false accounting, incomplete schedule
         assert.throws(() => readCompletion('resource-recovery', dir, ''), undefined, label);
       });
     refuse('open gap', s => (s.report.coverageGaps[0].status = 'OPEN'));
+    refuse('Node of another major', s => (s.report.node = 'v27.0.0'));
+    refuse('Playwright below the minimum', s => (s.report.playwright = '1.61.0'));
+    refuse('no recorded Playwright', s => delete s.report.playwright);
     refuse('not accepted', s => (s.report.acceptanceStatus = 'OPEN'));
     refuse('missing seventh case', s => s.report.cases.pop());
     refuse('duplicate case identity', s => (s.report.runs[1].id = s.report.runs[0].id));

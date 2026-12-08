@@ -9,6 +9,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {collectSharedNativeInputs} from './gl-lifetime-source.mjs';
 import {samePhysicalPath,ownerRelativePath,fingerprintFile,canonicalTextBytes} from '../lib/file-identity.mjs';
+import {checkNodeVersion,checkPlaywrightPackages} from '../lib/tool-versions.mjs';
 const root=fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const errorRecord=error=>({name:error?.name??'Error',message:String(error?.message??error).slice(0,16000)});
@@ -36,16 +37,18 @@ function compare(def,readback){
   return {bytes,samples,representationFailures,pass:samples.every(s=>s.pass)&&representationFailures.length===0};
 }
 export async function main(args){
-  const opt=options(args);assert.equal(process.version,'v26.7.0');assert.equal(process.execArgv.length,0);for(const k of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(k.toUpperCase()))assert.ok(!process.env[k]);
+  const opt=options(args);checkNodeVersion();assert.equal(process.execArgv.length,0);for(const k of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(k.toUpperCase()))assert.ok(!process.env[k]);
   const installed=fs.realpathSync(opt['--playwright']),output=path.resolve(opt['--output']);assert.ok(!fs.existsSync(output));
   assert.ok(samePhysicalPath(path.dirname(output),fs.realpathSync(path.dirname(output))));
   const require=createRequire(path.join(installed,'package.json')),core=fs.realpathSync(path.dirname(require.resolve('playwright-core/package.json')));
-  const dependencyPins=[];for(const [owner,name] of [[installed,'playwright'],[core,'playwright-core']]){const pkg=JSON.parse(fs.readFileSync(path.join(owner,'package.json')));assert.equal(pkg.name,name);assert.equal(pkg.version,'1.62.1');dependencyPins.push({owner,...fingerprintFile(owner,'package.json')});}
+  const dependencyPins=[];for(const owner of [installed,core])dependencyPins.push({owner,...fingerprintFile(owner,'package.json')});
+  // The matrix names the oldest Playwright admitted; the report records the version that ran.
+  const playwrightVersion=checkPlaywrightPackages(...[installed,core].map(owner=>JSON.parse(fs.readFileSync(path.join(owner,'package.json')))));
   const input=collectSharedNativeInputs(root),counts=validate(input.cases);
   for(const owner of [root,installed,core,input.owners['robust-predicates']]){assert.ok(!samePhysicalPath(owner,output));let within=false;try{ownerRelativePath(owner,output);within=true;}catch{}assert.equal(within,false);}
   fs.mkdirSync(output);let artifactBytes=0,artifactsSealed=false;const artifacts=[];
   function save(name,body){assert.ok(!artifactsSealed);assert.ok(idPattern.test(name));const bytes=Buffer.isBuffer(body)?body:canonicalTextBytes(JSON.stringify(body,null,2));artifactBytes+=bytes.length;assert.ok(bytes.length<=16*1024*1024&&artifactBytes<=128*1024*1024);fs.writeFileSync(path.join(output,name),bytes,{flag:'wx'});const row={name,bytes:bytes.length,sha256:hash(bytes)};artifacts.push(row);return row;}
-  const report={schemaVersion:1,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,counts,
+  const report={schemaVersion:1,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,playwright:playwrightVersion,counts,
     scope:'Four finite genuine SDK native contexts: immediate submissions, dirty state, B1 depth, one actual loss/replay and one close-before-actual-restore. No sustained recovery or performance claim.',
     launch:{channel:'msedge',headless:true,additionalFlags:[],deviceScaleFactor:1},inputs:save('input-closure.json',input.record),cases:save('fixed-cases.json',input.cases),runs:[],requests:[],errors:[],cleanupFailures:[]};
   let browser,server,origin,ending=false,launch;const lateClosures=[],deadline=performance.now()+270000;

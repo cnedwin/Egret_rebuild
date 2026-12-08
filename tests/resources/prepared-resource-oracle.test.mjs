@@ -110,9 +110,12 @@ test('M15 font patch refuses unreviewed versions other environments and altered 
   for(const browserVersion of ['155.0.4283.61','155.0.4283.63','155.0.4283.620','155.0.4283.62 ','156.0.0.0',null]){
     assert.throws(()=>compare({environment:{...environment,browserVersion}}),isCode('P03_ORACLE_REFERENCE_ENVIRONMENT'));
   }
-  for(const [key,value] of Object.entries({browser:'Chromium',playwrightVersion:'1.62.2',platform:'linux',arch:'arm64',release:'10.0.26301',browserLanguage:'en-US',extraLaunchFlags:['--disable-gpu']})){
+  for(const [key,value] of Object.entries({browser:'Chromium',playwrightVersion:'1.61.0',platform:'linux',arch:'arm64',release:'10.0.26301',browserLanguage:'en-US',extraLaunchFlags:['--disable-gpu']})){
     assert.throws(()=>compare({environment:{...environment,[key]:value}}),isCode('P03_ORACLE_REFERENCE_ENVIRONMENT'));
   }
+  // The references record Playwright 1.62.1; a run may drive the browser with any Playwright the matrix admits.
+  for(const playwrightVersion of ['2.0.0','1.62.0','1.65.0-beta.1',null])assert.throws(()=>compare({environment:{...environment,playwrightVersion}}),isCode('P03_ORACLE_REFERENCE_ENVIRONMENT'));
+  for(const playwrightVersion of ['1.62.1','1.62.2','1.65.0'])assert.equal(compare({environment:{...environment,playwrightVersion}}).status,'ORDINARY_DOMAIN_PASS');
   const missing={...environment};delete missing.arch;
   for(const other of [missing,{...environment,unexpected:true}])assert.throws(()=>compare({environment:other}),isCode('P03_ORACLE_REFERENCE_ENVIRONMENT'));
   for(const side of ['left','right']){

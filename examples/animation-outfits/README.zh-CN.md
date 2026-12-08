@@ -48,7 +48,7 @@ Windows Edge 158 的 WebGL2 与 WebGPU 各检查了 242 个初始像素点。阻
     node --test tests/animation/animation-outfits.test.mjs tests/animation/sequence-controller.test.mjs tests/animation/sequence-controller-lifecycle.test.mjs tests/animation/sequence-controller-integration.test.mjs
     node examples/animation-outfits/verify.mjs <Playwright-index.mjs-绝对路径> <证据目录绝对路径>
 
-采集器使用固定 Playwright 1.62.1 和默认有界面 Edge，不添加启动参数；覆盖两个后端，保存冻结输入指纹、原始 RGBA 和截图。每后端检查 242 个固定初始像素点，覆盖全部 20 个身体与头部和 200 个序列，并对照故意错误的默认颜色预期检查组合换装，还验证有限完成、独立暂停与速率、精确数量、关闭与重载、传输拒绝、挂起源文件的取消与迟到结束、重试。清理证据是逻辑所有权观测，不是物理内存测量。原创几何数据提供独立编写的预期，不构成对官方 Core 算法的独立认证。[验证摘要](verification-summary.json) 记录有限采集结果与修复。
+采集器使用 Playwright 1.62.1 或更新的 1.x 版本和默认有界面 Edge，不添加启动参数；覆盖两个后端，保存冻结输入指纹、原始 RGBA 和截图。每后端检查 242 个固定初始像素点，覆盖全部 20 个身体与头部和 200 个序列，并对照故意错误的默认颜色预期检查组合换装，还验证有限完成、独立暂停与速率、精确数量、关闭与重载、传输拒绝、挂起源文件的取消与迟到结束、重试。清理证据是逻辑所有权观测，不是物理内存测量。原创几何数据提供独立编写的预期，不构成对官方 Core 算法的独立认证。[验证摘要](verification-summary.json) 记录有限采集结果与修复。
 
 更广范围的增量内容接纳、整个场景的兼容替换、完整 Spine 特性、Editor 导出资格、手机输入和正式性能仍待完成。Windows 固定 D60 验收在 [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) 独立跟踪。完整 M2.4 与 [#86](https://github.com/cnedwin/Egret_rebuild/issues/86) 保持开放。运行库与美术权利详见[来源说明](PROVENANCE.zh-CN.md)。
 

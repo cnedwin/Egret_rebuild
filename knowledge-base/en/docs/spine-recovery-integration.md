@@ -26,7 +26,7 @@ The new application UNIT cases use owned controlled ports, covering generation c
 
 The opt-in collector examples/spine-reset/verify-recovery.mjs uses the same original two-version geometric assets, genuine public SDK, PNG transport and shared Hosts. It installs only the already reviewed owned-requestDevice observer before Host startup; it forwards original calls/promises unchanged, observes the authentic lost promise and restores the complete descriptor after Host close/drain. WebGL2 invokes WEBGL_lose_context on its own canvas and checks trusted loss/restoration events. Four loss cycles per backend cover borrowed nonzero active state, a ready uncommitted candidate, owned nonzero active state, and CPU-published content before native submit. It also checks explicit continuation, cancellation, shared consumers and ready-held close. Five literal pixel points per image use a one-channel tolerance; snapshots/counters and pixel evidence remain separate.
 
-Run with Node 26.7.0, Playwright 1.62.1 and pngjs 7.0.0, default headed msedge and no extra launch flags:
+Run with Node 26.7.0 or newer within 26.x, Playwright 1.62.1 or newer within 1.x and pngjs 7.0.0, default headed msedge and no extra launch flags:
 
 ~~~text
 node examples/spine-reset/verify-recovery.mjs <absolute-playwright-index.mjs> <fresh-absolute-external-output>

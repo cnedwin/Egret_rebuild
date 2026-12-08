@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {canonicalTextBytes,fingerprintFile,logicalPath,ownerRelativePath,physicalPathKey,samePhysicalPath} from './lib/file-identity.mjs';
+import {checkNodeVersion,checkPlaywrightPackages} from './lib/tool-versions.mjs';
 
 /** Fixed authored pixel oracle; it never reads decoded pixels or SDK metadata. */
 export function contentPixelOracle(color){
@@ -25,7 +26,7 @@ for(let index=2;index<process.argv.length;index+=2){
  args.set(name,value);
 }
 if(args.size!==2)throw new TypeError('Both --playwright and --output are required.');
-assert.equal(process.version,'v26.7.0','Node 26.7.0 required.');
+checkNodeVersion();
 assert.equal(process.execArgv.length,0,'Node launch injection refused.');
 for(const [name,value]of Object.entries(process.env))if(/^(NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|NODE_TEST_WORKER_ID)$/i.test(name))assert.ok(!value,'Node environment injection refused.');
 function directory(value){physicalPathKey(value);const state=fs.lstatSync(value);assert.ok(state.isDirectory()&&!state.isSymbolicLink()&&samePhysicalPath(value,fs.realpathSync(value)),'Canonical physical directory required.');return path.resolve(value);}
@@ -40,9 +41,11 @@ assert.ok(!fs.readdirSync(parent).some(name=>process.platform==='win32'?name.toL
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const core=directory(path.dirname(createRequire(pathToFileURL(path.join(pw,'index.mjs'))).resolve('playwright-core/package.json')));
 const toolkit=[];
+const [pwMetadata,coreMetadata]=[pw,core].map(owner=>JSON.parse(fs.readFileSync(path.join(owner,'package.json'))));
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion=checkPlaywrightPackages(pwMetadata,coreMetadata);
+assert.deepEqual(pwMetadata.dependencies,{'playwright-core':playwrightVersion});
 for(const [owner,name]of [[pw,'playwright'],[core,'playwright-core']]){
- const metadata=JSON.parse(fs.readFileSync(path.join(owner,'package.json')));assert.equal(metadata.name,name);assert.equal(metadata.version,'1.62.1');
- if(name==='playwright')assert.deepEqual(metadata.dependencies,{'playwright-core':'1.62.1'});
  toolkit.push({owner,name,files:['package.json','index.mjs'].map(file=>fingerprintFile(owner,file))});
 }
 const html='examples/content-build/index.html',main='examples/content-build/main.mjs';
@@ -167,7 +170,7 @@ for(const file of ['tools/verify-content-build.mjs','tools/lib/file-identity.mjs
 // Only the finite author tool is executed; no shell command, cache reuse or test fixture fabrication.
 fs.mkdirSync(output);const work=path.join(output,'generation');fs.mkdirSync(work);
 let generated;
-const report={format:'egret.content-build-browser/1',status:'RUNNING',startedAt:new Date().toISOString(),environment:{node:process.version,nodeExecutable:process.execPath,platform:process.platform,architecture:process.arch,playwright:'1.62.1',channel:'msedge',headless:true,extraFlags:[],viewport:{width:900,height:700},deviceScaleFactor:1,physicalDevice:false},toolkit,checks:[],errors:[],cleanup:{application:false,context:false,browser:false,server:false},snapshotIntegrity:false,sourceIntegrity:false,rawFrames:[],negativeBrowserCase:false,scope:'Canvas desktop correctness and logical lifecycle only; no shared GPU, physical device, memory or timing acceptance',replacements:[]};
+const report={format:'egret.content-build-browser/1',status:'RUNNING',startedAt:new Date().toISOString(),environment:{node:process.version,nodeExecutable:process.execPath,platform:process.platform,architecture:process.arch,playwright:playwrightVersion,channel:'msedge',headless:true,extraFlags:[],viewport:{width:900,height:700},deviceScaleFactor:1,physicalDevice:false},toolkit,checks:[],errors:[],cleanup:{application:false,context:false,browser:false,server:false},snapshotIntegrity:false,sourceIntegrity:false,rawFrames:[],negativeBrowserCase:false,scope:'Canvas desktop correctness and logical lifecycle only; no shared GPU, physical device, memory or timing acceptance',replacements:[]};
 const snapshot=path.join(output,'snapshot'),sourceSnapshot=path.join(output,'source');fs.mkdirSync(snapshot);fs.mkdirSync(sourceSnapshot);
 const publicRow=({bytesRaw,...row})=>row;
 function save(owner,relative,row){logicalPath(relative);const destination=path.join(owner,relative);assert.equal(ownerRelativePath(owner,destination),relative);fs.mkdirSync(path.dirname(destination),{recursive:true});fs.writeFileSync(destination,row.bytesRaw,{flag:'wx'});const actual=fingerprintFile(owner,relative);assert.equal(actual.bytes,row.bytes);assert.equal(actual.sha256,row.sha256);}

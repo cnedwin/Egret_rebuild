@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createStudioServer } from './serve.mjs';
 import { workload } from './workload.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 
 const [playwright, output, mode = '--check'] = process.argv.slice(2);
 assert.ok(
@@ -25,8 +26,8 @@ const headless = !measure && !mixedFocus;
 await fs.mkdir(output);
 const require = createRequire(import.meta.url);
 const { chromium } = require(playwright);
-const { version } = require(path.join(playwright, 'package.json'));
-assert.equal(version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const { version } = readPlaywright(playwright);
 
 const server = await createStudioServer();
 server.listen(0, '127.0.0.1');

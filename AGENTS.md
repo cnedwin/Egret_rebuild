@@ -89,7 +89,7 @@ Affected rendering changes additionally require the corresponding real-browser g
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-playwright-module> --output <private-output-directory>
 ```
 
-Use accepted pinned dependencies and default browser launch without extra flags. Retained unchanged-build evidence requires explicit identity comparison; a fresh complete integrated prepush remains required for the merge candidate.
+Verification tools need at least the Node and Playwright versions that `tools/browser-tool-matrix.json` names, within the same major version; a newer release that does the job may be used, and every record states the versions that actually ran. Product dependencies (the lockfile, `packageManager`, TypeScript and the engine's `robust-predicates`) stay exactly pinned. Use the default browser launch without extra flags. Retained unchanged-build evidence requires explicit identity comparison; a fresh complete integrated prepush remains required for the merge candidate.
 
 Discovery and registered inventory paths exclude private execution, dependency and generated trees case-insensitively on Windows; listings cannot override exclusions. Public AGENTS files remain valid. Only the two exact sealed Three r186 research build paths/hashes retain their documented exceptions.
 

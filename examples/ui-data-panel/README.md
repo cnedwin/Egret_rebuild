@@ -8,10 +8,10 @@ The logical scene is 960×640. Panel A starts at (24,32), 420×360, density 1; R
 
 Run `pnpm setup:dev` and `pnpm example:browser`, then open `http://127.0.0.1:4173/examples/ui-data-panel/index.html?backend=webgpu` or replace the backend with `webgl2`. The existing example server and finite verifier resolve the exact import map to the installed pinned dependency. Neither public example nor verifier imports private SDK files directly.
 
-After a reviewed frozen build, run:
+After a reviewed frozen build, run with Playwright 1.62.1 or newer within 1.x:
 
 ```text
-node examples/ui-data-panel/verify.mjs --playwright <absolute-installed-playwright-1.62.1-package> --output <new-absolute-directory-outside-repository>
+node examples/ui-data-panel/verify.mjs --playwright <absolute-installed-playwright-package> --output <new-absolute-directory-outside-repository>
 ```
 
 The example-local collector freezes the literal fixture, source/declarations/configuration, built literal-import closure, original assets and provenance before launching default headless Edge without extra flags. It verifies exact solid interior/clip pixels, actual mouse hits, scroll/resize/move/recycle, delayed old-complete publication, retained-frame replay and cleanup separately on both backends. It retains full raw RGBA, screenshots, source hashes, hit sequence and cleanup in the output. Read `result.json`: source implementation or fixture tests alone are not browser acceptance, and unavailable backends remain OPEN.

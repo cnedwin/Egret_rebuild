@@ -21,7 +21,7 @@
 
 工作室沿用 `animation-outfits` 的原创程序化 Spine 和序列帧素材。第二套配色交换现有两张图集页的颜色，并构建新的清单身份。工作室代码及原创场景几何采用 Apache-2.0。[换装素材出处](../animation-outfits/PROVENANCE.zh-CN.md) · [CanvasKit 和 Noto 素材](../paragraph-panel/vendor/README.zh-CN.md) · [Spine 运行时条款](../../third-party/spine-core-4.3.13.LICENSE) · [JSONC 解析器署名](../../third-party/jsonc-parser-3.3.1.LICENSE)
 
-使用 Playwright 1.62.1 和已安装的 Edge，运行 `node examples/outfit-studio/verify.mjs <Playwright 包绝对路径> <新的绝对输出目录>`。同批验证覆盖两个真实浏览器后端、鼠标与键盘、名称拒绝、拖出原行再释放、配色失败与重试、导出重开和退出清理。每个后端采集三次冷 HTTP 启动，截止到首帧完成并允许交互。记录的传输是本地回环未压缩 HTTP。[验证摘要](verification-summary.json)
+使用 Playwright 1.62.1 或更新的 1.x 版本和已安装的 Edge，运行 `node examples/outfit-studio/verify.mjs <Playwright 包绝对路径> <新的绝对输出目录>`。同批验证覆盖两个真实浏览器后端、鼠标与键盘、名称拒绝、拖出原行再释放、配色失败与重试、导出重开和退出清理。每个后端采集三次冷 HTTP 启动，截止到首帧完成并允许交互。记录的传输是本地回环未压缩 HTTP。[验证摘要](verification-summary.json)
 
 打开工程的验证运行 `node examples/outfit-studio/verify-open.mjs <Playwright 包绝对路径> <新的绝对输出目录>`。每个后端通过页面导出两次，通过页面的文件字段打开导出文件，让一次加载失败，取消一次，再重试，提交七个必须被拒绝的文件，并在固定桌面场景打开一个精简导出。固定桌面场景还会替换八个角色的配色、重新打开原工程，并在故意延迟首帧时检查取消按钮不可用。第三个参数 `software` 改用 Playwright 自带的浏览器和软件渲染，代替已安装的 Edge。2026-11-14 以这种方式在无头 Chromium 153 上通过了 WebGL2 各项：精简场景八项，固定场景一项。后续在搭载 NVIDIA RTX 5090 Laptop GPU 的 Windows 上使用 Edge 157，两后端各通过十项。Galaxy Z Fold7 真机使用 Chrome 157 与 Adreno 830，在 X-MTouch/1 档位下每个后端各通过五项。点按按钮可取消延迟导入，同一文件可重试，八个角色打开原工程后保留稳定 ID。提交后，打开按钮禁用至首帧结束。测试将浏览器文件对象交给页面输入框，Android 系统文件选择器留待单独验证。
 
@@ -50,7 +50,7 @@ World3D 绘制原来两块深度不同的不透明索引四边形。材质使用
 
 ## 固定配置验证
 
-使用 Edge 和 Playwright 1.62.1 验证 `/1` 平面桌面组件，运行 `node examples/outfit-studio/verify-fixed.mjs <Playwright 包绝对路径> <新的输出目录> --check`。计时使用新的输出目录和 `--timing`。每个后端及状态预热 30 秒，记录五个 60 秒窗口。稀疏或全脏状态按固定顺序对前 60 个或全部 6,000 个节点交替施加 0 和 0.25 逻辑像素偏移，再推进 1/60 秒。静态状态保持初始姿态。
+使用 Edge 和 Playwright 1.62.1 或更新的 1.x 版本验证 `/1` 平面桌面组件，运行 `node examples/outfit-studio/verify-fixed.mjs <Playwright 包绝对路径> <新的输出目录> --check`。计时使用新的输出目录和 `--timing`。每个后端及状态预热 30 秒，记录五个 60 秒窗口。稀疏或全脏状态按固定顺序对前 60 个或全部 6,000 个节点交替施加 0 和 0.25 逻辑像素偏移，再推进 1/60 秒。静态状态保持初始姿态。
 
 ### 当前混合场景验证
 
@@ -63,7 +63,7 @@ World3D 绘制原来两块深度不同的不透明索引四边形。材质使用
 | 全部六组 | 清屏、远景与重叠处的像素符合深度夹具；浏览器合成画面核对了透明区域、角色、界面、裁剪、遮罩和模糊。配色清单仍在等待时取消，工程修订保持为 0。随后打开修改后的工程和原导出文件，修订依次为 1 与 2，八个角色的 ID 全部保留。两个图形层分别恢复；关闭后缓存图像字节与字体编辑器租约均为零。Windows 另核对了恢复后的合成像素。 |
 | Windows，背景设备丢失时清单请求尚未完成 | 两个后端分别用新页面测试**打开工程**和**更换配色**。HTTP 响应仍被延迟时场景已恢复，原工程和姿态保留；重试后只提交一次。 |
 
-桌面复跑使用已安装的 Edge 与 Playwright 1.62.1，执行 `node examples/outfit-studio/verify-fixed.mjs <Playwright包绝对路径> <全新输出目录> --mixed-focus`，JSON 会记录两个后端依次访问的控件。手机打开移动混合档位，在横竖屏分别双指操作地图、滚动目录；打开重命名弹窗，点击被遮住的动作按钮后关闭弹窗，核对动作计数未变。使用 `load=sparse` 让时钟推进，同时按住 **+** 和 **■** 后松开，再按住 **+** 返回 Android 主屏；恢复 Chrome 后移动应已结束。
+桌面复跑使用已安装的 Edge 与 Playwright 1.62.1 或更新的 1.x 版本，执行 `node examples/outfit-studio/verify-fixed.mjs <Playwright包绝对路径> <全新输出目录> --mixed-focus`，JSON 会记录两个后端依次访问的控件。手机打开移动混合档位，在横竖屏分别双指操作地图、滚动目录；打开重命名弹窗，点击被遮住的动作按钮后关闭弹窗，核对动作计数未变。使用 `load=sparse` 让时钟推进，同时按住 **+** 和 **■** 后松开，再按住 **+** 返回 Android 主屏；恢复 Chrome 后移动应已结束。
 
 本次用实体 Fold7，在 Chrome 中注入触点，以浏览器 File 接口导入工程，并主动触发硬件图形层丢失。真人触感和系统选档交互需另行验收。整帧性能与长时运行仍分别由 [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) 和 [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 跟进。
 

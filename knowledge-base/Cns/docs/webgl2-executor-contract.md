@@ -164,7 +164,7 @@ B1 使用 `zGL=2*zExisting-w`、clear depth 零/GREATER/depth writes、透视插
 
 ## 复现有限像素矩阵
 
-显式独立入口为 `tools/verify-shared-webgl2.mjs`。先按文档准备固定版本工具链与构建产物，再从仓库根目录使用已安装的 Playwright 1.62.1 运行；输出必须是仓库及依赖所有者目录之外、尚不存在的绝对目录：
+显式独立入口为 `tools/verify-shared-webgl2.mjs`。先按文档准备固定版本工具链与构建产物，再从仓库根目录使用已安装的 Playwright（1.62.1 或更新的 1.x 版本）运行；输出必须是仓库及依赖所有者目录之外、尚不存在的绝对目录：
 
     node tools/verify-shared-webgl2.mjs --playwright <absolute-installed-playwright-directory> --channel msedge --output <absolute-fresh-output-directory>
 

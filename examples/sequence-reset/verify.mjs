@@ -12,16 +12,15 @@ import {
   ownerRelativePath,
   canonicalTextBytes
 } from '../../tools/lib/file-identity.mjs';
+import { checkNodeVersion, readPlaywright } from '../../tools/lib/tool-versions.mjs';
 import { author } from './author.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 export async function verify({ playwrightPath, out }) {
-  assert.equal(process.version, 'v26.7.0');
+  checkNodeVersion();
   assert.equal(process.execArgv.length, 0);
   assert.ok(!process.env.NODE_OPTIONS && !process.env.NODE_PATH);
-  assert.equal(
-    JSON.parse(fs.readFileSync(path.join(path.dirname(playwrightPath), 'package.json'), 'utf8')).version,
-    '1.62.1'
-  );
+  // The matrix names the oldest Playwright admitted; the report records the version that ran.
+  const playwrightVersion = readPlaywright(path.dirname(playwrightPath)).version;
   assert.ok(path.isAbsolute(out) && !fs.existsSync(out));
   let within = samePhysicalPath(root, out);
   try {
@@ -97,6 +96,7 @@ export async function verify({ playwrightPath, out }) {
   const report = {
     profile: 'sequence-reset-native/1',
     node: process.version,
+    playwright: playwrightVersion,
     launch: { channel: 'msedge', headless: true, additionalFlags: [] },
     generations: built.config,
     cases: [],

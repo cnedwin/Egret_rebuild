@@ -11,6 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { collectRecoveryNativeInputs } from './resource-recovery-source.mjs';
 import { compareRecoveryPixels, screenshotRGBA } from './resource-recovery-oracle.mjs';
 import { samePhysicalPath, ownerRelativePath, fingerprintFile, canonicalTextBytes, physicalPathKey } from '../lib/file-identity.mjs';
+import { checkNodeVersion, checkPlaywrightPackages } from '../lib/tool-versions.mjs';
 const root=fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const errorRecord=error=>({name:error?.name??'Error',message:String(error?.message??error).slice(0,16000)});
@@ -139,15 +140,17 @@ export function validateRecoveryAccounting(native,def){
   return {status:'COMPLETE',samples:accounting.samples.length,sourceHighWater:after.source.highWater,providerHighWater:after.provider.highWater,hostHighWater:after.resources.highWater,hostTotals:after.resources.totals,applicationHighWater:accounting.applicationHighWater,scope:'Exact per-owner lifetime maxima and synchronous current projections at retained checkpoints. Maxima from unrelated instants are not added. Caller readback/geometry/asset bytes and overlapping reusable return-capacity credit remain separate; no native physical-memory claim.'};
 }
 export async function main(args){
-  const opt=options(args);assert.equal(process.version,'v26.7.0');assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.equal(process.execArgv.length,0);for(const key of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase()))assert.ok(!process.env[key]);
+  const opt=options(args);checkNodeVersion();assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.equal(process.execArgv.length,0);for(const key of Object.keys(process.env))if(['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase()))assert.ok(!process.env[key]);
   const selection=selectBrowser(opt);
   const installed=fs.realpathSync(opt['--playwright']),output=path.resolve(opt['--output']);assert.ok(!fs.existsSync(output));assert.ok(samePhysicalPath(path.dirname(output),fs.realpathSync(path.dirname(output))));
   const require=createRequire(path.join(installed,'package.json')),core=fs.realpathSync(path.dirname(require.resolve('playwright-core/package.json'))),dependencyPins=[];
-  for(const [owner,name]of[[installed,'playwright'],[core,'playwright-core']]){const pkg=JSON.parse(fs.readFileSync(path.join(owner,'package.json')));assert.equal(pkg.name,name);assert.equal(pkg.version,'1.62.1');dependencyPins.push({owner,...fingerprintFile(owner,'package.json')});}
+  for(const owner of [installed,core])dependencyPins.push({owner,...fingerprintFile(owner,'package.json')});
+  // The matrix names the oldest Playwright admitted; the report records the version that ran.
+  const playwrightVersion=checkPlaywrightPackages(...[installed,core].map(owner=>JSON.parse(fs.readFileSync(path.join(owner,'package.json')))));
   const input=collectRecoveryNativeInputs(root);validateCatalog(input.catalog);for(const owner of [root,installed,core,...Object.values(input.owners)]){assert.ok(!samePhysicalPath(owner,output));let contained=false;try{ownerRelativePath(owner,output);contained=true;}catch{}assert.equal(contained,false);}
   fs.mkdirSync(output);const artifacts=[];let artifactBytes=0,sealed=false;
   function save(name,value){assert.ok(!sealed&&namePattern.test(name));const bytes=encodeRecoveryArtifact(value,artifactBytes);fs.writeFileSync(path.join(output,name),bytes,{flag:'wx'});artifactBytes+=bytes.length;const row={name,bytes:bytes.length,sha256:hash(bytes)};artifacts.push(row);return row;}
-  const report={schemaVersion:2,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,launch:{...selection.record,headless:false,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1},
+  const report={schemaVersion:2,status:'INCOMPLETE',started:new Date().toISOString(),node:process.version,playwright:playwrightVersion,launch:{...selection.record,headless:false,additionalFlags:[],viewport:{width:256,height:256},deviceScaleFactor:1},
     scope:'Fixed combined genuine scene; native resource/staging cycles, loss/reload, pressure and foreground duration. No physical memory/GC or M1.2 FPS claim.',
     inputs:save('input-closure.json',input.record),catalog:save('fixed-catalog.json',input.catalog),cases,dependencies:dependencyPins,runs:[],errors:[],cleanupFailures:[],requests:[],coverageGaps:[
       {id:'C-SOURCE-RETAINED-PEAK',status:'OPEN',reason:'Requires successful validation of actual source/provider owner snapshots and bounded application retention in every native case.'},

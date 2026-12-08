@@ -8,10 +8,10 @@
 
 执行 `pnpm setup:dev` 和 `pnpm example:browser`，然后打开 `http://127.0.0.1:4173/examples/ui-data-panel/index.html?backend=webgpu`，或将后端改为 `webgl2`。现有示例服务和有限验证器将精确 import map 解析到已安装的固定依赖。公共示例与验证器均不直接导入 SDK 私有文件。
 
-构建冻结并完成审阅后执行：
+构建冻结并完成审阅后，使用 Playwright 1.62.1 或更新的 1.x 版本执行：
 
 ```text
-node examples/ui-data-panel/verify.mjs --playwright <已安装的-playwright-1.62.1-包绝对路径> --output <仓库外全新绝对输出目录>
+node examples/ui-data-panel/verify.mjs --playwright <已安装的-playwright-包绝对路径> --output <仓库外全新绝对输出目录>
 ```
 
 示例内验证器在浏览器启动前冻结字面夹具、源码/声明/配置、已构建模块的字面导入闭包、原始资产和来源记录，随后以默认配置启动无额外参数的无头 Edge。两个后端分别检查纯色内部及裁剪像素、真实鼠标命中、滚动/尺寸/位置/回收、延迟旧完整帧、保留帧重放和清理，保存全帧 RGBA、截图、源码哈希、命中序列及清理状态。以输出 `result.json` 为准：实现或夹具测试不等于浏览器验收；不可用后端保持 OPEN。

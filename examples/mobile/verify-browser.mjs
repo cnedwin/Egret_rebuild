@@ -7,10 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 import { samePhysicalPath, ownerRelativePath } from '../../tools/lib/file-identity.mjs';
+import { readPlaywright } from '../../tools/lib/tool-versions.mjs';
 const [playwrightRoot, output, ...extra] = process.argv.slice(2);
 if (!playwrightRoot || !output || extra.length)
   throw Error('Usage: node examples/mobile/verify-browser.mjs <playwright-root> <new-output-directory>');
-assert.equal(JSON.parse(fs.readFileSync(path.resolve(playwrightRoot, 'package.json'), 'utf8')).version, '1.62.1');
+// The matrix names the oldest Playwright admitted; the report records the version that ran.
+const playwrightVersion = readPlaywright(path.resolve(playwrightRoot)).version;
 const { chromium } = await import(pathToFileURL(path.resolve(playwrightRoot, 'index.mjs')));
 const root = path.resolve(import.meta.dirname, '../..'),
   out = path.resolve(output),
@@ -876,7 +878,7 @@ try {
     environment: {
       node: process.version,
       browser: browserVersion,
-      playwright: '1.62.1',
+      playwright: playwrightVersion,
       channel: 'msedge',
       headless: true,
       extraFlags: [],

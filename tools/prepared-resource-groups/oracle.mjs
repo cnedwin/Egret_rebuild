@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Independent finite literals/reference composition; no app, SDK or render import.
 import { createHash } from 'node:crypto';
+import { isAllowedPlaywright } from '../lib/tool-versions.mjs';
 
 function freeze(value) {
   if (value !== null && typeof value === 'object') {
@@ -75,11 +76,15 @@ function admittedEnvironment(environment) {
   if (!exactKeys(environment, Object.keys(REFERENCE_ENVIRONMENT)))
     fault('REFERENCE_ENVIRONMENT', 'Original reference environment keys required');
   // Independent direct-Canvas repetition found identical complete references and metrics for this exact patch.
+  // REFERENCE_ENVIRONMENT records the Playwright that made the references. The pixels come from the browser, so a
+  // later run may drive it with any Playwright the browser tool matrix admits.
   for (const key of Object.keys(REFERENCE_ENVIRONMENT)) {
     const admitted =
       key === 'browserVersion'
         ? ['155.0.4283.45', '155.0.4283.62'].includes(environment[key])
-        : equal(environment[key], REFERENCE_ENVIRONMENT[key]);
+        : key === 'playwrightVersion'
+          ? isAllowedPlaywright(environment[key])
+          : equal(environment[key], REFERENCE_ENVIRONMENT[key]);
     if (!admitted) fault('REFERENCE_ENVIRONMENT', 'Independent reference unavailable for changed ' + key);
   }
 }
