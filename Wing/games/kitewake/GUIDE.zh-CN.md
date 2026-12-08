@@ -146,7 +146,7 @@
 | `parts` | 3 | 一件配件 | 同 `drivers` | `getStats`、`createKart`、整备棚 |
 | `difficulties` | 3 | 一档难度 | `id`、`zh`、`en`、`aim`、`cornerPace`、`aimErrorM`、`itemIntervalS`、`catchupMax` | `driveAI`、`itemDecision`、`rivalDriveFactor` |
 | `strings` | 178 | 一条界面词句 | `id`、`zh`、`en` | `wing.text` |
-| `credits` | 4 | 一行署名：中文和英文各有一行分工、一行制作者 | `id`、`role`、`name` | Wing 的制作人员面板，每行按原样显示 |
+| `credits` | 1 | 制作者：中文的分工和署名，英文写在 `roleEn`、`nameEn` | `id`、`role`、`name`、`roleEn`、`nameEn` | Wing 的制作人员面板，按玩家选的语言显示 |
 | `driftTiers` | 3 | 一级漂移蓄火 | `id`、`tier`、`thresholdS`、`color`、`durationS`、`topFactor`、`extraAccel` | `driftStep`、`boostEnvelope`、彩尾、火量条 |
 | `items` | 8 | 一件风匣道具 | `id`、`zh`、`en`、`effect`、`weights`、`speed`、`range`、`duration`、`radius`、`delay`、`topFactor`、`extraAccel`、`splashS`、`art`、`action` | `items.ts`、`drawItem`、`item-view.ts`、HUD、出手声 |
 | `cups` | 2 | 一座杯赛 | `id`、`zh`、`en`、`crest` | `loadData`、赛程图、`settleRound`、`grantCup` |

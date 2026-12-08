@@ -145,7 +145,7 @@ Each check key is sent every frame by `main.ts:25–32`: `reportRace` (`state.ts
 | `parts` | 3 | a fitting | the same columns | `getStats`, `createKart`, the garage |
 | `difficulties` | 3 | a field strength | `id`, `zh`, `en`, `aim`, `cornerPace`, `aimErrorM`, `itemIntervalS`, `catchupMax` | `driveAI`, `itemDecision`, `stepRace`, the garage |
 | `strings` | 178 | an interface word or line | `id`, `zh`, `en` | `wing.text` |
-| `credits` | 4 | a line of the credits: the roles, then who made the game, in Chinese and in English | `id`, `role`, `name` | Wing's credits panel, which shows each row as written |
+| `credits` | 1 | the makers: their roles and name in Chinese, `roleEn` and `nameEn` in English | `id`, `role`, `name`, `roleEn`, `nameEn` | Wing's credits panel, in the player's language |
 | `driftTiers` | 3 | a spark tier | `id`, `tier`, `thresholdS`, `color`, `durationS`, `topFactor`, `extraAccel` | `driftStep`, `boostEnvelope`, the trails, the fire gauge |
 | `items` | 8 | a wind-box item | `id`, `zh`, `en`, `effect`, `weights` (front, middle, back), `speed`, `range`, `duration`, `radius`, `delay`, `topFactor`, `extraAccel`, `splashS`, `art`, `action` (a `strings` id) | `items.ts`, `drawItem`, `boostEnvelope`, `item-view.ts`, the HUD and lessons |
 | `cups` | 2 | a cup | `id`, `zh`, `en`, `crest` | `loadData` (its tracks), the session, atlas and podium |

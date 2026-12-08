@@ -115,7 +115,7 @@ The Quay's teaching scale drawer is anchored at (18,71), about 4.5 m from the sp
 
 **strings · Interface text, 246 rows.** Time, cells, counts, fares and missing-item prompts fill the Chinese and English text through named parameters. District, gun, guard and item names follow the language column of their content rows. The outfitting timetable shows localized ferry names and the four-second boarding windows; the manifest shows the shift number, the actual fare, what was secured and what was lost; the clock frame records ferry service after the chime is restored.
 
-**credits · Credits, 2 rows.** Design and code, art and music are all credited to "Egret Wing studio AI (OpenAI Codex)", one row in Chinese and one in English, both shown in either language. The game is filed under the 3D branch of action combat, `action-3d`.
+**credits · Credits, 1 row.** Design and code, art and music are all credited to "Egret Wing studio AI (OpenAI Codex)", with its English words in `roleEn` and `nameEn`, shown in the player's language. The game is filed under the 3D branch of action combat, `action-3d`.
 
 ## Screens
 
@@ -135,7 +135,7 @@ The opening shot keeps the board seams under Foldlamp's feet and the ring of lig
 |Pendulum chime|Foldlamp clasps the pendulum rod, and the first swing falls below the clock face that was empty. The three districts' marks light in turn, showing the districts opened and the total weight brought back|Sail again or go home|
 |Pause|Dims the current picture, the district's time left staying in the dimmed top bar; hands and sound sources stop|Continue, settings, save and return to the dock, back to the title|
 |Settings|Music, sound effects, language, reduced shaking and display quality, in that order; changes preview at once, and returning keeps the scene as it was before opening|Back to the title or pause|
-|Credits|Wing's credits sheet: the makers in a Chinese row and an English row, then the engine and the studio|Back to the title|
+|Credits|Wing's credits sheet: the makers in the player's language, then the engine and the studio|Back to the title|
 
 The title is registered as Wing's front entry and offers resume; settings and credits use the same theme. Pause can be opened at any time during a shift, outfitting or upgrades; the title, settlement and chime follow their own leave buttons. The save covers the warehouse, upgrades, routes opened, the unsettled pack, the clock, random state, guard positions / perception / health, ammunition, containers' remaining contents, fare authorizations, the manifest and the ending. Setting off, every item taken or fare paid, handover, installation and leaving from pause save at once, and in the city there is also a save every 5 game seconds. Continuing reads the whole snapshot directly, keeping each item's number, cell and owner. Reading the same snapshot again does not refresh guards, containers or fares. Returning aboard, installation and the ending are each committed idempotently by a unique shift number or recipe ID, and a manifest being played reads only the archived detail.
 

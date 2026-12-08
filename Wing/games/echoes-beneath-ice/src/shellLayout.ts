@@ -103,7 +103,7 @@ export function fitWingMenus(game:Game,wing:Wing) {
         root:{type:'panel',card:true,anchor:'center',width:790,height:320,layout:'free',children:[
           {type:'text',name:'heading',text:options.title,x:28,y:20,width:734,height:46,size:font.title,color:palette.onSurface,bold:true},
           {type:'text',name:'question',text:question,x:28,y:82,width:734,height:96,size:font.body,color:palette.onSurface,
-            paragraph:{fontFamilies:['Microsoft YaHei UI','sans-serif']}},
+            paragraph:{fontFamilies:['Microsoft YaHei UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC','sans-serif']}},
           {type:'button',name:'leave',text:options.yes,x:28,y:284-height.secondary,width:270,height:height.secondary,
             color:palette.danger,textColor:palette.onDanger,size:font.caption},
           {type:'button',name:'stay',text:options.no,x:412,y:284-height.primary,width:350,height:height.primary,

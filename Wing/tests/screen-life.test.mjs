@@ -242,7 +242,15 @@ test("Wing's panels take the input from a game's touch keys and its overlays, an
   const home = tempDir(t, 'panels');
   const gamesRoot = path.join(home, 'games');
   writeGame(gamesRoot, 'panels', '2d', PANELS, {
-    'release.json': { version: '1.0.0', name: { zh: '潮汐守望', en: 'Tide Watch' } }
+    'release.json': { version: '1.0.0', name: { zh: '潮汐守望', en: 'Tide Watch' } },
+    'tables.json': {
+      credits: {
+        rows: [
+          { id: 'makers', role: '策划', name: '潮汐工作室', roleEn: 'Design', nameEn: 'Tide Studio' },
+          { id: 'engine', role: '引擎', name: 'Egret Engine 7' }
+        ]
+      }
+    }
   });
   const open = await stageOf(t, gamesRoot, home);
   const { page, errors, run } = await open('panels', { hasTouch: true, isMobile: false });
@@ -305,21 +313,33 @@ test("Wing's panels take the input from a game's touch keys and its overlays, an
   await page.waitForFunction(() => window.__wingController.wing.pause.paused);
   await run(() => window.__wingController.wing.pause.close());
 
-  // The credits are headed by the game's name in the language shown.
+  // The credits are headed by the game's name in the language shown, and a row speaks it where it has the words.
   const titles = [];
+  const rows = [];
   for (const language of ['zh', 'en']) {
-    titles.push(
-      await run(next => {
-        const { wing, shell } = window.__wingController;
-        wing.settings.set({ language: next });
-        wing.credits();
-        return shell.report().creditsTitle;
-      }, language)
-    );
+    const shown = await run(next => {
+      const { wing, shell } = window.__wingController;
+      wing.settings.set({ language: next });
+      wing.credits();
+      const report = shell.report();
+      return { title: report.creditsTitle, rows: report.creditsRows };
+    }, language);
+    titles.push(shown.title);
+    rows.push(shown.rows);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !window.__wingController.shell.blocking);
   }
   assert.deepEqual(titles, ['潮汐守望', 'Tide Watch']);
+  assert.deepEqual(rows, [
+    [
+      ['策划', '潮汐工作室'],
+      ['引擎', 'Egret Engine 7']
+    ],
+    [
+      ['Design', 'Tide Studio'],
+      ['引擎', 'Egret Engine 7']
+    ]
+  ]);
   assert.deepEqual(errors, []);
 });
 

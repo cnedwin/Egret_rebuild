@@ -27,7 +27,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const boss = sprite(root), tell = sprite(root);
     function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false) {
         return game.text(text, { x, y, size: Math.max(23, size), color, bold, align, baseline: 'middle', layer: parent,
-            locale: wing.language, retainLastText: true, fontFamily: 'Microsoft YaHei UI' });
+            locale: wing.language, retainLastText: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
     }
     function rect(parent: Sprite, x: number, y: number, w: number, h: number, color: number, alpha = 1) {
         const r = game.rect(x + w / 2, y + h / 2, w, h, color, parent);

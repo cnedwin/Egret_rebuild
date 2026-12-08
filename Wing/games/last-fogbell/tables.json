@@ -4148,11 +4148,9 @@
     "rows": [
       {
         "role": "策划与编写、绘制、作曲",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
-      },
-      {
-        "role": "Design, code, art and music",
-        "name": "Egret Wing studio AI (OpenAI Codex)"
+        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
+        "roleEn": "Design, code, art and music",
+        "nameEn": "Egret Wing studio AI (OpenAI Codex)"
       }
     ]
   },

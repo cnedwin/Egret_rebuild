@@ -97,7 +97,7 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`fireShot`、`selectTube`、`claimUpgrade`、`chooseFusion`、`purchase`）。实战中，`scenes/physics.ts` 用引擎物理世界移动爆竹，把每次接触交给纯规则（`impactEnemy`、`noteBounce`、`resolveSalvo`、`enterCorridor`）；平衡测试则通过 `simulateShot` 运行同一套规则，它以相同的固定步用 `nextSurface` 追踪同样的形状，瞄线也用这个追踪器。`src/` 顶层的模块除 `main.ts` 和驱动画面操作的 `autoplay.ts` 外，无论直接还是经由画面模块，都不加载引擎的值，测试可以直接导入。
 
-**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。游戏画出的文字，以及它重排的 Wing 卡片上的文字，都用同一字体 `uiFont`（微软雅黑）；题匾上的标题另用书法字体，`wing.ui.button` 的按钮保留 Wing 自己的字体。`uiFont` 只写了这一个字体，所以没有微软雅黑的设备上会统一显示浏览器的默认字体。
+**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。游戏画出的文字，以及它重排的 Wing 卡片上的文字，都用同一字体 `uiFont`（微软雅黑）；题匾上的标题另用书法字体，`wing.ui.button` 的按钮保留 Wing 自己的字体。`uiFont` 先写微软雅黑，再写苹方、Noto Sans CJK SC 和系统的无衬线字体，所以没有微软雅黑的设备上仍显示无衬线字体。
 
 | 令牌 | 值 |
 | --- | --- |

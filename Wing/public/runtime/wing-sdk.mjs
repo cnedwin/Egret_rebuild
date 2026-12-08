@@ -356,7 +356,8 @@ function createWingShell(deps) {
     saves: 0,
     loads: 0,
     frontItems: [],
-    creditsTitle: ''
+    creditsTitle: '',
+    creditsRows: []
   };
   // The colours of Wing's own screens, and of the words on them, which `wing.ui.theme` sets from the game's tokens.
   let theme = { panel: 0x172033, accent: 0x2f7dd1, onAccent: 0xffffff, onPanel: 0xffffff };
@@ -887,9 +888,16 @@ function createWingShell(deps) {
     const credited = (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [])
       .filter(row => row && (row.name || row.role))
       .slice(0, 10)
-      .map(row => ({ role: String(row.role ?? ''), name: String(row.name ?? '') }));
+      // A row may carry each language's words beside its own (`roleEn`, `nameEn`, `roleZh`, `nameZh`): the credits
+      // speak the language the player chose, and a row without them shows `role` and `name`.
+      .map(row => {
+        const suffix = values.language.charAt(0).toUpperCase() + values.language.slice(1);
+        const said = key => String(row[key + suffix] ?? row[key] ?? '');
+        return { role: said('role'), name: said('name') };
+      });
     if (Array.isArray(boot.artBy) && boot.artBy.length)
       credited.push({ role: words('art'), name: boot.artBy.join('、') });
+    report.creditsRows = credited.map(row => [row.role, row.name]);
     const width = cardWidth(460);
     const inner = width - 2 * CARD_PADDING;
     const room = panelRoom().height - 2 * CARD_MARGIN;
@@ -1136,6 +1144,7 @@ function createWingShell(deps) {
         pauseItems: pauseItems.map(item => (item.leave ? `${item.text} (leave)` : item.text)),
         backHandlers: backs.length,
         creditsTitle: report.creditsTitle,
+        creditsRows: report.creditsRows.map(row => [...row]),
         language: values.language,
         problems: [...problems]
       };
