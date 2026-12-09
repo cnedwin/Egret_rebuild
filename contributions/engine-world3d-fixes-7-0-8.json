@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-world3d-fixes-7-0-8.json",
+      "originRole": "First-party changelog entry for the World3D 7.0.8 fixes to cloned skinned characters, character slopes, sRGB compressed texture selection and shadow tile edges; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

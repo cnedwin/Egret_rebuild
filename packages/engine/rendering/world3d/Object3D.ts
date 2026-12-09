@@ -338,7 +338,11 @@ export class Object3D {
   }
 }
 
-/** Fog that fades a scene into a color: linearly between two distances, or exponentially by a density. */
+/**
+ * Fog that fades a scene into a color by distance from the camera. `'linear'` eases in between `near` and `far`
+ * along a smoothstep curve, from none to full; `'exponential'` covers `1 - exp(-(density * distance)^2)` of the
+ * color, the squared exponential.
+ */
 export type Fog3D =
   | {
       readonly kind: 'linear';
