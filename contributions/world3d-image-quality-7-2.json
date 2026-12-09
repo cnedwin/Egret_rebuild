@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-image-quality-7-2.json",
+      "originRole": "First-party changelog entry for three World3D image-quality items: alpha to coverage for masked materials in multisampled passes, an ambient and hemisphere reflection for standard materials without an environment map, and Lod3D levels chosen by size on screen with a hysteresis band; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-image-quality.test.mjs",
+      "originRole": "First-party Node validation, through the public World3D entries, of Lod3D screen-size levels, their hysteresis band and distance compatibility on the CPU, and, on stand-in GL and GPU devices that record their calls, of alpha to coverage for masked materials and the ambient reflection of standard materials without an environment map; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

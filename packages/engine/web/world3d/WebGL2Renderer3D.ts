@@ -194,6 +194,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   #drawFramebuffer: WebGLFramebuffer | undefined;
   readonly #gl: WebGL2RenderingContext;
   readonly #alpha: boolean;
+  // Whether the canvas the context draws into is multisampled, as the context reports it.
+  readonly #canvasMultisampled: boolean;
   readonly #options: WebGL2Renderer3DOptions;
   readonly #list = new RenderList3D();
   readonly #frameData = new Float32Array(FRAME_BLOCK_FLOATS_3D);
@@ -218,6 +220,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   #blend = '';
   #depthTest: boolean | undefined;
   #depthWrite: boolean | undefined;
+  #coverage: boolean | undefined;
   #frontCw = false;
   #offset: readonly [number, number] | undefined;
   readonly #scratch16 = new Float32Array(16);
@@ -253,6 +256,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (!gl) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgl2');
     this.canvas = canvas;
     this.#gl = gl;
+    this.#canvasMultisampled =
+      typeof gl.getContextAttributes === 'function' && gl.getContextAttributes()?.antialias === true;
     this.#frameMetrics = new WebGL2FrameMetrics3D(gl);
     this.toneMapping = options.toneMapping ?? 'aces';
     this.exposure = options.exposure ?? 1;
@@ -340,6 +345,13 @@ export class WebGL2Renderer3D implements Renderer3D {
       // The main post chain draws into a linear HDR scene target. The mirror uses its own output.
       const post = !reflection && this.postProcess.enabled;
       const toneMapping = post ? 'none' : outputToneMapping3D(reflection?.toneMapping ?? this.toneMapping, target);
+      // Cut-out materials cover samples where the view is multisampled: the canvas drawn directly, or the chain's
+      // scene with msaa.
+      const coverage =
+        !reflection &&
+        (post
+          ? this.postProcess.msaa
+          : !target && this.#canvasMultisampled && !(this.presentationResize === 'stable' && this.#presentationSize));
       const flags =
         pass === 'color'
           ? colorProgramFlags(
@@ -350,7 +362,8 @@ export class WebGL2Renderer3D implements Renderer3D {
             ) |
             (request.receiveShadows && (!reflection || shadows) ? V.receiveShadow : 0) |
             (request.softDepth ? V.softDepth : 0) |
-            (request.transmission ? V.transmission : 0)
+            (request.transmission ? V.transmission : 0) |
+            (coverage ? V.alphaToCoverage : 0)
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
@@ -822,7 +835,10 @@ export class WebGL2Renderer3D implements Renderer3D {
         view ? Math.round(view[1] * height) : 0
       );
       this.uploadFrameBlock();
-      const flags = colorProgramFlags(Boolean(scene.fog), toneMapping, Boolean(scene.environment), this.#linearOutput);
+      const flags =
+        colorProgramFlags(Boolean(scene.fog), toneMapping, Boolean(scene.environment), this.#linearOutput) |
+        // Cut-out materials spread their edge over the samples where the output is multisampled.
+        ((target ? this.#drawFramebuffer !== undefined : this.#canvasMultisampled) ? V.alphaToCoverage : 0);
       for (const item of list.opaque) this.draw(item, flags);
       if (background instanceof CubeTexture3D) this.drawSkybox(background, scene.backgroundIntensity, camera);
       // See-through surfaces read a copy of everything drawn so far.
@@ -838,6 +854,9 @@ export class WebGL2Renderer3D implements Renderer3D {
       if (view) gl.disable(gl.SCISSOR_TEST);
       if (target) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     } finally {
+      // Later passes and other users of the context draw without it.
+      if (this.#coverage !== false && !gl.isContextLost()) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      this.#coverage = false;
       this.#frameMetrics.end(pass);
     }
     this.#resources.prune(list.frame);
@@ -1099,6 +1118,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#blend = '';
     this.#depthTest = undefined;
     this.#depthWrite = undefined;
+    this.#coverage = undefined;
     this.#offset = undefined;
     this.#frontCw = false;
     if (this.#gl.isContextLost()) return;
@@ -1369,8 +1389,13 @@ export class WebGL2Renderer3D implements Renderer3D {
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean): void {
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly);
   }
-  private applyState(material: Material3D, shadow: boolean, mirrored: boolean): void {
+  private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false): void {
     const gl = this.#gl;
+    if (coverage !== this.#coverage) {
+      if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      this.#coverage = coverage;
+    }
     // Shadow maps draw both faces: closed and open meshes then cast alike.
     const cull = shadow || material.side === 'double' || material.billboard ? 'none' : material.side;
     if (cull !== this.#cull) {
@@ -1467,6 +1492,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       if (!(material.softness > 0)) variant &= ~V.softDepth;
       if (!receiveShadow) variant &= ~V.receiveShadow;
       if (!(material.transmission > 0)) variant &= ~V.transmission;
+      if (material.alphaMode !== 'mask') variant &= ~V.alphaToCoverage;
     }
     return variant;
   }
@@ -1534,7 +1560,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       world[0]! * (world[5]! * world[10]! - world[6]! * world[9]!) -
       world[4]! * (world[1]! * world[10]! - world[2]! * world[9]!) +
       world[8]! * (world[1]! * world[6]! - world[2]! * world[5]!);
-    this.applyState(material, shadow, determinant < 0 && !skinned);
+    this.applyState(material, shadow, determinant < 0 && !skinned, (variant & V.alphaToCoverage) !== 0);
     if (skinned) {
       const bones = resources.bones(mesh.skeleton!, frame);
       gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS_3D.bones);

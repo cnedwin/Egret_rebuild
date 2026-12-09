@@ -1,0 +1,718 @@
+// SPDX-License-Identifier: Apache-2.0
+// Three World3D image-quality rules through the public entries: cut-out materials spread their edge over the samples
+// of a multisampled pass, standard materials reflect the ambient and hemisphere light where no environment map is
+// set, and Lod3D chooses levels by the group's size on screen with a band that keeps it from flickering. LOD rules
+// run on the CPU; GL and GPU work runs on stand-in devices that record what they are asked. Pixels need a browser.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  Lod3D,
+  Mesh3D,
+  Object3D,
+  RenderList3D,
+  RenderTarget3D,
+  Scene3D,
+  createBoxGeometry3D,
+  createDirectionalLight3D,
+  createGradientCubeTexture3D,
+  createLambertMaterial3D,
+  createOrthographicCamera3D,
+  createPerspectiveCamera3D,
+  createStandardMaterial3D,
+  createUnlitMaterial3D,
+  deserializeScene3D,
+  serializeScene3D
+} from '@egret/engine/world3d';
+import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
+import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
+
+const invalid = { code: 'WORLD3D_INPUT_INVALID' };
+
+/** A perspective camera with a 90 degree view, so a sphere of radius r at distance d covers r / d of the height. */
+function squareCamera(z = 0) {
+  const camera = createPerspectiveCamera3D({ fov: 90, aspect: 1, near: 0.1, far: 1000 });
+  camera.setPosition(0, 0, z);
+  camera.updateViewMatrices();
+  return camera;
+}
+/** Three empty levels chosen by screen size: the whole group above 0.3 of the height, then 0.1, then smaller. */
+function screenGroup() {
+  const levels = [new Object3D(), new Object3D(), new Object3D()];
+  const lod = new Lod3D().addScreenLevel(levels[0], 1).addScreenLevel(levels[2], 0.1).addScreenLevel(levels[1], 0.3);
+  lod.radius = 1;
+  lod.updateWorldMatrix();
+  return { lod, levels, shown: () => levels.map(level => level.visible) };
+}
+
+test('IQ01 screen levels switch at the share of the view height the group covers, sorted largest first', () => {
+  const { lod, levels, shown } = screenGroup();
+  const camera = squareCamera();
+  assert.deepEqual(
+    lod.levels.map(level => [levels.indexOf(level.object), level.screenSize]),
+    [
+      [0, 1],
+      [1, 0.3],
+      [2, 0.1]
+    ]
+  );
+  // Radius 1 seen through a 90 degree view from distance d covers 1 / d of the height.
+  assert.equal(lod.screenSizeFor(0, 0, 4, camera), 0.25);
+  assert.equal(lod.levelFor(0, 0, 2, camera), 0);
+  assert.equal(lod.levelFor(0, 0, 4, camera), 1);
+  assert.equal(lod.levelFor(0, 0, 10, camera), 2, 'a group exactly at a share shows that level');
+  assert.equal(lod.levelFor(0, 0, 50, camera), 2);
+  assert.equal(lod.levelFor(0, 0, 0.5, camera), 0, 'larger than every share shows the first level');
+  assert.equal(lod.levelFor(0, 0, 0, camera), 0, 'with the camera at its origin the group fills the view');
+  lod.select(0, 0, 4, camera);
+  assert.deepEqual([lod.currentLevel, ...shown()], [1, false, true, false]);
+  // A narrower view or a zoom makes the same group larger on screen.
+  camera.zoom = 2;
+  assert.equal(lod.screenSizeFor(0, 0, 4, camera), 0.5);
+  assert.equal(lod.levelFor(0, 0, 4, camera), 0);
+  // An orthographic view shows the group at one size from any distance: radius 1 of a view 10 high is 0.2 of it.
+  const flat = createOrthographicCamera3D({ height: 10 });
+  assert.ok(Math.abs(lod.screenSizeFor(0, 0, 3, flat) - 0.2) < 1e-6);
+  assert.ok(Math.abs(lod.screenSizeFor(0, 0, 300, flat) - 0.2) < 1e-6);
+  assert.equal(lod.levelFor(0, 0, 300, flat), 1);
+  flat.zoom = 0.25;
+  assert.equal(lod.levelFor(0, 0, 3, flat), 2);
+});
+
+test('IQ02 the size on screen comes from the radius times the group scale, or from the first level meshes', () => {
+  const geometry = createBoxGeometry3D({}),
+    material = createUnlitMaterial3D({});
+  try {
+    const near = new Mesh3D(geometry, material),
+      far = new Mesh3D(geometry, material);
+    near.setPosition(1, 0, 0);
+    const lod = new Lod3D().addScreenLevel(near, 1).addScreenLevel(far, 0.05);
+    lod.setScale(2, 2, 2);
+    lod.updateWorldMatrices();
+    const camera = squareCamera();
+    // Undefined radius: the sphere around the group origin that holds the first level, a unit box 2 off center.
+    assert.equal(lod.radius, undefined);
+    const measured = 2 + Math.sqrt(3);
+    assert.ok(Math.abs(lod.screenSizeFor(0, 0, 10, camera) - measured / 10) < 1e-5);
+    // A given radius is in the group's own units.
+    lod.radius = 0.5;
+    assert.ok(Math.abs(lod.screenSizeFor(0, 0, 10, camera) - 0.1) < 1e-6);
+    assert.equal(lod.levelFor(0, 0, 10, camera), 0);
+    assert.equal(lod.levelFor(0, 0, 25, camera), 1);
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('IQ03 a band around each share keeps the level shown last; 0.1 by default for screen levels', () => {
+  const { lod } = screenGroup();
+  const camera = squareCamera();
+  assert.equal(lod.hysteresis, undefined);
+  const step = distance => {
+    lod.select(0, 0, distance, camera);
+    return lod.currentLevel;
+  };
+  // The first choice has nothing to keep.
+  assert.equal(step(3.4), 1);
+  lod.currentLevel = -1;
+  assert.equal(step(2), 0);
+  // 1 / 3.4 is past the 0.3 share but inside its band of 0.285 to 0.315: the group keeps the first level.
+  assert.equal(step(3.4), 0);
+  assert.equal(lod.levelFor(0, 0, 3.4, camera), 1, 'levelFor gives the level without the band');
+  assert.equal(step(3.6), 1, 'beyond the band it changes');
+  assert.equal(step(3.4), 1, 'and keeps that level coming back into the band');
+  assert.equal(step(3.2), 1);
+  assert.equal(step(3.1), 0);
+  // A jump over several shares lands where the band allows.
+  assert.equal(step(100), 2);
+  assert.equal(step(9.6), 2, 'inside the band of 0.1');
+  assert.equal(step(2), 0);
+  // A band of 0 switches exactly at the shares; a band past 1 counts as 1, and one below 0 or not a number as 0.
+  lod.hysteresis = 0;
+  assert.equal(step(3.4), 1);
+  assert.equal(step(3.3), 0);
+  lod.hysteresis = Number.NaN;
+  assert.equal(step(3.4), 1);
+  lod.hysteresis = 5;
+  assert.equal(step(2.5), 1, 'a band of 1 keeps a level from half to one and a half times the share');
+  assert.equal(step(2.2), 0);
+});
+
+test('IQ04 distance levels choose exactly as before unless they are given a band', () => {
+  const near = new Object3D(),
+    mid = new Object3D(),
+    far = new Object3D();
+  const lod = new Lod3D().addLevel(far, 50).addLevel(near).addLevel(mid, 10);
+  lod.updateWorldMatrix();
+  assert.deepEqual(
+    lod.levels.map(level => [level.distance, level.screenSize]),
+    [
+      [0, undefined],
+      [10, undefined],
+      [50, undefined]
+    ]
+  );
+  const step = distance => {
+    lod.select(0, 0, distance);
+    return lod.currentLevel;
+  };
+  assert.deepEqual([9.9, 10, 9.9, 49.9, 50, 10, 9.99].map(step), [0, 1, 0, 1, 2, 1, 0]);
+  // A camera changes nothing for distance levels.
+  assert.equal(lod.levelFor(0, 0, 10, squareCamera()), 1);
+  // With a band of 0.1 a threshold of 10 keeps the level shown last from 9.5 to 10.5.
+  lod.hysteresis = 0.1;
+  assert.deepEqual([9.9, 10.4, 10.6, 9.6, 9.4, 52, 47, 4].map(step), [0, 0, 1, 1, 0, 1, 1, 0]);
+});
+
+test('IQ05 levels are all chosen one way, take valid shares and need a camera for screen sizes', () => {
+  const lod = new Lod3D().addScreenLevel(new Object3D(), 1);
+  assert.throws(() => lod.addLevel(new Object3D(), 10), invalid);
+  assert.throws(() => new Lod3D().addLevel(new Object3D()).addScreenLevel(new Object3D(), 0.5), invalid);
+  for (const share of [0, -0.5, Number.NaN, Infinity, '0.5']) assert.throws(() => lod.addScreenLevel(new Object3D(), share), invalid);
+  assert.equal(lod.levels.length, 1, 'a refused level is not added');
+  lod.addScreenLevel(new Object3D(), 0.2);
+  lod.updateWorldMatrix();
+  assert.throws(() => lod.levelFor(0, 0, 5), invalid);
+  assert.throws(() => lod.select(0, 0, 5), invalid);
+  assert.throws(() => lod.screenSizeFor(0, 0, 5), invalid);
+  assert.equal(new Lod3D().levelFor(0, 0, 5, squareCamera()), -1, 'a group without levels has none to give');
+});
+
+test('IQ06 clones and saved scenes keep the screen shares, the radius and the band', () => {
+  const geometry = createBoxGeometry3D({}),
+    material = createUnlitMaterial3D({});
+  try {
+    const scene = new Scene3D();
+    const lod = new Lod3D().addScreenLevel(new Mesh3D(geometry, material), 1).addScreenLevel(new Mesh3D(geometry, material), 0.25);
+    lod.radius = 2;
+    lod.hysteresis = 0.2;
+    scene.addChild(lod);
+    const copy = lod.clone();
+    assert.deepEqual(
+      [copy.levels.map(level => level.screenSize), copy.radius, copy.hysteresis],
+      [[1, 0.25], 2, 0.2]
+    );
+    const restored = deserializeScene3D(JSON.parse(JSON.stringify(serializeScene3D(scene))));
+    try {
+      const again = restored.root.children[0];
+      assert.ok(again instanceof Lod3D);
+      assert.deepEqual(
+        [again.levels.map(level => level.screenSize), again.radius, again.hysteresis],
+        [[1, 0.25], 2, 0.2]
+      );
+      // Distance levels save as they always did and come back without a radius or a band.
+      const plain = new Scene3D();
+      plain.addChild(new Lod3D().addLevel(new Mesh3D(geometry, material)).addLevel(new Mesh3D(geometry, material), 30));
+      const saved = serializeScene3D(plain);
+      const entry = saved.nodes.find(node => node.type === 'lod');
+      assert.deepEqual(
+        entry.levels.map(level => Object.keys(level).sort()),
+        [
+          ['distance', 'node'],
+          ['distance', 'node']
+        ]
+      );
+      assert.equal('radius' in entry || 'hysteresis' in entry, false);
+      const back = deserializeScene3D(saved);
+      try {
+        const group = back.root.children[0];
+        assert.deepEqual(
+          [group.levels.map(level => level.distance), group.radius, group.hysteresis],
+          [[0, 30], undefined, undefined]
+        );
+      } finally {
+        back.dispose();
+      }
+    } finally {
+      restored.dispose();
+    }
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('IQ07 the render list chooses screen levels through the projection of the camera that draws', () => {
+  const geometry = createBoxGeometry3D({}),
+    material = createUnlitMaterial3D({});
+  const scene = new Scene3D();
+  const near = new Mesh3D(geometry, material),
+    far = new Mesh3D(geometry, material);
+  const lod = new Lod3D().addScreenLevel(near, 1).addScreenLevel(far, 0.2);
+  lod.radius = 1;
+  scene.addChild(lod);
+  const camera = createPerspectiveCamera3D({ fov: 90, aspect: 1, near: 0.1, far: 500 });
+  const list = new RenderList3D();
+  try {
+    camera.setPosition(0, 0, 4).lookAt(0, 0, 0);
+    list.build(scene, camera);
+    assert.deepEqual([lod.currentLevel, list.opaque.map(item => item.mesh)], [0, [near]]);
+    // Zooming out makes the group smaller on screen without moving the camera.
+    camera.zoom = 0.5;
+    list.build(scene, camera);
+    assert.deepEqual([lod.currentLevel, list.opaque.map(item => item.mesh)], [1, [far]]);
+    // A camera that does not choose draws its own level and leaves the choice.
+    const minimap = createPerspectiveCamera3D({ fov: 90, aspect: 1, near: 0.1, far: 500 });
+    minimap.choosesLevels = false;
+    minimap.setPosition(0, 3, 0).lookAt(0, 0, 0);
+    list.build(scene, minimap);
+    assert.deepEqual([lod.currentLevel, list.opaque.map(item => item.mesh)], [1, [near]]);
+  } finally {
+    list.clear();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+/**
+ * A WebGPU device whose modules and pipelines record their descriptors. `antialias` and the target decide the samples
+ * a pass has; the stand-in only keeps what it is asked.
+ */
+function gpuStandIn(t) {
+  const property = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  Object.defineProperty(navigator, 'gpu', {
+    configurable: true,
+    value: { getPreferredCanvasFormat: () => 'rgba8unorm' }
+  });
+  t.after(() => {
+    if (property) Object.defineProperty(navigator, 'gpu', property);
+    else delete navigator.gpu;
+  });
+  const pipelines = [];
+  const anything = () =>
+    new Proxy(function () {}, {
+      get: (_target, name) => (name === 'then' ? undefined : anything()),
+      apply: () => anything()
+    });
+  const texture = descriptor => {
+    const made = {
+      descriptor,
+      width: descriptor.size[0],
+      height: descriptor.size[1] ?? 1,
+      format: descriptor.format,
+      createView: () => ({ texture: made }),
+      destroy() {}
+    };
+    return made;
+  };
+  const device = new Proxy(
+    {
+      lost: new Promise(() => {}),
+      limits: new Proxy({ maxTextureDimension2D: 4096 }, { get: (target, name) => target[name] ?? 65536 }),
+      features: new Set(),
+      queue: { writeBuffer() {}, writeTexture() {}, submit() {}, copyExternalImageToTexture() {} },
+      createTexture: texture,
+      createShaderModule: descriptor => ({ code: descriptor.code }),
+      createBindGroup: descriptor => ({ descriptor }),
+      createRenderPipeline(descriptor) {
+        pipelines.push(descriptor);
+        return { descriptor };
+      },
+      createBuffer: ({ size }) => ({
+        size,
+        destroy() {},
+        mapAsync: async () => {},
+        getMappedRange: () => new ArrayBuffer(size),
+        unmap() {}
+      }),
+      createCommandEncoder: () =>
+        new Proxy(
+          {
+            beginRenderPass: () => new Proxy({}, { get: () => () => undefined }),
+            finish: () => ({})
+          },
+          { get: (target, name) => target[name] ?? (() => {}) }
+        ),
+      destroy() {}
+    },
+    { get: (target, name) => (name in target ? target[name] : name === 'then' ? undefined : () => anything()) }
+  );
+  const current = texture({ size: [32, 16], format: 'rgba8unorm' });
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture: () => current };
+  return { canvas: { width: 32, height: 16, getContext: () => context }, device, pipelines };
+}
+
+/**
+ * A WebGL2 context that answers every call: constants are distinct numbers and unknown calls are recorded. It keeps
+ * the bound framebuffer and program, which capabilities are enabled, and the sources of each program, and records
+ * every draw with them. `antialias` is what getContextAttributes reports for the canvas.
+ */
+function glStandIn({ antialias = true } = {}) {
+  const calls = [],
+    draws = [];
+  const constants = new Map(),
+    state = new Map(),
+    enabled = new Set();
+  let serial = 0;
+  const made = name => ({ made: name, serial: ++serial });
+  const canvas = new EventTarget();
+  const known = {
+    drawingBufferWidth: 32,
+    drawingBufferHeight: 16,
+    canvas,
+    getContextAttributes: () => ({ antialias, alpha: false, depth: true }),
+    getExtension: name => (name === 'EXT_color_buffer_float' ? {} : null),
+    getParameter: parameter =>
+      parameter === gl.MAX_TEXTURE_SIZE ? 4096 : parameter === gl.MAX_SAMPLES ? 8 : (state.get(parameter) ?? null),
+    isContextLost: () => false,
+    createShader: () => ({ ...made('shader'), source: '' }),
+    shaderSource(shader, source) {
+      shader.source = source;
+    },
+    createProgram: () => ({ ...made('program'), shaders: [] }),
+    attachShader(program, shader) {
+      program.shaders.push(shader);
+    },
+    getProgramParameter: (_program, parameter) => (parameter === gl.ACTIVE_UNIFORMS ? 0 : true),
+    getShaderParameter: () => true,
+    getUniformBlockIndex: () => gl.INVALID_INDEX,
+    getUniformLocation: () => ({}),
+    getActiveUniform: () => null,
+    getShaderInfoLog: () => '',
+    getProgramInfoLog: () => '',
+    getError: () => 0,
+    getInternalformatParameter: () => Int32Array.from([4]),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
+    enable(capability) {
+      calls.push(['enable', capability]);
+      enabled.add(capability);
+    },
+    disable(capability) {
+      calls.push(['disable', capability]);
+      enabled.delete(capability);
+    },
+    bindFramebuffer(target, framebuffer) {
+      if (target !== gl.READ_FRAMEBUFFER) state.set(gl.DRAW_FRAMEBUFFER_BINDING, framebuffer);
+      if (target !== gl.DRAW_FRAMEBUFFER) state.set(gl.READ_FRAMEBUFFER_BINDING, framebuffer);
+    },
+    bindTexture(_target, texture) {
+      state.set(gl.TEXTURE_BINDING_2D, texture);
+    },
+    bindRenderbuffer(_target, buffer) {
+      state.set(gl.RENDERBUFFER_BINDING, buffer);
+    },
+    useProgram(program) {
+      state.set(gl.CURRENT_PROGRAM, program);
+    }
+  };
+  const draw = () => () => {
+    const program = state.get(gl.CURRENT_PROGRAM);
+    draws.push({
+      framebuffer: state.get(gl.DRAW_FRAMEBUFFER_BINDING) ?? null,
+      fragment: program?.shaders.map(shader => shader.source).at(-1) ?? '',
+      coverage: enabled.has(gl.SAMPLE_ALPHA_TO_COVERAGE)
+    });
+  };
+  for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+    known[name] = draw();
+  const gl = new Proxy(known, {
+    get(target, name) {
+      if (name in target) return target[name];
+      if (typeof name !== 'string') return undefined;
+      if (/^[A-Z][A-Z0-9_]*$/.test(name)) {
+        if (!constants.has(name)) constants.set(name, 0x10000 + constants.size);
+        return constants.get(name);
+      }
+      return (...args) => {
+        calls.push([name, ...args]);
+        if (name.startsWith('create')) return made(name);
+        return undefined;
+      };
+    }
+  });
+  canvas.getContext = () => gl;
+  return { canvas, gl, calls, draws, enabled };
+}
+
+/** The defines a GLSL source starts with. */
+const definesOf = source => new Set([...source.matchAll(/^#define (\w+)$/gm)].map(match => match[1]));
+/** The source as the GLSL preprocessor leaves it for its own defines: only the lines of the branches taken. */
+function resolveGlsl(source) {
+  const defines = definesOf(source),
+    kept = [],
+    stack = [];
+  const test = expression => {
+    const plain = expression.replace(/defined\s*\(\s*(\w+)\s*\)/g, (_all, name) => String(defines.has(name)));
+    assert.match(plain, /^[\s!&|()truefals]*$/, 'a condition the test can read: ' + expression);
+    return Function('return (' + plain + ');')();
+  };
+  const active = () => stack.every(frame => frame.taking);
+  for (const line of source.split('\n')) {
+    const directive = /^\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b\s*(.*)$/.exec(line);
+    if (!directive) {
+      if (active()) kept.push(line);
+      continue;
+    }
+    const [, word, rest] = directive;
+    if (word === 'ifdef' || word === 'ifndef' || word === 'if') {
+      const value = word === 'if' ? test(rest) : defines.has(rest.trim()) === (word === 'ifdef');
+      stack.push({ taking: value, taken: value });
+    } else if (word === 'elif') {
+      const frame = stack.at(-1);
+      frame.taking = !frame.taken && test(rest);
+      frame.taken ||= frame.taking;
+    } else if (word === 'else') {
+      const frame = stack.at(-1);
+      frame.taking = !frame.taken;
+      frame.taken = true;
+    } else stack.pop();
+  }
+  assert.equal(stack.length, 0, 'every branch is closed');
+  return kept.join('\n');
+}
+
+/** A box with the given material over a plain floor, both lit by a shadow-casting sun. */
+function cutOutScene(material) {
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 });
+  camera.setPosition(0, 3, 6).lookAt(0, 0, 0);
+  scene.addChild(camera);
+  const geometry = createBoxGeometry3D({}),
+    floorMaterial = createUnlitMaterial3D({});
+  const box = new Mesh3D(geometry, material);
+  box.castShadow = true;
+  scene.addChild(box);
+  const floor = new Mesh3D(geometry, floorMaterial);
+  floor.setScale(8, 0.1, 8).setPosition(0, -1, 0);
+  scene.addChild(floor);
+  const sun = createDirectionalLight3D({ castShadow: true });
+  sun.setPosition(3, 6, 2).lookAt(0, 0, 0);
+  scene.addChild(sun);
+  return {
+    scene,
+    camera,
+    dispose() {
+      geometry.dispose();
+      floorMaterial.dispose();
+    }
+  };
+}
+
+const WGSL_DISCARD = 'if (base.a < material.params.x) { discard; }';
+const GLSL_DISCARD = 'if (base.a < uAlphaCutoff) discard;';
+
+test('IQ08 WebGPU: a cut-out material spreads its edge over the samples of a multisampled pass', async t => {
+  const { canvas, device, pipelines } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device });
+  const leaves = createStandardMaterial3D({ alphaMode: 'mask', alphaCutoff: 0.4 });
+  const { scene, camera, dispose } = cutOutScene(leaves);
+  const target = new RenderTarget3D(8, 8);
+  const masked = kind => pipelines.filter(pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/' + kind + '/'));
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const [color] = masked('canvas');
+    assert.deepEqual(color.multisample, { count: 4, alphaToCoverageEnabled: true });
+    const code = color.fragment.module.code;
+    assert.match(code, /let alphaCoverage = clamp\(\(base\.a - material\.params\.x\) \/ max\(fwidth\(base\.a\), 0\.0001\) \+ 0\.5, 0\.0, 1\.0\);/);
+    assert.ok(code.includes('if (alphaCoverage <= 0.0) { discard; }'));
+    assert.ok(code.includes('return vec4f(color, alphaCoverage);'), 'the coverage is the alpha the samples are cut by');
+    assert.ok(!code.includes(WGSL_DISCARD));
+    // The shadow map keeps the hard cut.
+    const [shadow] = masked('depth');
+    assert.ok(shadow, 'the box casts a shadow');
+    assert.equal(shadow.multisample.alphaToCoverageEnabled, undefined);
+    assert.ok(shadow.fragment.module.code.includes(WGSL_DISCARD));
+    assert.ok(!shadow.fragment.module.code.includes('fwidth'));
+    // Opaque materials of the same pass are drawn as before.
+    const plain = pipelines.filter(pipeline => pipeline.label.startsWith('unlit') && pipeline.label.includes('/canvas/'));
+    assert.ok(plain.length > 0 && plain.every(pipeline => pipeline.multisample.alphaToCoverageEnabled === undefined));
+    // A single-sampled render target cuts hard.
+    assert.equal(renderer.render(scene, camera, target), true);
+    const [single] = masked('target');
+    assert.deepEqual(single.multisample, { count: 1 });
+    assert.ok(single.fragment.module.code.includes(WGSL_DISCARD));
+    assert.ok(single.fragment.module.code.includes('return vec4f(color, 1.0);'));
+    // A multisampled post-processed scene covers samples as the canvas does.
+    Object.assign(renderer.postProcess, { enabled: true, msaa: true });
+    assert.equal(renderer.render(scene, camera), true);
+    const [post] = masked('hdr-msaa');
+    assert.deepEqual(post.multisample, { count: 4, alphaToCoverageEnabled: true });
+    assert.ok(post.fragment.module.code.includes('alphaCoverage'));
+  } finally {
+    renderer.dispose();
+    target.dispose();
+    leaves.dispose();
+    dispose();
+  }
+});
+
+test('IQ09 WebGPU: without multisampling a cut-out material keeps its hard cut', async t => {
+  const { canvas, device, pipelines } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, antialias: false });
+  const leaves = createUnlitMaterial3D({ alphaMode: 'mask' });
+  const { scene, camera, dispose } = cutOutScene(leaves);
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const color = pipelines.find(pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/canvas/'));
+    assert.deepEqual(color.multisample, { count: 1 });
+    assert.ok(color.fragment.module.code.includes(WGSL_DISCARD));
+    assert.ok(!color.fragment.module.code.includes('alphaCoverage'));
+  } finally {
+    renderer.dispose();
+    leaves.dispose();
+    dispose();
+  }
+});
+
+test('IQ10 WebGL2: a cut-out material covers samples only while drawing into a multisampled output', () => {
+  const { canvas, gl, calls, draws, enabled } = glStandIn();
+  const renderer = createWebGL2Renderer3D({ canvas });
+  const leaves = createStandardMaterial3D({ alphaMode: 'mask' });
+  const { scene, camera, dispose } = cutOutScene(leaves);
+  const target = new RenderTarget3D(8, 8);
+  const coverageCalls = () => calls.filter(call => call[1] === gl.SAMPLE_ALPHA_TO_COVERAGE).map(call => call[0]);
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const cut = draws.filter(draw => definesOf(draw.fragment).has('ALPHA_MASK'));
+    const shadow = cut.filter(draw => definesOf(draw.fragment).has('DEPTH_ONLY'));
+    const color = cut.filter(draw => !definesOf(draw.fragment).has('DEPTH_ONLY'));
+    assert.ok(shadow.length > 0 && color.length > 0);
+    for (const draw of color) {
+      assert.equal(draw.coverage, true, 'drawn with alpha to coverage');
+      assert.ok(definesOf(draw.fragment).has('ALPHA_TO_COVERAGE'));
+      const code = resolveGlsl(draw.fragment);
+      assert.ok(code.includes('float alphaCoverage = clamp((base.a - uAlphaCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);'));
+      assert.ok(code.includes('if (alphaCoverage <= 0.0) discard;'));
+      assert.ok(code.includes('outColor = vec4(color, alphaCoverage);'));
+      assert.ok(!code.includes(GLSL_DISCARD));
+    }
+    for (const draw of shadow) {
+      assert.equal(draw.coverage, false, 'the shadow map is not drawn with it');
+      const code = resolveGlsl(draw.fragment);
+      assert.ok(code.includes(GLSL_DISCARD) && !code.includes('fwidth'));
+    }
+    assert.ok(
+      draws.filter(draw => !definesOf(draw.fragment).has('ALPHA_MASK')).every(draw => !draw.coverage),
+      'nor is any other material'
+    );
+    assert.equal(enabled.has(gl.SAMPLE_ALPHA_TO_COVERAGE), false, 'it is off once the view is drawn');
+    // A render target is single-sampled: the same material cuts hard there.
+    draws.length = calls.length = 0;
+    assert.equal(renderer.render(scene, camera, target), true);
+    assert.ok(draws.every(draw => !draw.coverage && !definesOf(draw.fragment).has('ALPHA_TO_COVERAGE')));
+    assert.deepEqual(coverageCalls().filter(call => call === 'enable'), []);
+    // The multisampled post-processed scene covers samples again.
+    Object.assign(renderer.postProcess, { enabled: true, msaa: true });
+    draws.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.ok(draws.some(draw => draw.coverage && definesOf(draw.fragment).has('ALPHA_TO_COVERAGE')));
+    assert.equal(enabled.has(gl.SAMPLE_ALPHA_TO_COVERAGE), false);
+  } finally {
+    renderer.dispose();
+    target.dispose();
+    leaves.dispose();
+    dispose();
+  }
+});
+
+test('IQ11 WebGL2: a canvas without antialiasing keeps the hard cut', () => {
+  const { canvas, gl, calls, draws } = glStandIn({ antialias: false });
+  const renderer = createWebGL2Renderer3D({ canvas, antialias: false });
+  const leaves = createUnlitMaterial3D({ alphaMode: 'mask' });
+  const { scene, camera, dispose } = cutOutScene(leaves);
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const color = draws.filter(
+      draw => definesOf(draw.fragment).has('ALPHA_MASK') && !definesOf(draw.fragment).has('DEPTH_ONLY')
+    );
+    assert.ok(color.length > 0);
+    for (const draw of color) {
+      assert.equal(draw.coverage, false);
+      assert.ok(resolveGlsl(draw.fragment).includes(GLSL_DISCARD));
+    }
+    assert.equal(calls.some(call => call[0] === 'enable' && call[1] === gl.SAMPLE_ALPHA_TO_COVERAGE), false);
+  } finally {
+    renderer.dispose();
+    leaves.dispose();
+    dispose();
+  }
+});
+
+/** A metal sphere stand-in: a box of a standard material lit by ambient and hemisphere light only, or also by `environment`. */
+function metalScene(material, environment) {
+  const { scene, camera, dispose } = cutOutScene(material);
+  if (environment) scene.environment = environment;
+  return { scene, camera, dispose };
+}
+const WGSL_FALLBACK =
+  'let prefiltered = (frame.ambient.rgb + mix(frame.hemisphereGround.rgb, frame.hemisphereSky.rgb, reflected.y * 0.5 + 0.5)) * material.params.y;';
+const WGSL_ENVIRONMENT =
+  'let prefiltered = textureSampleLevel(environmentMap, environmentSampler, reflected, s.roughness * frame.output.y).rgb * frame.output.x * material.params.y;';
+const GLSL_FALLBACK =
+  'vec3 prefiltered = (uAmbient.rgb + mix(uHemisphereGround.rgb, uHemisphereSky.rgb, reflected.y * 0.5 + 0.5)) * uEnvironmentScale;';
+const GLSL_ENVIRONMENT =
+  'vec3 prefiltered = textureLod(uEnvironment, reflected, s.roughness * uOutput.y).rgb * uOutput.x * uEnvironmentScale;';
+const SPLIT_SUM = 'color += prefiltered * (s.f0 * scaleBias.x + scaleBias.y) * occlusion;';
+
+test('IQ12 WebGPU: without an environment map a standard material reflects the ambient and hemisphere light', async t => {
+  const { canvas, device, pipelines } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, antialias: false });
+  const metal = createStandardMaterial3D({ metallic: 1, roughness: 0.3 }),
+    matte = createLambertMaterial3D({});
+  const sky = createGradientCubeTexture3D([0.4, 0.6, 1], [0.8, 0.8, 0.8], [0.2, 0.2, 0.2]);
+  const bare = metalScene(metal);
+  const lambert = metalScene(matte);
+  const lit = metalScene(metal, sky);
+  const colorCode = prefix =>
+    pipelines
+      .filter(pipeline => pipeline.label.startsWith(prefix) && pipeline.label.includes('/canvas/'))
+      .map(pipeline => pipeline.fragment.module.code);
+  try {
+    assert.equal(renderer.render(bare.scene, bare.camera), true);
+    const [fallback] = colorCode('standard');
+    assert.ok(fallback.includes(WGSL_FALLBACK), 'the reflection reads the ambient and hemisphere light');
+    assert.ok(fallback.includes(SPLIT_SUM));
+    assert.ok(!fallback.includes('environmentMap, environmentSampler'));
+    pipelines.length = 0;
+    assert.equal(renderer.render(lambert.scene, lambert.camera), true);
+    assert.ok(colorCode('lambert').every(code => !code.includes('prefiltered')), 'other shadings gain no reflection');
+    // With an environment map the reflection reads it as before.
+    pipelines.length = 0;
+    assert.equal(renderer.render(lit.scene, lit.camera), true);
+    const [mapped] = colorCode('standard');
+    assert.ok(mapped.includes(WGSL_ENVIRONMENT) && mapped.includes(SPLIT_SUM));
+    assert.ok(!mapped.includes(WGSL_FALLBACK));
+  } finally {
+    renderer.dispose();
+    metal.dispose();
+    matte.dispose();
+    sky.dispose();
+    for (const fixture of [bare, lambert, lit]) fixture.dispose();
+  }
+});
+
+test('IQ13 WebGL2: without an environment map a standard material reflects the ambient and hemisphere light', () => {
+  const { canvas, draws } = glStandIn({ antialias: false });
+  const renderer = createWebGL2Renderer3D({ canvas, antialias: false });
+  const metal = createStandardMaterial3D({ metallic: 1, roughness: 0.3 }),
+    matte = createLambertMaterial3D({});
+  const sky = createGradientCubeTexture3D([0.4, 0.6, 1], [0.8, 0.8, 0.8], [0.2, 0.2, 0.2]);
+  const colorCode = shading =>
+    draws
+      .filter(draw => definesOf(draw.fragment).has('SHADING_' + shading))
+      .map(draw => ({ defines: definesOf(draw.fragment), code: resolveGlsl(draw.fragment) }));
+  const bare = metalScene(metal),
+    lambert = metalScene(matte),
+    lit = metalScene(metal, sky);
+  try {
+    assert.equal(renderer.render(bare.scene, bare.camera), true);
+    const [fallback] = colorCode('STANDARD');
+    assert.ok(!fallback.defines.has('USE_ENVIRONMENT'));
+    assert.ok(fallback.code.includes(GLSL_FALLBACK) && fallback.code.includes(SPLIT_SUM));
+    draws.length = 0;
+    assert.equal(renderer.render(lambert.scene, lambert.camera), true);
+    assert.ok(colorCode('LAMBERT').every(({ code }) => !code.includes('prefiltered')));
+    draws.length = 0;
+    assert.equal(renderer.render(lit.scene, lit.camera), true);
+    const [mapped] = colorCode('STANDARD');
+    assert.ok(mapped.defines.has('USE_ENVIRONMENT'));
+    assert.ok(mapped.code.includes(GLSL_ENVIRONMENT) && mapped.code.includes(SPLIT_SUM));
+    assert.ok(!mapped.code.includes(GLSL_FALLBACK));
+  } finally {
+    renderer.dispose();
+    metal.dispose();
+    matte.dispose();
+    sky.dispose();
+    for (const fixture of [bare, lambert, lit]) fixture.dispose();
+  }
+});

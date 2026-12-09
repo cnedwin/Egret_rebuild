@@ -1348,6 +1348,8 @@ export class WebGPURenderer3D implements Renderer3D {
         !depthOnly && (uv || emissiveUv1) && material.emissiveMap !== undefined && material.shading !== 'matcap',
       alphaMask: material.alphaMode === 'mask',
       alphaBlend: material.alphaMode === 'blend',
+      // A multisampled color pass spreads a cut-out edge over the pixel's samples; depth passes keep the discard.
+      ...(!depthOnly && material.alphaMode === 'mask' && this.passSamples(kind) > 1 ? { alphaToCoverage: true } : {}),
       premultipliedAlpha: !depthOnly && material.alphaMode === 'blend' && material.blending === 'premultiplied',
       flatShading: material.flatShading,
       doubleSided: material.side === 'double',
@@ -1510,7 +1512,10 @@ export class WebGPURenderer3D implements Renderer3D {
           ? { depthBias: Math.round(material.polygonOffset[1]), depthBiasSlopeScale: material.polygonOffset[0] }
           : {})
       },
-      multisample: { count: this.passSamples(kind) },
+      multisample: {
+        count: this.passSamples(kind),
+        ...(features.alphaToCoverage === true ? { alphaToCoverageEnabled: true } : {})
+      },
       ...(needsFragment
         ? {
             fragment: {

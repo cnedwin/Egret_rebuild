@@ -25,6 +25,8 @@ export interface ShaderFeatures3D {
   readonly emissiveMap: boolean;
   readonly alphaMask: boolean;
   readonly alphaBlend: boolean;
+  /** A cut-out material drawn into a multisampled pass: its alpha covers samples instead of discarding at the cutoff. */
+  readonly alphaToCoverage?: boolean;
   readonly premultipliedAlpha: boolean;
   readonly flatShading: boolean;
   readonly doubleSided: boolean;
@@ -618,7 +620,16 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, matcapView.xy * 0.5 + 0.5, 0.0).rgb;`
         : ''
     }
-    ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
+    ${
+      f.alphaToCoverage
+        ? /* wgsl */ `
+    // The cut is spread over about a pixel, and the multisampled pass covers that share of the pixel's samples.
+    let alphaCoverage = clamp((base.a - material.params.x) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);
+    if (alphaCoverage <= 0.0) { discard; }`
+        : f.alphaMask
+          ? 'if (base.a < material.params.x) { discard; }'
+          : ''
+    }
     for (var plane = 0; plane < i32(frame.clipInfo.x); plane++) {
         if (dot(input.worldPosition, frame.clipPlanes[plane].xyz) + frame.clipPlanes[plane].w < 0.0) { discard; }
     }
@@ -719,12 +730,17 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${f.lightMap ? 'irradiance += lightSample * material.extra.x;' : ''}
     color = diffuseAlbedo * irradiance * occlusion;
     ${
-      f.environment && f.shading === 'standard' && !f.reflectionMap
+      f.shading === 'standard' && !f.reflectionMap
         ? /* wgsl */ `
     {
         let reflected = reflect(-s.view, s.normal);
         let nv = max(dot(s.normal, s.view), 0.0);
-        let prefiltered = textureSampleLevel(environmentMap, environmentSampler, reflected, s.roughness * frame.output.y).rgb * frame.output.x * material.params.y;
+        ${
+          f.environment
+            ? 'let prefiltered = textureSampleLevel(environmentMap, environmentSampler, reflected, s.roughness * frame.output.y).rgb * frame.output.x * material.params.y;'
+            : // The ambient and hemisphere light stand in for a missing environment map, so metals do not go black.
+              'let prefiltered = (frame.ambient.rgb + mix(frame.hemisphereGround.rgb, frame.hemisphereSky.rgb, reflected.y * 0.5 + 0.5)) * material.params.y;'
+        }
         // Analytic approximation of the split-sum environment BRDF.
         let r = s.roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
         let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
@@ -825,7 +841,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${f.reflectionMap ? 'color += mirrored * mirrorClear;' : ''}
     ${f.linearOutput ? 'color = max(color, vec3f(0.0));' : 'color = encodeSrgb(color);'}
     ${f.premultipliedAlpha ? 'color *= base.a;' : ''}
-    return vec4f(color, ${f.alphaBlend ? 'base.a' : '1.0'});
+    return vec4f(color, ${f.alphaBlend ? 'base.a' : f.alphaToCoverage ? 'alphaCoverage' : '1.0'});
 }
 `;
 }
