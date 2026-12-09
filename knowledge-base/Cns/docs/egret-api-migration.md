@@ -111,6 +111,7 @@
 | --- | --- | --- |
 | `new egret.TextField()`、`.text = ...` | `const label = await game.createLabel({ text, fontSize, color })`，然后 `label.text = ...` | `label.display` 是舞台上的对象。底层是 `@egret/engine/text` 的 `createTextField`，配合 `setRequest` 和 `prepare` |
 | `textFlow`、混合样式、换行 | `@egret/engine/paragraph` 的 `createParagraph` | 见[段落](paragraph-layout-controls.md) |
+| `<a href="event:...">` 与 `TextEvent.LINK`；`TextField` 上的 `DropShadowFilter` | 带 `href` 的区间、`paragraph.activateLinksWith(input.events.tap)` 与 `@egret/engine/paragraph` 的 `TextEvent.LINK`；文字、段落或标签请求上的 `shadow` | 见[链接与阴影](paragraph-links-and-shadows.md) |
 | `egret.BitmapText` | `@egret/engine/bitmapfont` 的 `createBitmapText` | 见[位图字体](bitmap-font.md) |
 | `type = egret.TextFieldType.INPUT` | `@egret/engine/web/text-input` 的 `createBrowserTextInput` | 盖在舞台上的平台文本框 |
 

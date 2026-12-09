@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1655 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1656 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1335,6 +1335,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | --- | --- | --- |
 | `createParagraph` | function | Optional paragraph assembly authenticates Engine, Scope and exact cache profile. |
 | `createParagraphCache` | function | A fixed optional profile shares Engine/AssetManager leases and their shutdown authority. |
+| `TextEvent` | value | The events of rich text, by their Egret names. |
 
 ## `@egret/engine/web/paragraph`
 

@@ -111,6 +111,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | --- | --- | --- |
 | `new egret.TextField()`, `.text = ...` | `const label = await game.createLabel({ text, fontSize, color })`, then `label.text = ...` | `label.display` is the object on the stage. Underneath: `createTextField` from `@egret/engine/text`, with `setRequest` and `prepare` |
 | `textFlow`, mixed styles, wrapping | `createParagraph` from `@egret/engine/paragraph` | See [paragraphs](paragraph-layout-controls.md) |
+| `<a href="event:...">` and `TextEvent.LINK`; a `DropShadowFilter` on a `TextField` | A run with `href`, `paragraph.activateLinksWith(input.events.tap)` and `TextEvent.LINK` from `@egret/engine/paragraph`; `shadow` on a text, paragraph or label request | See [links and shadows](paragraph-links-and-shadows.md) |
 | `egret.BitmapText` | `createBitmapText` from `@egret/engine/bitmapfont` | See [bitmap fonts](bitmap-font.md) |
 | `type = egret.TextFieldType.INPUT` | `createBrowserTextInput` from `@egret/engine/web/text-input` | A platform text field over the stage |
 

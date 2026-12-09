@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/runtime/src/paragraph/links.ts",
+      "originRole": "First-party links of rich text: the TextEvent.LINK descriptor, the links of a paragraph request placed by the boxes of its laid-out text geometry, one for each line a wrapped link is on, and the half-open search of a point among them; independently authored with AI assistance from Egret's public link behaviour, without third-party source; Apache-2.0. No third-party dependency.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/text/paragraph-links.test.mjs",
+      "originRole": "First-party Node tests of paragraph links through the public paragraph entry, a genuine Engine, a genuine pointer input and the canvas paragraph provider over a test-owned stand-in context: link boxes of wrapped runs, a tap dispatching TextEvent.LINK once through an authored hit area, shared bindings, activation from UI semantics, stale links and hrefs kept from providers and cache keys; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/text/paragraph-shadow.test.mjs",
+      "originRole": "First-party Node tests of a paragraph shadow through the public paragraph entry, a genuine Engine and the canvas paragraph provider over a test-owned recording stand-in context: image size and placement at densities 1 and 2, the single masked cast and its canvas state, fading, keys with defaults and refusals; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/browser-game-shadow.test.mjs",
+      "originRole": "First-party Node tests of the shadow option of browser-game labels, atlas labels and paragraph labels through the public BrowserGame over the existing test-owned canvas and GL ports at pixel ratio 2; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/text/paragraph-links-types.test.mjs",
+      "originRole": "First-party test that compiles the strict consumers of paragraph links and text shadows and compares the actual unsuppressed compiler refusals; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/paragraph-links-positive.ts",
+      "originRole": "First-party strict TypeScript consumer of paragraph links, TextEvent.LINK, paragraph shadows and the shadow options of browser-game labels; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/paragraph-links-negative.ts",
+      "originRole": "First-party strict TypeScript consumer with six refused misuses of paragraph links and shadows; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/paragraph-links-and-shadows.md",
+      "originRole": "First-party English guide to links and shadows in paragraphs and the shadows of browser-game labels, with their Egret mapping, keyboard and semantics recipe and what was checked; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/paragraph-links-and-shadows.md",
+      "originRole": "First-party Chinese edition of the guide to links and shadows in paragraphs and the shadows of browser-game labels; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "changes/engine-text-links-shadows-7-1-0.json",
+      "originRole": "First-party changelog entry for paragraph links and the shadows of paragraphs and browser-game labels in Egret Engine 7.1.0; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/paragraph-links-and-shadows.md",
+      "zh": "knowledge-base/Cns/docs/paragraph-links-and-shadows.md"
+    }
+  ]
+}
