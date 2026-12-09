@@ -595,7 +595,8 @@ export function creatorChoices(choices = {}) {
       '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
     orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
     orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
-    animation === 'spine' && `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 会为它生成骨骼。`,
+    animation === 'spine' &&
+      `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 用 MotionForge 为它生成骨骼，游戏用官方 Spine 运行时播放，不要自己写 Spine 播放代码。`,
     animation === 'frames' && `主角有序列帧动画：${hero}，kind 为 sprite2d；Wing 会为它生成待机、行走和动作的四态帧。`,
     animation === 'static' && `主角用一张静态图：${hero}，kind 为 sprite2d。`
   ].filter(Boolean);
@@ -1534,7 +1535,13 @@ export class AgentOrchestrator {
               previewUrl: rig.previewUrl,
               animated: true,
               lastProvider: rig.provider,
-              spineMeta: { animations: rig.animations, boneCount: rig.boneCount }
+              spineMeta: {
+                animations: rig.animations,
+                boneCount: rig.boneCount,
+                generator: 'motionforge',
+                runtime: rig.runtime,
+                preview: rig.motionforgePreview
+              }
             });
           } else {
             const sheet = await this.byok.generateAnimatedSheet({

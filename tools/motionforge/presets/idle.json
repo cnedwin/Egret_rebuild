@@ -1,0 +1,110 @@
+{
+  "description": "A slow breathing loop: the body rises and swells a little, the head and arm drift and return.",
+  "roles": [
+    "body",
+    "head",
+    "arm",
+    "wrist"
+  ],
+  "duration": 5,
+  "loop": true,
+  "keys": [
+    {
+      "at": 0.32,
+      "pose": {
+        "body": {
+          "x": 0.001,
+          "y": 0.0052
+        }
+      }
+    },
+    {
+      "at": 0.35,
+      "pose": {
+        "body": {
+          "scaleX": 0.0065,
+          "scaleY": 0.009
+        },
+        "head": {
+          "rotate": 1
+        }
+      }
+    },
+    {
+      "at": 0.4,
+      "pose": {
+        "arm": {
+          "rotate": 0.95
+        }
+      }
+    },
+    {
+      "at": 0.47,
+      "pose": {
+        "wrist": {
+          "rotate": -0.85
+        }
+      }
+    },
+    {
+      "at": 0.49,
+      "pose": {
+        "body": {
+          "x": 0.0006,
+          "y": 0.0034
+        }
+      }
+    },
+    {
+      "at": 0.58,
+      "pose": {
+        "body": {
+          "scaleX": 0.002,
+          "scaleY": 0.0032
+        }
+      }
+    },
+    {
+      "at": 0.73,
+      "pose": {
+        "head": {
+          "rotate": -1.2
+        }
+      }
+    },
+    {
+      "at": 0.74,
+      "pose": {
+        "body": {
+          "x": -0.0011,
+          "y": -0.0011
+        }
+      }
+    },
+    {
+      "at": 0.77,
+      "pose": {
+        "arm": {
+          "rotate": -0.7
+        }
+      }
+    },
+    {
+      "at": 0.78,
+      "pose": {
+        "body": {
+          "scaleX": -0.0028,
+          "scaleY": -0.0037
+        }
+      }
+    },
+    {
+      "at": 0.81,
+      "pose": {
+        "wrist": {
+          "rotate": 0.6
+        }
+      }
+    }
+  ]
+}

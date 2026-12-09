@@ -5232,16 +5232,34 @@ export default function App() {
 
                         {slot.animated && slot.previewUrl && !isAudio && (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                            <img src={slot.previewUrl} alt={`${slot.label} 动态预览`} className="anim-strip-preview" />
+                            {slot.spineMeta?.preview ? (
+                              // MotionForge's own player previews the hero here; the game plays it with the official
+                              // Spine runtime.
+                              <iframe
+                                src={slot.spineMeta.preview}
+                                title={`${slot.label} MotionForge 动作预览`}
+                                sandbox="allow-scripts"
+                                data-testid={`slot-motionforge-preview-${slot.id}`}
+                                style={{ width: 240, height: 260, border: '1px solid var(--line)', borderRadius: 8 }}
+                              />
+                            ) : (
+                              <img
+                                src={slot.previewUrl}
+                                alt={`${slot.label} 动态预览`}
+                                className="anim-strip-preview"
+                              />
+                            )}
                             <span
                               style={{
                                 fontSize: 10.5,
                                 color: slot.spineMeta ? 'var(--accent-text)' : 'var(--gold-text)'
                               }}
                             >
-                              {slot.spineMeta
-                                ? `Spine 4.1 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
-                                : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
+                              {slot.spineMeta?.runtime
+                                ? `游戏中由官方 Spine 运行时（${slot.spineMeta.runtime}）播放 · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
+                                : slot.spineMeta
+                                  ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
+                                  : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
                             </span>
                           </div>
                         )}
@@ -5393,7 +5411,7 @@ export default function App() {
                                 }}
                                 disabled={Boolean(slotGenerating)}
                                 onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                title="由 Agent 直接生成标准 Spine 4.1 多骨骼角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 时间轴动画"
+                                title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
                               >
                                 {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
                               </button>

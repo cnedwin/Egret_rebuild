@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-09",
+  "sourceCommit": "2018af02",
+  "sourceState": "Branch claude/motionforge at 2018af02 with Wing's official-runtime player and the Spine-runtime Bézier evaluation added, before their commit; the served files below are their identities at the run.",
+  "scope": "MotionForge output played in an Egret Wing game with the official Spine runtime: MotionForge's original character rigged at the illustration scale and played in installed Edge by Wing's player (Spine Core 4.3.13, unmodified, and the engine's Mesh2D) through the shared WebGL2 and WebGPU hosts. The rest pose is compared with the illustration, the blade with where the official runtime poses it at 0.294 s, and a control expects the blade still at rest. Not a phone, other-browser, Spine Editor or performance acceptance.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default headless launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.62.1"
+  },
+  "runtime": "Spine Core 4.3.13",
+  "command": "node tools/motionforge/verify-browser.mjs --playwright <installed playwright package> --output <private folder>",
+  "status": "PASS",
+  "cases": [
+    {
+      "backend": "webgl2",
+      "status": "PASS",
+      "restPose": {
+        "points": 200,
+        "passed": 200
+      },
+      "posedBlade": {
+        "points": 40,
+        "passed": 40
+      },
+      "control": {
+        "name": "blade-still-at-rest",
+        "points": 40,
+        "matched": 0
+      },
+      "events": [
+        "hit"
+      ],
+      "diagnostics": []
+    },
+    {
+      "backend": "webgpu",
+      "status": "PASS",
+      "restPose": {
+        "points": 200,
+        "passed": 200
+      },
+      "posedBlade": {
+        "points": 40,
+        "passed": 40
+      },
+      "control": {
+        "name": "blade-still-at-rest",
+        "points": 40,
+        "matched": 0
+      },
+      "events": [
+        "hit"
+      ],
+      "diagnostics": [],
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell"
+      }
+    }
+  ],
+  "served": {
+    "files": {
+      "/Wing/public/runtime/spine-player.mjs": {
+        "bytes": 9288,
+        "sha256": "e9a1d10b5b884c052d68c3422a3a05146f49e1ee3cdc45325b4ca88612434862"
+      },
+      "/Wing/public/vendor/spine/spine-core-4.3.13.min.mjs": {
+        "bytes": 190618,
+        "sha256": "0d5e07aca4b19b33bbcb2d7c5701c5377af88a0aa7a7d7ea4fcfae2b3b97f16d"
+      },
+      "/index.html": {
+        "bytes": 4440,
+        "sha256": "df97384c5e0c2cf0acb997221fbbf9ff75f925c2a77df3d8aa654e9e84513a11"
+      },
+      "/rig/forge.atlas": {
+        "bytes": 273,
+        "sha256": "b3ffb0f237c4e35745e2337924d7573f419116aef845e0b155d35463a0db3e79"
+      },
+      "/rig/forge.json": {
+        "bytes": 110945,
+        "sha256": "fc3587fcb4c82dc663ce756bbc4586c2b1b290ed77b633995e958b93af854ce9"
+      },
+      "/rig/forge.png": {
+        "bytes": 15909,
+        "sha256": "6263794776b987aa7149fdaf82aa8dba0eab63279b24070246850f701b99aa19"
+      },
+      "/tools/motionforge/browser-page.mjs": {
+        "bytes": 3483,
+        "sha256": "50a405cf34fc78c1f340557db1d0dbadb2a073a2de03612c47c8397f285675fc"
+      }
+    },
+    "enginePackageFiles": 130
+  },
+  "startedAt": "2026-12-09T14:27:57.770Z",
+  "endedAt": "2026-12-09T14:28:03.290Z"
+}

@@ -1,0 +1,179 @@
+{
+  "description": "A friendly greeting: a small bob, the head nods, the arm lifts and the wrist waves.",
+  "roles": [
+    "body",
+    "head",
+    "arm",
+    "wrist"
+  ],
+  "duration": 2.6,
+  "keys": [
+    {
+      "at": 0.12,
+      "pose": {
+        "body": {
+          "x": -0.001,
+          "y": -0.0012
+        }
+      }
+    },
+    {
+      "at": 0.15,
+      "pose": {
+        "arm": {
+          "rotate": -1.3
+        }
+      }
+    },
+    {
+      "at": 0.16,
+      "pose": {
+        "head": {
+          "rotate": 1.2
+        }
+      }
+    },
+    {
+      "at": 0.17,
+      "pose": {
+        "wrist": {
+          "rotate": -1.9
+        }
+      }
+    },
+    {
+      "at": 0.31,
+      "pose": {
+        "head": {
+          "rotate": -5.2
+        }
+      }
+    },
+    {
+      "at": 0.32,
+      "pose": {
+        "body": {
+          "x": 0.0021,
+          "y": 0.0051
+        }
+      }
+    },
+    {
+      "at": 0.33,
+      "pose": {
+        "arm": {
+          "rotate": 5.2
+        }
+      }
+    },
+    {
+      "at": 0.36,
+      "pose": {
+        "wrist": {
+          "rotate": 6.35
+        }
+      }
+    },
+    {
+      "at": 0.46,
+      "pose": {
+        "wrist": {
+          "rotate": -5.25
+        }
+      }
+    },
+    {
+      "at": 0.48,
+      "pose": {
+        "head": {
+          "rotate": 0.8
+        },
+        "arm": {
+          "rotate": 2.6
+        }
+      }
+    },
+    {
+      "at": 0.56,
+      "pose": {
+        "wrist": {
+          "rotate": 4.3
+        }
+      }
+    },
+    {
+      "at": 0.62,
+      "pose": {
+        "head": {
+          "rotate": -1.9
+        }
+      }
+    },
+    {
+      "at": 0.63,
+      "pose": {
+        "arm": {
+          "rotate": 4.25
+        }
+      }
+    },
+    {
+      "at": 0.66,
+      "pose": {
+        "body": {
+          "x": 0.0011,
+          "y": 0.0027
+        }
+      }
+    },
+    {
+      "at": 0.67,
+      "pose": {
+        "wrist": {
+          "rotate": -2.6
+        }
+      }
+    },
+    {
+      "at": 0.76,
+      "pose": {
+        "wrist": {
+          "rotate": 1.8
+        }
+      }
+    },
+    {
+      "at": 0.78,
+      "pose": {
+        "arm": {
+          "rotate": 1.8
+        }
+      }
+    },
+    {
+      "at": 0.8,
+      "pose": {
+        "head": {
+          "rotate": 0.55
+        }
+      }
+    },
+    {
+      "at": 0.86,
+      "pose": {
+        "body": {
+          "x": -0.0003,
+          "y": -0.0005
+        }
+      }
+    },
+    {
+      "at": 0.89,
+      "pose": {
+        "wrist": {
+          "rotate": -0.4
+        }
+      }
+    }
+  ]
+}

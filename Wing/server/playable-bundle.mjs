@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parse, tokenizer } from 'acorn';
 import { build, transformSync } from 'esbuild';
 import { importedSpecifiers, publicModule } from './play-preview.mjs';
+import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
 
 const entryModule = 'src/main.ts';
@@ -109,7 +110,20 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {
     throw new TypeError('Unsupported source ZIP engine module URL');
   }
+  // Only a game with a Spine 4.3 character carries the official Spine runtime, and says so at the head of its bundle.
+  const spine = projectUsesSpine(projectDir);
   const result = await build({
+    ...(spine
+      ? {
+          banner: {
+            js:
+              '/*! Includes the Spine Runtimes ' +
+              SPINE_RUNTIME_VERSION +
+              ' by Esoteric Software, under the Spine Runtimes License Agreement ' +
+              '(https://esotericsoftware.com/spine-runtimes-license); using them requires a Spine Editor licence. */'
+          }
+        }
+      : {}),
     bundle: true,
     entryPoints: [entryModule],
     format: 'esm',
@@ -132,6 +146,13 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
                 ? { path: sourceRuntimeUrl, external: true }
                 : { path: 'wing-sdk.mjs', namespace: 'wing-runtime' };
             }
+            // The runtime loads the player of the official Spine runtime, beside it, for a Spine 4.3 character.
+            if (namespace === 'wing-runtime' && specifier === './spine-player.mjs') {
+              return { path: 'spine-player.mjs', namespace: 'wing-runtime-player' };
+            }
+            if (namespace === 'wing-runtime-player' && specifier === '../' + SPINE_CORE_FILE) {
+              return { path: SPINE_CORE_FILE, namespace: 'wing-spine-core' };
+            }
             // All supported aliases access the engine selected for this export.
             if (isEngineSpecifier(specifier) || engineImports.has(specifier)) {
               return { path: 'engine.mjs', namespace: 'wing-engine' };
@@ -148,6 +169,19 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
 
           onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({
             contents: fs.readFileSync(sdkPath, 'utf8'),
+            loader: 'js'
+          }));
+
+          // A game without a Spine character gets a player that has no runtime to play with.
+          onLoad({ filter: /.*/, namespace: 'wing-runtime-player' }, () => ({
+            contents: spine
+              ? fs.readFileSync(path.join(path.dirname(sdkPath), 'spine-player.mjs'), 'utf8')
+              : "export async function mountSpine() { throw new Error('This game carries no Spine runtime'); }\n",
+            loader: 'js'
+          }));
+
+          onLoad({ filter: /.*/, namespace: 'wing-spine-core' }, () => ({
+            contents: fs.readFileSync(path.join(path.dirname(sdkPath), '..', SPINE_CORE_FILE), 'utf8'),
             loader: 'js'
           }));
 
