@@ -184,7 +184,7 @@ test('source ZIP startup image requests stay inside the exported site', async t 
   const { root, options } = makeProject(t);
   const files = ['assets/art/title.png', 'assets/art/splash.png'];
   const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=',
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4M9P4PwAGZQKY48F/tgAAAABJRU5ErkJggg==',
     'base64'
   );
   fs.mkdirSync(path.join(options.projectDir, 'assets/art'), { recursive: true });
